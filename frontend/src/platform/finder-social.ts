@@ -285,37 +285,38 @@ const BODIES: {
     isText(handle, 64) && HANDLE.test(handle) ? { handle } : null,
 }
 
+type ListBody = SocialActions['lista-salvar']
+
 /** The whole Lista she saves; the engine says what a title, a film or a size it refuses is. */
-function listBody(
+function listBody(body: Record<string, unknown>): ListBody | null {
+  const head = listHead(body)
+  const items = head && listItems(body.items)
+  return head && items ? { ...head, items } : null
+}
+
+/** The Lista's own fields: its id, title, description, numbering and who sees it. */
+function listHead(
   body: Record<string, unknown>,
-): SocialActions['lista-salvar'] | null {
-  const { id, title, description, ranked, visibility, items } = body
-  if (
-    !isText(id, 10) ||
-    !LIST_ID.test(id) ||
-    !isText(title, 400) ||
-    !(description === null || isText(description, 4000)) ||
-    typeof ranked !== 'boolean' ||
-    (visibility !== 'public' && visibility !== 'private') ||
-    !Array.isArray(items) ||
-    items.length > 1000
-  )
-    return null
-  const films = items.map((item: unknown) => {
+): Omit<ListBody, 'items'> | null {
+  const { id, title, description, ranked, visibility } = body
+  const named = isText(id, 10) && LIST_ID.test(id) && isText(title, 400)
+  const described = description === null || isText(description, 4000)
+  const seen = visibility === 'public' || visibility === 'private'
+  return named && described && seen && typeof ranked === 'boolean'
+    ? { id, title, description, ranked, visibility }
+    : null
+}
+
+/** Each film with her note, or null when one of them cannot be. */
+function listItems(items: unknown): ListBody['items'] | null {
+  if (!Array.isArray(items) || items.length > 1000) return null
+  const films: ListBody['items'] = []
+  for (const item of items) {
     const { film, note } = (item ?? {}) as Record<string, unknown>
-    return isText(film, 20) && (note === null || isText(note, 2000))
-      ? { film, note }
-      : null
-  })
-  if (films.some((film) => film === null)) return null
-  return {
-    id,
-    title,
-    description,
-    ranked,
-    visibility,
-    items: films as SocialActions['lista-salvar']['items'],
+    if (!isText(film, 20) || !(note === null || isText(note, 2000))) return null
+    films.push({ film, note })
   }
+  return films
 }
 
 type Run<A extends SocialAction> = (

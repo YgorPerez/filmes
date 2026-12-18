@@ -14,10 +14,20 @@ import org.json.JSONObject
 /** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
-private val PERSONAL_READS = setOf("perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas")
+private val PERSONAL_READS = setOf(
+    "perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas",
+    "seguidores", "seguindo", "pessoas", "reacoes",
+)
 
-/** The query a read may carry: a history page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year. */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano")
+/** What she does from Você, Amigos and Listas (#2155), each a JSON POST. */
+private val PERSONAL_ACTS = setOf(
+    "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
+    "lista-copiar", "denunciar", "bloquear",
+)
+
+/** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
+ * as a follower sees it, a follow list's page, a people search's text and the item of its Curtidas. */
+private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "como", "pag", "q", "alvo")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
@@ -86,12 +96,23 @@ internal class PersonalAccount(
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
     fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
         require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
+        return authorized { access -> get(path, query, access) }
+    }
+
+    /** One action, a JSON POST, with the body of its answer, a refusal's too (its code says why). */
+    fun act(path: String, json: String): Pair<Int, String> {
+        require(path in PERSONAL_ACTS)
+        return authorized { access -> post(path, json, access) }
+    }
+
+    /** `call` with a live access token, refreshed when it ran out or the server refused it. */
+    private fun authorized(call: (String) -> Pair<Int, String>): Pair<Int, String> {
         var tokens = saved() ?: return 401 to ""
         if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
-        val first = get(path, query, tokens.getString("access"))
+        val first = call(tokens.getString("access"))
         if (first.first != 401) return first
         tokens = refresh(tokens) ?: return 401 to ""
-        return get(path, query, tokens.getString("access"))
+        return call(tokens.getString("access"))
     }
 
     private fun refresh(tokens: JSONObject): JSONObject? {
@@ -128,6 +149,12 @@ internal class PersonalAccount(
         return client.newCall(request).execute().use {
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }
+    }
+
+    private fun post(path: String, json: String, access: String): Pair<Int, String> {
+        val request = Request.Builder().url("$ORIGIN/api/pessoal/$path")
+            .header("Authorization", "Bearer $access").post(json.toRequestBody(JSON)).build()
+        return client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
     }
 
     private fun send(path: String, body: RequestBody): Pair<Int, String> {

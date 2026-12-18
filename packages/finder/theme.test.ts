@@ -97,6 +97,8 @@ const MORE_SCREENS = [
   'personal-lists.tsx',
   'personal-screens.tsx',
   'personal-stats-screen.tsx',
+  'social-parts.tsx',
+  'social-screens.tsx',
   'settings-screens.tsx',
   'visibility.native.tsx',
   'page-skeleton.tsx',

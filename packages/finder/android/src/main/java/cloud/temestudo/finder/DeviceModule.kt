@@ -157,6 +157,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "Personal read failed",
                 )
             }
+            "agir" -> {
+                val (status, data) = account.act(input.getString("path"), input.getJSONObject("body").toString())
+                if (status in 200..299) promise.resolve(data)
+                else promise.reject(
+                    when (status) {
+                        401 -> "pair"
+                        404 -> "missing"
+                        400, 429 -> "refused"
+                        else -> "offline"
+                    },
+                    // The server's code (name_required, rate_limited...), for the screen to say.
+                    runCatching { JSONObject(data).optString("error") }.getOrDefault(""),
+                )
+            }
             else -> error("Unsupported personal request")
         }
     }

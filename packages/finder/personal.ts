@@ -1,150 +1,28 @@
-// The Entrada pessoal of the Android phone (#2102): what `/api/pessoal/*` answers, and the client the phone's screens
-// read it through. The native module keeps the tokens; this only sees the code to confirm and the JSON.
+// The Entrada pessoal of the Android phone (#2102): the client the phone's screens read Você, Amigos and Listas
+// through, and do what they offer (#2155), and the words they say. What `/api/pessoal/*` answers are the site's own
+// view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
 import { statsOf } from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
-
-/** One time she watched a title, as her Histórico shows it to her. */
-export type PersonalWatch = {
-  film: string
-  title: string
-  year: number | null
-  kind: 'film' | 'show'
-  /** The day she watched it; `null` for "não lembro". */
-  day: string | null
-  rating: number | null
-  text: string | null
-  spoiler: boolean
-  rewatch: boolean
-  /** "Só você": one of its Fatos is hers alone. */
-  private: boolean
-  /** Where it came from: `app`, `session`, `letterboxd`, `trakt`… */
-  source: string
-}
-
-export type PersonalHistory = {
-  items: PersonalWatch[]
-  total: number
-  /** The cursor of the next page; `null` on the last. */
-  next: string | null
-}
-
-export type PersonalProfile = {
-  person: string
-  name: string
-  memberSince: string
-  public: boolean
-  showHistory: boolean
-  counts: {
-    lists: number
-    followers: number
-    following: number
-    watched: number
-    history: number
-  }
-  favorites: { film: string; title: string; year: number | null }[]
-}
-
-/** A Lista in her Listas, as the site's "Suas Listas" lists it. */
-export type PersonalListSummary = {
-  id: string
-  owner: string
-  title: string
-  description: string | null
-  ranked: boolean
-  /** Only its owner sees it. */
-  private: boolean
-  /** An admin hid it: only its owner and the admins see it. */
-  hidden: boolean
-  editedOn: string
-  /** How many films it has. */
-  films: number
-}
-
-/** The Listas of one Perfil she may see: all of hers, the public ones of others. */
-export type PersonalLists = { person: string; lists: PersonalListSummary[] }
-
-/** A film on a Lista, with the note its owner wrote. */
-export type PersonalListItem = {
-  film: string
-  title: string
-  year: number | null
-  note: string | null
-}
-
-/** One Lista, opened. */
-export type PersonalList = PersonalListSummary & { items: PersonalListItem[] }
-
-/** Someone she follows, or who wrote a Resenha: the handle and the name, nothing else. */
-export type PersonalPerson = { handle: string; name: string }
-
-/** One time someone she follows watched a title, as the Feed shows it. */
-export type PersonalFeedWatch = Omit<PersonalWatch, 'private'>
-
-/** One item of her Feed (Seguindo, #2111), as the site's Feed has it. */
-export type PersonalFeedItem =
-  | {
-      kind: 'watch'
-      at: string
-      person: PersonalPerson
-      watch: PersonalFeedWatch
-    }
-  | {
-      kind: 'imports'
-      at: string
-      person: PersonalPerson
-      /** `letterboxd`, `trakt`… */
-      source: string
-      /** `null` for "não lembro". */
-      day: string | null
-      watches: PersonalFeedWatch[]
-    }
-  | {
-      kind: 'list'
-      at: string
-      person: PersonalPerson
-      list: {
-        title: string
-        description: string | null
-        ranked: boolean
-        /** Not changed since the day it was made. */
-        created: boolean
-        films: number
-        preview: { film: string; title: string; year: number | null }[]
-      }
-    }
-  | {
-      kind: 'session'
-      at: string
-      person: PersonalPerson
-      watch: PersonalFeedWatch
-      /** Who watched it with her, as the engine lets the viewer know. */
-      with: { named: string[]; you: boolean; others: number }
-    }
-
-export type PersonalFeed = { items: PersonalFeedItem[]; next: string | null }
-
-/** A public Resenha, as the Resenhas tab of Amigos shows it. */
-export type PersonalWriteup = {
-  at: string
-  person: PersonalPerson
-  film: string
-  title: string
-  year: number | null
-  kind: 'film' | 'show'
-  /** The day watched; `null` for "não lembro". */
-  day: string | null
-  rating: number | null
-  rewatch: boolean
-  text: string
-  spoiler: boolean
-  /** Among "Populares da semana". */
-  popular: boolean
-  hearts: number
-  comments: number
-}
-
-export type PersonalWriteups = { items: PersonalWriteup[]; next: string | null }
+import type {
+  FeedItemView,
+  FeedView,
+  FollowListView,
+  HistoryView,
+  HistoryWatchView,
+  ListJsonView,
+  ListView,
+  ListsView,
+  ProfileSearchView,
+  ProfileView,
+  ReactionsView,
+  SocialAction,
+  SocialActionResult,
+  SocialActions,
+  WatchView,
+  WriteupView,
+  WriteupsView,
+} from './social-views.ts'
 
 export type PersonalPairing = { code: string; url: string }
 
@@ -158,66 +36,32 @@ type Request = (
 
 const POLLS: readonly PersonalPoll[] = ['pending', 'done', 'expired', 'denied']
 
-function historyOf(value: unknown): PersonalHistory {
-  const page = value as PersonalHistory
-  if (
-    !page ||
-    !Array.isArray(page.items) ||
-    typeof page.total !== 'number' ||
-    (page.next !== null && typeof page.next !== 'string')
-  )
-    throw new Error('Invalid history response')
-  return page
-}
-
-function listsOf(value: unknown): PersonalLists {
-  const lists = value as PersonalLists
-  if (!lists || typeof lists.person !== 'string' || !Array.isArray(lists.lists))
-    throw new Error('Invalid lists response')
-  return lists
-}
-
-function listOf(value: unknown): PersonalList {
-  const list = value as PersonalList
-  if (
-    !list ||
-    typeof list.id !== 'string' ||
-    typeof list.title !== 'string' ||
-    !Array.isArray(list.items)
-  )
-    throw new Error('Invalid list response')
-  return list
-}
-
-/** A page with `items` and `next`, or the error. */
-function pageOf<T extends { items: unknown[]; next: string | null }>(
-  value: unknown,
-  what: string,
-): T {
-  const page = value as T
-  if (
-    !page ||
-    !Array.isArray(page.items) ||
-    (page.next !== null && typeof page.next !== 'string')
-  )
+/** The answer as `T` when `valid` says it is one, or the error. */
+function shaped<T>(value: unknown, what: string, valid: (v: T) => boolean): T {
+  const typed = value as T
+  if (!value || typeof value !== 'object' || !valid(typed))
     throw new Error(`Invalid ${what} response`)
-  return page
+  return typed
 }
 
-function profileOf(value: unknown): PersonalProfile {
-  const profile = value as PersonalProfile
-  if (
-    !profile ||
-    typeof profile.person !== 'string' ||
-    typeof profile.name !== 'string' ||
-    !profile.counts ||
-    !Array.isArray(profile.favorites)
+const isPage = (page: { items: unknown; next: unknown }) =>
+  Array.isArray(page.items) &&
+  (page.next === null || typeof page.next === 'string')
+
+/** The query of a read, without the parts it does not have. */
+const query = (fields: Record<string, string | null | undefined | false>) => {
+  const present = Object.entries(fields).filter(
+    (entry): entry is [string, string] =>
+      typeof entry[1] === 'string' && entry[1] !== '',
   )
-    throw new Error('Invalid profile response')
-  return profile
+  return present.length ? { query: Object.fromEntries(present) } : {}
 }
 
 export function personalClient(request: Request) {
+  const read = (
+    path: string,
+    fields: Record<string, string | null | undefined | false> = {},
+  ) => request('conta', { op: 'ler', path, ...query(fields) })
   return {
     async signedIn(this: void) {
       const { signedIn } = (await request('conta', { op: 'estado' })) as {
@@ -239,62 +83,106 @@ export function personalClient(request: Request) {
       }
       return status && POLLS.includes(status) ? status : 'expired'
     },
-    async profile(this: void) {
-      return profileOf(await request('conta', { op: 'ler', path: 'perfil' }))
+    /** Her Perfil, or with `of` another's as she sees it; `asFollower` reads hers as her followers do. */
+    async profile(this: void, of?: string | null, asFollower = false) {
+      return shaped<ProfileView>(
+        await read('perfil', { de: of, como: asFollower && 'seguidor' }),
+        'profile',
+        (view) =>
+          typeof view.profile?.handle === 'string' && Array.isArray(view.lists),
+      )
     },
-    async history(this: void, before?: string | null) {
-      return historyOf(
-        await request('conta', {
-          op: 'ler',
-          path: 'historico',
-          ...(before && { query: { antes: before } }),
-        }),
+    async history(this: void, before?: string | null, of?: string | null) {
+      return shaped<HistoryView>(
+        await read('historico', { antes: before, de: of }),
+        'history',
+        (page) => isPage(page) && typeof page.total === 'number',
       )
     },
     /** Her Estatísticas of a year, or of all time without one (#2113). */
     async stats(this: void, year?: number | null) {
       return statsOf(
-        await request('conta', {
-          op: 'ler',
-          path: 'estatisticas',
-          ...(year && { query: { ano: String(year) } }),
-        }),
+        await read('estatisticas', { ano: year ? String(year) : null }),
       )
     },
     /** Her Listas, or with `of` the ones of that Perfil she may see. */
-    async lists(this: void, of?: string) {
-      return listsOf(
-        await request('conta', {
-          op: 'ler',
-          path: 'listas',
-          ...(of && { query: { de: of } }),
-        }),
+    async lists(this: void, of?: string | null) {
+      return shaped<ListsView>(
+        await read('listas', { de: of }),
+        'lists',
+        (view) => typeof view.person === 'string' && Array.isArray(view.lists),
       )
     },
-    async list(this: void, id: string) {
-      return listOf(
-        await request('conta', { op: 'ler', path: 'lista', query: { id } }),
+    /** One Lista, at its owner's Perfil. */
+    async list(this: void, id: string, owner?: string | null) {
+      return shaped<ListView>(
+        await read('lista', { id, de: owner }),
+        'list',
+        (view) =>
+          typeof view.list?.id === 'string' && Array.isArray(view.list.items),
       )
     },
     async feed(this: void, before?: string | null) {
-      return pageOf<PersonalFeed>(
-        await request('conta', {
-          op: 'ler',
-          path: 'feed',
-          ...(before && { query: { antes: before } }),
-        }),
+      return shaped<FeedView>(
+        await read('feed', { antes: before }),
         'feed',
+        isPage,
       )
     },
     async writeups(this: void, before?: string | null) {
-      return pageOf<PersonalWriteups>(
-        await request('conta', {
-          op: 'ler',
-          path: 'resenhas',
-          ...(before && { query: { antes: before } }),
-        }),
+      return shaped<WriteupsView>(
+        await read('resenhas', { antes: before }),
         'writeups',
+        isPage,
       )
+    },
+    /** Who follows the Perfil (`followers`) or whom it follows, a page at a time. */
+    async follows(
+      this: void,
+      of: string,
+      side: 'followers' | 'following',
+      page = 1,
+    ) {
+      return shaped<FollowListView>(
+        await read(side === 'followers' ? 'seguidores' : 'seguindo', {
+          de: of,
+          pag: page > 1 && String(page),
+        }),
+        'follows',
+        (view) => Array.isArray(view.list?.people),
+      )
+    },
+    /** "Encontrar pessoas": the Perfis a text finds, and the suggested ones. */
+    async people(this: void, text = '') {
+      return shaped<ProfileSearchView>(
+        await read('pessoas', { q: text.trim() }),
+        'people',
+        (view) =>
+          Array.isArray(view.results) && Array.isArray(view.suggestions),
+      )
+    },
+    /** An item's Curtidas and comments. */
+    async reactions(this: void, target: string) {
+      return shaped<ReactionsView>(
+        await read('reacoes', { alvo: target }),
+        'reactions',
+        (view) =>
+          typeof view.hearts === 'number' && Array.isArray(view.comments),
+      )
+    },
+    /** One action, as her Conta: done (with the id of a Lista it made), or the error. */
+    async act<A extends SocialAction>(
+      this: void,
+      action: A,
+      body: SocialActions[A],
+    ) {
+      const done = (await request('conta', {
+        op: 'agir',
+        path: action,
+        body,
+      })) as SocialActionResult
+      if (!done || !('ok' in done)) throw new Error('Invalid action response')
+      return done
     },
     async signOut(this: void) {
       await request('conta', { op: 'sair' })
@@ -324,13 +212,15 @@ export const dayText = (day: string) => {
 
 /** The line under a watch's title: the day, the Nota, Reprise, where from
  * and "só você", in the site's words. */
-export function watchDetails(watch: PersonalWatch) {
+export function watchDetails(
+  watch: WatchView & Partial<Pick<HistoryWatchView, 'visibility'>>,
+) {
   return [
     watch.day ? dayText(watch.day) : 'Não lembro o dia',
     watch.rating !== null && `Nota ${watch.rating}`,
     watch.rewatch && 'Reprise',
-    SOURCES[watch.source],
-    watch.private && 'Só você',
+    SOURCES[watch.source.kind],
+    watch.visibility === 'private' && 'Só você',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -343,8 +233,10 @@ export function memberSince(day: string) {
   return name ? `No Finder desde ${name} de ${year}` : ''
 }
 
-/** Her counts as the Perfil's header shows them, singular or plural. */
-export function profileCounts({ counts }: Pick<PersonalProfile, 'counts'>) {
+/** The counts as the Perfil's header shows them, singular or plural. */
+export function profileCounts({
+  counts,
+}: Pick<ProfileView['profile'], 'counts'>) {
   return [
     plural(counts.history, 'vez no Histórico', 'vezes no Histórico'),
     plural(counts.lists, 'Lista', 'Listas'),
@@ -353,24 +245,26 @@ export function profileCounts({ counts }: Pick<PersonalProfile, 'counts'>) {
   ]
 }
 
+/** The follow button of a Perfil, in the site's words: "Seguir", or "Você segue Ana." with "Deixar de seguir". */
+export function followWords(name: string, following: boolean) {
+  return following
+    ? { state: `Você segue ${name}.`, action: 'Deixar de seguir' }
+    : { state: null, action: 'Seguir' }
+}
+
 /** The line under a Lista's title, in the site's words: how many films,
  * "numerada", "privada" and "oculta". */
-export function listDetails(list: PersonalListSummary) {
+export function listDetails(
+  list: Pick<ListJsonView, 'items' | 'ranked' | 'visibility' | 'hidden'>,
+) {
   return [
-    plural(list.films, 'filme', 'filmes'),
+    plural(list.items.length, 'filme', 'filmes'),
     list.ranked && 'numerada',
-    list.private && 'privada',
+    list.visibility === 'private' && 'privada',
     list.hidden && 'oculta pela moderação',
   ]
     .filter(Boolean)
     .join(', ')
-}
-
-/** Whose public Listas a Feed item opens: the one who made or changed the Lista; null for any other item. */
-export function listsOwner(item: PersonalFeedItem) {
-  if (item.kind !== 'list') return null
-  const { handle, name } = item.person
-  return { handle, name, action: `Ver as Listas de ${name}` }
 }
 
 /** The heading and the empty line of Listas: hers (`null`), or the ones she sees of another Perfil. */
@@ -378,7 +272,7 @@ export function listsWords(owner: string | null) {
   return owner === null
     ? {
         heading: 'Listas',
-        empty: 'Você ainda não tem nenhuma Lista. Crie as suas no site.',
+        empty: 'Você ainda não tem nenhuma Lista. Crie a primeira aqui.',
       }
     : {
         heading: `Listas de ${owner}`,
@@ -386,11 +280,41 @@ export function listsWords(owner: string | null) {
       }
 }
 
+/** What the phone saves of a Lista: the whole of it, as the site's editor does. */
+export function listSaveBody(
+  list: ListJsonView,
+  change: Partial<SocialActions['lista-salvar']> = {},
+): SocialActions['lista-salvar'] {
+  return {
+    id: list.id,
+    title: list.title,
+    description: list.description,
+    ranked: list.ranked,
+    visibility: list.visibility,
+    items: list.items.map(({ film, note }) => ({ film, note })),
+    ...change,
+  }
+}
+
+/** The films of a Lista with the one at `index` moved by `by` places ("Subir", "Descer"); the same list at an end. */
+export function moveItem<T>(
+  items: readonly T[],
+  index: number,
+  by: -1 | 1,
+): T[] {
+  const to = index + by
+  if (to < 0 || to >= items.length || index < 0 || index >= items.length)
+    return [...items]
+  const moved = [...items]
+  const [item] = moved.splice(index, 1)
+  moved.splice(to, 0, item as T)
+  return moved
+}
+
 /** The pages read so far, with the next one appended: its `next` and the rest of it (a history's `total`). */
-export function appendPage<P extends { items: unknown[]; next: string | null }>(
-  shown: P | null,
-  page: P,
-): P {
+export function appendPage<
+  P extends { items: readonly unknown[]; next: string | null },
+>(shown: P | null, page: P): P {
   return shown ? { ...page, items: [...shown.items, ...page.items] } : page
 }
 
@@ -399,10 +323,10 @@ export function companyText({
   named,
   you,
   others,
-}: Extract<PersonalFeedItem, { kind: 'session' }>['with']) {
+}: Extract<FeedItemView, { kind: 'session' }>['with']) {
   const all = [
     ...(you ? ['você'] : []),
-    ...named,
+    ...named.map((person) => person.name),
     ...(others > 0 ? [`mais ${plural(others, 'pessoa', 'pessoas')}`] : []),
   ]
   const last = all.at(-1)
@@ -412,7 +336,7 @@ export function companyText({
 
 /** The line that opens a Feed item, in the site's words: "Ana viu", "Ana reviu", "Ana viu 3 filmes", "Ana criou uma
  * Lista", "Ana mudou uma Lista". */
-export function feedHeadline(item: PersonalFeedItem) {
+export function feedHeadline(item: FeedItemView) {
   const name = item.person.name
   switch (item.kind) {
     case 'imports':
@@ -425,12 +349,12 @@ export function feedHeadline(item: PersonalFeedItem) {
 }
 
 /** The line under a Feed item's headline: the day, where from, with whom, or what the Lista has. */
-export function feedDetails(item: PersonalFeedItem) {
+export function feedDetails(item: FeedItemView) {
   switch (item.kind) {
     case 'imports':
       return [
         item.day ? dayText(item.day) : 'Não lembra quando',
-        `pelo ${SOURCES[item.source] ?? 'import'}`,
+        `pelo ${SOURCES[item.source.kind] ?? 'import'}`,
       ].join(' · ')
     case 'list':
       return [
@@ -451,20 +375,44 @@ export function feedDetails(item: PersonalFeedItem) {
         .filter(Boolean)
         .join(' · ')
     case 'watch':
-      return watchDetails({ ...item.watch, private: false })
+      return watchDetails(item.watch)
   }
 }
 
+/** What a Curtida or a comment on a Feed item names: the watch's, the import day's, or the Lista's. */
+export function feedTarget(item: FeedItemView) {
+  switch (item.kind) {
+    case 'list':
+      return `list:${item.list.id}`
+    case 'imports':
+      return item.target
+    default:
+      return item.watch.target
+  }
+}
+
+/** "2 Curtidas · 1 comentário"; empty with none. */
+export function countsText(
+  counts: { hearts: number; comments: number } | undefined,
+) {
+  if (!counts) return ''
+  return [
+    counts.hearts > 0 && plural(counts.hearts, 'Curtida', 'Curtidas'),
+    counts.comments > 0 && plural(counts.comments, 'comentário', 'comentários'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /** The line under a Resenha's title: who, the day, the Nota, Reprise and the Curtidas and comments. */
-export function writeupDetails(writeup: PersonalWriteup) {
+export function writeupDetails(writeup: WriteupView) {
+  const { watch } = writeup
   return [
     writeup.person.name,
-    writeup.day ? dayText(writeup.day) : 'Não lembra quando',
-    writeup.rating !== null && `Nota ${writeup.rating}`,
-    writeup.rewatch && 'Reprise',
-    writeup.hearts > 0 && plural(writeup.hearts, 'Curtida', 'Curtidas'),
-    writeup.comments > 0 &&
-      plural(writeup.comments, 'comentário', 'comentários'),
+    watch.day ? dayText(watch.day) : 'Não lembra quando',
+    watch.rating !== null && `Nota ${watch.rating}`,
+    watch.rewatch && 'Reprise',
+    countsText(writeup.counts),
   ]
     .filter(Boolean)
     .join(' · ')
