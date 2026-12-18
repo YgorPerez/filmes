@@ -1,7 +1,11 @@
 package cloud.temestudo.finder
 
 import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,6 +17,20 @@ import org.robolectric.annotation.Config
 class PlayerMenuTest {
     private val source = PanelSection("source", "Fonte", listOf(PanelChoice("Fonte 1", true) {}, PanelChoice("Fonte 2", false) {}))
 
+    /** packages/finder/player-options-golden.json, which the web's player-options.ts writes. */
+    private val golden by lazy {
+        JSONObject(listOf("../player-options-golden.json", "packages/finder/player-options-golden.json").map(::File).first { it.exists() }.readText())
+    }
+
+    @Test fun opcoesAndTheBarFollowTheOrderAndLabelsTheWebShares() {
+        val rows = golden.getJSONArray("rows")
+        assertEquals((0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("key") to row.getString("label") } },
+            PlayerOptions.rows)
+        val bar = golden.getJSONArray("bar")
+        assertEquals((0 until bar.length()).map(bar::getString), PlayerOptions.bar)
+        assertFalse("Velocidade" in PlayerOptions.bar)
+    }
+
     @Test fun opcoesListsItsRowsInTheWebOrderWithTheirValues() {
         val rows = optionRows(source = source, sourceValue = "1080p · H.264", speed = speedSection(1.5f) {},
             quality = qualitySection(1080) {}, appearance = appearanceRow(SubtitleAppearance(), false, {}) {},
@@ -20,6 +38,38 @@ class PlayerMenuTest {
         assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Aparência da legenda", "Janela flutuante", "Você › Reprodução"),
             rows.map { it.label })
         assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Padrão", null, null), rows.map { it.value })
+    }
+
+    @Test fun controlesConectadosSaysHowManyWithItsOwnIconAndKeepsTheCodeInside() {
+        val remote = remoteRow("4821", listOf("p1" to "Celular da Iara")) {}
+        val rows = optionRows(speed = speedSection(1f) {}, settings = {}, remote = remote)
+        assertEquals(listOf("Velocidade", "Controles conectados", "Você › Reprodução"), rows.map { it.label })
+        assertEquals("1 conectado", remote.value)
+        assertNotEquals(R.drawable.player_tracks, remote.icon)
+        assertEquals(listOf("Desconectar Celular da Iara"), remote.lists.single().choices.map { it.label })
+        assertEquals("Controles conectados", remote.lists.single().title)
+        assertEquals("Código desta TV: 4821", remote.lists.single().note)
+        val none = remoteRow("4821", emptyList()) {}
+        assertEquals("Nenhum", none.value)
+        assertEquals("Nenhum controle conectado. Código desta TV: 4821", none.lists.single().note)
+        assertEquals("2 conectados", remoteRow("4821", listOf("a" to "A", "b" to "B")) {}.value)
+    }
+
+    @Test fun aSourceWithNoTrackMedia3CanListStillShowsItsAudio() {
+        val audio = audioSection(emptyList()) {}
+        assertEquals("Áudio", audio.title)
+        assertEquals(listOf("Áudio desta fonte"), audio.choices.map { it.label })
+        assertEquals(true, audio.choices.single().selected)
+    }
+
+    @Test fun thePhonePanelLeavesThePlayButtonClearAndTheTvKeepsItsWidth() {
+        // A phone in landscape: 851 dp wide, its play button 84 dp in the middle.
+        assertEquals(320, panelWidthDp(851, false))
+        assertEquals(true, 851 - panelWidthDp(851, false) >= 851 / 2 + 42)
+        assertEquals(262, panelWidthDp(640, false))
+        assertEquals(true, 640 - panelWidthDp(640, false) >= 640 / 2 + 42)
+        assertEquals(240, panelWidthDp(480, false))
+        assertEquals(420, panelWidthDp(960, true))
     }
 
     @Test fun rowsTheViewingCannotOfferAreLeftOut() {

@@ -62,6 +62,11 @@ import {
   subtitleSections,
   type ListedTrack,
 } from '@filmes/finder/web-player'
+import {
+  PLAYER_OPTION_ROWS,
+  optionRowLabel,
+  type PlayerOptionKey,
+} from '@filmes/finder/player-options'
 import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
 import {
@@ -430,7 +435,7 @@ function useSpeedGroup(): PanelGroup {
 const PANEL_TITLES = {
   tracks: 'Áudio e legendas',
   details: 'Detalhes',
-  speed: 'Velocidade',
+  speed: optionRowLabel('speed'),
 } as const
 
 /** The current choice's label, for the row of Opções that opens the list. */
@@ -440,7 +445,7 @@ const chosen = (group: PanelGroup) =>
 /** Opções › Fonte (#2046): the sources by resolution, with what each is. */
 function sourceRow(source: Source, player: PlayerControls): MenuRow {
   return {
-    label: 'Fonte',
+    label: optionRowLabel('source'),
     value: playingSource(source),
     icon: <Icon name="list" size={20} />,
     page: (
@@ -454,41 +459,46 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
 }
 
 /** Opções (#2043): a row per submenu, each with its current value, then
- * the rows that act at once or leave the player. */
+ * the rows that act at once or leave the player, in the order and with the
+ * labels Android uses too (`PLAYER_OPTION_ROWS`, #2098). */
 function optionRows(
   source: MenuRow,
   speed: PanelGroup,
   quality: PanelGroup,
   appearance: MenuRow,
 ): MenuRow[] {
-  return [
+  const rows: Record<Exclude<PlayerOptionKey, 'remote'>, MenuRow> = {
     source,
-    {
-      label: 'Velocidade',
+    speed: {
+      label: optionRowLabel('speed'),
       value: chosen(speed),
       icon: <SpeedIcon />,
       list: speed,
     },
-    {
-      label: quality.label,
+    quality: {
+      label: optionRowLabel('quality'),
       value: chosen(quality),
       icon: <Icon name="film" size={20} />,
       list: quality,
     },
     appearance,
     ...ACTION_ROWS,
-  ]
+  }
+  // Controles conectados is a TV's that receives from phones: the web has none.
+  return PLAYER_OPTION_ROWS.flatMap(({ key }) =>
+    key === 'remote' ? [] : [rows[key]],
+  )
 }
 
 /** The rows of Opções that act at once, or leave the player. */
-const ACTION_ROWS: MenuRow[] = [
-  {
-    label: 'Janela flutuante',
+const ACTION_ROWS = {
+  float: {
+    label: optionRowLabel('float'),
     render: ({ className, children }) => (
       <PiPButton
         className={className}
         render={(attrs) => (
-          <button {...attrs} aria-label="Janela flutuante">
+          <button {...attrs} aria-label={optionRowLabel('float')}>
             {children}
           </button>
         )}
@@ -496,14 +506,14 @@ const ACTION_ROWS: MenuRow[] = [
     ),
     icon: <PipEnterIcon />,
   },
-  {
-    label: 'Transmitir',
+  cast: {
+    label: optionRowLabel('cast'),
     render: ({ className, children }) => (
       <CastButton
         // Shown only with a device to cast to, as a streaming app does.
         className={className + ' data-disabled:hidden'}
         render={(attrs) => (
-          <button {...attrs} aria-label="Transmitir">
+          <button {...attrs} aria-label={optionRowLabel('cast')}>
             {children}
           </button>
         )}
@@ -511,9 +521,9 @@ const ACTION_ROWS: MenuRow[] = [
     ),
     icon: <CastEnterIcon />,
   },
-  {
+  settings: {
     // Her playback preferences, out of the player (#2041).
-    label: 'Você › Reprodução',
+    label: optionRowLabel('settings'),
     render: ({ className, children }) => (
       <AppLink href={AUDIO_PROFILE_PATH} className={className}>
         {children}
@@ -521,7 +531,7 @@ const ACTION_ROWS: MenuRow[] = [
     ),
     icon: <InlineIcon name="sliders" />,
   },
-]
+} satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
 function Panel({
   kind,
@@ -969,7 +979,7 @@ function Transport() {
  * volume at the left, what is playing in the middle, and at the right the
  * panels and Tela cheia. In a narrow frame or on a touch screen the middle
  * of the picture holds play and the jumps, there is no volume, and
- * Velocidade is in Opções. */
+ * Velocidade is in Opções alone, as on Android's phone and TV (#2098). */
 function Row({
   open,
   next,
@@ -1017,8 +1027,10 @@ function Row({
           </button>
         )}
         {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
+        {/* With a mouse, as the volume: one click to Velocidade. On a touch
+            screen and on a TV it is only in Opções (#2098). */}
         <span className="hidden pointer-fine:@lg:contents">
-          {panelButton('speed', 'Velocidade', <SpeedIcon />)}
+          {panelButton('speed', optionRowLabel('speed'), <SpeedIcon />)}
         </span>
         {panelButton('options', 'Opções', <GearIcon />)}
         <Fullscreen />

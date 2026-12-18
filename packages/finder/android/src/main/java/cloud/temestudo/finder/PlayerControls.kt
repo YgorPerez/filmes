@@ -157,7 +157,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /**
      * The bottom row, as the web's (#2043): on TV −10 s, play and +10 s at the left; the title in
-     * the middle; then Próximo episódio, Áudio e legendas, Velocidade and Opções at the right. On the
+     * the middle; then Próximo episódio, Áudio e legendas and Opções at the right ([PlayerOptions.bar]). On the
      * phone, as on a touch screen on the web, the transport stays in the middle of the picture.
      */
     val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -275,7 +275,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             leftMargin = side
             topMargin = edge + dp(4)
         })
-        addView(panel, LayoutParams(minOf(dp(420), (resources.displayMetrics.widthPixels * .92f).toInt()), -1, Gravity.END))
+        val metrics = resources.displayMetrics
+        addView(panel, LayoutParams(dp(panelWidthDp((metrics.widthPixels / metrics.density).toInt(), television)), -1, Gravity.END))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             chrome.setPadding(cut.left, cut.top, cut.right, 0)

@@ -42,11 +42,7 @@ internal fun trackSections(media: Player?, playback: TitlePlayback?, picked: () 
     }
     val sections = mutableListOf<PanelSection>()
     val audio = tracks.available(C.TRACK_TYPE_AUDIO)
-    if (audio.isNotEmpty()) sections += PanelSection("audio", "Áudio", audio.mapIndexed { i, track ->
-        PanelChoice(trackName(track.format, i + 1, true), track.group.isTrackSelected(track.index)) {
-            choose(C.TRACK_TYPE_AUDIO, track)
-        }
-    })
+    sections += audioSection(audio) { choose(C.TRACK_TYPE_AUDIO, it) }
     val text = tracks.available(C.TRACK_TYPE_TEXT)
     sections += subtitleSection(text, playback) { choose(C.TRACK_TYPE_TEXT, it) }
     val chosen = text.firstOrNull { it.group.isTrackSelected(it.index) }
@@ -87,6 +83,16 @@ internal fun delayLabel(ms: Long): String {
     val tenths = kotlin.math.abs(ms) / 100
     return "$sign${tenths / 10},${tenths % 10} s"
 }
+
+/**
+ * Áudio, always above Legendas, as the web's (#2098): the file's tracks, or, when Media3 lists none
+ * it can play, the one the source plays, so a source without subtitles still shows its audio.
+ */
+internal fun audioSection(audio: List<Track>, choose: (Track) -> Unit) = PanelSection("audio", "Áudio",
+    if (audio.isEmpty()) listOf(PanelChoice("Áudio desta fonte", true) {})
+    else audio.mapIndexed { i, track ->
+        PanelChoice(trackName(track.format, i + 1, true), track.group.isTrackSelected(track.index)) { choose(track) }
+    })
 
 /**
  * Legendas as the web lists them (#2056): Sem legendas, then by language, her languages first and
