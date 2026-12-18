@@ -3,6 +3,7 @@ import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
+import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
   POSITION_FAILURE,
   RECOVERY_LABELS,
@@ -177,7 +178,7 @@ export function EpisodeAction({
   ) : (
     <Button variant="secondary" onClick={select}>
       <InlineIcon name="play" className="size-[18px]" />
-      {`Reproduzir ${episode.code}`}
+      {episodePlayLabel({ code: episode.code })}
     </Button>
   )
 }
@@ -358,7 +359,7 @@ function PlayRow({
         {start
           ? 'Continuar de ' + clockText(start)
           : episode
-            ? 'Reproduzir ' + episode
+            ? episodePlayLabel({ code: episode })
             : 'Assistir filme'}
       </Button>
       {onRemove && (

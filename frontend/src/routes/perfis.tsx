@@ -223,7 +223,9 @@ function CasaPlayer({
   const chooser = selected.viewers.find((p) => p.person === selected.chooser)
   if (!chooser) return null
   const continuing = cardInfo(item).continuing
-  const resumeNow = continuar === 'sim' && continuing
+  // `continuar=sim` plays at once: where she stopped, or a film from the
+  // start, as the hero's Assistir asks (#2103).
+  const resumeNow = continuar === 'sim' && (continuing || item.kind !== 'show')
   const remove = continuing && (
     <RemoveFromContinue household={household} selected={selected} item={item} />
   )
