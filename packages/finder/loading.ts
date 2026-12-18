@@ -77,3 +77,21 @@ export function shelfMemory<T>() {
     },
   }
 }
+
+type Shown = { kind: string; viewers?: readonly { person: string }[] }
+
+const sameViewers = (a: Shown, b: Shown) =>
+  JSON.stringify(a.viewers?.map((v) => v.person)) ===
+  JSON.stringify(b.viewers?.map((v) => v.person))
+
+/** What she sees once a kept page came newer from the server (#2152): the
+ * same people's shelves take the new rows, and keep the title or the search
+ * she opened on them; the picker takes the new profiles. Any other page
+ * stays as it is. */
+export function freshScreen<S extends Shown>(current: S, next: S): S {
+  if (current.kind !== next.kind) return current
+  if (current.kind === 'profiles') return next
+  if (current.kind !== 'shelf' || !sameViewers(current, next)) return current
+  const { shelf } = next as S & { shelf: unknown }
+  return { ...current, shelf }
+}

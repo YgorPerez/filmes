@@ -110,10 +110,12 @@ import {
   screenTab,
   shellAfter,
   shelfMemory,
+  freshScreen,
   type Opening,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
+import { devicePageStore, offlineNote, savedPages } from './page-cache'
 
 const device: {
   origin: string
@@ -123,11 +125,17 @@ const device: {
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
 } = NativeModules.FinderDevice
-async function request(action: string, body?: Record<string, unknown>) {
+async function network(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
   )
 }
+/** What she has seen stays on the phone across launches (#2152). */
+const pages = savedPages(
+  network,
+  devicePageStore((action, body) => device.call(action, body)),
+)
+const request = device.television ? network : pages.request
 const client = finderClient(request)
 const account = personalClient(request)
 function DeviceName({
@@ -646,10 +654,14 @@ function useScreen() {
     })
   }, [])
   const [navigation] = useState(screenNavigation)
+  const shown = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(
+    undefined,
+  )
   const open = useCallback(
     async (load: ScreenLoader, options: OpenOptions = {}) => {
       const { shelves = false } = options
       const isCurrent = navigation.begin()
+      shown.current = { load, isCurrent }
       setScreen((current) => opening(current, options))
       try {
         const result = await load(isCurrent)
@@ -673,19 +685,39 @@ function useScreen() {
   )
   /** Leaves the page on its way for one she tapped in the shell. */
   const interrupt = useCallback(() => void navigation.begin(), [navigation])
+  /** A kept page came newer (#2152): the page she is on reads it again,
+   * without the skeleton. */
+  const reread = useCallback(async () => {
+    const last = shown.current
+    if (!last?.isCurrent()) return
+    const next = await last.load(last.isCurrent).catch(() => undefined)
+    if (next && last.isCurrent())
+      setScreen((current) => freshScreen(current, next))
+  }, [setScreen])
   return {
     screen,
     shelfShell: shell?.kind === 'shelf' ? shell : undefined,
     setScreen,
     open,
     interrupt,
+    reread,
     afterDownload: navigation.afterDownload,
   }
 }
 
 function Finder() {
-  const { screen, shelfShell, setScreen, open, interrupt, afterDownload } =
-    useScreen()
+  const {
+    screen,
+    shelfShell,
+    setScreen,
+    open,
+    interrupt,
+    reread,
+    afterDownload,
+  } = useScreen()
+  // The Casa was refused while she saw kept pages: start over, as a launch.
+  const restart = useCallback(() => void open(home, { shelves: true }), [open])
+  const offline = useKeptPages(reread, restart)
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -1107,6 +1139,7 @@ function Finder() {
         return (
           <PersonalArea
             account={account}
+            listen={device.television ? undefined : pages.listen}
             back={() => setScreen(screen.back)}
             openUrl={(url) =>
               void Linking.openURL(url).catch(() =>
@@ -2032,6 +2065,14 @@ function Finder() {
   return (
     <View style={{ flex: 1, backgroundColor: canvas }}>
       {remote}
+      {offline && tab && (
+        <Text
+          accessibilityRole="text"
+          className="px-4 py-1 text-caption text-fg-2"
+        >
+          {offlineNote(offline)}
+        </Text>
+      )}
       {rail ? (
         <View style={{ flex: 1, flexDirection: 'row' }}>
           <View style={{ width: 240, justifyContent: 'center' }}>
@@ -2127,6 +2168,23 @@ function ShellNavigation({
       items={items}
     />
   )
+}
+
+/** When a kept page was saved, while the server does not answer; a newer
+ * page reads the screen again, and a refused Casa starts over (#2152). */
+function useKeptPages(reread: () => Promise<void>, refused: () => void) {
+  const [offline, setOffline] = useState<string>()
+  useEffect(() => {
+    if (device.television) return
+    return pages.listen((event) => {
+      if (event.kind === 'offline') setOffline(event.savedAt)
+      if (event.kind === 'online') setOffline(undefined)
+      if (event.kind === 'fresh' && !event.key.startsWith('conta:'))
+        void reread()
+      if (event.kind === 'refused' && !event.personal) refused()
+    })
+  }, [reread, refused])
+  return offline
 }
 
 /** The shelves she last saw with these people, kept for this run (#2148). */
