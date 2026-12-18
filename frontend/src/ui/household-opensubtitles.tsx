@@ -9,6 +9,7 @@ import type { HouseholdPage } from '#/platform/households'
 import { OPEN_SUBTITLES } from '@filmes/finder/administration'
 import { FIELD } from './ds/button-class'
 import { shortDate } from './dates'
+import { ServiceStatusBadge } from './household-service-status'
 import { Submit } from './person-parts'
 import { ValidatedForm } from './post-form'
 
@@ -96,6 +97,13 @@ export function HouseholdOpenSubtitlesSection({
         <p className="text-meta text-ink-2">
           {copy.linked(account.username, shortDate(account.configuredOn))}
         </p>
+      )}
+      {account !== null && (
+        <ServiceStatusBadge
+          household={household}
+          service="opensubtitles"
+          copy={copy}
+        />
       )}
       <Form household={household} action="opensubtitles" label={copy.link}>
         {(busy) => <LoginFields busy={busy} />}

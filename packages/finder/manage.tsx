@@ -9,6 +9,7 @@ import {
   HOUSEHOLDS,
   type AdminPage,
   OPEN_SUBTITLES,
+  statusLine,
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
@@ -380,6 +381,11 @@ function Settings({
           {data.openSubtitles && (
             <Text style={body}>
               {OPEN_SUBTITLES.linked(data.openSubtitles)}
+            </Text>
+          )}
+          {data.status?.opensubtitles && (
+            <Text style={body}>
+              {statusLine(data.status.opensubtitles, OPEN_SUBTITLES)}
             </Text>
           )}
           {field(

@@ -4,6 +4,10 @@
 // download costs the quota of the account, or the app key's anonymous one,
 // which is why every file is downloaded once and kept for every Casa.
 import { createHash } from 'node:crypto'
+import type {
+  OpenSubtitlesAccount,
+  ServiceStatus,
+} from '@filmes/finder/administration'
 import { releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
 
 export type OpenSubtitlesLogin = { username: string; password: string }
@@ -88,16 +92,36 @@ async function logIn(login: OpenSubtitlesLogin, signal: AbortSignal) {
   return session
 }
 
-/** Whether OpenSubtitles takes the login, before a Casa keeps it. */
-export async function checkOpenSubtitlesLogin(
+/** Whether OpenSubtitles takes the login, and what is left of its quota
+ * today (#2132): the check before a Casa keeps it and the Casa's live
+ * status. A fresh login each time, so a password changed there shows up. */
+export async function openSubtitlesStatus(
   login: OpenSubtitlesLogin,
-): Promise<'ok' | 'refused' | 'unavailable'> {
-  if (!key()) return 'unavailable'
-  try {
-    const done = await logIn(login, AbortSignal.timeout(8000))
-    return done === 'refused' ? 'refused' : 'ok'
-  } catch {
-    return 'unavailable'
+  signal: AbortSignal,
+): Promise<ServiceStatus<OpenSubtitlesAccount>> {
+  if (!key()) return { state: 'unavailable' }
+  const session = await logIn(login, signal)
+  if (session === 'refused') return { state: 'refused' }
+  const reply = await fetch(session.base + 'infos/user', {
+    headers: headers(session.token),
+    signal,
+  })
+  if (!reply.ok) throw new Error('opensubtitles.com user ' + reply.status)
+  const { data } = (await reply.json()) as {
+    data?: {
+      level?: unknown
+      remaining_downloads?: unknown
+      allowed_downloads?: unknown
+    }
+  }
+  return {
+    state: 'active',
+    detail: {
+      username: login.username,
+      level: typeof data?.level === 'string' ? data.level : '',
+      remaining: Number(data?.remaining_downloads) || 0,
+      allowed: Number(data?.allowed_downloads) || 0,
+    },
   }
 }
 

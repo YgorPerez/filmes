@@ -148,6 +148,50 @@ export const OPEN_SUBTITLES = {
   linking: 'Conferindo…',
   unlink: 'Desligar conta',
   unlinking: 'Desligando…',
+  active: ({ username, remaining, allowed }: OpenSubtitlesAccount) =>
+    `Conta ${username} ativa: ${remaining} de ${allowed} downloads restantes hoje.`,
+  refused:
+    'O OpenSubtitles recusou o login salvo. Ligue a conta de novo com o usuário e a senha de agora.',
+}
+
+/** A service a Casa configured, as it answers now (map #2129): active with
+ * what matters for it, refused (the login or key no longer works), or
+ * unavailable (it did not answer in time). */
+export type ServiceStatus<Detail> =
+  | { state: 'active'; detail: Detail }
+  | { state: 'refused' }
+  | { state: 'unavailable' }
+
+/** The Casa's OpenSubtitles account, as OpenSubtitles reports it (#2132). */
+export type OpenSubtitlesAccount = {
+  username: string
+  level: string
+  remaining: number
+  allowed: number
+}
+
+/** What each service's active status carries; DeepL (#2133) and debrid
+ * (#2134) add theirs. */
+export type ServiceDetails = { opensubtitles: OpenSubtitlesAccount }
+
+/** The status of each service the Casa configured; one it did not is
+ * left out. */
+export type ServiceStatuses = {
+  [Service in keyof ServiceDetails]?: ServiceStatus<ServiceDetails[Service]>
+}
+
+/** The copy a status shares across services. */
+export const SERVICE_STATUS = {
+  unavailable: 'Não deu para conferir agora: o serviço não respondeu.',
+}
+
+/** The line a service's badge says. */
+export function statusLine<Detail>(
+  status: ServiceStatus<Detail>,
+  copy: { active: (detail: Detail) => string; refused: string },
+) {
+  if (status.state === 'active') return copy.active(status.detail)
+  return status.state === 'refused' ? copy.refused : SERVICE_STATUS.unavailable
 }
 
 export type Member = { person: string; name: string; owner: boolean }
@@ -163,6 +207,8 @@ export type AdminPage = {
   deepl?: boolean
   /** The OpenSubtitles account linked (#1956), by user name. */
   openSubtitles?: string
+  /** The live status of the services it configured (#2132). */
+  status?: ServiceStatuses
   saved: boolean
 }
 
