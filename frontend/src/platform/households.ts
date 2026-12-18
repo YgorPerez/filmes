@@ -11,7 +11,13 @@ import {
   keepReading,
   withLocalReading,
 } from '../../server/subtitles/local'
-import { checkOpenSubtitlesLogin } from '../../server/subtitles/opensubtitles-com'
+import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
+import type { ServiceStatuses } from '@filmes/finder/administration'
+import {
+  checkService,
+  forgetServiceStatus,
+  serviceStatuses,
+} from './household-services'
 import { moreLanguages } from '../../server/subtitles'
 import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
@@ -956,6 +962,12 @@ interface Households {
     household: string,
     owner: Owner,
   ): Promise<Outcome<HouseholdOpenSubtitlesStatus | null>>
+  /** The live status of the services it configured (#2132); null for
+   * one she is not a Dono member of. */
+  serviceStatus(
+    household: string,
+    owner: Owner,
+  ): Promise<ServiceStatuses | null>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
   act(
     household: string,
@@ -1030,7 +1042,7 @@ function memberAction(
 
 /** The Casa's Serviços and keys: the debrid one, DeepL's (#1944) and the
  * OpenSubtitles login (#1956). */
-function keyAction(
+async function keyAction(
   engine: Engine,
   household: string,
   action: KeyAction,
@@ -1058,8 +1070,11 @@ function keyAction(
     case 'deepl-remove':
       return engine.run(removeHouseholdDeepl({ household }), as)
     case 'opensubtitles':
-    case 'opensubtitles-remove':
-      return openSubtitlesAct(engine, household, action, as)
+    case 'opensubtitles-remove': {
+      const done = await openSubtitlesAct(engine, household, action, as)
+      if (done.exitCode === 0) forgetServiceStatus(household, 'opensubtitles')
+      return done
+    }
   }
 }
 
@@ -1091,6 +1106,8 @@ export function householdsFromEngine(engine: Engine): Households {
       engine.run(readHouseholdOpenSubtitles({ household }), {
         owner: owner.person,
       }),
+    serviceStatus: (household, owner) =>
+      serviceStatuses(engine, household, owner),
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
@@ -1120,8 +1137,10 @@ async function openSubtitlesAct(
   const { username, password } = action
   const read = await engine.run(readHousehold({ household }), as)
   if (read.exitCode !== 0) return read
-  const checked = await checkOpenSubtitlesLogin({ username, password })
-  if (checked !== 'ok') return loginRefused(checked)
+  const checked = await checkService((signal) =>
+    openSubtitlesStatus({ username, password }, signal),
+  )
+  if (checked.state !== 'active') return loginRefused(checked.state)
   return engine.run(
     setHouseholdOpenSubtitles({ household, username, password }),
     as,
@@ -1406,6 +1425,9 @@ export const appNewHouseholdPage = (owner: Owner) =>
 
 export const appHouseholdPage = (household: string, owner: Owner) =>
   householdPage(household, appHouseholds(), owner)
+
+export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
+  appHouseholds().serviceStatus(household, owner)
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
   const { owner, origin } = await identity(request.http)

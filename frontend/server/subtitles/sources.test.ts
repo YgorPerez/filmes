@@ -6,7 +6,7 @@ import {
   subtitleFile,
   type LoginReader,
 } from './index'
-import { checkOpenSubtitlesLogin } from './opensubtitles-com'
+import { openSubtitlesStatus } from './opensubtitles-com'
 import { zipSubtitles } from './zip'
 
 // The sources after Stremio's OpenSubtitles v3 (#1956), from recorded
@@ -27,6 +27,8 @@ const LEON = { imdb: 'tt0110413', hash: '0123456789abcdef', size: 1000 }
 const GOODFELLAS = { imdb: 'tt0099685' }
 const BREAKING_BAD = { imdb: 'tt0903747', season: 2, episode: 3 }
 const LOGIN = { username: 'casa-do-bruno', password: 'fake-password' }
+const checkLogin = async (login: typeof LOGIN) =>
+  (await openSubtitlesStatus(login, new AbortController().signal)).state
 
 beforeEach(() => {
   forgetSubtitles()
@@ -48,6 +50,7 @@ const byImdb =
 const OPENSUBTITLES: Record<string, string> = {
   login: 'opensubtitles-com-login.json',
   download: 'opensubtitles-com-download.json',
+  user: 'opensubtitles-com-user-info.json',
 }
 const SUBSOURCE: Record<string, string> = {
   search: 'subsource-search-tt0903747-season-2.json',
@@ -164,7 +167,7 @@ test('a Casa that kept an old password for the same user never rides the token a
       ? undefined
       : answer('opensubtitles-com-login-refused.json', 401)
   })
-  expect(await checkOpenSubtitlesLogin(LOGIN)).toBe('ok')
+  expect(await checkLogin(LOGIN)).toBe('active')
   const stale = { ...LOGIN, password: 'old-password' }
   const [first] = await findSubtitles(LEON, 'pt-BR', async () => stale)
 
@@ -254,14 +257,14 @@ test('a login OpenSubtitles refuses is not kept; without the app key it cannot b
       ? answer('opensubtitles-com-login-refused.json', 401)
       : undefined,
   )
-  expect(await checkOpenSubtitlesLogin(LOGIN)).toBe('refused')
+  expect(await checkLogin(LOGIN)).toBe('refused')
   vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
-  expect(await checkOpenSubtitlesLogin(LOGIN)).toBe('unavailable')
+  expect(await checkLogin(LOGIN)).toBe('unavailable')
 })
 
-test('a login OpenSubtitles takes is ok', async () => {
+test('a login OpenSubtitles takes is active', async () => {
   stub()
-  expect(await checkOpenSubtitlesLogin(LOGIN)).toBe('ok')
+  expect(await checkLogin(LOGIN)).toBe('active')
 })
 
 test('a ZIP gives only its subtitle files; anything else gives none', () => {

@@ -425,6 +425,11 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
   await page.reload()
   await expect(section).toContainText('Conta casa-e2e ligada em')
   await expect(section).not.toContainText('fake-e2e-password')
+  // The live status fills in after the page opens (#2132); with no
+  // OpenSubtitles key here, it is the badge of a service that did not answer.
+  await expect(section.getByRole('status')).toHaveText(
+    'Não deu para conferir agora: o serviço não respondeu.',
+  )
   await snap(page, info, 'casa-opensubtitles-ligada')
   await section.getByRole('button', { name: 'Desligar conta' }).click()
   await expect(notice(page)).toHaveText('Conta do OpenSubtitles desligada.')

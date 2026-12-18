@@ -1,5 +1,6 @@
 import { expect, test, vi, onTestFinished } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
 import {
   revokeTv,
   signIn,
@@ -419,4 +420,51 @@ test('Casa administration never changes a playback profile or PIN (#1952)', asyn
     { action: 'avatar', person: 'bruno', avatar: 'fox' },
   ])
     expect((await send({ ...action, proof: opened.proof })).status).toBe(403)
+})
+
+test('Casa administration shows the live status of the OpenSubtitles account it links (#2132)', async () => {
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
+  const real = globalThis.fetch
+  const legendas = new URL(
+    '../../tests/fixture/gravacoes/legendas/',
+    import.meta.url,
+  )
+  vi.stubGlobal(
+    'fetch',
+    (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.host !== 'api.opensubtitles.com') return real(input, init)
+      const name = url.pathname.endsWith('/login')
+        ? 'opensubtitles-com-login.json'
+        : 'opensubtitles-com-user-info.json'
+      return Promise.resolve(
+        new Response(readFileSync(new URL(name, legendas))),
+      )
+    },
+  )
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const linked = (await (
+    await device.send({
+      action: 'opensubtitles',
+      username: 'casa-do-bruno',
+      password: 'fake-password',
+      proof: device.proof,
+    })
+  ).json()) as { saved: boolean; status?: unknown }
+  expect(linked.saved).toBe(true)
+  expect(linked.status).toEqual({
+    opensubtitles: {
+      state: 'active',
+      detail: {
+        username: 'casa-do-bruno',
+        level: 'Sub leecher',
+        remaining: 17,
+        allowed: 20,
+      },
+    },
+  })
 })
