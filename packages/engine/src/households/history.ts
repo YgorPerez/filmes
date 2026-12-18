@@ -931,7 +931,7 @@ export type BrowserAccess = HouseholdAccess & {
   browser: string
   proofs?: ReadonlyMap<string, string>
 }
-type GroupAccess = string | BrowserAccess
+export type GroupAccess = string | BrowserAccess
 
 const roster = Effect.fnUntraced(function* (
   h: Household,
@@ -944,7 +944,7 @@ const roster = Effect.fnUntraced(function* (
   return { h, all, locked, members }
 })
 
-const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
+export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
   if (typeof access === 'string') return yield* paired(access)
   const h = yield* sharedHousehold(access)
   const proofs = [...(access.proofs?.values() ?? [])]

@@ -3,6 +3,7 @@ import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
+import { keepsFollowing, type SessionView } from './session-view.ts'
 import {
   readLastViewers,
   rememberedViewers,
@@ -80,6 +81,8 @@ export type ShelfData = {
     group?: readonly Film[]
   }
   rows?: readonly Pick<ShelfData, 'title' | 'films'>[]
+  /** In a group, the Sessão the TV opened for it (#2156). */
+  session?: string
   series?: readonly Film[]
   title: string
   films: readonly Film[]
@@ -116,6 +119,9 @@ type Request = (
     | 'administrar'
     | 'explorar'
     | 'sessao'
+    | 'sessoes'
+    | 'sessao-ler'
+    | 'hoje'
     | 'assistida'
     | 'entrar'
     | 'desbloquear'
@@ -179,6 +185,39 @@ export function pairingWatch(
         asking = false
       }
     },
+    stop() {
+      stopped = true
+    },
+  }
+}
+
+/** Follows a Sessão on screen (#2156), one question at a time like
+ * `pairingWatch`: `load` gets the view, or null while nothing changed, and
+ * `show` gets each new one. It stops once the Votos cannot move any more
+ * (tonight confirmed, or the Sessão told). */
+export function sessionFollow(
+  load: () => Promise<SessionView | null>,
+  show: (view: SessionView) => void,
+) {
+  let asking = false
+  let stopped = false
+  return {
+    async check() {
+      if (asking || stopped) return
+      asking = true
+      try {
+        const view = await load()
+        if (view && !stopped) {
+          show(view)
+          if (!keepsFollowing(view)) stopped = true
+        }
+      } catch {
+        // Offline for now: the next check asks again.
+      } finally {
+        asking = false
+      }
+    },
+    following: () => !stopped,
     stop() {
       stopped = true
     },
@@ -369,8 +408,33 @@ export function finderClient(request: Request) {
       return films
     },
     async group(attendees: string[]): Promise<ShelfData> {
-      const { films } = (await request('sessao', { attendees })) as ShelfData
-      return { title: 'Para você', films }
+      const { films, session } = (await request('sessao', {
+        attendees,
+      })) as ShelfData
+      return { title: 'Para você', films, ...(session && { session }) }
+    },
+    /** The Casa's open Sessões, the latest first (#2156). */
+    async sessions(this: void) {
+      const { sessions } = (await request('sessoes', {})) as {
+        sessions: { id: string; date: string }[]
+      }
+      return sessions
+    },
+    /** The Sessão as its view model; null while it is still `revision`. */
+    async session(
+      this: void,
+      id: string,
+      revision?: string,
+    ): Promise<SessionView | null> {
+      const read = (await request('sessao-ler', {
+        session: id,
+        ...(revision && { revision }),
+      })) as SessionView | { same: true }
+      return 'same' in read ? null : read
+    },
+    /** Hoje é este, in the Sessão this TV opened (ADR 0014). */
+    async confirmTonight(this: void, session: string, film: string) {
+      await request('hoje', { session, film })
     },
     async watched(
       film: string,
