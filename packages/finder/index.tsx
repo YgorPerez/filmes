@@ -105,6 +105,7 @@ import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
+import { TvProfile } from './profile-screen'
 import {
   opening,
   screenTab,
@@ -220,6 +221,8 @@ type Screen =
   | Opening
   /** Sua Conta on a phone (#2102), back to where it opened. */
   | { kind: 'you'; back: Screen }
+  /** Her Perfil on the TV, as her followers see it (#2155). */
+  | { kind: 'herProfile'; person: string; menu: Menu }
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
@@ -1102,6 +1105,15 @@ function Finder() {
             {yourAccount()}
           </>
         )
+      case 'herProfile':
+        return (
+          <TvProfile
+            person={screen.person}
+            read={client.herProfile}
+            openList={client.herList}
+            close={() => setScreen(screen.menu)}
+          />
+        )
       case 'you':
         return (
           <PersonalArea
@@ -1439,6 +1451,16 @@ function Finder() {
               setScreen({ kind: 'device', home: screen.home, menu: screen })
             }
           >
+            {screen.back &&
+              device.television &&
+              button('Seu Perfil', () =>
+                setScreen({
+                  kind: 'herProfile',
+                  person: screen.back?.chooser.person ?? '',
+                  menu: screen,
+                }),
+              )}
+            {screen.back && yourAccount()}
             {screen.back && button('Trocar de perfil', () => void open(home))}
             {screen.back &&
               !device.television &&

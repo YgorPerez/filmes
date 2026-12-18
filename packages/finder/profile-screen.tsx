@@ -11,6 +11,7 @@ import {
   profileCounts,
   watchDetails,
   type HistoryView,
+  type ListPageView,
   type PersonalClient,
   type PersonalProfile,
   type ProfileView,
@@ -63,12 +64,14 @@ export function HistorySection({
   empty,
 }: {
   first: HistoryView
-  read: (before: string | null) => Promise<HistoryView>
+  /** The next page; none where only the first is shown (the TV). */
+  read?: (before: string | null) => Promise<HistoryView>
   empty: string
 }) {
   const [history, setHistory] = useState(first)
   const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
   async function nextPage() {
+    if (!read) return
     setMore('busy')
     try {
       setHistory(appendPage(history, await read(history.next)))
@@ -98,7 +101,7 @@ export function HistorySection({
           Não foi possível ler mais. Tente de novo.
         </Text>
       )}
-      {history.next && more !== 'busy' && (
+      {read && history.next && more !== 'busy' && (
         <Choice onPress={() => void nextPage()}>
           <Text className={label}>Mais do Histórico</Text>
         </Choice>
@@ -207,7 +210,7 @@ export function OtherProfile({
           <ProfileHeader page={loaded.page} />
           <FollowButton account={account} page={loaded.page} />
           <PersonalListsSection
-            account={account}
+            read={(list) => account.list(list.owner, list.id)}
             lists={loaded.page.lists}
             owner={loaded.page.profile.name}
           />
@@ -216,6 +219,65 @@ export function OtherProfile({
               first={loaded.history}
               read={(before) => account.history(before, person.handle)}
               empty={`${loaded.page.profile.name} não mostra o Histórico.`}
+            />
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+/** Her Perfil on the TV (#2155), as her followers see it on the site: the
+ * header, her public Listas and the first page of her Histórico when she
+ * shows it. Nothing private: the TV is the Casa's. */
+export function TvProfile({
+  person,
+  read,
+  openList,
+  close,
+}: {
+  person: string
+  read: (
+    person: string,
+  ) => Promise<ProfileView & { history: HistoryView | null }>
+  openList: (person: string, id: string) => Promise<ListPageView>
+  close: () => void
+}) {
+  const [state, setState] = useState<
+    (ProfileView & { history: HistoryView | null }) | 'busy' | 'failed'
+  >('busy')
+  useEffect(() => {
+    void read(person).then(setState, () => setState('failed'))
+  }, [read, person])
+  return (
+    <>
+      <Choice quiet preferred onPress={close}>
+        <Text className={label}>Voltar</Text>
+      </Choice>
+      {state === 'busy' && (
+        <View
+          accessibilityState={{ busy: true }}
+          style={{ height: 160, backgroundColor: surface, borderRadius: 8 }}
+        />
+      )}
+      {state === 'failed' && (
+        <Text accessibilityRole="alert" className={alert}>
+          Este perfil não tem um Perfil aberto no Finder, ou não deu para lê-lo
+          agora.
+        </Text>
+      )}
+      {typeof state === 'object' && (
+        <>
+          <ProfileHeader page={state} />
+          <PersonalListsSection
+            read={(list) => openList(person, list.id)}
+            lists={state.lists}
+            owner={state.profile.name}
+          />
+          {state.history && (
+            <HistorySection
+              first={state.history}
+              empty={`${state.profile.name} não mostra o Histórico.`}
             />
           )}
         </>

@@ -277,7 +277,10 @@ function SignedIn({
           <Choice onPress={() => setOpened('stats')}>
             <Text className={label}>Estatísticas</Text>
           </Choice>
-          <PersonalListsSection account={account} lists={state.lists.lists} />
+          <PersonalListsSection
+            read={(list) => account.list(list.owner, list.id)}
+            lists={state.lists.lists}
+          />
           <HistorySection
             first={state.history}
             read={(before) => account.history(before)}

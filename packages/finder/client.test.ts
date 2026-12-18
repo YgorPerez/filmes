@@ -1364,3 +1364,29 @@ void test('a group keeps to its youngest child, and the picker says her limit (#
   )
   assert.equal(childDescription({}), '')
 })
+
+await test('the TV reads her Perfil as her followers see it and one of her public Listas (#2155)', async () => {
+  const asked: unknown[] = []
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return path === 'perfil'
+      ? {
+          profile: { handle: 'bruno' },
+          lists: [],
+          favorites: [],
+          history: null,
+        }
+      : { list: { title: 'Faróis', items: [] }, covers: {} }
+  })
+  assert.equal((await client.herProfile('bruno')).profile.handle, 'bruno')
+  assert.equal(
+    (await client.herList('bruno', 'a1b2c3d4e5')).list.title,
+    'Faróis',
+  )
+  assert.deepEqual(asked, [
+    ['perfil', { person: 'bruno' }],
+    ['lista', { person: 'bruno', id: 'a1b2c3d4e5' }],
+  ])
+  const broken = finderClient(async () => ({ profile: null }))
+  await assert.rejects(broken.herProfile('bruno'))
+})

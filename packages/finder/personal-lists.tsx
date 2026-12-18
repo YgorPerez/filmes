@@ -8,7 +8,6 @@ import {
   listsWords,
   type FilmListView,
   type ListPageView,
-  type PersonalClient,
 } from './personal'
 
 type Opened =
@@ -87,23 +86,24 @@ const isMissing = (error: unknown) =>
 /** Her Listas on a phone (#2110), as "Suas Listas" on the site lists them, or with `owner` the ones she sees of
  * another Perfil (#2155), each opening in place. Who may see what is the engine's (`canSee`). */
 export function PersonalListsSection({
-  account,
+  read,
   lists,
   owner = null,
 }: {
-  account: PersonalClient
+  /** Opens one Lista: `list(owner, id)` of her Conta, or the TV's. */
+  read: (list: FilmListView) => Promise<ListPageView>
   lists: readonly FilmListView[]
   /** The name of whose Listas these are; null for her own. */
   owner?: string | null
 }) {
   const words = listsWords(owner)
   const [opened, setOpened] = useState<Opened>({ kind: 'none' })
-  async function open({ owner: of, id }: FilmListView) {
-    setOpened({ kind: 'busy', id })
+  async function open(list: FilmListView) {
+    setOpened({ kind: 'busy', id: list.id })
     try {
-      setOpened({ kind: 'open', page: await account.list(of, id) })
+      setOpened({ kind: 'open', page: await read(list) })
     } catch (error) {
-      setOpened({ kind: 'failed', id, missing: isMissing(error) })
+      setOpened({ kind: 'failed', id: list.id, missing: isMissing(error) })
     }
   }
   if (opened.kind === 'open')

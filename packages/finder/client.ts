@@ -3,6 +3,7 @@ import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
+import type { HistoryView, ListPageView, ProfileView } from './social-views'
 import {
   readLastViewers,
   rememberedViewers,
@@ -115,6 +116,8 @@ type Request = (
   action:
     | 'administrar'
     | 'explorar'
+    | 'perfil'
+    | 'lista'
     | 'sessao'
     | 'assistida'
     | 'entrar'
@@ -345,6 +348,23 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    /** Her Perfil as her followers see it, on the TV (#2155): the site's
+     * view model, and her Histórico's first page when they see it. */
+    async herProfile(this: void, person: string) {
+      const page = (await request('perfil', { person })) as ProfileView & {
+        history: HistoryView | null
+      }
+      if (!page?.profile || !Array.isArray(page.lists))
+        throw new Error('Invalid profile response')
+      return page
+    },
+    /** One of her public Listas, as anyone sees it on the site. */
+    async herList(this: void, person: string, id: string) {
+      const page = (await request('lista', { person, id })) as ListPageView
+      if (!page?.list || !Array.isArray(page.list.items))
+        throw new Error('Invalid list response')
+      return page
     },
     async explore(person: string, filters: Filters) {
       const page = (await request('explorar', { person, filters })) as Discovery
