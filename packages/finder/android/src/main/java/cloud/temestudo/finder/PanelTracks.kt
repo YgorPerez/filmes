@@ -48,15 +48,9 @@ internal fun trackSections(media: Player?, playback: TitlePlayback?, picked: () 
         }
     })
     val text = tracks.available(C.TRACK_TYPE_TEXT)
-    val off = text.none { it.group.isTrackSelected(it.index) }
-    sections += PanelSection("subtitles", "Legendas",
-        listOf(PanelChoice("Desligadas", off) { choose(C.TRACK_TYPE_TEXT, null) }) +
-            text.mapIndexed { i, track ->
-                PanelChoice(trackName(track.format, i + 1, false), track.group.isTrackSelected(track.index)) {
-                    choose(C.TRACK_TYPE_TEXT, track)
-                }
-            },
-        note = if (text.isEmpty()) "Esta fonte não traz legendas." else null)
+    sections += subtitleSection(text, playback) { choose(C.TRACK_TYPE_TEXT, it) }
+    val chosen = text.firstOrNull { it.group.isTrackSelected(it.index) }
+    if (playback != null && chosen != null) syncSection(media, playback, chosen.format.id, picked)?.let { sections += it }
     if (playback != null && text.isNotEmpty()) {
         sections += PanelSection("delay", "Atraso da legenda", stepper = PanelStepper(
             delayLabel(playback.subtitleDelayMs), "−0,1 s", "+0,1 s",
@@ -86,4 +80,50 @@ internal fun delayLabel(ms: Long): String {
     val sign = if (ms > 0) "+" else "−"
     val tenths = kotlin.math.abs(ms) / 100
     return "$sign${tenths / 10},${tenths % 10} s"
+}
+
+/**
+ * Legendas as the web lists them (#2056): Sem legendas, then by language, her languages first and
+ * the rest folded, each entry numbered with what it is ([ExternalSubtitle.label], or "embutida").
+ */
+private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose: (Track?) -> Unit): PanelSection {
+    val listed = text.mapIndexed { i, track ->
+        val subtitle = playback?.subtitleOf(track.format.id)
+        val description = if (subtitle != null) listOfNotNull(subtitle.label,
+            "sincronizada automaticamente".takeIf { playback.syncState(track.format.id) == SyncState.SYNCED }).joinToString(" · ")
+        else listOfNotNull("embutida", track.format.label?.takeIf { it.isNotBlank() },
+            "forçada".takeIf { track.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0 }).joinToString(" · ")
+        ListedTrack(i.toString(), track.language.takeUnless { it == "und" }.orEmpty(), description)
+    }
+    val plan = playback?.plan
+    val languages = plan?.let { listOf(it.subtitleLanguage) + it.subtitleFallbacks }.orEmpty()
+    val choices = subtitleSections(listed, languages).flatMap { section ->
+        section.entries.map { entry ->
+            val track = text[entry.value.toInt()]
+            // Without her languages, nothing is "other".
+            PanelChoice(entry.label, track.group.isTrackSelected(track.index), entry.note, section = section.name,
+                folded = section.folded && languages.isNotEmpty()) { choose(track) }
+        }
+    }
+    val off = text.none { it.group.isTrackSelected(it.index) }
+    return PanelSection("subtitles", "Legendas",
+        if (choices.isEmpty()) emptyList() else listOf(PanelChoice("Sem legendas", off) { choose(null) }) + choices,
+        note = if (text.isEmpty()) "Nenhuma legenda disponível nesta fonte." else null)
+}
+
+/** Sincronização (#2048) of the chosen subtitle, when the server aligned it: Desfazer, Sincronizar de novo. */
+private fun syncSection(media: Player, playback: TitlePlayback, formatId: String?, picked: () -> Unit): PanelSection? {
+    val state = playback.syncState(formatId) ?: return null
+    val synced = state == SyncState.SYNCED
+    return PanelSection("sync", "Sincronização", listOfNotNull(
+        PanelChoice("Desfazer", false) {
+            playback.undoSync(media, formatId)
+            picked()
+        }.takeIf { synced },
+        PanelChoice("Sincronizar de novo", false) {
+            playback.syncAgain(media, formatId)
+            picked()
+        }
+    ), note = (if (synced) "Sincronizada automaticamente" else "No tempo original da legenda") +
+        "\nSincronizar de novo acerta a legenda pelo trecho que está passando.")
 }
