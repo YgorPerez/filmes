@@ -1,4 +1,5 @@
 import { tvProfiles, type Engine } from '@filmes/engine'
+import { LIST_ID, reply as json, viewRefusal } from './app-reply'
 import { historyPage, profilePage, publicList } from './lists'
 
 /** A paired TV's operation: its Casa token and the body it posted. */
@@ -7,14 +8,6 @@ type Play = (
   token: string,
   body: Record<string, unknown>,
 ) => Promise<Response>
-
-const json = (body: unknown, status = 200) =>
-  Response.json(body, {
-    status,
-    headers: { 'cache-control': 'private, no-store' },
-  })
-
-const LIST_ID = /^[0-9a-f]{10}$/
 
 /** The Casa's profile the TV may show, or the answer that refuses it: a
  * profile outside the Casa is a bad request, a locked one waits for its PIN. */
@@ -36,12 +29,7 @@ async function shownProfile(
   return person
 }
 
-const answer = <T>(page: T | 'unknown' | null) =>
-  page === 'unknown'
-    ? json({ error: 'not_found' }, 404)
-    : page === null
-      ? json({ error: 'unavailable' }, 503)
-      : null
+const answer = viewRefusal
 
 /** Her Perfil, Listas and Histórico on the Casa's TV (#2155): only what her
  * followers see, from the site's own builders (ADR 0017). The TV is the

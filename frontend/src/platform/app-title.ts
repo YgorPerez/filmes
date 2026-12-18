@@ -6,7 +6,8 @@ import {
   type PersonAction,
 } from '#/content/person-action'
 import { FILM_ACTIONS } from '#/ui/film-declared'
-import { peopleFromEngine } from './people'
+import { missing, reply, unavailable } from './app-reply'
+import { peopleFromEngine, type Acting } from './people'
 import { titlePage, type Log } from './title-page'
 
 // The title page on the phone and the TV (#2153): `titulo` reads the view
@@ -18,12 +19,6 @@ import { titlePage, type Log } from './title-page'
 
 /** A request of the app for one profile and one title. */
 type Asked = { readonly person: string; readonly film: string }
-
-const reply = (body: unknown, status = 200) =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store' },
-  })
 
 const FILM = /^tt\d+$/
 
@@ -64,8 +59,8 @@ function pageReply(
   refused: (outcome: Outcome<never>) => Response,
   done?: (page: TitlePage) => unknown,
 ) {
-  if (page === null) return reply({ error: 'unavailable' }, 503)
-  if (page === 'unknown') return reply({ error: 'unknown' }, 404)
+  if (page === null) return unavailable()
+  if (page === 'unknown') return missing()
   if ('exitCode' in page) return refused(page)
   return reply(done ? done(page) : page)
 }
@@ -140,17 +135,18 @@ export async function appTitleAction(
   // this title to.
   const kept = await engine.run(tvTitles(token, asked.person, [asked.film]))
   if (kept.exitCode !== 0) return refused(kept)
-  if (!kept.output.includes(asked.film)) return reply({ error: 'unknown' }, 404)
-  const owner = {
+  if (!kept.output.includes(asked.film)) return missing()
+  // The profile acts in her own file and signs the commit with her slug and no e-mail, as the engine's `authorOf` does
+  // for a Pessoa without one: the TV has no Conta.
+  const profile: Acting = {
     person: asked.person,
     name: asked.person,
     email: '',
-    admin: false,
   }
   const done = await peopleFromEngine(engine).act(
     asked.person,
     personActionOf(action, asked.film),
-    owner,
+    profile,
   )
   if (done.exitCode !== 0) {
     if (!done.output.error.code.startsWith('unknown_')) log(done)

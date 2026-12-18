@@ -13,18 +13,11 @@ import {
   type Outcome,
   type PersonLogin as Owner,
 } from '@filmes/engine'
+import { invalid, reply } from './app-reply'
 import { personSessionView, voteAsked, voted } from './device-sessions'
 import { openAsked } from './film-page'
 import type { SocialCaller } from './finder-social'
 import { voteNow } from './session-votes'
-
-const reply = (body: unknown, status = 200) =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store' },
-  })
-
-const invalid = () => reply({ error: 'invalid_request' }, 400)
 
 /** The engine's refusal as the phone reads it: the code, with its status. */
 function refused({ output }: { output: ErrorOutput }) {

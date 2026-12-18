@@ -1,4 +1,3 @@
-import { FLAG_REASON_LABELS as PHONE_FLAG_REASONS } from '@filmes/finder/social-views'
 import type { ChoiceSettingsInput } from '#/content/form-fields'
 import type {
   Bonus,
@@ -1465,10 +1464,6 @@ export const FLAG_REASONS = [
   'spoiler',
   'other',
 ] as const satisfies readonly FlagReason[]
-
-/** Each reason as the dialog, the queue and the notice of an Oculto say it: the same words as the phone's (#2155). */
-export const FLAG_REASON_LABELS: Readonly<Record<FlagReason, string>> =
-  PHONE_FLAG_REASONS
 
 /** What a form did. */
 const MODERATION_NOTICES = [

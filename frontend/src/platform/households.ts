@@ -177,6 +177,7 @@ import {
   type SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
@@ -1438,11 +1439,6 @@ export const serveHouseholdAction = async (
 // their Prateleiras, opens a Sessão, confirms Hoje é este and records what
 // they watched (`/api/tv/<action>`).
 
-const response = (body: unknown, status = 200) =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store' },
-  })
 const invalid = () => response({ error: 'invalid_request' }, 400)
 const expired = () => response({ error: 'expired' }, 410)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
