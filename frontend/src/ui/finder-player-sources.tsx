@@ -9,6 +9,19 @@ import { InlineIcon } from './ds/icons'
 // Opções › Fonte (#2046, map #2041): the Fontes de reprodução by resolution, each with what it is (codec, HDR, size,
 // audio, seeders, provider) and its release name, the one playing checked and the best ranked "recomendada".
 
+/** A release name may break after each dot, not mid-word. */
+const breakable = (release: string) =>
+  release.split('.').map((part, i, parts) => (
+    <Fragment key={i}>
+      {part}
+      {i < parts.length - 1 && (
+        <>
+          .<wbr />
+        </>
+      )}
+    </Fragment>
+  ))
+
 const badge =
   'rounded-xs border border-line px-1.5 text-caption tabular-nums whitespace-nowrap'
 
@@ -46,8 +59,8 @@ function Row({
           ))}
         </span>{' '}
         {row.release && (
-          <span className="line-clamp-2 text-caption break-all text-fg-2">
-            {row.release}
+          <span className="line-clamp-2 text-caption wrap-anywhere text-fg-2">
+            {breakable(row.release)}
           </span>
         )}{' '}
         {row.notes.length > 0 && (

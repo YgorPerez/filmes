@@ -95,7 +95,7 @@ import {
 } from '@filmes/finder/subtitle-appearance'
 
 // The Finder's web player (#1939, map #1932): Video.js 10 with a skin of our own, dark as the room, in the shape of a
-// streaming service's: the picture fills the frame, the controls fade in over a gradient, the pause screen says what is
+// streaming service's: the picture fills the frame, the controls fade in over a dim, the pause screen says what is
 // playing and one side panel holds audio, subtitles and source. hls.js plays an HLS source (the PC service's remux),
 // JASSUB draws an ASS subtitle with its styles, and Google Cast and picture-in-picture come from Video.js. The page loads
 // this module lazily, when the source arrives: none of it is in the page's first JavaScript.
@@ -116,7 +116,7 @@ const HlsJsVideo = lazy(() =>
 const HLS = /\.m3u8($|[?#])/i
 
 const tap =
-  'grid place-items-center rounded-full text-fg transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40'
+  'grid place-items-center rounded-full text-fg transition-colors hover:bg-fg/15 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40'
 const control = tap + ' size-11 [&_svg]:size-6'
 
 type PlayerControls = ReturnType<typeof usePlayer>
@@ -182,6 +182,19 @@ const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
 
 /** Draws an ASS subtitle over the picture with JASSUB, on a canvas of its own
  * (a new one per file: a canvas hands its drawing to the worker once). */
+/** Keeps the renderer in the latest look, and the look for the next one. */
+function useRestyle(
+  renderer: { current: Renderer | undefined },
+  appearance: SubtitleAppearance,
+) {
+  const look = useRef(appearance)
+  useEffect(() => {
+    look.current = appearance
+    if (renderer.current) void restyle(renderer.current, appearance)
+  }, [renderer, appearance])
+  return look
+}
+
 function StyledSubtitles({
   video,
   subtitle,
@@ -198,11 +211,7 @@ function StyledSubtitles({
 }) {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
-  const look = useRef(appearance)
-  useEffect(() => {
-    look.current = appearance
-    if (renderer.current) void restyle(renderer.current, appearance)
-  }, [appearance])
+  const look = useRestyle(renderer, appearance)
   // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
   const offset = -delay / 1000
   const latest = useRef(offset)
@@ -231,7 +240,7 @@ function StyledSubtitles({
       renderer.current = undefined
       void made.then((r) => r?.destroy())
     }
-  }, [video, canvas, subtitle.url])
+  }, [video, canvas, subtitle.url, look])
   return (
     <canvas
       ref={setCanvas}
@@ -466,47 +475,52 @@ function optionRows(
       list: quality,
     },
     appearance,
-    {
-      label: 'Janela flutuante',
-      render: ({ className, children }) => (
-        <PiPButton
-          className={className}
-          render={(attrs) => (
-            <button {...attrs} aria-label="Janela flutuante">
-              {children}
-            </button>
-          )}
-        />
-      ),
-      icon: <PipEnterIcon />,
-    },
-    {
-      label: 'Transmitir',
-      render: ({ className, children }) => (
-        <CastButton
-          // Shown only with a device to cast to, as a streaming app does.
-          className={className + ' data-disabled:hidden'}
-          render={(attrs) => (
-            <button {...attrs} aria-label="Transmitir">
-              {children}
-            </button>
-          )}
-        />
-      ),
-      icon: <CastEnterIcon />,
-    },
-    {
-      // Her playback preferences, out of the player (#2041).
-      label: 'Preferências de reprodução',
-      render: ({ className, children }) => (
-        <AppLink href={AUDIO_PROFILE_PATH} className={className}>
-          {children}
-        </AppLink>
-      ),
-      icon: <InlineIcon name="sliders" />,
-    },
+    ...ACTION_ROWS,
   ]
 }
+
+/** The rows of Opções that act at once, or leave the player. */
+const ACTION_ROWS: MenuRow[] = [
+  {
+    label: 'Janela flutuante',
+    render: ({ className, children }) => (
+      <PiPButton
+        className={className}
+        render={(attrs) => (
+          <button {...attrs} aria-label="Janela flutuante">
+            {children}
+          </button>
+        )}
+      />
+    ),
+    icon: <PipEnterIcon />,
+  },
+  {
+    label: 'Transmitir',
+    render: ({ className, children }) => (
+      <CastButton
+        // Shown only with a device to cast to, as a streaming app does.
+        className={className + ' data-disabled:hidden'}
+        render={(attrs) => (
+          <button {...attrs} aria-label="Transmitir">
+            {children}
+          </button>
+        )}
+      />
+    ),
+    icon: <CastEnterIcon />,
+  },
+  {
+    // Her playback preferences, out of the player (#2041).
+    label: 'Você › Reprodução',
+    render: ({ className, children }) => (
+      <AppLink href={AUDIO_PROFILE_PATH} className={className}>
+        {children}
+      </AppLink>
+    ),
+    icon: <InlineIcon name="sliders" />,
+  },
+]
 
 function Panel({
   kind,
@@ -600,22 +614,24 @@ function DetailsBody({
   )
 }
 
-function ratingsOf({
-  score,
-  imdbRating,
-}: NonNullable<Props['details']>): string[] {
+function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
+  const imdb = imdbRating?.toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
   return [
     // As the pause screen and the ficha say it: "Sua nota: 10 de 10".
-    score &&
-      (score.predicted ? 'Nota prevista: ' : 'Sua nota: ') +
+    score && {
+      text:
+        (score.predicted ? 'Nota prevista: ' : 'Sua nota: ') +
         ratingText(score.text),
-    imdbRating &&
-      'IMDb ' +
-        imdbRating.toLocaleString('pt-BR', {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }),
-  ].filter((rating): rating is string => Boolean(rating))
+      predicted: score.predicted,
+    },
+    imdb && { text: 'IMDb ' + imdb },
+  ].filter(
+    (rating): rating is { text: string; predicted?: boolean } =>
+      Boolean(rating) && typeof rating === 'object',
+  )
 }
 
 /** The source, audio and subtitle in play, named as Opções › Fonte and Áudio
@@ -770,7 +786,6 @@ function TopBar({ details }: { details?: () => void }) {
       <button
         type="button"
         aria-label="Voltar"
-        data-hint="Voltar"
         onClick={back}
         className={control}
       >
@@ -781,7 +796,6 @@ function TopBar({ details }: { details?: () => void }) {
           type="button"
           aria-haspopup="dialog"
           aria-label="Detalhes"
-          data-hint="Detalhes"
           onClick={details}
           className={control}
         >
@@ -1155,6 +1169,7 @@ function Chrome({
       />
       <Controls.Content
         ref={keys}
+        data-controls-content
         data-idle={idle || undefined}
         className={
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
@@ -1424,7 +1439,12 @@ function Skin(props: Props) {
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
       <Player>
-        <Container ref={setFrame} data-theme="dark" className={frameClass}>
+        <Container
+          ref={setFrame}
+          data-player
+          data-theme="dark"
+          className={frameClass}
+        >
           <Media {...props} attach={ref} />
           <Subtitles
             video={video}
@@ -1506,6 +1526,10 @@ function useControlsRoom(frame: HTMLElement | null): CueRoom {
   return room
 }
 
+/** The lines on screen now, or one line's height when none shows. */
+const cueHeight = (frame: HTMLElement) =>
+  frame.querySelector('[data-cue-area]')?.getBoundingClientRect().height || 40
+
 /** The listeners behind useControlsRoom; returns their cleanup. */
 function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
   const shown = (part: string) => {
@@ -1519,14 +1543,20 @@ function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
   const panel = () =>
     frame.querySelector(':scope > dialog[open]')?.getBoundingClientRect()
       .width ?? 0
-  const measure = () =>
+  const measure = () => {
+    const bottom = shown('bottom')
+    const middle = shown('middle')
     setRoom({
-      bottom: shown('bottom')?.height ?? 0,
+      bottom: bottom?.height ?? 0,
       top: shown('top')?.height ?? 0,
       right: panel(),
-      // On a phone, play and the jumps sit mid-picture: no room for a line.
-      covered: Boolean(shown('middle')?.height),
+      // On a touch screen, play and the jumps sit mid-picture: the line
+      // waits for them to fade unless it fits between them and the bar.
+      covered:
+        Boolean(middle?.height && bottom) &&
+        bottom!.top - middle!.bottom < cueHeight(frame) + 16,
     })
+  }
   const resized = new ResizeObserver(measure)
   resized.observe(frame)
   const toggled = new MutationObserver(measure)

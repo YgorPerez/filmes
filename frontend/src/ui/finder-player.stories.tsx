@@ -229,7 +229,10 @@ export const Details: StoryObj<typeof meta> = {
             episode="T1E2 · A volta"
             facts={[2019, '45 min', 'Drama']}
             ageRating="14"
-            ratings={['Nota prevista 8', 'IMDb 7,9']}
+            ratings={[
+              { text: 'Nota prevista: 8 de 10', predicted: true },
+              { text: 'IMDb 7,9' },
+            ]}
             synopsis="Na cidade pequena, a chegada de uma família muda o verão."
             directors={[{ name: 'Ana Souza' }]}
             cast={[{ name: 'Bia Lima' }, { name: 'Caio Reis' }]}

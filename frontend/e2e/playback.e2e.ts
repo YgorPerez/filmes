@@ -561,6 +561,9 @@ async function walkOptions(
   await expect(menu.getByRole('button', { name: /^Fonte/ })).toContainText(
     '48p',
   )
+  // The bar moves beside the open panel: its buttons stay in reach (#2052).
+  const bar = (await opener.boundingBox())!
+  expect(bar.x + bar.width).toBeLessThanOrEqual((await menu.boundingBox())!.x)
   const speed = menu.getByRole('button', { name: /^Velocidade/ })
   await expect(speed).toContainText('Normal')
   await expect(
@@ -568,7 +571,7 @@ async function walkOptions(
   ).toBeVisible()
   // Her preferences are one tap out of the player (#2052).
   await expect(
-    menu.getByRole('link', { name: 'Preferências de reprodução' }),
+    menu.getByRole('link', { name: 'Você › Reprodução' }),
   ).toHaveAttribute('href', '/reproducao')
   await snap(page, info, 'options', video.locator('..'))
   await speed.click()
@@ -618,7 +621,8 @@ test('Qualidade switches to the best source under the cap at the paused time for
   await page.getByRole('button', { name: 'Opções' }).click()
   await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
   const request = page.waitForRequest('**/api/tv/resolver')
-  await page.getByRole('radio', { name: '1080p' }).click()
+  // A cap, and it reads as one (#2052).
+  await page.getByRole('radio', { name: 'Até 1080p' }).click()
   expect((await request).postDataJSON()).toMatchObject({
     maxResolution: 1080,
     from: 0,
@@ -628,7 +632,7 @@ test('Qualidade switches to the best source under the cap at the paused time for
   await expect(video).toHaveJSProperty('paused', true)
   await page.getByRole('button', { name: 'Opções' }).click()
   await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
-    '1080p',
+    'Até 1080p',
   )
   await page.goto('/reproducao')
   await expect(page.getByRole('combobox', { name: 'Qualidade' })).toHaveValue(
@@ -760,6 +764,27 @@ async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
   await expect(panel).toHaveCount(0)
 }
 
+/** A long submenu scrolls under its head: the way back and Fechar stay in
+ * reach on a short screen (#2052). */
+async function expectHeadStays(page: Page) {
+  await page
+    .getByRole('group', { name: 'Controles' })
+    .getByRole('button', { name: 'Opções' })
+    .click()
+  await page.getByRole('button', { name: /^Aparência da legenda/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Aparência da legenda' })
+  await panel.getByText('Personalizar', { exact: true }).click()
+  await panel.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight))
+  await expect(
+    panel.getByText('Personalizar', { exact: true }),
+  ).not.toBeInViewport()
+  await expect(
+    panel.getByRole('button', { name: 'Voltar ao menu' }),
+  ).toBeInViewport()
+  await expect(panel.getByRole('button', { name: 'Fechar' })).toBeInViewport()
+  await page.keyboard.press('Escape')
+}
+
 test('on a phone the panels rise as a sheet under the picture in portrait and stay at its side in landscape and fullscreen @layout', async ({
   page,
   isMobile,
@@ -790,6 +815,7 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectPhoneBar(row)
   await expect(frame.locator('[data-controls-middle]')).toBeVisible()
   await expectSidePanel(page, info, frame)
+  await expectHeadStays(page)
 
   await page.setViewportSize({ width: 390, height: 844 })
   await row.getByRole('button', { name: 'Tela cheia' }).click()

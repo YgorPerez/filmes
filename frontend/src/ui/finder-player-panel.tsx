@@ -206,6 +206,14 @@ const SIDE =
 const focusOnOpen = (button: HTMLButtonElement | null) =>
   button?.focus({ preventScroll: true })
 
+const HEAD = {
+  position: 'sticky',
+  top: '-1rem',
+  zIndex: 1,
+  margin: '-1rem -1rem 0',
+  padding: '1rem 1rem 0.5rem',
+} as const
+
 /** The frame's top: the way back from a submenu, the heading and Fechar. */
 function FrameHead({
   heading,
@@ -219,7 +227,10 @@ function FrameHead({
   onBack?: () => void
 }) {
   return (
-    <div className="flex items-center gap-1">
+    // Stays on top while a long list scrolls, so the way back and Fechar
+    // never leave (a phone held sideways shows three rows). Inline: a
+    // `sticky` utility here would beat the app's own variants of it.
+    <div style={HEAD} className="flex items-center gap-1 bg-raised">
       {onBack && (
         <button
           type="button"
@@ -230,7 +241,10 @@ function FrameHead({
           <Icon name="back" size={20} />
         </button>
       )}
-      <h2 id={heading} className="flex-1 text-title-m">
+      <h2
+        id={heading}
+        className={'flex-1 ' + (onBack ? 'text-title-s' : 'text-title-m')}
+      >
         {title}
       </h2>
       <button
@@ -384,15 +398,22 @@ export function PauseScreen({
         {genres.length > 0 && (
           <p className="text-body-m text-fg-2">{genres.join(', ')}</p>
         )}
-        {score && (
-          <p className="text-body-m">
-            {score.predicted ? 'Nota prevista: ' : 'Sua nota: '}
-            <span className="font-semibold">{ratingText(score.text)}</span>
-          </p>
-        )}
+        {score && <PauseScore {...score} />}
         <PauseAbout synopsis={synopsis} directors={directors} cast={cast} />
       </div>
     </section>
+  )
+}
+
+/** Her Nota, or the Nota prevista in the mark's ink (#2052). */
+function PauseScore({ predicted, text }: { predicted: boolean; text: string }) {
+  return (
+    <p className="text-body-m">
+      {predicted ? 'Nota prevista: ' : 'Sua nota: '}
+      <span className={'font-semibold' + (predicted ? ' text-mark-ink' : '')}>
+        {ratingText(text)}
+      </span>
+    </p>
   )
 }
 
@@ -447,7 +468,8 @@ export function FilmFacts({
   facts: readonly (string | number | null | undefined)[]
   ageRating?: ClassIndRating | null
   /** "Sua nota 8", "IMDb 7,9". */
-  ratings?: readonly string[]
+  /** Each rating; a Nota prevista in the app's light (DESIGN, Two Lights). */
+  ratings?: readonly { text: string; predicted?: boolean }[]
   synopsis?: string | null
   directors?: readonly { name: string }[]
   cast?: readonly { name: string }[]
@@ -464,7 +486,14 @@ export function FilmFacts({
         </p>
       )}
       {ratings.length > 0 && (
-        <p className="text-body-m">{ratings.join(' · ')}</p>
+        <p className="text-body-m">
+          {ratings.map(({ text, predicted }, i) => (
+            <span key={text} className={predicted ? 'text-mark-ink' : ''}>
+              {i > 0 && ' · '}
+              {text}
+            </span>
+          ))}
+        </p>
       )}
       {synopsis && <p className="text-body-m text-fg-2">{synopsis}</p>}
       {directors.length > 0 && (
@@ -503,7 +532,7 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
             <dt className="text-caption text-fg-2">{label}</dt>
             <dd className="text-body-m">{value}</dd>
             {notes.filter(Boolean).map((note) => (
-              <dd key={note} className="text-caption break-all text-fg-2">
+              <dd key={note} className="text-caption wrap-anywhere text-fg-2">
                 {note}
               </dd>
             ))}
@@ -641,8 +670,8 @@ export function DelayStepper({
         </button>
       </div>
       <p className="text-caption text-fg-2">
-        Para mais tarde, +; para antes, −. Vale para este arquivo em todos os
-        aparelhos.
+        Legenda depois da fala? Toque −. Antes da fala? Toque +. Vale para este
+        arquivo em todos os aparelhos.
       </p>
     </section>
   )

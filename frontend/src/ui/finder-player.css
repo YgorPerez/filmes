@@ -34,9 +34,9 @@
   color-scheme: dark;
 }
 
-/* Under a mouse, an icon of the bar says its name and key on hover or
- * focus (#2052): `data-hint`, drawn here, since a `title` never opens on
- * touch. Over the button, under it at the top, kept inside the frame. */
+/* Under a mouse, an icon of the bottom bar says its name and key on hover
+ * or focus (#2052): `data-hint`, drawn here, since a `title` never opens on
+ * touch. Over the button, kept inside the frame. */
 @media (hover: hover) and (pointer: fine) {
   [data-hint] {
     position: relative;
@@ -55,10 +55,6 @@
     white-space: nowrap;
     pointer-events: none;
   }
-  [data-controls-top] [data-hint]::after {
-    top: calc(100% + 0.5rem);
-    bottom: auto;
-  }
   [data-hint]:first-child::after {
     left: 0;
     translate: none;
@@ -67,5 +63,14 @@
     left: auto;
     right: 0;
     translate: none;
+  }
+}
+
+/* A side panel covers the picture's right: the controls move beside it, so
+ * the bar's buttons and the time stay in reach (#2052). Under 32rem the
+ * panel covers the whole frame. */
+@container (min-width: 32rem) {
+  [data-player]:has(> dialog[open]) [data-controls-content] {
+    right: 20rem;
   }
 }

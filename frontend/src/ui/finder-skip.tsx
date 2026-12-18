@@ -49,7 +49,7 @@ export function SkipButton({
     <button
       type="button"
       onClick={onSkip}
-      className="absolute right-4 bottom-32 z-30 min-h-11 rounded-sm bg-scrim/50 px-5 text-control-m text-fg transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-fg"
+      className="absolute right-4 bottom-32 z-30 min-h-11 rounded-sm bg-scrim/50 px-5 text-control-m text-fg transition-colors hover:bg-scrim focus-visible:outline-2 focus-visible:outline-fg"
     >
       {label}
     </button>
