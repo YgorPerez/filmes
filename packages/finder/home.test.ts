@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { searchEntry } from './title-search.ts'
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import {
   cardInfo,
@@ -10,6 +11,34 @@ import {
   trailerEmbed,
   youtubeId,
 } from './home.ts'
+
+void test('one tap on Explorar from Home opens a focused title field on the phone', () => {
+  const opening = { filters: {}, query: '', fromHome: true }
+  assert.equal(searchEntry(opening, false), 'focus')
+})
+
+void test('returning to an empty Explorar keeps the field without reopening the keyboard', () => {
+  assert.equal(
+    searchEntry({ filters: {}, query: '', films: [] }, false),
+    'field',
+  )
+})
+
+void test('applying filters does not pull focus back to the title field', () => {
+  assert.equal(
+    searchEntry(
+      { filters: { tipo: 'serie' }, query: '', status: 'pending' },
+      false,
+    ),
+    'field',
+  )
+})
+
+void test('TV keeps Buscar separate from browsing with the remote', () => {
+  assert.equal(searchEntry({ filters: {}, query: '' }, true), 'shortcut')
+  assert.equal(searchEntry({ query: '' }, true), 'focus')
+  assert.equal(searchEntry({ query: 'Vila' }, true), 'field')
+})
 
 void test('Home from a search result keeps the group and chooser but leaves both screens', () => {
   const session = {

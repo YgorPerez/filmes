@@ -76,7 +76,12 @@ import {
   type Profile,
   type ShelfData,
 } from './client'
-import { TitleSearch, type TitleSearchField } from './title-search'
+import {
+  searchEntry,
+  TitleSearch,
+  type Search,
+  type TitleSearchField,
+} from './title-search'
 import {
   playbackChooser,
   handoffViewing,
@@ -184,14 +189,6 @@ function DeviceQuality() {
       }}
     />
   )
-}
-type Search = {
-  filters?: Filters
-  results?: Discovery
-  editing?: boolean
-  query: string
-  films?: readonly Film[]
-  status?: 'pending' | 'failed' | 'short'
 }
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
 type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
@@ -967,7 +964,11 @@ function Finder() {
     filters: Filters,
   ) => {
     setSelected(undefined)
-    const finish = beginSearch(screen, { query: '', filters })
+    const finish = beginSearch(screen, {
+      query: '',
+      filters,
+      fromHome: !screen.search,
+    })
     void client.explore(screen.viewers[0].person, filters).then(
       (results) =>
         finish({ query: '', filters, films: results.films, results }),
@@ -1727,6 +1728,7 @@ function Finder() {
               ]}
             />
           )
+        const entry = searchEntry(search, device.television)
         return (
           <>
             <Choice quiet onPress={back}>
@@ -1734,12 +1736,44 @@ function Finder() {
                 Voltar às Prateleiras
               </Text>
             </Choice>
-            {search.filters && (
+            {entry === 'shortcut' ? (
               <Choice onPress={find}>
                 <Text style={label}>Buscar filmes e séries</Text>
               </Choice>
+            ) : (
+              <TitleSearch
+                value={search.query}
+                change={(query) => setScreen({ ...screen, search: { query } })}
+                submit={submit}
+              >
+                {(field) => (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      gap: 10,
+                      alignItems: 'center',
+                      maxWidth: 760,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <SearchField field={field} start={entry === 'focus'} />
+                    </View>
+                    <Choice
+                      preferred={!films.length && !!field.value}
+                      primary
+                      onPress={() => field.search()}
+                    >
+                      <Text style={label}>
+                        {!search.filters && search.status === 'failed'
+                          ? 'Tentar novamente'
+                          : 'Buscar'}
+                      </Text>
+                    </Choice>
+                  </View>
+                )}
+              </TitleSearch>
             )}
-            {search.filters ? (
+            {search.filters && (
               <>
                 <Text accessibilityRole="header" style={heading}>
                   Explorar
@@ -1767,41 +1801,6 @@ function Finder() {
                   </Choice>
                 )}
               </>
-            ) : (
-              <TitleSearch
-                value={search.query}
-                change={(query) => setScreen({ ...screen, search: { query } })}
-                submit={submit}
-              >
-                {(field) => (
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      gap: 10,
-                      alignItems: 'center',
-                      maxWidth: 760,
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <SearchField
-                        field={field}
-                        start={!films.length && !field.value}
-                      />
-                    </View>
-                    <Choice
-                      preferred={!films.length && !!field.value}
-                      primary
-                      onPress={() => field.search()}
-                    >
-                      <Text style={label}>
-                        {search.status === 'failed'
-                          ? 'Tentar novamente'
-                          : 'Buscar'}
-                      </Text>
-                    </Choice>
-                  </View>
-                )}
-              </TitleSearch>
             )}
             {search.status === 'pending' && (
               <View
