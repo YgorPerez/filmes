@@ -130,9 +130,9 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
   const auths = new DatabaseSync(databasePath)
   auths.exec(
     `INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', 0);
-     INSERT INTO oauth_grants VALUES ('g', 'c', 'vera@example.org', 'mcp', 'r', 0, '${String(vera!['id'])}');
-     INSERT INTO oauth_grants VALUES ('old', 'c', 'vera@example.org', 'mcp', 'r', 0, NULL);
-     INSERT INTO oauth_grants VALUES ('other', 'c', 'vera@example.org', 'mcp', 'r', 0, 'another-account');`,
+     INSERT INTO oauth_grants (grant_id, client_id, email, scope, resource, created_at, account) VALUES ('g', 'c', 'vera@example.org', 'mcp', 'r', 0, '${String(vera!['id'])}');
+     INSERT INTO oauth_grants (grant_id, client_id, email, scope, resource, created_at, account) VALUES ('old', 'c', 'vera@example.org', 'mcp', 'r', 0, NULL);
+     INSERT INTO oauth_grants (grant_id, client_id, email, scope, resource, created_at, account) VALUES ('other', 'c', 'vera@example.org', 'mcp', 'r', 0, 'another-account');`,
   )
   auths.close()
 
