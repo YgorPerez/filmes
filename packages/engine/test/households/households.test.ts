@@ -1497,7 +1497,8 @@ test('a Casa password needs 4 characters after trimming, up to 128', async () =>
     await refuses(f.run(set(short), {}, AS_BRUNO))
   await f.ok(set('ab12'), {}, AS_BRUNO)
   await refuses(f.run(signInHousehold('sala', 'ab13')))
-  await f.ok(signInHousehold('sala', 'ab12'))
+  const access = await f.ok(signInHousehold('sala', 'ab12'))
+  expect(access.household).toBe(CASA)
 })
 
 test('two Casas cannot claim the same identifier or use each other’s login', async () => {
