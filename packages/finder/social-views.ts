@@ -7,7 +7,10 @@
 export type SocialPerson = { readonly handle: string; readonly name: string }
 
 /** An item's Curtidas and comments, as the viewer sees them. */
-export type SocialCounts = { readonly hearts: number; readonly comments: number }
+export type SocialCounts = {
+  readonly hearts: number
+  readonly comments: number
+}
 
 /** An admin hid it (Oculto): only its author and the admins see it, with this notice. */
 export type HiddenNoticeView = { readonly on: string; readonly reason: string }
