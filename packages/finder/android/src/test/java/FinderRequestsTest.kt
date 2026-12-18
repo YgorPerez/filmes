@@ -918,7 +918,9 @@ class FinderRequestsTest {
         assertEquals("""["bruno","iara"]""",resolutions().last().getJSONArray("attendees").toString())
     }
 
-    @Config(shadows = [SilentTitle::class])
+    // Paused: a playing minute of silence can end in real time on a busy machine, and the next-episode offer then
+    // hides the bar this test reads.
+    @Config(shadows = [PausedTitle::class])
     @Test fun onTvVelocidadeIsInOpcoesOnlyAndSetsTheSpeed() = episodeTv {
         val bar = window.decorView.allViews.filterIsInstance<android.widget.Button>().filter { it.isShown }
             .mapNotNull { it.contentDescription?.toString() }.toList()
