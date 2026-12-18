@@ -4,9 +4,11 @@ import {
   feed,
   follow,
   history,
+  listCreate,
   makeEngine,
   personSeen,
   signIn,
+  type Engine,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -72,7 +74,7 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   expect(
     (await ask('perfil', { ...bearer('phone'), method: 'POST' })).status,
   ).toBe(405)
-  expect((await ask('listas', bearer('phone'))).status).toBe(404)
+  expect((await ask('seguir', bearer('phone'))).status).toBe(404)
 })
 
 test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never cached', async () => {
@@ -128,6 +130,78 @@ test('Entrada pessoal: a Conta that reads too fast waits', async () => {
   expect((await ask('perfil', bearer('phone'))).status).toBe(200)
   expect((await ask('perfil', bearer('phone'))).status).toBe(200)
   expect((await ask('perfil', bearer('phone'))).status).toBe(429)
+})
+
+/** A Lista made by a Pessoa through her own Conta. */
+async function made(
+  engine: Engine,
+  as: { owner: string; account: string },
+  input: Parameters<typeof listCreate>[0],
+) {
+  const done = await engine.run(listCreate(input), as)
+  if (done.exitCode !== 0) throw new Error('no list')
+  return done.output.id
+}
+
+test('Entrada pessoal: her Listas and the public ones of another Perfil, each opened only when canSee lets her (#2110)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await engine.run(
+    signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+  )
+  if (ana.exitCode !== 0 || ana.output?.kind !== 'account')
+    throw new Error('no account')
+  const asAna = { owner: ana.output.login.person, account: ana.output.account }
+  const asBruno = { owner: 'bruno', account }
+  const ranked = await made(engine, asBruno, {
+    title: 'Faróis',
+    ranked: true,
+    items: [{ film: 'tt9000101', note: 'O melhor' }, { film: 'tt9000102' }],
+  })
+  await made(engine, asBruno, { title: 'Rascunho', visibility: 'private' })
+  await made(engine, asAna, { title: 'Da Ana' })
+  const secret = await made(engine, asAna, {
+    title: 'Segredo',
+    visibility: 'private',
+  })
+
+  const mine = await ask('listas', bearer('phone'))
+  expect(mine.headers.get('cache-control')).toBe('private, no-store')
+  const lists = (await mine.json()) as {
+    person: string
+    lists: Record<string, unknown>[]
+  }
+  expect(lists.person).toBe('bruno')
+  expect(
+    lists.lists.map(({ title, private: only, films }) => [title, only, films]),
+  ).toEqual(
+    expect.arrayContaining([
+      ['Faróis', false, 2],
+      ['Rascunho', true, 0],
+    ]),
+  )
+  expect(lists.lists[0]).not.toHaveProperty('items')
+
+  const theirs = (await (
+    await ask('listas?de=' + asAna.owner, bearer('phone'))
+  ).json()) as { lists: { title: string }[] }
+  expect(theirs.lists.map((list) => list.title)).toEqual(['Da Ana'])
+
+  const opened = (await (
+    await ask('lista?id=' + ranked, bearer('phone'))
+  ).json()) as Record<string, unknown>
+  expect(opened).toMatchObject({
+    title: 'Faróis',
+    ranked: true,
+    items: [
+      { film: 'tt9000101', title: 'O Farol de Areia', note: 'O melhor' },
+      { film: 'tt9000102', note: null },
+    ],
+  })
+  expect((await ask('lista?id=' + secret, bearer('phone'))).status).toBe(404)
+  expect((await ask('listas?de=ninguem', bearer('phone'))).status).toBe(404)
+  expect((await ask('lista?id=../x', bearer('phone'))).status).toBe(400)
+  expect((await ask('lista', bearer('phone'))).status).toBe(400)
+  expect((await ask('listas?de=a%2Fb', bearer('phone'))).status).toBe(400)
 })
 
 /** Ana, with her own Conta and a public Resenha, whom Bruno follows. */

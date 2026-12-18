@@ -28,9 +28,11 @@ class PersonalAccountTest {
     /** The site's OAuth server and `/api/pessoal`, answering from `routes` by path; every request is kept. */
     private class Site(val routes: MutableMap<String, MutableList<Pair<Int, String>>>) {
         val seen = mutableListOf<Triple<String, String?, String>>()
+        val urls = mutableListOf<okhttp3.HttpUrl>()
         val client: OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() } ?: ""
+            urls.add(request.url)
             seen.add(Triple(request.url.encodedPath, request.header("Authorization"), body))
             val (code, text) = routes[request.url.encodedPath]?.removeFirstOrNull() ?: (404 to "")
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
@@ -64,14 +66,14 @@ class PersonalAccountTest {
         assertFalse(records.read(PERSONAL_SLOT)!!.isEmpty())
 
         site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"person":"bruno"}""")
-        assertEquals(200 to """{"person":"bruno"}""", account.read("perfil", null))
+        assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))
         assertEquals("Bearer access-1", site.seen.last().second)
 
         site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""")
         site.routes["/api/pessoal/resenhas"] = mutableListOf(200 to """{"items":[],"next":null}""")
-        assertEquals(200, account.read("feed", null).first)
-        assertEquals(200, account.read("resenhas", null).first)
-        assertThrows(IllegalArgumentException::class.java) { account.read("seguir", null) }
+        assertEquals(200, account.read("feed").first)
+        assertEquals(200, account.read("resenhas").first)
+        assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
     }
 
     @Test fun refreshesOnARefusalAndSignsOutWhenTheGrantIsGone() {
@@ -83,14 +85,30 @@ class PersonalAccountTest {
         account.poll()
         site.routes["/api/pessoal/historico"] = mutableListOf(401 to "", 200 to """{"items":[]}""")
         site.routes["/oauth/token"] = mutableListOf(200 to tokens(2))
-        assertEquals(200, account.read("historico", "2026-11-20 x").first)
+        assertEquals(200, account.read("historico", mapOf("antes" to "2026-11-20 x")).first)
         assertTrue(site.seen.last().first.endsWith("/historico"))
         assertEquals("Bearer access-2", site.seen.last().second)
+        assertEquals("2026-11-20 x", site.urls.last().queryParameter("antes"))
 
         clock += 3600_000
         site.routes["/oauth/token"] = mutableListOf(400 to """{"error":"invalid_grant"}""")
-        assertEquals(401, account.read("perfil", null).first)
+        assertEquals(401, account.read("perfil").first)
         assertFalse(account.signedIn())
+    }
+
+    @Test fun readsHerListasAndOneListaWithItsQuery() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/listas"] = mutableListOf(200 to """{"person":"ana","lists":[]}""")
+        assertEquals(200, account.read("listas", mapOf("de" to "ana")).first)
+        assertEquals("ana", site.urls.last().queryParameter("de"))
+        site.routes["/api/pessoal/lista"] = mutableListOf(404 to "")
+        assertEquals(404, account.read("lista", mapOf("id" to "a1b2c3d4e5")).first)
+        assertEquals("a1b2c3d4e5", site.urls.last().queryParameter("id"))
+        assertThrows(IllegalArgumentException::class.java) { account.read("lista", mapOf("token" to "x")) }
     }
 
     @Test fun signingOutRevokesTheGrantAndLeavingTheCasaKeepsIt() {
@@ -117,7 +135,7 @@ class PersonalAccountTest {
         val account = PersonalAccount(site().client, records)
         assertEquals(
             IllegalArgumentException::class.java,
-            runCatching { account.read("../tv/perfis", null) }.exceptionOrNull()?.javaClass,
+            runCatching { account.read("../tv/perfis") }.exceptionOrNull()?.javaClass,
         )
     }
 }

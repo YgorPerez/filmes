@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import java.io.IOException
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -13,7 +14,10 @@ import org.json.JSONObject
 /** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
-private val PERSONAL_READS = setOf("perfil", "historico", "feed", "resenhas")
+private val PERSONAL_READS = setOf("perfil", "historico", "listas", "lista", "feed", "resenhas")
+
+/** The query a read may carry: a history page's cursor, a Perfil's handle, a Lista's id. */
+private val PERSONAL_QUERY = setOf("antes", "de", "id")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
@@ -80,14 +84,14 @@ internal class PersonalAccount(
 
     /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
-    fun read(path: String, before: String?): Pair<Int, String> {
-        require(path in PERSONAL_READS)
+    fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
+        require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
         var tokens = saved() ?: return 401 to ""
         if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
-        val first = get(path, before, tokens.getString("access"))
+        val first = get(path, query, tokens.getString("access"))
         if (first.first != 401) return first
         tokens = refresh(tokens) ?: return 401 to ""
-        return get(path, before, tokens.getString("access"))
+        return get(path, query, tokens.getString("access"))
     }
 
     private fun refresh(tokens: JSONObject): JSONObject? {
@@ -117,10 +121,10 @@ internal class PersonalAccount(
         }
     }
 
-    private fun get(path: String, before: String?, access: String): Pair<Int, String> {
-        val url = StringBuilder("$ORIGIN/api/pessoal/$path")
-        if (before != null) url.append("?antes=").append(java.net.URLEncoder.encode(before, "UTF-8"))
-        val request = Request.Builder().url(url.toString()).header("Authorization", "Bearer $access").build()
+    private fun get(path: String, query: Map<String, String>, access: String): Pair<Int, String> {
+        val url = "$ORIGIN/api/pessoal/$path".toHttpUrl().newBuilder()
+        query.forEach { (name, value) -> url.addQueryParameter(name, value) }
+        val request = Request.Builder().url(url.build()).header("Authorization", "Bearer $access").build()
         return client.newCall(request).execute().use {
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }

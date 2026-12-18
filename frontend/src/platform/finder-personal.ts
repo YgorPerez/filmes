@@ -1,5 +1,5 @@
 // The Entrada pessoal of the Android phone (#2102, map #2090): what a phone signed in with her own Conta reads under
-// `/api/pessoal/<action>`: her Perfil and Histórico, and Amigos (her Feed and the Resenhas, #2111). The token comes from the MCP connector's OAuth server (`owners.ts`) through its device flow,
+// `/api/pessoal/<action>`: her Perfil, Histórico and Listas (#2110), and Amigos (her Feed and the Resenhas, #2111). The token comes from the MCP connector's OAuth server (`owners.ts`) through its device flow,
 // with the `finder` scope only, so it never opens the MCP, and an MCP token never opens these. Only the bearer counts:
 // no cookie, so no other site can make a browser ask. Each read runs as her Conta, as the web's, and the engine's
 // `canSee` rules stay the engine's. A TV never holds such a token: it pairs with a Casa (ADR 0014).
@@ -7,16 +7,22 @@
 import {
   feed,
   history,
+  listGet,
+  listsOf,
   publicProfile,
   publicWriteups,
   type Engine,
   type FeedItem,
+  type FilmListJson,
 } from '@filmes/engine'
 import type {
   PersonalFeed,
   PersonalFeedItem,
   PersonalFeedWatch,
   PersonalHistory,
+  PersonalList,
+  PersonalListSummary,
+  PersonalLists,
   PersonalProfile,
   PersonalWatch,
   PersonalWriteups,
@@ -152,6 +158,76 @@ async function readHistory(
   return reply(page)
 }
 
+/** A Lista's line in her Listas: no films, only how many. */
+const listSummaryOf = (list: FilmListJson): PersonalListSummary => ({
+  id: list.id,
+  owner: list.owner,
+  title: list.title,
+  description: list.description,
+  ranked: list.ranked,
+  private: list.visibility === 'private',
+  hidden: list.hidden !== undefined,
+  editedOn: list.editedOn,
+  films: list.items.length,
+})
+
+const listOf = (list: FilmListJson): PersonalList => ({
+  ...listSummaryOf(list),
+  items: list.items.map(({ film, title, year, note }) => ({
+    film,
+    title,
+    year,
+    note,
+  })),
+})
+
+/** A Perfil's handle or a Lista's id from the query; null when it cannot be one. */
+const queryOf = (url: URL, name: string, shape: RegExp) => {
+  const value = url.searchParams.get(name)
+  if (value === null) return undefined
+  return shape.test(value) ? value : null
+}
+
+const HANDLE = /^[\w.-]{1,64}$/
+const LIST_ID = /^[0-9a-f]{10}$/
+
+/** A refusal of the engine: what she may not see is the same 404 as what does not exist. */
+const refusalOf = (output: { error: { code: string } }) =>
+  output.error.code === 'not_found'
+    ? reply({ error: 'not_found' }, 404)
+    : reply({ error: 'unavailable' }, 503)
+
+/** Her Listas, or with `de` the ones of that Perfil she may see (`listsOf`, through `canSee`). */
+async function readLists(url: URL, engine: Engine, { account, owner }: Signed) {
+  const of = queryOf(url, 'de', HANDLE)
+  if (of === null) return reply({ error: 'invalid_request' }, 400)
+  const me = owner.person
+  const handle = of ?? me
+  const done = await engine.run(listsOf({ handle, viewer: me }), {
+    owner: me,
+    account,
+  })
+  if (done.exitCode !== 0) return refusalOf(done.output)
+  const lists: PersonalLists = {
+    person: handle,
+    lists: done.output.lists.map(listSummaryOf),
+  }
+  return reply(lists)
+}
+
+/** One Lista she may see (`listGet`, through `canSee`), with its films. */
+async function readList(url: URL, engine: Engine, { account, owner }: Signed) {
+  const id = queryOf(url, 'id', LIST_ID)
+  if (!id) return reply({ error: 'invalid_request' }, 400)
+  const me = owner.person
+  const done = await engine.run(listGet({ id, viewer: me }), {
+    owner: me,
+    account,
+  })
+  if (done.exitCode !== 0) return refusalOf(done.output)
+  return reply(listOf(done.output))
+}
+
 type FeedWatch = Extract<FeedItem, { kind: 'watch' }>['watch']
 
 /** A watch of someone she follows, without its Fato id nor its Alvo. */
@@ -279,9 +355,14 @@ const READERS = {
   perfil: (_url: URL, engine: Engine, signed: Signed) =>
     readProfile(engine, signed),
   historico: readHistory,
+  listas: readLists,
+  lista: readList,
   feed: readFeed,
   resenhas: readWriteups,
-} as const
+} satisfies Record<
+  string,
+  (url: URL, engine: Engine, signed: Signed) => Promise<Response>
+>
 
 const isAction = (action: string): action is keyof typeof READERS =>
   Object.hasOwn(READERS, action)

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-/** The Entrada pessoal of the Android phone (#2102, #2111): her Perfil, Histórico,
- * Feed and Resenhas for a `finder` bearer token. */
+/** The Entrada pessoal of the Android phone (#2102, #2110, #2111): her Perfil,
+ * Histórico, Listas, Feed and Resenhas for a `finder` bearer token. */
 async function handle({
   request,
   params,
