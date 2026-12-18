@@ -1,0 +1,175 @@
+// What she has seen, kept on the phone across launches (#2152): each page's
+// view model (ADR 0017) as the server sent it, under the read that asked for
+// it. A kept page shows at once, and the network refreshes it behind.
+
+type Body = Record<string, unknown> | undefined
+type Request = (
+  action: string,
+  body?: Record<string, unknown>,
+) => Promise<unknown>
+
+/** A page as it was kept, with when it came from the server. */
+export type SavedPage = { page: unknown; savedAt: string }
+
+/** Where the pages stay between launches: on Android, files of the app. */
+export type PageStore = {
+  read(key: string): Promise<SavedPage | null>
+  write(key: string, page: SavedPage): Promise<void>
+  /** Forgets every page whose key starts with `prefix` ('' for all). */
+  clear(prefix: string): Promise<void>
+}
+
+/** What the app hears while it shows kept pages. */
+export type PageEvent =
+  /** A newer copy of a page came: read the page again. */
+  | { kind: 'fresh'; key: string }
+  /** The server did not answer: what she sees was saved on `savedAt`. */
+  | { kind: 'offline'; savedAt: string }
+  | { kind: 'online' }
+  /** The server refused the Casa (`personal: false`) or her Conta: its
+   * pages are gone. */
+  | { kind: 'refused'; personal: boolean }
+
+/** Her Conta's pages: Você, Histórico, Listas and one Lista. */
+const PERSONAL = new Set(['perfil', 'historico', 'listas', 'lista'])
+
+/** Each read that is a page to keep, by action: the Casa's profiles, Início
+ * (her shelves, a group's recommendation), the seasons of a title page and
+ * her Conta. A next page of a list (`antes`) is not kept. */
+const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
+  perfis: () => true,
+  prateleiras: () => true,
+  sessao: () => true,
+  episodios: () => true,
+  conta: (body) =>
+    body?.op === 'ler' &&
+    PERSONAL.has(String(body.path)) &&
+    !(body.query instanceof Object && 'antes' in body.query),
+}
+
+/** The key a page is kept under, or nothing for a read that is not one. */
+export function pageKey(action: string, body?: Body) {
+  if (!PAGES[action]?.(body)) return undefined
+  return `${action}:${JSON.stringify(body ?? {})}`
+}
+
+/** A copy fetched this recently is shown as it is, without asking again. */
+export const FRESH_MS = 60_000
+
+const codeOf = (error: unknown) =>
+  error instanceof Object && 'code' in error ? error.code : undefined
+
+/** `request`, with each page kept in `store`: a kept page answers at once
+ * and is refreshed behind; `listen` hears when a newer copy came, or when
+ * the server did not answer. Nothing kept, it waits for the network. */
+export function savedPages(
+  request: Request,
+  store: PageStore,
+  now: () => Date = () => new Date(),
+) {
+  const fetched = new Map<string, { page: unknown; at: number; text: string }>()
+  const asking = new Set<string>()
+  const listeners = new Set<(event: PageEvent) => void>()
+  let offline = false
+  const emit = (event: PageEvent) => {
+    for (const listener of listeners) listener(event)
+  }
+
+  async function keep(key: string, page: unknown) {
+    const savedAt = now().toISOString()
+    fetched.set(key, { page, at: now().getTime(), text: JSON.stringify(page) })
+    await store.write(key, { page, savedAt }).catch(() => undefined)
+    if (offline) {
+      offline = false
+      emit({ kind: 'online' })
+    }
+  }
+
+  /** Forgets the kept pages under `prefix`, here and in the store. */
+  async function forget(prefix: string) {
+    for (const kept of fetched.keys())
+      if (kept.startsWith(prefix)) fetched.delete(kept)
+    await store.clear(prefix).catch(() => undefined)
+  }
+
+  async function refused(key: string) {
+    const personal = key.startsWith('conta:')
+    await forget(personal ? 'conta:' : '')
+    emit({ kind: 'refused', personal })
+  }
+
+  async function refresh(
+    key: string,
+    saved: SavedPage,
+    action: string,
+    body: Body,
+  ) {
+    if (asking.has(key)) return
+    asking.add(key)
+    try {
+      const page = await request(action, body)
+      const changed = JSON.stringify(page) !== JSON.stringify(saved.page)
+      await keep(key, page)
+      if (changed) emit({ kind: 'fresh', key })
+    } catch (error) {
+      if (codeOf(error) === 'pair') return await refused(key)
+      offline = true
+      emit({ kind: 'offline', savedAt: saved.savedAt })
+    } finally {
+      asking.delete(key)
+    }
+  }
+
+  return {
+    async request(this: void, action: string, body?: Record<string, unknown>) {
+      // What she does with her Conta (#2155) changes what its pages show.
+      if (action === 'conta' && body?.op === 'agir') {
+        const done = await request(action, body)
+        await forget('conta:')
+        return done
+      }
+      const key = pageKey(action, body)
+      if (!key) return request(action, body)
+      const recent = fetched.get(key)
+      if (recent && now().getTime() - recent.at < FRESH_MS) return recent.page
+      const saved = await store.read(key).catch(() => null)
+      if (!saved) {
+        const page = await request(action, body)
+        await keep(key, page)
+        return page
+      }
+      void refresh(key, saved, action, body)
+      return saved.page
+    },
+    /** Hears each `PageEvent`; returns how to stop. */
+    listen(this: void, listener: (event: PageEvent) => void) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
+}
+
+export type SavedPages = ReturnType<typeof savedPages>
+
+/** The discreet line over a kept page the server did not refresh. */
+export function offlineNote(savedAt: string) {
+  const day = new Date(savedAt)
+  const two = (n: number) => String(n).padStart(2, '0')
+  const date = `${two(day.getDate())}/${two(day.getMonth() + 1)}/${day.getFullYear()}`
+  return `Sem conexão · salvo em ${date}`
+}
+
+/** The pages kept by the Android app (`SavedPages`), through the bridge. */
+export function devicePageStore(
+  call: (action: 'pagina', body: string) => Promise<string>,
+): PageStore {
+  const send = (body: Record<string, unknown>) =>
+    call('pagina', JSON.stringify(body))
+  return {
+    read: async (key) =>
+      JSON.parse(await send({ op: 'ler', key })) as SavedPage | null,
+    write: async (key, saved) =>
+      void (await send({ op: 'gravar', key, saved })),
+    clear: async (prefix) => void (await send({ op: 'esquecer', prefix })),
+  }
+}

@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { opening, shellAfter, screenTab, shelfMemory } from './loading.ts'
+import {
+  freshScreen,
+  opening,
+  shellAfter,
+  screenTab,
+  shelfMemory,
+} from './loading.ts'
 
 const shelf: { kind: string; id?: string } = { kind: 'shelf', id: 'ana' }
 
@@ -61,4 +67,40 @@ void test('the last shelves of the same people come back at once', () => {
   assert.equal(memory.recall(['ana', 'bia'], 'ana'), 'shelves')
   assert.equal(memory.recall(['ana', 'bia'], 'bia'), undefined)
   assert.equal(memory.recall(['ana'], 'ana'), undefined)
+})
+
+void test('newer shelves replace hers and keep the title she opened', () => {
+  const people = [{ person: 'ana' }]
+  const shown = { kind: 'shelf', viewers: people, shelf: 'old', film: 'tt1' }
+  const next = { kind: 'shelf', viewers: [{ person: 'ana' }], shelf: 'new' }
+  assert.deepEqual(freshScreen(shown, next), { ...shown, shelf: 'new' })
+})
+
+type Shown = {
+  kind: string
+  viewers?: { person: string }[]
+  shelf?: string
+  profiles?: string[]
+}
+
+void test('newer shelves of other people, or another page, leave hers', () => {
+  const shown: Shown = {
+    kind: 'shelf',
+    viewers: [{ person: 'ana' }],
+    shelf: 'old',
+  }
+  const other: Shown = {
+    kind: 'shelf',
+    viewers: [{ person: 'bia' }],
+    shelf: 'new',
+  }
+  assert.equal(freshScreen(shown, other), shown)
+  const menu: Shown = { kind: 'menu' }
+  assert.equal(freshScreen(menu, other), menu)
+  const picker: Shown = { kind: 'profiles', profiles: ['ana'] }
+  assert.equal(freshScreen(shown, picker), shown)
+  assert.deepEqual(freshScreen(picker, { ...picker, profiles: ['bia'] }), {
+    ...picker,
+    profiles: ['bia'],
+  })
 })
