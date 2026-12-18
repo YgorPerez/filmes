@@ -1484,6 +1484,11 @@ function Finder() {
               )
             }
             profile={() => profileSettings(screen)}
+            account={
+              screen.back && !device.television
+                ? () => setScreen({ kind: 'you', back: screen })
+                : undefined
+            }
             device={() =>
               setScreen({ kind: 'device', home: screen.home, menu: screen })
             }
@@ -2017,7 +2022,10 @@ function Finder() {
                   key={item.id}
                   card
                   width={cardWidth}
+                  // The D-pad starts on a card; a phone keeps the search
+                  // and the chips in view, and its scroll comes back alone.
                   preferred={
+                    device.television &&
                     item.id === (selected ?? first?.id) &&
                     !unfinished.some((film) => film.id === item.id)
                   }
