@@ -145,21 +145,34 @@ void test('one pt-BR formatting for the IMDb, the runtime and the facts line', (
 })
 
 void test('the hero goes on from where she stopped, as the Continuar card does', () => {
-  assert.deepEqual(heroAction({}), { label: 'Assistir', resume: false })
+  const play = { resume: false, playsAtOnce: true }
+  assert.deepEqual(heroAction({}), { label: 'Assistir', ...play })
   assert.deepEqual(heroAction({ position: 1000, lengthMs: 100000 * 60 }), {
     label: 'Assistir',
-    resume: false,
+    ...play,
   })
   assert.deepEqual(heroAction({ position: 754000, lengthMs: 6000000 }), {
     label: 'Continuar de 12:34',
     resume: true,
+    playsAtOnce: true,
   })
   assert.deepEqual(heroAction({ position: 65000, episode: { code: 'T2E5' } }), {
     label: 'Continuar · T2E5 · 1:05',
     resume: true,
+    playsAtOnce: true,
   })
   assert.deepEqual(
     heroAction({ position: 754000, lengthMs: 6000000, dismissed: true }),
-    { label: 'Assistir', resume: false },
+    { label: 'Assistir', ...play },
+  )
+})
+
+void test('Assistir plays a film at once; a series not started opens its page', () => {
+  assert.equal(heroAction({ kind: 'film' }).playsAtOnce, true)
+  assert.equal(heroAction({ kind: 'show' }).playsAtOnce, false)
+  assert.equal(
+    heroAction({ kind: 'show', position: 65000, episode: { code: 'T2E5' } })
+      .playsAtOnce,
+    true,
   )
 })

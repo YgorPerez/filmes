@@ -154,8 +154,8 @@ function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
   )
 }
 
-/** Assistir, or Continuar de … where she stopped, which plays at once as
- * the Continuar assistindo card does (#2101); and Ver trailer where a
+/** Assistir, or Continuar de … where she stopped; both play at once as
+ * the Continuar assistindo card does (#2101, #2103); and Ver trailer where a
  * trailer waits to be asked for. */
 function HeroActions({
   film,
@@ -173,7 +173,7 @@ function HeroActions({
     <div className="flex flex-wrap gap-3 pt-2">
       <a
         data-reload
-        href={action.resume ? href + '&continuar=sim' : href}
+        href={action.playsAtOnce ? href + '&continuar=sim' : href}
         data-home-row={-1}
         data-home-col={0}
         className={buttonClass({ variant: 'primary', className: FOCUS })}

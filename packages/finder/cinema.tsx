@@ -5,8 +5,10 @@ import {
   Pressable,
   ScrollView,
   Text,
+  TVFocusGuideView,
   View,
   DeviceEventEmitter,
+  findNodeHandle,
 } from 'react-native'
 import { useViewport } from './viewport-root'
 
@@ -95,6 +97,18 @@ export function Navigation({
   onLeave?: () => void
 }) {
   const [active, setActive] = useState('')
+  // The TV's rail is a column Up and Down walk through: expanded over the
+  // first cards, it would otherwise lose Down to a card (#2103).
+  const [handles, setHandles] = useState<number[]>([])
+  const chain = (index: number) => (node: View | null) => {
+    const handle = node && findNodeHandle(node)
+    if (handle)
+      setHandles((list) =>
+        list[index] === handle
+          ? list
+          : Object.assign([...list], { [index]: handle }),
+      )
+  }
   useEffect(() => {
     if (!vertical) return
     const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
@@ -102,8 +116,19 @@ export function Navigation({
     })
     return () => sub.remove()
   }, [vertical])
+  // On the TV, Left into the rail lands on the tab she is on, as on Netflix
+  // (#2103), not on whichever item sits beside the focused card.
+  const Frame = vertical ? TVFocusGuideView : View
+  const here =
+    handles[
+      Math.max(
+        0,
+        items.findIndex((i) => i.icon === current),
+      )
+    ]
   return (
-    <View
+    <Frame
+      {...(vertical && here ? { destinations: [here] } : {})}
       style={
         vertical
           ? {
@@ -121,13 +146,20 @@ export function Navigation({
             }
       }
     >
-      {items.map(({ name, go, icon, image }) => {
+      {items.map(({ name, go, icon, image }, index) => {
         const here = current === icon
         const focus = active === icon
         const tint = focus ? color.fg : here ? accent : muted.color
         return (
           <Pressable
             key={icon}
+            ref={vertical ? chain(index) : undefined}
+            nextFocusUp={
+              vertical ? (handles[index - 1] ?? handles[index]) : undefined
+            }
+            nextFocusDown={
+              vertical ? (handles[index + 1] ?? handles[index]) : undefined
+            }
             testID={'menu/' + icon}
             focusable
             accessibilityRole="tab"
@@ -198,7 +230,7 @@ export function Navigation({
           </Pressable>
         )
       })}
-    </View>
+    </Frame>
   )
 }
 
@@ -433,8 +465,8 @@ function Preview({ film }: { film: Film }) {
 }
 
 /** The phone's hero (#1953): the first of Para você, its still, what it
- * is and Assistir, or Continuar de … where she stopped, which plays at
- * once as the Continuar assistindo card does (#2101). The TV's is the
+ * is and Assistir, or Continuar de … where she stopped; both play at once
+ * as the Continuar assistindo card does (#2101, #2103). The TV's is the
  * preview of the focused card. */
 function Hero({
   film,
@@ -469,7 +501,7 @@ function Hero({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={action.label + ': ' + film.title}
-          onPress={action.resume ? resume : open}
+          onPress={action.playsAtOnce ? resume : open}
           style={({ pressed }) => ({
             alignSelf: 'flex-start',
             minHeight: 48,
