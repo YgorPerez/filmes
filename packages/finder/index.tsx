@@ -114,6 +114,7 @@ import {
   type Opening,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
+import { SessionScreen } from './session-screen'
 import { TitleSections } from './title-sections'
 import { devicePageStore, offlineNote, savedPages } from './page-cache'
 
@@ -229,6 +230,8 @@ type Screen =
   | Opening
   /** Sua Conta on a phone (#2102), back to where it opened. */
   | { kind: 'you'; back: Screen }
+  /** The Sessão the TV opened for the group (#2156), back to its home. */
+  | { kind: 'session'; id: string; back: ShelfScreen }
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
@@ -1017,7 +1020,7 @@ function Finder() {
       setScreen({ kind: 'login' })
       return true
     }
-    if (screen.kind === 'you') {
+    if (screen.kind === 'you' || screen.kind === 'session') {
       setScreen(screen.back)
       return true
     }
@@ -1524,6 +1527,18 @@ function Finder() {
           </>
         )
       }
+      case 'session':
+        return (
+          <SessionScreen
+            id={screen.id}
+            tv={device.television}
+            read={client.session}
+            confirmTonight={client.confirmTonight}
+            back={back}
+            posterWidth={cardWidth}
+            open={(card) => setScreen({ ...screen.back, film: card })}
+          />
+        )
       case 'shelf': {
         const { shelf, film, search, profiles } = screen
         const status = search?.results && discoveryStatus(search.results)
@@ -1841,6 +1856,9 @@ function Finder() {
               menu={[
                 { name: 'Buscar', icon: 'search', go: find },
                 { name: 'Explorar', icon: 'explore', go: discover },
+                ...sessionMenu(shelf.session, (id) =>
+                  setScreen({ kind: 'session', id, back: screen }),
+                ),
                 ...(screen.target
                   ? [
                       {
@@ -2158,6 +2176,13 @@ function ShellNavigation({
   )
 }
 
+/** "Sessão de hoje" on a group's home (#2156): the Sessão the TV opened for
+ * it, with its list, Votos, QR and Hoje é este. */
+const sessionMenu = (session: string | undefined, go: (id: string) => void) =>
+  session
+    ? [{ name: 'Sessão de hoje', icon: 'people', go: () => go(session) }]
+    : []
+
 /** When a kept page was saved, while the server does not answer; a newer
  * page reads the screen again, and a refused Casa starts over (#2152). */
 function useKeptPages(reread: () => Promise<void>, refused: () => void) {
@@ -2215,6 +2240,7 @@ async function groupHome(attendees: string[], chooser: string) {
     ...own,
     title: group.title,
     films: group.films,
+    ...(group.session && { session: group.session }),
     home: { shelves: own.home?.shelves ?? [], group: group.films },
   }
 }

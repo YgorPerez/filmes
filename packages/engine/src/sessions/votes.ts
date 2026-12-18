@@ -1053,8 +1053,7 @@ const titleOf = (film: ShownFilm): string => film.title ?? film.id
  * Session or with nothing left on the screen. */
 export const tonightOf = (front: YamlMapping): Tonight | null => {
   if (!isOpen(front)) return null
-  const voters = sessionVoters(front)
-  const waiting = sessionAttendees(front).filter((slug) => !voters.has(slug))
+  const waiting = waitingOf(front)
   const confirmed = storedTonight(front)
   if (confirmed !== null)
     return { ...confirmed, confirmed: true, waiting, allYes: [] }
@@ -1103,6 +1102,21 @@ export const sessionTonight = (
   session: string,
 ): Effect.Effect<Tonight | null, EngineError, EngineServices> =>
   Effect.map(readSession(session), ({ frontmatter }) => tonightOf(frontmatter))
+
+/** The Presentes of a Session who sent no Votos yet, in its order (#2156):
+ * what "Faltam os Votos de …" names, also before any yes gives a
+ * suggestion. */
+export const sessionWaiting = (
+  session: string,
+): Effect.Effect<ReadonlyArray<string>, EngineError, EngineServices> =>
+  Effect.map(readSession(session), ({ frontmatter }) => waitingOf(frontmatter))
+
+/** The Presentes of the Session whose frontmatter is `front` who sent no
+ * Votos yet. */
+export const waitingOf = (front: YamlMapping): string[] => {
+  const voters = sessionVoters(front)
+  return sessionAttendees(front).filter((slug) => !voters.has(slug))
+}
 
 export interface ConfirmTonightRequest {
   /** The Session's id. */

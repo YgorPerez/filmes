@@ -1,0 +1,67 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import {
+  inviteWords,
+  keepsFollowing,
+  missingOf,
+  missingVotes,
+  tonightCaption,
+  type SessionView,
+} from './session-view.ts'
+
+const members = [
+  { person: 'bruno', name: 'Bruno', voted: true },
+  { person: 'iara', name: 'Iara', voted: false },
+  { person: 'teo', name: 'Teo', voted: false },
+]
+
+void test('the Casa reads who still owes her Votos by name', () => {
+  assert.equal(
+    missingVotes(missingOf(members, null)),
+    'Faltam os Votos de Iara e Teo.',
+  )
+})
+
+void test('a Presente who looks reads her own Voto first', () => {
+  assert.equal(
+    missingVotes(missingOf(members, 'iara')),
+    'Falta o seu Voto e o de Teo.',
+  )
+  assert.equal(
+    missingVotes(missingOf(members.slice(0, 2), 'iara')),
+    'Falta o seu Voto.',
+  )
+})
+
+void test('nobody owes a Voto: nothing to say', () => {
+  assert.equal(missingVotes(missingOf(members.slice(0, 1), null)), '')
+})
+
+void test('tonight says match, confirmed or suggested', () => {
+  const film = { film: 'tt1', title: 'Cais' }
+  assert.equal(tonightCaption(film), 'Hoje é este?')
+  assert.equal(tonightCaption({ ...film, confirmed: true }), 'Hoje é este')
+  assert.equal(
+    tonightCaption({ ...film, confirmed: true, match: true }),
+    'Deu match',
+  )
+})
+
+void test('the invite says where to type the code', () => {
+  const invite = {
+    url: 'https://cinema.temestudo.cloud/participar?sessao=x&chave=y',
+    code: 'QH63Z6',
+  }
+  assert.equal(
+    inviteWords(invite),
+    'Leia o QR com o celular ou digite o código QH63Z6 em cinema.temestudo.cloud/participar.',
+  )
+})
+
+void test('a device stops asking once tonight is confirmed or the Sessão was told', () => {
+  const view = { open: true } as SessionView
+  assert.equal(keepsFollowing(view), true)
+  const tonight = { film: 'tt1', title: 'Cais', confirmed: true } as const
+  assert.equal(keepsFollowing({ ...view, tonight }), false)
+  assert.equal(keepsFollowing({ ...view, open: false }), false)
+})

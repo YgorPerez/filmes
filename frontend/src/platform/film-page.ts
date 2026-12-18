@@ -34,6 +34,7 @@ import {
   withAddition,
   type Billboard,
   sessionDeletion,
+  sessionWaiting,
   type WaitingAnswers,
   readVisiblePeople,
   markEpisodes,
@@ -135,6 +136,8 @@ import {
   type SessionItem,
 } from './sessions'
 import { cartazWanted } from './lists'
+import type { SessionView } from '@filmes/finder/session-view'
+import { sessionView } from './session-view'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
 // da Sessão, and any Dono page. Server only. Does the Dog Die is a network source, so only a Dono or whoever holds a
@@ -842,6 +845,9 @@ export type CartazPage = {
   /** The Lista da Casa lists each card toggles (#502), folded into the
    * Session page load to avoid a sequential RPC. */
   wanted?: WantedList[]
+  /** The Sessão's view model (#2156, ADR 0017): what the phone and the
+   * TV read of it too. */
+  view?: SessionView
 }
 
 export async function cartazPage(
@@ -995,6 +1001,31 @@ async function withOpenSessionLinks(
   }
 }
 
+/** The Sessão's view model as the Dono `viewer` sees it (#2156); null
+ * without a Cartaz. Hers to confirm while she is among the Presentes. */
+async function personSessionView(
+  engine: Engine,
+  page: CartazPage,
+  viewer: string,
+): Promise<SessionView | null> {
+  if (!page.billboard) return null
+  const waiting = await engine.run(sessionWaiting(page.session.id), {
+    owner: viewer,
+  })
+  if (waiting.exitCode !== 0) return null
+  const attends = page.session.attendees.some((p) => p.person === viewer)
+  return sessionView(
+    engine,
+    {
+      billboard: page.billboard,
+      waiting: waiting.output,
+      date: page.session.date,
+      canConfirm: attends,
+    },
+    { kind: 'person', person: viewer },
+  )
+}
+
 export async function appCartazPage(
   id: string,
   note: string | undefined,
@@ -1045,6 +1076,8 @@ export async function appCartazPage(
       visible.exitCode === 0 ? visible.output.map((p) => p.slug) : [],
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
+  const view = await personSessionView(engine, page, viewer)
+  if (view) page.view = view
   // A told Session is a record: only its own reactions, never the
   // Satisfação of now, which later Sessions change (#272). Contar and the
   // next Nova Sessão show that.

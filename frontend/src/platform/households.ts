@@ -178,6 +178,7 @@ import {
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
+import { deviceSessionRead, deviceSessions } from './device-sessions'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
 import {
@@ -2593,6 +2594,14 @@ const PLAY: Readonly<Record<string, Play>> = {
   sessao: async (engine, token, { attendees }) =>
     strings(attendees)
       ? result(await engine.run(tvSession(token, attendees)))
+      : invalid(),
+  // The Sessões of the Casa on its screen (#2156): the list, and one as
+  // the Sessão's view model, `{same: true}` while its revision holds.
+  sessoes: async (engine, token) => result(await deviceSessions(engine, token)),
+  'sessao-ler': async (engine, token, { session, revision }) =>
+    typeof session === 'string' &&
+    (revision === undefined || typeof revision === 'string')
+      ? result(await deviceSessionRead(engine, token, session, revision))
       : invalid(),
   hoje: async (engine, token, { session, film }) =>
     typeof session === 'string' && typeof film === 'string'
