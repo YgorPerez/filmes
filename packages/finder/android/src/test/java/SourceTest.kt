@@ -91,38 +91,58 @@ class SourceTest {
         player.seekTo(13000)
     }
 
-    /** The side panel lists the sources; the first source not on screen is picked. */
+    /** Opções › Fonte lists the sources; the first source not on screen is picked. */
     private fun switch() {
-        panelRow("Fechar")
+        option("Fonte", "Fechar")
         screen.allViews.filterIsInstance<Button>().first { it.isShown && it.text.matches(Regex("Fonte \\d+")) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    /** A row of the side panel, which "Áudio e legendas" opens when it is closed. */
-    private fun panelRow(label: String): Button {
-        if (screen.allViews.none { it is Button && it.isShown && it.text == "Fechar" })
-            screen.allViews.filterIsInstance<Button>().single { it.text == "Áudio e legendas" }.performClick()
-        return screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label") }
+    /** A button of the bar, named for TalkBack. */
+    private fun bar(label: String) = screen.allViews.filterIsInstance<Button>().single { it.contentDescription == label }
+
+    private fun closePanel() {
+        screen.allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.text == "Fechar" }?.performClick()
     }
 
-    private fun pickQuality(height: Int) {
-        panelRow("${height}p").performClick()
+    private fun shownButton(label: String) =
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label") }
+
+    /** A row of the side panel, which "Áudio e legendas" opens when it is closed. */
+    private fun panelRow(label: String): Button {
+        if (screen.allViews.none { it is Button && it.isShown && it.text == "Fechar" }) bar("Áudio e legendas").performClick()
+        return shownButton(label)
+    }
+
+    /** Opções' [row], opened; then its choice [label]. */
+    private fun option(row: String, label: String): Button {
+        closePanel()
+        bar("Opções").performClick()
+        screen.allViews.single { it.isShown && it.tag == "menu:$row" }.performClick()
+        return shownButton(label)
+    }
+
+    private fun pickQuality(cap: Int) {
+        option("Qualidade", PLAYBACK_QUALITIES.single { it.first == cap }.second).performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    /** The quality the panel marks as on screen; the panel is closed again after. */
-    private fun qualityOnScreen(): String {
-        panelRow("Fechar")
-        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.matches(Regex("✓  \\d+p")) }
-        panelRow("Fechar").performClick()
-        return row.text.removePrefix("✓  ").toString()
+    /** The value of Opções' [row]; the panel is closed again after. */
+    private fun optionValue(row: String): String {
+        closePanel()
+        bar("Opções").performClick()
+        val value = screen.allViews.single { it.isShown && it.tag == "menu:$row" }.contentDescription.toString().substringAfter(", ")
+        closePanel()
+        return value
     }
 
-    /** The source the panel marks as on screen; the panel is closed again after. */
+    private fun qualityOnScreen() = optionValue("Qualidade")
+
+    /** The source Opções › Fonte marks as on screen; the panel is closed again after. */
     private fun sourceOnScreen(): String {
-        panelRow("Fechar")
+        option("Fonte", "Fechar")
         val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.matches(Regex("✓  Fonte \\d+")) }
-        panelRow("Fechar").performClick()
+        closePanel()
         return row.text.removePrefix("✓  ").toString()
     }
 
@@ -202,6 +222,44 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun velocidadeSetsTheSpeedAndKeepsItAcrossSources() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol"}}""")
+        start()
+        assertEquals("Normal", optionValue("Velocidade"))
+        option("Velocidade", "1,5×").performClick()
+        assertEquals(1.5f, player.playbackParameters.speed)
+        // Velocidade stays open on its list, the pick checked, as on the web.
+        assertTrue(shownButton("1,5×").text.startsWith("✓"))
+        switch()
+        phone.answer(source(2))
+        ready()
+        assertEquals("https://fixture.test/2", player.url)
+        assertEquals(1.5f, player.playbackParameters.speed)
+        assertEquals("1,5×", optionValue("Velocidade"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun opcoesListsTheWebsRowsAndReproducaoLeavesForTheProfileSettings() {
+        val opened = mutableListOf<String>()
+        PlaybackSettingsLink.open = { opened += it }
+        try {
+            intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara","details":{"title":"Farol"}}""")
+            start()
+            bar("Opções").performClick()
+            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Você › Reprodução"),
+                screen.allViews.filter { it.isShown && (it.tag as? String)?.startsWith("menu:") == true }.map { it.tag }.toList())
+            // The bar is the web's on a touch screen: Velocidade is only in Opções, Detalhes at the top.
+            assertTrue(screen.allViews.none { it.contentDescription == "Velocidade" })
+            assertTrue(bar("Detalhes").isShown)
+            screen.allViews.single { it.isShown && it.tag == "menu:Você › Reprodução" }.performClick()
+            assertEquals(listOf("iara"), opened)
+            assertTrue(phone.isFinishing)
+        } finally {
+            PlaybackSettingsLink.open = null
+        }
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun thePauseScreenAndTheSidePanelKeepTheMovie() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","synopsis":"Uma noite no mar."}}""")
         start()
@@ -211,7 +269,7 @@ class SourceTest {
         // The pause screen shows once the controls fade.
         screen.allViews.filterIsInstance<PlayerControls>().single().hide()
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
-        screen.allViews.filterIsInstance<Button>().single { it.text == "Áudio e legendas" }.performClick()
+        bar("Áudio e legendas").performClick()
         assertTrue(shown().contains("Fechar"))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
@@ -276,8 +334,8 @@ class SourceTest {
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
-        assertTrue(phone.request.getBoolean("qualities"))
-        phone.answer(source(1).put("resolution",720).put("qualities",org.json.JSONArray("[720,480]")).put("nextEpisode", JSONObject("""{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}""")))
+        assertEquals(2160, phone.request.getInt("maxResolution"))
+        phone.answer(source(1).put("resolution",720).put("nextEpisode", JSONObject("""{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}""")))
         val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
         val media = view.player as androidx.media3.exoplayer.ExoPlayer
         // Drain real Media3 callbacks without playing through to the next-episode countdown.
@@ -290,9 +348,9 @@ class SourceTest {
             main.idle()
         }
         assertFalse(media.playWhenReady)
-        assertEquals("720p", qualityOnScreen())
-        pickQuality(480)
-        assertEquals(480, phone.request.getInt("resolution"))
+        assertEquals("Auto", qualityOnScreen())
+        pickQuality(720)
+        assertEquals(720, phone.request.getInt("maxResolution"))
         assertEquals("tt9050713", phone.request.getString("episodeId"))
         phone.answer(null)
         assertSame(media, view.player)
@@ -328,16 +386,17 @@ class SourceTest {
         shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
         openEpisode()
         fun prepare(n: Int, height: Int): Player {
-            phone.answer(source(n).put("resolution", height).put("qualities", org.json.JSONArray("[720,480]")))
+            phone.answer(source(n).put("resolution", height))
             PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
             return screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         }
-        val first = prepare(1, 720)
-        pickQuality(480)
-        val current = prepare(2, 480)
+        val first = prepare(1, 1080)
+        pickQuality(720)
+        val current = prepare(2, 720)
         assertNotSame(first, current)
         assertFalse(current.playWhenReady)
-        screen.allViews.filterIsInstance<Button>().single { it.text == "Janela flutuante" }.performClick()
+        bar("Opções").performClick()
+        screen.allViews.single { it.isShown && it.tag == "menu:Janela flutuante" }.performClick()
         phone.onPictureInPictureModeChanged(true, phone.resources.configuration)
         for (playing in listOf(true, false)) {
             phone.params.actions.single().actionIntent.send()
@@ -525,45 +584,46 @@ class SourceTest {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
         assertEquals("iara", phone.request.getString("chooser"))
         fun clip(n: Int, height: Int) = source(n).put("resolution", height)
-            .put("qualities", org.json.JSONArray("[1080,480]"))
         assertTrue(phone.request.getBoolean("sources"))
-        assertTrue(phone.request.getBoolean("qualities"))
+        assertEquals(2160, phone.request.getInt("maxResolution"))
         phone.answer(clip(1, 1080))
         ready()
-        pickQuality(480)
-        assertEquals(480, phone.request.getInt("resolution"))
+        // Qualidade is a cap, as on the web (#2042): the source is asked again under it.
+        pickQuality(720)
+        assertEquals(720, phone.request.getInt("maxResolution"))
+        assertEquals(0, phone.request.getInt("from"))
+        assertFalse(phone.request.has("resolution"))
         assertTrue(player.playWhenReady)
         player.seekTo(17000)
         player.pause()
-        phone.answer(clip(2, 480))
+        phone.answer(clip(2, 720))
         assertEquals(17000L, player.currentPosition)
         ready()
         assertEquals("Fonte 2", sourceOnScreen())
-        assertEquals("480p", qualityOnScreen())
+        assertEquals("Até 720p", qualityOnScreen())
         switch()
         assertEquals(0, phone.request.getInt("from"))
-        assertFalse(phone.request.has("resolution"))
-        phone.answer(clip(1, 1080))
+        assertEquals(720, phone.request.getInt("maxResolution"))
+        phone.answer(clip(1, 720))
         ready()
-        assertEquals("1080p", qualityOnScreen())
+        assertEquals("Até 720p", qualityOnScreen())
         assertFalse(player.playWhenReady)
         phone.finish()
         val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
         assertEquals("iara", result.getString("person"))
         assertEquals(17000, result.getInt("position"))
-        assertEquals(1080, result.getInt("resolution"))
+        assertEquals(720, result.getInt("resolution"))
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun backDuringPreparationReturnsTheLastWorkingPositionAndQuality() {
         fun clip(n: Int, height: Int) = source(n).put("resolution", height)
-            .put("qualities", org.json.JSONArray("[1080,480]"))
         phone.answer(clip(1, 1080))
         ready()
         player.seekTo(13000)
         player.pause()
-        pickQuality(480)
-        phone.answer(clip(2, 480))
+        pickQuality(720)
+        phone.answer(clip(2, 720))
         // The replacement can still report zero before it is ready.
         player.seekTo(0)
         phone.finish()

@@ -362,7 +362,7 @@ class EpisodeDownloadTest {
         assertTrue(player().playWhenReady)
         if (paired) {
             content.allViews.filterIsInstance<android.widget.Button>()
-                .single { it.text == "Avaliar episódio anterior" }.performClick()
+                .single { it.contentDescription == "Avaliar episódio anterior" }.performClick()
             val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
             shadowOf(dialog).clickOnItem(7)
             val events = mutableListOf<JSONObject>()

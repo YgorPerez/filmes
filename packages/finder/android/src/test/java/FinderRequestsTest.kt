@@ -919,11 +919,23 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SilentTitle::class])
+    @Test fun onTvVelocidadeIsInTheBarAndSetsTheSpeed() = episodeTv {
+        val bar = window.decorView.allViews.filterIsInstance<android.widget.Button>().filter { it.isShown }
+            .mapNotNull { it.contentDescription?.toString() }.toList()
+        assertTrue(bar.containsAll(listOf("Voltar 10 segundos", "Avançar 10 segundos", "Áudio e legendas", "Velocidade", "Opções", "Detalhes")))
+        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Velocidade" }.performClick()
+        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.isShown && it.text == "2×" }.performClick()
+        assertEquals(2f, settledMedia().playbackParameters.speed)
+    }
+
+    @Config(shadows = [SilentTitle::class])
     @Test fun receiverCodeIsOnlyInPlaybackOptions() = episodeTv {
         receive(JSONObject("""{"type":"hosting","id":"test1234"}"""))
         val buttons = window.decorView.allViews.filterIsInstance<android.widget.Button>().toList()
         assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "1234" in it.text })
-        buttons.single { it.text == "Áudio e legendas" }.performClick()
+        // Opções › Controles conectados, a row only a TV that receives from phones has.
+        buttons.single { it.contentDescription == "Opções" }.performClick()
+        window.decorView.allViews.single { it.isShown && it.tag == "menu:Controles conectados" }.performClick()
         val panel = window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
         assertTrue(panel.contains("Controles conectados · TV 1234"))
         assertTrue(panel.contains("Nenhum controle conectado."))

@@ -750,6 +750,26 @@ function Finder() {
         : next
     })
   }
+  // Opções › Você › Reprodução in the player (#2053): leaving it, the app
+  // opens her settings, where the Perfil de reprodução is.
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlaybackSettings',
+      (person: string) =>
+        void open(async () => {
+          const next = await home()
+          if (next.kind !== 'profiles' || !next.id) return next
+          if (!next.profiles.some((p) => p.person === person))
+            return { kind: 'accounts', id: next.id, profiles: next.profiles }
+          const { code } = await request('administrar', {
+            action: 'start',
+            personal: person,
+          })
+          return { kind: 'administration', id: next.id, personal: person, code }
+        }),
+    )
+    return () => listener.remove()
+  }, [open])
   function administer(id: string, personal?: string) {
     void open(async () => ({
       kind: 'administration',

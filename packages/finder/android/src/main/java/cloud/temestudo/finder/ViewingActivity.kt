@@ -223,7 +223,7 @@ open class ViewingActivity : Activity() {
     private fun chooseSource() {
         if (replacing) return
         if (choices.none { it != active }) return resolve(titleId, 0)
-        overlay.openPanel(::panelSections, "source")
+        overlay.openMenu("Opções", "Fonte", ::optionMenu)
     }
 
     private fun remember() {
@@ -333,6 +333,7 @@ open class ViewingActivity : Activity() {
             }
         })
         playback.open(player, file.absolutePath)
+        player.setPlaybackSpeed(playback.speed)
         player.prepare()
     }
 
@@ -410,16 +411,17 @@ open class ViewingActivity : Activity() {
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
         val forward = Button(this).apply { setOnClickListener { seek(10000) } }
         overlay.attachTransport(back, toggle, forward)
-        overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
-        overlay.action("Detalhes", R.drawable.player_details) { overlay.showDetails() }
-        if (!offline) overlay.action("Opções", R.drawable.player_options) { openPanel("source") }
-        if (phone != null && !offline && phone.canFloat) overlay.action("Janela flutuante", R.drawable.player_float) {
-            overlay.hide()
-            phone.float()
-        }
+        // The right of the bar, in the web's order (#2053); Velocidade only on TV, as on a touch screen on the web.
         if (!offline) nextButton = overlay.action("Próximo episódio", R.drawable.player_next) {
             if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
         }.apply { visibility = View.GONE }
+        overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
+        if (television) overlay.action("Velocidade", R.drawable.player_speed) {
+            if (!ended && !replacing) overlay.openPanel("Velocidade", { listOf(speedPanel()) }, "speed")
+        }
+        overlay.action("Opções", R.drawable.player_options) {
+            if (!ended && !replacing) overlay.openMenu("Opções", rows = ::optionMenu)
+        }
         phone?.onFloating = { active ->
             floating = active
             overlay.pictureMode(active)
@@ -461,43 +463,74 @@ open class ViewingActivity : Activity() {
     /** Opens the side panel on [section]: audio, subtitles, source, quality, remote controls. */
     private fun openPanel(section: String) {
         if (ended || replacing) return
-        overlay.openPanel(::panelSections, section)
+        overlay.openPanel("Áudio e legendas", ::panelSections, section)
     }
+
+    /** What plays now: the online title's Media3, or the download's. */
+    private val shownMedia get() = controls.player?.media3 ?: titleView?.player?.takeIf { download != null }
 
     private fun panelSections(): List<PanelSection> {
         val sections = mutableListOf<PanelSection>()
         val playback = media
         val view = titleView
-        val shown = controls.player?.media3 ?: view?.player?.takeIf { download != null }
+        val shown = shownMedia
         sections += trackSections(shown, playback) {
             view?.let { playback?.style(it) }
             report()
         }
         if (shown == null) sections += PanelSection("audio", "Áudio e legendas", note = "O vídeo ainda está abrindo.")
-        if (download == null && choices.size > 1) sections += PanelSection("source", "Fonte", choices.map { n ->
+        return sections
+    }
+
+    /** Velocidade (#2053): the title keeps it across its sources. */
+    private fun speedPanel() = speedSection(media?.speed ?: 1f) { speed ->
+        media?.speed = speed
+        shownMedia?.setPlaybackSpeed(speed)
+    }
+
+    /** Qualidade for this viewing (#2042): the profile's, until the viewer picks another; 0 is Auto. */
+    private var qualityCap = -1
+    private val qualityLimit get() = qualityCap.takeIf { it >= 0 }
+        ?: session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
+
+    /** Opções (#2053), as the web's: Fonte, Velocidade, Qualidade, Janela flutuante, Você › Reprodução. */
+    private fun optionMenu(): List<MenuRow> {
+        val online = download == null
+        val source = if (online && choices.isNotEmpty()) PanelSection("source", "Fonte", choices.map { n ->
             PanelChoice("Fonte $n", n == active) {
                 if (!replacing && n != active) {
                     overlay.panel.close()
                     resolve(titleId, n - 1)
                 }
             }
-        })
-        val data = prepared?.data
-        val qualities = data?.optJSONArray("qualities")?.let { values -> List(values.length()) { values.optInt(it) } }
-            ?.filter { it > 0 }.orEmpty()
-        if (controls.prepared != null && qualities.size > 1) sections += PanelSection("quality", "Qualidade", qualities.map { value ->
-            PanelChoice("${value}p", value == data?.optInt("resolution")) {
-                if (!replacing && value != data?.optInt("resolution")) {
-                    overlay.panel.close()
-                    resolve(titleId, 0, value)
-                }
+        }) else null
+        val quality = if (online) qualitySection(qualityLimit) { cap ->
+            overlay.panel.close()
+            if (cap != qualityLimit && !replacing) {
+                qualityCap = cap
+                resolve(titleId, 0)
             }
-        })
-        val code = receiverCode
-        if (code != null) sections += PanelSection("remote", "Controles conectados · TV $code",
+        } else null
+        val phone = phone
+        val float = if (phone != null && online && phone.canFloat) ({
+            overlay.hide()
+            phone.float()
+        }) else null
+        val settings = PlaybackSettingsLink.open?.takeIf { online }?.let { open -> {
+            open(chooser)
+            finish()
+        } }
+        return optionRows(source, sourceSummary(prepared?.data?.optJSONArray("sourceDetails"), active),
+            speedPanel(), quality, float, settings, remoteRows())
+    }
+
+    /** On a TV that receives from phones: the phones connected to it, each one to disconnect. */
+    private fun remoteRows(): List<MenuRow> {
+        val code = receiverCode ?: return emptyList()
+        val list = PanelSection("remote", "Controles conectados · TV $code",
             controllers.toList().map { (id, label) -> PanelChoice("Desconectar $label", false) { decision(id, false) } },
             note = if (controllers.isEmpty()) "Nenhum controle conectado." else null)
-        return sections
+        return listOf(MenuRow("Controles conectados", R.drawable.player_tracks, "TV $code", list = list))
     }
 
     /** The pause screen's title, episode, facts and synopsis for what is on. */
@@ -822,8 +855,7 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
-        val profileCap = session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
-        body.put("qualities", true).put("maxResolution", store.quality().limit(profileCap))
+        body.put("maxResolution", store.quality().limit(qualityLimit))
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true)
         fun accept(response: JSONObject?) {
@@ -1226,6 +1258,7 @@ open class ViewingActivity : Activity() {
         })
         keepSubtitleDelay(playback, source.subtitleFile)
         playback.open(media, source.url, source.subtitles)
+        media.setPlaybackSpeed(playback.speed)
         media.prepare()
     }
 
