@@ -1091,6 +1091,26 @@ export async function sessionPrepareAction(
   return { status: 204 }
 }
 
+/** Pedir filme from the phone (#2172): the Presentes and her words, read
+ * and opened as the web's Recomendar já opens them, as `owner`. The id of
+ * the Sessão, or why not (the `erro` the web's form would show). */
+export async function openRequested(
+  form: RequestCommand['data'],
+  owner: string,
+  sessions: Sessions,
+): Promise<{ id: string } | { refused: string }> {
+  const asked = await requestToOpen(form, owner, sessions)
+  if (isResult(asked))
+    return {
+      refused:
+        new URL(asked.to ?? '/', 'http://x').searchParams.get('erro') ??
+        'pedido',
+    }
+  const opened = await sessions.open(asked.request, owner)
+  if (opened.exitCode !== 0) return { refused: refusalOf(opened) }
+  return { id: opened.output.id }
+}
+
 // --- "Ler" ---------------------------------------------------------------------
 
 /** Nova Sessão as "Ler" left it: the form's fields, and what the page says
@@ -1160,10 +1180,15 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
 
 // --- the app's -----------------------------------------------------------------
 
-const appSessions = (viewer: string | null = null) =>
-  sessionsFromEngine(appEngine(), viewer, (session, owner) => {
+/** The Sessões of `engine` as `viewer` sees them, a new one inviting the
+ * other Presentes (the web's, and the phone's Pedir filme, #2172). */
+export const personSessions = (engine: Engine, viewer: string | null) =>
+  sessionsFromEngine(engine, viewer, (session, owner) => {
     void inviteAttendees(session, owner)
   })
+
+const appSessions = (viewer: string | null = null) =>
+  personSessions(appEngine(), viewer)
 
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
 const appSessionList = (viewer: string) => sessionList(appSessions(viewer))

@@ -16,18 +16,20 @@ internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
     "perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas",
-    "seguidores", "seguindo", "pessoas", "reacoes",
+    "seguidores", "seguindo", "pessoas", "reacoes", "sessoes", "sessao",
 )
 
-/** What she does from Você, Amigos and Listas (#2155), each a JSON POST. */
+/** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and Pedir
+ * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
     "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
-    "lista-copiar", "denunciar", "bloquear",
+    "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-hoje", "sessao-pedir",
 )
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
- * as a follower sees it, a follow list's page, a people search's text and the item of its Curtidas. */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "como", "pag", "q", "alvo")
+ * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas and the revision of a
+ * Sessão she already shows (#2172). */
+private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "como", "pag", "q", "alvo", "revisao")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device

@@ -5,6 +5,7 @@ import type {
   SessionInvite,
   SessionTonight,
   SessionView,
+  SessionVote,
 } from '@filmes/finder/session-view'
 import type { CardPrediction } from '@filmes/finder/title-card'
 import { titleCards } from './title-cards'
@@ -31,6 +32,11 @@ export type SessionSource = {
   readonly invite?: SessionInvite | null
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
+  /** Who votes on this screen (#2172), her standing Votos by film, while
+   * she may vote: a Presente, the Votos open. */
+  readonly voter?: {
+    readonly votes: Readonly<Record<string, SessionVote>>
+  } | null
 }
 
 /** The request as the Cartaz's label says it, without the IMDb floor that
@@ -81,6 +87,18 @@ async function cardsOf(
   })
 }
 
+/** Each card with the standing Voto on it of who votes here. */
+const withVotes = (
+  cards: SessionCard[],
+  votes: Readonly<Record<string, SessionVote>> | undefined,
+): SessionCard[] =>
+  votes
+    ? cards.map((card) => {
+        const vote = votes[card.id]
+        return vote ? { ...card, vote } : card
+      })
+    : cards
+
 /** Tonight's film, with its poster from the list. */
 function tonightOf(
   billboard: Billboard,
@@ -114,7 +132,10 @@ export async function sessionView(
 ): Promise<SessionView> {
   const { billboard, waiting, date, invite, canConfirm } = source
   const waitingSet = new Set(waiting)
-  const cards = await cardsOf(engine, billboard, viewer)
+  const cards = withVotes(
+    await cardsOf(engine, billboard, viewer),
+    source.voter?.votes,
+  )
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
   const view: Omit<SessionView, 'revision'> = {
@@ -138,6 +159,9 @@ export async function sessionView(
     ...(canConfirm &&
       billboard.open &&
       !tonight?.confirmed && { canConfirm: true as const }),
+    ...(source.voter &&
+      billboard.open &&
+      !tonight?.confirmed && { canVote: true as const }),
   }
   return { ...view, revision: revisionOf(view) }
 }

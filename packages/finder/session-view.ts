@@ -30,7 +30,13 @@ export type SessionCard = TitleCard & {
   outsideRequest?: string
   /** "indicado por Teo" (#506). */
   nomination?: string
+  /** The standing Voto on it of who votes on this screen (#2172): her
+   * Conta on a signed-in phone, the chosen profile on the TV. */
+  vote?: SessionVote
 }
+
+/** A Voto (#182): one no takes the film out. */
+export type SessionVote = 'yes' | 'no'
 
 /** Hoje é este (#398): the confirmed film, or the suggestion while the
  * Votos are open. */
@@ -71,6 +77,9 @@ export type SessionView = {
   /** Whoever looks may confirm Hoje é este here: a Dono among the
    * Presentes, or the TV in the Sessão it opened (ADR 0014). */
   canConfirm?: true
+  /** Who votes on this screen is a Presente and the Votos are open
+   * (#2172): each card takes her Sim or Não. */
+  canVote?: true
   /** Changes whenever anything above does: a device asks again with it and
    * gets `{same: true}` while nothing changed. */
   revision: string

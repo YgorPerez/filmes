@@ -1,0 +1,110 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { finderClient } from './client.ts'
+import { personalClient } from './personal.ts'
+import {
+  askHint,
+  casaSessions,
+  personalSessions,
+  sessionDay,
+} from './session-access.ts'
+
+type Call = { action: string; body?: Record<string, unknown> }
+
+/** A request that records each call and answers from `answers`. */
+function recorder(answers: (call: Call) => unknown) {
+  const calls: Call[] = []
+  const request = async (action: string, body?: Record<string, unknown>) => {
+    calls.push({ action, body })
+    return answers({ action, body })
+  }
+  return { calls, request }
+}
+
+void test('on the TV, the chosen profile reads and votes as the Casa (#2172)', async () => {
+  const { calls, request } = recorder(({ action }) =>
+    action === 'sessao-ler' ? { same: true } : { ok: true, match: null },
+  )
+  const access = casaSessions(finderClient(request), 'iara')
+  assert.equal(access.personal, false)
+  assert.equal(await access.read('s1', 'r1'), null)
+  await access.vote('s1', 'tt1', 'no')
+  assert.deepEqual(calls, [
+    {
+      action: 'sessao-ler',
+      body: { session: 's1', revision: 'r1', person: 'iara' },
+    },
+    {
+      action: 'sessao-votar',
+      body: { session: 's1', person: 'iara', film: 'tt1', vote: 'no' },
+    },
+  ])
+})
+
+void test('on a phone with her Conta, she reads and votes as herself, and sees her Sessões and the Casa’s (#2172)', async () => {
+  const { calls, request } = recorder(({ action, body }) => {
+    if (action === 'sessoes')
+      return {
+        sessions: [
+          { id: 's2', date: '2026-11-20' },
+          { id: 's1', date: '2026-11-20' },
+        ],
+      }
+    if (body?.path === 'sessoes')
+      return { sessions: [{ id: 's1', date: '2026-11-20' }] }
+    if (body?.path === 'sessao-pedir') return { ok: true, id: 's3' }
+    if (body?.op === 'agir') return { ok: true, match: null }
+    return { same: true }
+  })
+  const access = personalSessions(
+    personalClient(request),
+    finderClient(request),
+  )
+  assert.equal(access.personal, true)
+  assert.deepEqual(
+    (await access.sessions()).map((s) => s.id),
+    ['s1', 's2'],
+  )
+  assert.equal(await access.read('s1', 'r1'), null)
+  await access.vote('s1', 'tt1', 'yes')
+  await access.confirmTonight('s1', 'tt1')
+  assert.equal(await access.ask(['bruno', 'iara'], ' algo leve '), 's3')
+  assert.deepEqual(
+    calls.filter((c) => c.action === 'conta').map((c) => c.body),
+    [
+      { op: 'ler', path: 'sessoes' },
+      { op: 'ler', path: 'sessao', query: { id: 's1', revisao: 'r1' } },
+      {
+        op: 'agir',
+        path: 'sessao-votar',
+        body: { session: 's1', film: 'tt1', vote: 'yes' },
+      },
+      {
+        op: 'agir',
+        path: 'sessao-hoje',
+        body: { session: 's1', film: 'tt1' },
+      },
+      {
+        op: 'agir',
+        path: 'sessao-pedir',
+        body: { attendees: ['bruno', 'iara'], request: 'algo leve' },
+      },
+    ],
+  )
+})
+
+void test('on the Casa, Pedir filme opens the group’s Sessão with the Presentes (#2172)', async () => {
+  const { request } = recorder(() => ({ films: [], session: 's9' }))
+  const access = casaSessions(finderClient(request), 'iara')
+  assert.equal(await access.ask(['iara', 'teo']), 's9')
+})
+
+void test('a listed Sessão says its day, and Pedir filme waits for enough Presentes (#2172)', () => {
+  assert.equal(sessionDay({ id: 's1', date: '2026-12-18' }), 'Sessão de 18/12')
+  assert.equal(sessionDay({ id: 's1', date: '' }), 'Sessão s1')
+  // The Casa opens a Sessão for two or more (ADR 0014); her Conta, for one.
+  assert.equal(askHint([], true), 'Escolha quem vai ver.')
+  assert.equal(askHint(['iara'], true), null)
+  assert.equal(askHint(['iara'], false), 'Escolha duas pessoas ou mais.')
+  assert.equal(askHint(['iara', 'teo'], false), null)
+})

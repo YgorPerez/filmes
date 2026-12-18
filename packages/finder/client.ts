@@ -4,7 +4,11 @@ import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
-import { keepsFollowing, type SessionView } from './session-view.ts'
+import {
+  keepsFollowing,
+  type SessionView,
+  type SessionVote,
+} from './session-view.ts'
 import {
   readLastViewers,
   rememberedViewers,
@@ -123,6 +127,7 @@ type Request = (
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
+    | 'sessao-votar'
     | 'hoje'
     | 'assistida'
     | 'entrar'
@@ -443,17 +448,30 @@ export function finderClient(request: Request) {
       }
       return sessions
     },
-    /** The Sessão as its view model; null while it is still `revision`. */
+    /** The Sessão as its view model; null while it is still `revision`.
+     * With `person`, the profile chosen here: her Votos (#2172). */
     async session(
       this: void,
       id: string,
       revision?: string,
+      person?: string,
     ): Promise<SessionView | null> {
       const read = (await request('sessao-ler', {
         session: id,
         ...(revision && { revision }),
+        ...(person && { person }),
       })) as SessionView | { same: true }
       return 'same' in read ? null : read
+    },
+    /** A Voto for `person`, a Presente, the moment she taps it (#2172). */
+    async vote(
+      this: void,
+      session: string,
+      person: string,
+      film: string,
+      vote: SessionVote,
+    ) {
+      await request('sessao-votar', { session, person, film, vote })
     },
     /** Hoje é este, in the Sessão this TV opened (ADR 0014). */
     async confirmTonight(this: void, session: string, film: string) {

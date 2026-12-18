@@ -1111,6 +1111,27 @@ export const sessionWaiting = (
 ): Effect.Effect<ReadonlyArray<string>, EngineError, EngineServices> =>
   Effect.map(readSession(session), ({ frontmatter }) => waitingOf(frontmatter))
 
+/** `person`'s standing Votos in a Session, by film (#2172): what the
+ * phone and the TV mark on each card. */
+export const sessionVotesOf = (
+  session: string,
+  person: string,
+): Effect.Effect<
+  Readonly<Record<string, VoteValue>>,
+  EngineError,
+  EngineServices
+> =>
+  Effect.map(readSession(session), ({ frontmatter }) =>
+    Object.fromEntries(latestVotes(frontmatter, person)),
+  )
+
+/** `castVotes` on the Session's current version (#2172): the phone and
+ * the TV send each Voto the moment she taps it, on the list they show now. */
+export const castVotesNow = (request: Omit<CastVotesRequest, 'version'>) =>
+  Effect.flatMap(readSession(request.session), ({ frontmatter }) =>
+    castVotes({ ...request, version: sessionVersions(frontmatter).length }),
+  )
+
 /** The Presentes of the Session whose frontmatter is `front` who sent no
  * Votos yet. */
 export const waitingOf = (front: YamlMapping): string[] => {

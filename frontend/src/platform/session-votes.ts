@@ -58,6 +58,7 @@ import {
   openSessions,
   readPeople,
   type OpenSession,
+  type CastVotes,
 } from '@filmes/engine'
 import {
   pairwisePath,
@@ -754,6 +755,24 @@ function queueRedo(
 ) {
   void holding(session, () =>
     oneAtATime(session, () => redoKeeping(engine, session, keep, extras)),
+  )
+}
+
+/** A Voto the phone or the TV sent the moment she tapped it (#2172): cast
+ * in the Session's queue, and the Session redone with what stays when a
+ * film left, as the same-phone swipe does. */
+export function voteNow(
+  engine: Engine,
+  session: string,
+  cast: () => Promise<Outcome<CastVotes>>,
+): Promise<Outcome<CastVotes>> {
+  return holding(session, () =>
+    oneAtATime(session, async () => {
+      const done = await cast()
+      if (done.exitCode === 0 && done.output.regenerate)
+        await redoKeeping(engine, session, done.output.keep)
+      return done
+    }),
   )
 }
 
