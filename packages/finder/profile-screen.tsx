@@ -151,6 +151,34 @@ function FollowButton({
 
 type Loaded = { page: PersonalProfile; history: HistoryView | null }
 
+/** A Perfil and the first page of its Histórico, read once she opens it. */
+function useLoadedProfile(
+  account: PersonalClient,
+  handle: string,
+  asFollower: boolean,
+) {
+  const [state, setState] = useState<Loaded | 'busy' | 'missing' | 'failed'>(
+    'busy',
+  )
+  useEffect(() => {
+    void Promise.all([
+      account.profile(asFollower ? undefined : handle, asFollower),
+      asFollower
+        ? Promise.resolve(null)
+        : account.history(null, handle).catch(() => null),
+    ]).then(
+      ([page, history]) => setState({ page, history }),
+      (error: unknown) =>
+        setState(
+          error instanceof Object && 'code' in error && error.code === 'missing'
+            ? 'missing'
+            : 'failed',
+        ),
+    )
+  }, [account, handle, asFollower])
+  return state
+}
+
 /** Another Pessoa's Perfil on the phone (#2155), as `/u/<handle>` shows it
  * to her: the header, Seguir, the Listas and the Histórico she may see; or
  * with `asFollower` her own as her followers see it. A Perfil she may not
@@ -166,26 +194,7 @@ export function OtherProfile({
   asFollower?: boolean
   close: () => void
 }) {
-  const [state, setState] = useState<Loaded | 'busy' | 'missing' | 'failed'>(
-    'busy',
-  )
-  useEffect(() => {
-    const handle = asFollower ? undefined : person.handle
-    void Promise.all([
-      account.profile(handle, asFollower),
-      asFollower
-        ? Promise.resolve(null)
-        : account.history(null, person.handle).catch(() => null),
-    ]).then(
-      ([page, history]) => setState({ page, history }),
-      (error: unknown) =>
-        setState(
-          error instanceof Object && 'code' in error && error.code === 'missing'
-            ? 'missing'
-            : 'failed',
-        ),
-    )
-  }, [account, person.handle, asFollower])
+  const state = useLoadedProfile(account, person.handle, asFollower)
   const loaded = typeof state === 'object' ? state : null
   return (
     <>

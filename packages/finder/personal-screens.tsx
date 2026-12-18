@@ -281,31 +281,48 @@ function SignedIn({
           openProfile={(person) => setOpened({ person, asFollower: false })}
         />
       ) : (
-        <>
-          <ProfileHeader page={state.profile} />
-          {!me.public && (
-            <Text className={body}>Seu Perfil está fechado: só você o vê.</Text>
-          )}
-          {me.public && me.showHistory === false && (
-            <Text className={body}>Só você vê o seu Histórico.</Text>
-          )}
-          <Choice onPress={() => setOpened({ person: me, asFollower: true })}>
-            <Text className={label}>Como os outros me veem</Text>
-          </Choice>
-          <Choice onPress={() => setOpened('stats')}>
-            <Text className={label}>Estatísticas</Text>
-          </Choice>
-          <PersonalListsSection
-            read={(list) => account.list(list.id)}
-            lists={state.lists.lists}
-          />
-          <HistorySection
-            first={state.history}
-            read={(before) => account.history(before)}
-            empty="O que você vir aparece aqui, do mais novo para o mais antigo."
-          />
-        </>
+        <YouTab account={account} state={state} open={setOpened} />
       )}
+    </>
+  )
+}
+
+/** Você: her Perfil, "Como os outros me veem", Estatísticas, her Listas and
+ * her Histórico. */
+function YouTab({
+  account,
+  state,
+  open,
+}: {
+  account: PersonalClient
+  state: Extract<State, { kind: 'in' }>
+  open: (opened: Opened) => void
+}) {
+  const me = state.profile.profile
+  return (
+    <>
+      <ProfileHeader page={state.profile} />
+      {!me.public && (
+        <Text className={body}>Seu Perfil está fechado: só você o vê.</Text>
+      )}
+      {me.public && me.showHistory === false && (
+        <Text className={body}>Só você vê o seu Histórico.</Text>
+      )}
+      <Choice onPress={() => open({ person: me, asFollower: true })}>
+        <Text className={label}>Como os outros me veem</Text>
+      </Choice>
+      <Choice onPress={() => open('stats')}>
+        <Text className={label}>Estatísticas</Text>
+      </Choice>
+      <PersonalListsSection
+        read={(list) => account.list(list.id)}
+        lists={state.lists.lists}
+      />
+      <HistorySection
+        first={state.history}
+        read={(before) => account.history(before)}
+        empty="O que você vir aparece aqui, do mais novo para o mais antigo."
+      />
     </>
   )
 }
