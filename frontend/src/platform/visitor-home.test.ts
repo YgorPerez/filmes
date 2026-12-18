@@ -53,6 +53,21 @@ test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste
   }
 })
 
+test('a visitor’s Hoje the engine refused is left without its rows, and read again', async () => {
+  const engine = useFixtureEngine()
+  const refused = {
+    exitCode: 1,
+    output: { error: { code: 'x', message: 'x' } },
+  }
+  const failing = vi.spyOn(engine, 'run').mockResolvedValue(refused as never)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  expect(await appVisitorHome()).toEqual({ hidden: false, shelves: [] })
+  failing.mockRestore()
+  const { shelves } = await appVisitorHome()
+  expect(shelves.length).toBeGreaterThan(0)
+})
+
 test('the app keeps a visitor’s Hoje, and a Dono still gets her own Prateleiras', async () => {
   const engine = useFixtureEngine()
   const run = vi.spyOn(engine, 'run')

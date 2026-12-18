@@ -72,6 +72,34 @@ test('the app keeps a visitor’s page by its query and cursor', async () => {
   expect(run.mock.calls.length).toBeGreaterThan(calls)
 })
 
+test('a visitor’s page without its posters answers, and is read again', async () => {
+  const engine = useFixtureEngine()
+  const run = engine.run
+  // The tile metadata, the one read of the page that answers a list, fails.
+  const refused = {
+    exitCode: 1,
+    output: { error: { code: 'x', message: 'x' } },
+  }
+  const failing = vi
+    .spyOn(engine, 'run')
+    .mockImplementation(async (effect, options) => {
+      const outcome = await run(effect, options)
+      return Array.isArray(outcome.output) ? (refused as never) : outcome
+    })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const search = {}
+  const partial = await appVisitorGallery(search)
+  expect(partial!.films.length).toBeGreaterThan(0)
+  for (const film of partial!.films) expect(film.poster).toBeNull()
+  failing.mockRestore()
+  const calls = vi.spyOn(engine, 'run')
+  const whole = await appVisitorGallery(search)
+  expect(calls).toHaveBeenCalled()
+  expect(whole).not.toBe(partial)
+  expect(ids(whole)).toEqual(ids(partial))
+})
+
 test('a visitor cache keeps a read for its time, and not a failed one', async () => {
   let now = 0
   const cache = visitorCache<string | null>({
@@ -98,6 +126,16 @@ test('a visitor cache keeps a read for its time, and not a failed one', async ()
   await expect(cache.read('c', thrown)).rejects.toThrow('engine')
   await expect(cache.read('c', thrown)).rejects.toThrow('engine')
   expect(thrown).toHaveBeenCalledTimes(2)
+  // A read without a part the engine refused answers, and is not kept.
+  const spoiled = vi.fn<(spoil: () => void) => Promise<string | null>>(
+    async (spoil) => {
+      spoil()
+      return 'partial'
+    },
+  )
+  expect(await cache.read('s', spoiled)).toBe('partial')
+  await cache.read('s', spoiled)
+  expect(spoiled).toHaveBeenCalledTimes(2)
 
   // Past `max`, the oldest key goes.
   await cache.read('d', compute)

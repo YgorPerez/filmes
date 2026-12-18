@@ -94,7 +94,7 @@ import {
 } from './households'
 import type { Owner } from './owners'
 import { ownerAuthor } from './people'
-import { visitorCache } from './open-page'
+import { spoiledOnFailure, visitorCache } from './open-page'
 import { visitorHome } from './visitor-home'
 
 // Web push by our own code (ADR 0011, #577): each message is encrypted for the browser's keys with aes128gcm (RFC
@@ -1438,7 +1438,9 @@ const visitorHomes = visitorCache<Awaited<ReturnType<typeof visitorHome>>>()
 
 /** Hoje's rows for a visitor in the app: Nos cinemas and the genres'. */
 export const appVisitorHome = () =>
-  visitorHomes.read('home', () => visitorHome(appEngine(), logEngineError))
+  visitorHomes.read('home', (spoil) =>
+    visitorHome(spoiledOnFailure(appEngine(), spoil), logEngineError),
+  )
 
 // The page of a film she watched (#1682, map #1676), `/u/<handle>/viu/<film>`: the mark as the engine gives it
 // (`watchedMark`: her Nota, the Sessão nights, through the Visibilidade) and the film's poster. Its Curtidas and
