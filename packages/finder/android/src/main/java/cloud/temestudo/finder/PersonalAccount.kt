@@ -16,8 +16,12 @@ internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf("perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas")
 
-/** The query a read may carry: a history page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year. */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano")
+/** The query a read may carry: a page's cursor, a Perfil's handle and how she sees it, a Lista's id, the
+ * Estatísticas' year. */
+private val PERSONAL_QUERY = setOf("antes", "de", "como", "id", "ano")
+
+/** The writes of her screens (#2155): Seguir and Curtir. */
+private val PERSONAL_ACTS = setOf("seguir", "curtir")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
@@ -86,12 +90,22 @@ internal class PersonalAccount(
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
     fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
         require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
+        return signed { access -> get(path, query, access) }
+    }
+
+    /** One write of her screens (#2155), a JSON body, refreshing the token as a read does. */
+    fun act(path: String, body: String): Pair<Int, String> {
+        require(path in PERSONAL_ACTS)
+        return signed { access -> post(path, body, access) }
+    }
+
+    private fun signed(call: (String) -> Pair<Int, String>): Pair<Int, String> {
         var tokens = saved() ?: return 401 to ""
         if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
-        val first = get(path, query, tokens.getString("access"))
+        val first = call(tokens.getString("access"))
         if (first.first != 401) return first
         tokens = refresh(tokens) ?: return 401 to ""
-        return get(path, query, tokens.getString("access"))
+        return call(tokens.getString("access"))
     }
 
     private fun refresh(tokens: JSONObject): JSONObject? {
@@ -125,6 +139,14 @@ internal class PersonalAccount(
         val url = "$ORIGIN/api/pessoal/$path".toHttpUrl().newBuilder()
         query.forEach { (name, value) -> url.addQueryParameter(name, value) }
         val request = Request.Builder().url(url.build()).header("Authorization", "Bearer $access").build()
+        return client.newCall(request).execute().use {
+            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
+        }
+    }
+
+    private fun post(path: String, body: String, access: String): Pair<Int, String> {
+        val request = Request.Builder().url("$ORIGIN/api/pessoal/$path").header("Authorization", "Bearer $access")
+            .post(body.toRequestBody(JSON)).build()
         return client.newCall(request).execute().use {
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }

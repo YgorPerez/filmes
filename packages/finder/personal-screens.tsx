@@ -2,21 +2,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { body, codeStyle, heading, surface, alert } from './cinema'
-import { EntryCard, FriendsSection } from './friends-screens'
+import { FriendsSection } from './friends-screens'
 import { PersonalListsSection } from './personal-lists'
 import { PersonalStatsArea } from './personal-stats-screen'
-import {
-  appendPage,
-  memberSince,
-  profileCounts,
-  watchDetails,
-  type PersonalClient,
-  type PersonalHistory,
-  type PersonalLists,
-  type PersonalPairing,
-  type PersonalProfile,
-  type PersonalWatch,
+import { HistorySection, OtherProfile, ProfileHeader } from './profile-screen'
+import type {
+  HistoryView,
+  ListsView,
+  PersonalClient,
+  PersonalPairing,
+  PersonalProfile,
 } from './personal'
+import type { SocialPerson } from './social-views'
 
 type State =
   | { kind: 'loading' }
@@ -25,8 +22,8 @@ type State =
   | {
       kind: 'in'
       profile: PersonalProfile
-      history: PersonalHistory
-      lists: PersonalLists
+      history: HistoryView
+      lists: ListsView
     }
   | { kind: 'error' }
 
@@ -36,83 +33,6 @@ const NOTICES = {
   expired: 'O código expirou. Peça um novo.',
   denied:
     'Uma Pessoa do Finder já tem esse e-mail. Reivindique-a no site e entre de novo.',
-}
-
-function Watch({ watch }: { watch: PersonalWatch }) {
-  return (
-    <EntryCard
-      title={`${watch.title}${watch.year ? ` (${watch.year})` : ''}`}
-      details={watchDetails(watch)}
-      text={watch.text}
-      spoiler={watch.spoiler}
-    />
-  )
-}
-
-/** Her Histórico, the pages read so far, with "Mais do Histórico". */
-function HistorySection({
-  history,
-  more,
-  nextPage,
-}: {
-  history: PersonalHistory
-  more: 'idle' | 'busy' | 'failed'
-  nextPage: () => void
-}) {
-  return (
-    <>
-      <Text accessibilityRole="header" className={heading}>
-        Histórico
-      </Text>
-      {history.items.length === 0 && (
-        <Text className={body}>
-          O que você vir aparece aqui, do mais novo para o mais antigo.
-        </Text>
-      )}
-      {history.items.map((watch, index) => (
-        <Watch key={`${watch.film}-${watch.day}-${index}`} watch={watch} />
-      ))}
-      {more === 'failed' && (
-        <Text accessibilityRole="alert" className={alert}>
-          Não foi possível ler mais. Tente de novo.
-        </Text>
-      )}
-      {history.next && more !== 'busy' && (
-        <Choice onPress={nextPage}>
-          <Text className={label}>Mais do Histórico</Text>
-        </Choice>
-      )}
-    </>
-  )
-}
-
-function Profile({ profile }: { profile: PersonalProfile }) {
-  return (
-    <View style={{ gap: 6 }}>
-      <Text accessibilityRole="header" className={heading}>
-        {profile.name}
-      </Text>
-      <Text className={body}>{memberSince(profile.memberSince)}</Text>
-      {!profile.public && (
-        <Text className={body}>Seu Perfil está fechado: só você o vê.</Text>
-      )}
-      {profile.public && !profile.showHistory && (
-        <Text className={body}>Só você vê o seu Histórico.</Text>
-      )}
-      <Text className={body}>{profileCounts(profile).join(' · ')}</Text>
-      {profile.favorites.length > 0 && (
-        <>
-          <Text className={label}>Favoritos</Text>
-          {profile.favorites.map((favorite) => (
-            <Text key={favorite.film} className={body}>
-              {favorite.title}
-              {favorite.year ? ` (${favorite.year})` : ''}
-            </Text>
-          ))}
-        </>
-      )}
-    </View>
-  )
 }
 
 /** Where she stands: out, or in with her Perfil, the first page of
@@ -145,9 +65,6 @@ export function PersonalArea({
   back: () => void
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
-  const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
-  const [tab, setTab] = useState<'you' | 'friends'>('you')
-  const [stats, setStats] = useState(false)
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void signedInState(account).then(setState)
@@ -185,16 +102,6 @@ export function PersonalArea({
       openUrl(pairing.url)
     } catch {
       setState({ kind: 'error' })
-    }
-  }
-  async function nextPage(shown: Extract<State, { kind: 'in' }>) {
-    setMore('busy')
-    try {
-      const page = await account.history(shown.history.next)
-      setState({ ...shown, history: appendPage(shown.history, page) })
-      setMore('idle')
-    } catch {
-      setMore('failed')
     }
   }
   function signOut() {
@@ -300,47 +207,84 @@ export function PersonalArea({
         </>
       )
     case 'in':
-      if (stats)
-        return (
-          <PersonalStatsArea account={account} back={() => setStats(false)} />
-        )
       return (
         <>
           {backButton}
-          <View
-            accessibilityRole="tablist"
-            style={{ flexDirection: 'row', gap: 8 }}
-          >
-            <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
-              <Text className={label}>Você</Text>
-            </Choice>
-            <Choice
-              selected={tab === 'friends'}
-              onPress={() => setTab('friends')}
-            >
-              <Text className={label}>Amigos</Text>
-            </Choice>
-          </View>
-          {tab === 'friends' ? (
-            <FriendsSection account={account} />
-          ) : (
-            <>
-              <Profile profile={state.profile} />
-              <Choice onPress={() => setStats(true)}>
-                <Text className={label}>Estatísticas</Text>
-              </Choice>
-              <PersonalListsSection account={account} lists={state.lists} />
-              <HistorySection
-                history={state.history}
-                more={more}
-                nextPage={() => void nextPage(state)}
-              />
-            </>
-          )}
+          <SignedIn account={account} state={state} />
           <Choice quiet onPress={signOut}>
             <Text className={link}>Sair da sua Conta</Text>
           </Choice>
         </>
       )
   }
+}
+
+type Opened = { person: SocialPerson; asFollower: boolean } | 'stats' | null
+
+/** Você and Amigos once she is in (#2155): her Perfil, Estatísticas, Listas
+ * and Histórico, the Feed and the Resenhas; a Perfil opens in place. */
+function SignedIn({
+  account,
+  state,
+}: {
+  account: PersonalClient
+  state: Extract<State, { kind: 'in' }>
+}) {
+  const [tab, setTab] = useState<'you' | 'friends'>('you')
+  const [opened, setOpened] = useState<Opened>(null)
+  const me = state.profile.profile
+  if (opened === 'stats')
+    return <PersonalStatsArea account={account} back={() => setOpened(null)} />
+  if (opened)
+    return (
+      <OtherProfile
+        account={account}
+        {...opened}
+        close={() => setOpened(null)}
+      />
+    )
+  return (
+    <>
+      <View
+        accessibilityRole="tablist"
+        style={{ flexDirection: 'row', gap: 8 }}
+      >
+        <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
+          <Text className={label}>Você</Text>
+        </Choice>
+        <Choice selected={tab === 'friends'} onPress={() => setTab('friends')}>
+          <Text className={label}>Amigos</Text>
+        </Choice>
+      </View>
+      {tab === 'friends' ? (
+        <FriendsSection
+          account={account}
+          me={me.handle}
+          openProfile={(person) => setOpened({ person, asFollower: false })}
+        />
+      ) : (
+        <>
+          <ProfileHeader page={state.profile} />
+          {!me.public && (
+            <Text className={body}>Seu Perfil está fechado: só você o vê.</Text>
+          )}
+          {me.public && me.showHistory === false && (
+            <Text className={body}>Só você vê o seu Histórico.</Text>
+          )}
+          <Choice onPress={() => setOpened({ person: me, asFollower: true })}>
+            <Text className={label}>Como os outros me veem</Text>
+          </Choice>
+          <Choice onPress={() => setOpened('stats')}>
+            <Text className={label}>Estatísticas</Text>
+          </Choice>
+          <PersonalListsSection account={account} lists={state.lists.lists} />
+          <HistorySection
+            first={state.history}
+            read={(before) => account.history(before)}
+            empty="O que você vir aparece aqui, do mais novo para o mais antigo."
+          />
+        </>
+      )}
+    </>
+  )
 }

@@ -146,19 +146,25 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val query = input.optJSONObject("query")
                     ?.let { q -> q.keys().asSequence().associateWith { q.getString(it) } }
                     .orEmpty()
-                val (status, data) = account.read(input.getString("path"), query)
-                if (status in 200..299) promise.resolve(data)
-                else promise.reject(
-                    when (status) {
-                        401 -> "pair"
-                        404 -> "missing"
-                        else -> "offline"
-                    },
-                    "Personal read failed",
-                )
+                answer(account.read(input.getString("path"), query), promise)
             }
+            "agir" -> answer(account.act(input.getString("path"), input.getJSONObject("body").toString()), promise)
             else -> error("Unsupported personal request")
         }
+    }
+
+    /** A personal read's or write's JSON, or why not: `pair` signs her out, `missing` is a 404. */
+    private fun answer(reply: Pair<Int, String>, promise: Promise) {
+        val (status, data) = reply
+        if (status in 200..299) promise.resolve(data)
+        else promise.reject(
+            when (status) {
+                401 -> "pair"
+                404 -> "missing"
+                else -> "offline"
+            },
+            "Personal request failed",
+        )
     }
 
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {

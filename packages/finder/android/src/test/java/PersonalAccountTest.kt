@@ -101,17 +101,17 @@ class PersonalAccountTest {
         assertFalse(account.signedIn())
     }
 
-    @Test fun readsHerListasAndOneListaWithItsQuery() {
+    @Test fun readsAPerfilAndOneListaWithTheirQuery() {
         val site = site()
         val account = PersonalAccount(site.client, records)
         account.start()
         account.poll()
         account.poll()
-        site.routes["/api/pessoal/listas"] = mutableListOf(200 to """{"person":"ana","lists":[]}""")
-        assertEquals(200, account.read("listas", mapOf("de" to "ana")).first)
+        site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"profile":{}}""")
+        assertEquals(200, account.read("perfil", mapOf("de" to "ana", "como" to "seguidor")).first)
         assertEquals("ana", site.urls.last().queryParameter("de"))
         site.routes["/api/pessoal/lista"] = mutableListOf(404 to "")
-        assertEquals(404, account.read("lista", mapOf("id" to "a1b2c3d4e5")).first)
+        assertEquals(404, account.read("lista", mapOf("de" to "ana", "id" to "a1b2c3d4e5")).first)
         assertEquals("a1b2c3d4e5", site.urls.last().queryParameter("id"))
         assertThrows(IllegalArgumentException::class.java) { account.read("lista", mapOf("token" to "x")) }
     }
@@ -134,6 +134,25 @@ class PersonalAccountTest {
         val revoke = site.seen.last()
         assertEquals("/oauth/revoke", revoke.first)
         assertTrue(revoke.third.contains("token=refresh-1"))
+    }
+
+    @Test fun followsAndHeartsWithAJsonPostAndTheBearer() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/seguir"] = mutableListOf(200 to """{"following":true}""")
+        val (status, data) = account.act("seguir", """{"handle":"ana","on":true}""")
+        assertEquals(200, status)
+        assertEquals("""{"following":true}""", data)
+        val (path, bearer, body) = site.seen.last()
+        assertEquals("/api/pessoal/seguir", path)
+        assertEquals("Bearer access-1", bearer)
+        assertEquals("ana", JSONObject(body).getString("handle"))
+        site.routes["/api/pessoal/curtir"] = mutableListOf(404 to "")
+        assertEquals(404, account.act("curtir", """{"target":"x","on":true}""").first)
+        assertThrows(IllegalArgumentException::class.java) { account.act("listas", "{}") }
     }
 
     @Test fun readsOnlyHerScreens() {
