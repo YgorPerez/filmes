@@ -2269,7 +2269,7 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 // the taste neighbours give one (#1228). Each shelf keeps up to 100 films, and `shelfPageView` reads them a page at a
 // time, for the row that loads more and the shelf's own page (#1479). Server only.
 
-/** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0016). */
+/** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0017). */
 export type ShelfFilm = TitleCard
 
 /** One row of the home. */

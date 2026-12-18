@@ -7,7 +7,7 @@ import {
 import type { CardPrediction, TitleCard } from '@filmes/finder/title-card'
 import { playbackFractions } from './playback-fractions'
 
-// The title card's view model (#2151, ADR 0016): the one place the server
+// The title card's view model (#2151, ADR 0017): the one place the server
 // says what a poster shows. The web's Explorar, the app's Explorar, search
 // and shelves read what this builds, so the web, the phone and the TV draw
 // the same facts. Server only.

@@ -1,4 +1,4 @@
-// The title card's view model (#2151, ADR 0016): what a poster of a
+// The title card's view model (#2151, ADR 0017): what a poster of a
 // title says on the web, the phone and the TV. The server builds it once
 // (frontend/src/platform/title-cards.ts) and every host reads the same
 // fields, so a field added here reaches the three together.

@@ -336,7 +336,7 @@ const withRowServices = (
 // film with the Portuguese title and the cover of its TMDB tile metadata (`filmTileMeta`, batched), and on the first
 // page the choices of the filters. Server only.
 
-/** One poster of the grid: the title card's view model (#2151, ADR 0016), and the list it is on (#566): `filmes` for
+/** One poster of the grid: the title card's view model (#2151, ADR 0017), and the list it is on (#566): `filmes` for
  * her Lista do Finder, the service's name for an imported one, or null. */
 export type GalleryFilm = TitleCard & { readonly watchlist: string | null }
 
