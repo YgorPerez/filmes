@@ -382,7 +382,7 @@ export const appPublicList = (
 /** Whether `owner` follows the Perfil at `handle`; null where the button
  * has no place: no one logged in, her own Perfil, or a Pessoa who cannot
  * follow (no Conta of her own). */
-async function followState(
+export async function followState(
   engine: Engine,
   handle: string,
   owner: Owner | null,
@@ -784,7 +784,7 @@ async function favoritesOf(
  * none for him, null when the engine cannot run. With `as: 'follower'`
  * (#1683), her own Perfil as one of her followers sees it: when they see
  * none, the page says so with her name and nothing of hers. */
-async function profilePage(
+export async function profilePage(
   engine: Engine,
   handle: string,
   viewer: string | null,
@@ -1024,7 +1024,12 @@ export const appProfileSwitch = (owner: Owner) =>
 // item through the Visibilidade. Server only.
 
 /** An item's Curtidas and comments, as the viewer sees them. */
-export type FeedCounts = { readonly hearts: number; readonly comments: number }
+export type FeedCounts = {
+  readonly hearts: number
+  readonly comments: number
+  /** She hearted it (#2155). */
+  readonly hearted?: boolean
+}
 
 /** An item with the poster of its film, the Catálogo's Portuguese title
  * when it has one, and its counts when they could be read. */
@@ -1070,7 +1075,7 @@ async function countsOf(
   return new Map(
     outcome.output.map((c) => [
       c.target,
-      { hearts: c.hearts, comments: c.comments },
+      { hearts: c.hearts, comments: c.comments, hearted: c.hearted },
     ]),
   )
 }
@@ -1097,7 +1102,7 @@ async function tileMetaById(
 
 /** A page of `viewer`'s Feed after `before`; null when the engine cannot
  * run. */
-async function feedPage(
+export async function feedPage(
   engine: Engine,
   viewer: string,
   before?: string,
@@ -1382,7 +1387,7 @@ export type WriteupsScreenPage = {
 
 /** A page of the Resenhas `viewer` sees after `cursor`; null when the
  * engine cannot run. */
-async function writeupsPage(
+export async function writeupsPage(
   engine: Engine,
   viewer: string,
   cursor?: string,

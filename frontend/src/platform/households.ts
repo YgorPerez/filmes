@@ -1,3 +1,4 @@
+import { tvListView, tvProfileView } from './tv-social'
 import {
   resolveAddon,
   torrentSources,
@@ -2506,6 +2507,21 @@ function syncDetails(body: Record<string, unknown>) {
   return { at, completed, rating, membership }
 }
 
+/** `read` for one of the Casa's profiles that is not locked (#2155). */
+async function forProfile(
+  engine: Engine,
+  token: string,
+  { person }: Record<string, unknown>,
+  read: (person: string) => Promise<Response>,
+) {
+  if (typeof person !== 'string') return invalid()
+  const access = await engine.run(tvProfiles(token))
+  if (access.exitCode !== 0) return result(access)
+  const profile = access.output.profiles.find((p) => p.person === person)
+  if (!profile) return invalid()
+  return profile.locked ? forbidden() : read(person)
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
@@ -2588,6 +2604,12 @@ const PLAY: Readonly<Record<string, Play>> = {
     const access = await engine.run(tvProfiles(token))
     return access.exitCode === 0 ? fingerprintUpload(body) : result(access)
   },
+  perfil: (engine, token, body) =>
+    forProfile(engine, token, body, (person) => tvProfileView(engine, person)),
+  lista: (engine, token, body) =>
+    forProfile(engine, token, body, (person) =>
+      tvListView(engine, person, body),
+    ),
   assistida: async (engine, token, { film, viewers, day }) =>
     typeof film === 'string' &&
     Array.isArray(viewers) &&

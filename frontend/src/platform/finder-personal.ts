@@ -1,38 +1,20 @@
 // The Entrada pessoal of the Android phone (#2102, map #2090): what a phone signed in with her own Conta reads under
-// `/api/pessoal/<action>`: her Perfil, Histórico and Listas (#2110), and Amigos (her Feed and the Resenhas, #2111). The token comes from the MCP connector's OAuth server (`owners.ts`) through its device flow,
+// `/api/pessoal/<action>`: Você, Amigos and Listas as the site's pages build them (#2155, ADR 0017), and the two
+// everyday writes, Seguir and Curtir. The token comes from the MCP connector's OAuth server (`owners.ts`) through its device flow,
 // with the `finder` scope only, so it never opens the MCP, and an MCP token never opens these. Only the bearer counts:
 // no cookie, so no other site can make a browser ask. Each read runs as her Conta, as the web's, and the engine's
 // `canSee` rules stay the engine's. A TV never holds such a token: it pairs with a Casa (ADR 0014).
 
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHmac,
-  randomBytes,
-} from 'node:crypto'
-import {
-  feed,
-  history,
-  listGet,
-  listsOf,
-  publicProfile,
-  publicWriteups,
-  type Engine,
-  type FeedItem,
-  type FilmListJson,
-} from '@filmes/engine'
+import { follow, heart, unfollow, unheart, type Engine } from '@filmes/engine'
 import type {
-  PersonalFeed,
-  PersonalFeedItem,
-  PersonalFeedWatch,
-  PersonalHistory,
-  PersonalList,
-  PersonalListSummary,
-  PersonalLists,
-  PersonalProfile,
-  PersonalWatch,
-  PersonalWriteups,
-} from '@filmes/finder/personal'
+  FeedView,
+  HistoryView,
+  ListPageView,
+  ListsView,
+  ProfileFollow,
+  ProfileView,
+  WriteupsView,
+} from '@filmes/finder/social-views'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
   authFromEnvironment,
@@ -42,65 +24,30 @@ import {
   type RequestLimit,
 } from './owners'
 import { readPersonalStats, yearOf } from './finder-personal-stats'
-import { serverEnv } from './server-env'
-import { signingKey } from './session-link'
+import {
+  feedPage,
+  followState,
+  historyPage,
+  myLists,
+  profilePage,
+  publicList,
+  writeupsPage,
+} from './lists'
 
 export type PersonalDeps = {
   /** The OAuth server's check: a live access token and its Conta. */
   verify: (token: string) => Promise<AuthInfo>
   engine: Engine
-  /** Reads per Conta, in this process. */
+  /** Reads and writes per Conta, in this process. */
   reads: RequestLimit
-  /** Seals the `next` of the Amigos pages (the Session link's key, `signingKey`). */
-  cursorKey: Uint8Array
   now?: () => number
 }
 
 const READS = { max: 120, windowMs: 60_000, waitMs: 60_000 }
-/** The `next` of a history page (the day, the day it entered and the Fato's id), only compared by the engine. */
+/** The `next` of a page (the engine's key), only compared by the engine. */
 const CURSOR_MAX = 300
-
-/** A sealed `next` of Amigos: the engine's key, up to 300, encrypted, in base64url. */
-const SEALED_MAX = 512
-const NONCE_BYTES = 12
-const TAG_BYTES = 16
-
-// The engine's `next` of the Feed and of the Resenhas ends with a Fato id or a Lista id, which the phone must not
-// read (docs/decisions/finder-tv.md, "Amigos no celular"). The phone gets it encrypted with a key of this purpose,
-// bound to the read and to her Conta: an opaque `next` that only this server opens, and only for her.
-
-const cursorCipherKey = (key: Uint8Array) =>
-  createHmac('sha256', key).update('personal-cursor:v1').digest()
-
-function sealCursor(key: Uint8Array, bound: string, cursor: string | null) {
-  if (cursor === null) return null
-  const nonce = randomBytes(NONCE_BYTES)
-  const cipher = createCipheriv('aes-256-gcm', cursorCipherKey(key), nonce)
-  cipher.setAAD(Buffer.from(bound))
-  const body = Buffer.concat([cipher.update(cursor, 'utf8'), cipher.final()])
-  return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url')
-}
-
-/** The engine's key inside a sealed `next` this server gave her for this read, or null. */
-function openCursor(key: Uint8Array, bound: string, sealed: string) {
-  const bytes = Buffer.from(sealed, 'base64url')
-  if (bytes.length <= NONCE_BYTES + TAG_BYTES) return null
-  try {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      cursorCipherKey(key),
-      bytes.subarray(0, NONCE_BYTES),
-    )
-    decipher.setAAD(Buffer.from(bound))
-    decipher.setAuthTag(bytes.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES))
-    return Buffer.concat([
-      decipher.update(bytes.subarray(NONCE_BYTES + TAG_BYTES)),
-      decipher.final(),
-    ]).toString('utf8')
-  } catch {
-    return null
-  }
-}
+/** A write's JSON body: a handle or a target and a switch. */
+const BODY_MAX = 1_000
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -131,132 +78,18 @@ async function holder(request: Request, verify: PersonalDeps['verify']) {
   return holderOf(await verify(token).catch(() => null))
 }
 
-const watchOf = (item: {
-  film: string
-  title: string
-  year: number | null
-  kind: 'film' | 'show'
-  day: string | null
-  rating: number | null
-  text: string | null
-  spoiler: boolean
-  rewatch: boolean
-  visibility: 'public' | 'private'
-  source: { kind: string }
-}): PersonalWatch => ({
-  film: item.film,
-  title: item.title,
-  year: item.year,
-  kind: item.kind,
-  day: item.day,
-  rating: item.rating,
-  text: item.text,
-  spoiler: item.spoiler,
-  rewatch: item.rewatch,
-  private: item.visibility === 'private',
-  source: item.source.kind,
+type Signed = { account: string; owner: Owner }
+
+/** The engine as her Conta: every run of the site's builders sees what she
+ * sees on the site, and nothing of another Conta. */
+const asHer = (engine: Engine, { account, owner }: Signed): Engine => ({
+  run: (effect, options) =>
+    engine.run(effect, { owner: owner.person, account, ...options }),
+  dispose: engine.dispose,
 })
 
-type Signed = { account: string; owner: Owner; cursorKey: Uint8Array }
-
-/** The engine's key from the `antes` of an Amigos page: undefined for the first, null when it is not one she got. */
-function amigosCursorOf(url: URL, read: string, signed: Signed) {
-  const sealed = url.searchParams.get('antes')
-  if (sealed === null) return undefined
-  if (sealed.length > SEALED_MAX) return null
-  return openCursor(signed.cursorKey, `${read}\0${signed.account}`, sealed)
-}
-
-const sealedNext = (read: string, signed: Signed, next: string | null) =>
-  sealCursor(signed.cursorKey, `${read}\0${signed.account}`, next)
-
-async function readProfile(engine: Engine, { account, owner }: Signed) {
-  const me = owner.person
-  const done = await engine.run(publicProfile({ handle: me, viewer: me }), {
-    owner: me,
-    account,
-  })
-  if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
-  const { output } = done
-  const profile: PersonalProfile = {
-    person: output.handle,
-    name: output.name,
-    memberSince: output.memberSince,
-    public: output.public,
-    showHistory: output.showHistory ?? true,
-    counts: output.counts,
-    favorites: output.favorites.map(({ film, title, year }) => ({
-      film,
-      title,
-      year,
-    })),
-  }
-  return reply(profile)
-}
-
-/** The `antes` of a history page, or null when it cannot be one. */
-function cursorOf(url: URL) {
-  const before = url.searchParams.get('antes')
-  if (before === null) return undefined
-  return before === '' || before.length > CURSOR_MAX ? null : before
-}
-
-async function readHistory(
-  url: URL,
-  engine: Engine,
-  { account, owner }: Signed,
-) {
-  const before = cursorOf(url)
-  if (before === null) return reply({ error: 'invalid_request' }, 400)
-  const me = owner.person
-  const done = await engine.run(
-    history({ person: me, viewer: me, ...(before && { before }) }),
-    { owner: me, account },
-  )
-  if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
-  const page: PersonalHistory = {
-    items: done.output.items.map(watchOf),
-    total: done.output.total,
-    next: done.output.next,
-  }
-  return reply(page)
-}
-
-async function readStats(url: URL, engine: Engine, { account, owner }: Signed) {
-  const year = yearOf(url)
-  if (year === undefined) return reply({ error: 'invalid_request' }, 400)
-  const stats = await readPersonalStats(
-    engine,
-    { account, person: owner.person },
-    year,
-  )
-  return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
-}
-
-/** A Lista's line in her Listas: no films, only how many. */
-const listSummaryOf = (list: FilmListJson): PersonalListSummary => ({
-  id: list.id,
-  owner: list.owner,
-  title: list.title,
-  description: list.description,
-  ranked: list.ranked,
-  private: list.visibility === 'private',
-  hidden: list.hidden !== undefined,
-  editedOn: list.editedOn,
-  films: list.items.length,
-})
-
-const listOf = (list: FilmListJson): PersonalList => ({
-  ...listSummaryOf(list),
-  items: list.items.map(({ film, title, year, note }) => ({
-    film,
-    title,
-    year,
-    note,
-  })),
-})
-
-/** A Perfil's handle or a Lista's id from the query; null when it cannot be one. */
+/** A query value of the shape it must have: undefined when absent, null
+ * when it cannot be one. */
 const queryOf = (url: URL, name: string, shape: RegExp) => {
   const value = url.searchParams.get(name)
   if (value === null) return undefined
@@ -265,168 +98,103 @@ const queryOf = (url: URL, name: string, shape: RegExp) => {
 
 const HANDLE = /^[\w.-]{1,64}$/
 const LIST_ID = /^[0-9a-f]{10}$/
+const CURSOR = new RegExp(`^[^\\0]{1,${CURSOR_MAX}}$`)
 
-/** A refusal of the engine: what she may not see is the same 404 as what does not exist. */
-const refusalOf = (output: { error: { code: string } }) =>
-  output.error.code === 'not_found'
+const invalid = () => reply({ error: 'invalid_request' }, 400)
+const unavailable = () => reply({ error: 'unavailable' }, 503)
+
+/** A page the site's builder made: what she may not see is the same 404 as
+ * what does not exist. */
+const page = <T>(built: T | 'unknown' | null) =>
+  built === 'unknown'
     ? reply({ error: 'not_found' }, 404)
-    : reply({ error: 'unavailable' }, 503)
+    : built === null
+      ? unavailable()
+      : reply(built)
 
-/** Her Listas, or with `de` the ones of that Perfil she may see (`listsOf`, through `canSee`). */
-async function readLists(url: URL, engine: Engine, { account, owner }: Signed) {
+/** A Perfil as `/u/<de>` shows it to her (hers without `de`; with
+ * `como=seguidor`, hers as her followers see it), and whether she follows it. */
+async function readProfile(url: URL, engine: Engine, signed: Signed) {
   const of = queryOf(url, 'de', HANDLE)
-  if (of === null) return reply({ error: 'invalid_request' }, 400)
-  const me = owner.person
+  if (of === null) return invalid()
+  const me = signed.owner.person
   const handle = of ?? me
-  const done = await engine.run(listsOf({ handle, viewer: me }), {
-    owner: me,
-    account,
-  })
-  if (done.exitCode !== 0) return refusalOf(done.output)
-  const lists: PersonalLists = {
-    person: handle,
-    lists: done.output.lists.map(listSummaryOf),
-  }
-  return reply(lists)
+  const asFollower = url.searchParams.get('como') === 'seguidor'
+  const her = asHer(engine, signed)
+  const [built, follow] = await Promise.all([
+    profilePage(
+      her,
+      handle,
+      me,
+      asFollower && handle === me ? 'follower' : 'self',
+    ),
+    followState(her, handle, signed.owner),
+  ])
+  if (built === 'unknown' || built === null) return page(built)
+  return reply({
+    ...(built satisfies ProfileView),
+    follow,
+  } satisfies ProfileFollow & ProfileView)
 }
 
-/** One Lista she may see (`listGet`, through `canSee`), with its films. */
-async function readList(url: URL, engine: Engine, { account, owner }: Signed) {
+/** A page of a Histórico as the site's shows it: hers, or with `de` the one
+ * of that Perfil she may see. */
+async function readHistory(url: URL, engine: Engine, signed: Signed) {
+  const of = queryOf(url, 'de', HANDLE)
+  const before = queryOf(url, 'antes', CURSOR)
+  if (of === null || before === null) return invalid()
+  const me = signed.owner.person
+  const built = await historyPage(asHer(engine, signed), of ?? me, me, before)
+  return page<HistoryView>(built)
+}
+
+async function readStats(url: URL, engine: Engine, { account, owner }: Signed) {
+  const year = yearOf(url)
+  if (year === undefined) return invalid()
+  const stats = await readPersonalStats(
+    engine,
+    { account, person: owner.person },
+    year,
+  )
+  return stats ? reply(stats) : unavailable()
+}
+
+/** Her Listas, as "Suas Listas" on the site lists them. */
+async function readLists(_url: URL, engine: Engine, signed: Signed) {
+  const lists = await myLists(asHer(engine, signed), signed.owner)
+  if (lists === null) return unavailable()
+  return reply({ person: signed.owner.person, lists } satisfies ListsView)
+}
+
+/** One Lista of the Perfil `de`, as `/u/<de>/lista/<id>` shows it to her. */
+async function readList(url: URL, engine: Engine, signed: Signed) {
+  const of = queryOf(url, 'de', HANDLE)
   const id = queryOf(url, 'id', LIST_ID)
-  if (!id) return reply({ error: 'invalid_request' }, 400)
-  const me = owner.person
-  const done = await engine.run(listGet({ id, viewer: me }), {
-    owner: me,
-    account,
-  })
-  if (done.exitCode !== 0) return refusalOf(done.output)
-  return reply(listOf(done.output))
+  if (!of || !id) return invalid()
+  const me = signed.owner.person
+  return page<ListPageView>(await publicList(asHer(engine, signed), of, id, me))
 }
 
-type FeedWatch = Extract<FeedItem, { kind: 'watch' }>['watch']
-
-/** A watch of someone she follows, without its Fato id nor its Alvo. */
-const feedWatchOf = (watch: FeedWatch): PersonalFeedWatch => ({
-  film: watch.film,
-  title: watch.title,
-  year: watch.year,
-  kind: watch.kind,
-  day: watch.day,
-  rating: watch.rating,
-  text: watch.text,
-  spoiler: watch.spoiler,
-  rewatch: watch.rewatch,
-  source: watch.source.kind,
-})
-
-/** A Feed item as the phone reads it: the engine's, without ids, Alvos nor the Lista's id. */
-function feedItemOf(item: FeedItem): PersonalFeedItem {
-  const person = { handle: item.person.handle, name: item.person.name }
-  switch (item.kind) {
-    case 'watch':
-      return {
-        kind: 'watch',
-        at: item.at,
-        person,
-        watch: feedWatchOf(item.watch),
-      }
-    case 'imports':
-      return {
-        kind: 'imports',
-        at: item.at,
-        person,
-        source: item.source.kind,
-        day: item.day,
-        watches: item.watches.map(feedWatchOf),
-      }
-    case 'list': {
-      const { title, description, ranked, created, films, preview } = item.list
-      return {
-        kind: 'list',
-        at: item.at,
-        person,
-        list: {
-          title,
-          description,
-          ranked,
-          created,
-          films,
-          preview: [...preview],
-        },
-      }
-    }
-    case 'session':
-      return {
-        kind: 'session',
-        at: item.at,
-        person,
-        watch: feedWatchOf(item.watch),
-        with: {
-          named: item.with.named.map((p) => p.name),
-          you: item.with.you,
-          others: item.with.others,
-        },
-      }
-  }
-}
-
-/** Her Feed (Seguindo), as the engine lets her see it: who she follows, Bloqueio and Oculto out. */
+/** Her Feed (Seguindo), as the site's: who she follows, Bloqueio and Oculto out. */
 async function readFeed(url: URL, engine: Engine, signed: Signed) {
-  const { account, owner } = signed
-  const before = amigosCursorOf(url, 'feed', signed)
-  if (before === null) return reply({ error: 'invalid_request' }, 400)
-  const me = owner.person
-  const done = await engine.run(
-    feed({ viewer: me, ...(before && { before }) }),
-    {
-      owner: me,
-      account,
-    },
-  )
-  if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
-  const page: PersonalFeed = {
-    items: done.output.items.map(feedItemOf),
-    next: sealedNext('feed', signed, done.output.next),
-  }
-  return reply(page)
+  const before = queryOf(url, 'antes', CURSOR)
+  if (before === null) return invalid()
+  const me = signed.owner.person
+  return page<FeedView>(await feedPage(asHer(engine, signed), me, before))
 }
 
-/** The Resenhas tab of Amigos, as the engine lets her see it. */
+/** The Resenhas tab of Amigos, as the site's. */
 async function readWriteups(url: URL, engine: Engine, signed: Signed) {
-  const { account, owner } = signed
-  const cursor = amigosCursorOf(url, 'resenhas', signed)
-  if (cursor === null) return reply({ error: 'invalid_request' }, 400)
-  const me = owner.person
-  const done = await engine.run(
-    publicWriteups({ viewer: me, ...(cursor && { cursor }) }),
-    { owner: me, account },
+  const cursor = queryOf(url, 'antes', CURSOR)
+  if (cursor === null) return invalid()
+  const me = signed.owner.person
+  return page<WriteupsView>(
+    await writeupsPage(asHer(engine, signed), me, cursor),
   )
-  if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
-  const page: PersonalWriteups = {
-    items: done.output.items.map(({ at, person, entry, ...counts }) => ({
-      at,
-      person: { handle: person.handle, name: person.name },
-      film: entry.film,
-      title: entry.title,
-      year: entry.year,
-      kind: entry.kind,
-      day: entry.watched,
-      rating: entry.rating,
-      rewatch: entry.rewatched,
-      text: entry.writeup,
-      spoiler: entry.spoiler,
-      popular: counts.popular,
-      hearts: counts.hearts,
-      comments: counts.comments,
-    })),
-    next: sealedNext('resenhas', signed, done.output.next),
-  }
-  return reply(page)
 }
 
 const READERS = {
-  perfil: (_url: URL, engine: Engine, signed: Signed) =>
-    readProfile(engine, signed),
+  perfil: readProfile,
   historico: readHistory,
   listas: readLists,
   lista: readList,
@@ -438,26 +206,102 @@ const READERS = {
   (url: URL, engine: Engine, signed: Signed) => Promise<Response>
 >
 
-const isAction = (action: string): action is keyof typeof READERS =>
-  Object.hasOwn(READERS, action)
+/** A write the engine refused: what she may not see is a 404, a request it
+ * cannot take (her own Perfil, her own watch) a 400. */
+function refused(output: { error: { code: string } }) {
+  if (output.error.code === 'not_found')
+    return reply({ error: 'not_found' }, 404)
+  if (output.error.code === 'invalid_usage') return invalid()
+  return unavailable()
+}
+
+type Body = Record<string, unknown>
+
+/** Seguir and Deixar de seguir on a Perfil, as the Perfil's button. */
+async function writeFollow(body: Body, engine: Engine, signed: Signed) {
+  const { handle, on } = body
+  if (typeof handle !== 'string' || !HANDLE.test(handle)) return invalid()
+  if (typeof on !== 'boolean') return invalid()
+  const { name, email } = signed.owner
+  const input = { handle, author: { name, email } }
+  const done = await asHer(engine, signed).run(
+    on ? follow(input) : unfollow(input),
+  )
+  return done.exitCode === 0 ? reply({ following: on }) : refused(done.output)
+}
+
+/** A Curtida on an item, or taking it back, as the item's page does. */
+async function writeHeart(body: Body, engine: Engine, signed: Signed) {
+  const { target, on } = body
+  if (typeof target !== 'string' || target.length > 200) return invalid()
+  if (typeof on !== 'boolean') return invalid()
+  const { name, email } = signed.owner
+  const input = { target, author: { name, email } }
+  const done = await asHer(engine, signed).run(
+    on ? heart(input) : unheart(input),
+  )
+  return done.exitCode === 0 ? reply({ hearted: on }) : refused(done.output)
+}
+
+const WRITERS = {
+  seguir: writeFollow,
+  curtir: writeHeart,
+} satisfies Record<
+  string,
+  (body: Body, engine: Engine, signed: Signed) => Promise<Response>
+>
+
+/** The JSON object of a write, or null. */
+async function bodyOf(request: Request): Promise<Body | null> {
+  const text = await request.text().catch(() => '')
+  if (text.length > BODY_MAX) return null
+  try {
+    const value: unknown = JSON.parse(text)
+    return value instanceof Object && !Array.isArray(value)
+      ? (value as Body)
+      : null
+  } catch {
+    return null
+  }
+}
+
+type Read = (typeof READERS)[keyof typeof READERS]
+type Write = (typeof WRITERS)[keyof typeof WRITERS]
+
+/** What answers `action` with this verb: a read on GET, a write on POST. */
+function handlerOf(
+  action: string,
+  method: string,
+): { read: Read } | { write: Write } | Response {
+  const read = Object.hasOwn(READERS, action)
+    ? READERS[action as keyof typeof READERS]
+    : undefined
+  const write = Object.hasOwn(WRITERS, action)
+    ? WRITERS[action as keyof typeof WRITERS]
+    : undefined
+  if (!read && !write) return reply({ error: 'not_found' }, 404)
+  if (method === 'GET' && read) return { read }
+  if (method === 'POST' && write) return { write }
+  return reply({ error: 'method' }, 405)
+}
 
 /** One request of a phone with the Entrada pessoal. */
 export async function personalRequest(
   request: Request,
   action: string,
-  { verify, engine, reads, cursorKey, now = Date.now }: PersonalDeps,
+  { verify, engine, reads, now = Date.now }: PersonalDeps,
 ) {
-  if (!isAction(action)) return reply({ error: 'not_found' }, 404)
-  if (request.method !== 'GET') return reply({ error: 'method' }, 405)
+  const handler = handlerOf(action, request.method)
+  if (handler instanceof Response) return handler
   const signed = await holder(request, verify)
   if (signed instanceof Response) return signed
   const time = now()
   if (reads.waiting(signed.account, time)) return reply({ error: 'busy' }, 429)
   reads.count(signed.account, time)
-  return READERS[action](new URL(request.url), engine, {
-    ...signed,
-    cursorKey,
-  })
+  if ('read' in handler)
+    return handler.read(new URL(request.url), engine, signed)
+  const body = await bodyOf(request)
+  return body ? handler.write(body, engine, signed) : invalid()
 }
 
 const appReads = requestLimit(READS)
@@ -469,12 +313,10 @@ export function servePersonal(
   engine: Engine,
 ) {
   const oauth = authFromEnvironment().oauth
-  const cursorKey = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
-  if (!oauth || !cursorKey) return reply({ error: 'unavailable' }, 503)
+  if (!oauth) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
     verify: (token) => oauth.verifyAccessToken(token),
     engine,
     reads: appReads,
-    cursorKey,
   })
 }
