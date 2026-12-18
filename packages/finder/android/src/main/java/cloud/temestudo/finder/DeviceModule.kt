@@ -143,8 +143,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 promise.resolve("{}")
             }
             "ler" -> {
-                val before = input.optString("before").takeIf { it.isNotEmpty() }
-                val (status, data) = account.read(input.getString("path"), before)
+                val query = input.optString("query").takeIf { it.isNotEmpty() }
+                val (status, data) = account.read(input.getString("path"), query)
                 if (status in 200..299) promise.resolve(data)
                 else promise.reject(if (status == 401) "pair" else "offline", "Personal read failed")
             }

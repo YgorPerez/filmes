@@ -18,6 +18,7 @@ import {
   type AttemptLimit,
   type Owner,
 } from './owners'
+import { readPersonalStats, yearOf } from './finder-personal-stats'
 
 export type PersonalDeps = {
   /** The OAuth server's check: a live access token and its Conta. */
@@ -141,7 +142,26 @@ async function readHistory(
   return reply(page)
 }
 
-const ACTIONS = new Set(['perfil', 'historico'])
+async function readStats(url: URL, engine: Engine, { account, owner }: Signed) {
+  const year = yearOf(url)
+  if (year === undefined) return reply({ error: 'invalid_request' }, 400)
+  const stats = await readPersonalStats(
+    engine,
+    { account, person: owner.person },
+    year,
+  )
+  return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
+}
+
+const READERS = {
+  perfil: (_url: URL, engine: Engine, signed: Signed) =>
+    readProfile(engine, signed),
+  historico: readHistory,
+  estatisticas: readStats,
+}
+
+const isAction = (action: string): action is keyof typeof READERS =>
+  Object.hasOwn(READERS, action)
 
 /** One request of a phone with the Entrada pessoal. */
 export async function personalRequest(
@@ -149,16 +169,14 @@ export async function personalRequest(
   action: string,
   { verify, engine, reads, now = Date.now }: PersonalDeps,
 ) {
-  if (!ACTIONS.has(action)) return reply({ error: 'not_found' }, 404)
+  if (!isAction(action)) return reply({ error: 'not_found' }, 404)
   if (request.method !== 'GET') return reply({ error: 'method' }, 405)
   const signed = await holder(request, verify)
   if (signed instanceof Response) return signed
   const time = now()
   if (reads.waiting(signed.account, time)) return reply({ error: 'busy' }, 429)
   reads.wrong(signed.account, time)
-  return action === 'perfil'
-    ? readProfile(engine, signed)
-    : readHistory(new URL(request.url), engine, signed)
+  return READERS[action](new URL(request.url), engine, signed)
 }
 
 const appReads = attemptLimit(READS)

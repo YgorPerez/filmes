@@ -3,6 +3,7 @@ import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { accent, body, codeStyle, heading, surface } from './cinema'
 import { theme } from './theme'
+import { PersonalStatsArea } from './personal-stats-screen'
 import {
   appendHistory,
   memberSince,
@@ -117,6 +118,7 @@ export function PersonalArea({
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [stats, setStats] = useState(false)
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void signedInState(account).then(setState)
@@ -231,9 +233,9 @@ export function PersonalArea({
             </Text>
           )}
           <Text style={body}>
-            Entre com a sua Conta do Google para ver o seu Perfil e o seu
-            Histórico neste celular, como no site. O acesso da Casa continua
-            como está.
+            Entre com a sua Conta do Google para ver o seu Perfil, o seu
+            Histórico e as suas Estatísticas neste celular, como no site. O
+            acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
             <Text style={label}>Entrar com Google</Text>
@@ -269,10 +271,17 @@ export function PersonalArea({
         </>
       )
     case 'in':
+      if (stats)
+        return (
+          <PersonalStatsArea account={account} back={() => setStats(false)} />
+        )
       return (
         <>
           {backButton}
           <Profile profile={state.profile} />
+          <Choice onPress={() => setStats(true)}>
+            <Text style={label}>Estatísticas</Text>
+          </Choice>
           <Text accessibilityRole="header" style={heading}>
             Histórico
           </Text>

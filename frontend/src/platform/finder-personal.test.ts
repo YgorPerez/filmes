@@ -1,5 +1,5 @@
 import { expect, test, onTestFinished } from 'vite-plus/test'
-import { history, makeEngine, signIn } from '@filmes/engine'
+import { history, makeEngine, personStats, signIn } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
@@ -7,6 +7,7 @@ import {
 import { tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { attemptLimit } from './owners'
+import type { PersonalStats } from '@filmes/finder/personal-stats'
 
 /** An engine over the fixture where Bruno has his Conta, and the tokens a
  * verifier knows: a phone's (`finder`) and the MCP connector's (`mcp`). */
@@ -110,6 +111,49 @@ test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never ca
     (await ask('historico?antes=' + 'x'.repeat(301), bearer('phone'))).status,
   ).toBe(400)
   expect((await ask('historico?antes=', bearer('phone'))).status).toBe(400)
+})
+
+test('Entrada pessoal: her Estatísticas of all time and of a year, as her own page counts them (#2113)', async () => {
+  const { engine, ask, bearer } = await signedIn(useFixture())
+  const mine = await engine.run(
+    personStats({ person: 'bruno', period: 'all' }),
+    {
+      owner: 'bruno',
+    },
+  )
+  if (mine.exitCode !== 0) throw new Error('no stats')
+  const reply = await ask('estatisticas', bearer('phone'))
+  expect(reply.status).toBe(200)
+  expect(reply.headers.get('cache-control')).toBe('private, no-store')
+  const all = (await reply.json()) as PersonalStats
+  expect(all.year).toBeNull()
+  expect(all.totals.films).toBeGreaterThan(0)
+  expect(all.totals).toEqual(mine.output.totals)
+  expect(all.years).toEqual(mine.output.tabs.years)
+  expect(all.ratings.count).toBe(mine.output.ratings.count)
+  expect(all.rankings.genres.map((item) => item.label)).toEqual(
+    mine.output.genres.mostWatched.slice(0, 5).map((item) => item.label),
+  )
+  expect(all.calendar.bars.reduce((sum, bar) => sum + bar.viewings, 0)).toBe(
+    mine.output.calendar.months.reduce((sum, m) => sum + m.viewings, 0),
+  )
+
+  const year = all.years.at(-1) ?? 2026
+  const inYear = (await (
+    await ask('estatisticas?ano=' + year, bearer('phone'))
+  ).json()) as PersonalStats
+  const mineInYear = await engine.run(
+    personStats({ person: 'bruno', period: { year } }),
+    { owner: 'bruno' },
+  )
+  if (mineInYear.exitCode !== 0) throw new Error('no year stats')
+  expect(inYear.year).toBe(year)
+  expect(inYear.totals).toEqual(mineInYear.output.totals)
+  expect(inYear.calendar.bars.map((bar) => bar.key)).toEqual(
+    mineInYear.output.calendar.months.map((m) => m.month),
+  )
+  expect((await ask('estatisticas?ano=dois', bearer('phone'))).status).toBe(400)
+  expect((await ask('estatisticas', bearer('mcp'))).status).toBe(403)
 })
 
 test('Entrada pessoal: a Conta that reads too fast waits', async () => {

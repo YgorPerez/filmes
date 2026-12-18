@@ -1,6 +1,8 @@
 // The Entrada pessoal of the Android phone (#2102): what `/api/pessoal/*` answers, and the client the phone's screens
 // read it through. The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
+import { statsOf } from './personal-stats.ts'
+
 /** One time she watched a title, as her Histórico shows it to her. */
 export type PersonalWatch = {
   film: string
@@ -109,7 +111,17 @@ export function personalClient(request: Request) {
         await request('conta', {
           op: 'ler',
           path: 'historico',
-          ...(before && { before }),
+          ...(before && { query: before }),
+        }),
+      )
+    },
+    /** Her Estatísticas of a year, or of all time without one (#2113). */
+    async stats(this: void, year?: number | null) {
+      return statsOf(
+        await request('conta', {
+          op: 'ler',
+          path: 'estatisticas',
+          ...(year && { query: String(year) }),
         }),
       )
     },

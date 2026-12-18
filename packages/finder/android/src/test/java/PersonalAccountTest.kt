@@ -30,7 +30,8 @@ class PersonalAccountTest {
         val client: OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() } ?: ""
-            seen.add(Triple(request.url.encodedPath, request.header("Authorization"), body))
+            val query = request.url.encodedQuery?.let { "?$it" }.orEmpty()
+            seen.add(Triple(request.url.encodedPath + query, request.header("Authorization"), body))
             val (code, text) = routes[request.url.encodedPath]?.removeFirstOrNull() ?: (404 to "")
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
                 .body(text.toResponseBody()).build()
@@ -77,8 +78,12 @@ class PersonalAccountTest {
         site.routes["/api/pessoal/historico"] = mutableListOf(401 to "", 200 to """{"items":[]}""")
         site.routes["/oauth/token"] = mutableListOf(200 to tokens(2))
         assertEquals(200, account.read("historico", "2026-11-20 x").first)
-        assertTrue(site.seen.last().first.endsWith("/historico"))
+        assertTrue(site.seen.last().first.endsWith("/historico?antes=2026-11-20+x"))
         assertEquals("Bearer access-2", site.seen.last().second)
+
+        site.routes["/api/pessoal/estatisticas"] = mutableListOf(200 to """{"year":2025}""")
+        assertEquals(200, account.read("estatisticas", "2025").first)
+        assertTrue(site.seen.last().first.endsWith("/estatisticas?ano=2025"))
 
         clock += 3600_000
         site.routes["/oauth/token"] = mutableListOf(400 to """{"error":"invalid_grant"}""")

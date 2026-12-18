@@ -13,7 +13,8 @@ import org.json.JSONObject
 /** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
-private val PERSONAL_READS = setOf("perfil", "historico")
+/** Each read of her screens, with the name of its one query parameter: the Histórico's page, the Estatísticas' year. */
+private val PERSONAL_READS = mapOf("perfil" to null, "historico" to "antes", "estatisticas" to "ano")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
@@ -80,14 +81,14 @@ internal class PersonalAccount(
 
     /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
-    fun read(path: String, before: String?): Pair<Int, String> {
+    fun read(path: String, query: String?): Pair<Int, String> {
         require(path in PERSONAL_READS)
         var tokens = saved() ?: return 401 to ""
         if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
-        val first = get(path, before, tokens.getString("access"))
+        val first = get(path, query, tokens.getString("access"))
         if (first.first != 401) return first
         tokens = refresh(tokens) ?: return 401 to ""
-        return get(path, before, tokens.getString("access"))
+        return get(path, query, tokens.getString("access"))
     }
 
     private fun refresh(tokens: JSONObject): JSONObject? {
@@ -117,9 +118,10 @@ internal class PersonalAccount(
         }
     }
 
-    private fun get(path: String, before: String?, access: String): Pair<Int, String> {
+    private fun get(path: String, query: String?, access: String): Pair<Int, String> {
         val url = StringBuilder("$ORIGIN/api/pessoal/$path")
-        if (before != null) url.append("?antes=").append(java.net.URLEncoder.encode(before, "UTF-8"))
+        val name = PERSONAL_READS[path]
+        if (query != null && name != null) url.append("?$name=").append(java.net.URLEncoder.encode(query, "UTF-8"))
         val request = Request.Builder().url(url.toString()).header("Authorization", "Bearer $access").build()
         return client.newCall(request).execute().use {
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""

@@ -95,7 +95,7 @@ await test('the client asks the native module for each step, and refuses a broke
     ['conta', { op: 'entrar' }],
     ['conta', { op: 'confirmar' }],
     ['conta', { op: 'confirmar' }],
-    ['conta', { op: 'ler', path: 'historico', before: 'cursor' }],
+    ['conta', { op: 'ler', path: 'historico', query: 'cursor' }],
     ['conta', { op: 'ler', path: 'historico' }],
   ])
 })
