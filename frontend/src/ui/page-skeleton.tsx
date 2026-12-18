@@ -1,31 +1,11 @@
 import type { ReactNode } from 'react'
+import { OPENING, type PageShape } from '@filmes/finder/page-shape'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 
 // The page while its data comes (#995): the router shows it in the app shell, in the place of the page, when opening
 // takes longer than a blink (`router.tsx`). Each shape is the screen it stands for, its title and its blocks where
 // they will land, built only from `ds/skeleton.tsx`, so the first chunk of every page stays small. No spinner and no
 // "Carregando": the reader hears it once, in the hidden line.
-
-/** The screens a page can look like while it opens. */
-export type PageShape =
-  /** Início: the question and its button, the latest Sessão's films. */
-  | 'home'
-  /** A list of films, Sessions or people: the title and the rows. */
-  | 'list'
-  /** The Galeria, the Lançamentos: the title, a band and a poster grid. */
-  | 'grid'
-  /** A film or a show: the poster beside the title, the notes, the text. */
-  | 'film'
-  /** A Pessoa, a Perfil, Meu gosto: the name, the counts, the sections. */
-  | 'person'
-  /** The Estatísticas, the Retrospectiva: the title, the tabs, the
-   * counts and the charts. */
-  | 'stats'
-  /** Anything else: the title and paragraphs. */
-  | 'text'
-
-/** The hidden line that says the page is opening. */
-export const OPENING = 'Abrindo a página'
 
 function Title({ width = '55%' }: { width?: string }) {
   return <SkeletonText width={width} className="text-display" />
