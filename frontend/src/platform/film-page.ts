@@ -1,4 +1,5 @@
 import { playbackFractions } from './playback-fractions'
+import { titlePageOf } from './title-page'
 import {
   episodeAvailability,
   addonHousehold,
@@ -12,20 +13,14 @@ import {
   type ErrorOutput,
   type Outcome,
   filmCovers,
-  favoritedBy,
   filmPage,
   playbackPositions,
   unfinishedFilms,
   audioProfile,
   listHouseholds,
-  friendsWatched,
   listsWithFilm,
-  watchProviders,
-  type FavoritedBy,
   type FilmPage,
-  type FriendsWatched,
   type ListsWithFilm,
-  type WatchProviders,
   namePage,
   type NamePage,
   predictionBreakdown,
@@ -516,75 +511,24 @@ async function filmPlayback(
 export const appFilmPage = (id: string, owner: Owner | null) =>
   filmPageFor(appEngine().run, id, owner?.person ?? null)
 
-/** What the Pessoas `viewer` follows left public about film `id`; null
- * when the engine failed (logged). */
-async function friendsWatchedFor(
-  run: Engine['run'],
+/** The title page (#2153): what `filmPage` gives the web, with where she
+ * can play it, and the view model the app reads too, built from it; the
+ * process's engine, the logged-in Dono or nobody. `friends` asks for
+ * "Amigos que viram". */
+export async function appTitleBundle(
   id: string,
-  viewer: string,
-): Promise<FriendsWatched | null> {
-  const outcome = await run(friendsWatched({ film: id, viewer }))
-  if (outcome.exitCode === 0) return outcome.output
-  logEngineError(outcome)
-  return null
+  owner: Owner | null,
+  friends: boolean,
+) {
+  const engine = appEngine()
+  const page = await filmPageFor(engine.run, id, owner?.person ?? null)
+  if (page === null || page === 'unknown') return { page, view: null }
+  const view = await titlePageOf(engine, page, {
+    friends,
+    log: logEngineError,
+  })
+  return { page, view }
 }
-
-/** "Amigos que viram" for the app: the process's engine, the logged-in
- * Dono. */
-export const appFriendsWatched = (id: string, owner: Owner) =>
-  friendsWatchedFor(appEngine().run, id, owner.person)
-
-/** Where to watch film `id` in Brazil (#990); null when TMDB did not
- * answer, does not know the film, or the engine failed (logged). */
-async function watchProvidersFor(
-  run: Engine['run'],
-  id: string,
-): Promise<WatchProviders | null> {
-  const outcome = await run(watchProviders({ film: id }))
-  if (outcome.exitCode === 0) return outcome.output.watchProviders
-  if (outcome.output.error.code !== 'unknown_target') logEngineError(outcome)
-  return null
-}
-
-/** Onde assistir for the app: the process's engine. */
-export const appWatchProviders = (id: string) =>
-  watchProvidersFor(appEngine().run, id)
-
-/** How many Listas the film page names before "Ver todas" (#1174). */
-const FILM_PAGE_LISTS = 5
-
-/** The public Listas a film is in and who has it among the Favoritos
- * (#1174), as the viewer may see them. */
-export type FilmSocial = {
-  lists: ListsWithFilm
-  favorites: FavoritedBy
-}
-
-/** "Em N Listas" and "Nos Favoritos de" of film `id` for `viewer`; null
- * when the engine failed (logged). */
-async function filmSocialFor(
-  run: Engine['run'],
-  id: string,
-  viewer: string | null,
-): Promise<FilmSocial | null> {
-  const [lists, favorites] = await Promise.all([
-    run(listsWithFilm({ film: id, viewer, pageSize: FILM_PAGE_LISTS })),
-    run(favoritedBy({ film: id, viewer })),
-  ])
-  if (lists.exitCode !== 0) {
-    logEngineError(lists)
-    return null
-  }
-  if (favorites.exitCode !== 0) {
-    logEngineError(favorites)
-    return null
-  }
-  return { lists: lists.output, favorites: favorites.output }
-}
-
-/** The film's social block for the app: the process's engine. */
-export const appFilmSocial = (id: string, viewer: string | null) =>
-  filmSocialFor(appEngine().run, id, viewer)
 
 /** A page of every public Lista with film `id` that `viewer` may see
  * (#1174); `unknown` out of the Catálogo, null when the engine failed

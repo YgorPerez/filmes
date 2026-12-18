@@ -1,0 +1,348 @@
+// The title page's view model (#2153, ADR 0017): what the page of a film
+// or a series shows beside its header, on the web, the phone and the TV.
+// The server builds it once (frontend/src/platform/title-page.ts); the
+// web's `/filme` and `/serie` and the app's `titulo` return what it built.
+// Each host lays out the header (poster, title, facts) from its own card,
+// and plays the title its own way.
+
+import type { TitleCard } from './title-card.ts'
+
+/** Someone with a Perfil, as the social sections name her. */
+export type TitlePerson = { readonly handle: string; readonly name: string }
+
+/** One service that offers the title: TMDB's id, its name, its logo. */
+export type WatchOffer = {
+  readonly id: number
+  readonly name: string
+  readonly logo: string | null
+}
+
+/** Onde assistir in Brazil, by kind of offer, empty with none of it. */
+export type WatchOffers = {
+  /** TMDB's watch page for Brazil. */
+  readonly link: string | null
+  /** `YYYY-MM-DD`, the day TMDB answered. */
+  readonly checkedOn: string
+  readonly flatrate: readonly WatchOffer[]
+  readonly free: readonly WatchOffer[]
+  readonly ads: readonly WatchOffer[]
+  readonly rent: readonly WatchOffer[]
+  readonly buy: readonly WatchOffer[]
+}
+
+/** Amigos que viram: the latest watch of each Pessoa she follows. */
+export type FriendsWatchedView = {
+  readonly film: string
+  readonly friends: readonly {
+    readonly person: TitlePerson
+    readonly entry: {
+      readonly id: string
+      readonly target: string
+      readonly watched: string | null
+      readonly rating: number | null
+      readonly rewatched: boolean
+      readonly writeup: string | null
+      readonly spoiler: boolean
+    }
+  }[]
+  /** Their Notas' average, with 2 or more. */
+  readonly average: number | null
+}
+
+/** The public Listas with the title and who has it among the Favoritos. */
+export type TitleSocial = {
+  readonly lists: {
+    readonly film: string
+    readonly title: string | null
+    readonly kind: 'film' | 'show'
+    readonly page: number
+    readonly total: number
+    readonly more: boolean
+    readonly lists: readonly {
+      readonly id: string
+      readonly title: string
+      readonly owner: TitlePerson
+      readonly films: number
+      readonly ranked: boolean
+      readonly followed: boolean
+    }[]
+  }
+  readonly favorites: {
+    readonly film: string
+    readonly total: number
+    readonly friends: readonly TitlePerson[]
+    readonly everyone: readonly TitlePerson[]
+  }
+}
+
+/** How her Nota prevista came about (the engine's `predictionBreakdown`). */
+export type PredictionBreakdownView = {
+  readonly person: string
+  readonly film: string
+  readonly neighbors: number
+  readonly raters: number
+  readonly prediction: {
+    readonly spread: {
+      readonly min: number
+      readonly median: number
+      readonly max: number
+    }
+    readonly sharedFilms: number
+    readonly raw: number
+    readonly value: number
+    readonly calibration: { readonly films: number; readonly shift: number }
+    readonly confidence: {
+      readonly value: number
+      readonly deviation: number
+      readonly residual: number
+      readonly margin: number
+      readonly safe: number
+    }
+  } | null
+}
+
+/** One line of "Por que", already in words. */
+export type WhyLine = {
+  readonly text: string
+  /** The Força: `forte`, `moderada`, `fraca`. */
+  readonly strength: string
+  /** It weighs against the title. */
+  readonly against?: true
+  /** Where it comes from, in words. */
+  readonly source?: string
+}
+
+/** A row of the Ficha técnica in words: "Direção", "Ana Ruiz, Rui Tavares". */
+export type FichaRow = { readonly label: string; readonly value: string }
+
+/** Someone of the cast: her `/nome` id when the Catálogo has one. */
+export type CastEntry = {
+  readonly id?: string
+  readonly name: string
+  readonly photo?: string
+  readonly character?: string
+}
+
+/** The Catálogo's part, the same for anyone who looks. Empty facts are left
+ * out, so the page stays light. */
+export type TitleAbout = {
+  /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
+  readonly ageRating?: string
+  readonly backdrop?: string
+  /** "81 mil votos" on the IMDb. */
+  readonly votes?: string
+  readonly imdbUrl: string
+  readonly trailer?: string
+  readonly ficha?: readonly FichaRow[]
+  readonly cast?: readonly CastEntry[]
+  /** A film series or TMDB collection: "Série: …", "Da coleção …". */
+  readonly related?: readonly {
+    readonly heading: string
+    readonly films: readonly TitleCard[]
+  }[]
+  /** "venceu o Oscar de Melhor Filme", "na Criterion Collection". */
+  readonly distinctions?: readonly string[]
+  /** "93% no Rotten Tomatoes". */
+  readonly critics?: readonly string[]
+}
+
+/** What she may do on the title from the page. */
+export type TitleAction =
+  | { readonly kind: 'want' | 'unwant' | 'veto' }
+  | { readonly kind: 'unveto'; readonly id: string; readonly text: string }
+
+/** Her part of the page: none for a visitor. */
+export type TitleYou = {
+  /** Her Nota prevista, while she has no Nota of her own. */
+  readonly predicted?: {
+    readonly value: number
+    readonly confidence: number
+    /** "Nota prevista para você: 8,3, com 84% de confiança, …". */
+    readonly caption: string
+  }
+  /** How it came about, with the Nota prevista. */
+  readonly breakdown?: PredictionBreakdownView
+  /** "Por que pode ser para você", or "O que o Finder sabe". */
+  readonly whyTitle: string
+  readonly why: readonly WhyLine[]
+  /** Her Nota, 1 to 10. */
+  readonly rating?: number
+  /** Her facts on the title, in words: "Você já viu · 20 nov". */
+  readonly facts?: readonly string[]
+  readonly actions: readonly TitleAction[]
+}
+
+/** The title page as she sees it. */
+export type TitlePage = {
+  readonly id: string
+  readonly kind?: 'show'
+  readonly about: TitleAbout
+  readonly watch?: WatchOffers
+  readonly social?: TitleSocial
+  readonly friends?: FriendsWatchedView
+  readonly you?: TitleYou
+}
+
+/** What an action of the page answers: what changed, in words (the web's
+ * notice), and the page again. */
+export type TitleActionDone = {
+  readonly notice: string
+  readonly page: TitlePage
+}
+
+// The words of the page every host says the same.
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`
+
+/** "8,1": one decimal. */
+const decimal = (n: number) =>
+  n.toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+
+const isYou = (who: string) => who === 'Você'
+
+/** Below this many raters the Nota prevista is less sure (#1793). */
+const FEW_RATERS = 3
+
+/** How a Nota prevista came about (#651), a sentence each. `who` is "Você"
+ * or her name. */
+export const BREAKDOWN = {
+  title: 'Como chegamos nisso',
+  raters: (raters: number, neighbors: number) =>
+    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido ${raters === 1 ? 'deu' : 'deram'} nota a este filme.`,
+  spread: (
+    who: string,
+    raters: number,
+    { min, median, max }: { min: number; median: number; max: number },
+  ) => {
+    const scale = isYou(who) ? 'Na sua escala' : `Na escala de ${who}`
+    if (raters === 1) return `${scale}, ela daria ${decimal(min)}.`
+    return min === max
+      ? `${scale}, todas dariam ${decimal(min)}.`
+      : `${scale}, dariam de ${decimal(min)} a ${decimal(max)}; no meio, ${decimal(median)}.`
+  },
+  shared: (who: string, raters: number, films: number) =>
+    `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
+  few: (raters: number) =>
+    `Com ${raters === 1 ? 'uma pessoa só' : 'só duas pessoas'}, a confiança fica baixa: elas não dizem quanto as outras discordariam.`,
+  steps: (raw: number, value: number) =>
+    `Antes da Calibração: ${decimal(raw)} · depois: ${decimal(value)}`,
+  calibration: (who: string, films: number, shift: number) => {
+    const theirs = isYou(who) ? 'Seus vizinhos' : `Os vizinhos de ${who}`
+    const than = isYou(who) ? 'você' : who
+    if (films === 0)
+      return `Sem filmes ${isYou(who) ? 'seus' : `de ${who}`} para comparar, fica a nota dos vizinhos.`
+    if (shift <= -0.05)
+      return `${theirs} dão notas mais altas que ${than}: descontamos ${decimal(-shift)}.`
+    if (shift >= 0.05)
+      return `${theirs} dão notas mais baixas que ${than}: somamos ${decimal(shift)}.`
+    return `Com ${plural(films, 'filme', 'filmes')} para comparar, a Calibração não mexe nesta nota.`
+  },
+  confidence: (
+    who: string,
+    confidence: number,
+    deviation: number,
+    margin: number,
+    residual = 0,
+  ) =>
+    `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${margin.toLocaleString('pt-BR')} ${margin === 1 ? 'ponto' : 'pontos'} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${decimal(deviation)} para cima ou para baixo)${residual > 0 ? ` e cai quando a previsão erra ${isYou(who) ? 'as suas notas' : `as notas de ${who}`} (nos filmes ${isYou(who) ? 'a que você deu nota' : 'a que deu nota'}, ela erra ${decimal(residual)} em média).` : '.'}`,
+  safe: (safe: number) =>
+    `Nota segura: ${decimal(safe)}, a prevista descontada a dúvida. É a ordem pela Nota prevista no Explorar.`,
+  none: 'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
+} as const
+
+/** The sentences of "Como chegamos nisso", in the order every host shows
+ * them; one sentence when too few neighbours rated the title. */
+export function breakdownLines(
+  breakdown: PredictionBreakdownView,
+  who = 'Você',
+): string[] {
+  const { prediction, raters, neighbors } = breakdown
+  if (prediction === null) return [BREAKDOWN.none]
+  const { confidence, calibration } = prediction
+  return [
+    BREAKDOWN.raters(raters, neighbors),
+    BREAKDOWN.spread(who, raters, prediction.spread),
+    BREAKDOWN.shared(who, raters, prediction.sharedFilms),
+    ...(raters < FEW_RATERS ? [BREAKDOWN.few(raters)] : []),
+    BREAKDOWN.steps(prediction.raw, prediction.value),
+    BREAKDOWN.calibration(who, calibration.films, calibration.shift),
+    BREAKDOWN.confidence(
+      who,
+      confidence.value,
+      confidence.deviation,
+      confidence.margin,
+      confidence.residual,
+    ),
+    BREAKDOWN.safe(confidence.safe),
+  ]
+}
+
+/** The kinds of offer, in the order the page shows them, and their words. */
+const OFFER_GROUPS = [
+  { label: 'assinatura', kinds: ['flatrate'] },
+  { label: 'grátis ou com anúncios', kinds: ['free', 'ads'] },
+  { label: 'aluguel', kinds: ['rent'] },
+  { label: 'compra', kinds: ['buy'] },
+] as const
+
+/** The offers grouped as Onde assistir shows them, each service once per
+ * group, the empty groups left out. */
+export function offerGroups(watch: WatchOffers) {
+  return OFFER_GROUPS.flatMap(({ label, kinds }) => {
+    const seen = new Set<number>()
+    const offers = kinds
+      .flatMap((kind) => watch[kind])
+      .filter((offer) => !seen.has(offer.id) && seen.add(offer.id))
+    return offers.length ? [{ label, offers }] : []
+  })
+}
+
+const MONTHS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+]
+
+/** The words of the title page on the phone and the TV. */
+export const TITLE_PAGE = {
+  rating: (rating: string) => `Classificação: ${rating}`,
+  watch: 'Onde assistir',
+  noOffer: 'Não achei onde assistir no Brasil.',
+  /** The day TMDB answered, `YYYY-MM-DD`: "dados: JustWatch · conferido em 8 dez". */
+  checked: (iso: string) =>
+    `dados: JustWatch · conferido em ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''}`,
+  friends: 'Amigos que viram',
+  friendsAverage: (average: number) => `Média dos amigos: ${decimal(average)}`,
+  friendSaw: (name: string, rewatched: boolean) =>
+    `${name} ${rewatched ? 'reviu' : 'viu'}`,
+  spoiler: 'Tem spoiler',
+  cast: 'Elenco',
+  ficha: 'Ficha técnica',
+  distinctions: 'Prêmios e listas',
+  critics: 'Crítica',
+  lists: (total: number) => `Em ${plural(total, 'Lista', 'Listas')}`,
+  listOf: (name: string, films: number) =>
+    `de ${name} · ${plural(films, 'filme', 'filmes')}`,
+  favorites: (total: number) =>
+    `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
+  actions: {
+    want: 'Quero ver',
+    unwant: 'Tirar da minha lista',
+    veto: 'Nunca mais',
+    unveto: (text: string) => `Tirar o Veto “${text}”`,
+  },
+  failed: 'Não foi possível salvar. Tente novamente.',
+} as const

@@ -82,8 +82,9 @@ export const readTitleFrame = (
   queryClient?: QueryClient,
 ) => Promise.all([adminPushAlert(owner, queryClient), siteOrigin()])
 
-/** Coalesced title page load for `/filme/<id>`, `/serie/<id>`, and the Galeria's film sheet: runs `appFilmPage`,
- * `appFriendsWatched` (when requested and logged in), `appWatchProviders`, and `appFilmSocial` in parallel in a single RPC. */
+/** The title page's read for `/filme/<id>`, `/serie/<id>` and the Galeria's film sheet, in one RPC: the engine's page,
+ * where she can play it, and the title page's view model (`appTitleBundle`, #2153), the one the app reads too; with
+ * "Amigos que viram" when asked and logged in. */
 export const readTitleBundle = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((data: unknown) => {
@@ -97,26 +98,20 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
     }
   })
   .handler(async ({ context, data }) => {
-    const [
-      { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders },
-      { titlePreview },
-    ] = await Promise.all([
+    const [{ appTitleBundle }, { titlePreview }] = await Promise.all([
       import('#/platform/film-page'),
       import('#/platform/title-card'),
     ])
-    const [page, friends, providers, social] = await Promise.all([
-      appFilmPage(data.id, context.owner),
-      data.includeFriends && context.owner !== null
-        ? appFriendsWatched(data.id, context.owner)
-        : null,
-      appWatchProviders(data.id),
-      appFilmSocial(data.id, context.owner?.person ?? null),
-    ])
+    const { page, view } = await appTitleBundle(
+      data.id,
+      context.owner,
+      data.includeFriends && context.owner !== null,
+    )
     // The link preview (#1995): the Catálogo's part alone, as a visitor
     // reads it, whoever is logged in.
     const preview =
       page === null || page === 'unknown' ? null : titlePreview(page)
-    return { page, friends, providers, social, preview }
+    return { page, view, preview }
   })
 
 /** The link preview of a title (#1995) for `/entrar?voltar=` (`loginBack`):

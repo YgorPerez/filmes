@@ -1,0 +1,97 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { finderClient } from './client.ts'
+import {
+  TITLE_PAGE,
+  breakdownLines,
+  offerGroups,
+  type WatchOffers,
+} from './title-page.ts'
+
+await test('Como chegamos nisso says each step, and one sentence without neighbours', () => {
+  const breakdown = {
+    person: 'iara',
+    film: 'tt9000601',
+    neighbors: 6,
+    raters: 2,
+    prediction: {
+      spread: { min: 6, median: 7, max: 8 },
+      sharedFilms: 12.4,
+      raw: 7.2,
+      value: 6.87,
+      calibration: { films: 20, shift: -0.33 },
+      confidence: {
+        value: 0.42,
+        deviation: 1.1,
+        residual: 0,
+        margin: 1,
+        safe: 5.08,
+      },
+    },
+  }
+  assert.deepEqual(breakdownLines(breakdown).slice(0, 5), [
+    '2 de 6 pessoas de gosto parecido deram nota a este filme.',
+    'Na sua escala, dariam de 6,0 a 8,0; no meio, 7,0.',
+    'Cada uma tem por volta de 12 filmes em comum com você.',
+    'Com só duas pessoas, a confiança fica baixa: elas não dizem quanto as outras discordariam.',
+    'Antes da Calibração: 7,2 · depois: 6,9',
+  ])
+  assert.equal(
+    breakdownLines(breakdown)[5],
+    'Seus vizinhos dão notas mais altas que você: descontamos 0,3.',
+  )
+  assert.deepEqual(breakdownLines({ ...breakdown, prediction: null }), [
+    'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
+  ])
+})
+
+await test('Onde assistir groups the offers, free and with ads together, each service once', () => {
+  const netflix = { id: 8, name: 'Netflix', logo: null }
+  const pluto = { id: 300, name: 'Pluto TV', logo: null }
+  const watch: WatchOffers = {
+    link: null,
+    checkedOn: '2026-12-08',
+    flatrate: [netflix],
+    free: [pluto],
+    ads: [pluto],
+    rent: [],
+    buy: [],
+  }
+  assert.deepEqual(offerGroups(watch), [
+    { label: 'assinatura', offers: [netflix] },
+    { label: 'grátis ou com anúncios', offers: [pluto] },
+  ])
+  assert.equal(
+    TITLE_PAGE.checked(watch.checkedOn),
+    'dados: JustWatch · conferido em 8 dez',
+  )
+})
+
+await test('the app reads the title page and runs its actions for the profile', async () => {
+  const asked: unknown[] = []
+  const page = { id: 'tt9055801', about: { imdbUrl: 'https://imdb' } }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return path === 'titulo' ? page : { notice: 'Veto tirado.', page }
+  })
+  assert.deepEqual(await client.title('bruno', 'tt9055801'), page)
+  await client.titleAction('bruno', 'tt9055801', {
+    kind: 'unveto',
+    id: 'veto:abc',
+    text: 'nunca mais',
+  })
+  await client.titleAction('bruno', 'tt9055801', { kind: 'want' })
+  assert.deepEqual(asked.slice(1), [
+    [
+      'acao',
+      {
+        person: 'bruno',
+        film: 'tt9055801',
+        acao: 'remover-veto',
+        id: 'veto:abc',
+      },
+    ],
+    ['acao', { person: 'bruno', film: 'tt9055801', acao: 'quero-ver' }],
+  ])
+  await assert.rejects(client.title('bruno', 'tt0000001'))
+})

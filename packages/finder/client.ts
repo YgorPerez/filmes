@@ -1,3 +1,4 @@
+import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
@@ -133,7 +134,9 @@ type Request = (
     | 'codigo'
     | 'token'
     | 'downloads'
-    | 'download',
+    | 'download'
+    | 'titulo'
+    | 'acao',
   body?: Record<string, unknown>,
 ) => Promise<unknown>
 
@@ -445,6 +448,30 @@ export function finderClient(request: Request) {
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
       await request('assistida', { film, viewers })
+    },
+    /** Her title page (#2153), the view model the web's `/filme` reads. */
+    async title(person: string, film: string) {
+      const page = (await request('titulo', { person, film })) as TitlePage
+      if (page.id !== film) throw new Error('Invalid title response')
+      return page
+    },
+    /** An action of the title page as her; answers with the page again. */
+    async titleAction(
+      person: string,
+      film: string,
+      action: TitleAction,
+    ): Promise<TitleActionDone> {
+      const fields = {
+        want: { acao: 'quero-ver' },
+        unwant: { acao: 'tirar-da-lista' },
+        veto: { acao: 'vetar' },
+        unveto: { acao: 'remover-veto', id: 'id' in action ? action.id : '' },
+      }[action.kind]
+      return (await request('acao', {
+        person,
+        film,
+        ...fields,
+      })) as TitleActionDone
     },
     async seasons(person: string, show: string): Promise<Season[]> {
       const result = (await request('episodios', { person, show })) as {

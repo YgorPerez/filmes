@@ -100,6 +100,7 @@ const MORE_SCREENS = [
   'settings-screens.tsx',
   'visibility.native.tsx',
   'page-skeleton.tsx',
+  'title-sections.tsx',
 ]
 const KOTLIN = 'android/src/main/java/cloud/temestudo/finder/'
 const CHROME = readdirSync(new URL(KOTLIN, here)).filter((f) =>
