@@ -1,4 +1,4 @@
-import { homeLink } from '@filmes/finder/home'
+import { homeLink } from '@filmes/finder/home-link'
 import { useId, type MouseEvent, type ReactNode } from 'react'
 import { cx } from './cx'
 import { AppLink } from './button'

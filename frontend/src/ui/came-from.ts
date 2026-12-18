@@ -1,4 +1,4 @@
-import { homeLink } from '@filmes/finder/home'
+import { homeLink } from '@filmes/finder/home-link'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/segmented'

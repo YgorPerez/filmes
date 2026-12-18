@@ -2,7 +2,7 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
-export const homeLink = { href: '/', label: 'Finder, início' } as const
+export { homeLink } from './home-link.ts'
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
 export function returnToShelf<T extends { kind: 'shelf' }>(screen: T) {

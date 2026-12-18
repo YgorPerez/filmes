@@ -1,4 +1,4 @@
-import { homeLink } from '@filmes/finder/home'
+import { homeLink } from '@filmes/finder/home-link'
 import { cx } from './ds/cx'
 import type { ReactNode, ComponentProps, MouseEvent } from 'react'
 import { JOIN_PATH } from '#/content/paths'
