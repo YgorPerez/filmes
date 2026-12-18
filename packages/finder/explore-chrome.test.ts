@@ -114,3 +114,42 @@ void test('each filter on is a removable chip, the query without it', () => {
   // Mais filtros counts what the quick chips do not show: Brasil and votos.
   assert.equal(chrome.more, 2)
 })
+
+void test('Filmes and Séries switch the kind and keep the filters', () => {
+  const chrome = exploreChrome({ genero: 'Drama' }, options)
+  assert.deepEqual(
+    chrome.kinds.map((c) => [c.label, c.on, c.next]),
+    [
+      ['Filmes', true, { genero: 'Drama' }],
+      ['Séries', false, { tipo: 'serie', genero: 'Drama' }],
+    ],
+  )
+  const shows = exploreChrome({ tipo: 'serie', nota: 7 }, options)
+  assert.deepEqual(shows.kinds[0]?.next, { nota: 7 })
+  assert.equal(shows.kinds[1]?.on, true)
+})
+
+void test('the Destaques open their own filters; the one on is exactly them', () => {
+  const chrome = exploreChrome({ premio: 'Q179808' }, options)
+  assert.deepEqual(
+    chrome.shelves.map((c) => [c.label, c.on]),
+    [
+      ['Palma de Ouro', true],
+      ['Criterion', false],
+      ['Oscar de melhor filme', false],
+      ['Os 250 de maior nota', false],
+    ],
+  )
+  assert.deepEqual(chrome.shelves[3]?.next, {
+    maior_nota: 'sim',
+    ordem: 'nota',
+  })
+  // With another filter on, no shelf is the page.
+  const more = exploreChrome({ premio: 'Q179808', nota: 7 }, options)
+  assert.ok(!more.shelves.some((c) => c.on))
+})
+
+void test('the prizes and lists are of films: no Destaques under Séries nor in a group', () => {
+  assert.deepEqual(exploreChrome({ tipo: 'serie' }, options).shelves, [])
+  assert.deepEqual(exploreChrome({}, options, { group: true }).shelves, [])
+})
