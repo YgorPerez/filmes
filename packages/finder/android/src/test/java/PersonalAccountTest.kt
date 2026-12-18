@@ -177,4 +177,29 @@ class PersonalAccountTest {
         assertEquals(200, account.read("seguidores", mapOf("de" to "ana", "pag" to "2")).first)
         assertEquals("2", site.urls.last().queryParameter("pag"))
     }
+
+    @Test fun asksForASiteLinkWithHerTokenAndOnlyForTheAdminPages() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        assertEquals(null, account.siteLink("/casas"))
+        account.start()
+        account.poll()
+        account.poll()
+        val link = "$ORIGIN/auth/app?chave=" + "k".repeat(43)
+        site.routes["/api/pessoal/site"] = mutableListOf(
+            200 to JSONObject().put("url", link).toString(),
+            200 to """{"url":"https://evil.example/auth/app?chave=x"}""",
+            429 to """{"error":"busy"}""",
+        )
+        assertEquals(link, account.siteLink("/meu-gosto/importar"))
+        val (path, auth, body) = site.seen.last()
+        assertEquals("/api/pessoal/site", path)
+        assertEquals("Bearer access-1", auth)
+        assertEquals("/meu-gosto/importar", JSONObject(body).getString("path"))
+        // A link to anywhere but this site's sign-in is never opened.
+        assertEquals(null, account.siteLink("/casas"))
+        assertEquals(null, account.siteLink("/meu-gosto/dados"))
+        assertThrows(IllegalArgumentException::class.java) { account.siteLink("/auth/logout") }
+        assertThrows(IllegalArgumentException::class.java) { account.siteLink("//evil.example") }
+    }
 }

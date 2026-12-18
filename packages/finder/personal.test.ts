@@ -25,6 +25,7 @@ import type {
   ListJsonView,
   WatchView,
 } from './social-views.ts'
+import { SITE_PAGES } from './site-pages.ts'
 
 const feedWatch: WatchView = {
   id: 'app:1',
@@ -307,5 +308,23 @@ await test('a Resenha says who, when, the Nota and its Curtidas (#2111)', () => 
       popular: true,
     }),
     'Ana · Não lembra quando · Nota 9 · 1 Curtida · 2 comentários',
+  )
+})
+
+await test('she opens a page of the site signed in: the native side asks for the link and opens it (#2173)', async () => {
+  const asked: unknown[] = []
+  const account = personalClient(async (_action, body) => {
+    asked.push(body)
+    return {}
+  })
+  await account.openSite('/meu-gosto/importar')
+  assert.deepEqual(asked, [{ op: 'site', path: '/meu-gosto/importar' }])
+  assert.deepEqual(
+    SITE_PAGES.map((page) => [page.path, page.label]),
+    [
+      ['/meu-gosto/importar', 'Importar'],
+      ['/casas', 'Configurações da Casa'],
+      ['/meu-gosto/dados', 'Baixar meus dados'],
+    ],
   )
 })

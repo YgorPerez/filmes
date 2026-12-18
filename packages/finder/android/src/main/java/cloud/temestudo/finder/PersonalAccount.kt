@@ -29,6 +29,9 @@ private val PERSONAL_ACTS = setOf(
  * as a follower sees it, a follow list's page, a people search's text and the item of its Curtidas. */
 private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "como", "pag", "q", "alvo")
 
+/** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
+internal val SITE_PATHS = setOf("/meu-gosto/importar", "/casas", "/meu-gosto/dados")
+
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
  * flow, in the system browser, with the `finder` scope only. The tokens live only in the encrypted DeviceRecords and
@@ -113,6 +116,18 @@ internal class PersonalAccount(
         if (first.first != 401) return first
         tokens = refresh(tokens) ?: return 401 to ""
         return call(tokens.getString("access"))
+    }
+
+    /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
+     * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
+    fun siteLink(path: String): String? {
+        require(path in SITE_PATHS)
+        val (status, body) = authorized { access ->
+            post("site", JSONObject().put("path", path).toString(), access)
+        }
+        if (status != 200) return null
+        val url = runCatching { JSONObject(body).getString("url") }.getOrNull() ?: return null
+        return url.takeIf { it.startsWith("$ORIGIN/auth/app?chave=") }
     }
 
     private fun refresh(tokens: JSONObject): JSONObject? {
