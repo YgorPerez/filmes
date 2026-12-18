@@ -6,9 +6,9 @@ import {
   ScrollView,
   Text,
   View,
-  useWindowDimensions,
   DeviceEventEmitter,
 } from 'react-native'
+import { useViewport } from './viewport-root'
 
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
@@ -350,7 +350,7 @@ export function TitleCard({
 }
 
 function Preview({ film }: { film: Film }) {
-  const { height } = useWindowDimensions()
+  const { height } = useViewport()
   const [failed, fail] = useState(false)
   const uri = failed ? null : film.backdrop || film.poster
   return (
@@ -487,7 +487,7 @@ export function Catalog({
   select: (item: Film) => void
   menu: Destination[]
 }) {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const films = [
     ...shelf.films,
     ...(shelf.rows ?? []).flatMap((row) => row.films),
