@@ -192,7 +192,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         reactApplicationContext.startActivity(intent)
     }
 
-    /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix. */
+    /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix or a person's (#2170). */
     private fun page(input: JSONObject): String? {
         val key = input.optString("key")
         return when (input.getString("op")) {
@@ -207,7 +207,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 saved.toString()
             }
             "gravar" -> pages.write(key, input.getJSONObject("saved").toString()).let { "{}" }
-            "esquecer" -> pages.clear(input.optString("prefix")).let { "{}" }
+            "esquecer" -> {
+                val person = input.optString("person")
+                if (person.isEmpty()) pages.clear(input.optString("prefix")) else pages.forgetPerson(person)
+                "{}"
+            }
             else -> error("Unsupported page request")
         }
     }
