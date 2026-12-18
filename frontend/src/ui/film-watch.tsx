@@ -226,11 +226,7 @@ export function FilmPlayer({
             onAppearance={saveAppearance}
             details={props.details}
             episode={props.episode}
-            next={
-              source?.nextEpisode && props.advance
-                ? () => props.advance?.(source.nextEpisode!.episode)
-                : undefined
-            }
+            advance={props.advance}
             ended={player.ended}
             markers={markers}
             overlay={

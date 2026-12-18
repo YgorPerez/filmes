@@ -527,6 +527,40 @@ class SourceTest {
         phone.finish()
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phonePicksAnEpisodeFromThePlayer() = pickEpisode()
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvPicksAnEpisodeFromThePlayer() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        pickEpisode()
+    }
+
+    private fun pickEpisode() {
+        openEpisode()
+        val episodes = org.json.JSONArray("""[
+            {"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true},
+            {"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}
+        ]""")
+        phone.answer(source(1).put("seasonEpisodes", episodes))
+        ready()
+        assertTrue(bar("Episódios").isShown)
+        bar("Episódios").performClick()
+        assertTrue(shownButton("T2E1 · Inverno").isSelected)
+        shownButton("T2E1 · Inverno").performClick()
+        assertEquals(1, phone.resolutions)
+        bar("Episódios").performClick()
+        shownButton("T2E2 · Verão").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, phone.resolutions)
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertEquals("iara", phone.request.getString("chooser"))
+        assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
+        phone.finish()
+    }
+
     private fun finishEpisode(paused: Boolean = false): Player.Listener {
         openEpisode()
         val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")

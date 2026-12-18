@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { PLAYER_BAR_ACTIONS, PLAYER_OPTION_ROWS } from './player-options.ts'
+import {
+  PLAYER_BAR_ACTIONS,
+  PLAYER_OPTION_ROWS,
+  playerEpisodes,
+} from './player-options.ts'
 
 void test('Android reads the same order and labels as the web', () => {
   const golden = JSON.parse(
@@ -23,4 +27,20 @@ void test('Velocidade is right below Fonte and the rarely used rows come after',
   assert.ok(labels.indexOf('Transmitir') > labels.indexOf('Qualidade'))
   assert.equal(labels.at(-1), 'Você › Reprodução')
   assert.ok(!PLAYER_BAR_ACTIONS.includes('Velocidade' as never))
+})
+
+void test('Episódios marks the current row and keeps earlier playable episodes when there is no next one', () => {
+  const episodes = [1, 2, 3].map((number) => ({
+    episode: 'tt' + number,
+    season: 2,
+    number,
+    code: 'T2E' + number,
+    title: 'Parte ' + number,
+  }))
+  const result = playerEpisodes(episodes, 2, 3, (_, number) => number !== 2)
+  assert.equal(result.nextEpisode, undefined)
+  assert.deepEqual(result.seasonEpisodes, [
+    { ...episodes[0], label: 'T2E1 · Parte 1', current: false },
+    { ...episodes[2], label: 'T2E3 · Parte 3', current: true },
+  ])
 })

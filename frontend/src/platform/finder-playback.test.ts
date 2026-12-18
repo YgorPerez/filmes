@@ -432,6 +432,17 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
     url: direct.url,
     next: 1,
     nextEpisode,
+    seasonEpisodes: [
+      {
+        episode: 'tt9050731',
+        season: 1,
+        number: 1,
+        code: 'T1E1',
+        title: 'Plataforma 1',
+        label: 'T1E1 · Plataforma 1',
+        current: true,
+      },
+    ],
     audioFile: 'link:/film.mp4',
   })
 })
