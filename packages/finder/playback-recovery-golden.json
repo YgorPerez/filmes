@@ -3,6 +3,7 @@
   "automaticSources": 3,
   "labels": {
     "sources": "Escolher outra fonte",
+    "settings": "Você › Reprodução",
     "retry": "Tentar novamente",
     "casa": "Abrir a Casa"
   },
@@ -35,21 +36,21 @@
       "error": "no_source",
       "kind": "none",
       "message": "Nenhuma fonte deste filme combina com o áudio, a qualidade e a reprodução do perfil.",
-      "actions": []
+      "actions": ["settings", "retry"]
     },
     {
       "error": "no_source",
       "episode": true,
       "kind": "none",
       "message": "Nenhuma fonte deste episódio combina com o áudio, a qualidade e a reprodução do perfil.",
-      "actions": []
+      "actions": ["settings", "retry"]
     },
     {
       "error": "no_source",
       "from": 2,
       "kind": "none",
       "message": "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.",
-      "actions": []
+      "actions": ["settings", "retry"]
     },
     {
       "error": "no_source",

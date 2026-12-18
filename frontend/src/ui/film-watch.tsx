@@ -20,6 +20,7 @@ import {
 } from '@filmes/finder/web-player'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -287,15 +288,30 @@ function SourceActions({
   const { source, pending, failure } = player
   if (failure?.position)
     return <PositionFailure player={player} message={failure.message} />
+  const notice = failure && (
+    <SourceFailure
+      failure={failure}
+      household={household}
+      episode={play.episode}
+    />
+  )
+  const retry = () => void player.play(0)
+  if (failure?.actions?.includes('settings'))
+    return (
+      <>
+        {notice}
+        <PlayRow {...play} settings play={retry} />
+      </>
+    )
   return (
     <>
       {!source
         ? // While it looks, the player says the step (#1972).
-          !pending && <PlayRow {...play} play={() => void player.play(0)} />
+          !pending && <PlayRow {...play} play={retry} />
         : failure?.mediaFailed && (
             <SourceChoices player={player} source={source} />
           )}
-      {failure && <SourceFailure failure={failure} household={household} />}
+      {notice}
     </>
   )
 }
@@ -346,21 +362,33 @@ function PlayRow({
   start,
   onRemove,
   play,
-}: PlayRowProps & { play: () => void }) {
+  settings,
+}: PlayRowProps & { play: () => void; settings?: boolean }) {
   const actions = useRef<HTMLDivElement>(null)
   return (
     <div ref={actions} className="flex w-full flex-wrap items-center gap-2">
-      <Button
-        className={fullWidth ? 'w-full max-w-88' : undefined}
-        onClick={play}
-      >
-        <InlineIcon name="play" className="size-[18px]" />
-        {start
-          ? 'Continuar de ' + clockText(start)
-          : episode
-            ? 'Reproduzir ' + episode
-            : 'Assistir filme'}
-      </Button>
+      {settings ? (
+        <>
+          <AppLink href={AUDIO_PROFILE_PATH} className={buttonClass()}>
+            {RECOVERY_LABELS.settings}
+          </AppLink>
+          <Button variant="secondary" onClick={play}>
+            {RECOVERY_LABELS.retry}
+          </Button>
+        </>
+      ) : (
+        <Button
+          className={fullWidth ? 'w-full max-w-88' : undefined}
+          onClick={play}
+        >
+          <InlineIcon name="play" className="size-[18px]" />
+          {start
+            ? 'Continuar de ' + clockText(start)
+            : episode
+              ? 'Reproduzir ' + episode
+              : 'Assistir filme'}
+        </Button>
+      )}
       {onRemove && (
         <RemoveFromContinue
           resumes={start > 0}
@@ -416,9 +444,11 @@ function RemoveFromContinue({
 }
 
 function SourceFailure({
+  episode,
   failure,
   household,
 }: {
+  episode?: string
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
   household: string
 }) {
@@ -436,7 +466,12 @@ function SourceFailure({
     <>
       {links && <PlayerHandoff links={links} />}
       {/* The hand-off already says it could not play. */}
-      {message && <p role={links ? undefined : 'alert'}>{message}</p>}
+      {message && (
+        <p role={links ? undefined : 'alert'}>
+          {episode && <strong>{episode} · </strong>}
+          {message}
+        </p>
+      )}
       {/* Retrying and the other sources are the play row and the source
           choices; a refused account is fixed in the Casa (#2092). */}
       {actions?.includes('casa') && (
