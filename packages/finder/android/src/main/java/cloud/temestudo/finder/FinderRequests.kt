@@ -19,6 +19,12 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
+    /** The resolver waits as long as the web does (#2171). */
+    private val resolver by lazy {
+        client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(PlaybackRecovery.RESOLVER_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+    }
+
     private val subtitles by lazy {
         client.newBuilder().callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build()
     }
@@ -117,7 +123,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = when (action) {
-            "resolver", "prateleiras", "sessao" -> recommendations
+            "resolver" -> resolver
+            "prateleiras", "sessao" -> recommendations
             "legendas" -> subtitles
             else -> client
         }

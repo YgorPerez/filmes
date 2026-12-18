@@ -9,11 +9,15 @@ internal object PlaybackRecovery {
     /** Sources one play tries on its own, the first included, before it asks. */
     const val AUTOMATIC_SOURCES = 3
 
+    /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
+    const val RESOLVER_TIMEOUT_MS = 60_000L
+
     val LABELS = linkedMapOf(
         "sources" to "Escolher outra fonte",
         "settings" to "Você › Reprodução",
         "retry" to "Tentar novamente",
         "casa" to "Abrir a Casa",
+        "signin" to "Entrar de novo",
     )
 
     /** Where she stopped could not be read: the play waits, and from the start it saves nothing. */
@@ -45,6 +49,10 @@ internal object PlaybackRecovery {
         "network_offline" to "network",
         "network_error" to "network",
         "invalid_request" to "request",
+        "forbidden" to "request",
+        "not_found" to "request",
+        "http_error" to "request",
+        "app_error" to "app",
     )
 
     /** One cause, one sentence and its next step (#2147). */
@@ -55,12 +63,16 @@ internal object PlaybackRecovery {
         "provider_denied" to ("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." to listOf("casa")),
         "invalid_key" to ("A chave do Real-Debrid foi recusada. Atualize a chave na Casa." to listOf("casa")),
         "age_rating" to ("Este título passa da classificação do perfil infantil." to emptyList()),
-        "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to emptyList()),
+        "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to listOf("signin")),
         "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
         "busy" to ("Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente." to listOf("retry")),
         "unavailable" to ("O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos." to listOf("retry")),
         "gateway_error" to ("O servidor do Finder está fora do ar. Tente de novo em alguns minutos." to listOf("retry")),
         "invalid_request" to ("O Finder recusou o pedido. Atualize o app ou a página e tente novamente." to listOf("retry")),
+        "forbidden" to ("O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente." to listOf("retry")),
+        "not_found" to ("O Finder não encontrou este título. Atualize o app ou a página e tente novamente." to listOf("retry")),
+        "http_error" to ("O Finder respondeu com um erro inesperado. Tente novamente; se continuar, atualize o app ou a página." to listOf("retry")),
+        "app_error" to ("O Finder falhou neste aparelho antes da resposta. Tente novamente; se continuar, atualize o app ou a página." to listOf("retry")),
         "network_timeout" to ("O Finder demorou demais para responder. Confira a conexão e tente novamente." to listOf("retry")),
         "network_offline" to ("Sem conexão com a internet. Confira o Wi-Fi ou os dados móveis e tente novamente." to listOf("retry")),
         "network_error" to ("A conexão com o Finder caiu. Tente novamente." to listOf("retry")),
@@ -68,8 +80,10 @@ internal object PlaybackRecovery {
 
     fun kind(error: String?): String = kinds[error] ?: "unknown"
 
-    /** The code of an answer that carried no error of its own: a gateway's page for a 5xx, anything else for the rest. */
-    fun httpFailure(status: Int) = if (status >= 500) "gateway_error" else "http_error"
+    private val statusCodes = mapOf(401 to "unauthorized", 403 to "forbidden", 404 to "not_found", 429 to "busy")
+
+    /** The code of an answer that carried no error of its own: the one its status stands for, a gateway's page for a 5xx. */
+    fun httpFailure(status: Int) = statusCodes[status] ?: if (status >= 500) "gateway_error" else "http_error"
 
     /** The "Detalhes" line: the code and the HTTP status, as the log has them. */
     fun details(error: String?, status: Int = 0) = "Detalhes: ${error ?: "unknown"}" + if (status != 0) " · HTTP $status" else ""

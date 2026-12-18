@@ -1,11 +1,13 @@
 {
   "about": "What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).",
   "automaticSources": 3,
+  "resolverTimeoutMs": 60000,
   "labels": {
     "sources": "Escolher outra fonte",
     "settings": "Você › Reprodução",
     "retry": "Tentar novamente",
-    "casa": "Abrir a Casa"
+    "casa": "Abrir a Casa",
+    "signin": "Entrar de novo"
   },
   "position": {
     "message": "Não deu para carregar onde você parou. O progresso salvo continua guardado.",
@@ -37,8 +39,24 @@
       "code": "http_error"
     },
     {
+      "status": 401,
+      "code": "unauthorized"
+    },
+    {
+      "status": 403,
+      "code": "forbidden"
+    },
+    {
       "status": 404,
+      "code": "not_found"
+    },
+    {
+      "status": 405,
       "code": "http_error"
+    },
+    {
+      "status": 429,
+      "code": "busy"
     },
     {
       "status": 499,
@@ -196,7 +214,7 @@
       "status": 401,
       "kind": "session",
       "message": "Este aparelho saiu da sua conta. Entre de novo para assistir.",
-      "actions": [],
+      "actions": ["signin"],
       "details": "Detalhes: unauthorized · HTTP 401"
     },
     {
@@ -242,10 +260,33 @@
     {
       "error": "http_error",
       "status": 405,
-      "kind": "unknown",
-      "message": "Não foi possível buscar a fonte deste filme.",
+      "kind": "request",
+      "message": "O Finder respondeu com um erro inesperado. Tente novamente; se continuar, atualize o app ou a página.",
       "actions": ["retry"],
       "details": "Detalhes: http_error · HTTP 405"
+    },
+    {
+      "error": "forbidden",
+      "status": 403,
+      "kind": "request",
+      "message": "O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: forbidden · HTTP 403"
+    },
+    {
+      "error": "not_found",
+      "status": 404,
+      "kind": "request",
+      "message": "O Finder não encontrou este título. Atualize o app ou a página e tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: not_found · HTTP 404"
+    },
+    {
+      "error": "app_error",
+      "kind": "app",
+      "message": "O Finder falhou neste aparelho antes da resposta. Tente novamente; se continuar, atualize o app ou a página.",
+      "actions": ["retry"],
+      "details": "Detalhes: app_error"
     },
     {
       "error": "network_timeout",

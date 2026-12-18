@@ -958,6 +958,23 @@ function Finder() {
     )
     return () => listener.remove()
   }, [open])
+  // The next step of a failed play (#2171), as the web's link: "Abrir a
+  // Casa" administers the Casa here, "Entrar de novo" reads the start again,
+  // which asks for the login when this device left the account.
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlaybackRecovery',
+      (action: string) =>
+        void open(async () => {
+          const next = await home()
+          if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
+            return next
+          const { code } = await request('administrar', { action: 'start' })
+          return { kind: 'administration', id: next.id, code }
+        }),
+    )
+    return () => listener.remove()
+  }, [open])
   function administer(id: string, personal?: string) {
     void open(async () => ({
       kind: 'administration',

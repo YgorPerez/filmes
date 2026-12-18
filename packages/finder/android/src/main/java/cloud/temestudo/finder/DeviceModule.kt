@@ -44,9 +44,13 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
     }
 }
 
-/** Opções › Você › Reprodução (#2053): leaving the player, the app opens the Pessoa's playback settings. */
+/**
+ * Opções › Você › Reprodução (#2053): leaving the player, the app opens the Pessoa's playback settings. [recover] is
+ * the next step of a failed play the app carries out (#2171): `casa` opens Administrar a Casa, `signin` the start.
+ */
 internal object PlaybackSettingsLink {
     @Volatile var open: ((String) -> Unit)? = null
+    @Volatile var recover: ((String) -> Unit)? = null
 }
 
 // Only these operations cross the bridge. Neither bearer is returned to JS.
@@ -84,12 +88,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     init {
         context.addActivityEventListener(playback)
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
+        PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
     }
 
     override fun invalidate() {
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
+        PlaybackSettingsLink.recover = null
         if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
