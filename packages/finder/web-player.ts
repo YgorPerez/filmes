@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
+import type { playerEpisodes } from './player-options'
 import type { SourceDetail } from './source-details'
 import {
   POSITION_FAILURE,
@@ -486,6 +487,7 @@ export type Source = {
   audioFile?: string
   /** ASS/SSA subtitles beside the file, when a source has them. */
   styledSubtitles?: StyledSubtitle[]
+  seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
   nextEpisode?: { episode: string; code: string; title: string }
   url: string
   next: number
@@ -1081,6 +1083,7 @@ function useLocalEngine(props: FilmPlayerProps) {
           sources,
           sourceDetails,
           nextEpisode,
+          seasonEpisodes: chosen.seasonEpisodes,
           audio,
           markers,
           url,
