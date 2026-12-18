@@ -646,7 +646,7 @@ function When({ item }: { item: FeedCard }) {
       return (
         <>
           <Day day={item.day} />{' '}
-          {FEED.via(FEED.sources[item.source.kind] ?? FEED.otherSource)}
+          {FEED.via(item.source.kind)}
         </>
       )
     default:
