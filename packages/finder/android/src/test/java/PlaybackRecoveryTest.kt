@@ -44,6 +44,15 @@ class PlaybackRecoveryTest {
     }
 
     @Test
+    fun sameBudgetLeftAsTheWeb() {
+        val budget = golden.getJSONArray("budget")
+        for (i in 0 until budget.length()) {
+            val case = budget.getJSONObject(i)
+            assertEquals(case.getInt("left"), PlaybackRecovery.triesLeft(case.getInt("tried")))
+        }
+    }
+
+    @Test
     fun sameRecoveryForEachResolverAnswer() {
         val cases = golden.getJSONArray("cases")
         for (i in 0 until cases.length()) {

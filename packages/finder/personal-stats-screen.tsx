@@ -7,6 +7,7 @@ import type { PersonalClient } from './personal'
 import {
   barLabel,
   calendarLines,
+  progressGroups,
   RANKINGS,
   rankDetails,
   ratingsLead,
@@ -84,6 +85,26 @@ function Ranking({ title, items }: { title: string; items: PersonalRank[] }) {
         <Text key={item.label} className={body}>
           {item.label} · {rankDetails(item)}
         </Text>
+      ))}
+    </Section>
+  )
+}
+
+/** The site's Progresso, in short: each group with a film seen, then the watchlist. */
+function Progress({ stats }: { stats: PersonalStats }) {
+  const groups = progressGroups(stats)
+  if (groups.length === 0) return null
+  return (
+    <Section title="Progresso">
+      {groups.map((group) => (
+        <View key={group.title} className="gap-0.5">
+          <Text className={label}>{group.title}</Text>
+          {group.lines.map((line) => (
+            <Text key={line} className={body}>
+              {line}
+            </Text>
+          ))}
+        </View>
       ))}
     </Section>
   )
@@ -179,9 +200,9 @@ function StatsBody({ stats }: { stats: PersonalStats }) {
       {RANKINGS.map(({ key, title }) => (
         <Ranking key={key} title={title} items={stats.rankings[key]} />
       ))}
+      <Progress stats={stats} />
       <Text className={body}>
-        Idiomas, temas, o resto da equipe, o Progresso e a Retrospectiva estão
-        nas Estatísticas do site.
+        O resto da equipe e a Retrospectiva estão nas Estatísticas do site.
       </Text>
     </>
   )

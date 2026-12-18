@@ -16,7 +16,7 @@ const TEXT = {
   empty: 'Nenhum celular nem app conectado à sua Conta.',
   scope: {
     phone:
-      'Celular: vê o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas',
+      'Celular: vê o seu Perfil, Histórico, Listas, Amigos, Resenhas, Estatísticas e Sessões; age por você (segue, curte, comenta, mexe nas suas Listas, vota e pede filme nas Sessões); e abre o site com a sua Conta',
     connector:
       'Conector MCP: abre Sessões, lê e grava o seu gosto e o das Pessoas que você cuida',
   },

@@ -262,6 +262,12 @@ export function resolverRecovery(
  * AUTOMATIC_SOURCES. */
 export const tryNextSource = (tried: number) => tried < AUTOMATIC_SOURCES
 
+/** What is left of a play's AUTOMATIC_SOURCES after `tried` did not open, on
+ * the device or skipped by the server (#2180): what the next automatic
+ * request lets the server try. */
+export const triesLeft = (tried: number) =>
+  Math.max(0, AUTOMATIC_SOURCES - tried)
+
 /** What the loading screen says before its step when the play switched
  * sources on its own; nothing when it did not. */
 export function switchedNote(skipped: number) {

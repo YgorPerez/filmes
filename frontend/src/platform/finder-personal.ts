@@ -116,7 +116,8 @@ function holderOf(auth: AuthInfo | null) {
   const owner = auth?.extra?.owner as Owner | undefined
   if (!auth || typeof account !== 'string' || !owner)
     return reply({ error: 'unauthorized' }, 401)
-  if (!auth.scopes.includes(FINDER_SCOPE))
+  // A ChatGPT pilot client has the Sessions tools only (ADR 0007).
+  if (!auth.scopes.includes(FINDER_SCOPE) || auth.extra?.chatgpt === true)
     return reply({ error: 'insufficient_scope' }, 403)
   return { account, owner }
 }

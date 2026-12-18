@@ -117,6 +117,10 @@ internal object PlaybackRecovery {
     /** A file that did not open: the next source is tried on its own while the play tried fewer than [AUTOMATIC_SOURCES]. */
     fun tryNextSource(tried: Int) = tried < AUTOMATIC_SOURCES
 
+    /** What is left of [AUTOMATIC_SOURCES] after [tried] did not open, on the device or skipped by the server (#2180):
+     * what the next automatic request lets the server try. */
+    fun triesLeft(tried: Int) = maxOf(0, AUTOMATIC_SOURCES - tried)
+
     /** What the loading screen says before its step when the play switched sources on its own. */
     fun switchedNote(skipped: Int): String? = when {
         skipped <= 0 -> null

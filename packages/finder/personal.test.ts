@@ -278,6 +278,10 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
   assert.equal(feedTarget(watched), 'seen:ana.tt0000001')
   assert.equal(feedHeadline(imports), 'Ana viu 3 filmes')
   assert.equal(feedDetails(imports), '12/03/2023 · pelo Letterboxd')
+  assert.equal(
+    feedDetails({ ...imports, source: { kind: 'other' } }),
+    '12/03/2023 · por importação',
+  )
   assert.equal(feedTarget(imports), 'imports:ana.letterboxd.2023-03-12')
   assert.equal(feedHeadline(changed), 'Ana mudou uma Lista')
   assert.equal(feedDetails(changed), 'Faroles · 1 filme · numerada')
