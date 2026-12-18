@@ -460,6 +460,34 @@ class SourceTest {
         }
     }
 
+    @Test fun phoneOpensTheCasaWhenTheProviderRefusesItsKey() = checkLinkedRecovery(false, "invalid_key", "Abrir a Casa", "casa")
+
+    @Test fun tvOpensTheCasaWhenTheProviderRefusesItsAccount() = checkLinkedRecovery(true, "provider_denied", "Abrir a Casa", "casa")
+
+    @Test fun phoneSignsInAgainWhenTheDeviceLeftTheAccount() = checkLinkedRecovery(false, "unauthorized", "Entrar de novo", "signin")
+
+    @Test fun tvSignsInAgainWhenTheDeviceLeftTheAccount() = checkLinkedRecovery(true, "unauthorized", "Entrar de novo", "signin")
+
+    /** The next step of [error] leaves the player for the app, as the web's link does (#2171). */
+    private fun checkLinkedRecovery(television: Boolean, error: String, label: String, action: String) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        val opened = mutableListOf<String>()
+        PlaybackSettingsLink.recover = { opened += it }
+        try {
+            phone.answer(JSONObject().put("error", error))
+            val loading = screen.allViews.filterIsInstance<PlayerLoading>().single()
+            val buttons = loading.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
+            assertEquals(listOf(label, "Tentar novamente"), buttons.map { it.text.toString() })
+            if (television) assertTrue(buttons.first().hasFocus())
+            buttons.first().performClick()
+            assertEquals(listOf(action), opened)
+            assertTrue(phone.isFinishing)
+        } finally {
+            PlaybackSettingsLink.recover = null
+        }
+    }
+
     @Test fun castKeepsTheTelevisionChooserAndViewers() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)

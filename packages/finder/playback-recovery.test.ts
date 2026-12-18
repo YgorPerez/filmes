@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   AUTOMATIC_SOURCES,
   httpFailure,
+  RESOLVER_TIMEOUT_MS,
   POSITION_FAILURE,
   RECOVERY_LABELS,
   resolverRecovery,
@@ -46,6 +47,9 @@ const CASES: Case[] = [
   { error: 'invalid_request', status: 400 },
   { error: 'gateway_error', status: 502 },
   { error: 'http_error', status: 405 },
+  { error: 'forbidden', status: 403 },
+  { error: 'not_found', status: 404 },
+  { error: 'app_error' },
   { error: 'network_timeout' },
   { error: 'network_offline' },
   { error: 'network_error' },
@@ -58,13 +62,14 @@ function current() {
     about:
       'What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).',
     automaticSources: AUTOMATIC_SOURCES,
+    resolverTimeoutMs: RESOLVER_TIMEOUT_MS,
     labels: RECOVERY_LABELS,
     position: POSITION_FAILURE,
     switched: [0, 1, 2, 3].map((n) => ({
       skipped: n,
       note: switchedNote(n) ?? null,
     })),
-    http: [400, 404, 499, 500, 502, 504].map((status) => ({
+    http: [400, 401, 403, 404, 405, 429, 499, 500, 502, 504].map((status) => ({
       status,
       code: httpFailure(status),
     })),
@@ -127,4 +132,28 @@ void test('A failure with no answer still names its cause in Detalhes', () => {
   assert.equal(resolverRecovery('network_timeout').kind, 'network')
   assert.equal(httpFailure(502), 'gateway_error')
   assert.equal(httpFailure(405), 'http_error')
+})
+
+void test('Every code the server or a host names has its own cause and a next step', () => {
+  const generic = resolverRecovery(undefined).message
+  for (const code of [
+    'forbidden',
+    'not_found',
+    'http_error',
+    'app_error',
+    'unauthorized',
+  ]) {
+    const { message, actions } = resolverRecovery(code)
+    assert.notEqual(message, generic, code)
+    assert.notDeepEqual(actions, [], code)
+  }
+  assert.deepEqual(resolverRecovery('unauthorized').actions, ['signin'])
+  assert.equal(RECOVERY_LABELS.signin, 'Entrar de novo')
+})
+
+void test('An answer without a code is named by its status', () => {
+  assert.equal(httpFailure(401), 'unauthorized')
+  assert.equal(httpFailure(403), 'forbidden')
+  assert.equal(httpFailure(404), 'not_found')
+  assert.equal(httpFailure(429), 'busy')
 })
