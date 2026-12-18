@@ -80,12 +80,23 @@ export type TitlePage = {
   distinctions?: string[]
   critics?: string[]
   /** "Em 3 Listas", the first ones. */
-  lists?: { heading: string; items: { id: string; title: string; owner: string }[] }
+  lists?: {
+    heading: string
+    items: { id: string; title: string; owner: string }[]
+  }
   /** Amigos que viram, on a film, for a Pessoa who looks. */
   friends?: { items: TitleFriend[]; average?: string }
   /** Her part; none for a visitor. */
   you?: TitleViewer
 }
+
+/** What the title page asks the server to do as her (`acao`), in the
+ * web form's fields: Quero ver and its undo, a Nota of 1 to 10 (replacing
+ * hers), a Veto ("nunca mais") and taking one off. */
+export type TitleAction =
+  | { action: 'quero-ver' | 'tirar-da-lista' | 'vetar' }
+  | { action: 'nota'; rating: string; replaces?: string }
+  | { action: 'remover-veto'; id: string }
 
 /** What a host's own buttons and headings on the page say. */
 export const TITLE_WORDS = {

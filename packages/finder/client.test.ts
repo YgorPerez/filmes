@@ -1364,3 +1364,32 @@ void test('a group keeps to its youngest child, and the picker says her limit (#
   )
   assert.equal(childDescription({}), '')
 })
+
+await test('the title page reads the view model and answers an action with the page again (#2153)', async () => {
+  const page = {
+    card: { id: 'tt9000101', title: 'O Farol de Areia' },
+    facts: '2012',
+  }
+  const client = finderClient(async (action, body) => {
+    if (action === 'titulo') {
+      assert.deepEqual(body, { person: 'iara', film: 'tt9000101' })
+      return page
+    }
+    assert.equal(action, 'acao')
+    assert.deepEqual(body, {
+      person: 'iara',
+      film: 'tt9000101',
+      action: { action: 'nota', rating: '8' },
+    })
+    return { page, message: 'Nota salva.' }
+  })
+  assert.deepEqual(await client.title('iara', 'tt9000101'), page)
+  assert.deepEqual(
+    await client.titleAction('iara', 'tt9000101', {
+      action: 'nota',
+      rating: '8',
+    }),
+    { page, message: 'Nota salva.' },
+  )
+  await assert.rejects(client.title('iara', 'tt0000001'))
+})

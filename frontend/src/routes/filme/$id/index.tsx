@@ -24,11 +24,13 @@ export const Route = createFileRoute('/filme/$id/')({
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
   loader: async ({ params, context: { owner, queryClient } }) => {
-    const [{ page, friends, providers, social, preview, view }, [alert, origin]] =
-      await Promise.all([
-        readTitleBundle({ data: { id: params.id, includeFriends: true } }),
-        readTitleFrame(owner, queryClient),
-      ])
+    const [
+      { page, friends, providers, social, preview, view },
+      [alert, origin],
+    ] = await Promise.all([
+      readTitleBundle({ data: { id: params.id, includeFriends: true } }),
+      readTitleFrame(owner, queryClient),
+    ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')
       throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })

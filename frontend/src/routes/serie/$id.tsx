@@ -77,8 +77,7 @@ function ShowNotFound() {
 }
 
 function ShowRoute() {
-  const { page, providers, social, view, alert, origin } =
-    Route.useLoaderData()
+  const { page, providers, social, view, alert, origin } = Route.useLoaderData()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>

@@ -88,7 +88,8 @@ export async function readTitleParts(
   return {
     page: page.output,
     friends: friends && okOr(friends, log),
-    providers: providers.exitCode === 0 ? providers.output.watchProviders : null,
+    providers:
+      providers.exitCode === 0 ? providers.output.watchProviders : null,
     lists: okOr(lists, log),
     breakdown: breakdown && okOr(breakdown, log),
   }
@@ -249,7 +250,8 @@ function watchOf(providers: WatchProviders): TitleWatch {
       ),
     })),
     link: providers.link,
-    checked: providers.checkedOn && WATCH.checked(dayAndMonth(providers.checkedOn)),
+    checked:
+      providers.checkedOn && WATCH.checked(dayAndMonth(providers.checkedOn)),
   }) as TitleWatch
 }
 
@@ -265,12 +267,17 @@ function listsOf(lists: ListsWithFilm): TitlePage['lists'] | null {
   }
 }
 
-function friendsOf(friends: FriendsWatched | null): TitlePage['friends'] | null {
+function friendsOf(
+  friends: FriendsWatched | null,
+): TitlePage['friends'] | null {
   if (friends === null) return null
   return present({
     items: friends.friends.map(({ person, entry }) => {
       const verb = entry.rewatched ? FEED.rewatched : FEED.watched
-      const line = [verb(person.name), entry.watched && shortDate(entry.watched)]
+      const line = [
+        verb(person.name),
+        entry.watched && shortDate(entry.watched),
+      ]
       return present({
         handle: person.handle,
         line: line.filter(Boolean).join(' · '),
@@ -284,9 +291,7 @@ function friendsOf(friends: FriendsWatched | null): TitlePage['friends'] | null 
 }
 
 /** Her Nota prevista as the card shows it. */
-const predictionOf = (
-  viewer: FilmPageViewer | null,
-): CardPrediction | null =>
+const predictionOf = (viewer: FilmPageViewer | null): CardPrediction | null =>
   viewer?.predicted
     ? { value: viewer.predicted.value, confidence: viewer.predicted.confidence }
     : null
@@ -316,10 +321,14 @@ function viewerOf(
     why: {
       title: whyTitle(viewer),
       lines: viewer.lines.map((line) =>
-        line.against ? { text: line.text, against: true as const } : { text: line.text },
+        line.against
+          ? { text: line.text, against: true as const }
+          : { text: line.text },
       ),
     },
-    want: watchlist && (/^filmes(?:,|$)/.test(watchlist.source) ? 'own' : 'imported'),
+    want:
+      watchlist &&
+      (/^filmes(?:,|$)/.test(watchlist.source) ? 'own' : 'imported'),
     rating: rating && { value: rating.value, id: rating.id },
     seen: viewer.seen ? true : null,
     vetoes: nonEmpty(vetoes.map(({ id, text }) => ({ id, text }))),

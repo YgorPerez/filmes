@@ -2,6 +2,7 @@ import type { AccountPage, AdminPage } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
+import type { TitleAction, TitlePage } from './title-page.ts'
 import type { PlaybackPreferences } from './settings'
 import {
   readLastViewers,
@@ -127,7 +128,9 @@ type Request = (
     | 'codigo'
     | 'token'
     | 'downloads'
-    | 'download',
+    | 'download'
+    | 'titulo'
+    | 'acao',
   body?: Record<string, unknown>,
 ) => Promise<unknown>
 
@@ -187,6 +190,14 @@ export function pairingWatch(
 
 function needsPairing(error: unknown) {
   return error instanceof Object && 'code' in error && error.code === 'pair'
+}
+
+/** The title page the server sent, checked for the title asked. */
+function titleOf(page: unknown, film: string) {
+  const title = page as TitlePage | null
+  if (title?.card?.id !== film || typeof title.facts !== 'string')
+    throw new Error('Invalid title response')
+  return title
 }
 
 export function finderClient(request: Request) {
@@ -381,6 +392,19 @@ export function finderClient(request: Request) {
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
       await request('assistida', { film, viewers })
+    },
+    /** The title page (#2153): what the web's `/filme` shows her. */
+    title: async (person: string, film: string) =>
+      titleOf(await request('titulo', { person, film }), film),
+    /** Quero ver, a Nota or a Veto as `person`, with what happened in
+     * words and the page again. */
+    titleAction: async (person: string, film: string, action: TitleAction) => {
+      const done = (await request('acao', { person, film, action })) as {
+        page: unknown
+        message: string
+        refused?: true
+      }
+      return { ...done, page: titleOf(done.page, film) }
     },
     async seasons(person: string, show: string): Promise<Season[]> {
       const result = (await request('episodios', { person, show })) as {

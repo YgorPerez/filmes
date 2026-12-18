@@ -100,6 +100,7 @@ import {
   type readHandoff,
 } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
+import { TitleDetails } from './title-screen'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
@@ -1721,6 +1722,15 @@ function Finder() {
                   }
                 />
               )}
+              <TitleDetails
+                key={film.id + '/' + chooser.person}
+                film={film.id}
+                person={chooser.person}
+                tv={device.television}
+                load={client.title}
+                act={client.titleAction}
+                open={(card) => setScreen({ ...screen, film: card })}
+              />
               {film.kind !== 'show' && (
                 <Ratings
                   key={film.id}

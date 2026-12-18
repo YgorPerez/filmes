@@ -111,7 +111,12 @@ export async function titleActionRequest(
   const parsed = form && parseFilmAction(form)
   if (!parsed || parsed.kind === 'unsee' || parsed.kind === 'restore')
     return invalid()
-  const owner = { person: allowed.person, name: allowed.name, email: '', admin: false }
+  const owner = {
+    person: allowed.person,
+    name: allowed.name,
+    email: '',
+    admin: false,
+  }
   const answer = await personFilmAction(
     peopleFromEngine(engine),
     owner,

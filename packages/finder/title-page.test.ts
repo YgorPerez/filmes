@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { breakdownLines } from './title-page.ts'
 
-test('Como chegamos nisso: her Nota prevista from her taste neighbours, in her words', () => {
+await test('Como chegamos nisso: her Nota prevista from her taste neighbours, in her words', () => {
   const lines = breakdownLines(
     {
       neighbors: 20,
@@ -36,7 +36,7 @@ test('Como chegamos nisso: her Nota prevista from her taste neighbours, in her w
   ])
 })
 
-test('Como chegamos nisso: no neighbour explains it', () => {
+await test('Como chegamos nisso: no neighbour explains it', () => {
   assert.deepEqual(
     breakdownLines({ neighbors: 0, raters: 0, prediction: null }, 'Iara'),
     ['Hoje não há vizinhos de gosto que bastem para explicar esta nota.'],

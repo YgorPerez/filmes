@@ -188,7 +188,10 @@ export const appContentNotes = (
 const SOURCE = 'página do filme'
 
 /** A film action made of `pessoa` actions: all but Não vi and its "Desfazer" (`unseeAction`). */
-export type PersonFilmAction = Exclude<FilmAction, { kind: 'unsee' | 'restore' }>
+export type PersonFilmAction = Exclude<
+  FilmAction,
+  { kind: 'unsee' | 'restore' }
+>
 
 const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
   rate: 'nota',
@@ -359,7 +362,9 @@ async function filmAction(
   if (action.kind === 'unsee' || action.kind === 'restore')
     return back(await unseeAction(action, unseen, poster, film))
   const answer = await personFilmAction(people, poster, action, film)
-  return back('notice' in answer ? `feito=${answer.notice}` : `erro=${answer.refusal}`)
+  return back(
+    'notice' in answer ? `feito=${answer.notice}` : `erro=${answer.refusal}`,
+  )
 }
 
 /** A film action of hers that is `pessoa` actions, run as `owner` on
