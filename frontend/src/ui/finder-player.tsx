@@ -1174,14 +1174,10 @@ function useTurnToFullscreen() {
     )
     const turned = () => {
       // A browser may refuse fullscreen without a tap: the film plays on.
-      if (sideways.matches && latest.current)
+      if (sideways.matches && latest.current && !document.fullscreenElement)
         store.requestFullscreen().catch(() => undefined)
-      else if (
-        !sideways.matches &&
-        store.isFullscreen &&
-        matchMedia(UPRIGHT).matches
-      )
-        store.exitFullscreen().catch(() => undefined)
+      else if (document.fullscreenElement && matchMedia(UPRIGHT).matches)
+        document.exitFullscreen().catch(() => undefined)
     }
     sideways.addEventListener('change', turned)
     return () => sideways.removeEventListener('change', turned)

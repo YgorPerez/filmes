@@ -872,13 +872,13 @@ async function expectHeadStays(page: Page) {
   const panel = page.getByRole('dialog', { name: 'Aparência da legenda' })
   await panel.getByText('Personalizar', { exact: true }).click()
   await panel.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight))
-  await expect(
-    panel.getByText('Personalizar', { exact: true }),
-  ).not.toBeInViewport()
-  await expect(
-    panel.getByRole('button', { name: 'Voltar ao menu' }),
-  ).toBeInViewport()
-  await expect(panel.getByRole('button', { name: 'Fechar' })).toBeInViewport()
+  // Measured against the panel: a click may scroll the page itself.
+  const top = (await panel.boundingBox())!.y
+  for (const name of ['Voltar ao menu', 'Fechar']) {
+    const head = (await panel.getByRole('button', { name }).boundingBox())!
+    expect(head.y).toBeGreaterThanOrEqual(top)
+    expect(head.y).toBeLessThan(top + 64)
+  }
   await page.keyboard.press('Escape')
 }
 
