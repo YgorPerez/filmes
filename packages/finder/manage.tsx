@@ -9,6 +9,7 @@ import {
   HOUSEHOLDS,
   type AdminPage,
   OPEN_SUBTITLES,
+  statusLine,
   SERVICE_SITES,
   type DebridService,
 } from './administration'
@@ -402,6 +403,11 @@ function Settings({
           {data.openSubtitles && (
             <Text style={body}>
               {OPEN_SUBTITLES.linked(data.openSubtitles)}
+            </Text>
+          )}
+          {data.status?.opensubtitles && (
+            <Text style={body}>
+              {statusLine(data.status.opensubtitles, OPEN_SUBTITLES)}
             </Text>
           )}
           {field(

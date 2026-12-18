@@ -161,14 +161,18 @@ function householdChange(
   return async () => (await data.act(household, change, owner)).exitCode === 0
 }
 
-/** The status with its date written as the web page writes it. */
-const shownAccess = (status: HouseholdAccessStatus | null) =>
-  status && {
-    ...status,
-    ...(status.configuredOn && {
-      configuredOn: shortDate(status.configuredOn),
-    }),
+/** The Acesso compartilhado with its date written as the web page writes
+ * it; nothing when it did not open. */
+const shownAccess = (read: Outcome<HouseholdAccessStatus | null>) => {
+  if (read.exitCode !== 0) return {}
+  const on = read.output?.configuredOn
+  return {
+    access: read.output && {
+      ...read.output,
+      ...(on && { configuredOn: shortDate(on) }),
+    },
   }
+}
 
 async function adminPage(
   port: typeof householdsFromEngine,
@@ -181,7 +185,7 @@ async function adminPage(
 ) {
   const data = port(engine)
   const { household } = entry
-  const [found, people, services, tvs, debrid, deepl, openSubtitles, access] =
+  const [found, people, services, tvs, debrid, deepl, os, access, status] =
     await Promise.all([
       data.read(household, owner),
       data.pickable(owner),
@@ -190,7 +194,8 @@ async function adminPage(
       data.debrid(household, owner),
       data.deepl(household, owner),
       data.openSubtitles(household, owner),
-      data.access(household, owner),
+      data.access(household, owner).then(shownAccess),
+      data.serviceStatus(household, owner),
     ])
   if (
     found.exitCode !== 0 ||
@@ -220,8 +225,9 @@ async function adminPage(
     })),
     service: succeeded(debrid)?.service,
     deepl: deepl !== null,
-    openSubtitles: succeeded(openSubtitles)?.username,
-    ...(access.exitCode === 0 && { access: shownAccess(access.output) }),
+    openSubtitles: succeeded(os)?.username,
+    ...access,
+    status: status ?? undefined,
   } satisfies Omit<AdminPage, 'saved'>
 }
 
