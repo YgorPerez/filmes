@@ -2,6 +2,8 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
+import { clockText } from './live.ts'
+
 export type HomeFilm = {
   id: string
   title: string
@@ -59,15 +61,68 @@ export function cardInfo(film: CardProgress) {
     : 0
   const detail = [
     film.year,
-    film.predicted != null
-      ? 'previsto ' + film.predicted.toFixed(1).replace('.', ',')
-      : null,
+    film.predicted != null ? 'previsto ' + decimalText(film.predicted) : null,
   ]
     .filter(Boolean)
     .join(' · ')
   const continuing =
     !film.dismissed && (!!film.episode || (percent >= 3 && percent <= 95))
   return { detail, percent, continuing }
+}
+
+/** "7,4": one decimal with a comma, as pt-BR writes it (#2101). */
+export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
+
+/** The IMDb's Nota, "IMDb 7,4", on the web, the phone and the TV. */
+export const imdbText = (rating: number) => 'IMDb ' + decimalText(rating)
+
+/** 104 is "1h44", 120 is "2h", 45 is "45min": as the Cartaz and the film
+ * page write a runtime (the engine's `durationText`). */
+export function runtimeText(minutes: number) {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes - hours * 60
+  if (!hours) return `${rest}min`
+  return rest ? `${hours}h${String(rest).padStart(2, '0')}` : `${hours}h`
+}
+
+export type TitleFacts = {
+  kind?: 'film' | 'show'
+  year?: number | null
+  seasons?: number
+  runtimeMinutes?: number | null
+  imdbRating?: number | null
+}
+
+/** The line under a title, in one order everywhere (#2101): "Série" for a
+ * series, the year, the seasons, the runtime and the IMDb's Nota. */
+export function titleFacts(film: TitleFacts) {
+  return [
+    film.kind === 'show' ? 'Série' : null,
+    film.year,
+    film.seasons
+      ? film.seasons === 1
+        ? '1 temporada'
+        : film.seasons + ' temporadas'
+      : null,
+    film.runtimeMinutes ? runtimeText(film.runtimeMinutes) : null,
+    film.imdbRating ? imdbText(film.imdbRating) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** What the hero's main button says (#2101): where she stopped, as the
+ * Continuar assistindo card goes on from there, else Assistir. `resume`
+ * says the button starts playback instead of opening the page. */
+export function heroAction(film: CardProgress) {
+  if (!cardInfo(film).continuing) return { label: 'Assistir', resume: false }
+  const at = film.position ? clockText(film.position) : null
+  const label = film.episode
+    ? ['Continuar', film.episode.code, at].filter(Boolean).join(' · ')
+    : at
+      ? 'Continuar de ' + at
+      : 'Continuar'
+  return { label, resume: true }
 }
 
 /** What a title card says to a screen reader: "Título (ano)", as the rest
