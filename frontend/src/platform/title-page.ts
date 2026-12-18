@@ -44,7 +44,7 @@ export type Log = (outcome: Exclude<Outcome<never>, { exitCode: 0 }>) => void
 
 /** The ids of `ids` the reader may see (a child's limit on the TV);
  * absent, all of them. */
-export type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
+type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
 
 type Options = {
   /** "Amigos que viram": the web's film page and the app's film ask. */
