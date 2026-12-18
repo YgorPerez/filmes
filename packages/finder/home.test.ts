@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import {
   cardInfo,
   homeHero,
@@ -124,5 +125,41 @@ void test('film thresholds, dismissal and episode progress apply across poster r
   assert.equal(
     cardInfo({ year: 2010, predicted: 8.7 }).detail,
     '2010 · previsto 8,7',
+  )
+})
+
+void test('one pt-BR formatting for the IMDb, the runtime and the facts line', () => {
+  assert.equal(imdbText(7.4), 'IMDb 7,4')
+  assert.equal(imdbText(8), 'IMDb 8,0')
+  assert.equal(runtimeText(104), '1h44')
+  assert.equal(runtimeText(120), '2h')
+  assert.equal(runtimeText(45), '45min')
+  assert.equal(
+    titleFacts({ year: 2019, runtimeMinutes: 104, imdbRating: 7.4 }),
+    '2019 · 1h44 · IMDb 7,4',
+  )
+  assert.equal(
+    titleFacts({ kind: 'show', year: 2020, seasons: 2, imdbRating: 8.1 }),
+    'Série · 2020 · 2 temporadas · IMDb 8,1',
+  )
+})
+
+void test('the hero goes on from where she stopped, as the Continuar card does', () => {
+  assert.deepEqual(heroAction({}), { label: 'Assistir', resume: false })
+  assert.deepEqual(heroAction({ position: 1000, lengthMs: 100000 * 60 }), {
+    label: 'Assistir',
+    resume: false,
+  })
+  assert.deepEqual(heroAction({ position: 754000, lengthMs: 6000000 }), {
+    label: 'Continuar de 12:34',
+    resume: true,
+  })
+  assert.deepEqual(heroAction({ position: 65000, episode: { code: 'T2E5' } }), {
+    label: 'Continuar · T2E5 · 1:05',
+    resume: true,
+  })
+  assert.deepEqual(
+    heroAction({ position: 754000, lengthMs: 6000000, dismissed: true }),
+    { label: 'Assistir', resume: false },
   )
 })

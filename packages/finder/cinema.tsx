@@ -14,6 +14,7 @@ import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
 import { cardInfo, homeLink, homeHero, homeRows } from './home'
+import { heroAction, titleFacts } from './title-facts'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the web.
 const { color } = theme
@@ -81,12 +82,15 @@ export function Navigation({
   items,
   current,
   vertical = false,
+  labels = false,
   onEnter,
   onLeave,
 }: {
   items: Destination[]
   current: string
   vertical?: boolean
+  /** The TV's rail names each destination while it holds the focus. */
+  labels?: boolean
   onEnter?: () => void
   onLeave?: () => void
 }) {
@@ -177,7 +181,7 @@ export function Navigation({
                 style={{ height: 24, width: 24, tintColor: tint }}
               />
             )}
-            {(!vertical || !current || active !== '') && (
+            {(!vertical || labels || !current || active !== '') && (
               <Text
                 numberOfLines={1}
                 style={{
@@ -229,36 +233,22 @@ export function Artwork({
             style={{ width: '100%', height: '100%' }}
           />
         )}
-        lettering={(title) => (
-          <>
-            <Image
-              accessible={false}
-              source={asset('cover')}
-              style={{
-                position: 'absolute',
-                right: 0,
-                bottom: 0,
-                width: '80%',
-                height: '55%',
-                opacity: 0.5,
-                tintColor: color.brand,
-              }}
-            />
-            <Text
-              accessible={false}
-              numberOfLines={3}
-              adjustsFontSizeToFit
-              minimumFontScale={0.72}
-              style={{
-                ...ink,
-                padding: '8%',
-                fontFamily: theme.font.title,
-                fontSize: 21,
-              }}
-            >
-              {title}
-            </Text>
-          </>
+        // Without art, only the mark: the caption or the heading beside it
+        // already names the title (#2101).
+        lettering={() => (
+          <Image
+            accessible={false}
+            source={asset('cover')}
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              width: '80%',
+              height: '55%',
+              opacity: 0.5,
+              tintColor: color.brand,
+            }}
+          />
         )}
       />
       {children}
@@ -357,12 +347,20 @@ export function TitleCard({
         {(percent > 0 || film.episode) && <ProgressBar percent={percent} />}
       </Artwork>
       {caption && (
-        <Text numberOfLines={2} style={{ ...ink, fontSize: tv ? 17 : 15 }}>
+        <Text
+          numberOfLines={tv ? 1 : 2}
+          ellipsizeMode="tail"
+          style={{ ...ink, fontSize: tv ? 17 : 15 }}
+        >
           {film.title}
         </Text>
       )}
       {caption && !!detail && (
-        <Text numberOfLines={1} style={{ ...muted, fontSize: 14 }}>
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={{ ...muted, fontSize: 14 }}
+        >
           {detail}
         </Text>
       )}
@@ -377,7 +375,8 @@ function Preview({ film }: { film: Film }) {
   return (
     <View
       style={{
-        minHeight: Math.max(162, height * 0.36),
+        // Short enough for the next row to peek below the focused one.
+        minHeight: Math.max(150, height * 0.3),
         paddingVertical: 10,
         justifyContent: 'center',
       }}
@@ -420,14 +419,7 @@ function Preview({ film }: { film: Film }) {
           heading="h1"
           film={{
             title: film.title,
-            facts: [
-              film.kind === 'show' ? 'Série' : 'Filme',
-              film.year,
-              film.runtimeMinutes && film.runtimeMinutes + ' min',
-              film.imdbRating && 'IMDb ' + film.imdbRating,
-            ]
-              .filter(Boolean)
-              .join('  ·  '),
+            facts: titleFacts(film),
           }}
         />
         {film.synopsis && (
@@ -441,15 +433,20 @@ function Preview({ film }: { film: Film }) {
 }
 
 /** The phone's hero (#1953): the first of Para você, its still, what it
- * is and Assistir. The TV's is the preview of the focused card. */
-function Hero({ film, play }: { film: Film; play: () => void }) {
-  const facts = [
-    film.kind === 'show' ? 'Série' : null,
-    film.year,
-    film.runtimeMinutes ? film.runtimeMinutes + ' min' : null,
-  ]
-    .filter(Boolean)
-    .join('  ·  ')
+ * is and Assistir, or Continuar de … where she stopped, which plays at
+ * once as the Continuar assistindo card does (#2101). The TV's is the
+ * preview of the focused card. */
+function Hero({
+  film,
+  open,
+  resume,
+}: {
+  film: Film
+  open: () => void
+  resume: () => void
+}) {
+  const facts = titleFacts(film)
+  const action = heroAction(film)
   return (
     <View style={{ gap: 10 }}>
       <Artwork film={film} wide />
@@ -471,8 +468,8 @@ function Hero({ film, play }: { film: Film; play: () => void }) {
         )}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={'Assistir ' + film.title}
-          onPress={play}
+          accessibilityLabel={action.label + ': ' + film.title}
+          onPress={action.resume ? resume : open}
           style={({ pressed }) => ({
             alignSelf: 'flex-start',
             minHeight: 48,
@@ -485,7 +482,7 @@ function Hero({ film, play }: { film: Film; play: () => void }) {
           })}
         >
           <Text style={{ ...ink, color: color.onBrand, ...theme.text.titleS }}>
-            Assistir
+            {action.label}
           </Text>
         </Pressable>
       </View>
@@ -579,6 +576,7 @@ export function Catalog({
         >
           <Navigation
             vertical
+            labels={expanded}
             current={start ? 'today' : ''}
             onEnter={() => expand(true)}
             onLeave={() => expand(false)}
@@ -613,7 +611,13 @@ export function Catalog({
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
         >
-          {!tv && hero && <Hero film={hero} play={() => select(hero)} />}
+          {!tv && hero && (
+            <Hero
+              film={hero}
+              open={() => select(hero)}
+              resume={() => resume(hero)}
+            />
+          )}
           {rows.map((row, index) => {
             const continuing = row.key === 'continuar'
             return (
@@ -680,7 +684,7 @@ export function Catalog({
                         }
                         style={({ focused, pressed }) => ({
                           width: tv
-                            ? Math.min(width * 0.143, 202)
+                            ? Math.min(width * 0.125, 180)
                             : Math.max(132, Math.min(width * 0.31, 152)),
                           padding: 3,
                           borderRadius: 11,

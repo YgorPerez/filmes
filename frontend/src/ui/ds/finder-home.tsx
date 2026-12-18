@@ -1,3 +1,4 @@
+import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
   homeHero,
   trailerAutoplay,
@@ -67,17 +68,6 @@ function useDevice(fixed?: TrailerDevice) {
   return fixed ?? read
 }
 
-function facts(film: HomeFilm) {
-  return [
-    film.kind === 'show' ? 'Série' : null,
-    film.year,
-    film.runtimeMinutes ? film.runtimeMinutes + ' min' : null,
-    film.imdbRating ? 'IMDb ' + film.imdbRating.toLocaleString('pt-BR') : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 /** The keys that move focus across the home, as a D-pad does. */
 function walk(home: HTMLElement, event: KeyboardEvent) {
   const moves: Record<string, [number, number]> = {
@@ -105,28 +95,22 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
-/** A TMDB image, or the title on the sunken ground when there is none or it
- * does not load (the fixture has none). */
+/** A TMDB image, or the sunken ground when there is none or it does not
+ * load (the fixture has none). The ground stays bare: the caption or the
+ * heading beside it already names the title (#2101). */
 function Still({
   src,
   kind,
-  title,
   sizes,
   load,
 }: {
   src?: string | null
   kind: 'poster' | 'backdrop'
-  title: string
   sizes: string
   load: ImageLoad
 }) {
   const [failed, fail] = useState(false)
-  if (!src || failed)
-    return (
-      <span className="flex size-full items-end p-3 text-title-s text-fg font-stretch-condensed">
-        {title}
-      </span>
-    )
+  if (!src || failed) return null
   return (
     <TmdbImage
       src={src}
@@ -153,7 +137,6 @@ function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
       <Still
         src={film.backdrop ?? film.poster}
         kind={film.backdrop ? 'backdrop' : 'poster'}
-        title={film.title}
         sizes="(min-width: 768px) 62vw, 100vw"
         load="priority"
       />
@@ -171,27 +154,32 @@ function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
   )
 }
 
-/** Assistir, and Ver trailer where a trailer waits to be asked for. */
+/** Assistir, or Continuar de … where she stopped, which plays at once as
+ * the Continuar assistindo card does (#2101); and Ver trailer where a
+ * trailer waits to be asked for. */
 function HeroActions({
+  film,
   href,
   trailer,
   ask,
 }: {
+  film: HomeFilm
   href: string
   trailer: boolean
   ask: (asked: boolean) => void
 }) {
+  const action = heroAction(film)
   return (
     <div className="flex flex-wrap gap-3 pt-2">
       <a
         data-reload
-        href={href}
+        href={action.resume ? href + '&continuar=sim' : href}
         data-home-row={-1}
         data-home-col={0}
         className={buttonClass({ variant: 'primary', className: FOCUS })}
       >
         <InlineIcon name="play" />
-        Assistir
+        {action.label}
       </a>
       {trailer && (
         <button
@@ -223,7 +211,7 @@ function FinderHero({
   const embed = trailerEmbed(film.trailer)
   const autoplay = device !== null && trailerAutoplay(film.trailer, device)
   const playing = embed && (asked || autoplay) ? embed : null
-  const line = facts(film)
+  const line = titleFacts(film)
   return (
     <section
       aria-labelledby="finder-hero-title"
@@ -244,7 +232,12 @@ function FinderHero({
             {film.synopsis}
           </p>
         )}
-        <HeroActions href={href} trailer={!!embed && !playing} ask={ask} />
+        <HeroActions
+          film={film}
+          href={href}
+          trailer={!!embed && !playing}
+          ask={ask}
+        />
       </div>
     </section>
   )
@@ -271,7 +264,6 @@ export function FinderCard({
         <Still
           src={film.poster}
           kind="poster"
-          title={film.title}
           sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
           load={priority ? 'eager' : 'lazy'}
         />

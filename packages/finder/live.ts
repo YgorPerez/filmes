@@ -1,3 +1,7 @@
+import { clockText } from './clock.ts'
+
+export { clockText }
+
 export type CastTitle = {
   film: string
   title: string
@@ -115,11 +119,6 @@ export function resumeLabel({
   return [title, episode?.code, position ? clockText(position) : undefined]
     .filter(Boolean)
     .join(' · ')
-}
-
-export function clockText(milliseconds: number) {
-  const seconds = Math.floor(milliseconds / 1000)
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
 }
 
 export function playbackButtons(

@@ -16,6 +16,7 @@ import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { cardLabel } from '@filmes/finder/home'
+import { titleFacts } from '@filmes/finder/title-facts'
 import { FinderCard } from './ds/finder-home'
 import { PosterCard, PosterCardSkeleton } from './ds/poster'
 import { SkeletonText } from './ds/skeleton'
@@ -687,7 +688,8 @@ export function ProfileFilm({ item }: { item: Film }) {
           heading="h1"
           film={{
             title: item.title,
-            facts: [item.kind === 'show' ? 'Série' : 'Filme', item.year]
+            // The phone's and the TV's line (#2101).
+            facts: [titleFacts(item), item.genres?.join(', ')]
               .filter(Boolean)
               .join(' · '),
           }}

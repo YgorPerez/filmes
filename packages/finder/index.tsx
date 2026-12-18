@@ -1,4 +1,5 @@
 import { cardInfo, returnToShelf, withProgress } from './home'
+import { titleFacts } from './title-facts'
 import {
   Catalog,
   Brand,
@@ -1441,17 +1442,7 @@ function Finder() {
                       film.originalTitle === film.title
                         ? null
                         : film.originalTitle,
-                    facts: [
-                      film.kind === 'show' && 'Série',
-                      film.year,
-                      film.imdbRating && 'IMDb ' + film.imdbRating,
-                      film.seasons &&
-                        (film.seasons === 1
-                          ? '1 temporada'
-                          : film.seasons + ' temporadas'),
-                      film.runtimeMinutes && film.runtimeMinutes + ' min',
-                      film.genres?.join(', '),
-                    ]
+                    facts: [titleFacts(film), film.genres?.join(', ')]
                       .filter(Boolean)
                       .join(' · '),
                   }}
