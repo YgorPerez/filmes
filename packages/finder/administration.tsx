@@ -326,3 +326,35 @@ export function DebridFields({
     </>
   )
 }
+
+export type DebridService = keyof typeof HOUSEHOLDS.page.debridServices
+
+const DEBRID_KEY_PAGES: Record<DebridService, string> = {
+  'real-debrid': 'https://real-debrid.com/apitoken',
+  torbox: 'https://torbox.app/settings?section=account',
+  alldebrid: 'https://alldebrid.com/apikeys',
+  premiumize: 'https://www.premiumize.me/account',
+}
+
+/** Where each third-party service of the Casa page lives (#2131): where to
+ * sign up and where to find the key, the same links on the web and the TV. */
+export const SERVICE_SITES = {
+  openSubtitles: {
+    label: 'Criar conta no OpenSubtitles.com',
+    url: 'https://www.opensubtitles.com/en/users/sign_up',
+  },
+  deepl: {
+    signUp: {
+      label: 'Criar conta no DeepL API Free',
+      url: 'https://www.deepl.com/en/signup?cta=checkout&is_api=true&productId=api-developer',
+    },
+    key: {
+      label: 'Ver sua chave no DeepL',
+      url: 'https://www.deepl.com/en/your-account/keys',
+    },
+  },
+  debrid: (service: DebridService) => ({
+    label: `Pegar a chave no ${HOUSEHOLDS.page.debridServices[service]}`,
+    url: DEBRID_KEY_PAGES[service],
+  }),
+}
