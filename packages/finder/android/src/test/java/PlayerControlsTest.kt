@@ -173,9 +173,9 @@ class PlayerControlsTest {
 
     private fun PlayerControls.described(label: String) = allViews.filterIsInstance<Button>().single { it.contentDescription == label }
 
+    /** The bar's panels as ViewingActivity adds them, in [PlayerOptions.bar]'s order: no Velocidade, which is in Opções. */
     private fun PlayerControls.panels() {
         action("Áudio e legendas", R.drawable.player_tracks) {}
-        action("Velocidade", R.drawable.player_speed) {}
         action("Opções", R.drawable.player_options) {}
     }
 
@@ -185,7 +185,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Áudio e legendas", "Velocidade", "Opções"),
+        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Áudio e legendas", "Opções"),
             bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
         // Detalhes is the ⓘ beside Voltar, at the top; the phone's screen lock is not on TV.
@@ -202,7 +202,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf(null, "Áudio e legendas", "Velocidade", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals(listOf(null, "Áudio e legendas", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)
