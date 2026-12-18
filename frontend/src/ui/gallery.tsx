@@ -2,6 +2,19 @@ import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { decimalText } from '@filmes/finder/home'
 import { TitleSearch } from '@filmes/finder/title-search'
 import {
+  chipWords,
+  filtersOn,
+  moreOn,
+  otherChips,
+  ratingChoices,
+  seenChoices,
+  serviceChoices,
+  listChoices,
+  sortChoices,
+  withAny,
+  type ExploreChoice,
+} from '@filmes/finder/explore-chrome'
+import {
   GALLERY_OFFERS,
   GALLERY_YEARS,
   galleryListState,
@@ -15,9 +28,6 @@ import {
   withListState,
   GALLERY_AGE_RATINGS,
   GALLERY_PATH,
-  filtersOn,
-  OTHER_FILTERS,
-  type OtherFilter,
   rateModeHref,
   searchOnly,
   GALLERY_PARAMS,
@@ -66,7 +76,6 @@ import {
   SeenAndRating,
   ListFilterControls,
   useLearned,
-  type OtherFilterChip,
   TriToggle,
 } from './list-filters'
 import { ServiceLogo, ExploreTabs } from './explore-tabs'
@@ -230,149 +239,7 @@ type HrefOf = (next: GallerySearch) => string
 /** The `name` the chips' menus share, so one opens at a time. */
 const QUICK_MENUS = 'explorar-filtros'
 
-export type Choice<S = GallerySearch> = {
-  readonly key: string
-  readonly label: string
-  readonly on: boolean
-  readonly next: S
-  /** A service's logo before its name. */
-  readonly logo?: { name: string; logo: string | null }
-  /** What the chip says with this one on, when not its label. */
-  readonly chip?: string
-  /** "Tanto faz": the group off, never counted as on (#1556). */
-  readonly any?: boolean
-}
-
-type ListGroup = 'genres' | 'decades' | 'services'
-
-/** The query with the list value turned on, or off when it is on; an
- * excluded value turns into an included one. */
-function galleryQuickFiltersToggled(
-  search: GallerySearch,
-  group: ListGroup,
-  value: string,
-): GallerySearch {
-  const state = galleryListState(search)
-  const { [value]: now, ...others } = state[group] ?? {}
-  return withListState(search, {
-    ...state,
-    [group]: now === 'include' ? others : { ...others, [value]: 'include' },
-  })
-}
-
-/** The query with a single value set, or dropped when it is `undefined`. */
-function withValue<K extends 'nota' | 'visto'>(
-  search: GallerySearch,
-  key: K,
-  value: GallerySearch[K],
-): GallerySearch {
-  const { [key]: _gone, ...rest } = search
-  return value === undefined ? rest : { ...rest, [key]: value }
-}
-
-/** A list group's values as choices: each on when it is included. */
-function listChoices(
-  options: GalleryView['options'],
-  search: GallerySearch,
-  group: ListGroup,
-): Choice[] {
-  const state = galleryListState(search)
-  const [listed] = listGroups(options, state, {}, [group])
-  return (listed?.options ?? []).map((option) => ({
-    key: option.value,
-    label: option.label,
-    on: state[group]?.[option.value] === 'include',
-    next: galleryQuickFiltersToggled(search, group, option.value),
-  }))
-}
-
-/** A list group's choices after "Tanto faz", the first, as Já vi has it
- * (#1556): on while the group has nothing on, and its link takes the
- * group's values out, excluded ones too. */
-function withAny(
-  search: GallerySearch,
-  group: ListGroup,
-  choices: readonly Choice[],
-): Choice[] {
-  if (choices.length === 0) return []
-  const { [group]: values, ...others } = galleryListState(search)
-  return [
-    {
-      key: 'tanto-faz',
-      label: GALLERY.listAny,
-      on: values === undefined || Object.keys(values).length === 0,
-      next: withListState(search, others),
-      any: true,
-    },
-    ...choices,
-  ]
-}
-
-/** Onde assistir: the services of the row over the grid (her Casa's, or
- * the most common of Brazil), with their logos; the sheet's whole list
- * when there is no row. */
-function serviceChoices(
-  options: GalleryView['options'],
-  search: GallerySearch,
-): Choice[] {
-  const all = listChoices(options, search, 'services')
-  if (options.serviceRow.length === 0) return all
-  const row = options.serviceRow.map((service) => {
-    const choice = all.find((c) => c.key === String(service.id))
-    return {
-      key: String(service.id),
-      label: service.name,
-      on: choice?.on ?? false,
-      next: galleryQuickFiltersToggled(search, 'services', String(service.id)),
-      logo: { name: service.name, logo: service.logo },
-    }
-  })
-  // A service on that the row does not show stays in the menu, to go.
-  return [
-    ...all.filter((c) => c.on && !row.some((r) => r.key === c.key)),
-    ...row,
-  ]
-}
-
-const ratingChoices = (search: GallerySearch): Choice[] => [
-  {
-    key: 'todas',
-    label: GALLERY.any,
-    on: search.nota === undefined,
-    next: withValue(search, 'nota', undefined),
-  },
-  ...GALLERY_RATINGS.map((n) => ({
-    key: String(n),
-    label: GALLERY.ratingOf(n),
-    chip: GALLERY.chips.nota(n),
-    on: search.nota === n,
-    next: withValue(search, 'nota', n),
-  })),
-]
-
-const seenChoices = (search: GallerySearch): Choice[] =>
-  (
-    [
-      [undefined, GALLERY.seenAny],
-      ['sim', GALLERY.seenYes],
-      ['nao', GALLERY.seenNo],
-    ] as const
-  ).map(([value, label]) => ({
-    key: value ?? 'tanto-faz',
-    label,
-    on: search.visto === value,
-    next: withValue(search, 'visto', value),
-  }))
-
-/** What a chip says: its name, or what is on (a single value's own
- * words, a list's value after the name, or how many). */
-function chipWords<S>(name: string, on: readonly Choice<S>[], single: boolean) {
-  const [first] = on
-  if (first === undefined) return name
-  if (single) return first.chip ?? first.label
-  if (on.length === 1) return `${name}: ${first.label}`
-  return `${name} · ${on.length}`
-}
+export type Choice<S = GallerySearch> = ExploreChoice<S>
 
 type QuickMenuProps<S> = {
   name: string
@@ -638,7 +505,6 @@ function GallerySortMenu({
   end?: boolean
 }) {
   const now = search.ordem ?? 'votos'
-  const { ordem: _o, ...rest } = search
   // A visitor has no Nota prevista (#2061).
   const sorts = useSorts()
   return (
@@ -651,12 +517,7 @@ function GallerySortMenu({
       go={go}
       hrefOf={hrefOf}
       end={end}
-      choices={sorts.map((sort) => ({
-        key: sort,
-        label: GALLERY.sorts[sort],
-        on: sort === now,
-        next: sort === 'votos' ? rest : { ...rest, ordem: sort },
-      }))}
+      choices={sortChoices(search, sorts)}
     />
   )
 }
@@ -951,83 +812,8 @@ function PlainFilters({
   )
 }
 
-/** A chip's words for a filter that is no list's value (#1102). */
-function chipLabel(
-  key: OtherFilter,
-  search: GallerySearch,
-  topRated: number,
-): string {
-  switch (key) {
-    case 'nota':
-      return GALLERY.chips.nota(search.nota ?? 0)
-    case 'votos':
-      return GALLERY.chips.votos(search.votos ?? 0)
-    case 'classificacao':
-      return GALLERY.chips.classificacao(search.classificacao ?? 'L')
-    case 'oferta':
-      return GALLERY.chips.oferta(offersOf(search))
-    case 'ano':
-      return GALLERY.chips.ano[search.ano ?? 'este']
-    default:
-      return listChipLabel(key, search, topRated)
-  }
-}
-
-function listChipLabel(
-  key: 'visto' | 'lista_id' | 'lista' | 'maior_nota',
-  search: GallerySearch,
-  topRated: number,
-) {
-  switch (key) {
-    case 'visto':
-      return GALLERY.seenChip(search.visto === 'sim')
-    case 'lista_id':
-      return GALLERY.filmList
-    case 'lista':
-      return GALLERY.watchlist
-    case 'maior_nota':
-      return GALLERY.topRated(topRated)
-  }
-}
-
-/** Every filter on that is no list's value, each a chip with the query
- * without it (#1102): before, "Não vi" and "nota 8+" were only in the
- * sheet. */
-const otherChips = (
-  search: GallerySearch,
-  topRated: number,
-  quick: boolean,
-): ReadonlyArray<OtherFilterChip<GallerySearch>> =>
-  OTHER_FILTERS.filter(
-    // Explorar's Já vi toggle says it in the row already (#1594): a chip
-    // too showed the same filter twice.
-    (key) => search[key] !== undefined && !(quick && key === 'visto'),
-  ).map((key) => {
-    const { [key]: _gone, ...without } = search
-    return {
-      key,
-      label: chipLabel(key, search, topRated),
-      without: without as GallerySearch,
-    }
-  })
-
 /** The list groups Explorar's quick chips hold (#1478). */
 const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
-
-/** How many filters are on that the quick chips do not show: Mais
- * filtros' count. */
-function moreOn(search: GallerySearch): number {
-  const state = galleryListState(search)
-  const quick =
-    QUICK_GROUPS.reduce(
-      (n, group) =>
-        n + Object.keys(state[group as keyof ListState] ?? {}).length,
-      0,
-    ) +
-    (search.nota === undefined ? 0 : 1) +
-    (search.visto === undefined ? 0 : 1)
-  return filtersOn(search) - quick
-}
 
 /** Explorar's row of chips. On the phone it is one row that scrolls
  * sideways (#1558), so the first posters come up; from 560px it wraps.

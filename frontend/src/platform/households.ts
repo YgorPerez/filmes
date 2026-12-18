@@ -30,6 +30,7 @@ import {
   type GalleryAgeRating,
 } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-options'
+import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -3913,6 +3914,9 @@ async function discovery(
     streaming: results.streaming,
     next: results.next,
     groups: discoveryGroups(options, others),
+    // The chips the web's Explorar draws (#2154): sort, quick, logos and
+    // what is on, from the same builder.
+    chrome: exploreChrome(search, options, { group: group.length > 0 }),
   }
 }
 

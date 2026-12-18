@@ -5,6 +5,7 @@ import {
 } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-chrome'
 import { seenStamp } from '@filmes/finder/title-card'
 import {
   nominateFromGallerySubmit,
@@ -447,14 +448,6 @@ const LOOKED_IN = {
   titulo: 'primeiros de A a Z',
 } as const
 
-/** An offer in a chip's few words (#1177). */
-const OFFER_WORDS = {
-  assinatura: 'assinatura',
-  gratis: 'grátis',
-  aluguel: 'aluguel',
-  compra: 'compra',
-} as const
-
 export const GALLERY = {
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
@@ -486,7 +479,7 @@ export const GALLERY = {
   rating: 'Nota mínima no IMDb',
   /** The quick bar's chip (#1478). */
   quickRating: 'Nota mínima',
-  ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
+  ratingOf: EXPLORE_WORDS.ratingOf,
   votes: 'Votos no IMDb',
   votesOf: (n: number) =>
     n >= 1000
@@ -497,7 +490,7 @@ export const GALLERY = {
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
-  topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
+  topRated: EXPLORE_WORDS.topRated,
   /** "Classificação até" (#1102): the ClassInd badge, the films with no
    * rating out. */
   ageRating: 'Classificação até',
@@ -505,20 +498,7 @@ export const GALLERY = {
   ageRatingOf: (rating: string | number) =>
     rating === 'L' ? 'Livre' : `${rating} anos`,
   /** The chips of the filters that are not a list (#1102). */
-  chips: {
-    nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
-    votos: (n: number) =>
-      n >= 1000
-        ? `${thousands(n / 1000)} mil+ votos`
-        : `${thousands(n)}+ votos`,
-    classificacao: (rating: string | number) =>
-      rating === 'L' ? 'Livre' : `Até ${rating} anos`,
-    /** The offers that count, when not the default (#1177). */
-    oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
-      `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
-    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
-    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
-  },
+  chips: EXPLORE_WORDS.chips,
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
   /** Gênero's and Década's quick menus, first: the group off (#1556). */
@@ -529,7 +509,7 @@ export const GALLERY = {
   seenChipYes: 'Já vi? Sim',
   seenChipNo: 'Já vi? Não',
   /** The removable chip of "Já vi?" (#1977): Dar notas starts at "Não". */
-  seenChip: (seen: boolean) => (seen ? 'Já vi? Sim' : 'Já vi? Não'),
+  seenChip: EXPLORE_WORDS.seenChip,
   watchlist: 'Na minha lista',
   filmList: 'Lista de filmes',
   /** The streaming services (#559): only the films one offers in Brazil
@@ -570,7 +550,7 @@ export const GALLERY = {
   sort: 'Ordem',
   /** The button in the filter row (#1543): the order on, which opens the
    * choice. */
-  sortBy: (order: string) => `Ordenar: ${order}`,
+  sortBy: EXPLORE_WORDS.sortBy,
   ratingOrder: 'Da maior para a menor nota do IMDb.',
   /** #1702: the order is the safe score, the prediction less its doubt;
    * #1703: over every film she has not rated, the ones with none last. */
