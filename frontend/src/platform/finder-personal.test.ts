@@ -7,6 +7,7 @@ import {
   history,
   publicWriteups,
   listCreate,
+  listsOf,
   makeEngine,
   personSeen,
   personStats,
@@ -21,6 +22,14 @@ import { tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
+import type {
+  FeedView,
+  ListView,
+  ListsView,
+  ProfileView,
+  ReactionsView,
+  WriteupsView,
+} from '@filmes/finder/social-views'
 
 /** An engine over the fixture where Bruno has his Conta, and the tokens a
  * verifier knows: a phone's (`finder`) and the MCP connector's (`mcp`). */
@@ -79,7 +88,8 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   expect(
     (await ask('perfil', { ...bearer('phone'), method: 'POST' })).status,
   ).toBe(405)
-  expect((await ask('seguir', bearer('phone'))).status).toBe(404)
+  expect((await ask('seguir', bearer('phone'))).status).toBe(405)
+  expect((await ask('nada', bearer('phone'))).status).toBe(404)
 })
 
 test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never cached', async () => {
@@ -88,8 +98,11 @@ test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never ca
   expect(profile.status).toBe(200)
   expect(profile.headers.get('cache-control')).toBe('private, no-store')
   const body = (await profile.json()) as Record<string, unknown>
-  expect(body).toMatchObject({ person: 'bruno', name: 'Bruno' })
-  expect(body).not.toHaveProperty('email')
+  expect(body).toMatchObject({
+    profile: { handle: 'bruno', name: 'Bruno' },
+    follow: null,
+  })
+  expect(JSON.stringify(body)).not.toContain('@')
 
   const mine = await engine.run(
     history({ person: 'bruno', viewer: 'bruno', limit: 20 }),
@@ -106,7 +119,7 @@ test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never ca
   expect(page.items.map((item) => item.film)).toEqual(
     mine.output.items.map((item) => item.film),
   )
-  expect(page.items[0]).not.toHaveProperty('facts')
+  expect(page.items[0]).toHaveProperty('poster')
   const first = await engine.run(
     history({ person: 'bruno', viewer: 'bruno', limit: 1 }),
     { owner: 'bruno' },
@@ -214,37 +227,57 @@ test('Entrada pessoal: her Listas and the public ones of another Perfil, each op
 
   const mine = await ask('listas', bearer('phone'))
   expect(mine.headers.get('cache-control')).toBe('private, no-store')
-  const lists = (await mine.json()) as {
-    person: string
-    lists: Record<string, unknown>[]
-  }
+  const lists = (await mine.json()) as ListsView
   expect(lists.person).toBe('bruno')
   expect(
-    lists.lists.map(({ title, private: only, films }) => [title, only, films]),
+    lists.lists.map(({ title, visibility, items }) => [
+      title,
+      visibility,
+      items.length,
+    ]),
   ).toEqual(
     expect.arrayContaining([
-      ['Faróis', false, 2],
-      ['Rascunho', true, 0],
+      ['Faróis', 'public', 2],
+      ['Rascunho', 'private', 0],
     ]),
   )
-  expect(lists.lists[0]).not.toHaveProperty('items')
+  // The site's own builder, as it built it (ADR 0017).
+  const raw = await engine.run(
+    listsOf({ handle: 'bruno', viewer: 'bruno' }),
+    asBruno,
+  )
+  expect(lists.lists).toEqual(raw.exitCode === 0 ? raw.output.lists : null)
 
   const theirs = (await (
     await ask('listas?de=' + asAna.owner, bearer('phone'))
-  ).json()) as { lists: { title: string }[] }
+  ).json()) as ListsView
   expect(theirs.lists.map((list) => list.title)).toEqual(['Da Ana'])
 
   const opened = (await (
     await ask('lista?id=' + ranked, bearer('phone'))
-  ).json()) as Record<string, unknown>
+  ).json()) as ListView
   expect(opened).toMatchObject({
-    title: 'Faróis',
-    ranked: true,
-    items: [
-      { film: 'tt9000101', title: 'O Farol de Areia', note: 'O melhor' },
-      { film: 'tt9000102', note: null },
-    ],
+    viewer: 'owner',
+    name: 'Bruno',
+    list: {
+      title: 'Faróis',
+      ranked: true,
+      items: [
+        { film: 'tt9000101', title: 'O Farol de Areia', note: 'O melhor' },
+        { film: 'tt9000102', note: null },
+      ],
+    },
   })
+  expect(opened.covers).toHaveProperty('tt9000101')
+  const anas = theirs.lists[0]?.id ?? ''
+  expect(
+    (await ask(`lista?id=${anas}&de=${asAna.owner}`, bearer('phone'))).status,
+  ).toBe(200)
+  // A Lista under another Perfil's handle is the same 404.
+  expect((await ask('lista?id=' + anas, bearer('phone'))).status).toBe(404)
+  expect(
+    (await ask(`lista?id=${secret}&de=${asAna.owner}`, bearer('phone'))).status,
+  ).toBe(404)
   expect((await ask('lista?id=' + secret, bearer('phone'))).status).toBe(404)
   expect((await ask('listas?de=ninguem', bearer('phone'))).status).toBe(404)
   expect((await ask('lista?id=../x', bearer('phone'))).status).toBe(400)
@@ -289,14 +322,14 @@ async function anaFollowed(
 
 type Page = { items: Record<string, unknown>[]; next: string | null }
 
-test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see them, without ids; a Bloqueio takes them away (#2111)', async () => {
+test('Entrada pessoal: her Feed and the Resenhas, as the site builds them; a Bloqueio takes them away (#2111, #2155)', async () => {
   const { engine, account, ask, bearer } = await signedIn(useFixture())
   const ana = await anaFollowed(engine, account)
-  const read = async (path: string) => {
+  const read = async <T>(path: string) => {
     const response = await ask(path, bearer('phone'))
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
-    return (await response.json()) as Page
+    return (await response.json()) as T
   }
 
   const mine = await engine.run(feed({ viewer: 'bruno' }), {
@@ -304,9 +337,9 @@ test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see the
     account,
   })
   if (mine.exitCode !== 0) throw new Error('no feed')
-  const page = await read('feed')
+  const page = await read<FeedView>('feed')
   expect(page.items).toHaveLength(mine.output.items.length)
-  const watch = page.items.find((item) => item['kind'] === 'watch')
+  const watch = page.items.find((item) => item.kind === 'watch')
   expect(watch).toMatchObject({
     person: { handle: ana.owner, name: 'Ana' },
     watch: {
@@ -315,31 +348,178 @@ test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see the
       rating: 9,
       text: 'O farol no fim.',
       spoiler: true,
-      source: 'app',
+      source: { kind: 'app' },
     },
+    counts: { hearts: 0, comments: 0 },
   })
-  expect(watch?.['watch']).not.toHaveProperty('id')
-  expect(watch?.['watch']).not.toHaveProperty('target')
+  expect(watch).toHaveProperty('poster')
+  // What a Curtida names, as on the site.
+  expect(watch?.kind === 'watch' && watch.watch.target).toMatch(/^[a-z]+:/)
 
-  const writeups = await read('resenhas')
+  const writeups = await read<WriteupsView>('resenhas')
   expect(writeups.items).toContainEqual(
     expect.objectContaining({
       person: { handle: ana.owner, name: 'Ana' },
-      film: 'tt9000101',
-      text: 'O farol no fim.',
-      spoiler: true,
+      watch: expect.objectContaining({
+        film: 'tt9000101',
+        text: 'O farol no fim.',
+        spoiler: true,
+      }),
     }),
   )
-  expect(writeups.items[0]).not.toHaveProperty('target')
   expect((await ask('feed?antes=', bearer('phone'))).status).toBe(400)
   expect((await ask('resenhas?antes=', bearer('phone'))).status).toBe(400)
 
   const blocked = await engine.run(block({ handle: 'bruno' }), ana)
   if (blocked.exitCode !== 0) throw new Error('no block')
-  expect((await read('feed')).items).toEqual([])
+  expect((await read<FeedView>('feed')).items).toEqual([])
   expect(
-    (await read('resenhas')).items.some((item) => item['film'] === 'tt9000101'),
+    (await read<WriteupsView>('resenhas')).items.some(
+      (item) => item.watch.film === 'tt9000101',
+    ),
   ).toBe(false)
+})
+
+/** A POST of the phone, as her Conta. */
+const act = (
+  ask: (path: string, init?: RequestInit) => Promise<Response>,
+  action: string,
+  body: unknown,
+) =>
+  ask(action, {
+    method: 'POST',
+    headers: { authorization: 'Bearer phone' },
+    body: JSON.stringify(body),
+  })
+
+test('Entrada pessoal: from the phone she opens another Perfil, follows it, hearts and comments, as on the site (#2155)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const profile = async () =>
+    (await (
+      await ask('perfil?de=' + ana.owner, bearer('phone'))
+    ).json()) as ProfileView
+  expect(await profile()).toMatchObject({
+    profile: { handle: ana.owner, name: 'Ana' },
+    follow: { following: true },
+  })
+  expect(
+    (await act(ask, 'seguir', { handle: ana.owner, on: false })).status,
+  ).toBe(200)
+  expect((await profile()).follow).toEqual({ following: false })
+  expect(
+    (await act(ask, 'seguir', { handle: ana.owner, on: true })).status,
+  ).toBe(200)
+  expect((await profile()).follow).toEqual({ following: true })
+  // Her own Perfil has no button.
+  expect((await act(ask, 'seguir', { handle: 'bruno', on: true })).status).toBe(
+    400,
+  )
+
+  const history = (await (
+    await ask('historico?de=' + ana.owner, bearer('phone'))
+  ).json()) as { items: { film: string; target: string }[] }
+  const target = history.items[0]?.target ?? ''
+  expect(history.items[0]?.film).toBe('tt9000101')
+  expect((await act(ask, 'curtir', { target, on: true })).status).toBe(200)
+  expect(
+    (await act(ask, 'comentar', { target, text: 'Que final!' })).status,
+  ).toBe(200)
+  const reactions = (await (
+    await ask('reacoes?alvo=' + encodeURIComponent(target), bearer('phone'))
+  ).json()) as ReactionsView
+  expect(reactions).toMatchObject({
+    hearts: 1,
+    hearted: true,
+    total: 1,
+    comments: [{ author: 'bruno', text: 'Que final!' }],
+  })
+  const id = reactions.comments[0]?.id ?? ''
+  expect((await act(ask, 'comentario-apagar', { id })).status).toBe(200)
+  expect((await act(ask, 'comentar', { target, text: '' })).status).toBe(400)
+  expect((await act(ask, 'curtir', { target: 'x', on: true })).status).toBe(400)
+  expect(
+    (await ask('curtir', { ...bearer('phone'), method: 'POST', body: '[' }))
+      .status,
+  ).toBe(400)
+
+  const found = (await (
+    await ask('pessoas?q=Ana', bearer('phone'))
+  ).json()) as { results: { handle: string; following: boolean }[] }
+  expect(found.results).toContainEqual(
+    expect.objectContaining({ handle: ana.owner, following: true }),
+  )
+  const followers = (await (
+    await ask('seguidores?de=' + ana.owner, bearer('phone'))
+  ).json()) as { list: { people: { handle: string }[] } }
+  expect(followers.list.people.map((p) => p.handle)).toEqual(['bruno'])
+
+  expect(
+    (
+      await act(ask, 'denunciar', {
+        target: 'profile:' + ana.owner,
+        reason: 'spam',
+      })
+    ).status,
+  ).toBe(200)
+  expect((await act(ask, 'bloquear', { handle: ana.owner })).status).toBe(200)
+  expect((await ask('perfil?de=' + ana.owner, bearer('phone'))).status).toBe(
+    404,
+  )
+})
+
+test('Entrada pessoal: she makes, edits, copies and deletes Listas from the phone (#2155)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const theirs = await made(engine, ana, {
+    title: 'Da Ana',
+    items: [{ film: 'tt9000101', note: 'Lindo' }],
+  })
+  const created = (await (
+    await act(ask, 'lista-criar', { title: 'Faróis' })
+  ).json()) as { ok: boolean; id: string }
+  expect(created.ok).toBe(true)
+  const open = async (id: string) =>
+    (await (await ask('lista?id=' + id, bearer('phone'))).json()) as ListView
+  expect((await open(created.id)).list.visibility).toBe('private')
+
+  const save = {
+    id: created.id,
+    title: 'Faróis do mar',
+    description: null,
+    ranked: true,
+    visibility: 'public',
+    items: [
+      { film: 'tt9000102', note: null },
+      { film: 'tt9000101', note: 'O melhor' },
+    ],
+  }
+  expect((await act(ask, 'lista-salvar', save)).status).toBe(200)
+  expect((await open(created.id)).list).toMatchObject({
+    title: 'Faróis do mar',
+    ranked: true,
+    visibility: 'public',
+    items: [{ film: 'tt9000102' }, { film: 'tt9000101', note: 'O melhor' }],
+  })
+  const unknown = { ...save, items: [{ film: 'tt0000000', note: null }] }
+  expect((await act(ask, 'lista-salvar', unknown)).status).toBe(400)
+  // Another's Lista she may only copy.
+  expect((await act(ask, 'lista-salvar', { ...save, id: theirs })).status).toBe(
+    404,
+  )
+  const copy = (await (
+    await act(ask, 'lista-copiar', { id: theirs })
+  ).json()) as { id: string }
+  expect((await open(copy.id)).list).toMatchObject({
+    title: 'Da Ana',
+    visibility: 'private',
+    items: [{ film: 'tt9000101', note: 'Lindo' }],
+  })
+  expect((await act(ask, 'lista-excluir', { id: created.id })).status).toBe(200)
+  expect((await ask('lista?id=' + created.id, bearer('phone'))).status).toBe(
+    404,
+  )
+  expect((await act(ask, 'lista-criar', { title: '' })).status).toBe(400)
 })
 
 /** The films of the fixture after Ana's first, each a public watch of hers with a Resenha: a Feed and a Resenhas
@@ -404,7 +584,7 @@ async function moreWatches(
   }
 }
 
-test('Entrada pessoal: the next page of Amigos comes from a cursor that carries no Fato id nor Lista id (#2111)', async () => {
+test('Entrada pessoal: the next page of Amigos comes from a sealed cursor she cannot forge (#2111)', async () => {
   const { engine, account, ask, bearer } = await signedIn(useFixture())
   await moreWatches(engine, account, await anaFollowed(engine, account))
   const as = { owner: 'bruno', account }
@@ -423,7 +603,8 @@ test('Entrada pessoal: the next page of Amigos comes from a cursor that carries 
     {
       path: 'resenhas',
       raw: await engine.run(publicWriteups({ viewer: 'bruno' }), as),
-      film: (item: Record<string, unknown>) => item['film'] as string,
+      film: (item: Record<string, unknown>) =>
+        (item['watch'] as { film: string }).film,
     },
   ]
   for (const { path, raw, film } of pages) {

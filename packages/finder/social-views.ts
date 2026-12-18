@@ -1,0 +1,266 @@
+// The view models of Você, Amigos and Listas (#2155, ADR 0017): what the web's Perfil, Histórico, Feed, Resenhas,
+// Listas, follow lists, people search and Curtidas say, built once on the server (frontend/src/platform/lists.ts) and
+// read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
+// draws them its own way, and the words several hosts say live in `personal.ts`.
+
+/** A Pessoa with her own Conta, as a social page names her. */
+export type SocialPerson = { readonly handle: string; readonly name: string }
+
+/** An item's Curtidas and comments, as the viewer sees them. */
+export type SocialCounts = { readonly hearts: number; readonly comments: number }
+
+/** An admin hid it (Oculto): only its author and the admins see it, with this notice. */
+export type HiddenNoticeView = { readonly on: string; readonly reason: string }
+
+/** One time someone watched a title, as the Histórico, the Feed and the Resenhas show it. */
+export type WatchView = {
+  /** The leading Fato's id: what an edit names. */
+  readonly id: string
+  readonly film: string
+  readonly title: string
+  readonly year: number | null
+  readonly kind: 'film' | 'show'
+  /** The day watched; `null` for "não lembro". */
+  readonly day: string | null
+  /** `app`, `session`, `letterboxd`, `trakt`… */
+  readonly source: { readonly kind: string }
+  /** From 1 to 10. */
+  readonly rating: number | null
+  readonly text: string | null
+  readonly spoiler: boolean
+  readonly rewatch: boolean
+  /** What a Curtida, a comment or a Denúncia names. */
+  readonly target: string
+}
+
+/** A watch of a Histórico, with its film's poster. */
+export type HistoryWatchView = WatchView & {
+  /** Hers, and one she may change from here. */
+  readonly editable: boolean
+  /** `private`: "só você". */
+  readonly visibility: 'public' | 'private'
+  readonly poster: string | null
+  readonly hidden?: HiddenNoticeView
+}
+
+/** A page of a Histórico. */
+export type HistoryView = {
+  readonly items: readonly HistoryWatchView[]
+  /** How many watches the viewer sees in all. */
+  readonly total: number
+  /** The cursor of the next page; `null` on the last. */
+  readonly next: string | null
+}
+
+export type FeedFilmView = {
+  readonly film: string
+  readonly title: string
+  readonly year: number | null
+}
+
+/** One item of her Feed, with the poster of its film (of a Lista or an import day, the first one's) and its counts. */
+export type FeedItemView = (
+  | {
+      readonly kind: 'watch'
+      readonly at: string
+      readonly person: SocialPerson
+      readonly watch: WatchView
+    }
+  | {
+      readonly kind: 'imports'
+      readonly at: string
+      readonly person: SocialPerson
+      readonly target: string
+      readonly source: { readonly kind: string }
+      readonly day: string | null
+      readonly watches: readonly WatchView[]
+    }
+  | {
+      readonly kind: 'list'
+      readonly at: string
+      readonly person: SocialPerson
+      readonly list: {
+        readonly id: string
+        readonly title: string
+        readonly description: string | null
+        readonly ranked: boolean
+        /** Not changed since the day it was made. */
+        readonly created: boolean
+        readonly films: number
+        readonly preview: readonly FeedFilmView[]
+      }
+    }
+  | {
+      readonly kind: 'session'
+      readonly at: string
+      readonly person: SocialPerson
+      readonly watch: WatchView
+      readonly with: {
+        readonly named: readonly SocialPerson[]
+        readonly you: boolean
+        readonly others: number
+      }
+    }
+) & { readonly poster: string | null; readonly counts?: SocialCounts }
+
+export type FeedView = {
+  readonly items: readonly FeedItemView[]
+  readonly next: string | null
+}
+
+/** A public Resenha: a watch with what she thought, and whether it is among "Populares da semana". */
+export type WriteupView = Extract<FeedItemView, { kind: 'watch' }> & {
+  readonly popular: boolean
+}
+
+export type WriteupsView = {
+  readonly items: readonly WriteupView[]
+  readonly next: string | null
+}
+
+export type ListItemView = {
+  readonly film: string
+  readonly title: string
+  readonly year: number | null
+  readonly note: string | null
+}
+
+/** A Lista as the engine gives it. */
+export type ListJsonView = {
+  readonly id: string
+  readonly owner: string
+  readonly title: string
+  readonly description: string | null
+  readonly ranked: boolean
+  readonly visibility: 'public' | 'private'
+  readonly editedOn: string
+  readonly items: readonly ListItemView[]
+  readonly hidden?: HiddenNoticeView
+}
+
+/** The Listas of one Perfil she may see: all of hers, the public ones of others. */
+export type ListsView = {
+  readonly person: string
+  readonly lists: readonly ListJsonView[]
+}
+
+/** One Lista opened, at its owner's Perfil: its films' posters and who looks (her own she edits, another's she copies). */
+export type ListView = {
+  readonly list: ListJsonView
+  /** The owner's name. */
+  readonly name: string
+  readonly covers: Readonly<Record<string, string | null>>
+  readonly viewer: 'owner' | 'other' | 'visitor'
+}
+
+export type FavoriteView = {
+  readonly film: string
+  readonly title: string
+  readonly year: number | null
+  readonly poster: string | null
+}
+
+/** A Perfil as the viewer sees it: the header, her Favoritos, her Listas and, for another's, whether she follows it. */
+export type ProfileView = {
+  readonly profile: {
+    readonly handle: string
+    readonly name: string
+    readonly memberSince: string
+    /** `false` only for her own closed Perfil. */
+    readonly public: boolean
+    readonly showHistory?: boolean
+    readonly counts: {
+      readonly lists: number
+      readonly followers: number
+      readonly following: number
+      readonly history: number
+    }
+    readonly hidden?: HiddenNoticeView
+  }
+  readonly lists: readonly ListJsonView[]
+  readonly favorites: readonly FavoriteView[]
+  /** Her own Perfil seen as a follower: `closed` when no one else sees it. */
+  readonly asFollower?: 'open' | 'closed'
+  /** Whether she follows it; `null` where there is no button (her own, or no Conta). */
+  readonly follow: { readonly following: boolean } | null
+}
+
+/** A page of who follows a Perfil or whom it follows. */
+export type FollowListView = {
+  readonly profile: SocialPerson
+  readonly list: {
+    readonly page: number
+    readonly total: number
+    readonly more: boolean
+    readonly people: readonly (SocialPerson & { readonly since: string })[]
+  }
+}
+
+/** "Encontrar pessoas": the Perfis a text finds and the ones she shares a Sessão or a Casa with. */
+export type ProfileSearchView = {
+  readonly query: string
+  readonly results: readonly (SocialPerson & { readonly following: boolean })[]
+  readonly suggestions: readonly SocialPerson[]
+}
+
+export type CommentView = {
+  readonly id: string
+  readonly author: string
+  readonly name: string
+  readonly text: string
+  readonly written: string
+  readonly edited: string | null
+  readonly hidden?: HiddenNoticeView
+}
+
+/** An item's Curtidas and comments, and who may do what with them. */
+export type ReactionsView = {
+  readonly target: string
+  /** The item's author, who removes any comment on it. */
+  readonly owner: string
+  readonly viewer: string | null
+  readonly hearts: number
+  readonly hearted: boolean
+  readonly total: number
+  readonly comments: readonly CommentView[]
+  readonly more: boolean
+}
+
+/** The reasons of a Denúncia, as the engine names them, with the site's words. */
+export const FLAG_REASON_LABELS = {
+  spam: 'Spam',
+  harassment: 'Assédio',
+  hate: 'Discurso de ódio',
+  sexual: 'Conteúdo sexual',
+  spoiler: 'Spoiler sem aviso',
+  other: 'Outro',
+} as const
+
+export type FlagReasonView = keyof typeof FLAG_REASON_LABELS
+
+/** What a phone may do from Você, Amigos and Listas, and what each takes: the same engine operations the site's forms
+ * run, as her Conta. */
+export type SocialActions = {
+  seguir: { handle: string; on: boolean }
+  curtir: { target: string; on: boolean }
+  comentar: { target: string; text: string }
+  'comentario-apagar': { id: string }
+  'lista-criar': { title: string }
+  'lista-salvar': {
+    id: string
+    title: string
+    description: string | null
+    ranked: boolean
+    visibility: 'public' | 'private'
+    items: { film: string; note: string | null }[]
+  }
+  'lista-excluir': { id: string }
+  'lista-copiar': { id: string }
+  denunciar: { target: string; reason: FlagReasonView; text?: string }
+  bloquear: { handle: string }
+}
+
+export type SocialAction = keyof SocialActions
+
+/** What an action answers: done (a new Lista's id when it made one), or the engine's refusal code. */
+export type SocialActionResult = { ok: true; id?: string } | { error: string }
