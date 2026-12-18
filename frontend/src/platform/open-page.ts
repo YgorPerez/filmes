@@ -1,3 +1,4 @@
+import type { Engine } from '@filmes/engine'
 import { OPEN_PAGE_HEADER, OPEN_PAGE_MAX_AGE } from '#/content/open-page'
 
 // An open page for visitors (#2061, map #2059): Explorar now, Lançamentos and Hoje next. What a visitor reads is the
@@ -8,10 +9,26 @@ import { OPEN_PAGE_HEADER, OPEN_PAGE_MAX_AGE } from '#/content/open-page'
 
 /** A read kept for visitors: `read(key, compute)` gives what `compute`
  * gave for `key` in the last `ttl` milliseconds, or computes it. A failed
- * read (rejected, or null: the engine could not run) is not kept. */
+ * read (rejected, or null: the engine could not run) is not kept, nor one
+ * that `compute` spoiled: it answered without a part the engine refused
+ * (`spoiledOnFailure`), which goes to that request alone. */
 interface VisitorCache<A> {
-  read: (key: string, compute: () => Promise<A>) => Promise<A>
+  read: (key: string, compute: (spoil: () => void) => Promise<A>) => Promise<A>
 }
+
+/** `engine`, calling `spoil` on each read it refuses: a page that does
+ * without that part still answers, and is not kept. */
+export const spoiledOnFailure = (
+  engine: Engine,
+  spoil: () => void,
+): Engine => ({
+  ...engine,
+  run: async (effect, options) => {
+    const outcome = await engine.run(effect, options)
+    if (outcome.exitCode !== 0) spoil()
+    return outcome
+  },
+})
 
 export function visitorCache<A>({
   ttl = OPEN_PAGE_MAX_AGE * 1000,
@@ -29,7 +46,10 @@ export function visitorCache<A>({
       const hit = kept.get(key)
       if (hit && now() - hit.at < ttl) return hit.value
       kept.delete(key)
-      const value = compute()
+      let spoiled = false
+      const value = compute(() => {
+        spoiled = true
+      })
       kept.set(key, { at: now(), value })
       if (kept.size > max) {
         const [oldest] = kept.keys()
@@ -39,7 +59,7 @@ export function visitorCache<A>({
         if (kept.get(key)?.value === value) kept.delete(key)
       }
       value.then((answer) => {
-        if (answer === null) forget()
+        if (answer === null || spoiled) forget()
       }, forget)
       return value
     },

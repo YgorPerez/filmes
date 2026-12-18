@@ -174,7 +174,7 @@ import {
   galleryHref,
   visitorSearch,
 } from '#/content/gallery-search'
-import { visitorCache } from './open-page'
+import { spoiledOnFailure, visitorCache } from './open-page'
 import { MY_TASTE, personPath, RATINGS_PATH, movedPart } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
@@ -585,8 +585,12 @@ const visitorGalleries = visitorCache<GalleryPage | null>()
  * every visitor, so it is kept by the query and the cursor. */
 export function appVisitorGallery(search: GallerySearch, cursor?: string) {
   const asked = visitorSearch(search)
-  return visitorGalleries.read(`${galleryHref(asked)}#${cursor ?? ''}`, () =>
-    galleryPage(appEngine(), null, asked, { cursor }),
+  return visitorGalleries.read(
+    `${galleryHref(asked)}#${cursor ?? ''}`,
+    (spoil) =>
+      galleryPage(spoiledOnFailure(appEngine(), spoil), null, asked, {
+        cursor,
+      }),
   )
 }
 

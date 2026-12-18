@@ -1218,10 +1218,22 @@ describe('paths', () => {
         prevista: 8,
       })
       expect(releasesAskForAPessoa(asked)).toBe(true)
-      expect(visitorReleasesSearch(asked)).toEqual({ genero: 'Drama' })
+      expect(visitorReleasesSearch(asked)).toEqual({
+        genero: 'Drama',
+        onde: 'cinema',
+      })
       const plain = { genero: 'Drama', ordem: 'data' } as const
       expect(releasesAskForAPessoa(plain)).toBe(false)
       expect(visitorReleasesSearch(plain)).toEqual(plain)
+      // Nos cinemas alone is hers (the "Ver todos" of her Hoje's row); a
+      // service is a Casa's, and asks TMDB of each film.
+      const cinema = releasesSearch({ onde: 'cinema' })
+      expect(releasesAskForAPessoa(cinema)).toBe(false)
+      expect(visitorReleasesSearch(cinema)).toEqual(cinema)
+      const services = releasesSearch({ onde: 'cinema,8' })
+      expect(releasesAskForAPessoa(services)).toBe(true)
+      expect(visitorReleasesSearch(services)).toEqual({ onde: 'cinema' })
+      expect(visitorReleasesSearch(releasesSearch({ onde: '8' }))).toEqual({})
     })
 
     it('take the Lançamentos back after Entrar, with the query', () => {

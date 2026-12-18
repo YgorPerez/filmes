@@ -860,22 +860,32 @@ export function releasesHref(search: ReleasesSearch): string {
   return words === '' ? RELEASES_PATH : `${RELEASES_PATH}?${words}`
 }
 
-// The Lançamentos for a visitor (#2062, map #2059): the genres and the order by popularity or by date. What reads a
-// Pessoa (Na minha lista, Já vi, the Nota prevista and its order) and what asks TMDB of each film (Onde assistir) are
-// dropped, so the read is the same for every visitor.
+// The Lançamentos for a visitor (#2062, map #2059): the genres, the order by popularity or by date, and Nos cinemas
+// alone (`onde=cinema`, the "Ver todos" of her Hoje's row), which only compares a release's date with Today. What
+// reads a Pessoa (Na minha lista, Já vi, the Nota prevista and its order) and what asks TMDB of each film (Onde
+// assistir's services) are dropped, so the read is the same for every visitor.
+
+const VISITOR_RELEASE_KEYS: ReadonlySet<string> = new Set([
+  'genero',
+  'ordem',
+  'onde',
+])
 
 /** Whether the query asks for what a visitor has not (`visitorReleasesSearch` drops it). */
 export const releasesAskForAPessoa = (search: ReleasesSearch): boolean =>
-  Object.keys(search).some((key) => key !== 'genero' && key !== 'ordem') ||
-  search.ordem === 'nota'
+  Object.keys(search).some((key) => !VISITOR_RELEASE_KEYS.has(key)) ||
+  search.ordem === 'nota' ||
+  (search.onde !== undefined && search.onde !== 'cinema')
 
 /** The query as a visitor reads it. */
 export const visitorReleasesSearch = ({
   genero,
   ordem,
+  onde,
 }: ReleasesSearch): ReleasesSearch => ({
   ...(genero !== undefined && { genero }),
   ...(ordem === 'data' && { ordem }),
+  ...(listOf(onde).includes('cinema') && { onde: 'cinema' }),
 })
 
 /** `releases`' request for the query, without the viewer. */

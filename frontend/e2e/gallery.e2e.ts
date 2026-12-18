@@ -207,6 +207,26 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await expect(page.locator('[aria-label*="Nota prevista"]')).toHaveCount(0)
   await snap(page, info, 'galeria-visitante')
 
+  // The sheet's searches read the Catálogo alone, so they answer her too.
+  await openSheet(page, 'Mais filtros')
+  const more = sheet(page, 'Mais filtros')
+  for (const [field, text, found] of [
+    ['Buscar diretor ou ator', 'Helena', 'Helena Prado'],
+    ['Buscar tag', 'omanc', 'Romance'],
+  ] as const) {
+    // The server function answers her (a tag the group already lists
+    // shows no new chip, so the answer itself is what is checked).
+    const answer = page.waitForResponse(
+      (response) =>
+        response.url().includes('/_serverFn/') && response.url().includes(text),
+    )
+    await more.getByRole('searchbox', { name: field }).fill(text)
+    const response = await answer
+    expect(response.ok()).toBe(true)
+    expect(await response.text()).toContain(found)
+  }
+  await expect(more.getByRole('button', { name: /Helena Prado/ })).toBeVisible()
+
   // What reads a Pessoa leaves her address, and Dar notas goes to Entrar.
   await page.goto('/explorar?visto=sim&ordem=prevista')
   await expect(page).toHaveURL(/\/explorar$/)

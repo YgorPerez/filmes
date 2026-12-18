@@ -109,6 +109,13 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   // What reads a Pessoa leaves her address; the date order stays.
   await page.goto('/lancamentos?ordem=nota&visto=sim')
   await expect(page).toHaveURL(/\/lancamentos$/)
+  // Nos cinemas alone, the "Ver todos" of her Hoje's row, stays.
+  await page.goto('/lancamentos?onde=cinema')
+  await expect(page).toHaveURL(/\/lancamentos\?onde=cinema$/)
+  await expect(now.getByRole('listitem').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /Deserto Branco/ })).toHaveCount(
+    0,
+  )
   await page.goto('/lancamentos?ordem=data')
   await expect(now.getByRole('listitem').first()).toContainText(
     'Pequenos Milagres',

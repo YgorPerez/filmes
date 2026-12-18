@@ -1,11 +1,17 @@
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
-import { ratingModeSearch, gallerySearch, isSagaId } from './gallery-search'
+import {
+  asksForAPessoa,
+  ratingModeSearch,
+  gallerySearch,
+  isSagaId,
+} from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 import type { TagAnswer } from '#/platform/people'
 import {
   GRID_PAGE,
   ROW_PAGE,
+  releasesAskForAPessoa,
   releasesSearch,
   type ReleasesSearch,
 } from './paths'
@@ -28,6 +34,11 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
   }
 }
 
+// With no Dono, the Galeria's and the Lançamentos' reads below answer as a visitor reads them, but a query that asks
+// for a Pessoa (`asksForAPessoa`, `releasesAskForAPessoa`) is refused as every Dono's server function refuses
+// (`requireOwner`): a Dono whose login ran out mid-visit gets that error, not a list without her filters under the
+// same query key. A visitor's own address never asks: her routes drop it.
+
 /** A page of the Galeria the query asks for, as the logged-in Dono sees it
  * (`galleryPage`): her Já vistos and her Watchlist are the ones "Já vi"
  * and "Na minha lista" read. With no Dono, as a visitor reads it (#2061):
@@ -37,9 +48,10 @@ export const readGallery = createServerFn({ method: 'GET' })
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
     const { appGallery, appVisitorGallery } = await import('#/platform/people')
-    return context.owner
-      ? appGallery(context.owner.person, data.search, data.cursor)
-      : appVisitorGallery(data.search, data.cursor)
+    if (context.owner)
+      return appGallery(context.owner.person, data.search, data.cursor)
+    if (asksForAPessoa(data.search)) requireOwner(context.owner)
+    return appVisitorGallery(data.search, data.cursor)
   })
 
 // The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone. A
@@ -51,6 +63,7 @@ export const readExploreLanding = createServerFn({ method: 'GET' })
   )
   .handler(async ({ context, data }) => {
     if (!context.owner) {
+      if (asksForAPessoa(data)) requireOwner(context.owner)
       const { appVisitorGallery } = await import('#/platform/people')
       return {
         gallery: await appVisitorGallery(data),
@@ -103,7 +116,10 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appGalleryCount, appVisitorGalleryCount } =
       await import('#/platform/people')
-    if (!context.owner) return appVisitorGalleryCount(data.search)
+    if (!context.owner) {
+      if (asksForAPessoa(data.search)) requireOwner(context.owner)
+      return appVisitorGalleryCount(data.search)
+    }
     return appGalleryCount(context.owner.person, data.search, data.pessoa)
   })
 
@@ -147,17 +163,16 @@ export const readFilterItems = createServerFn({ method: 'GET' })
     return appFilterItems(data.field, data.query)
   })
 
-// The tag picker's search as the Dono types (#588): a server function over the engine's `searchTags`.
+// The tag picker's search as the Dono types (#588): a server function over the engine's `searchTags`. It reads the
+// tag vocabulary alone, nothing of a Pessoa, so a visitor's filter sheet has it too (map #2059).
 
 const readTagSearch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const text = searchParam(value)
     if (text === undefined) throw new Error('query required')
     return text
   })
-  .handler(async ({ context, data }): Promise<TagAnswer> => {
-    requireOwner(context.owner)
+  .handler(async ({ data }): Promise<TagAnswer> => {
     const { appTagSearch } = await import('#/platform/people')
     return appTagSearch(data)
   })
@@ -255,9 +270,11 @@ export const readReleases = createServerFn({ method: 'GET' })
         : {},
     ),
   )
-  .handler(({ context, data }) =>
-    releasesPage(context.owner?.person ?? null, data),
-  )
+  .handler(({ context, data }) => {
+    if (!context.owner && releasesAskForAPessoa(data))
+      requireOwner(context.owner)
+    return releasesPage(context.owner?.person ?? null, data)
+  })
 
 /** The Lançamentos for `viewer`, or as a visitor reads them with none
  * (`platform/open-releases.ts`, kept 10 minutes). Server only: the imports

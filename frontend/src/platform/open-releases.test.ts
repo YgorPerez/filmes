@@ -69,10 +69,18 @@ test('a visitor sorts by date, and what reads a Pessoa is dropped', async () => 
         lista: 'sim',
         visto: 'nao',
         prevista: 8,
-        onde: 'cinema',
+        onde: '8',
       }),
     ),
   ).toEqual(BY_POPULARITY)
+})
+
+test('a visitor reads Nos cinemas alone, the Ver todos of her Hoje’s row', async () => {
+  // A service of Onde assistir is a Casa's: only the cinemas stay.
+  const cinema = await appVisitorReleases({ onde: 'cinema,8' })
+  expect(ids(cinema)).toEqual([64006, 64001, 64002])
+  for (const item of cinema!.items)
+    expect(item.date <= cinema!.today).toBe(true)
 })
 
 test('the app keeps a visitor’s Lançamentos by the query', async () => {
