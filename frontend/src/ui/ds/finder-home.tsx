@@ -431,7 +431,7 @@ export const FINDER_MENU_ITEM =
 
 /** The bar's actions: Explorar (search and filters) on the home, and the
  * viewers' avatars, which open the menu with what the caller puts in it:
- * Trocar perfis and the settings. */
+ * Trocar de perfil and the settings. */
 export function FinderBarActions({
   explore,
   viewers,

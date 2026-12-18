@@ -53,7 +53,8 @@ import { PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import type { HomeFilm } from './ds/finder-home'
-import { homeRows } from '@filmes/finder/home'
+import { cardInfo, homeRows } from '@filmes/finder/home'
+import { seenStamp } from '@filmes/finder/title-card'
 import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from './social-labels'
 import { LinkList } from './ds/fold-row'
@@ -1251,6 +1252,10 @@ export function FilmCard({
         predicted: film.predicted?.value,
         confidence: film.predicted?.confidence,
       }}
+      // The card view model's IMDb and Já vi, as Explorar and the app
+      // show them (#2151); her previsto takes the IMDb's place.
+      facts={film.predicted ? undefined : cardInfo(film).detail || undefined}
+      seal={film.seen == null ? undefined : seenStamp(film.seen)}
       priority={priority}
     />
   )
