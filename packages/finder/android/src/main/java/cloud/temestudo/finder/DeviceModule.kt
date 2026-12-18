@@ -143,10 +143,19 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 promise.resolve("{}")
             }
             "ler" -> {
-                val query = input.optString("query").takeIf { it.isNotEmpty() }
+                val query = input.optJSONObject("query")
+                    ?.let { q -> q.keys().asSequence().associateWith { q.getString(it) } }
+                    .orEmpty()
                 val (status, data) = account.read(input.getString("path"), query)
                 if (status in 200..299) promise.resolve(data)
-                else promise.reject(if (status == 401) "pair" else "offline", "Personal read failed")
+                else promise.reject(
+                    when (status) {
+                        401 -> "pair"
+                        404 -> "missing"
+                        else -> "offline"
+                    },
+                    "Personal read failed",
+                )
             }
             else -> error("Unsupported personal request")
         }

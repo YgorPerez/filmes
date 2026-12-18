@@ -56,6 +56,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         cinemaStyle(true)
         visibility = GONE
     }
+    /** The second choice, when a failure offers two ("Começar do início", #2092). */
+    val alternative = Button(context).apply {
+        cinemaStyle(false)
+        visibility = GONE
+    }
     private var image: String? = null
 
     init {
@@ -75,6 +80,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
             addView(spinner, LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(20) })
             addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
             addView(action, (action.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(18) })
+            addView(alternative, (alternative.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(10) })
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
     }
 
@@ -109,6 +115,15 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         step.text = text
         step.setTextColor(token(R.color.finder_fg2))
         action.visibility = GONE
+        alternative.visibility = GONE
+    }
+
+    /** Two choices under the message: [first] on the main button, [second] beside it. */
+    fun offer(first: String, second: String) {
+        action.text = first
+        action.visibility = VISIBLE
+        alternative.text = second
+        alternative.visibility = VISIBLE
     }
 
     /** A message without a spinner: a failure, or the TV waiting for a title. */

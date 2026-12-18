@@ -43,6 +43,7 @@ import {
   allowedRedirect,
   OAuthServer,
 } from './owners'
+import { connections, disconnect } from './connections'
 import {
   openAuthDatabase,
   tokenHash,
@@ -2174,6 +2175,160 @@ describe('oauth-server', () => {
     expect((await json(refused)).error).toBe('slow_down')
     server.clock += 60_000
     expect((await phoneStart(server)).started!.status).toBe(200)
+  })
+
+  describe('her connected phones and apps (#2112)', () => {
+    /** Bruno's phone, signed in with the device flow: its tokens. */
+    async function brunoPhone(server: Server) {
+      const { clientId, started } = await phoneStart(server)
+      const device = await json(started)
+      await deviceLogin(server, device.user_code!)
+      server.clock += 5_000
+      const tokens = await json(
+        await poll(server, clientId, device.device_code!),
+      )
+      return { ...tokens, clientId } as Record<string, string>
+    }
+
+    const BRUNO = {
+      account: 'account-bruno@example.org',
+      email: 'bruno@example.org',
+    }
+    const ORIGIN_HEADERS = new Headers({ origin: ORIGIN })
+    const bruno = {
+      person: 'bruno',
+      name: 'Bruno',
+      email: 'bruno@example.org',
+      admin: false,
+    }
+
+    it('lists only her own grants, with the app, what it may do and the last use', async () => {
+      const server = new Server()
+      const made = server.clock
+      const connector = await server.tokens()
+      server.clock += 24 * 60 * 60_000
+      const phone = await brunoPhone(server)
+      server.email = 'ana@example.org'
+      await server.tokens()
+
+      const list = connections(server.oauth, BRUNO)
+      expect(list.map((c) => [c.app, c.kind])).toEqual([
+        ['Finder no celular', 'phone'],
+        ['App sem nome', 'connector'],
+      ])
+      const day = (ms: number) =>
+        new Date(ms).toLocaleDateString('sv-SE', {
+          timeZone: 'America/Sao_Paulo',
+        })
+      expect(list[1]).toMatchObject({
+        since: day(made),
+        lastUsed: day(made),
+      })
+
+      // A refresh marks its grant, and so does a checked token, at most
+      // once a minute.
+      server.clock += 3 * 24 * 60 * 60_000
+      const refreshed = await json(
+        await server.post('/oauth/token', {
+          grant_type: 'refresh_token',
+          refresh_token: connector.refresh_token!,
+          client_id: connector.clientId!,
+        }),
+      )
+      const usedAt = () =>
+        server.sql((db) =>
+          db
+            .prepare('SELECT used_at FROM oauth_grants ORDER BY used_at DESC')
+            .get(),
+        )?.used_at
+      expect(usedAt()).toBe(server.clock)
+      server.clock += 30_000
+      await server.oauth.verifyAccessToken(refreshed.access_token!)
+      expect(usedAt()).toBe(server.clock - 30_000)
+      server.clock += 30_000
+      await server.oauth.verifyAccessToken(refreshed.access_token!)
+      expect(usedAt()).toBe(server.clock)
+      expect(connections(server.oauth, BRUNO)[0]).toMatchObject({
+        app: 'App sem nome',
+        lastUsed: day(server.clock),
+      })
+      expect(phone.scope).toBe('finder')
+    })
+
+    it('disconnecting a grant kills its access and refresh tokens at once', async () => {
+      const server = new Server()
+      const phone = await brunoPhone(server)
+      const connector = await server.tokens()
+      const [grant] = server.oauth
+        .grantsOf(BRUNO)
+        .filter((g) => g.scopes.includes('finder'))
+
+      const back = disconnect(
+        { headers: ORIGIN_HEADERS, data: { grant: grant!.id } },
+        bruno,
+        BRUNO.account,
+        server.oauth,
+        ORIGIN,
+      )
+      expect(back).toEqual({ to: '/meu-gosto/conta#conexoes' })
+      await expect(
+        server.oauth.verifyAccessToken(phone.access_token!),
+      ).rejects.toThrow(/invalid or expired/)
+      expect(
+        await error(
+          await server.post('/oauth/token', {
+            grant_type: 'refresh_token',
+            refresh_token: phone.refresh_token!,
+            client_id: phone.clientId!,
+          }),
+        ),
+      ).toBe('invalid_grant')
+      // The connector's grant stays.
+      const kept = await server.oauth.verifyAccessToken(connector.access_token!)
+      expect(kept.scopes).toContain('mcp')
+      expect(connections(server.oauth, BRUNO).map((c) => c.kind)).toEqual([
+        'connector',
+      ])
+    })
+
+    it('refuses without a login, from another site, without an id and on a grant not hers', async () => {
+      const server = new Server()
+      server.email = 'ana@example.org'
+      const ana = await server.tokens()
+      const [anaGrant] = server.oauth.grantsOf({
+        account: 'account-ana@example.org',
+        email: 'ana@example.org',
+      })
+      const asBruno = (headers: Headers, grant?: string) =>
+        disconnect(
+          { headers, data: { grant } },
+          bruno,
+          BRUNO.account,
+          server.oauth,
+          ORIGIN,
+        )
+
+      expect(
+        disconnect(
+          { headers: ORIGIN_HEADERS, data: { grant: anaGrant!.id } },
+          null,
+          undefined,
+          server.oauth,
+          ORIGIN,
+        ),
+      ).toEqual({ to: '/entrar' })
+      expect(
+        asBruno(new Headers({ origin: 'https://evil.example' }), anaGrant!.id),
+      ).toMatchObject({ status: 403 })
+      expect(asBruno(ORIGIN_HEADERS)).toMatchObject({ status: 400 })
+      expect(asBruno(ORIGIN_HEADERS, anaGrant!.id)).toMatchObject({
+        status: 404,
+      })
+      expect(connections(server.oauth, BRUNO)).toEqual([])
+      // Ana's grant is untouched.
+      const still = await server.oauth.verifyAccessToken(ana.access_token!)
+      expect(accountOf(still)).toBe('account-ana@example.org')
+    })
   })
 
   describe('device authorization refusals', () => {

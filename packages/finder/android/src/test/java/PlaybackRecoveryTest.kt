@@ -1,0 +1,64 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The Android player says of a failed play what the web player says (#2092): packages/finder/playback-recovery-golden.json. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class PlaybackRecoveryTest {
+    private val golden: JSONObject by lazy {
+        val file = listOf("../playback-recovery-golden.json", "packages/finder/playback-recovery-golden.json")
+            .map(::File).first { it.exists() }
+        JSONObject(file.readText())
+    }
+
+    @Test
+    fun sameTextsAndLimitAsTheWeb() {
+        assertEquals(golden.getInt("automaticSources"), PlaybackRecovery.AUTOMATIC_SOURCES)
+        val labels = golden.getJSONObject("labels")
+        assertEquals(labels.keys().asSequence().toList(), PlaybackRecovery.LABELS.keys.toList())
+        PlaybackRecovery.LABELS.forEach { (key, label) -> assertEquals(labels.getString(key), label) }
+        val position = golden.getJSONObject("position")
+        assertEquals(position.getString("message"), PlaybackRecovery.Position.MESSAGE)
+        assertEquals(position.getString("retry"), PlaybackRecovery.Position.RETRY)
+        assertEquals(position.getString("start"), PlaybackRecovery.Position.START)
+        assertEquals(position.getString("fromStart"), PlaybackRecovery.Position.FROM_START)
+    }
+
+    @Test
+    fun sameSwitchNotes() {
+        val switched = golden.getJSONArray("switched")
+        for (i in 0 until switched.length()) {
+            val case = switched.getJSONObject(i)
+            val note = if (case.isNull("note")) null else case.getString("note")
+            assertEquals(note, PlaybackRecovery.switchedNote(case.getInt("skipped")))
+        }
+    }
+
+    @Test
+    fun sameRecoveryForEachResolverAnswer() {
+        val cases = golden.getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            val error = if (case.isNull("error")) null else case.getString("error")
+            val found = PlaybackRecovery.resolver(
+                error,
+                episode = case.optBoolean("episode"),
+                from = case.optInt("from"),
+                tried = case.optInt("tried"),
+                others = case.optBoolean("others"),
+            )
+            val actions = case.getJSONArray("actions")
+            assertEquals("case $i", case.getString("kind"), found.kind)
+            assertEquals("case $i", case.getString("message"), found.message)
+            assertEquals("case $i", List(actions.length()) { actions.getString(it) }, found.actions)
+        }
+    }
+}

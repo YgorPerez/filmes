@@ -113,7 +113,7 @@ await test("the client asks for a year's stats, or all time, and refuses a broke
   await assert.rejects(account.stats(null))
   assert.throws(() => statsOf(null))
   assert.deepEqual(asked, [
-    ['conta', { op: 'ler', path: 'estatisticas', query: '2025' }],
+    ['conta', { op: 'ler', path: 'estatisticas', query: { ano: '2025' } }],
     ['conta', { op: 'ler', path: 'estatisticas' }],
     ['conta', { op: 'ler', path: 'estatisticas' }],
   ])

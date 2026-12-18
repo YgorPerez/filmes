@@ -337,6 +337,10 @@ const migrations: readonly string[] = [
   `ALTER TABLE oauth_codes ADD COLUMN account TEXT;
   ALTER TABLE oauth_grants ADD COLUMN account TEXT;
   ALTER TABLE oauth_device_codes ADD COLUMN account TEXT;`,
+  // When a grant was last used (#2112), for her list of connected phones
+  // and connectors in Meu gosto: set by each token issued and, at most once
+  // a minute, by each access token checked. A grant from before has none.
+  `ALTER TABLE oauth_grants ADD COLUMN used_at INTEGER;`,
 ]
 
 export const tokenHash = (token: string) =>

@@ -1891,9 +1891,10 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
     )
   )
 }
-function addonFailure(error: string) {
+/** A resolver failure; `tried` says how many sources did not open (#2092). */
+function addonFailure(error: string, tried?: number) {
   return response(
-    { error },
+    { error, tried },
     error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502,
   )
 }
@@ -1927,7 +1928,8 @@ async function addonPlayback(
   }
   const resolved = await resolveAddon(request, key, sourceOptions(body), check)
   if (resolved instanceof Response) return resolved
-  if (resolved.error !== undefined) return addonFailure(resolved.error)
+  if (resolved.error !== undefined)
+    return addonFailure(resolved.error, resolved.tried)
   const url = directLink(resolved.url, key)
   if (!url) return response({ error: 'no_source' }, 404)
   const [extras, denied] = await Promise.all([
@@ -1941,6 +1943,7 @@ async function addonPlayback(
   if (denied) return denied
   return response({
     url,
+    skipped: resolved.skipped || undefined,
     ...addonSource(resolved, body),
     audio: resolved.audio,
     title: body.title === true ? title : undefined,

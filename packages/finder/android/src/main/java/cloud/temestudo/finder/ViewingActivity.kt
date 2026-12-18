@@ -194,10 +194,15 @@ open class ViewingActivity : Activity() {
 
     /** After a failure the loading screen offers another source, or the same again. */
     private fun sourceLabel(failed: Boolean) {
+        positionChoice = null
+        loading.alternative.visibility = View.GONE
         loading.action.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
         loading.action.visibility = if (failed) View.VISIBLE else View.GONE
         if (failed && isTelevision()) loading.action.requestFocus()
     }
+
+    /** The loading step after what the play switched on its own, or its start over (#2092). */
+    private fun noted(step: String) = sourceNote?.let { "$it · $step" } ?: step
 
     /**
      * The step before the first frame: once the source opened, how much of the buffer Media3
@@ -209,7 +214,7 @@ open class ViewingActivity : Activity() {
         if (player.playbackState != Player.STATE_BUFFERING) return
         val ahead = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0)
         val percent = (ahead * 100 / androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS).coerceIn(0, 99)
-        loading.progress(if (ahead > 0) "Carregando $percent%" else "Conectando")
+        loading.progress(noted(if (ahead > 0) "Carregando $percent%" else "Conectando"))
     }
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
@@ -223,7 +228,14 @@ open class ViewingActivity : Activity() {
     private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
 
     private fun chooseSource() {
+        positionChoice?.let { (retry, _) ->
+            positionChoice = null
+            loading.alternative.visibility = View.GONE
+            return retry()
+        }
         if (replacing) return
+        // Her own choice starts the count of files that did not open again.
+        deviceTried = 0
         if (choices.none { it != active }) return resolve(titleId, 0)
         overlay.openMenu("Opções", "Fonte", ::optionMenu)
     }
@@ -381,7 +393,15 @@ open class ViewingActivity : Activity() {
             } ?: return finish()
             getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
         }
-        loading = PlayerLoading(this, LiveSocket.http).apply { action.setOnClickListener { chooseSource() } }
+        loading = PlayerLoading(this, LiveSocket.http).apply {
+            action.setOnClickListener { chooseSource() }
+            alternative.setOnClickListener {
+                val (_, start) = positionChoice ?: return@setOnClickListener
+                positionChoice = null
+                alternative.visibility = View.GONE
+                start()
+            }
+        }
         val television = isTelevision()
         if (!television && !session.has("film")) return finish()
         val layout = FrameLayout(this).apply { setBackgroundColor(token(R.color.finder_canvas)) }
@@ -416,14 +436,11 @@ open class ViewingActivity : Activity() {
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
         val forward = Button(this).apply { setOnClickListener { seek(10000) } }
         overlay.attachTransport(back, toggle, forward)
-        // The right of the bar, in the web's order (#2053); Velocidade only on TV, as on a touch screen on the web.
+        // The right of the bar, in the shared order (PlayerOptions.bar, #2098): Velocidade is in Opções, as on a touch screen on the web.
         if (!offline) nextButton = overlay.action("Próximo episódio", R.drawable.player_next) {
             if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
         }.apply { visibility = View.GONE }
         overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
-        if (television) overlay.action("Velocidade", R.drawable.player_speed) {
-            if (!ended && !replacing) overlay.openPanel("Velocidade", { listOf(speedPanel()) }, "speed")
-        }
         overlay.action("Opções", R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu("Opções", rows = ::optionMenu)
         }
@@ -517,7 +534,7 @@ open class ViewingActivity : Activity() {
     private val qualityLimit get() = qualityCap.takeIf { it >= 0 }
         ?: session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
 
-    /** Opções (#2053), as the web's: Fonte, Velocidade, Qualidade, Janela flutuante, Você › Reprodução. */
+    /** Opções (#2053), in the order the web shares (PlayerOptions, #2098). */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
         val details = prepared?.data?.optJSONArray("sourceDetails")
@@ -544,16 +561,8 @@ open class ViewingActivity : Activity() {
             finish()
         } }
         return optionRows(source, sourceSummary(details, active),
-            speedPanel(), quality, appearanceMenu(), float, settings, remoteRows())
-    }
-
-    /** On a TV that receives from phones: the phones connected to it, each one to disconnect. */
-    private fun remoteRows(): List<MenuRow> {
-        val code = receiverCode ?: return emptyList()
-        val list = PanelSection("remote", "Controles conectados · TV $code",
-            controllers.toList().map { (id, label) -> PanelChoice("Desconectar $label", false) { decision(id, false) } },
-            note = if (controllers.isEmpty()) "Nenhum controle conectado." else null)
-        return listOf(MenuRow("Controles conectados", R.drawable.player_tracks, "TV $code", list = list))
+            speedPanel(), quality, appearanceMenu(), float, settings,
+            receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
@@ -765,6 +774,14 @@ open class ViewingActivity : Activity() {
     private val retries = PlaybackRetries()
     private var checkpoint: PlaybackCheckpoint? = null
     private var replacing = false
+    /** Started from the beginning after the saved position could not be read (#2092): no position is read or saved. */
+    private var unsaved = false
+    /** Sources of this play that did not open on the device (#2092). */
+    private var deviceTried = 0
+    /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
+    private var sourceNote: String? = null
+    /** The two choices after the saved position could not be read, while the screen offers them. */
+    private var positionChoice: Pair<() -> Unit, () -> Unit>? = null
 
     private fun savePosition(completed: Boolean = false) = checkpointPosition(completed, null)
 
@@ -813,7 +830,10 @@ open class ViewingActivity : Activity() {
     }
 
     private fun replace(current: LivePlayer, film: String, item: JSONObject?) {
-        if (checkpoint == null || replacing) return
+        if (replacing) return
+        // A play that saves nothing has nothing to save before the next title.
+        if (checkpoint == null && unsaved) return beginTitle(film, item)
+        if (checkpoint == null) return
         val request = ++resolution
         replacing = true
         val resume = current.isPlaying
@@ -866,6 +886,10 @@ open class ViewingActivity : Activity() {
         } else null
         controls.prepared = null
         checkpoint = null
+        unsaved = false
+        deviceTried = 0
+        sourceNote = null
+        positionChoice = null
         played = null
         active = 0
         choices = emptyList()
@@ -903,6 +927,9 @@ open class ViewingActivity : Activity() {
                 ?.takeIf { it.next > from }
             if (source != null) {
                 remember()
+                // The play says what it switched on its own (#2092).
+                if (sourceNote != PlaybackRecovery.Position.FROM_START)
+                    sourceNote = PlaybackRecovery.switchedNote(deviceTried + (response?.optInt("skipped") ?: 0))
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
@@ -910,17 +937,15 @@ open class ViewingActivity : Activity() {
                     active = 0
                     exhausted = true
                     report()
-                    loading.message(when (response?.optString("error")) {
+                    val error = response?.optString("error")?.takeIf { it.isNotEmpty() }
+                    loading.message(when (error) {
+                        // The torrent engine is this app's: the web has its own torrent hand-off.
                         "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
-                        "preparing" -> "O Real-Debrid está preparando o arquivo. Tente novamente em instantes."
-                        "invalid_key" -> "A chave do Real-Debrid foi recusada. Atualize a chave na Casa."
-                        "provider_denied" -> "O Real-Debrid recusou o acesso da conta ou da rede."
-                        "provider_unavailable" -> "O Real-Debrid não respondeu. Tente novamente."
-                        "addon_unavailable" -> "As fontes de torrent não responderam. Tente novamente."
                         "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
-                        "no_source" -> "Nenhuma fonte disponível para este título."
-                        "age_rating" -> "Este título passa da classificação do perfil infantil."
-                        else -> if (episode == null) "Não foi possível reproduzir o filme." else "Não foi possível reproduzir o episódio."
+                        else -> PlaybackRecovery.resolver(
+                            error, episode = episode != null, from = from,
+                            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1
+                        ).message
                     })
                     sourceLabel(failed = true)
                 } else {
@@ -1070,7 +1095,7 @@ open class ViewingActivity : Activity() {
 
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
-        loading.progress("Conectando")
+        loading.progress(noted("Conectando"))
         val version = generation
         val next = source.next
         choices = source.choices
@@ -1094,10 +1119,15 @@ open class ViewingActivity : Activity() {
                     plain.remove("relay")
                     stopSource()
                     load(id, source.copy(data = plain, url = direct), restore)
-                } else if (restore == null && source.data.optBoolean("manualFallback")) {
+                } else if (restore == null && source.data.optBoolean("manualFallback") &&
+                    !PlaybackRecovery.tryNextSource(++deviceTried)
+                ) {
+                    // A few files that did not open are switched on their own; then she chooses (#2092).
                     stopSource()
                     active = next
-                    loading.message("Não foi possível abrir este arquivo. Escolha outra fonte ou tente novamente.")
+                    loading.message(PlaybackRecovery.resolver(
+                        "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
+                    ).message)
                     sourceLabel(failed = true)
                     showTransport()
                 } else if (restore == null) resolve(id, next)
@@ -1152,25 +1182,53 @@ open class ViewingActivity : Activity() {
 
     internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
         val request = resolution
-        val restore = checkpoint == null
+        val restore = checkpoint == null && !unsaved
         worker.execute {
             if (revoked) return@execute
-            var saved: JSONObject? = null
-            val source = runCatching {
-                val resolved = requests.resolve(requireNotNull(token), body)
-                if (restore) retryPositions()
-                if (restore && !revoked) saved = requests.position(requireNotNull(token), body)
-                resolved
-            }.getOrElse { if (it is PlaybackFailure) JSONObject().put("error", it.reason) else null }
+            val source = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse {
+                if (it is PlaybackFailure) JSONObject().put("error", it.reason).put("tried", it.tried) else null
+            }
+            val found = source != null && (source.has("url") || source.has("torrent"))
+            // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
+            val saved = if (!found || !restore) null else runCatching {
+                retryPositions()
+                check(!revoked)
+                requests.position(requireNotNull(token), body)
+            }
             main.post {
                 if (ended || request != resolution) return@post
-                saved?.let {
+                val position = saved?.getOrNull()
+                if (saved != null && position == null) return@post askPosition(body, source, done)
+                position?.let {
                     media?.restore(it.getInt("position"))
                     checkpoint = PlaybackCheckpoint(it, retries)
                 }
                 done(source)
             }
         }
+    }
+
+    /**
+     * The source was found but not where she stopped (#2092): "Tentar de novo" reads it again, "Começar do início"
+     * plays from 0 and saves no position in this play, so the saved one stays.
+     */
+    private fun askPosition(body: JSONObject, source: JSONObject?, done: (JSONObject?) -> Unit) {
+        if (controls.prepared == null) {
+            showTransport()
+            loading.message(PlaybackRecovery.Position.MESSAGE)
+        } else Toast.makeText(this, PlaybackRecovery.Position.MESSAGE, Toast.LENGTH_LONG).show()
+        val request = resolution
+        positionChoice = Pair({
+            loading.progress("Procurando fonte")
+            requestSource(body, done)
+        }, {
+            unsaved = true
+            sourceNote = PlaybackRecovery.Position.FROM_START
+            media?.restore(0)
+            if (request == resolution) done(source)
+        })
+        loading.offer(PlaybackRecovery.Position.RETRY, PlaybackRecovery.Position.START)
+        if (isTelevision()) loading.action.requestFocus()
     }
 
     override fun onPictureInPictureModeChanged(active: Boolean, config: Configuration) {

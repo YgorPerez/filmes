@@ -1,0 +1,37 @@
+{
+  "rows": [
+    {
+      "key": "source",
+      "label": "Fonte"
+    },
+    {
+      "key": "speed",
+      "label": "Velocidade"
+    },
+    {
+      "key": "quality",
+      "label": "Qualidade"
+    },
+    {
+      "key": "appearance",
+      "label": "Aparência da legenda"
+    },
+    {
+      "key": "float",
+      "label": "Janela flutuante"
+    },
+    {
+      "key": "cast",
+      "label": "Transmitir"
+    },
+    {
+      "key": "remote",
+      "label": "Controles conectados"
+    },
+    {
+      "key": "settings",
+      "label": "Você › Reprodução"
+    }
+  ],
+  "bar": ["Próximo episódio", "Áudio e legendas", "Opções"]
+}
