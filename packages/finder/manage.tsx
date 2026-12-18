@@ -294,7 +294,7 @@ function Settings({
         <>
           <Text style={label}>
             Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
-            menos 12 caracteres. Salvar encerra os acessos por senha.
+            menos 4 caracteres. Salvar encerra os acessos por senha.
           </Text>
           <HouseholdSignIn
             setting

@@ -337,7 +337,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
   if (
     !(yield* Owner) ||
     !/^[a-z0-9-]{4,48}$/i.test(identifier.trim()) ||
-    password.trim().length < 12 ||
+    password.trim().length < 4 ||
     password.length > 128
   )
     return yield* loginDenied()
