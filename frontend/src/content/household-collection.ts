@@ -171,6 +171,17 @@ export const readHouseholdPage = createServerFn({ method: 'GET' })
     return appHouseholdPage(data, context.owner)
   })
 
+/** The live status of the services the Casa configured (#2132), which the
+ * page asks for after it opens, so a slow service never holds it. */
+export const readHouseholdServiceStatus = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appHouseholdServiceStatus } = await import('#/platform/households')
+    return appHouseholdServiceStatus(data, context.owner)
+  })
+
 // The read of Curtidas and Comentários públicos a page's loader makes for its item (#602): an entry of the Diário on
 // its page, a Lista (#596) on hers, then `<Reactions>` (`ui/reactions.tsx`) with what it gives.
 

@@ -54,6 +54,7 @@ import {
   type ToldReaction,
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
+import { digest, identifierHash, keepAccessIdentifier } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
@@ -163,9 +164,6 @@ export interface TvDevice {
   readonly id: string
   readonly pairedOn: string
 }
-
-const digest = (token: string) =>
-  crypto.createHash('sha256').update(token).digest('hex')
 
 const signedIn = Effect.gen(function* () {
   if ((yield* Owner) === null)
@@ -304,7 +302,6 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
 
 const loginDenied = () =>
   engineError('invalid_usage', 'Confira o identificador e a senha da Casa.')
-const identifierHash = (value: string) => digest(value.trim().toLowerCase())
 const newSalt = () => crypto.randomBytes(16).toString('hex')
 const derive = (password: string, salt: string) =>
   Effect.promise(
@@ -337,7 +334,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
   if (
     !(yield* Owner) ||
     !/^[a-z0-9-]{4,48}$/i.test(identifier.trim()) ||
-    password.trim().length < 12 ||
+    password.trim().length < 4 ||
     password.length > 128
   )
     return yield* loginDenied()
@@ -361,6 +358,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
       yield* writeHousehold(withTvGrants({ ...h, rest }, grants))
     }),
   )
+  yield* keepAccessIdentifier(household, identifier)
 })
 
 // Only the server keeps this reference. A reset or a recreated Casa gets a fresh salt.

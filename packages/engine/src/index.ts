@@ -609,6 +609,7 @@ export {
   enableTorrentio,
   setHouseholdDebrid,
   removeHouseholdDebrid,
+  debridCredentialOf,
   tvAdministration,
   type CollectionFilmJson,
   type CollectionJson,
@@ -624,6 +625,10 @@ export {
   removeHouseholdDeepl,
   householdDeeplKey,
 } from './households/deepl.ts'
+export {
+  type HouseholdAccessStatus,
+  readHouseholdAccess,
+} from './households/access.ts'
 export * from './households/history.ts'
 export * from './households/opensubtitles-login.ts'
 export {

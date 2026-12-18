@@ -1,5 +1,6 @@
 import { expect, test, vi, onTestFinished } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
 import {
   revokeTv,
   signIn,
@@ -21,6 +22,30 @@ import {
 
 const RECORDINGS = new URL('../../tests/fixture/gravacoes', import.meta.url)
   .pathname
+
+/** Premiumize's account endpoint takes any key (#2134); the rest of the
+ * network goes on as it was. */
+function premiumizeAccount() {
+  const real = globalThis.fetch
+  vi.stubGlobal(
+    'fetch',
+    (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.href !== 'https://www.premiumize.me/api/account/info')
+        return real(input, init)
+      return Promise.resolve(
+        Response.json({
+          status: 'success',
+          customer_id: '424242',
+          premium_until: 1803081600,
+        }),
+      )
+    },
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
 
 test('Casa administration refuses a transferred account even while its former person remains a Dono', async () => {
   const fixture = useFixture()
@@ -145,6 +170,7 @@ test('Casa administration requires a separate personal approval for this device 
 })
 
 test('Casa administration writes as the approving member, with no profile or account authority', async () => {
+  premiumizeAccount()
   const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
   const { api, pair, expire, tv, send: post } = device
   const other = await pair()
@@ -419,4 +445,113 @@ test('Casa administration never changes a playback profile or PIN (#1952)', asyn
     { action: 'avatar', person: 'bruno', avatar: 'fox' },
   ])
     expect((await send({ ...action, proof: opened.proof })).status).toBe(403)
+})
+
+test('Casa administration shows whether the Acesso compartilhado is on, never its password (#2135)', async () => {
+  const device = await approvedDevice(useFixture())
+  let proof = device.proof
+  const open = async () => {
+    const result = await device.send({ action: 'open', proof })
+    expect(result.status).toBe(200)
+    const page = (await result.json()) as { proof: string; access?: unknown }
+    proof = page.proof
+    return page
+  }
+  expect((await open()).access).toBeNull()
+  const { identifier, password } = adminCredentials
+  const login = setHouseholdLogin(tvCasa, identifier, password)
+  const saved = await device.engine.run(login, { owner: 'bruno' })
+  expect(saved.exitCode).toBe(0)
+  const page = await open()
+  expect(page.access).toEqual({ identifier, configuredOn: '20 nov 2026' })
+  expect(JSON.stringify(page)).not.toContain(password)
+})
+
+/** The live status the TV asks after the page (#2132): it writes nothing,
+ * so the proof it answers with is the one it got, and that proof still
+ * opens the page. */
+async function liveStatus(
+  device: Awaited<ReturnType<typeof approvedDevice>>,
+  proof: string,
+) {
+  const asked = await device.send({ action: 'status', proof })
+  expect(asked.status).toBe(200)
+  const answer = (await asked.json()) as { status: unknown; proof: string }
+  expect(answer.proof).toBe(proof)
+  expect((await device.send({ action: 'open', proof })).status).toBe(200)
+  return answer.status
+}
+
+test('Casa administration shows the live status of the OpenSubtitles account it links (#2132)', async () => {
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
+  const real = globalThis.fetch
+  const legendas = new URL(
+    '../../tests/fixture/gravacoes/legendas/',
+    import.meta.url,
+  )
+  vi.stubGlobal(
+    'fetch',
+    (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.host !== 'api.opensubtitles.com') return real(input, init)
+      const name = url.pathname.endsWith('/login')
+        ? 'opensubtitles-com-login.json'
+        : 'opensubtitles-com-user-info.json'
+      return Promise.resolve(
+        new Response(readFileSync(new URL(name, legendas))),
+      )
+    },
+  )
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const linked = (await (
+    await device.send({
+      action: 'opensubtitles',
+      username: 'casa-do-bruno',
+      password: 'fake-password',
+      proof: device.proof,
+    })
+  ).json()) as { saved: boolean; proof: string; status?: unknown }
+  expect(linked.saved).toBe(true)
+  // The page never waits on a service: the TV asks the status after it.
+  expect(linked.status).toBeUndefined()
+  expect(await liveStatus(device, linked.proof)).toEqual({
+    opensubtitles: {
+      state: 'active',
+      detail: {
+        username: 'casa-do-bruno',
+        level: 'Sub leecher',
+        remaining: 17,
+        allowed: 20,
+      },
+    },
+  })
+})
+
+test('Casa administration checks a debrid key with its service and shows its status (#2134)', async () => {
+  premiumizeAccount()
+  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const saved = (await (
+    await device.send({
+      action: 'debrid',
+      service: 'premiumize',
+      key: 'fixture-only-key',
+      proof: device.proof,
+    })
+  ).json()) as { saved: boolean; proof: string; status?: unknown }
+  expect(saved.saved).toBe(true)
+  expect(saved.status).toBeUndefined()
+  expect(await liveStatus(device, saved.proof)).toEqual({
+    debrid: {
+      state: 'active',
+      detail: {
+        service: 'premiumize',
+        account: '424242',
+        premiumUntil: '2027-02-20',
+      },
+    },
+  })
 })

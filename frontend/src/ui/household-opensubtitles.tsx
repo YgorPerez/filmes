@@ -6,11 +6,13 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { householdActionSubmit } from '#/content/lists'
 import { householdActionPath } from '#/content/session-request'
 import type { HouseholdPage } from '#/platform/households'
-import { OPEN_SUBTITLES } from '@filmes/finder/administration'
+import { OPEN_SUBTITLES, SERVICE_SITES } from '@filmes/finder/administration'
 import { FIELD } from './ds/button-class'
 import { shortDate } from './dates'
+import { ServiceStatusBadge } from './household-service-status'
 import { Submit } from './person-parts'
 import { ValidatedForm } from './post-form'
+import { ServiceSiteLink } from './service-site-link'
 
 function Form({
   household,
@@ -92,10 +94,18 @@ export function HouseholdOpenSubtitlesSection({
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {copy.lead}
       </p>
+      <ServiceSiteLink site={SERVICE_SITES.openSubtitles} />
       {account !== null && (
         <p className="text-meta text-ink-2">
           {copy.linked(account.username, shortDate(account.configuredOn))}
         </p>
+      )}
+      {account !== null && (
+        <ServiceStatusBadge
+          household={household}
+          service="opensubtitles"
+          copy={copy}
+        />
       )}
       <Form household={household} action="opensubtitles" label={copy.link}>
         {(busy) => <LoginFields busy={busy} />}
