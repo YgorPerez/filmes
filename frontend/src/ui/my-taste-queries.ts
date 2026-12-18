@@ -27,11 +27,7 @@ import {
 } from '#/content/gallery'
 import type { ShelfPageView } from '#/platform/sessions'
 import { cursorListQuery } from './social-queries'
-import type {
-  FilmPage,
-  WatchProviders,
-  FriendsWatched as FriendsWatchedData,
-} from '@filmes/engine'
+import type { FilmPage } from '@filmes/engine'
 import {
   type FilmNotice,
   type FilmRefusal,
@@ -41,7 +37,7 @@ import {
   type ShowDone,
 } from '#/content/person-action'
 import { readTitleBundle } from '#/content/film-page'
-import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
+import type { TitlePage } from '@filmes/finder/title-page'
 import type { PushSettingsView } from '#/platform/push'
 import type { SessionLinkView } from '#/platform/session-link'
 
@@ -222,10 +218,9 @@ export const shelfQuery = (slug: string) =>
 export type FilmViewData = {
   /** `unknown`: the Catálogo has no such film; null: the engine failed. */
   page: FilmPage | 'unknown' | null
-  friends: FriendsWatchedData | null
-  providers: WatchProviders | null
-  /** The Listas it is in and whose Favoritos (#1174). */
-  social?: FilmSocialData | null
+  /** The title page's view model (#2153): Onde assistir, Amigos que
+   * viram, the Listas; null when the page is not there. */
+  view: TitlePage | null
 }
 
 export const filmViewQuery = (id: string) =>

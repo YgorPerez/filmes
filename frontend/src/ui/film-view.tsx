@@ -4,8 +4,6 @@ import type {
   BillboardPrediction,
   FilmPageViewer,
   FilmPage,
-  WatchProviders,
-  FriendsWatched as FriendsWatchedData,
   RelatedFilm,
   NameFilm,
   NamePage,
@@ -59,6 +57,8 @@ import {
   PredictionBreakdownLoader,
   PEOPLE_SECTION_ID,
   useContentNotesLoader,
+  viewerFacts,
+  whyTitle,
 } from './film-declared'
 import {
   filmActionPath,
@@ -91,7 +91,17 @@ import {
   useQuery,
   QueryClient,
 } from '@tanstack/react-query'
-import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
+import type {
+  FriendsWatchedView as FriendsWatchedData,
+  PredictionBreakdownView,
+  TitlePage,
+  TitleSocial as FilmSocialData,
+  WatchOffers as WatchProviders,
+} from '@filmes/finder/title-page'
+import {
+  BREAKDOWN as TITLE_BREAKDOWN,
+  breakdownLines,
+} from '@filmes/finder/title-page'
 import { scoreOf, strongestLine } from '#/content/player-details'
 import { ServiceLogo } from './explore-tabs'
 import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
@@ -130,73 +140,14 @@ import { scrollSheetTo } from './ds/sheet-behaviour'
 /** The loader the page gave, or null. */
 const usePredictionBreakdownLoader = () => useContext(PredictionBreakdownLoader)
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`
-
-/** "8,1": one decimal, as the Cartaz writes a Nota prevista. */
-const decimal = (n: number) =>
-  n.toLocaleString('pt-BR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })
-
-const isYou = (who: string) => who === 'Você'
-
-/** Below this many raters, the taste neighbours give no Evidence and the
- * Nota prevista a low confidence (`MIN_TASTE_RATERS`, #1793). */
-const FEW_RATERS = 3
-
 const BREAKDOWN = {
-  title: 'Como chegamos nisso',
+  title: TITLE_BREAKDOWN.title,
   /** Once, at the end of the "previsto" line whose names open the panel (#1349): before, "(como?)" followed each name. */
   how: 'como chegamos nisso?',
   /** After it, where it is said (the Cartaz's first card, #1405). */
   tap: 'Toque no nome.',
   open: (who: string, value: string) => `${who} ${value}: como chegamos nisso`,
-  raters: (raters: number, neighbors: number) =>
-    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido ${raters === 1 ? 'deu' : 'deram'} nota a este filme.`,
-  spread: (
-    who: string,
-    raters: number,
-    { min, median, max }: { min: number; median: number; max: number },
-  ) => {
-    const scale = isYou(who) ? 'Na sua escala' : `Na escala de ${who}`
-    if (raters === 1) return `${scale}, ela daria ${decimal(min)}.`
-    return min === max
-      ? `${scale}, todas dariam ${decimal(min)}.`
-      : `${scale}, dariam de ${decimal(min)} a ${decimal(max)}; no meio, ${decimal(median)}.`
-  },
-  shared: (who: string, raters: number, films: number) =>
-    `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
-  /** Below 3 raters (#1793), the Nota prevista still shows, less sure. */
-  few: (raters: number) =>
-    `Com ${raters === 1 ? 'uma pessoa só' : 'só duas pessoas'}, a confiança fica baixa: elas não dizem quanto as outras discordariam.`,
-  steps: (raw: number, value: number) =>
-    `Antes da Calibração: ${decimal(raw)} · depois: ${decimal(value)}`,
-  calibration: (who: string, films: number, shift: number) => {
-    const theirs = isYou(who) ? 'Seus vizinhos' : `Os vizinhos de ${who}`
-    const than = isYou(who) ? 'você' : who
-    if (films === 0)
-      return `Sem filmes ${isYou(who) ? 'seus' : `de ${who}`} para comparar, fica a nota dos vizinhos.`
-    if (shift <= -0.05)
-      return `${theirs} dão notas mais altas que ${than}: descontamos ${decimal(-shift)}.`
-    if (shift >= 0.05)
-      return `${theirs} dão notas mais baixas que ${than}: somamos ${decimal(shift)}.`
-    return `Com ${plural(films, 'filme', 'filmes')} para comparar, a Calibração não mexe nesta nota.`
-  },
-  /** How sure the Nota prevista is (#1702), and why: also how far the prediction misses her own Notas (#1723). */
-  confidence: (
-    who: string,
-    confidence: number,
-    deviation: number,
-    margin: number,
-    residual = 0,
-  ) =>
-    `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${margin.toLocaleString('pt-BR')} ${margin === 1 ? 'ponto' : 'pontos'} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${decimal(deviation)} para cima ou para baixo)${residual > 0 ? ` e cai quando a previsão erra ${isYou(who) ? 'as suas notas' : `as notas de ${who}`} (nos filmes ${isYou(who) ? 'a que você deu nota' : 'a que deu nota'}, ela erra ${decimal(residual)} em média).` : '.'}`,
-  /** The safe score (#1702), the order of Explorar's Nota prevista. */
-  safe: (safe: number) =>
-    `Nota segura: ${decimal(safe)}, a prevista descontada a dúvida. É a ordem pela Nota prevista no Explorar.`,
-  none: 'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
+  none: TITLE_BREAKDOWN.none,
   loading: 'Carregando…',
   failed: 'Não deu para carregar a conta agora.',
 } as const
@@ -219,32 +170,9 @@ function PredictionBreakdownPanel({
         <p className="text-evidence text-ink-2">{BREAKDOWN.none}</p>
       ) : (
         <ul className="flex flex-col gap-xs text-evidence tabular-nums">
-          <li>{BREAKDOWN.raters(breakdown.raters, breakdown.neighbors)}</li>
-          <li>{BREAKDOWN.spread(who, breakdown.raters, prediction.spread)}</li>
-          <li>
-            {BREAKDOWN.shared(who, breakdown.raters, prediction.sharedFilms)}
-          </li>
-          {breakdown.raters < FEW_RATERS && (
-            <li>{BREAKDOWN.few(breakdown.raters)}</li>
-          )}
-          <li>{BREAKDOWN.steps(prediction.raw, prediction.value)}</li>
-          <li>
-            {BREAKDOWN.calibration(
-              who,
-              prediction.calibration.films,
-              prediction.calibration.shift,
-            )}
-          </li>
-          <li>
-            {BREAKDOWN.confidence(
-              who,
-              prediction.confidence.value,
-              prediction.confidence.deviation,
-              prediction.confidence.margin,
-              prediction.confidence.residual,
-            )}
-          </li>
-          <li>{BREAKDOWN.safe(prediction.confidence.safe)}</li>
+          {breakdownLines(breakdown, who).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
         </ul>
       )}
     </div>
@@ -2303,12 +2231,10 @@ function Offers({ group }: { group: ProviderGroup }) {
 
 type FilmViewProps = {
   page: FilmPage
-  /** Amigos que viram; null when not read or the read failed. */
-  friends?: FriendsWatchedData | null
-  /** Onde assistir; null when TMDB did not answer. */
-  providers?: WatchProviders | null
-  /** The Listas it is in and whose Favoritos (#1174); null when not read. */
-  social?: FilmSocialData | null
+  /** The title page's view model (#2153), the app's too: Onde assistir,
+   * Amigos que viram, the Listas and Favoritos, how her Nota prevista came
+   * about; null when not read. */
+  view?: TitlePage | null
   /** What the last action did, or why not. */
   notice?: FilmNotice
   refusal?: FilmRefusal
@@ -2448,9 +2374,7 @@ function addressOf(page: FilmPage, address: string | undefined) {
 
 function FilmView({
   page,
-  friends = null,
-  providers = null,
-  social = null,
+  view = null,
   done,
   heading = 'h1',
   address,
@@ -2458,6 +2382,7 @@ function FilmView({
   ...own
 }: FilmViewProps) {
   const { viewer } = page
+  const providers = view?.watch ?? null
   const pageAddress = addressOf(page, address)
   return (
     <article className="@container flex flex-col gap-8 font-ui text-fg">
@@ -2483,11 +2408,15 @@ function FilmView({
         </div>
         <div className={READ}>
           <FilmSynopsis page={page} />
-          {viewer && <WhyLines viewer={viewer} />}
+          {viewer && (
+            <WhyLines viewer={viewer} breakdown={view?.you?.breakdown} />
+          )}
           {session?.people}
           {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
-          {friends && <FriendsWatched friends={friends} kind={page.kind} />}
-          {social && <FilmSocial social={social} kind={page.kind} />}
+          {view?.friends && (
+            <FriendsWatched friends={view.friends} kind={page.kind} />
+          )}
+          {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
           <FilmCollectionsAndReviews page={page} />
           <FilmViewDetails details={fichaOf(page)} />
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
@@ -2635,37 +2564,6 @@ function ViewerFacts({ facts }: { facts: readonly string[] }) {
   )
 }
 
-/** Her Já visto (her Nota is over the scale), watchlist, Vetos, Declarados and Letterboxd
- * tags, as lines; her reviews are `Reviews`. */
-function viewerFacts(viewer: FilmPageViewer): string[] {
-  // The Declarado under her Nota is said there, with Editar (#1542).
-  const under = viewer.rating ? declaredOf(viewer) : null
-  const tags = viewer.statements
-    .filter((s) => s.kind === 'tag')
-    .map((s) => s.text)
-  // Her Nota and its day are the scale's name, over it (#1087).
-  const seen = viewer.rating
-    ? []
-    : viewer.seen
-      ? [FILM_PAGE.seen(shortDate(viewer.seen.date))]
-      : []
-  return [
-    ...seen,
-    ...(viewer.watchlist
-      ? [
-          FILM_PAGE.watchlist(
-            ownSourceText(viewer.watchlist.source) ?? viewer.watchlist.source,
-          ),
-        ]
-      : []),
-    ...viewer.vetoes.map((v) => FILM_PAGE.veto(v.text, v.target)),
-    ...viewer.statements
-      .filter((s) => s.kind === 'said' && s.id !== under?.id)
-      .map((s) => FILM_PAGE.statement(s.text)),
-    ...(tags.length > 0 ? [FILM_PAGE.tags([...new Set(tags)])] : []),
-  ]
-}
-
 /** Her reviews from the Letterboxd, each as her own text, without quotes around it (#930). */
 function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
   const reviews = statements.filter((s) => s.kind === 'review')
@@ -2684,13 +2582,6 @@ function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
     </section>
   )
 }
-
-/** "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
- * (#930): over a line that weighs against, it is "O que o Finder sabe" (#1348). */
-const whyTitle = (viewer: FilmPageViewer) =>
-  viewer.seen || viewer.rating || viewer.lines.some((line) => line.against)
-    ? FILM_PAGE.whyNeutral
-    : FILM_PAGE.why
 
 function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
   return (
@@ -2712,10 +2603,20 @@ const lineKey = (line: FilmPageViewer['lines'][number]) =>
 /** "Por que": her Nota prevista with how many back it, and every Evidência line, or "sem fato", grouped by elo (#1591): the
  * lines through no elo first, then "Elenco · 2" and the others, each folding its rest in a `<details>` that opens without
  * JavaScript (#1086): every line is still there, as "Página do filme" (#472) asks. */
-function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
+function WhyLines({
+  viewer,
+  breakdown,
+}: {
+  viewer: FilmPageViewer
+  /** How her Nota prevista came about (#2153), from the page's view model. */
+  breakdown?: PredictionBreakdownView
+}) {
   const id = useId()
   const { lines } = viewer
   const title = whyTitle(viewer)
+  // Where the page explains it from the names (the Cartaz, the Link da
+  // Sessão), the fold would say it twice.
+  const explained = usePredictionBreakdownLoader() !== null
   return (
     <section
       id={SECTION_IDS.why}
@@ -2736,6 +2637,7 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
           </p>
         )}
       </div>
+      {breakdown && !explained && <TitleBreakdown breakdown={breakdown} />}
       {lines.length === 0 ? (
         <p className="text-body-m text-fg-2">{FILM_PAGE.withoutFact}</p>
       ) : (
@@ -2749,6 +2651,23 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
         </>
       )}
     </section>
+  )
+}
+
+/** "Como chegamos nisso" under her Nota prevista, folded (#2153): the
+ * sentences the phone and the TV say too, without JavaScript. */
+function TitleBreakdown({ breakdown }: { breakdown: PredictionBreakdownView }) {
+  return (
+    <details className="group text-evidence">
+      <summary className="cursor-pointer text-meta text-fg-2">
+        {BREAKDOWN.title}
+      </summary>
+      <ul className="mt-xs flex flex-col gap-xs border-l-2 border-rule pl-md tabular-nums">
+        {breakdownLines(breakdown).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
@@ -2924,9 +2843,7 @@ function SheetContent({
   return (
     <FilmView
       page={page}
-      friends={state.data.friends}
-      providers={state.data.providers}
-      social={state.data.social}
+      view={state.data.view}
       heading="h2"
       visitor={visitor}
       {...after}
@@ -3473,10 +3390,8 @@ type FilmScreenProps = {
   refusal?: FilmRefusal
   /** When Não vi's "Desfazer" stops (epoch ms, #2029). */
   undoUntil?: number
-  friends?: FriendsWatchedData | null
-  providers?: WatchProviders | null
-  /** The Listas it is in and whose Favoritos (#1174). */
-  social?: FilmSocialData | null
+  /** The title page's view model (#2153). */
+  view?: TitlePage | null
   done?: ShowDone
   /** The page's whole address, for its share button (#1175). */
   address?: string
@@ -3485,16 +3400,13 @@ type FilmScreenProps = {
 }
 
 /** The page, or the block that says the engine failed (`null`), with what the last action did (`notice`) or why not
- * (`refusal`); without `friends` (not read, or the read failed), no "Amigos que viram"; without `providers`, no "Onde
- * assistir". A show's page (#529) takes what its last marking did (`done`). */
+ * (`refusal`); its `view` gives Onde assistir, Amigos que viram and the Listas, each when read. A show's page (#529) takes what its last marking did (`done`). */
 export function FilmScreen({
   page,
   notice,
   refusal,
   undoUntil,
-  friends = null,
-  providers = null,
-  social = null,
+  view = null,
   done,
   address,
   visitor = false,
@@ -3520,9 +3432,7 @@ export function FilmScreen({
         ) : (
           <FilmView
             page={page}
-            friends={friends}
-            providers={providers}
-            social={social}
+            view={view}
             notice={notice}
             refusal={refusal}
             undoUntil={undoUntil}
@@ -3873,6 +3783,11 @@ function OpenFilmPage({
   )
 }
 
+/** The page's view model as anyone reads it: Onde assistir and the
+ * Catálogo's part, without what is the reader's own. */
+const catalogPart = (view: TitlePage | null): TitlePage | null =>
+  view && { id: view.id, about: view.about, watch: view.watch }
+
 /** The film as `state` has it, with the night's `session` parts; while
  * it comes, or when there is none, the skeleton or why, and the parts. */
 function SheetFilm({
@@ -3902,9 +3817,7 @@ function SheetFilm({
   return (
     <FilmView
       page={own ? page : { ...page, viewer: null }}
-      friends={own ? state.data.friends : null}
-      providers={state.data.providers}
-      social={own ? (state.data.social ?? null) : null}
+      view={own ? state.data.view : catalogPart(state.data.view)}
       heading="h2"
       session={session}
       {...after}

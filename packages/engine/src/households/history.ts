@@ -1363,6 +1363,24 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   if (!includesAll(members, [person])) return yield* invalid()
   return yield* showEpisodes({ show })
 })
+
+/** Of the titles `ids`, the ones the TV may show `person` (#2153): she is
+ * a member of its Casa, unlocked, and a child sees only what her age's
+ * Classificação allows. Fails for anyone else. */
+export const tvTitles = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  ids: readonly string[],
+) {
+  const { members } = yield* paired(token)
+  if (!includesAll(members, [person])) return yield* invalid()
+  const kept = yield* forChildren(
+    [person],
+    ids.map((id) => ({ id })),
+  )
+  return kept.map((title) => title.id)
+})
+
 const invalidPin = () =>
   engineError('invalid_usage', 'Confira o PIN do perfil.', 'profile_locked')
 

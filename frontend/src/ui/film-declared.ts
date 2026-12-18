@@ -19,7 +19,8 @@ import type {
   StatsFilm,
 } from '@filmes/engine'
 import { createContext, useContext } from 'react'
-import { listed, MONTH_NAMES } from './dates'
+import { listed, MONTH_NAMES, shortDate } from './dates'
+import { ownSourceText } from './account-labels'
 import { yearInReviewTitle } from './page-pending'
 
 type ByKind = { readonly film: string; readonly show: string }
@@ -1081,3 +1082,41 @@ export const cardFilms = (
         )
   return films.slice(0, format === 'story' ? 5 : 3)
 }
+
+/** Her Já visto (her Nota is over the scale), watchlist, Vetos, Declarados and Letterboxd
+ * tags, as lines; her reviews are `Reviews`. */
+export function viewerFacts(viewer: FilmPageViewer): string[] {
+  // The Declarado under her Nota is said there, with Editar (#1542).
+  const under = viewer.rating ? declaredOf(viewer) : null
+  const tags = viewer.statements
+    .filter((s) => s.kind === 'tag')
+    .map((s) => s.text)
+  // Her Nota and its day are the scale's name, over it (#1087).
+  const seen = viewer.rating
+    ? []
+    : viewer.seen
+      ? [FILM_PAGE.seen(shortDate(viewer.seen.date))]
+      : []
+  return [
+    ...seen,
+    ...(viewer.watchlist
+      ? [
+          FILM_PAGE.watchlist(
+            ownSourceText(viewer.watchlist.source) ?? viewer.watchlist.source,
+          ),
+        ]
+      : []),
+    ...viewer.vetoes.map((v) => FILM_PAGE.veto(v.text, v.target)),
+    ...viewer.statements
+      .filter((s) => s.kind === 'said' && s.id !== under?.id)
+      .map((s) => FILM_PAGE.statement(s.text)),
+    ...(tags.length > 0 ? [FILM_PAGE.tags([...new Set(tags)])] : []),
+  ]
+}
+
+/** "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
+ * (#930): over a line that weighs against, it is "O que o Finder sabe" (#1348). */
+export const whyTitle = (viewer: FilmPageViewer) =>
+  viewer.seen || viewer.rating || viewer.lines.some((line) => line.against)
+    ? FILM_PAGE.whyNeutral
+    : FILM_PAGE.why
