@@ -68,7 +68,7 @@ import {
   reloadPeople,
   type YamlValue,
   personCompatibility,
-  fewRatings,
+  shelves,
   choiceSettingsSet,
   recommend,
   type RecommendRequest,
@@ -1295,23 +1295,19 @@ describe('taste', () => {
     })
   })
 
-  // Few ratings
+  // Few Notas and the Prateleiras
 
-  // Few Notas (#654): whether a Pessoa still has fewer Notas of her own than
-  // `[rating_percentile] min_ratings`, the count her Escala reads. The home
-  // leaves her Prateleiras out then. Every fixture Pessoa has fewer than the
-  // 20 of `config/weights.toml`; Bruno has 11.
+  // Under `[rating_percentile] min_ratings` her Escala is the population's
+  // (#172), and her Prateleiras still come, on every host (#2184). Every
+  // fixture Pessoa has fewer than the 20 of `config/weights.toml`; Bruno
+  // has 11.
 
-  test('Bruno, with 11 Notas, has few under the minimum of 20', async () => {
-    const fixture = useFixture()
+  test('Bruno, with 11 Notas, under the minimum of 20, still gets his Para você', async () => {
+    const out = await useFixture().ok(shelves({ person: 'bruno' }))
 
-    expect(await fixture.ok(fewRatings({ person: 'bruno' }))).toBe(true)
-  })
-
-  test('a Pessoa the engine does not know is refused', async () => {
-    const outcome = await useFixture().run(fewRatings({ person: 'ninguem' }))
-
-    expect(outcome.exitCode).not.toBe(0)
+    const lead = out.shelves[0]
+    expect(lead?.slug).toBe('para-voce')
+    expect(lead?.films.length).toBeGreaterThan(0)
   })
 
   /** The frontmatter of a document, as JSON. */

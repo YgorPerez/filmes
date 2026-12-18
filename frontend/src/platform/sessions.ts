@@ -76,7 +76,6 @@ import {
   type StaleSession,
   type SetupStep,
   type SetupStepState,
-  fewRatings,
   shelfPage,
   shelves,
   type RecommendedFilm,
@@ -2289,9 +2288,9 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 }
 
 // The home's Prateleiras (#654): the engine's `shelves` (#653) for the logged-in Dono, each film with its cover
-// (`filmCovers`). A Dono with fewer Notas than `[rating_percentile] min_ratings` gets none: her Recomendação still
-// reads her on the population's scale, and the home leaves the rows out. Each film carries her Nota prevista, when
-// the taste neighbours give one (#1228). Each shelf keeps up to 100 films, and `shelfPageView` reads them a page at a
+// (`filmCovers`). A Dono with fewer Notas than `[rating_percentile] min_ratings` gets them too, read on the
+// population's scale, as the app's Início and `/prateleiras/<slug>` do (#2184). Each film carries her Nota prevista,
+// when the taste neighbours give one (#1228). Each shelf keeps up to 100 films, and `shelfPageView` reads them a page at a
 // time, for the row that loads more and the shelf's own page (#1479). Server only.
 
 /** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0017). */
@@ -2323,12 +2322,10 @@ export type ShelfPageView = {
 }
 
 export type HomeShelves = {
-  /** She has fewer Notas than the minimum: the home shows no row. */
-  readonly hidden: boolean
   readonly shelves: ReadonlyArray<ShelfView>
 }
 
-const NONE: HomeShelves = { hidden: false, shelves: [] }
+const NONE: HomeShelves = { shelves: [] }
 
 /** Her shelves; none when the engine refused them (the log says why). */
 async function homeShelves(
@@ -2336,9 +2333,6 @@ async function homeShelves(
   person: string,
 ): Promise<HomeShelves> {
   const options = { owner: person }
-  const few = valueOf(await engine.run(fewRatings({ person }), options))
-  if (few === null) return NONE
-  if (few) return { hidden: true, shelves: [] }
   const out = valueOf(await engine.run(shelves({ person }), options))
   if (out === null) return NONE
   const draw = await drawing(
@@ -2347,7 +2341,6 @@ async function homeShelves(
     out.shelves.flatMap((s) => s.films),
   )
   return {
-    hidden: false,
     shelves: out.shelves.map((s) => ({
       key: s.key,
       title: s.title,

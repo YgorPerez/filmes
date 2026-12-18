@@ -61,7 +61,7 @@ import { TAB_LANDINGS } from './dates'
 import { useInstallPath } from './page-pending'
 
 // Keep the no-script shelf synchronous on the server. In the browser only a real row needs the carousel, never the
-// skeleton or the rating goal.
+// skeleton.
 const { ShelfRow, ShelfItem } = import.meta.env.SSR
   ? await import('./ds/shelf-row')
   : {
@@ -1038,37 +1038,10 @@ function staggerOpenings(
   })
 }
 
-/** Where she stands toward the shelves: her Notas and the goal. */
-type ShelvesGoal = { ratings: number; needed: number }
-
-/** Why there is no shelf, in the place the rows would be. */
-function NoShelf({
-  goal,
-  hidden,
-}: {
-  goal: ShelvesGoal | null
-  hidden: boolean
-}) {
-  if (!hidden) return <p className="text-body-m text-fg-2">{SHELVES.none}</p>
-  return (
-    <section
-      aria-labelledby="prateleiras-titulo"
-      className="flex flex-col items-start gap-3 rounded-md border border-line bg-raised p-4 font-ui text-fg"
-    >
-      <h2 id="prateleiras-titulo" className="text-title-s">
-        {SHELVES.fewTitle}
-      </h2>
-      <p className="text-body-m text-pretty text-fg-2">
-        {SHELVES.few(goal?.ratings ?? null, goal?.needed ?? null)}
-      </p>
-      <AppLink
-        href={RATING_MODE_PATH}
-        className={buttonClass({ variant: 'secondary' })}
-      >
-        {SHELVES.rate}
-      </AppLink>
-    </section>
-  )
+/** No shelf came, though she has some on every host (#2184): the
+ * engine could not rank them now. */
+function NoShelf() {
+  return <p className="text-body-m text-fg-2">{SHELVES.none}</p>
 }
 
 /** Reads a page of the shelf `slug` from `cursor`: 'unknown' or null
@@ -1078,22 +1051,18 @@ type ShelfLoader = (
   cursor: number,
 ) => Promise<ShelfPageView | 'unknown' | null>
 
-/** Her shelves, one row each; why there is none when hidden or empty. A
- * visitor's Hoje (#2063) draws its Catálogo rows with them too. */
+/** Her shelves, one row each; a line when none came. A visitor's Hoje
+ * (#2063) draws its Catálogo rows with them too. */
 export function Shelves({
   shelves,
-  goal = null,
   load,
 }: {
   shelves: HomeShelves
-  /** Her Notas and the goal, for the line of a Dono with few. */
-  goal?: ShelvesGoal | null
   /** Brings more films to a row near its end; without it, each row
    * holds its first page. */
   load?: ShelfLoader
 }) {
-  if (shelves.hidden || shelves.shelves.length === 0)
-    return <NoShelf goal={goal} hidden={shelves.hidden} />
+  if (shelves.shelves.length === 0) return <NoShelf />
   const rows = staggerOpenings(shelves.shelves)
   return (
     <div className="flex flex-col gap-8 font-ui text-fg">
@@ -1314,23 +1283,19 @@ function ShelvesLoading() {
 // Before her first Nota, and before any Sessão, the home is the setup guide alone, with one call to action; the rest
 // and "Para contar" wait for her Notas (#1109). What she already has still shows under it: "Como foi?" above,
 // Continuar assistindo below (#1128). At the end, once, the invite to install the app on a
-// phone's browser (#1302). From her first Nota or Sessão the home has no guide: the shelves' line says how many Notas
-// are left, and the connector and the skipped steps wait in Meu gosto (#1223; before, the guide came back with the
+// phone's browser (#1302). From her first Nota or Sessão the home has no guide and shows her shelves whatever her
+// count of Notas (#2184), and the connector and the skipped steps wait in Meu gosto (#1223; before, the guide came back with the
 // connector, and the home had five calls).
-
-const FEW: HomeShelves = { hidden: true, shelves: [] }
 
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({
   shelves,
-  goal,
   load,
 }: {
   shelves: Promise<HomeShelves>
-  goal: ShelvesGoal | null
   load?: ShelfLoader
 }) {
-  return <Shelves shelves={use(shelves)} goal={goal} load={load} />
+  return <Shelves shelves={use(shelves)} load={load} />
 }
 
 /** Her shelves: streamed in while the engine ranks them, or drawn at
@@ -1338,24 +1303,16 @@ function LoadedShelves({
  * script). */
 function HomeShelvesRows({
   shelves,
-  goal,
-  few,
   load,
 }: {
   shelves: Promise<HomeShelves> | HomeShelves
-  goal: ShelvesGoal | null
-  /** Fewer Notas than the minimum, as the guide counts them (#923). */
-  few: boolean
   load?: ShelfLoader
 }) {
-  // Below the Notas minimum the engine gives no row: say so at once,
-  // with no skeleton promising rows (#1365).
-  if (few) return <Shelves shelves={FEW} goal={goal} />
   if (!(shelves instanceof Promise))
-    return <Shelves shelves={shelves} goal={goal} load={load} />
+    return <Shelves shelves={shelves} load={load} />
   return (
     <Suspense fallback={<ShelvesLoading />}>
-      <LoadedShelves shelves={shelves} goal={goal} load={load} />
+      <LoadedShelves shelves={shelves} load={load} />
     </Suspense>
   )
 }
@@ -1545,12 +1502,7 @@ export function Home({
         {continuing}
         {shelves && (
           <PlaybackFractions value={fractions}>
-            <HomeShelvesRows
-              shelves={shelves}
-              goal={setup && { ratings: setup.ratings, needed: setup.needed }}
-              few={setup?.fewRatings ?? false}
-              load={loadShelf}
-            />
+            <HomeShelvesRows shelves={shelves} load={loadShelf} />
           </PlaybackFractions>
         )}
         {/* Tonight's card above already shows it (#1417). */}

@@ -24,8 +24,7 @@ function useFixtureEngine() {
 
 test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste of anyone', async () => {
   const engine = useFixtureEngine()
-  const { hidden, shelves } = await visitorHome(engine, logEngineError)
-  expect(hidden).toBe(false)
+  const { shelves } = await visitorHome(engine, logEngineError)
   const [cinema, ...genres] = shelves
   expect(cinema).toMatchObject({
     key: 'cinema',
@@ -64,7 +63,7 @@ test('a visitor’s Hoje the engine refused is left without its rows, and read a
   const failing = vi.spyOn(engine, 'run').mockResolvedValue(refused as never)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
-  expect(await appVisitorHome()).toEqual({ hidden: false, shelves: [] })
+  expect(await appVisitorHome()).toEqual({ shelves: [] })
   failing.mockRestore()
   const { shelves } = await appVisitorHome()
   expect(shelves.length).toBeGreaterThan(0)
@@ -79,8 +78,11 @@ test('the app keeps a visitor’s Hoje, and a Dono still gets her own Prateleira
   expect(await appVisitorHome()).toBe(first)
   expect(run.mock.calls.length).toBe(calls)
 
-  // Bruno's are his own (the fixture gives him too few Notas for a row),
-  // none of the visitor's.
+  // Bruno's are his own, none of the visitor's: with 11 Notas, under the
+  // 20 of `[rating_percentile] min_ratings`, he still gets his Para você,
+  // as the app's Início and `/prateleiras/para-voce` show it (#2184).
   const own = await appHomeShelves('bruno')
-  expect(own).toEqual({ hidden: true, shelves: [] })
+  expect(own.shelves[0]?.slug).toBe('para-voce')
+  expect(own.shelves[0]?.films.length).toBeGreaterThan(0)
+  expect(own.shelves.map((s) => s.key)).not.toContain('cinema')
 })

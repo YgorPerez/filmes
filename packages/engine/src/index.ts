@@ -984,8 +984,6 @@ export {
   targetLabel,
   vetoId,
   type StatementTable,
-  fewRatings,
-  type FewRatingsRequest,
   type RatingProgressRequest,
   type RatingProgress,
   ratingProgress,

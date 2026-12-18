@@ -1,9 +1,8 @@
 // The home's Prateleiras (#654), over the build and the fixture copy:
-// Bruno, given 9 Notas more to reach the 20 of `[rating_percentile]
-// min_ratings`, sees "Para você" under the counter, and a tap lands on the
-// film's page. Writes Bruno's 9 Notas, the same on a retry and in the other
-// project. The line of a Dono with few Notas is the component's
-// (`src/ui/shelves.test.tsx`).
+// Bruno, given 9 Notas more (20, the `[rating_percentile] min_ratings`;
+// the shelves show below it too, #2184), sees "Para você" under the
+// counter, and a tap lands on the film's page. Writes Bruno's 9 Notas, the
+// same on a retry and in the other project.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personRate } from '@filmes/engine'
@@ -32,7 +31,7 @@ const MORE = [
   'tt9028402',
 ]
 
-/** Bruno's Notas up to the shelves, and his home. */
+/** Bruno's Notas up to the minimum, and his home. */
 async function homeWithShelves(page: Page) {
   await engineRun((engine) =>
     engine.run(

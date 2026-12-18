@@ -116,26 +116,6 @@ export const readRatingScale = (
     return ratingScale(own, population, weights.rating_percentile)
   })
 
-export interface FewRatingsRequest {
-  /** Slug, name or alias; "dono" is the Dono. */
-  readonly person: string
-}
-
-/** Whether the Pessoa has fewer Notas of her own than `[rating_percentile]
- * min_ratings` (`hasFewRatings`): the home leaves her Prateleiras out. */
-export const fewRatings = (
-  request: FewRatingsRequest,
-): Effect.Effect<
-  boolean,
-  EngineError | SqliteError,
-  Environment | Sqlite | DataStore
-> =>
-  Effect.gen(function* () {
-    const { slug } = yield* resolvePerson(request.person)
-    const { weights } = yield* Environment
-    return yield* (yield* Sqlite).read((db) => hasFewRatings(db, slug, weights))
-  })
-
 // The Fatos [facts] of a Pessoa in the database, from her file (`filmes/banco/pessoas.py`). The data reload loads
 // every Pessoa; a write to one Pessoa's file syncs only her rows, so what the Dono said counts in the next
 // Recomendação without a rebuild.
