@@ -1320,6 +1320,9 @@ const HOUSEHOLD_REFUSALS = [
   'login-opensubtitles',
   'opensubtitles-recusado',
   'opensubtitles-fora',
+  // A debrid key its service refused, or the service not answering (#2134).
+  'debrid-recusado',
+  'debrid-fora',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.

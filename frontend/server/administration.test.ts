@@ -23,6 +23,30 @@ import {
 const RECORDINGS = new URL('../../tests/fixture/gravacoes', import.meta.url)
   .pathname
 
+/** Premiumize's account endpoint takes any key (#2134); the rest of the
+ * network goes on as it was. */
+function premiumizeAccount() {
+  const real = globalThis.fetch
+  vi.stubGlobal(
+    'fetch',
+    (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.href !== 'https://www.premiumize.me/api/account/info')
+        return real(input, init)
+      return Promise.resolve(
+        Response.json({
+          status: 'success',
+          customer_id: '424242',
+          premium_until: 1803081600,
+        }),
+      )
+    },
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
+
 test('Casa administration refuses a transferred account even while its former person remains a Dono', async () => {
   const fixture = useFixture()
   const { engine, post } = await approvedDevice({
@@ -146,6 +170,7 @@ test('Casa administration requires a separate personal approval for this device 
 })
 
 test('Casa administration writes as the approving member, with no profile or account authority', async () => {
+  premiumizeAccount()
   const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
   const { api, pair, expire, tv, send: post } = device
   const other = await pair()
@@ -188,6 +213,15 @@ test('Casa administration writes as the approving member, with no profile or acc
     key: 'fixture-only-key',
   })
   expect(JSON.stringify(debrid)).not.toContain('fixture-only-key')
+  // The key was checked with Premiumize, and its badge reads live (#2134).
+  expect(debrid).toMatchObject({
+    status: {
+      debrid: {
+        state: 'active',
+        detail: { service: 'premiumize', account: '424242' },
+      },
+    },
+  })
   await change({ action: 'login', ...adminCredentials })
   const shared = (await (
     await api('entrar', undefined, adminCredentials)

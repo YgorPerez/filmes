@@ -117,6 +117,10 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
   await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
   await expect(section).toContainText('TorBox configurado em')
+  // TorBox took the key on save, and its badge fills in after the page (#2134).
+  await expect(section.getByRole('status')).toHaveText(
+    'TorBox ativo: conta casa-e2e, premium até 20/02/2027.',
+  )
   await expect(section).not.toContainText('fake-tv-debrid-token')
   await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
   await snap(page, info, 'casa-debrid-configurado')

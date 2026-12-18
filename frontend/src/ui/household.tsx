@@ -7,10 +7,12 @@ import {
   MemberList,
   SERVICE_SITES,
   type DebridService,
+  DEBRID_STATUS,
 } from '@filmes/finder/administration'
 import { ServiceSiteLink } from './service-site-link'
 import { HouseholdLoginForm } from './login'
 import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
+import { ServiceStatusBadge } from './household-service-status'
 import {
   type ReactNode,
   useEffect,
@@ -1098,6 +1100,13 @@ function HouseholdDebridSection({
               shortDate(debrid.configuredOn),
             )}
           </p>
+        )}
+        {debrid !== null && (
+          <ServiceStatusBadge
+            household={household}
+            service="debrid"
+            copy={DEBRID_STATUS}
+          />
         )}
         {debrid?.service === 'real-debrid' && (
           <RealDebrid

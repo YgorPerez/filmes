@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { householdsFromEngine } from './households'
@@ -21,6 +21,13 @@ test('the Casa page forms reach the engine as the Dono, the DeepL key among them
     FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
   })
   onTestFinished(engine.dispose)
+  // TorBox takes the debrid key (#2134): the save checks it first.
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ success: true, data: { email: 'casa@example.com' } }),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   const households = householdsFromEngine(engine)
   const act = async (action: Parameters<typeof households.act>[1]) =>
     (await households.act(casa, action, bruno)).exitCode

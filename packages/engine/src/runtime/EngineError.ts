@@ -212,6 +212,10 @@ const ERROR_REASONS = [
   'opensubtitles_login',
   'opensubtitles_refused',
   'opensubtitles_unavailable',
+  // The Casa's debrid key (#2134, `invalid_usage`): refused by its
+  // service, or the service could not be asked.
+  'debrid_refused',
+  'debrid_unavailable',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

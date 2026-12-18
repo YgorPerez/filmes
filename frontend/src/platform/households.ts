@@ -12,6 +12,7 @@ import {
   withLocalReading,
 } from '../../server/subtitles/local'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
+import { debridStatus } from '../../server/debrid-account'
 import type { ServiceStatuses } from '@filmes/finder/administration'
 import {
   checkService,
@@ -1055,16 +1056,11 @@ async function keyAction(
         as,
       )
     case 'debrid':
-      return engine.run(
-        setHouseholdDebrid({
-          household,
-          service: action.service,
-          key: action.key,
-        }),
-        as,
-      )
-    case 'debrid-remove':
-      return engine.run(removeHouseholdDebrid({ household }), as)
+    case 'debrid-remove': {
+      const done = await debridAct(engine, household, action, as)
+      if (done.exitCode === 0) forgetServiceStatus(household, 'debrid')
+      return done
+    }
     case 'deepl':
       return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
     case 'deepl-remove':
@@ -1146,6 +1142,40 @@ async function openSubtitlesAct(
     as,
   )
 }
+
+/** Saves or removes the Casa's debrid key (#2134): the key is checked
+ * with its service first, for a Dono of the Casa only, and kept only when
+ * the service takes it. */
+async function debridAct(
+  engine: Engine,
+  household: string,
+  action: Extract<HouseholdAction, { kind: 'debrid' | 'debrid-remove' }>,
+  as: As,
+): Promise<Outcome<unknown>> {
+  if (action.kind === 'debrid-remove')
+    return engine.run(removeHouseholdDebrid({ household }), as)
+  const { service, key } = action
+  const read = await engine.run(readHousehold({ household }), as)
+  if (read.exitCode !== 0) return read
+  const checked = await checkService((signal) =>
+    debridStatus(service, key, signal),
+  )
+  if (checked.state !== 'active') return debridRefused(checked.state)
+  return engine.run(setHouseholdDebrid({ household, service, key }), as)
+}
+
+/** The debrid service refused the key, or could not be asked (#2134): the
+ * form goes back saying which, and the key is not kept. */
+const debridRefused = (why: 'refused' | 'unavailable'): Outcome<never> => ({
+  exitCode: 2,
+  output: {
+    error: {
+      code: 'invalid_usage',
+      message: 'o serviço de debrid não aceitou a chave',
+      reason: why === 'refused' ? 'debrid_refused' : 'debrid_unavailable',
+    },
+  },
+})
 
 /** The value of an outcome that went through; null otherwise (the page
  * leaves out what did not open). */
@@ -1328,6 +1358,8 @@ const REFUSALS: Partial<Record<ErrorReason, HouseholdRefusal>> = {
   opensubtitles_login: 'login-opensubtitles',
   opensubtitles_refused: 'opensubtitles-recusado',
   opensubtitles_unavailable: 'opensubtitles-fora',
+  debrid_refused: 'debrid-recusado',
+  debrid_unavailable: 'debrid-fora',
 }
 
 function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {

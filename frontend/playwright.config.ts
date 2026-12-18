@@ -58,6 +58,8 @@ export const appEnv = (
   `GOOGLE_STUB_ORIGIN=http://localhost:${GOOGLE_PORT}`,
   // The subtitles addon answers from the fake server, never the network (#1942).
   `FILMES_OPENSUBTITLES_URL=http://localhost:${GOOGLE_PORT}/opensubtitles-v3/`,
+  // So do the debrid services' account checks (#2134).
+  `FILMES_DEBRID_URL=http://localhost:${GOOGLE_PORT}/debrid/`,
   `AUTH_DATABASE_PATH=${authDatabase}`,
   `DATA_REPO_PATH=${engine}/data`,
   `FILMES_CONFIG=${engine}/config`,

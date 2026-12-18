@@ -147,9 +147,52 @@ function openSubtitles(path: string): Reply {
   return json(200, { subtitles })
 }
 
+/** Each debrid service's user endpoint (#2134), which takes any key: the
+ * account of a Casa whose premium ends on 2027-02-20. */
+function debrid(path: string): Reply | null {
+  switch (path) {
+    case '/debrid/real-debrid/user':
+      return json(200, {
+        username: 'casa-e2e',
+        type: 'premium',
+        expiration: '2027-02-20T00:00:00.000Z',
+      })
+    case '/debrid/torbox/user/me':
+      return json(200, {
+        success: true,
+        data: {
+          email: 'casa-e2e',
+          plan: 2,
+          premium_expires_at: '2027-02-20T00:00:00Z',
+        },
+      })
+    case '/debrid/alldebrid/user':
+      return json(200, {
+        status: 'success',
+        data: {
+          user: {
+            username: 'casa-e2e',
+            isPremium: true,
+            premiumUntil: 1803081600,
+          },
+        },
+      })
+    case '/debrid/premiumize/account/info':
+      return json(200, {
+        status: 'success',
+        customer_id: 'casa-e2e',
+        premium_until: 1803081600,
+      })
+    default:
+      return null
+  }
+}
+
 async function route(request: IncomingMessage, url: URL): Promise<Reply> {
   if (url.pathname.startsWith('/opensubtitles-v3/'))
     return openSubtitles(decodeURIComponent(url.pathname))
+  const account = debrid(url.pathname)
+  if (account) return account
   switch (url.pathname) {
     case '/authorize':
       return authorize(url.searchParams)
