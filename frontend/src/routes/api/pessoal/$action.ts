@@ -9,8 +9,8 @@ async function handle({
   request: Request
   params: { action: string }
 }) {
-  const { servePersonal } = await import('#/platform/finder-personal')
-  return servePersonal(request, params.action)
+  const { handlePersonalRequest } = await import('#/platform/mcp-endpoint')
+  return handlePersonalRequest(request, params.action)
 }
 
 export const Route = createFileRoute('/api/pessoal/$action')({

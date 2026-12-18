@@ -11,7 +11,6 @@ import type {
   PersonalWatch,
 } from '@filmes/finder/personal'
 import type { AuthInfo } from '@modelcontextprotocol/server'
-import { appEngine } from './engine'
 import {
   attemptLimit,
   authFromEnvironment,
@@ -39,13 +38,13 @@ const reply = (body: unknown, status = 200) =>
     headers: { 'Cache-Control': 'private, no-store' },
   })
 
-/** Her Conta and Pessoa from a `finder` token, or the refusal. */
-async function holder(request: Request, verify: PersonalDeps['verify']) {
-  const token = /^Bearer ([\w.~+/-]+=*)$/i.exec(
+const bearerToken = (request: Request) =>
+  /^Bearer ([\w.~+/-]+=*)$/i.exec(
     request.headers.get('authorization') ?? '',
   )?.[1]
-  if (!token) return reply({ error: 'unauthorized' }, 401)
-  const auth = await verify(token).catch(() => null)
+
+/** Her Conta and Pessoa from what the OAuth server knows of a token, or the refusal. */
+function holderOf(auth: AuthInfo | null) {
   const account = auth?.extra?.account
   const owner = auth?.extra?.owner as Owner | undefined
   if (!auth || typeof account !== 'string' || !owner)
@@ -53,6 +52,13 @@ async function holder(request: Request, verify: PersonalDeps['verify']) {
   if (!auth.scopes.includes(FINDER_SCOPE))
     return reply({ error: 'insufficient_scope' }, 403)
   return { account, owner }
+}
+
+/** Her Conta and Pessoa from a `finder` token, or the refusal. */
+async function holder(request: Request, verify: PersonalDeps['verify']) {
+  const token = bearerToken(request)
+  if (!token) return reply({ error: 'unauthorized' }, 401)
+  return holderOf(await verify(token).catch(() => null))
 }
 
 const watchOf = (item: {
@@ -81,39 +87,50 @@ const watchOf = (item: {
   source: item.source.kind,
 })
 
-async function read(
-  action: string,
+type Signed = { account: string; owner: Owner }
+
+async function readProfile(engine: Engine, { account, owner }: Signed) {
+  const me = owner.person
+  const done = await engine.run(publicProfile({ handle: me, viewer: me }), {
+    owner: me,
+    account,
+  })
+  if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
+  const { output } = done
+  const profile: PersonalProfile = {
+    person: output.handle,
+    name: output.name,
+    memberSince: output.memberSince,
+    public: output.public,
+    showHistory: output.showHistory ?? true,
+    counts: output.counts,
+    favorites: output.favorites.map(({ film, title, year }) => ({
+      film,
+      title,
+      year,
+    })),
+  }
+  return reply(profile)
+}
+
+/** The `antes` of a history page, or null when it cannot be one. */
+function cursorOf(url: URL) {
+  const before = url.searchParams.get('antes')
+  if (before === null) return undefined
+  return before === '' || before.length > CURSOR_MAX ? null : before
+}
+
+async function readHistory(
   url: URL,
   engine: Engine,
-  { account, owner }: { account: string; owner: Owner },
+  { account, owner }: Signed,
 ) {
-  const as = { owner: owner.person, account }
+  const before = cursorOf(url)
+  if (before === null) return reply({ error: 'invalid_request' }, 400)
   const me = owner.person
-  if (action === 'perfil') {
-    const done = await engine.run(publicProfile({ handle: me, viewer: me }), as)
-    if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
-    const { output } = done
-    const profile: PersonalProfile = {
-      person: output.handle,
-      name: output.name,
-      memberSince: output.memberSince,
-      public: output.public,
-      showHistory: output.showHistory ?? true,
-      counts: output.counts,
-      favorites: output.favorites.map(({ film, title, year }) => ({
-        film,
-        title,
-        year,
-      })),
-    }
-    return reply(profile)
-  }
-  const before = url.searchParams.get('antes') ?? undefined
-  if (before !== undefined && (before === '' || before.length > CURSOR_MAX))
-    return reply({ error: 'invalid_request' }, 400)
   const done = await engine.run(
     history({ person: me, viewer: me, ...(before && { before }) }),
-    as,
+    { owner: me, account },
   )
   if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
   const page: PersonalHistory = {
@@ -139,17 +156,24 @@ export async function personalRequest(
   const time = now()
   if (reads.waiting(signed.account, time)) return reply({ error: 'busy' }, 429)
   reads.wrong(signed.account, time)
-  return read(action, new URL(request.url), engine, signed)
+  return action === 'perfil'
+    ? readProfile(engine, signed)
+    : readHistory(new URL(request.url), engine, signed)
 }
 
 const appReads = attemptLimit(READS)
 
-export function servePersonal(request: Request, action: string) {
+/** `personalRequest` with the app's OAuth server and engine, which the caller gives (`mcp-endpoint.ts`). */
+export function servePersonal(
+  request: Request,
+  action: string,
+  engine: Engine,
+) {
   const oauth = authFromEnvironment().oauth
   if (!oauth) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
     verify: (token) => oauth.verifyAccessToken(token),
-    engine: appEngine(),
+    engine,
     reads: appReads,
   })
 }

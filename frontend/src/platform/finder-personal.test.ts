@@ -23,6 +23,7 @@ async function signedIn(
   const tokens: Record<string, string[]> = {
     phone: ['finder', 'offline_access'],
     mcp: ['mcp', 'offline_access'],
+    orphan: ['finder'],
   }
   const verify = async (token: string) => {
     const scopes = tokens[token]
@@ -31,7 +32,7 @@ async function signedIn(
       token,
       clientId: 'client',
       scopes,
-      extra: { account, owner: tvOwner },
+      extra: token === 'orphan' ? {} : { account, owner: tvOwner },
     }
   }
   const ask = (path: string, init: RequestInit = {}) =>
@@ -53,6 +54,10 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
     (await ask('perfil', { headers: { cookie: '__Host-session=x' } })).status,
   ).toBe(401)
   expect((await ask('perfil', bearer('unknown'))).status).toBe(401)
+  expect(
+    (await ask('perfil', { headers: { authorization: 'Basic phone' } })).status,
+  ).toBe(401)
+  expect((await ask('perfil', bearer('orphan'))).status).toBe(401)
   const mcp = await ask('perfil', bearer('mcp'))
   expect(mcp.status).toBe(403)
   expect(await mcp.json()).toEqual({ error: 'insufficient_scope' })
@@ -104,6 +109,7 @@ test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never ca
   expect(
     (await ask('historico?antes=' + 'x'.repeat(301), bearer('phone'))).status,
   ).toBe(400)
+  expect((await ask('historico?antes=', bearer('phone'))).status).toBe(400)
 })
 
 test('Entrada pessoal: a Conta that reads too fast waits', async () => {
