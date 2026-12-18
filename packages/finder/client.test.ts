@@ -1364,3 +1364,28 @@ void test('a group keeps to its youngest child, and the picker says her limit (#
   )
   assert.equal(childDescription({}), '')
 })
+
+await test('the TV asks for her Perfil and a Lista with her person, and refuses an answer that is not one (#2155)', async () => {
+  const asked: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    asked.push([action, body])
+    if (action === 'perfil')
+      return {
+        profile: { profile: { handle: 'bruno', name: 'Bruno' }, lists: [] },
+        history: { items: [], total: 0, next: null },
+      }
+    if (action === 'lista') return { list: { items: [] }, name: 'Bruno' }
+    return {}
+  })
+  const perfil = await client.socialProfile('bruno')
+  assert.equal(perfil.profile.profile.name, 'Bruno')
+  const list = await client.socialList('bruno', '0123456789')
+  assert.equal(list.name, 'Bruno')
+  assert.deepEqual(asked, [
+    ['perfil', { person: 'bruno' }],
+    ['lista', { person: 'bruno', id: '0123456789' }],
+  ])
+  const broken = finderClient(async () => ({ profile: null }))
+  await assert.rejects(broken.socialProfile('bruno'))
+  await assert.rejects(broken.socialList('bruno', '0123456789'))
+})
