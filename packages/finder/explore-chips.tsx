@@ -1,0 +1,185 @@
+import { useState } from 'react'
+import { Image, ScrollView, Text, View } from 'react-native'
+import { Choice, label, link } from './access'
+import { muted } from './cinema'
+import {
+  EXPLORE_WORDS,
+  type ExploreChoice,
+  type ExploreChrome,
+} from './explore-chrome'
+import type { GallerySearch } from './filter-query'
+import type { Filters } from './discovery'
+
+// Explorar's chips on the phone and the TV (#2154, map #2146): the same
+// sort, quick chips, service logos and removable chips the web draws, from
+// the chrome the server sends with the cards. A chip opens its menu under
+// the row; a choice or a removable chip applies its query at once. The
+// phone scrolls the row sideways; the TV wraps it, so the D-pad reaches
+// every chip.
+
+/** The app's filters for a query the chrome gives: the same fields as the
+ * web's address, and the group the screen keeps (Assistir com). */
+export function filtersOf(next: GallerySearch, current: Filters): Filters {
+  const fields = Object.fromEntries(
+    Object.entries(next).map(([key, value]) => [key, String(value)]),
+  )
+  return current.grupo ? { ...fields, grupo: current.grupo } : fields
+}
+
+type Menu = 'sort' | ExploreChrome['quick'][number]['id']
+
+export function ExploreChips({
+  chrome,
+  filters,
+  apply,
+  more,
+  television,
+  preferred = false,
+}: {
+  chrome: ExploreChrome
+  filters: Filters
+  apply: (next: Filters) => void
+  /** Opens the panel of every filter. */
+  more: () => void
+  television: boolean
+  /** The D-pad starts on the first chip (no result to start on). */
+  preferred?: boolean
+}) {
+  const [open, setOpen] = useState<Menu>()
+  const [said, setSaid] = useState('')
+  const go = (next: GallerySearch) => {
+    setOpen(undefined)
+    apply(filtersOf(next, filters))
+  }
+  const toggle = (menu: Menu) => setOpen(open === menu ? undefined : menu)
+  const menu =
+    open === 'sort'
+      ? { choices: chrome.sort?.choices ?? [], foot: undefined }
+      : chrome.quick.find((chip) => chip.id === open)
+  const chips = [
+    ...(chrome.sort
+      ? [{ id: 'sort' as const, text: chrome.sort.text, on: false }]
+      : []),
+    ...chrome.quick,
+  ].map((chip, i) => (
+    <Choice
+      key={chip.id}
+      preferred={preferred && i === 0}
+      selected={chip.on || open === chip.id}
+      onPress={() => toggle(chip.id)}
+      accessibilityLabel={chip.text + (open === chip.id ? ', aberto' : '')}
+    >
+      <Text className={chip.on ? link : label}>
+        {chip.text} {open === chip.id ? '▴' : '▾'}
+      </Text>
+    </Choice>
+  ))
+  chips.push(
+    <Choice key="more" onPress={more}>
+      <Text className={label}>
+        {chrome.more > 0
+          ? EXPLORE_WORDS.moreFilters + ' · ' + chrome.more
+          : EXPLORE_WORDS.moreFilters}
+      </Text>
+    </Choice>,
+  )
+  return (
+    <View className="gap-2">
+      {television ? (
+        <View className="flex-row flex-wrap gap-2">{chips}</View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View className="flex-row gap-2">{chips}</View>
+        </ScrollView>
+      )}
+      {menu && (
+        <View className="flex-row flex-wrap gap-2">
+          {menu.choices.map((choice) => (
+            <MenuChoice key={choice.key} choice={choice} go={go} />
+          ))}
+          {menu.foot && <Text className={muted}>{menu.foot}</Text>}
+        </View>
+      )}
+      <ActiveChips
+        chrome={chrome}
+        take={(chip) => {
+          setSaid(chip.removed)
+          go(chip.without)
+        }}
+      />
+      {said !== '' && (
+        <Text accessibilityLiveRegion="polite" className={muted}>
+          {said}
+        </Text>
+      )}
+    </View>
+  )
+}
+
+/** One choice of an open menu: a service with its logo before its name. */
+function MenuChoice({
+  choice,
+  go,
+}: {
+  choice: ExploreChoice
+  go: (next: GallerySearch) => void
+}) {
+  const logo = choice.logo?.logo
+  return (
+    <Choice
+      selected={choice.on}
+      onPress={() => go(choice.next)}
+      accessibilityLabel={choice.label + (choice.on ? ', ligado' : '')}
+    >
+      <View className="flex-row items-center gap-2">
+        {logo && (
+          <Image
+            accessible={false}
+            source={{ uri: logo }}
+            style={{ width: 28, height: 28, borderRadius: 6 }}
+          />
+        )}
+        <Text className={choice.on ? link : label}>
+          {choice.on ? '✓ ' : ''}
+          {choice.label}
+        </Text>
+      </View>
+    </Choice>
+  )
+}
+
+/** What is on, each a chip a tap takes out. */
+function ActiveChips({
+  chrome,
+  take,
+}: {
+  chrome: ExploreChrome
+  take: (chip: ExploreChrome['active'][number]) => void
+}) {
+  if (chrome.active.length === 0) return null
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {chrome.active.map((chip) => (
+        <Choice
+          key={chip.key}
+          selected={chip.state !== 'exclude'}
+          excluded={chip.state === 'exclude'}
+          accessibilityLabel={
+            (chip.state === 'exclude' ? 'Tirar sem ' : 'Tirar ') + chip.label
+          }
+          onPress={() => take(chip)}
+        >
+          <Text
+            className={
+              chip.state === 'exclude'
+                ? 'text-title-s text-on-excluded line-through'
+                : link
+            }
+          >
+            {chip.label} ✕
+          </Text>
+        </Choice>
+      ))}
+    </View>
+  )
+}

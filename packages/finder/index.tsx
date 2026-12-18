@@ -115,6 +115,7 @@ import {
   type Opening,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
+import { ExploreChips } from './explore-chips'
 import { SessionScreen } from './session-screen'
 import { TitleSections } from './title-sections'
 import { devicePageStore, offlineNote, savedPages } from './page-cache'
@@ -1952,18 +1953,37 @@ function Finder() {
                 {status?.notice && (
                   <Text className={label}>{status.notice}</Text>
                 )}
-                {status && (
-                  <Choice
-                    preferred={!films.length}
-                    onPress={() =>
-                      setScreen({
-                        ...screen,
-                        search: { ...search, editing: true },
-                      })
-                    }
-                  >
-                    <Text className={label}>Filtros · {status.title}</Text>
-                  </Choice>
+                {status && search.results?.chrome ? (
+                  <>
+                    <Text className={label}>{status.title}</Text>
+                    <ExploreChips
+                      chrome={search.results.chrome}
+                      filters={search.filters}
+                      apply={explore}
+                      more={() =>
+                        setScreen({
+                          ...screen,
+                          search: { ...search, editing: true },
+                        })
+                      }
+                      television={device.television}
+                      preferred={!films.length}
+                    />
+                  </>
+                ) : (
+                  status && (
+                    <Choice
+                      preferred={!films.length}
+                      onPress={() =>
+                        setScreen({
+                          ...screen,
+                          search: { ...search, editing: true },
+                        })
+                      }
+                    >
+                      <Text className={label}>Filtros · {status.title}</Text>
+                    </Choice>
+                  )
                 )}
                 {search.status === 'failed' && (
                   <Choice

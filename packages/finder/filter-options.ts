@@ -2,7 +2,7 @@ import {
   GALLERY_PARAMS,
   LIST_GROUPS,
   GALLERY_AGE_RATINGS,
-} from './filter-fields'
+} from './filter-fields.ts'
 type BrowseOption = { id: string; label: string }
 type ListOptions = {
   genres: readonly BrowseOption[]

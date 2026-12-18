@@ -14,6 +14,7 @@ import {
   playback,
 } from '../../test/finder'
 import type { TitleCard } from '@filmes/finder/title-card'
+import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import { galleryPage } from './people'
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
@@ -38,6 +39,42 @@ test('Finder discovery matches Explorar for genres, exclusions and empty results
       total: page!.total,
     })
   }
+})
+
+test('Finder: Explorar sends the chips the web draws: sort, quick, logos, removable (#2154)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const body = (await (
+    await explore({ genero: 'Drama', 'sem-genero': 'Horror', ordem: 'nota' })
+  ).json()) as { chrome: ExploreChrome }
+  const { chrome } = body
+  expect(chrome.sort?.text).toBe('Ordenar: Nota do IMDb')
+  expect(chrome.quick.map((chip) => chip.id)).toEqual([
+    'genres',
+    'decades',
+    'rating',
+    'services',
+    'seen',
+  ])
+  expect(chrome.quick[0]).toMatchObject({ text: 'Gênero: Drama', on: true })
+  expect(chrome.active).toContainEqual(
+    expect.objectContaining({
+      label: 'Drama',
+      state: 'include',
+      without: { 'sem-genero': 'Horror', ordem: 'nota' },
+    }),
+  )
+  expect(
+    chrome.active.find((chip) => chip.state === 'exclude')?.removed,
+  ).toMatch(/^Tirei sem /)
+})
+
+test('Finder: in a group, Explorar sends no order and no Já vi chip (#2154)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const response = await explore({ grupo: 'iara' })
+  expect(response.status).toBe(200)
+  const { chrome } = (await response.json()) as { chrome: ExploreChrome }
+  expect(chrome.sort).toBeUndefined()
+  expect(chrome.quick.map((chip) => chip.id)).not.toContain('seen')
 })
 
 test('Finder: search and shelves send the title card the web draws (#2151)', async () => {
