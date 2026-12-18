@@ -44,7 +44,9 @@ internal class PanelSection(
     val title: String,
     val choices: List<PanelChoice> = emptyList(),
     val stepper: PanelStepper? = null,
-    val note: String? = null
+    val note: String? = null,
+    /** Lines that only tell, such as Detalhes'. */
+    val facts: List<PanelFact> = emptyList()
 )
 
 /**
@@ -83,6 +85,8 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
     /** The sections whose "Outros idiomas" the viewer opened. */
     private val unfolded = mutableSetOf<String>()
     val isOpen get() = visibility == VISIBLE
+    /** Told the submenu on screen, or null when none is. */
+    var onPage: (String?) -> Unit = {}
 
     init {
         visibility = GONE
@@ -115,6 +119,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         sections = content
         menu = null
         submenu = null
+        onPage(null)
         unfolded.clear()
         heading = title
         visibility = VISIBLE
@@ -130,7 +135,8 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         heading = title
         unfolded.clear()
         visibility = VISIBLE
-        submenu = row?.takeIf { label -> rows().any { it.label == label && it.list != null } }
+        submenu = row?.takeIf { label -> rows().any { it.label == label && it.opens } }
+        onPage(submenu)
         if (submenu != null) build(null, null) else buildMenu(null)
     }
 
@@ -139,6 +145,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         visibility = GONE
         menu = null
         submenu = null
+        onPage(null)
         body.removeAllViews()
         closed()
     }
@@ -148,6 +155,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         val row = submenu
         if (row == null || menu == null) return close()
         submenu = null
+        onPage(null)
         buildMenu(row)
     }
 
@@ -163,7 +171,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (isOpen && event.action == KeyEvent.ACTION_DOWN) {
             val row = (findFocus()?.tag as? String)?.removePrefix("menu:")
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && row != null && menu?.invoke()?.any { it.label == row && it.list != null } == true) {
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && row != null && menu?.invoke()?.any { it.label == row && it.opens } == true) {
                 findFocus()?.performClick()
                 return true
             }
@@ -205,13 +213,15 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
     private fun build(section: String?, row: String?) {
         body.removeAllViews()
         val open = submenu
-        val groups = if (open != null) listOfNotNull(menu?.invoke()?.firstOrNull { it.label == open }?.list) else sections()
+        val groups = if (open != null) menu?.invoke()?.firstOrNull { it.label == open }?.lists.orEmpty() else sections()
         head(open ?: heading, open != null)
         var target: View? = null
+        var onChosen = false
         for (group in groups) {
             // A list named as the panel needs no heading of its own.
             if (group.title != title.text.toString()) body.addView(heading(group.title))
             group.note?.let { body.addView(note(it)) }
+            group.facts.forEach { body.addView(fact(it)) }
             val focusHere = group.key == section || open != null
             // The other languages stay folded until opened, unless one of them is on (#2047).
             val folded = group.key !in unfolded && group.choices.none { it.folded && it.selected }
@@ -232,7 +242,11 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
                 body.addView(view)
                 if (target == null && (id == row || (row == null && focusHere && (choice.selected || index == 0))))
                     target = view
-                if (row == null && focusHere && choice.selected) target = view
+                // The first checked row of the list takes the focus.
+                if (row == null && focusHere && choice.selected && !onChosen) {
+                    target = view
+                    onChosen = true
+                }
             }
             group.stepper?.let { stepper ->
                 val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -274,6 +288,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
 
     private fun opened(label: String) {
         submenu = label
+        onPage(label)
         build(null, null)
     }
 
@@ -308,9 +323,9 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         addView(icon(row.icon, colors), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
         addView(label(row.label, colors, "archivo-latin-650"), LinearLayout.LayoutParams(0, -2, 1f))
         row.value?.let { addView(label(it, quiet, "archivo-latin-500"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
-        if (row.list != null) addView(icon(R.drawable.player_chevron, quiet), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
+        if (row.opens) addView(icon(R.drawable.player_chevron, quiet), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
         setOnClickListener {
-            if (row.list != null) opened(row.label)
+            if (row.opens) opened(row.label)
             else {
                 close()
                 row.act?.invoke()
@@ -349,6 +364,40 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         textToken(R.dimen.finder_text_body_m)
         setTextColor(token(R.color.finder_fg2))
         setPadding(dp(4), 0, 0, dp(6))
+    }
+
+    /**
+     * A line of Detalhes: its label over its value, and its notes under. It takes the focus, so
+     * the D-pad scrolls through a long one on TV.
+     */
+    private fun fact(fact: PanelFact) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        isFocusable = true
+        background = rowBackground(false)
+        setPadding(dp(4), dp(6), dp(4), dp(6))
+        val fg = ColorStateList(arrayOf(focus, intArrayOf()), intArrayOf(token(R.color.finder_canvas), token(R.color.finder_fg)))
+        val quiet = ColorStateList(arrayOf(focus, intArrayOf()), intArrayOf(token(R.color.finder_canvas), token(R.color.finder_fg2)))
+        fun line(value: CharSequence, size: Int, font: String, tint: ColorStateList) = TextView(context).apply {
+            text = value
+            typeface = cinemaFont(font)
+            textToken(size)
+            setTextColor(tint)
+            isDuplicateParentStateEnabled = true
+            // Long release names break after their dots, not mid-word.
+            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
+        }
+        fact.label?.let { addView(line(it, R.dimen.finder_text_body_m, "archivo-latin-500", quiet)) }
+        val value = android.text.SpannableString(fact.value)
+        fact.mark?.let { value.setSpan(android.text.style.ForegroundColorSpan(token(R.color.finder_mark_ink)), it.first,
+            it.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        addView(when (fact.kind) {
+            PanelFact.Kind.TITLE -> line(value, R.dimen.finder_text_title_m, "archivo-condensed-latin-800", fg)
+            PanelFact.Kind.SUBTITLE -> line(value, R.dimen.finder_text_title_s, "archivo-latin-650", fg)
+            PanelFact.Kind.QUIET -> line(value, R.dimen.finder_text_body_m, "archivo-latin-500", quiet)
+            PanelFact.Kind.BODY -> line(value, R.dimen.finder_text_body_l, "archivo-latin-500", fg)
+        })
+        fact.notes.forEach { addView(line(it.replace(".", ".\u200B"), R.dimen.finder_text_body_m, "archivo-latin-500", quiet)) }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
 
     /** "Outros idiomas", the web's `<details>`: opens or folds the languages that are not hers. */

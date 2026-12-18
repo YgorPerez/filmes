@@ -56,23 +56,29 @@ internal fun trackSections(media: Player?, playback: TitlePlayback?, picked: () 
             delayLabel(playback.subtitleDelayMs), "−0,1 s", "+0,1 s",
             { playback.shiftSubtitles(-100) }, { playback.shiftSubtitles(100) }),
             note = "Para mais tarde, +; para antes, −.")
-        sections += PanelSection("size", "Tamanho da legenda", listOf(80 to "Pequena", 100 to "Média", 130 to "Grande").map { (size, label) ->
-            PanelChoice(label, playback.subtitleSizePercent == size) {
-                playback.subtitleSizePercent = size
-                picked()
-            }
-        })
-        sections += PanelSection("color", "Cor da legenda", listOf(
-            R.color.finder_subtitle_white to "Branca", R.color.finder_subtitle_yellow to "Amarela",
-            R.color.finder_subtitle_cyan to "Ciano", R.color.finder_subtitle_green to "Verde"
-        ).map { (color, label) ->
-            PanelChoice(label, playback.subtitleColor == color) {
-                playback.subtitleColor = color
-                picked()
-            }
-        })
     }
     return sections
+}
+
+/**
+ * Detalhes › Em reprodução (#2055, #2057), as the web's `playingFacts`: the source [playing], the
+ * audio and the subtitle [media] plays, named as Áudio e legendas names them; the audio is the
+ * source's when Media3 lists none, and the delay shows when it is not zero.
+ */
+internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: TitlePlayback?): List<PanelFact> {
+    val tracks = media?.currentTracks
+    val audio = tracks?.available(C.TRACK_TYPE_AUDIO)?.withIndex()
+        ?.firstOrNull { (_, track) -> track.group.isTrackSelected(track.index) }
+        ?.let { (i, track) -> trackName(track.format, i + 1, true) }
+    val subtitle = subtitleSection(tracks?.available(C.TRACK_TYPE_TEXT).orEmpty(), playback) {}
+        .choices.firstOrNull { it.selected }
+    val delay = playback?.subtitleDelayMs ?: 0L
+    return listOf(
+        PanelFact(playing.picture, "Fonte", listOfNotNull(playing.provider, playing.release)),
+        PanelFact(audio ?: playing.audio ?: "Faixa do arquivo", "Áudio"),
+        PanelFact(subtitle?.label ?: "Sem legendas", "Legenda",
+            listOfNotNull(subtitle?.note, if (subtitle?.note != null && delay != 0L) "Atraso de " + delayLabel(delay) else null))
+    )
 }
 
 internal fun delayLabel(ms: Long): String {

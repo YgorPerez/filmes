@@ -60,7 +60,7 @@ class SubtitleListTest {
     }
 
     @Test fun languagePriorityBeatsMatchQualityAndOnlyListedLanguagesStartAutomatically() {
-        val plan = FinderPlaybackPlan("en", "en", "pt-br", true, 100, R.color.finder_subtitle_white, listOf("es", "en"))
+        val plan = FinderPlaybackPlan("en", "en", "pt-br", true, subtitleFallbacks = listOf("es", "en"))
         val choices = listOf(Caption("en"), Caption("es", SubtitleOrigin.IMDB))
         assertEquals(1, plan.subtitleIndex("", choices))
         assertEquals(2, plan.subtitleIndex("", choices + Caption("pt-BR", SubtitleOrigin.TRANSLATED)))

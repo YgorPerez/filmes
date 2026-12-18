@@ -87,6 +87,15 @@ private fun providerLabel(detail: SourceDetail): String? {
     return listOf(names, detail.site.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
 }
 
+/** Detalhes uses the same source labels as Opções › Fonte. */
+internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
+    val detail = SourceDetail.list(details).firstOrNull { it.next == playing } ?: return PlayingDetails("Fonte $playing")
+    val picture = listOfNotNull(detail.resolution?.let(::resolutionLabel), detail.codec,
+        detail.hdr.joinToString(" · ").ifEmpty { null }, detail.size?.let(::sizeLabel))
+    return PlayingDetails(picture.joinToString(" · ").ifEmpty { "Fonte $playing" },
+        providerLabel(detail), detail.release, audioLabel(detail.audio, detail.channels))
+}
+
 private fun badgesOf(detail: SourceDetail): List<String> {
     val badges = listOfNotNull(
         detail.codec,

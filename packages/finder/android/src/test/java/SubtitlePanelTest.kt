@@ -26,7 +26,7 @@ class SubtitlePanelTest {
     private val media = object : ForwardingPlayer(exo) {
         override fun getCurrentTracks() = tracks
     }
-    private val plan = FinderPlaybackPlan("en", "en", "pt-br", false, 100, R.color.finder_subtitle_white, listOf("es"))
+    private val plan = FinderPlaybackPlan("en", "en", "pt-br", false, subtitleFallbacks = listOf("es"))
     private val playback = TitlePlayback(plan)
     private val legendas = "/api/legendas/${"a".repeat(32)}.vtt"
     private val subtitles = ExternalSubtitle.list(JSONArray("""[
@@ -73,6 +73,9 @@ class SubtitlePanelTest {
     @Test fun aSyncedSubtitleOffersDesfazerThenSincronizarDeNovoFromTheCurrentSecond() {
         playback.open(media, "https://fixture.test/1", subtitles)
         tracks = text(*formats, selected = 1)
+        fun details() = playingFacts(PlayingDetails("4K"), media, playback).last()
+        assertEquals("Português 1", details().value)
+        assertEquals(listOf("do título · OpenSubtitles · Farol.2019.1080p · sincronizada automaticamente"), details().notes)
         fun sync() = sections().single { it.key == "sync" }
         fun loaded() = exo.currentMediaItem!!.localConfiguration!!.subtitleConfigurations.first().uri.toString()
         assertEquals(listOf("Desfazer", "Sincronizar de novo"), sync().choices.map { it.label })
@@ -84,6 +87,7 @@ class SubtitlePanelTest {
         sync().choices.first().pick()
         assertEquals("$ORIGIN/api/legendas/${"b".repeat(32)}.vtt", loaded())
         assertEquals(95_400, exo.currentPosition)
+        assertEquals(listOf("do título · OpenSubtitles · Farol.2019.1080p"), details().notes)
         assertEquals("No tempo original da legenda", sync().note!!.lines().first())
         assertEquals(listOf("Sincronizar de novo"), sync().choices.map { it.label })
         assertEquals("do título · OpenSubtitles · Farol.2019.1080p", legendas().choices[1].note)

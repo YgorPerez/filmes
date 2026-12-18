@@ -92,6 +92,7 @@ import {
   QueryClient,
 } from '@tanstack/react-query'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
+import { scoreOf, strongestLine } from '#/content/player-details'
 import { ServiceLogo } from './explore-tabs'
 import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
 import {
@@ -2391,21 +2392,6 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
-type ViewerLine = FilmPageViewer['lines'][number]
-
-/** Weak, moderate, strong: the higher, the stronger. */
-const rank = (line: ViewerLine) =>
-  ['weak', 'moderate', 'strong'].indexOf(line.strength)
-
-/** Her strongest Evidência for the film, the first of the ficha's lines of
- * that Força (#2052); none that weighs against it. */
-function strongestLine({ lines }: FilmPageViewer) {
-  let best: ViewerLine | undefined
-  for (const line of lines)
-    if (!line.against && (!best || rank(line) > rank(best))) best = line
-  return best?.text ?? null
-}
-
 /** What the player tells about the film: its facts, her Nota or else her
  * Nota prevista (#2050) and her strongest Evidência (#2052) for the pause
  * screen. */
@@ -2413,16 +2399,12 @@ function playerDetails(
   page: FilmPage,
   viewer: NonNullable<FilmPage['viewer']>,
 ) {
-  const { rating, predicted } = viewer
-  const score = rating
-    ? { predicted: false, text: rating.text }
-    : predicted && { predicted: true, text: predicted.text }
   const { ageRating, convertedRating, backdrop } = page.details
   return {
     ...page,
     backdrop,
     ageRating: ageRating ?? convertedRating?.rating,
-    score,
+    score: scoreOf(viewer),
     evidence: strongestLine(viewer),
   }
 }

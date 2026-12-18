@@ -1,7 +1,6 @@
 package cloud.temestudo.finder
 
 import android.content.Context
-import android.graphics.Color
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -15,8 +14,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.text.TextOutput
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -38,9 +38,20 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
     @Volatile var subtitleDelayMs = 0L
-    /** The caption size and colour the viewer picked in the panel; the plan's by default. */
-    var subtitleSizePercent = plan?.subtitleSizePercent ?: 100
-    var subtitleColor = plan?.subtitleColor ?: R.color.finder_subtitle_white
+    /** The Aparência da legenda: the plan's, until the viewer picks another in Opções for this viewing. */
+    internal var appearance = plan?.appearance ?: SubtitleAppearance()
+        set(value) {
+            field = value
+            styled = true
+        }
+    /** Without a plan, the source's own caption style shows until the viewer picks a look. */
+    private var styled = plan != null
+    /** The controls show: the cues keep clear of them. */
+    internal var controlsShown = false
+    /** Opções › Aparência da legenda is open: a sample line stands in while no cue shows. */
+    internal var sample = false
+    /** Where the text renderers' cues go, to place them again after a change. */
+    internal var cues: PlacedCues? = null
 
     /** Velocidade (#2053), kept across sources; 1 is Normal. */
     var speed = 1f
@@ -53,13 +64,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         delayChanged?.invoke(subtitleDelayMs)
     }
 
-    /** Applies the caption style to [view]'s subtitles. */
+    /** Applies the Aparência da legenda to [view]'s subtitles, and places them clear of the controls. */
     fun style(view: PlayerView) {
         val captions = view.subtitleView ?: return
-        captions.setApplyEmbeddedStyles(false)
-        captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizePercent / 100f)
-        captions.setStyle(CaptionStyleCompat(view.context.token(subtitleColor), Color.TRANSPARENT, Color.TRANSPARENT,
-            CaptionStyleCompat.EDGE_TYPE_OUTLINE, view.context.token(R.color.finder_subtitle_edge), null))
+        val look = appearance
+        if (styled) {
+            captions.setApplyEmbeddedStyles(false)
+            captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale)
+            captions.setStyle(look.captionStyle(view.context.token(look.colorToken), view.context.token(R.color.finder_subtitle_edge)))
+        }
+        captions.setBottomPaddingFraction(look.placement(controlsShown).bottomFraction)
+        cues?.again()
     }
 
     fun restore(position: Int, playing: Boolean = playWhenReady) {
@@ -196,8 +211,37 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {
         val built = ArrayList<Renderer>()
-        super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, built)
+        val placed = PlacedCues(output) { playback }
+        playback?.cues = placed
+        super.buildTextRenderers(context, placed, outputLooper, extensionRendererMode, built)
         built.mapTo(out) { DelayedText(it) { playback?.subtitleDelayMs ?: 0L } }
+    }
+}
+
+/**
+ * The text renderers' output, with each cue where the Aparência da legenda puts it (at the top,
+ * below the top bar while it shows), and a sample line while Aparência da legenda is open and no
+ * cue shows. [again] sends the last cues once more after the look or the controls changed.
+ */
+internal class PlacedCues(private val output: TextOutput, private val playback: () -> TitlePlayback?) : TextOutput {
+    private var last: CueGroup = CueGroup.EMPTY_TIME_ZERO
+
+    override fun onCues(cueGroup: CueGroup) {
+        last = cueGroup
+        send()
+    }
+
+    fun again() = send()
+
+    private fun send() {
+        val current = playback()
+        val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
+        val placed = current?.appearance?.placement(current.controlsShown)?.place(cues) ?: cues
+        output.onCues(CueGroup(placed, last.presentationTimeUs))
+    }
+
+    companion object {
+        val SAMPLE: Cue = Cue.Builder().setText("Assim fica a legenda").build()
     }
 }
 
