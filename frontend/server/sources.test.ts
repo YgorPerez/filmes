@@ -331,26 +331,28 @@ function failing(dead: (hash: string) => boolean, down = false) {
   const asked = stub()
   const base = globalThis.fetch
   const ids = new Map<string, string>()
-  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-    const url = new URL(input)
-    if (
-      url.host !== 'api.real-debrid.com' ||
-      url.pathname.endsWith('/torrents')
-    )
-      return base(input, init)
-    if (down) return new Response(null, { status: 503 })
-    if (url.pathname.endsWith('/addMagnet')) {
-      const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
-      asked.push(magnet)
-      const hash = magnet.slice('magnet:?xt=urn:btih:'.length)
-      const id = 'RD' + String(ids.size + 2)
-      ids.set(id, hash)
-      return Response.json({ id })
-    }
+  const passes = (url: URL) =>
+    url.host !== 'api.real-debrid.com' || url.pathname.endsWith('/torrents')
+  function added(init: RequestInit) {
+    const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
+    asked.push(magnet)
+    const id = 'RD' + String(ids.size + 2)
+    ids.set(id, magnet.slice('magnet:?xt=urn:btih:'.length))
+    return Response.json({ id })
+  }
+  function job(input: string, init: RequestInit, url: URL) {
     const id = url.pathname.split('/').at(-1) ?? ''
-    if (url.pathname.includes('/info/') && dead(ids.get(id) ?? ''))
+    const info = url.pathname.includes('/info/')
+    if (info && dead(ids.get(id) ?? ''))
       return Response.json({ status: 'dead' })
     return base(input.replace('/' + id, '/RD1'), init)
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (passes(url)) return base(input, init)
+    if (down) return new Response(null, { status: 503 })
+    if (url.pathname.endsWith('/addMagnet')) return added(init)
+    return job(input, init, url)
   })
   return asked
 }
