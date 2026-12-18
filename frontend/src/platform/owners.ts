@@ -525,6 +525,22 @@ export const MCP_SCOPE = 'mcp'
  * when asked, and then without `mcp`. */
 export const FINDER_SCOPE = 'finder'
 const SCOPES = [MCP_SCOPE, FINDER_SCOPE, 'offline_access']
+/** How often a checked token marks its grant used (#2112). */
+const USED_EVERY_MS = 60_000
+
+/** The Conta whose grants Meu gosto lists (#2112). */
+export type GrantHolder = { account: string; email: string }
+
+/** One grant of hers, as `grantsOf` reads it. */
+export type GrantRow = {
+  id: string
+  /** The name the client registered with. */
+  client: string
+  scopes: string[]
+  createdAt: number
+  usedAt: number | null
+}
+
 /** Device codes a client IP may ask for, like the TV's pairing codes. */
 const DEVICE_STARTS = { max: 10, windowMs: 10 * 60_000, waitMs: 60_000 }
 
@@ -1344,6 +1360,10 @@ export class OAuthServer {
     const insert = db.prepare('INSERT INTO oauth_tokens VALUES (?, ?, ?, ?)')
     insert.run(hash(access), grantId, 'access', now + ACCESS_SECONDS * 1000)
     insert.run(hash(refresh), grantId, 'refresh', now + REFRESH_MS)
+    db.prepare('UPDATE oauth_grants SET used_at = ? WHERE grant_id = ?').run(
+      now,
+      grantId,
+    )
     return json({
       access_token: access,
       token_type: 'Bearer',
@@ -1457,6 +1477,55 @@ export class OAuthServer {
     return new Response(null, { status: 200, headers: noStore })
   }
 
+  /** Marks the grant used now, at most once a minute: a token checked on
+   * each request writes no more than that. */
+  private used(grantId: string) {
+    const now = this.options.now()
+    this.db((db) =>
+      db
+        .prepare(
+          `UPDATE oauth_grants SET used_at = ? WHERE grant_id = ?
+            AND (used_at IS NULL OR used_at <= ?)`,
+        )
+        .run(now, grantId, now - USED_EVERY_MS),
+    )
+  }
+
+  /** Her grants (#2112): each phone and connector that holds tokens of her
+   * Conta, with the client's name, the scope, when it was made and when it
+   * was last used, the last used first. */
+  grantsOf(holder: GrantHolder): GrantRow[] {
+    return this.db((db) =>
+      db
+        .prepare(
+          `SELECT g.grant_id, c.name, g.scope, g.created_at, g.used_at
+            FROM oauth_grants g JOIN oauth_clients c USING (client_id)
+            WHERE ${OF_HOLDER}
+            ORDER BY coalesce(g.used_at, g.created_at) DESC, g.grant_id`,
+        )
+        .all(holder.account, holder.email),
+    ).map((row) => ({
+      id: String(row.grant_id),
+      client: String(row.name),
+      scopes: String(row.scope).split(' '),
+      createdAt: Number(row.created_at),
+      usedAt: row.used_at === null ? null : Number(row.used_at),
+    }))
+  }
+
+  /** Disconnects one of her grants (#2112): it goes with its access and
+   * refresh tokens at once. False when no grant of hers has the id. */
+  endGrant(holder: GrantHolder, grantId: string): boolean {
+    const gone = this.db((db) =>
+      db
+        .prepare(
+          `DELETE FROM oauth_grants AS g WHERE g.grant_id = ? AND ${OF_HOLDER}`,
+        )
+        .run(grantId, holder.account, holder.email),
+    )
+    return Number(gone.changes) > 0
+  }
+
   /** The SDK's token check (`requireBearerAuth` in `mcp-endpoint.ts`): a
    * live access token whose account is still there. The account and her
    * own Pessoa ride in `extra`. */
@@ -1481,6 +1550,7 @@ export class OAuthServer {
       )
     if (row.account === null)
       this.db((db) => keepAccount(db, String(row.grant_id), holder.account))
+    this.used(String(row.grant_id))
     return {
       token,
       clientId: String(row.client_id),
@@ -1495,6 +1565,10 @@ export class OAuthServer {
     }
   }
 }
+
+/** Who a grant may be of: her account, or, from before accounts, only her
+ * e-mail (as `eraseAccount` reads them). */
+const OF_HOLDER = '(g.account = ? OR (g.account IS NULL AND g.email = ?))'
 
 /** A grant from before accounts keeps the account its e-mail found. */
 const keepAccount = (db: AuthDatabase, grantId: string, account: string) =>
