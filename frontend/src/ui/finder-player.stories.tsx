@@ -104,8 +104,8 @@ const tracks: PanelGroup[] = [
     label: 'Áudio',
     value: 'pt',
     choices: [
-      { value: 'pt', label: 'Português' },
-      { value: 'en', label: 'Inglês' },
+      { value: 'pt', label: 'Faixa 1 · Português · estéreo · AAC' },
+      { value: 'en', label: 'Faixa 2 · Inglês · 5.1 · AC-3' },
     ],
     empty: '',
     choose,
@@ -225,6 +225,24 @@ export const Details: StoryObj<typeof meta> = {
       onClose={choose}
       footer={
         <div className="flex flex-col gap-6">
+          <PlayingFacts
+            facts={[
+              {
+                label: 'Fonte',
+                value: 'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
+                notes: [
+                  'Torrentio + MediaFusion',
+                  'Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC',
+                ],
+              },
+              { label: 'Áudio', value: 'Faixa 1 · Inglês · 5.1 · AC-3' },
+              {
+                label: 'Legenda',
+                value: 'Português 1',
+                notes: ['deste arquivo · OpenSubtitles', 'Atraso de +0,5 s'],
+              },
+            ]}
+          />
           <FilmFacts
             title="Vila Serena"
             episode="T1E2 · A volta"
@@ -237,24 +255,6 @@ export const Details: StoryObj<typeof meta> = {
             synopsis="Na cidade pequena, a chegada de uma família muda o verão."
             directors={[{ name: 'Ana Souza' }]}
             cast={[{ name: 'Bia Lima' }, { name: 'Caio Reis' }]}
-          />
-          <PlayingFacts
-            facts={[
-              {
-                label: 'Fonte',
-                value: '4K · HEVC · DV · HDR10 · 88,6 GB',
-                notes: [
-                  'Torrentio + MediaFusion',
-                  'Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC',
-                ],
-              },
-              { label: 'Áudio', value: 'EN · PT-BR 5.1' },
-              {
-                label: 'Legenda',
-                value: 'Português 1',
-                notes: ['deste arquivo · OpenSubtitles', 'Atraso de +0,5 s'],
-              },
-            ]}
           />
         </div>
       }
