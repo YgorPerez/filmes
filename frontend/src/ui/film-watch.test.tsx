@@ -10,7 +10,7 @@ afterEach(() => {
 })
 
 it('names the failed episode and links to playback settings when no source matches', async () => {
-  const resolve = vi.fn(async () =>
+  const resolve = vi.fn<() => Promise<Response>>(async () =>
     Response.json({ error: 'no_source' }, { status: 404 }),
   )
   vi.stubGlobal('fetch', resolve)
