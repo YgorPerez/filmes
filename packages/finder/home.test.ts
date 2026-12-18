@@ -159,7 +159,7 @@ void test('film thresholds, dismissal and episode progress apply across poster r
   )
 })
 
-void test('a title card says the IMDb rating where she has no previsto, and her Já vi', () => {
+void test('a title card says the previsto and the IMDb rating, and her Já vi', () => {
   assert.equal(
     cardInfo({ year: 2010, imdbRating: 7.4 }).detail,
     '2010 · IMDb 7,4',
@@ -170,7 +170,7 @@ void test('a title card says the IMDb rating where she has no previsto, and her 
       imdbRating: 7.4,
       predicted: { value: 8.2, confidence: 0.5 },
     }).detail,
-    '2010 · previsto 8,2',
+    '2010 · previsto 8,2 · IMDb 7,4',
   )
   // Explorar's cards carry how much she played as a fraction.
   assert.equal(cardInfo({ progress: 0.4 }).percent, 40)

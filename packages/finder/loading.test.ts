@@ -4,6 +4,7 @@ import {
   freshScreen,
   opening,
   shellAfter,
+  shellChrome,
   screenTab,
   shelfMemory,
 } from './loading.ts'
@@ -33,7 +34,7 @@ void test('each page lights its own tab', () => {
   assert.equal(screenTab({ kind: 'social' }), 'you')
 })
 
-void test('the picker, the login and an error have no tabs', () => {
+void test('the picker, the login and an error with no page behind have no tabs', () => {
   for (const kind of ['profiles', 'login', 'pair', 'error', 'administration'])
     assert.equal(screenTab({ kind }), undefined)
 })
@@ -103,4 +104,44 @@ void test('newer shelves of other people, or another page, leave hers', () => {
     ...picker,
     profiles: ['bia'],
   })
+})
+
+void test('the phone keeps its tabs on every page of the shell, the title page and Filtros included (#2170)', () => {
+  for (const catalog of [true, false])
+    assert.deepEqual(
+      shellChrome({ tab: 'today', television: false, catalog }),
+      {
+        tabs: true,
+        rail: false,
+      },
+    )
+  assert.deepEqual(
+    shellChrome({ tab: undefined, television: false, catalog: false }),
+    { tabs: false, rail: false },
+  )
+})
+
+void test('the TV keeps its rail on every page but Início, whose own menu is the rail (#2170)', () => {
+  assert.deepEqual(
+    shellChrome({ tab: 'you', television: true, catalog: false }),
+    { tabs: false, rail: true },
+  )
+  assert.deepEqual(
+    shellChrome({ tab: 'today', television: true, catalog: true }),
+    { tabs: false, rail: false },
+  )
+  assert.deepEqual(
+    shellChrome({ tab: undefined, television: true, catalog: false }),
+    { tabs: false, rail: false },
+  )
+})
+
+void test('an error keeps the tab of the page that failed (#2170)', () => {
+  assert.equal(screenTab({ kind: 'error', tab: 'explore' }), 'explore')
+})
+
+void test('her Início on its way at a cold launch already carries her shell (#2170)', () => {
+  const launch = { kind: 'start', shell: shelf }
+  assert.equal(shellAfter(undefined, launch), shelf)
+  assert.equal(shellAfter(shelf, { kind: 'start' }), shelf)
 })

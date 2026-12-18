@@ -35,6 +35,23 @@ class SavedPagesTest {
         assertNull(pages.read("perfis:{}"))
     }
 
+    @Test fun leavingTheProfileForgetsOnlyHerPages() {
+        val app = RuntimeEnvironment.getApplication()
+        val pages = SavedPages(app)
+        val saved = page("2026-12-17T20:00:00Z", "{}")
+        pages.write("prateleiras:{\"person\":\"ana\"}", saved)
+        pages.write("titulo:{\"person\":\"ana\",\"film\":\"tt1\"}", saved)
+        pages.write("sessao:{\"attendees\":[\"bia\",\"ana\"]}", saved)
+        pages.write("prateleiras:{\"person\":\"anabela\"}", saved)
+        pages.write("perfis:{}", saved)
+        pages.forgetPerson("ana")
+        assertNull(pages.read("prateleiras:{\"person\":\"ana\"}"))
+        assertNull(pages.read("titulo:{\"person\":\"ana\",\"film\":\"tt1\"}"))
+        assertNull(pages.read("sessao:{\"attendees\":[\"bia\",\"ana\"]}"))
+        assertNotNull(pages.read("prateleiras:{\"person\":\"anabela\"}"))
+        assertNotNull(pages.read("perfis:{}"))
+    }
+
     @Test fun onlyTheLatestPagesStay() {
         val app = RuntimeEnvironment.getApplication()
         val pages = SavedPages(app, limit = 2)
