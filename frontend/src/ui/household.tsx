@@ -5,7 +5,10 @@ import {
   DebridFields,
   DeviceList,
   MemberList,
+  SERVICE_SITES,
+  type DebridService,
 } from '@filmes/finder/administration'
+import { ServiceSiteLink } from './service-site-link'
 import { HouseholdLoginForm } from './login'
 import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
 import {
@@ -931,8 +934,16 @@ function HouseholdServicesSection({
   )
 }
 
-function HouseholdDebridFields({ busy }: { busy: boolean }) {
+function HouseholdDebridFields({
+  busy,
+  initial,
+}: {
+  busy: boolean
+  initial: DebridService
+}) {
   const copy = HOUSEHOLDS.page
+  // The link to the key page follows the service picked (#2131).
+  const [service, setService] = useState(initial)
   // The key is write-only: once a post ends, the field forgets it.
   const key = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -943,9 +954,16 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
       select={(title, options) => (
         <label className="flex flex-col gap-xs text-meta text-ink-2">
           <span>{title}</span>
-          <select name="servico-debrid" required className={FIELD}>
-            {options.map(([service, label]) => (
-              <option key={service} value={service}>
+          <select
+            name="servico-debrid"
+            required
+            className={FIELD}
+            onChange={(event) =>
+              setService(event.currentTarget.value as DebridService)
+            }
+          >
+            {options.map(([id, label]) => (
+              <option key={id} value={id}>
                 {label}
               </option>
             ))}
@@ -953,19 +971,22 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
         </label>
       )}
       secret={(title, limit, hint) => (
-        <label className="flex flex-col gap-xs text-meta text-ink-2">
-          <span>{title}</span>
-          <input
-            ref={key}
-            className={FIELD}
-            type="password"
-            name="chave"
-            required
-            maxLength={limit}
-            autoComplete="new-password"
-            placeholder={hint}
-          />
-        </label>
+        <>
+          <ServiceSiteLink site={SERVICE_SITES.debrid(service)} />
+          <label className="flex flex-col gap-xs text-meta text-ink-2">
+            <span>{title}</span>
+            <input
+              ref={key}
+              className={FIELD}
+              type="password"
+              name="chave"
+              required
+              maxLength={limit}
+              autoComplete="new-password"
+              placeholder={hint}
+            />
+          </label>
+        </>
       )}
       submit={(title) => (
         <Submit disabled={busy}>{busy ? copy.debridSaving : title}</Submit>
@@ -1092,7 +1113,12 @@ function HouseholdDebridSection({
           className="flex flex-col gap-md"
           values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
         >
-          {(busy) => <HouseholdDebridFields busy={busy} />}
+          {(busy) => (
+            <HouseholdDebridFields
+              busy={busy}
+              initial={debrid?.service ?? 'real-debrid'}
+            />
+          )}
         </ActionForm>
         {debrid !== null && (
           <ActionForm
