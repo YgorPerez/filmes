@@ -110,17 +110,27 @@ const tonight: SessionAct = async ({ session, film }, engine) => {
   return answer(await engine.run(confirmTonight({ session, film })))
 }
 
+/** The Presentes of Pedir filme, from 1 to 20 slugs, or null. */
+function peopleOf(attendees: unknown) {
+  if (!Array.isArray(attendees) || attendees.length > 20) return null
+  const people = attendees.filter((p): p is string => isText(p, 64))
+  return people.length > 0 && people.length === attendees.length ? people : null
+}
+
+/** Her words, trimmed, '' without any; null when too long. */
+const wordsOf = (request: unknown) =>
+  request === undefined
+    ? ''
+    : typeof request === 'string' && request.length <= 400
+      ? request.trim()
+      : null
+
 /** Pedir filme's body: the Presentes and her words, or null. */
 function askedOf({ attendees, request }: Record<string, unknown>) {
-  const people = Array.isArray(attendees) ? attendees : []
-  const named = people.every((p) => isText(p, 64))
-  const sized = people.length > 0 && people.length <= 20
-  const words =
-    request === undefined ||
-    (typeof request === 'string' && request.length <= 400)
-  if (!named || !sized || !words) return null
-  const text = typeof request === 'string' ? request.trim() : ''
-  return { attendees: people as string[], ...(text && { request: text }) }
+  const people = peopleOf(attendees)
+  const words = wordsOf(request)
+  if (people === null || words === null) return null
+  return { attendees: people, ...(words && { request: words }) }
 }
 
 /** `sessao-pedir`: Pedir filme, the Presentes and her words. */
