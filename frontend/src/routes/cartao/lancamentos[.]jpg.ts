@@ -10,16 +10,22 @@ export const Route = createFileRoute('/cartao/lancamentos.jpg')({
       GET: async ({ request }) => {
         const [
           { releasesSearch },
-          { appReleasesPreview },
+          { releasesPage },
+          { releasesPreview },
           { mosaicCardResponse },
         ] = await Promise.all([
           import('#/content/paths'),
+          import('#/content/gallery'),
           import('#/platform/releases-card'),
           import('#/platform/mosaic-card'),
         ])
         const query = new URL(request.url).searchParams
         const search = releasesSearch(Object.fromEntries(query))
-        return mosaicCardResponse(request, await appReleasesPreview(search))
+        const page = await releasesPage(null, search)
+        return mosaicCardResponse(
+          request,
+          page === null ? null : releasesPreview(search, page),
+        )
       },
     },
   },

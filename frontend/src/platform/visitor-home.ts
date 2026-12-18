@@ -8,8 +8,6 @@ import {
 } from '@filmes/engine'
 import { galleryHref } from '#/content/gallery-search'
 import { releasesHref, ROW_PAGE } from '#/content/paths'
-import { appEngine, logEngineError } from './engine'
-import { visitorCache } from './open-page'
 
 /** A film of a row, as Hoje draws a shelf's (`ShelfFilm`): nobody's Nota
  * prevista. */
@@ -163,10 +161,3 @@ export async function visitorHome(
     ),
   }
 }
-
-/** Hoje's rows as visitors read them (#2063), kept 10 minutes. */
-const visitorHomes = visitorCache<Awaited<ReturnType<typeof visitorHome>>>()
-
-/** Hoje's rows for a visitor in the app: Nos cinemas and the genres'. */
-export const appVisitorHome = () =>
-  visitorHomes.read('home', () => visitorHome(appEngine(), logEngineError))

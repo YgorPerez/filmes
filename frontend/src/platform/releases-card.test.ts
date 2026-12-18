@@ -7,7 +7,7 @@ import { previewTags } from './title-card'
 import { defaultCardResponse } from './card-image'
 
 // The Lançamentos' link preview (#2065, map #2059): the card route and the page's words read the Lançamentos as a
-// visitor reads them (`appVisitorReleases`, faked here: `open-releases.test.ts` reads the engine), with the genres
+// visitor reads them (`releasesPage`, faked here: `open-releases.test.ts` reads the engine), with the genres
 // and the order a visitor has. The card draws what is in cinemas, never what is coming; its `v` follows the posters.
 
 const visitor = vi.hoisted(() => ({
@@ -15,10 +15,10 @@ const visitor = vi.hoisted(() => ({
   page: null as unknown,
 }))
 
-vi.mock('./open-releases', async (original) => ({
+vi.mock('#/content/gallery', async (original) => ({
   ...(await original<object>()),
-  appVisitorReleases: (search: unknown) => {
-    visitor.asked.push(search)
+  releasesPage: (viewer: unknown, search: unknown) => {
+    visitor.asked.push(viewer === null ? search : { viewer })
     return Promise.resolve(visitor.page)
   },
 }))

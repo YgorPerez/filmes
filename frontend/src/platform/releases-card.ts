@@ -7,12 +7,12 @@ import {
 } from '#/content/paths'
 import { listed } from '#/ui/dates'
 import { mosaicPreview, type MosaicPreview } from './mosaic-card'
-import { appVisitorReleases, type ReleasesPage } from './open-releases'
+import type { ReleasesPage } from './open-releases'
 
 // The Lançamentos' link preview (#2065, map #2059): a shared `/lancamentos` link shows the first posters of Nos
-// cinemas under "Nos cinemas agora", read as a visitor reads the page (`appVisitorReleases`, kept 10 minutes), with
-// the genres and the order a visitor has. The card route `/cartao/lancamentos.jpg` takes the page's query. Server
-// only.
+// cinemas under "Nos cinemas agora", from the page a visitor reads (`releasesPage` in `content/gallery.ts`, kept 10
+// minutes), with the genres and the order a visitor has. The card route `/cartao/lancamentos.jpg` takes the page's
+// query. Server only.
 
 /** The card route's path. */
 const CARD_PATH = '/cartao/lancamentos.jpg'
@@ -57,12 +57,3 @@ export function releasesPreview(
 /** The page's address as a visitor reads it, for `og:url`. */
 export const releasesPath = (search: ReleasesSearch) =>
   releasesHref(visitorReleasesSearch(search))
-
-/** The Lançamentos' preview as a visitor reads them, or null when the
- * engine cannot run here. */
-export async function appReleasesPreview(
-  search: ReleasesSearch,
-): Promise<MosaicPreview | null> {
-  const page = await appVisitorReleases(search)
-  return page === null ? null : releasesPreview(search, page)
-}

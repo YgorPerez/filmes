@@ -6,7 +6,7 @@ import { createServerFn } from '@tanstack/react-start'
  * imports it, so a Dono's Hoje never loads it. */
 export const readVisitorHome = createServerFn({ method: 'GET' }).handler(
   async () => {
-    const { appVisitorHome } = await import('#/platform/visitor-home')
+    const { appVisitorHome } = await import('#/platform/operations')
     return appVisitorHome()
   },
 )

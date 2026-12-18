@@ -10,15 +10,18 @@ import { makeEngine, type Engine } from '@filmes/engine'
 import { suiteFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
-import {
-  appReleases,
-  appVisitorReleases,
-  type ReleasesPage,
-} from './open-releases'
+import type { ReleasesSearch } from '#/content/paths'
+import { releasesPage } from '#/content/gallery'
+import type { ReleasesPage } from './open-releases'
 
 // The Lançamentos for a visitor (#2062, map #2059): Nos cinemas and Chegando by popularity or by date, with no Nota
 // prevista and nothing of a Pessoa; a Dono's page as before. Through the engine over the fixture and its TMDB
-// recordings (Today 2026-11-20), as the app reads it.
+// recordings (Today 2026-11-20), as the app reads it (`releasesPage`).
+
+const appReleases = (viewer: string, search: ReleasesSearch) =>
+  releasesPage(viewer, search)
+const appVisitorReleases = (search: ReleasesSearch) =>
+  releasesPage(null, search)
 
 const fixture = suiteFixture((copy) => copy)
 let engine: Engine | undefined

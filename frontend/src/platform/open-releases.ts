@@ -3,6 +3,7 @@ import {
   requestToday,
   TMDB_GENRES,
   type Engine,
+  type ErrorOutput,
   type Release,
 } from '@filmes/engine'
 import {
@@ -11,7 +12,6 @@ import {
   visitorReleasesSearch,
   type ReleasesSearch,
 } from '#/content/paths'
-import { appEngine, logEngineError } from './engine'
 import { visitorCache } from './open-page'
 import { galleryServiceRow, type GalleryService } from './people'
 
@@ -19,6 +19,11 @@ import { galleryServiceRow, type GalleryService } from './people'
 // Catálogo's films, and Today, so the page splits what is in cinemas from what is coming. With the filters of the
 // address (#1543), and the services Onde assistir offers: the Galeria's row (her Casa's, or the most common of
 // Brazil). Server only.
+//
+// The caller gives the engine and its log (`content/gallery.ts`), so this module adds no importer to `engine.ts`.
+
+/** Where a refusal of the engine goes. */
+type Log = (outcome: { readonly output: ErrorOutput }) => void
 
 export type ReleasesPage = {
   /** `YYYY-MM-DD`: a release on it or before is in cinemas. */
@@ -42,6 +47,7 @@ const KNOWN_GENRES = new Set(Object.values(TMDB_GENRES))
  * Nota prevista and no Casa's services. */
 async function releasesPage(
   engine: Engine,
+  log: Log,
   viewer: string | null,
   search: ReleasesSearch,
 ): Promise<ReleasesPage | null> {
@@ -61,7 +67,7 @@ async function releasesPage(
     viewer === null ? [] : galleryServiceRow(engine, viewer),
   ])
   if (listed.exitCode !== 0) {
-    logEngineError(listed)
+    log(listed)
     return null
   }
   // Today never fails: it only reads `FILMES_HOJE` or the clock.
@@ -72,17 +78,20 @@ async function releasesPage(
   }
 }
 
-export const appReleases = (viewer: string, search: ReleasesSearch) =>
-  releasesPage(appEngine(), viewer, search)
-
 /** The Lançamentos as visitors read them, kept 10 minutes (#2062). */
 const visitorReleases = visitorCache<ReleasesPage | null>()
 
-/** The Lançamentos for the app as a visitor reads them (#2062): the same for
- * every visitor, so they are kept by the query. */
-export function appVisitorReleases(search: ReleasesSearch) {
+/** The Lançamentos for `viewer`, or as a visitor reads them with none
+ * (#2062): the same for every visitor, so they are kept by the query. */
+export function readReleasesPage(
+  engine: Engine,
+  log: Log,
+  viewer: string | null,
+  search: ReleasesSearch,
+): Promise<ReleasesPage | null> {
+  if (viewer !== null) return releasesPage(engine, log, viewer, search)
   const asked = visitorReleasesSearch(search)
   return visitorReleases.read(releasesHref(asked), () =>
-    releasesPage(appEngine(), null, asked),
+    releasesPage(engine, log, null, asked),
   )
 }

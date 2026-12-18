@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { readReleases } from '#/content/gallery'
+import { readReleases, readReleasesPreview } from '#/content/gallery'
 import {
   releasesAskForAPessoa,
   releasesSearch,
@@ -11,7 +11,6 @@ import { adminPushAlert } from '#/content/push-alert'
 import { arrivalsTab } from '#/ui/social-queries'
 import { Releases } from '#/ui/shelf-page'
 import { OpenPage, OpenPagePending } from '#/ui/open-page'
-import { readReleasesPreview } from '#/content/releases-preview'
 import { previewHead } from '#/ui/route-head'
 
 // The Lançamentos (#641): Nos cinemas and Chegando by popularity, by date or, with
