@@ -1490,6 +1490,17 @@ test('Casa login grants playback and shelves to current members until a Dono res
   await f.ok(signInHousehold(...replacement))
 })
 
+test('a Casa password needs 4 characters after trimming, up to 128', async () => {
+  const f = useFixture()
+  const set = (password: string) => setHouseholdLogin(CASA, 'sala', password)
+  for (const short of ['abc', ' abc ', 'x'.repeat(129)])
+    await refuses(f.run(set(short), {}, AS_BRUNO))
+  await f.ok(set('ab12'), {}, AS_BRUNO)
+  await refuses(f.run(signInHousehold('sala', 'ab13')))
+  const access = await f.ok(signInHousehold('sala', 'ab12'))
+  expect(access.household).toBe(CASA)
+})
+
 test('two Casas cannot claim the same identifier or use each other’s login', async () => {
   const f = useFixture()
   const password = 'uma senha da fixture'

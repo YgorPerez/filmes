@@ -1701,7 +1701,7 @@ function HouseholdAdministration({
         <p>
           Para escolher um perfil e ver as Prateleiras, use um identificador de
           4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
-          12 caracteres. Salvar encerra os acessos compartilhados anteriores.
+          4 caracteres. Salvar encerra os acessos compartilhados anteriores.
         </p>
         <HouseholdLoginForm household={household.household} />
       </Section>

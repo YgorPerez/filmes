@@ -66,7 +66,7 @@ export function HouseholdLoginForm({ household }: { household?: string }) {
                     ? 'new-password'
                     : 'current-password'
               }
-              minLength={name === 'senha' ? 12 : 4}
+              minLength={4}
               maxLength={name === 'senha' ? 128 : 48}
               pattern={
                 name === 'identificador' ? '[a-zA-Z0-9\\-]{4,48}' : undefined
