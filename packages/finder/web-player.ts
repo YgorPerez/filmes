@@ -524,6 +524,9 @@ export type Source = {
   /** What the loading screen says before its step (#2092): the sources the
    * play switched on its own, or that it starts over without saving. */
   note?: string
+  /** She switched to it (a source or a quality) from one that played: the
+   * player tells it in a notice (#2097). */
+  chosen?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -918,7 +921,9 @@ function useSource(
       chosen = {
         ...(await engine.resolve(from, quality)),
         ...(next?.retried && { retried: true }),
-        ...(mediaFailed && { replaced: true }),
+        // The player says the last one did not open (#2052), or that the
+        // one she chose took over (#2097).
+        ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
       }
     } catch (error) {
       setFailure(failureOf(error, props, { from, mediaFailed, source }))

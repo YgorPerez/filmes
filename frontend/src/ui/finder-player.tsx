@@ -1628,14 +1628,7 @@ function Skin(props: Props) {
               }}
             />
           )}
-          {notice.text && (
-            <p
-              role="status"
-              className="pointer-events-none absolute top-4 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-sm bg-canvas/85 px-3 py-2 text-center text-body-m text-fg"
-            >
-              {notice.text}
-            </p>
-          )}
+          <SwitchNotice text={notice.text} />
           <Shortcuts />
           <StatusAnnouncer />
         </Container>
@@ -1654,13 +1647,15 @@ function useSwitchNotice(source: Source, loading: boolean) {
     switchNotice({
       kind: 'source',
       label: playingSourceLabel(source),
-      automatic: source.replaced,
+      // The play passed over sources that did not open (#2052, #2092).
+      automatic: Boolean(source.replaced || source.skipped),
     })
   const key = source.next + ' ' + source.url
   const [seen, setSeen] = useState(key)
-  // A source that replaced one that would not open may mount the player anew.
+  // Each source mounts the player anew (film-watch keys it by its number):
+  // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
-    source.replaced ? sourceNotice() : null,
+    source.replaced || source.skipped || source.chosen ? sourceNotice() : null,
   )
   if (seen !== key) {
     setSeen(key)
@@ -1672,6 +1667,19 @@ function useSwitchNotice(source: Source, loading: boolean) {
     return () => clearTimeout(timer)
   }, [text, loading])
   return { text: loading ? null : text, tell: setText }
+}
+
+/** The notice over the picture, at the top. */
+function SwitchNotice({ text }: { text: string | null }) {
+  if (!text) return null
+  return (
+    <p
+      role="status"
+      className="pointer-events-none absolute top-4 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-sm bg-canvas/85 px-3 py-2 text-center text-body-m text-fg"
+    >
+      {text}
+    </p>
+  )
 }
 
 /** The Aparência da legenda of this player: the profile's, then what
