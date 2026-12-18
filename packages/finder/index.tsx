@@ -105,6 +105,7 @@ import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
+import { TvSocial } from './tv-social'
 import {
   opening,
   screenTab,
@@ -236,6 +237,8 @@ type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  /** Her Perfil and Listas on the TV (#2155), back to the menu. */
+  | { kind: 'social'; person: string; menu: Menu }
   | { kind: 'administration'; id: string; code: string; personal?: string }
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean }
   | Awaited<ReturnType<typeof client.startPhone>>
@@ -1459,6 +1462,14 @@ function Finder() {
           </>
         )
       }
+      case 'social':
+        return (
+          <TvSocial
+            client={client}
+            person={screen.person}
+            back={() => setScreen(screen.menu)}
+          />
+        )
       case 'menu':
         return (
           <SettingsMenu
@@ -1477,6 +1488,15 @@ function Finder() {
               setScreen({ kind: 'device', home: screen.home, menu: screen })
             }
           >
+            {screen.back &&
+              device.television &&
+              button('Perfil e Listas', () =>
+                setScreen({
+                  kind: 'social',
+                  person: screen.back?.chooser.person ?? '',
+                  menu: screen,
+                }),
+              )}
             {screen.back && button('Trocar de perfil', () => void open(home))}
             {screen.back &&
               !device.television &&

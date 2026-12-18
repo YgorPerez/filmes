@@ -193,3 +193,26 @@ void test('on Android the pages stay through the device bridge', async () => {
     ['pagina', { op: 'esquecer', prefix: 'conta:' }],
   ])
 })
+
+void test('what she does with her Conta forgets its kept pages: the next read asks the server (#2155)', async () => {
+  const store = memoryStore()
+  store.pages.set('prateleiras:{"person":"ana"}', kept(['shelf']))
+  let following = false
+  const pages = savedPages(async (_action, body) => {
+    if (body?.op === 'agir') {
+      following = true
+      return {}
+    }
+    return { following }
+  }, store)
+  const perfil = { op: 'ler', path: 'perfil', query: { de: 'caio' } }
+  assert.deepEqual(await pages.request('conta', perfil), { following: false })
+  await pages.request('conta', {
+    op: 'agir',
+    path: 'seguir',
+    body: { handle: 'caio', on: true },
+  })
+  assert.deepEqual(await pages.request('conta', perfil), { following: true })
+  // The Casa's pages are not hers: they stay.
+  assert.ok(store.pages.has('prateleiras:{"person":"ana"}'))
+})

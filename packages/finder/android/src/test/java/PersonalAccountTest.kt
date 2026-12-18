@@ -143,4 +143,38 @@ class PersonalAccountTest {
             runCatching { account.read("../tv/perfis") }.exceptionOrNull()?.javaClass,
         )
     }
+
+    @Test fun actsWithHerTokenAsAJsonPostAndOnlyTheActionsItKnows() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/seguir"] = mutableListOf(200 to """{"ok":true}""")
+        assertEquals(200 to """{"ok":true}""", account.act("seguir", """{"handle":"ana","on":true}"""))
+        val (path, auth, body) = site.seen.last()
+        assertEquals("/api/pessoal/seguir", path)
+        assertEquals("Bearer access-1", auth)
+        assertEquals("""{"handle":"ana","on":true}""", body)
+        // A refusal keeps its code for the screen to say.
+        site.routes["/api/pessoal/lista-criar"] = mutableListOf(400 to """{"error":"name_required"}""")
+        assertEquals(400 to """{"error":"name_required"}""", account.act("lista-criar", "{}"))
+        assertThrows(IllegalArgumentException::class.java) { account.act("perfil", "{}") }
+        assertThrows(IllegalArgumentException::class.java) { account.act("../tv/sair", "{}") }
+    }
+
+    @Test fun readsAnotherPerfilAndHerPeopleWithTheirQuery() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/reacoes"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("reacoes", mapOf("alvo" to "seen:ana.tt1")).first)
+        site.routes["/api/pessoal/pessoas"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("pessoas", mapOf("q" to "an")).first)
+        site.routes["/api/pessoal/seguidores"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("seguidores", mapOf("de" to "ana", "pag" to "2")).first)
+        assertEquals("2", site.urls.last().queryParameter("pag"))
+    }
 }

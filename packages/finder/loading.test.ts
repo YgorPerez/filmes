@@ -30,6 +30,7 @@ void test('each page lights its own tab', () => {
   assert.equal(screenTab({ kind: 'library' }), 'download')
   assert.equal(screenTab({ kind: 'menu' }), 'you')
   assert.equal(screenTab({ kind: 'you' }), 'you')
+  assert.equal(screenTab({ kind: 'social' }), 'you')
 })
 
 void test('the picker, the login and an error have no tabs', () => {

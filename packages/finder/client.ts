@@ -10,6 +10,7 @@ import {
   rememberedViewers,
   type LastViewers,
 } from './last-viewers.ts'
+import type { HistoryView, ListView, ProfileView } from './social-views.ts'
 
 export type Profile = {
   locked?: boolean
@@ -131,6 +132,8 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'perfil'
+    | 'lista'
     | 'codigo'
     | 'token'
     | 'downloads'
@@ -139,6 +142,9 @@ type Request = (
     | 'acao',
   body?: Record<string, unknown>,
 ) => Promise<unknown>
+
+/** Her Perfil and Histórico as the TV reads them (#2155). */
+export type TvProfile = { profile: ProfileView; history: HistoryView }
 
 export type Downloads = {
   kind: 'downloads'
@@ -387,6 +393,20 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    /** Her Perfil and Histórico on the Casa's TV, as her followers see them (#2155). */
+    async socialProfile(person: string) {
+      const page = (await request('perfil', { person })) as TvProfile
+      if (!page?.profile?.profile || !Array.isArray(page.history?.items))
+        throw new Error('Invalid profile response')
+      return page
+    },
+    /** One of her public Listas on the Casa's TV (#2155). */
+    async socialList(person: string, id: string) {
+      const page = (await request('lista', { person, id })) as ListView
+      if (!Array.isArray(page?.list?.items))
+        throw new Error('Invalid list response')
+      return page
     },
     async explore(person: string, filters: Filters) {
       const page = (await request('explorar', { person, filters })) as Discovery
