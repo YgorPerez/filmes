@@ -35,7 +35,6 @@ export function ServiceStatusBadge<Service extends keyof ServiceDetails>({
   if (!status) return null
   return (
     <p
-      role="status"
       data-service-status={status.state}
       className={cx(
         'text-meta',

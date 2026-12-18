@@ -5,7 +5,11 @@ import {
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
 import type { SourceDetail } from '@filmes/finder/source-details'
-import { administration } from '../../server/administration'
+import {
+  administration,
+  sharedAccess,
+  type SharedAccess,
+} from '../../server/administration'
 import {
   embeddedSubtitle,
   keepReading,
@@ -18,6 +22,10 @@ import {
   checkService,
   forgetServiceStatus,
   serviceStatuses,
+  SYSTEM_CLOCK,
+  type Service,
+  type ServiceCheck,
+  type ServiceClock,
 } from './household-services'
 import { moreLanguages } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
@@ -430,6 +438,54 @@ export interface SessionEdits {
   ): Promise<Outcome<{ warnings: string[] }>>
 }
 
+/** The Casa's services and the ones on offer, for the edit's Só o que
+ * temos. */
+async function householdChoices(
+  engine: Engine,
+  household: string | undefined,
+  viewer: string,
+): ReturnType<SessionEdits['ours']> {
+  const run = engine.run
+  const listed = await run(streamingServices)
+  const offered = listed.exitCode === 0 ? listed.output.services : null
+  const casa =
+    household === undefined
+      ? null
+      : await run(readHousehold({ household }), { owner: viewer })
+  // A Casa gone, or one she is not in, gives no services.
+  const theirs = casa?.exitCode === 0 ? casa.output : null
+  return {
+    household:
+      theirs && theirs.services.length > 0
+        ? {
+            name: theirs.name,
+            services: serviceChoices(theirs.services, offered),
+          }
+        : null,
+    offered,
+  }
+}
+
+/** The Painel's sliders, the popular tags and the browse options. */
+async function panelChoices(engine: Engine): ReturnType<SessionEdits['panel']> {
+  const run = engine.run
+  const [sliders, popular, browse] = await Promise.all([
+    run(panelSliders),
+    run(popularTags()),
+    run(browseOptions),
+  ])
+  if (sliders.exitCode !== 0) return sliders
+  if (popular.exitCode !== 0) return popular
+  return {
+    exitCode: 0,
+    output: {
+      sliders: sliders.output,
+      popularTags: popular.output.tags,
+      browse: browse.exitCode === 0 ? browse.output : null,
+    },
+  }
+}
+
 export function sessionEditsFromEngine(engine: Engine): SessionEdits {
   const run = engine.run
   return {
@@ -445,49 +501,14 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         },
       }
     },
-    ours: async (household, viewer) => {
-      const listed = await run(streamingServices)
-      const offered = listed.exitCode === 0 ? listed.output.services : null
-      const casa =
-        household === undefined
-          ? null
-          : await run(readHousehold({ household }), { owner: viewer })
-      // A Casa gone, or one she is not in, gives no services.
-      const theirs = casa?.exitCode === 0 ? casa.output : null
-      return {
-        household:
-          theirs && theirs.services.length > 0
-            ? {
-                name: theirs.name,
-                services: serviceChoices(theirs.services, offered),
-              }
-            : null,
-        offered,
-      }
-    },
+    ours: (household, viewer) => householdChoices(engine, household, viewer),
     moods: async () => {
       const read = await run(readMoods)
       return read.exitCode === 0
         ? { exitCode: 0, output: moodChoices(read.output) }
         : read
     },
-    panel: async () => {
-      const [sliders, popular, browse] = await Promise.all([
-        run(panelSliders),
-        run(popularTags()),
-        run(browseOptions),
-      ])
-      if (sliders.exitCode !== 0) return sliders
-      if (popular.exitCode !== 0) return popular
-      return {
-        exitCode: 0,
-        output: {
-          sliders: sliders.output,
-          popularTags: popular.output.tags,
-          browse: browse.exitCode === 0 ? browse.output : null,
-        },
-      }
-    },
+    panel: () => panelChoices(engine),
     people: (viewer, attendees) =>
       sessionPeople(engine, viewer, true, attendees),
     filters: async (words, owner) => {
@@ -935,9 +956,8 @@ export type HouseholdPage = HouseholdEntry & {
   deepl: HouseholdDeeplStatus | null
   /** The OpenSubtitles account linked (#1956); null without one. */
   openSubtitles: HouseholdOpenSubtitlesStatus | null
-  /** The Acesso compartilhado (#2135): null without one, undefined when
-   * it did not open. */
-  access: HouseholdAccessStatus | null | undefined
+  /** The Acesso compartilhado (#2135), its date written. */
+  access: SharedAccess
   /** Null when it did not open (the log says why). */
   tvs: TvDevice[] | null
   history: HouseholdHistoryView | null
@@ -1052,57 +1072,114 @@ function memberAction(
   }
 }
 
-/** The Casa's Serviços and keys: the debrid one, DeepL's (#1944) and the
- * OpenSubtitles login (#1956). */
+/** The Casa's Serviços and keys: the debrid one (#2134), DeepL's (#1944,
+ * #2133) and the OpenSubtitles login (#1956). */
 function keyAction(
   engine: Engine,
   household: string,
   action: KeyAction,
   as: As,
+  clock: ServiceClock,
 ): Promise<Outcome<unknown>> {
+  if (action.kind === 'services')
+    return engine.run(
+      setHouseholdServices({ household, services: action.services }),
+      as,
+    )
+  const run = (effect: Parameters<Engine['run']>[0]) => () =>
+    engine.run(effect, as)
+  const [service, steps] = serviceChange(household, action, run)
+  return keyChange(engine, household, as, clock, service, steps)
+}
+
+/** Which service a key action changes, and how. */
+function serviceChange(
+  household: string,
+  action: Exclude<KeyAction, { kind: 'services' }>,
+  run: (effect: Parameters<Engine['run']>[0]) => KeyChange['write'],
+): [Service, KeyChange] {
   switch (action.kind) {
-    case 'services':
-      return engine.run(
-        setHouseholdServices({ household, services: action.services }),
-        as,
-      )
-    case 'debrid':
     case 'debrid-remove':
-      return forgetting(
-        household,
-        'debrid',
-        debridAct(engine, household, action, as),
-      )
-    case 'deepl':
+      return ['debrid', { write: run(removeHouseholdDebrid({ household })) }]
     case 'deepl-remove':
-      return forgetting(
-        household,
-        'deepl',
-        deeplAct(engine, household, action, as),
-      )
-    case 'opensubtitles':
+      return ['deepl', { write: run(removeHouseholdDeepl({ household })) }]
     case 'opensubtitles-remove':
-      return forgetting(
-        household,
+      return [
         'opensubtitles',
-        openSubtitlesAct(engine, household, action, as),
-      )
+        { write: run(removeHouseholdOpenSubtitles({ household })) },
+      ]
+    case 'debrid': {
+      const { service, key } = action
+      return [
+        'debrid',
+        {
+          check: (signal) => debridStatus(service, key, signal),
+          write: run(setHouseholdDebrid({ household, service, key })),
+        },
+      ]
+    }
+    case 'deepl':
+      return [
+        'deepl',
+        {
+          check: (signal) => deeplStatus(action.key.trim(), signal),
+          write: run(setHouseholdDeepl({ household, key: action.key })),
+        },
+      ]
+    case 'opensubtitles': {
+      const login = { username: action.username, password: action.password }
+      return [
+        'opensubtitles',
+        {
+          check: (signal) => openSubtitlesStatus(login, signal),
+          write: run(setHouseholdOpenSubtitles({ household, ...login })),
+        },
+      ]
+    }
   }
 }
 
-/** The change of a service's login or key; once it went through, the
- * Casa's cached status of that service is forgotten (#2132). */
-async function forgetting(
+/** A service's login or key saved, with the check its service runs on it
+ * first, or removed. */
+type KeyChange = {
+  check?: ServiceCheck<unknown>
+  write: () => Promise<Outcome<unknown>>
+}
+
+/** What the form says when the service does not take the login or key. */
+const NOT_TAKEN: Record<Service, string> = {
+  opensubtitles: 'o OpenSubtitles não aceitou o login',
+  debrid: 'o serviço de debrid não aceitou a chave',
+  deepl: 'o DeepL não aceitou a chave',
+}
+
+/** Saves or removes the Casa's login or key of `service`, for a Dono of
+ * the Casa only: a new one is kept only when its service takes it. Once
+ * the change went through, the Casa's cached status of that service is
+ * forgotten (#2132). */
+async function keyChange(
+  engine: Engine,
   household: string,
-  service: 'debrid' | 'deepl' | 'opensubtitles',
-  change: Promise<Outcome<unknown>>,
-) {
-  const done = await change
+  as: As,
+  clock: ServiceClock,
+  service: Service,
+  { check, write }: KeyChange,
+): Promise<Outcome<unknown>> {
+  if (check) {
+    const read = await engine.run(readHousehold({ household }), as)
+    if (read.exitCode !== 0) return read
+    const checked = await checkService(check, clock)
+    if (checked.state !== 'active') return refused(service, checked.state)
+  }
+  const done = await write()
   if (done.exitCode === 0) forgetServiceStatus(household, service)
   return done
 }
 
-export function householdsFromEngine(engine: Engine): Households {
+export function householdsFromEngine(
+  engine: Engine,
+  clock: ServiceClock = SYSTEM_CLOCK,
+): Households {
   return {
     people: () => engine.run(readPeople).then(shown),
     pickable: (owner) =>
@@ -1133,7 +1210,7 @@ export function householdsFromEngine(engine: Engine): Households {
     access: (household, owner) =>
       engine.run(readHouseholdAccess({ household }), { owner: owner.person }),
     serviceStatus: (household, owner) =>
-      serviceStatuses(engine, household, owner),
+      serviceStatuses(engine, household, owner, clock),
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
@@ -1141,87 +1218,10 @@ export function householdsFromEngine(engine: Engine): Households {
     act: (household, action, owner) => {
       const as = { owner: owner.person }
       return isKeyAction(action)
-        ? keyAction(engine, household, action, as)
+        ? keyAction(engine, household, action, as, clock)
         : memberAction(engine, household, action, as)
     },
   }
-}
-
-/** Links or unlinks the Casa's OpenSubtitles account (#1956): the login
- * is checked against OpenSubtitles first, for a Dono of the Casa only. */
-async function openSubtitlesAct(
-  engine: Engine,
-  household: string,
-  action: Extract<
-    HouseholdAction,
-    { kind: 'opensubtitles' | 'opensubtitles-remove' }
-  >,
-  as: { owner: string },
-): Promise<Outcome<unknown>> {
-  if (action.kind === 'opensubtitles-remove')
-    return engine.run(removeHouseholdOpenSubtitles({ household }), as)
-  const { username, password } = action
-  const read = await engine.run(readHousehold({ household }), as)
-  if (read.exitCode !== 0) return read
-  const checked = await checkService((signal) =>
-    openSubtitlesStatus({ username, password }, signal),
-  )
-  if (checked.state !== 'active')
-    return refused(
-      'o OpenSubtitles não aceitou o login',
-      'opensubtitles',
-      checked.state,
-    )
-  return engine.run(
-    setHouseholdOpenSubtitles({ household, username, password }),
-    as,
-  )
-}
-
-/** Saves or removes the Casa's debrid key (#2134): the key is checked
- * with its service first, for a Dono of the Casa only, and kept only when
- * the service takes it. */
-async function debridAct(
-  engine: Engine,
-  household: string,
-  action: Extract<HouseholdAction, { kind: 'debrid' | 'debrid-remove' }>,
-  as: As,
-): Promise<Outcome<unknown>> {
-  if (action.kind === 'debrid-remove')
-    return engine.run(removeHouseholdDebrid({ household }), as)
-  const { service, key } = action
-  const read = await engine.run(readHousehold({ household }), as)
-  if (read.exitCode !== 0) return read
-  const checked = await checkService((signal) =>
-    debridStatus(service, key, signal),
-  )
-  if (checked.state !== 'active')
-    return refused(
-      'o serviço de debrid não aceitou a chave',
-      'debrid',
-      checked.state,
-    )
-  return engine.run(setHouseholdDebrid({ household, service, key }), as)
-}
-
-/** Saves or removes the Casa's DeepL key (#1944): a new key is checked
- * against DeepL's Free API first (#2133), for a Dono of the Casa only. */
-async function deeplAct(
-  engine: Engine,
-  household: string,
-  action: Extract<HouseholdAction, { kind: 'deepl' | 'deepl-remove' }>,
-  as: { owner: string },
-): Promise<Outcome<unknown>> {
-  if (action.kind === 'deepl-remove')
-    return engine.run(removeHouseholdDeepl({ household }), as)
-  const read = await engine.run(readHousehold({ household }), as)
-  if (read.exitCode !== 0) return read
-  const checked = await checkService((signal) =>
-    deeplStatus(action.key.trim(), signal),
-  )
-  if (checked.state !== 'active')
-    return refused('o DeepL não aceitou a chave', 'deepl', checked.state)
-  return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
 }
 
 /** The value of an outcome that went through; null otherwise (the page
@@ -1232,15 +1232,14 @@ const succeeded = <A>(outcome: Outcome<A>): A | null =>
 /** The service refused the login or key, or could not be asked (#1956,
  * #2133, #2134): the form goes back saying which, and nothing is kept. */
 const refused = (
-  message: string,
-  service: 'opensubtitles' | 'deepl' | 'debrid',
+  service: Service,
   why: 'refused' | 'unavailable',
 ): Outcome<never> => ({
   exitCode: 2,
   output: {
     error: {
       code: 'invalid_usage',
-      message,
+      message: NOT_TAKEN[service],
       reason: `${service}_${why}` as const,
     },
   },
@@ -1311,7 +1310,7 @@ async function householdPage(
     debrid,
     tvs,
     deepl,
-    os,
+    openSubtitles,
     access,
   ] = await Promise.all([
     households.read(household, owner),
@@ -1343,8 +1342,8 @@ async function householdPage(
     services: servicesOf(h, services),
     debrid: succeeded(debrid),
     deepl,
-    openSubtitles: succeeded(os),
-    access: access.exitCode === 0 ? access.output : undefined,
+    openSubtitles: succeeded(openSubtitles),
+    access: sharedAccess(access),
     tvs: succeeded(tvs),
     history: historyOf(history, people.output),
   }

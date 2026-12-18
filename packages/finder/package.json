@@ -24,7 +24,8 @@
     "./client": "./client.ts",
     "./settings": "./settings.ts",
     "./subtitle-appearance": "./subtitle-appearance.ts",
-    "./avatars": "./avatars.ts"
+    "./avatars": "./avatars.ts",
+    "./dates": "./dates.ts"
   },
   "scripts": {
     "test": "node --test avatars.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts",

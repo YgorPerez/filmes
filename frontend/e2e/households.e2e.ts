@@ -118,12 +118,20 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
   await expect(section).toContainText('TorBox configurado em')
   // TorBox took the key on save, and its badge fills in after the page (#2134).
-  await expect(section.getByRole('status')).toHaveText(
-    'TorBox ativo: conta casa-e2e, premium até 20/02/2027.',
+  await expect(section.locator('[data-service-status]')).toHaveText(
+    'TorBox ativo: conta casa-e2e, premium até 20 fev 2027.',
   )
   await expect(section).not.toContainText('fake-tv-debrid-token')
   await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
   await snap(page, info, 'casa-debrid-configurado')
+  // Opened again, the form picks the saved service, and its link follows.
+  await page.reload()
+  await expect(section.getByRole('combobox', { name: 'Serviço' })).toHaveValue(
+    'torbox',
+  )
+  await expect(
+    section.getByRole('link', { name: 'Pegar a chave no TorBox' }),
+  ).toBeVisible()
 
   // Only a TV paired with the Casa gets the key back.
   const tv = await engineRun((engine) =>
@@ -387,7 +395,7 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
   await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
   await expect(notice(page)).toHaveText('Chave do DeepL salva.')
   await expect(section).toContainText('Chave do DeepL salva em')
-  await expect(section.getByRole('status')).toHaveText(
+  await expect(section.locator('[data-service-status]')).toHaveText(
     'Chave ativa: 1.234 de 500.000 caracteres usados neste mês.',
   )
   await expect(section).not.toContainText('fake-e2e-deepl-key')
@@ -442,7 +450,7 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
   await expect(section).not.toContainText('fake-e2e-password')
   // The live status fills in after the page opens (#2132); with no
   // OpenSubtitles key here, it is the badge of a service that did not answer.
-  await expect(section.getByRole('status')).toHaveText(
+  await expect(section.locator('[data-service-status]')).toHaveText(
     'Não deu para conferir agora: o serviço não respondeu.',
   )
   await snap(page, info, 'casa-opensubtitles-ligada')

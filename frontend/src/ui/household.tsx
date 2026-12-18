@@ -959,6 +959,7 @@ function HouseholdDebridFields({
           <select
             name="servico-debrid"
             required
+            defaultValue={initial}
             className={FIELD}
             onChange={(event) =>
               setService(event.currentTarget.value as DebridService)
@@ -1714,16 +1715,10 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
 /** Whether the Acesso compartilhado is on, and which (#2135); nothing
  * when it did not open. */
 function SharedAccessStatus({ access }: { access: HouseholdPage['access'] }) {
-  if (access === undefined) return null
-  const configuredOn = access?.configuredOn
+  if (!access.opened) return null
   return (
     <p className="text-meta text-ink-2">
-      {HOUSEHOLDS.page.access(
-        access && {
-          ...access,
-          ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
-        },
-      )}
+      {HOUSEHOLDS.page.access(access.status)}
     </p>
   )
 }

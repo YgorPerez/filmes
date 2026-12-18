@@ -70,6 +70,8 @@ async function logIn(login: OpenSubtitlesLogin, signal: AbortSignal) {
     method: 'POST',
     headers: headers(),
     body: JSON.stringify(login),
+    // A redirect would carry the login elsewhere.
+    redirect: 'error',
     signal,
   })
   if (reply.status === 401 || reply.status === 400) return 'refused' as const
@@ -104,6 +106,7 @@ export async function openSubtitlesStatus(
   if (session === 'refused') return { state: 'refused' }
   const reply = await fetch(session.base + 'infos/user', {
     headers: headers(session.token),
+    redirect: 'error',
     signal,
   })
   if (!reply.ok) throw new Error('opensubtitles.com user ' + reply.status)

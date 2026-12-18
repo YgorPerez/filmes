@@ -467,6 +467,21 @@ test('Casa administration shows whether the Acesso compartilhado is on, never it
   expect(JSON.stringify(page)).not.toContain(password)
 })
 
+/** The live status the TV asks after the page (#2132): it writes nothing,
+ * so the proof it answers with is the one it got, and that proof still
+ * opens the page. */
+async function liveStatus(
+  device: Awaited<ReturnType<typeof approvedDevice>>,
+  proof: string,
+) {
+  const asked = await device.send({ action: 'status', proof })
+  expect(asked.status).toBe(200)
+  const answer = (await asked.json()) as { status: unknown; proof: string }
+  expect(answer.proof).toBe(proof)
+  expect((await device.send({ action: 'open', proof })).status).toBe(200)
+  return answer.status
+}
+
 test('Casa administration shows the live status of the OpenSubtitles account it links (#2132)', async () => {
   vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
   const real = globalThis.fetch
@@ -499,9 +514,11 @@ test('Casa administration shows the live status of the OpenSubtitles account it 
       password: 'fake-password',
       proof: device.proof,
     })
-  ).json()) as { saved: boolean; status?: unknown }
+  ).json()) as { saved: boolean; proof: string; status?: unknown }
   expect(linked.saved).toBe(true)
-  expect(linked.status).toEqual({
+  // The page never waits on a service: the TV asks the status after it.
+  expect(linked.status).toBeUndefined()
+  expect(await liveStatus(device, linked.proof)).toEqual({
     opensubtitles: {
       state: 'active',
       detail: {
@@ -524,9 +541,10 @@ test('Casa administration checks a debrid key with its service and shows its sta
       key: 'fixture-only-key',
       proof: device.proof,
     })
-  ).json()) as { saved: boolean; status?: unknown }
+  ).json()) as { saved: boolean; proof: string; status?: unknown }
   expect(saved.saved).toBe(true)
-  expect(saved.status).toEqual({
+  expect(saved.status).toBeUndefined()
+  expect(await liveStatus(device, saved.proof)).toEqual({
     debrid: {
       state: 'active',
       detail: {
