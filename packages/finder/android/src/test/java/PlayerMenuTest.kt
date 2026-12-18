@@ -15,9 +15,11 @@ class PlayerMenuTest {
 
     @Test fun opcoesListsItsRowsInTheWebOrderWithTheirValues() {
         val rows = optionRows(source = source, sourceValue = "1080p · H.264", speed = speedSection(1.5f) {},
-            quality = qualitySection(1080) {}, float = {}, settings = {})
-        assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Janela flutuante", "Você › Reprodução"), rows.map { it.label })
-        assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", null, null), rows.map { it.value })
+            quality = qualitySection(1080) {}, appearance = appearanceRow(SubtitleAppearance(), false, {}) {},
+            float = {}, settings = {})
+        assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Aparência da legenda", "Janela flutuante", "Você › Reprodução"),
+            rows.map { it.label })
+        assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Padrão", null, null), rows.map { it.value })
     }
 
     @Test fun rowsTheViewingCannotOfferAreLeftOut() {

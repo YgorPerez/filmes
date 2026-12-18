@@ -246,7 +246,7 @@ class SourceTest {
             intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara","details":{"title":"Farol"}}""")
             start()
             bar("Opções").performClick()
-            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Você › Reprodução"),
+            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Aparência da legenda", "menu:Você › Reprodução"),
                 screen.allViews.filter { it.isShown && (it.tag as? String)?.startsWith("menu:") == true }.map { it.tag }.toList())
             // The bar is the web's on a touch screen: Velocidade is only in Opções, Detalhes at the top.
             assertTrue(screen.allViews.none { it.contentDescription == "Velocidade" })
@@ -266,13 +266,60 @@ class SourceTest {
         fun shown() = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
         player.playWhenReady = false
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
-        // The pause screen shows once the controls fade.
+        // The pause screen shows a while after the controls fade.
         screen.allViews.filterIsInstance<PlayerControls>().single().hide()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
         bar("Áudio e legendas").performClick()
         assertTrue(shown().contains("Fechar"))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun opcoesShowsTheChoosersAparenciaDaLegendaAndAPickChangesItForThisViewing() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white","subtitleEdge":"none",
+            "subtitleBackground":75,"subtitleFont":"sans","subtitlePosition":"bottom"}}""")
+        start()
+        // Set on the web as Com fundo; Opções says so, after Qualidade.
+        assertEquals("Com fundo", optionValue("Aparência da legenda"))
+        option("Aparência da legenda", "Amarelo clássico").performClick()
+        assertEquals("Amarelo clássico", optionValue("Aparência da legenda"))
+        option("Aparência da legenda", "Personalizar").performClick()
+        shownButton("Muito grande").performClick()
+        assertEquals("Personalizada", optionValue("Aparência da legenda"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePauseScreenAndDetalhesTellTheFilmAsTheServerReadItForTheChooser() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","runtimeMinutes":98}}""")
+        assertTrue(phone.request.getBoolean("details"))
+        phone.answer(JSONObject("""{"url":"https://fixture.test/1","next":1,"sources":[1,2],
+            "sourceDetails":[{"next":1,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"],"size":95100000000,
+            "addons":["torrentio","mediafusion"],"release":"Farol.2012.2160p.REMUX"},{"next":2}],
+            "details":{"title":"O Farol de Areia","year":2012,"duration":"1h52","genres":["Drama"],"synopsis":"Uma noite no mar.",
+            "ageRating":"L","directors":[{"name":"Helena Prado"}],"cast":[],"score":{"predicted":false,"text":"10"},
+            "evidence":"dirigido por Helena Prado"}}"""))
+        ready()
+        fun shown() = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }
+            .map { it.text.toString().replace("\u200B", "") }.toList()
+        player.playWhenReady = false
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        screen.allViews.filterIsInstance<PlayerControls>().single().hide()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        // The card's title stays; the rest is the server's.
+        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52", "L", "Drama", "Sua nota: 10 de 10",
+            "Uma noite no mar.", "dirigido por Helena Prado", "Direção: Helena Prado")))
+        bar("Detalhes").performClick()
+        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 10 de 10",
+            "Em reprodução", "Fonte", "4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
+            "Áudio", "Legenda", "Sem legendas")))
+        // Only the first resolve asks for the film.
+        closePanel()
+        switch()
+        assertFalse(phone.request.has("details"))
     }
 
     @Test fun castKeepsTheTelevisionChooserAndViewers() {

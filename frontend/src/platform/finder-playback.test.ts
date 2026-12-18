@@ -658,6 +658,36 @@ test('The player learns what each source is, to show it in Opções › Fonte (#
   )
 })
 
+test('The Android player learns the film it plays, for the pause screen and Detalhes (#2057)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9000102'
+  sources({ ...direct, film })
+  const request = { household: tvCasa, film, attendees: ['bruno'] }
+  const asked = await api('resolver', deviceToken, {
+    ...request,
+    chooser: 'bruno',
+    details: true,
+  })
+  expect(await asked.json()).toMatchObject({
+    url: direct.url,
+    details: {
+      title: 'Maré Baixa',
+      year: 2015,
+      duration: '1h38',
+      genres: ['Drama', 'Romance'],
+      ageRating: 'L',
+      directors: [{ name: 'Helena Prado' }],
+      cast: [],
+      // Her Nota, and her strongest Evidência for the film.
+      score: { predicted: false, text: '9' },
+      evidence: expect.stringContaining('dirigido por Helena Prado'),
+    },
+  })
+  // Only the player that asks gets it.
+  const plain = await api('resolver', deviceToken, request)
+  expect(await plain.json()).not.toHaveProperty('details')
+})
+
 test('A browser learns when a Real-Debrid file needs the remux on its computer (#1940)', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'remux-real-debrid-fixture'

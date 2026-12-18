@@ -36,7 +36,7 @@ class SubtitleTest {
             return pixels.count { it == 0xFFFFEB3B.toInt() }
         }
         val plan = FinderPlaybackPlan.of(profile)
-        val small = renderedPixels(plan.copy(subtitleSizePercent = 80))
+        val small = renderedPixels(plan.copy(appearance = plan.appearance.copy(size = "small")))
         assertTrue(small > 0)
         repeat(2) { assertTrue(renderedPixels(plan) > small) }
     }

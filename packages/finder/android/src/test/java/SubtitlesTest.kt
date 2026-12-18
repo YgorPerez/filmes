@@ -64,7 +64,7 @@ class SubtitlesTest {
         val host = FileHost(file(300_000))
     }
 
-    private val plan = FinderPlaybackPlan("en", "en", "pt-br", true, 100, R.color.finder_subtitle_white)
+    private val plan = FinderPlaybackPlan("en", "en", "pt-br", true)
 
     @Test fun inTheProfileLanguageTheFilesOwnThenByHashThenByTitleThenTranslated() {
         val all = listOf(

@@ -39,27 +39,39 @@ class PlayerControlsTest {
     private fun PlayerControls.button(label: String) =
         allViews.filterIsInstance<Button>().single { it.isShown && it.text.toString() == label }
 
-    @Test fun pausingShowsTheTitleEpisodeAndSynopsisOverTheFrame() {
+    private val mare = FilmFacts("Maré Baixa", year = 2015, duration = "1h38", genres = listOf("Drama", "Romance"),
+        synopsis = "Uma cidade espera a maré voltar.", ageRating = "14", directors = listOf("Helena Prado"),
+        cast = listOf("Ana Luz", "Rui Mar", "Bia Sol", "Teo Lua"), score = Score(true, "8"),
+        evidence = "dirigido por Helena Prado, como 2 filmes a que deu nota alta")
+
+    @Test fun pausingShowsWhatIsOnAsTheWebsPauseScreenFiveSecondsAfterTheLastInput() {
         val controls = controls(false)
-        controls.describe("Maré Baixa", "T1E2 · A Ponte", "2023 · 48 min", "Uma cidade espera a maré voltar.")
+        controls.describe(mare, "T1E2 · A Ponte")
         controls.update(5000, 60000, playing = true, active = true)
         assertFalse(controls.texts().contains("Uma cidade espera a maré voltar."))
         controls.update(5000, 60000, playing = false, active = true)
         assertTrue(controls.texts().containsAll(listOf("0:05", "−0:55")))
         assertFalse(controls.texts().contains("Você está assistindo"))
         assertEquals("Reproduzir", controls.toggle.contentDescription)
-        // The pause screen takes the place of the controls once they fade.
+        // The controls fade at 3 s; the pause screen comes 2 s later, as the web's.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertFalse(controls.shown)
+        assertFalse(controls.texts().contains("Você está assistindo"))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         val shown = controls.texts()
-        assertTrue(shown.contains("Você está assistindo"))
-        assertTrue(shown.contains("T1E2 · A Ponte"))
-        assertTrue(shown.contains("Uma cidade espera a maré voltar."))
+        assertEquals(listOf("Você está assistindo", "Maré Baixa", "T1E2 · A Ponte", "2015 · 1h38", "14", "Drama, Romance",
+            "Nota prevista: 8 de 10", "Uma cidade espera a maré voltar.",
+            "dirigido por Helena Prado, como 2 filmes a que deu nota alta", "Direção: Helena Prado",
+            "Elenco: Ana Luz, Rui Mar, Bia Sol"), shown)
         assertFalse(shown.contains("0:05"))
+        // A touch brings the controls back and the pause screen goes.
+        controls.show()
+        assertFalse(controls.texts().contains("Você está assistindo"))
     }
 
     @Test fun playingHidesTheControlsAfterAWhileAndATouchKeepsThemUp() {
         val controls = controls(false)
-        controls.describe("Maré Baixa", null, null, null)
+        controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         assertTrue(controls.shown)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
@@ -170,7 +182,7 @@ class PlayerControlsTest {
     @Test fun onTvTheBarHasTheTransportAtTheLeftTheTitleInTheMiddleAndThePanelsAtTheRight() {
         val controls = controls(true)
         controls.panels()
-        controls.describe("Maré Baixa", "T1E2 · A Ponte", null, null)
+        controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
         assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Áudio e legendas", "Velocidade", "Opções"),
@@ -187,7 +199,7 @@ class PlayerControlsTest {
     @Test fun onThePhoneTheTransportStaysInTheMiddleOfThePicture() {
         val controls = controls(false)
         controls.panels()
-        controls.describe("Maré Baixa", null, null, null)
+        controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
         assertEquals(listOf(null, "Áudio e legendas", "Velocidade", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
@@ -224,12 +236,21 @@ class PlayerControlsTest {
         assertFalse(controls.back())
     }
 
-    @Test fun backFromDetailsReturnsToTheControls() {
+    @Test fun detalhesTellsTheFilmAndWhatIsPlayingAndBackClosesIt() {
         val controls = controls(true)
-        controls.describe("Maré Baixa", null, null, "Uma cidade espera a maré voltar.")
+        controls.describe(mare, null)
         controls.update(5000, 60000, playing = true, active = true)
-        controls.showDetails()
-        assertTrue(controls.texts().contains("Uma cidade espera a maré voltar."))
+        controls.onDetails = {
+            controls.openPanel("Detalhes", { listOf(
+                PanelSection("film", "Detalhes", facts = filmFacts(mare, null)),
+                PanelSection("playing", "Em reprodução", facts = listOf(PanelFact("1080p · H.264", "Fonte",
+                    listOf("Torrentio", "Mare.2015.1080p.WEB"))))) })
+        }
+        controls.described("Detalhes").performClick()
+        val shown = controls.texts().map { it.replace("\u200B", "") }
+        assertTrue(shown.containsAll(listOf("Maré Baixa", "2015 · 1h38 · Drama · Romance · 14 anos", "Nota prevista: 8 de 10",
+            "Uma cidade espera a maré voltar.", "Direção", "Helena Prado", "Elenco", "Ana Luz, Rui Mar, Bia Sol, Teo Lua",
+            "Em reprodução", "Fonte", "1080p · H.264", "Torrentio", "Mare.2015.1080p.WEB")))
         assertTrue(controls.back())
         assertTrue(controls.shown)
         assertFalse(controls.texts().contains("Uma cidade espera a maré voltar."))

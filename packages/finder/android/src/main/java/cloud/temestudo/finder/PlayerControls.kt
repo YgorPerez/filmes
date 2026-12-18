@@ -29,20 +29,26 @@ import java.util.Locale
  *   it one row of [actions] (#2053): on TV the transport at the left, then the title, then the
  *   icons that open the one [panel], Opções among them.
  *
- * Everything fades after 3 s without input and comes back on a touch or a key. Paused, that
- * fade brings the pause screen instead: the title, the episode and the synopsis over a dimmed
- * frame ("Detalhes" brings it at once). On TV the bands keep inside the overscan safe area.
+ * Everything fades after 3 s without input and comes back on a touch or a key. Paused, 5 s after
+ * the last input, the pause screen shows (#2050, #2057): what is on, as the web's, over a gradient
+ * from the left that keeps the frame in sight. The ⓘ opens Detalhes ([onDetails]). On TV the bands
+ * keep inside the overscan safe area.
  */
 internal class PlayerControls(context: Context, private val television: Boolean) : FrameLayout(context) {
     var onSeek: (Int) -> Unit = {}
     var onBack: () -> Unit = {}
     /** Called when the controls hide or show, so the phone can hide the system bars again. */
     var onShown: (Boolean) -> Unit = {}
+    /** The ⓘ of the top bar: Detalhes. */
+    var onDetails: () -> Unit = {}
     /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
     var thumbnail: (Long) -> Bitmap? = { null }
 
+    /** The pause screen's gradient, as the web's `[data-pause-screen]`: dark at the left, clear at the right. */
     private val dim = View(context).apply {
-        setBackgroundColor(token(R.color.finder_canvas).seenThrough(.62f))
+        val canvas = token(R.color.finder_canvas)
+        background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(canvas.seenThrough(.9f), canvas.seenThrough(.6f), canvas.seenThrough(0f)))
         visibility = GONE
     }
     /** A light tint over the frame while the controls show, so the white icons read on a bright scene. */
@@ -91,10 +97,30 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     private val pauseEpisode = text(R.dimen.finder_text_title_m, R.color.finder_brand_ink, "archivo-latin-650")
     private val pauseFacts = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
-    private val pauseSynopsis = text(R.dimen.finder_text_body_l, R.color.finder_fg, "archivo-latin-500").apply {
-        maxLines = 4
+    /** ClassInd's seal, in the room's own colours as the title cards draw it. */
+    private val pauseSeal = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-condensed-latin-800").apply {
+        gravity = Gravity.CENTER
+        minWidth = dp(26)
+        setPadding(dp(4), 0, dp(4), 0)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(4).toFloat()
+            setColor(token(R.color.finder_raised))
+            setStroke(dp(2), token(R.color.finder_fg2))
+        }
+    }
+    private val pauseGenres = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
+    private val pauseScore = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-latin-500")
+    private val pauseSynopsis = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500").apply {
+        maxLines = 3
         ellipsize = TextUtils.TruncateAt.END
     }
+    /** Her strongest Evidência for the film (#2052), under the synopsis. */
+    private val pauseEvidence = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-latin-500").apply {
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val pauseDirectors = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
+    private val pauseCast = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
 
     private val transport = Row(context).apply { gravity = Gravity.CENTER }
     private val bottom = LinearLayout(context).apply {
@@ -146,8 +172,12 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private var opener: View? = null
     private var playing = false
     private var prepared = false
-    /** "Detalhes" asked for the pause screen while the title plays. */
-    private var details = false
+    /** 5 s after the last input, as the web's `useRest`: the controls fade at 3 s, the pause screen comes 2 s later. */
+    private var rested = false
+    private val rest = Runnable {
+        rested = true
+        bands()
+    }
     var floating = false
         private set
 
@@ -171,7 +201,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         top.addView(topActions.apply {
             addView(Button(context).apply {
                 iconStyle(R.drawable.player_details, dp(48), "Detalhes")
-                setOnClickListener { showDetails() }
+                setOnClickListener { onDetails() }
             })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         if (!television) top.addView(Button(context).apply {
@@ -186,8 +216,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         pauseInfo.addView(pauseOverline)
         pauseInfo.addView(pauseTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         pauseInfo.addView(pauseEpisode, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        pauseInfo.addView(pauseFacts, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        pauseInfo.addView(pauseSynopsis, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        pauseInfo.addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(pauseFacts)
+            addView(pauseSeal, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        for (line in listOf(pauseGenres, pauseScore, pauseSynopsis, pauseEvidence, pauseDirectors, pauseCast))
+            pauseInfo.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         addView(pauseInfo, LayoutParams(minOf(dp(640), (resources.displayMetrics.widthPixels * .62f).toInt()), -2,
             Gravity.START or Gravity.CENTER_VERTICAL))
 
@@ -293,24 +328,31 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         actions.addView(this)
     }
 
-    /** The pause screen now, while the title plays or not; a touch or a key brings the controls back. */
-    fun showDetails() {
-        if (!prepared || pauseTitle.text.isBlank()) return
-        details = true
-        hide()
-    }
-
-    /** The title, the episode line and the synopsis of what is on. */
-    fun describe(title: String, episode: String?, facts: String?, synopsis: String?) {
-        heading.text = listOfNotNull(title, episode?.takeIf { it.isNotBlank() }).joinToString(" · ")
-        pauseTitle.text = title
-        fun TextView.put(value: String?) {
-            text = value.orEmpty()
+    /** What is on: the bar's title, and the pause screen as the web's `PauseScreen`. */
+    fun describe(film: FilmFacts, episode: String?) {
+        heading.text = listOfNotNull(film.title, episode?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        pauseTitle.text = film.title
+        fun TextView.put(value: CharSequence?) {
+            text = value ?: ""
             visibility = if (value.isNullOrBlank()) GONE else VISIBLE
         }
         pauseEpisode.put(episode)
-        pauseFacts.put(facts)
-        pauseSynopsis.put(synopsis)
+        pauseFacts.put(film.facts)
+        pauseSeal.put(film.ageRating)
+        pauseSeal.contentDescription = film.ageRating?.let(::ageRatingLabel)
+        pauseGenres.put(film.genres.joinToString(", ").ifBlank { null })
+        pauseScore.put(film.score?.let { score ->
+            val line = android.text.SpannableString(score.line)
+            val at = line.indexOf(": ") + 2
+            line.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, line.length, 0)
+            // A Nota prevista in the mark's ink (#2052).
+            if (score.predicted) line.setSpan(android.text.style.ForegroundColorSpan(token(R.color.finder_mark_ink)), at, line.length, 0)
+            line
+        })
+        pauseSynopsis.put(film.synopsis)
+        pauseEvidence.put(film.evidence)
+        pauseDirectors.put(film.directors.takeIf { it.isNotEmpty() }?.let { "Direção: " + it.joinToString(", ") })
+        pauseCast.put(film.cast.takeIf { it.isNotEmpty() }?.let { "Elenco: " + it.take(3).joinToString(", ") })
     }
 
     private fun displayAction(playing: Boolean) {
@@ -327,7 +369,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bar.progress = 0
         bar.secondaryProgress = 0
         prepared = false
-        details = false
         if (::toggle.isInitialized) update(0, 0, false, false)
         else bands()
     }
@@ -361,7 +402,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bottom.visibility = ready
         topActions.visibility = ready
         chrome.background.alpha = if (prepared) 255 else 0
-        val on = (paused || details) && prepared && !floating && !shown && pauseTitle.text.isNotBlank()
+        val on = paused && rested && !floating && !shown && pauseTitle.text.isNotBlank()
         dim.visibility = if (on) VISIBLE else GONE
         pauseInfo.visibility = if (on) VISIBLE else GONE
     }
@@ -387,7 +428,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun show() {
         if (floating || locked) return
         val was = shown
-        details = false
+        rested = false
+        removeCallbacks(rest)
         chrome.visibility = VISIBLE
         bands()
         scheduleHide()
@@ -425,6 +467,9 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
+        rested = false
+        removeCallbacks(rest)
+        postDelayed(rest, 2000)
         bands()
         removeCallbacks(hideLater)
         if (was) onShown(false)
@@ -461,12 +506,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         if (panel.isOpen) {
             panel.back()
-            return true
-        }
-        // Detalhes was a pick from the top bar: Back returns to it, not out of the player.
-        if (details && !shown) {
-            show()
-            focusToggle()
             return true
         }
         if (television && shown && playing) {
@@ -517,6 +556,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         removeCallbacks(hideLater)
         removeCallbacks(hidePreview)
         removeCallbacks(hideUnlock)
+        removeCallbacks(rest)
         super.onDetachedFromWindow()
     }
 

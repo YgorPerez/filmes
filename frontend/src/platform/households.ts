@@ -64,6 +64,7 @@ import {
   householdCollection,
   removeFromCollection,
   type CollectionFilmJson,
+  filmPage,
   type Engine,
   type Outcome,
   panelSliders,
@@ -174,6 +175,7 @@ import {
   type SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { playerFilm } from '#/content/player-details'
 import {
   attemptLimit,
   type AttemptLimit,
@@ -2154,6 +2156,40 @@ async function allowedPlayback(
 }
 
 async function resolvePlayback(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const answer = await sourceAnswer(engine, token, body, owner)
+  return body.details === true ? withFilm(engine, body, answer) : answer
+}
+
+/** The film beside the source, once the playback was allowed, for the
+ * Android player's pause screen and Detalhes (#2057): read for the chooser
+ * among the viewers, else the Catálogo's part alone. An episode has none. */
+async function withFilm(
+  engine: Engine,
+  body: Record<string, unknown>,
+  answer: Response,
+) {
+  const request = playbackRequest(body)
+  if (!answer.ok || !request || request.season !== undefined) return answer
+  const { chooser } = body
+  const viewer =
+    typeof chooser === 'string' && request.attendees.includes(chooser)
+      ? chooser
+      : undefined
+  const page = await engine.run(
+    filmPage({ id: request.film, viewer }),
+    viewer ? { owner: viewer } : undefined,
+  )
+  if (page.exitCode !== 0) return answer
+  const found = (await answer.json()) as Record<string, unknown>
+  return response({ ...found, details: playerFilm(page.output) })
+}
+
+async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
