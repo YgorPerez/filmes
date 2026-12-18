@@ -539,9 +539,10 @@ export type OAuthServerOptions = {
 /** The scope of the MCP connector's tokens; `offline_access` is accepted
  * and adds nothing (a refresh token always comes). */
 export const MCP_SCOPE = 'mcp'
-/** The Entrada pessoal of the Android phone (#2102): her Perfil and
- * Histórico through `/api/pessoal/*`, never the MCP. A token gets it only
- * when asked, and then without `mcp`. */
+/** The Entrada pessoal of the Android phone (#2102): her screens and
+ * actions through `/api/pessoal/*` (Perfil, Histórico, Listas, Amigos,
+ * Estatísticas, Sessões, the site link), never the MCP. A token gets it
+ * only when asked, and then without `mcp`. */
 export const FINDER_SCOPE = 'finder'
 const SCOPES = [MCP_SCOPE, FINDER_SCOPE, 'offline_access']
 /** How often a checked token marks its grant used (#2112). */
@@ -1235,7 +1236,7 @@ export class OAuthServer {
       )
     return devicePage(
       'Conectar um aplicativo ao Finder',
-      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
+      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, Histórico, Listas, Amigos, Resenhas, Estatísticas e Sessões; agir por você (seguir, curtir, comentar, mexer nas suas Listas, votar e pedir filme nas Sessões); e abrir o site já com a sua Conta.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
       <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
       <p class="code">${device.shown}</p>
       <form method="post" action="/oauth/device">
