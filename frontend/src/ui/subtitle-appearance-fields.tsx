@@ -7,6 +7,7 @@ import {
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 import { Option } from './ds/option'
+import { InlineIcon } from './ds/icons'
 import { SelectField } from './person-parts'
 import { CueArea, CueLine, SAMPLE_CUE } from './subtitle-cue'
 
@@ -92,9 +93,14 @@ export function SubtitleAppearanceFields({
           setVersion((v) => v + 1)
         }}
       />
-      <details open={custom} className="flex flex-col gap-lg">
-        <summary className="min-h-touch cursor-pointer py-sm font-display text-control">
+      <details open={custom} className="group flex flex-col gap-lg">
+        {/* As in the player's Aparência da legenda (#2052). */}
+        <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm py-sm font-display text-control">
           Personalizar
+          <InlineIcon
+            name="chevron"
+            className="size-5 transition-transform group-open:rotate-180"
+          />
         </summary>
         <div className="mt-sm grid gap-lg sm:grid-cols-2">
           {APPEARANCE_CHOICES.map(([field, label, options]) => (

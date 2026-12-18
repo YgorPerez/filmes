@@ -88,9 +88,9 @@ export const nextOption = (options: Options, value: string) =>
 /** Auto follows the device. A profile or the current film can lower its limit. */
 export const PLAYBACK_QUALITIES = [
   { value: '0', label: 'Auto' },
-  { value: '2160', label: '4K' },
-  { value: '1080', label: '1080p' },
-  { value: '720', label: '720p' },
+  { value: '2160', label: 'Até 4K' },
+  { value: '1080', label: 'Até 1080p' },
+  { value: '720', label: 'Até 720p' },
 ] as const
 
 /** The highest resolution this device asks for. Each device keeps its own:

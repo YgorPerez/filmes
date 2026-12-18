@@ -109,7 +109,13 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
     ? (body?.querySelector<HTMLElement>('input:checked') ??
       body?.querySelector<HTMLElement>('button,a[href],input'))
     : null
-  target?.focus()
+  if (!target) return
+  // In the middle of the panel, clear of its sticky head: the browser would
+  // scroll it to the top edge, under the head, and scroll the page too.
+  target.focus({ preventScroll: true })
+  const offset =
+    target.getBoundingClientRect().top - dialog.getBoundingClientRect().top
+  dialog.scrollTop += offset - dialog.clientHeight / 2
 }
 
 /** Opções: the menu, or the submenu of one of its rows. */

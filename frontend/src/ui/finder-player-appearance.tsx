@@ -8,6 +8,7 @@ import {
 } from '@filmes/finder/subtitle-appearance'
 import { Choices, type PanelGroup } from './finder-player-panel'
 import type { MenuRow } from './finder-player-menu'
+import { InlineIcon } from './ds/icons'
 
 // Opções › Aparência da legenda (#2045, map #2041): the presets, then Personalizar with each option; every choice
 // changes the cue over the picture at once (a sample line stands in while none shows) and is saved on the account. The
@@ -69,9 +70,16 @@ function AppearancePage({
   return (
     <div className="flex flex-col gap-4">
       <Choices group={presetGroup(appearance, change)} legend={false} />
-      <details open={!presetOf(appearance)} className="flex flex-col gap-4">
-        <summary className="flex min-h-11 cursor-pointer items-center rounded-sm px-2 text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
+      <details
+        open={!presetOf(appearance)}
+        className="group flex flex-col gap-4"
+      >
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm px-2 text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
           Personalizar
+          <InlineIcon
+            name="chevron"
+            className="size-5 transition-transform group-open:rotate-180"
+          />
         </summary>
         <div className="mt-2 flex flex-col gap-5">
           {fieldGroups(appearance, change).map((group) => (

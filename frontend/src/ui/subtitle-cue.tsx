@@ -11,8 +11,15 @@ import './subtitle-cue.css'
 // the same line over a still.
 
 /** The room the player's controls take now, in px: the cue stays clear of
- * them (none while they are hidden). */
-export type CueRoom = { bottom: number; top: number }
+ * them (none while they are hidden), and of a side panel at the right. When
+ * they cover the picture's middle (a phone's play and jumps), the line
+ * waits for them to fade. */
+export type CueRoom = {
+  bottom: number
+  top: number
+  right?: number
+  covered?: boolean
+}
 
 const NO_ROOM: CueRoom = { bottom: 0, top: 0 }
 
@@ -44,8 +51,10 @@ export function CueArea({
       style={{
         ...placement(appearance.subtitlePosition, room),
         paddingInline: '5%',
+        right: room.right || undefined,
+        visibility: room.covered ? 'hidden' : undefined,
       }}
-      className="pointer-events-none absolute inset-x-0 z-[5] flex flex-col items-center gap-1 text-center transition-[top,bottom] duration-200"
+      className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col items-center gap-1 text-center transition-[top,bottom] duration-200"
     >
       {children}
     </div>

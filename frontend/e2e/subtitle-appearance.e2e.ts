@@ -54,6 +54,13 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
   await expect(cue).not.toHaveCSS('-webkit-text-stroke-width', '0px')
   await snap(page, info, 'subtitle-padrao', video.locator('..'))
   const panel = await openAppearance(page)
+  // The line centers on the picture the side panel leaves in sight (#2052).
+  await expect
+    .poll(
+      async () =>
+        (await cue.boundingBox())!.x + (await cue.boundingBox())!.width,
+    )
+    .toBeLessThan((await panel.boundingBox())!.x)
   const saved = page.waitForResponse('**/api/tv/aparencia')
   await panel.getByRole('radio', { name: 'Amarelo clássico' }).click()
   await expect(cue).toHaveCSS('color', 'rgb(255, 235, 59)')
@@ -144,6 +151,9 @@ test(
     })
     await expect(bar.locator('..')).not.toHaveAttribute('data-idle')
     await expect.poll(() => underControls(cue)).toBe(false)
+    // A phone's play and jumps fill the picture's middle: the line waits
+    // for them to fade (#2052).
+    if (info.project.name === 'mobile') await expect(cue).toBeHidden()
     await snap(page, info, 'subtitle-over-controls', video.locator('..'))
     const shown = await top(cue)
     // The controls fade 3 s after the last move.

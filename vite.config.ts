@@ -178,12 +178,10 @@ export default defineConfig({
         // title (The Flat Color Rule, #420), and the film header fades its
         // backdrop into the room (#990, The No Shadow Rule); a scrolling
         // segmented track (and the Cartaz's Já vi row) masks the edge that
-        // hides more (#1098), a fade of its content, not a tone; the
-        // player's pause screen lays its words on a gradient from the left
-        // that leaves the picture in sight (#2050); still no shadow.
+        // hides more (#1098), a fade of its content, not a tone; still no
+        // shadow. The player's gradients are in finder-player.css.
         files: [
           'frontend/src/ui/vote-card.tsx',
-          'frontend/src/ui/finder-player-panel.tsx',
           'frontend/src/ui/ds/film-header.tsx',
           'frontend/src/ui/ds/hidden-edges.ts',
         ],

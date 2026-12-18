@@ -229,7 +229,10 @@ export const Details: StoryObj<typeof meta> = {
             episode="T1E2 · A volta"
             facts={[2019, '45 min', 'Drama']}
             ageRating="14"
-            ratings={['Nota prevista 8', 'IMDb 7,9']}
+            ratings={[
+              { text: 'Nota prevista: 8 de 10', predicted: true },
+              { text: 'IMDb 7,9' },
+            ]}
             synopsis="Na cidade pequena, a chegada de uma família muda o verão."
             directors={[{ name: 'Ana Souza' }]}
             cast={[{ name: 'Bia Lima' }, { name: 'Caio Reis' }]}
@@ -304,6 +307,7 @@ export const Paused: StoryObj<typeof meta> = {
       genres={['Drama', 'Mistério']}
       score={{ predicted: true, text: '7,9' }}
       synopsis="Na cidade pequena, a chegada de uma família muda o verão de todos: a casa do farol, fechada há vinte anos, acende de novo, e cada vizinho guarda uma razão para não querer saber por quê."
+      evidence="dirigido por Helena Prado, como 3 filmes a que deu nota alta: A Cidade de Pedra (2010)"
       directors={[{ name: 'Helena Prado' }]}
       cast={[
         { name: 'Marta Lins' },

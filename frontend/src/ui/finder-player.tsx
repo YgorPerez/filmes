@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import {
@@ -82,6 +83,9 @@ import {
   playingSource,
 } from '@filmes/finder/source-details'
 import { Icon, InlineIcon } from './ds/icons'
+import { AppLink } from './outside-shell'
+import { ratingText } from './ds/nota'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
 import { appearanceRow } from './finder-player-appearance'
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
@@ -92,7 +96,7 @@ import {
 } from '@filmes/finder/subtitle-appearance'
 
 // The Finder's web player (#1939, map #1932): Video.js 10 with a skin of our own, dark as the room, in the shape of a
-// streaming service's: the picture fills the frame, the controls fade in over a gradient, the pause screen says what is
+// streaming service's: the picture fills the frame, the controls fade in over a dim, the pause screen says what is
 // playing and one side panel holds audio, subtitles and source. hls.js plays an HLS source (the PC service's remux),
 // JASSUB draws an ASS subtitle with its styles, and Google Cast and picture-in-picture come from Video.js. The page loads
 // this module lazily, when the source arrives: none of it is in the page's first JavaScript.
@@ -113,7 +117,7 @@ const HlsJsVideo = lazy(() =>
 const HLS = /\.m3u8($|[?#])/i
 
 const tap =
-  'grid place-items-center rounded-full text-fg transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40'
+  'grid place-items-center rounded-full text-fg transition-colors hover:bg-fg/15 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40'
 const control = tap + ' size-11 [&_svg]:size-6'
 
 type PlayerControls = ReturnType<typeof usePlayer>
@@ -172,12 +176,26 @@ async function restyle(
 
 /** Out of the controls' way, as the plain cues (`CueArea`). */
 const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
-  appearance.subtitlePosition === 'top'
-    ? `0 ${room.top}px`
-    : `0 -${room.bottom}px`
+  `-${(room.right ?? 0) / 2}px ` +
+  (appearance.subtitlePosition === 'top'
+    ? `${room.top}px`
+    : `-${room.bottom}px`)
 
 /** Draws an ASS subtitle over the picture with JASSUB, on a canvas of its own
  * (a new one per file: a canvas hands its drawing to the worker once). */
+/** Keeps the renderer in the latest look, and the look for the next one. */
+function useRestyle(
+  renderer: { current: Renderer | undefined },
+  appearance: SubtitleAppearance,
+) {
+  const look = useRef(appearance)
+  useEffect(() => {
+    look.current = appearance
+    if (renderer.current) void restyle(renderer.current, appearance)
+  }, [renderer, appearance])
+  return look
+}
+
 function StyledSubtitles({
   video,
   subtitle,
@@ -194,11 +212,7 @@ function StyledSubtitles({
 }) {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
-  const look = useRef(appearance)
-  useEffect(() => {
-    look.current = appearance
-    if (renderer.current) void restyle(renderer.current, appearance)
-  }, [appearance])
+  const look = useRestyle(renderer, appearance)
   // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
   const offset = -delay / 1000
   const latest = useRef(offset)
@@ -227,12 +241,15 @@ function StyledSubtitles({
       renderer.current = undefined
       void made.then((r) => r?.destroy())
     }
-  }, [video, canvas, subtitle.url])
+  }, [video, canvas, subtitle.url, look])
   return (
     <canvas
       ref={setCanvas}
       aria-hidden="true"
-      style={{ translate: lift(appearance, room) }}
+      style={{
+        translate: lift(appearance, room),
+        visibility: room.covered ? 'hidden' : undefined,
+      }}
       className="pointer-events-none absolute inset-0 size-full transition-[translate] duration-200"
     />
   )
@@ -425,6 +442,7 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
   return {
     label: 'Fonte',
     value: playingSource(source),
+    icon: <Icon name="list" size={20} />,
     page: (
       <SourceList
         source={source}
@@ -436,7 +454,7 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
 }
 
 /** Opções (#2043): a row per submenu, each with its current value, then
- * Janela flutuante and Transmitir, which act at once. */
+ * the rows that act at once or leave the player. */
 function optionRows(
   source: MenuRow,
   speed: PanelGroup,
@@ -458,36 +476,52 @@ function optionRows(
       list: quality,
     },
     appearance,
-    {
-      label: 'Janela flutuante',
-      render: ({ className, children }) => (
-        <PiPButton
-          className={className}
-          render={(attrs) => (
-            <button {...attrs} aria-label="Janela flutuante">
-              {children}
-            </button>
-          )}
-        />
-      ),
-      icon: <PipEnterIcon />,
-    },
-    {
-      label: 'Transmitir',
-      render: ({ className, children }) => (
-        <CastButton
-          className={className}
-          render={(attrs) => (
-            <button {...attrs} aria-label="Transmitir">
-              {children}
-            </button>
-          )}
-        />
-      ),
-      icon: <CastEnterIcon />,
-    },
+    ...ACTION_ROWS,
   ]
 }
+
+/** The rows of Opções that act at once, or leave the player. */
+const ACTION_ROWS: MenuRow[] = [
+  {
+    label: 'Janela flutuante',
+    render: ({ className, children }) => (
+      <PiPButton
+        className={className}
+        render={(attrs) => (
+          <button {...attrs} aria-label="Janela flutuante">
+            {children}
+          </button>
+        )}
+      />
+    ),
+    icon: <PipEnterIcon />,
+  },
+  {
+    label: 'Transmitir',
+    render: ({ className, children }) => (
+      <CastButton
+        // Shown only with a device to cast to, as a streaming app does.
+        className={className + ' data-disabled:hidden'}
+        render={(attrs) => (
+          <button {...attrs} aria-label="Transmitir">
+            {children}
+          </button>
+        )}
+      />
+    ),
+    icon: <CastEnterIcon />,
+  },
+  {
+    // Her playback preferences, out of the player (#2041).
+    label: 'Você › Reprodução',
+    render: ({ className, children }) => (
+      <AppLink href={AUDIO_PROFILE_PATH} className={className}>
+        {children}
+      </AppLink>
+    ),
+    icon: <InlineIcon name="sliders" />,
+  },
+]
 
 function Panel({
   kind,
@@ -581,19 +615,24 @@ function DetailsBody({
   )
 }
 
-function ratingsOf({
-  score,
-  imdbRating,
-}: NonNullable<Props['details']>): string[] {
+function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
+  const imdb = imdbRating?.toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
   return [
-    score && (score.predicted ? 'Nota prevista ' : 'Sua nota ') + score.text,
-    imdbRating &&
-      'IMDb ' +
-        imdbRating.toLocaleString('pt-BR', {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }),
-  ].filter((rating): rating is string => Boolean(rating))
+    // As the pause screen and the ficha say it: "Sua nota: 10 de 10".
+    score && {
+      text:
+        (score.predicted ? 'Nota prevista: ' : 'Sua nota: ') +
+        ratingText(score.text),
+      predicted: score.predicted,
+    },
+    imdb && { text: 'IMDb ' + imdb },
+  ].filter(
+    (rating): rating is { text: string; predicted?: boolean } =>
+      Boolean(rating) && typeof rating === 'object',
+  )
 }
 
 /** The source, audio and subtitle in play, named as Opções › Fonte and Áudio
@@ -610,7 +649,11 @@ function playingFacts(
     {
       label: 'Fonte',
       value: playing.picture,
-      notes: [playing.provider, playing.release],
+      notes: [
+        playing.provider,
+        playing.release,
+        source.replaced && 'no lugar de uma fonte que não abriu',
+      ],
     },
     {
       label: 'Áudio',
@@ -690,7 +733,25 @@ function useRest(paused: boolean, idle: boolean) {
   return paused && idle && rested
 }
 
-/** A paused film that sat still: what is playing, over the frame. */
+/** Whether the media query matches, kept up to date. */
+function useMatch(query: string) {
+  return useSyncExternalStore(
+    (changed) => {
+      const list = matchMedia(query)
+      list.addEventListener('change', changed)
+      return () => list.removeEventListener('change', changed)
+    },
+    () => matchMedia(query).matches,
+    () => false,
+  )
+}
+
+/** A phone held upright. */
+const UPRIGHT = '(pointer: coarse) and (orientation: portrait)'
+
+/** A paused film that sat still: what is playing, over the frame. Not on
+ * a phone held upright outside fullscreen, where the page around already
+ * says it: there a pause leaves only the controls (#2052). */
 function Pause({
   idle,
   details,
@@ -699,8 +760,10 @@ function Pause({
   const paused = useMediaStore(
     (s) => s.paused && s.started && !s.ended && !s.seeking,
   )
+  const inline = useMediaStore((s) => !s.isFullscreen)
+  const upright = useMatch(UPRIGHT)
   const rested = useRest(paused, idle)
-  if (!rested || !details) return null
+  if (!rested || !details || (inline && upright)) return null
   return (
     <PauseScreen
       title={details.title}
@@ -712,6 +775,7 @@ function Pause({
       synopsis={details.synopsis}
       directors={details.directors}
       cast={details.cast}
+      evidence={details.evidence}
     />
   )
 }
@@ -765,13 +829,15 @@ function TopBar({ details }: { details?: () => void }) {
 }
 
 /** In the middle, play or pause between the two 10-second jumps; in a wide
- * frame they are at the bar's left, as on a streaming service. */
+ * frame under a mouse they are at the bar's left, as on a streaming
+ * service. A touch screen keeps them here, held sideways too. */
 function Center() {
   const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6'
   return (
     <div
       data-dpad
-      className="pointer-events-auto m-auto flex items-center gap-6 @lg:hidden"
+      data-controls-middle
+      className="pointer-events-auto m-auto flex items-center gap-6 pointer-fine:@lg:hidden"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
@@ -826,9 +892,9 @@ function Progress({ src }: { src?: string }) {
       <TimeSlider.Root className="group relative flex h-6 flex-1 cursor-pointer items-center">
         <TimeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30 transition-[height] group-hover:h-1.5">
           <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) rounded-full bg-fg/40" />
-          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-brand" />
+          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark" />
         </TimeSlider.Track>
-        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-brand transition-transform group-hover:scale-100 focus-visible:scale-100" />
+        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 focus-visible:scale-100" />
         <SeekPreview src={src} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
@@ -838,11 +904,11 @@ function Progress({ src }: { src?: string }) {
 
 function Volume() {
   return (
-    <div className="group/volume hidden items-center @lg:flex">
+    <div className="group/volume hidden items-center pointer-fine:@lg:flex">
       <MuteButton
         className={control}
         render={(attrs, state) => (
-          <button {...attrs}>
+          <button {...attrs} data-hint={hint(attrs, 'm')}>
             {state.muted ? <VolumeOffIcon /> : <VolumeHighIcon />}
           </button>
         )}
@@ -864,6 +930,11 @@ const nextIcon = (
   </svg>
 )
 
+/** A mouse's tooltip (`data-hint`, finder-player.css): the button's name
+ * and its key. */
+const hint = (attrs: { 'aria-label'?: string }, key: string) =>
+  attrs['aria-label'] && `${attrs['aria-label']} (${key})`
+
 /** Play or pause and the two 10-second jumps, at the bar's left. */
 function Transport() {
   return (
@@ -871,15 +942,23 @@ function Transport() {
       <PlayButton
         className={control}
         render={(attrs, state) => (
-          <button {...attrs}>
+          <button {...attrs} data-hint={hint(attrs, 'espaço')}>
             {state.paused ? <PlayIcon /> : <PauseIcon />}
           </button>
         )}
       />
-      <SeekButton seconds={-10} className={control}>
+      <SeekButton
+        seconds={-10}
+        className={control}
+        render={(attrs) => <button {...attrs} data-hint={hint(attrs, '←')} />}
+      >
         <SeekIcon className="-scale-x-100" />
       </SeekButton>
-      <SeekButton seconds={10} className={control}>
+      <SeekButton
+        seconds={10}
+        className={control}
+        render={(attrs) => <button {...attrs} data-hint={hint(attrs, '→')} />}
+      >
         <SeekIcon />
       </SeekButton>
     </>
@@ -888,8 +967,9 @@ function Transport() {
 
 /** The bottom row as a streaming service's (#2043): play, the jumps and the
  * volume at the left, what is playing in the middle, and at the right the
- * panels and Tela cheia. In a narrow frame the middle of the picture holds
- * play and the jumps, and Velocidade is in Opções. */
+ * panels and Tela cheia. In a narrow frame or on a touch screen the middle
+ * of the picture holds play and the jumps, there is no volume, and
+ * Velocidade is in Opções. */
 function Row({
   open,
   next,
@@ -904,6 +984,7 @@ function Row({
       type="button"
       aria-haspopup="dialog"
       aria-label={label}
+      data-hint={label}
       onClick={() => open(panel)}
       className={control}
     >
@@ -916,18 +997,19 @@ function Row({
       data-dpad
       className="flex items-center gap-1"
     >
-      <div className="hidden items-center gap-1 @lg:flex @lg:flex-1 @lg:basis-0">
+      <div className="hidden items-center gap-1 pointer-fine:@lg:flex pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
         <Transport />
         <Volume />
       </div>
-      <p className="min-w-0 flex-1 truncate text-title-s @lg:flex-initial @lg:text-center">
+      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:text-center">
         {title}
       </p>
-      <div className="flex items-center justify-end gap-1 @lg:flex-1 @lg:basis-0">
+      <div className="flex items-center justify-end gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
         {next && (
           <button
             type="button"
             aria-label="Próximo episódio"
+            data-hint="Próximo episódio"
             onClick={next}
             className={control}
           >
@@ -935,7 +1017,7 @@ function Row({
           </button>
         )}
         {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
-        <span className="hidden @lg:contents">
+        <span className="hidden pointer-fine:@lg:contents">
           {panelButton('speed', 'Velocidade', <SpeedIcon />)}
         </span>
         {panelButton('options', 'Opções', <GearIcon />)}
@@ -950,7 +1032,7 @@ function Fullscreen() {
     <FullscreenButton
       className={control}
       render={(attrs, state) => (
-        <button {...attrs} aria-label="Tela cheia">
+        <button {...attrs} aria-label="Tela cheia" data-hint="Tela cheia (f)">
           {state.fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
         </button>
       )}
@@ -964,14 +1046,16 @@ const IDLE_MS = 3000
  * paused, and come back on the next one (Video.js alone waits 2 s and never
  * fades a paused film). A tap away from a control hides them at once, as a
  * phone player does. True while they are faded. */
-function useFade(frame: HTMLElement | null) {
+function useFade(frame: HTMLElement | null, panel: boolean) {
   const store = useMediaStore()
   const [idle, setIdle] = useState(false)
+  // An open panel holds the controls: a sheet is out of the frame, where
+  // its taps never reach these listeners. Closed, they fade 3 s later.
   useEffect(
-    () => (frame ? fadeControls(frame, store, setIdle) : undefined),
-    [frame, store],
+    () => (frame && !panel ? fadeControls(frame, store, setIdle) : undefined),
+    [frame, store, panel],
   )
-  return idle
+  return idle && !panel
 }
 
 /** The listeners and the timer behind useFade; returns their cleanup. */
@@ -1074,6 +1158,32 @@ function dpad(event: KeyboardEvent) {
   next.focus()
 }
 
+/** On a phone, turning it sideways while the film plays puts it in
+ * fullscreen, and turning it upright again leaves it, as a streaming app
+ * does (#2052). */
+function useTurnToFullscreen() {
+  const store = useMediaStore()
+  const playing = useMediaStore((s) => s.started && !s.paused)
+  const latest = useRef(playing)
+  useEffect(() => {
+    latest.current = playing
+  }, [playing])
+  useEffect(() => {
+    const sideways = matchMedia(
+      '(pointer: coarse) and (orientation: landscape)',
+    )
+    const turned = () => {
+      // A browser may refuse fullscreen without a tap: the film plays on.
+      if (sideways.matches && latest.current && !document.fullscreenElement)
+        store.requestFullscreen().catch(() => undefined)
+      else if (document.fullscreenElement && matchMedia(UPRIGHT).matches)
+        document.exitFullscreen().catch(() => undefined)
+    }
+    sideways.addEventListener('change', turned)
+    return () => sideways.removeEventListener('change', turned)
+  }, [store])
+}
+
 /** The controls over the picture: back and title on top, play in the middle,
  * the progress and a row of named buttons at the bottom. */
 function Chrome({
@@ -1091,7 +1201,8 @@ function Chrome({
     /** What the player reads, for the seek-bar thumbnails. */
     src?: string
   }) {
-  const idle = useFade(frame)
+  const idle = useFade(frame, panel)
+  useTurnToFullscreen()
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   const keys = useCallback((element: HTMLElement | null) => {
@@ -1103,17 +1214,19 @@ function Chrome({
       {!panel && <Pause idle={idle} details={details} episode={episode} />}
       <Controls.Backdrop
         data-idle={idle || undefined}
-        className={'pointer-events-none absolute inset-0 bg-scrim/50 ' + fade}
+        data-controls-bands
+        className={'pointer-events-none absolute inset-0 ' + fade}
       />
       <Controls.Content
         ref={keys}
+        data-controls-content
         data-idle={idle || undefined}
         className={
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
         <TopBar details={details && (() => row.open('details'))} />
-        <Center />
+        {!panel && <Center />}
         <div
           data-controls-bottom
           className="pointer-events-auto mt-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5"
@@ -1280,6 +1393,30 @@ function useVideo(player: PlayerControls, source: Source) {
   return { video, ref }
 }
 
+/** True while the film plays: the page around the frame goes dark, as a
+ * room's lights do (`data-dim`, finder-player.css), and a pause or leaving
+ * the film brings it back (#2052). */
+function usePlaying(video: HTMLVideoElement | null) {
+  const subscribe = useCallback(
+    (changed: () => void) => watchPlaying(video, changed),
+    [video],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => Boolean(video && !video.paused && !video.ended),
+    () => false,
+  )
+}
+
+/** The media events behind usePlaying; returns their cleanup. */
+function watchPlaying(video: HTMLVideoElement | null, changed: () => void) {
+  const events = ['play', 'pause', 'ended', 'emptied']
+  for (const name of events) video?.addEventListener(name, changed)
+  return () => {
+    for (const name of events) video?.removeEventListener(name, changed)
+  }
+}
+
 /** The loading step until the first frame; after it, a stall is the
  * buffering spinner's. */
 function useLoading(video: HTMLVideoElement | null) {
@@ -1317,8 +1454,28 @@ function watchLoading(
   return stop
 }
 
+// The player fits the screen with the app's bar (the tabs at a phone's foot,
+// the header from 900px), held sideways too, and scrolls clear of it. Its
+// own classes: a generic one here (mx-auto) would be generated again after
+// the app's stylesheet and beat its responsive variants (finder-player.css).
+const fit =
+  '[--player-room:var(--spacing-tab-room)] min-[900px]:[--player-room:4rem] ms-auto me-auto max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [&:fullscreen]:max-w-none scroll-mb-(--player-room) min-[900px]:scroll-mt-(--player-room) min-[900px]:scroll-mb-0'
+
 const frameClass =
-  '@container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
+  fit +
+  ' @container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
+
+/** Brings the whole player into view as it starts (it may sit below the
+ * ficha's header), and leaves it alone when it already is. */
+function reveal(frame: HTMLElement | null) {
+  // A statement: a browser's scrollIntoView may return a promise, which
+  // React would take for a cleanup.
+  frame?.scrollIntoView({ block: 'nearest' })
+}
+
+/** A source that would not open was swapped on its own: the loading screen
+ * says so before its step. */
+const REPLACED = 'A fonte anterior não abriu · '
 
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
@@ -1352,10 +1509,18 @@ function Skin(props: Props) {
   const styled = useStyledChoice(video, source, props.profile)
   const look = useLook(props)
   const step = useLoading(video)
+  const playing = usePlaying(video)
+  useEffect(() => reveal(frame), [frame])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
       <Player>
-        <Container ref={setFrame} data-theme="dark" className={frameClass}>
+        <Container
+          ref={setFrame}
+          data-player
+          data-dim={playing || undefined}
+          data-theme="dark"
+          className={frameClass}
+        >
           <Media {...props} attach={ref} />
           <Subtitles
             video={video}
@@ -1365,7 +1530,10 @@ function Skin(props: Props) {
             look={look}
           />
           <GoogleCast />
-          <Loading step={step} details={details} />
+          <Loading
+            step={step && (source.replaced ? REPLACED + step : step)}
+            details={details}
+          />
           <Chrome
             frame={frame}
             panel={Boolean(panel)}
@@ -1434,21 +1602,43 @@ function useControlsRoom(frame: HTMLElement | null): CueRoom {
   return room
 }
 
+/** The lines on screen now, or one line's height when none shows. */
+const cueHeight = (frame: HTMLElement) =>
+  frame.querySelector('[data-cue-area]')?.getBoundingClientRect().height || 40
+
 /** The listeners behind useControlsRoom; returns their cleanup. */
 function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
-  const height = (part: string) => {
+  const shown = (part: string) => {
     const bar = frame.querySelector(`[data-controls-${part}]`)
     const content = bar?.closest('[data-visible]')
-    const shown = content && !content.hasAttribute('data-idle')
-    return shown && bar ? bar.getBoundingClientRect().height : 0
+    return content && !content.hasAttribute('data-idle')
+      ? bar?.getBoundingClientRect()
+      : undefined
   }
-  const measure = () =>
-    setRoom({ bottom: height('bottom'), top: height('top') })
+  // A side panel covers the picture's right: the lines center on the rest.
+  const panel = () =>
+    frame.querySelector(':scope > dialog[open]')?.getBoundingClientRect()
+      .width ?? 0
+  const measure = () => {
+    const bottom = shown('bottom')
+    const middle = shown('middle')
+    setRoom({
+      bottom: bottom?.height ?? 0,
+      top: shown('top')?.height ?? 0,
+      right: panel(),
+      // On a touch screen, play and the jumps sit mid-picture: the line
+      // waits for them to fade unless it fits between them and the bar.
+      covered:
+        Boolean(middle?.height && bottom) &&
+        bottom!.top - middle!.bottom < cueHeight(frame) + 16,
+    })
+  }
   const resized = new ResizeObserver(measure)
   resized.observe(frame)
   const toggled = new MutationObserver(measure)
   toggled.observe(frame, {
     subtree: true,
+    childList: true,
     attributes: true,
     attributeFilter: ['data-visible', 'data-idle'],
   })
@@ -1503,7 +1693,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
   const { source, details } = props
   if (source) return <Skin {...props} source={source} />
   return (
-    <div data-theme="dark" className={frameClass}>
+    <div ref={reveal} data-theme="dark" className={frameClass}>
       <LoadingScreen
         title={details?.title}
         backdrop={details?.backdrop ?? details?.poster}

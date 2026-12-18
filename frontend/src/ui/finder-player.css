@@ -23,6 +23,8 @@
   inset-inline: 0;
   bottom: 0;
   z-index: 30;
+  /* A dialog is as tall as its content: down to the screen's foot. */
+  height: auto;
   max-width: none;
   border-top: 1px solid var(--color-line);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -30,4 +32,82 @@
   overscroll-behavior: contain;
   font-family: var(--font-ui);
   color-scheme: dark;
+}
+
+/* Under a mouse, an icon of the bottom bar says its name and key on hover
+ * or focus (#2052): `data-hint`, drawn here, since a `title` never opens on
+ * touch. Over the button, kept inside the frame. */
+@media (hover: hover) and (pointer: fine) {
+  [data-hint] {
+    position: relative;
+  }
+  [data-hint]:is(:hover, :focus-visible)::after {
+    content: attr(data-hint);
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 50%;
+    translate: -50% 0;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-xs);
+    background: var(--color-raised);
+    color: var(--color-fg);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  [data-hint]:first-child::after {
+    left: 0;
+    translate: none;
+  }
+  [data-hint]:last-child::after {
+    left: auto;
+    right: 0;
+    translate: none;
+  }
+}
+
+/* A side panel covers the picture's right: the controls move beside it, so
+ * the bar's buttons and the time stay in reach (#2052). Under 32rem the
+ * panel covers the whole frame. */
+@container (min-width: 32rem) {
+  [data-player]:has(> dialog[open]) [data-controls-content] {
+    right: 20rem;
+  }
+}
+
+/* The player's two gradients (DESIGN.md, The No Shadow Rule), here rather
+ * than as utilities, which cost the stylesheet more. The pause screen lays
+ * its words on one from the left that leaves the picture in sight (#2050).
+ * Behind the controls, a dark band at the top and one at the foot, the
+ * middle of the picture clear (#2052): the white icons and the time keep
+ * their contrast over a white frame. */
+[data-pause-screen] {
+  background: linear-gradient(
+    to right,
+    color-mix(in oklab, var(--color-canvas) 90%, transparent),
+    color-mix(in oklab, var(--color-canvas) 60%, transparent) 55%,
+    transparent
+  );
+}
+[data-controls-bands] {
+  background: linear-gradient(
+    #000c,
+    #0009 3.5rem,
+    #0000 7rem calc(100% - 10rem),
+    #0009 calc(100% - 6rem),
+    #000d
+  );
+}
+
+/* While a film plays, the page around the frame goes dark (#2052). An
+ * outline, not a fixed layer over the page: the ficha is a size container,
+ * which would hold such a layer inside it and over the player. The app's
+ * bars, above the page, stay lit. */
+[data-player] {
+  outline: 200vmax solid #0000;
+  transition: outline-color 0.5s;
+}
+[data-player][data-dim] {
+  z-index: 20;
+  outline-color: #000c;
 }

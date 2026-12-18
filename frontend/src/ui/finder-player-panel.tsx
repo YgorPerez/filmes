@@ -13,6 +13,7 @@ import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
 import { ratingText } from './ds/nota'
 import { AgeRating } from './film-details'
+import { EvidenceText } from './ds/film-header'
 import './finder-player.css'
 
 // The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
@@ -206,6 +207,14 @@ const SIDE =
 const focusOnOpen = (button: HTMLButtonElement | null) =>
   button?.focus({ preventScroll: true })
 
+const HEAD = {
+  position: 'sticky',
+  top: '-1rem',
+  zIndex: 1,
+  margin: '-1rem -1rem 0',
+  padding: '1rem 1rem 0.5rem',
+} as const
+
 /** The frame's top: the way back from a submenu, the heading and Fechar. */
 function FrameHead({
   heading,
@@ -219,7 +228,10 @@ function FrameHead({
   onBack?: () => void
 }) {
   return (
-    <div className="flex items-center gap-1">
+    // Stays on top while a long list scrolls, so the way back and Fechar
+    // never leave (a phone held sideways shows three rows). Inline: a
+    // `sticky` utility here would beat the app's own variants of it.
+    <div style={HEAD} className="flex items-center gap-1 bg-raised">
       {onBack && (
         <button
           type="button"
@@ -230,7 +242,10 @@ function FrameHead({
           <Icon name="back" size={20} />
         </button>
       )}
-      <h2 id={heading} className="flex-1 text-title-m">
+      <h2
+        id={heading}
+        className={'flex-1 ' + (onBack ? 'text-title-s' : 'text-title-m')}
+      >
         {title}
       </h2>
       <button
@@ -347,6 +362,7 @@ export function PauseScreen({
   synopsis,
   directors = [],
   cast = [],
+  evidence,
 }: {
   title: string
   episode?: string
@@ -359,19 +375,24 @@ export function PauseScreen({
   synopsis?: string | null
   directors?: readonly { name: string }[]
   cast?: readonly { name: string }[]
+  /** Her strongest Evidência for the film (#2052). */
+  evidence?: string | null
 }) {
   const heading = useId()
   const line = facts.filter(Boolean).join(' · ')
   return (
     <section
       aria-labelledby={heading}
-      className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-full flex-col justify-center bg-linear-to-r from-canvas/90 via-canvas/60 via-55% to-transparent p-4 pr-16 text-fg transition-opacity duration-700 starting:opacity-0 @lg:w-2/3 @lg:p-12 @lg:pr-24"
+      data-pause-screen
+      className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-full flex-col justify-center p-4 pr-16 text-fg transition-opacity duration-700 starting:opacity-0 @lg:w-2/3 @lg:p-12 @lg:pr-24"
     >
       <div className="flex max-w-[36rem] flex-col gap-1 @lg:gap-2">
         <p id={heading} className="text-caption text-fg-2">
           Você está assistindo
         </p>
-        <p className="line-clamp-2 text-title-m @lg:text-display">{title}</p>
+        <p className="line-clamp-2 text-title-m font-stretch-condensed @lg:text-display">
+          {title}
+        </p>
         {episode && <p className="text-title-s">{episode}</p>}
         {(line || ageRating) && (
           <p className="flex items-center gap-2 text-body-m text-fg-2">
@@ -382,28 +403,43 @@ export function PauseScreen({
         {genres.length > 0 && (
           <p className="text-body-m text-fg-2">{genres.join(', ')}</p>
         )}
-        {score && (
-          <p className="text-body-m">
-            {score.predicted ? 'Nota prevista: ' : 'Sua nota: '}
-            <span className="font-semibold">{ratingText(score.text)}</span>
-          </p>
-        )}
-        <PauseAbout synopsis={synopsis} directors={directors} cast={cast} />
+        {score && <PauseScore {...score} />}
+        <PauseAbout
+          synopsis={synopsis}
+          evidence={evidence}
+          directors={directors}
+          cast={cast}
+        />
       </div>
     </section>
+  )
+}
+
+/** Her Nota, or the Nota prevista in the mark's ink (#2052). */
+function PauseScore({ predicted, text }: { predicted: boolean; text: string }) {
+  return (
+    <p className="text-body-m">
+      {predicted ? 'Nota prevista: ' : 'Sua nota: '}
+      <span className={'font-semibold' + (predicted ? ' text-mark-ink' : '')}>
+        {ratingText(text)}
+      </span>
+    </p>
   )
 }
 
 const names = (people: readonly { name: string }[]) =>
   people.map((p) => p.name).join(', ')
 
-/** The pause screen's synopsis and credits, left out on a small frame. */
+/** The pause screen's synopsis, her strongest Evidência under it (#2052)
+ * and the credits; on a small frame, only the Evidência. */
 function PauseAbout({
   synopsis,
+  evidence,
   directors,
   cast,
 }: {
   synopsis?: string | null
+  evidence?: string | null
   directors: readonly { name: string }[]
   cast: readonly { name: string }[]
 }) {
@@ -412,6 +448,11 @@ function PauseAbout({
       {synopsis && (
         <p className="mt-1 hidden text-body-m text-fg-2 @md:line-clamp-3">
           {synopsis}
+        </p>
+      )}
+      {evidence && (
+        <p className="line-clamp-2 text-body-m">
+          <EvidenceText text={evidence} />
         </p>
       )}
       {directors.length > 0 && (
@@ -445,7 +486,8 @@ export function FilmFacts({
   facts: readonly (string | number | null | undefined)[]
   ageRating?: ClassIndRating | null
   /** "Sua nota 8", "IMDb 7,9". */
-  ratings?: readonly string[]
+  /** Each rating; a Nota prevista in the app's light (DESIGN, Two Lights). */
+  ratings?: readonly { text: string; predicted?: boolean }[]
   synopsis?: string | null
   directors?: readonly { name: string }[]
   cast?: readonly { name: string }[]
@@ -453,7 +495,7 @@ export function FilmFacts({
   const line = facts.filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-title-m">{title}</p>
+      <p className="text-title-m font-stretch-condensed">{title}</p>
       {episode && <p className="text-title-s">{episode}</p>}
       {(line || ageRating) && (
         <p className="flex items-center gap-2 text-caption text-fg-2">
@@ -462,7 +504,14 @@ export function FilmFacts({
         </p>
       )}
       {ratings.length > 0 && (
-        <p className="text-body-m">{ratings.join(' · ')}</p>
+        <p className="text-body-m">
+          {ratings.map(({ text, predicted }, i) => (
+            <span key={text} className={predicted ? 'text-mark-ink' : ''}>
+              {i > 0 && ' · '}
+              {text}
+            </span>
+          ))}
+        </p>
       )}
       {synopsis && <p className="text-body-m text-fg-2">{synopsis}</p>}
       {directors.length > 0 && (
@@ -501,7 +550,7 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
             <dt className="text-caption text-fg-2">{label}</dt>
             <dd className="text-body-m">{value}</dd>
             {notes.filter(Boolean).map((note) => (
-              <dd key={note} className="text-caption break-all text-fg-2">
+              <dd key={note} className="text-caption wrap-anywhere text-fg-2">
                 {note}
               </dd>
             ))}
@@ -639,8 +688,8 @@ export function DelayStepper({
         </button>
       </div>
       <p className="text-caption text-fg-2">
-        Para mais tarde, +; para antes, −. Vale para este arquivo em todos os
-        aparelhos.
+        Legenda depois da fala? Toque −. Antes da fala? Toque +. Vale para este
+        arquivo em todos os aparelhos.
       </p>
     </section>
   )

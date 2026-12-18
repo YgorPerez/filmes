@@ -8,6 +8,7 @@ import { buttonClass, FIELD } from './ds/button-class'
 
 const NAMES = new Map(LANGUAGES)
 const nameOf = (language: string) => NAMES.get(language) ?? language
+const hiddenIf = (hidden: boolean) => (hidden ? ' invisible' : '')
 
 function Language({
   language,
@@ -32,7 +33,9 @@ function Language({
         aria-label={`Subir ${name}`}
         disabled={index === 0}
         onClick={up}
-        className={buttonClass({ variant: 'quiet' })}
+        // Out of sight where it can't act, keeping the row's columns (a
+        // faded button reads as a broken one).
+        className={buttonClass({ variant: 'quiet' }) + hiddenIf(index === 0)}
       >
         Subir
       </button>
@@ -41,7 +44,9 @@ function Language({
         aria-label={`Remover ${name}`}
         disabled={list.length === 1}
         onClick={() => set(list.toSpliced(index, 1))}
-        className={buttonClass({ variant: 'quiet' })}
+        className={
+          buttonClass({ variant: 'quiet' }) + hiddenIf(list.length === 1)
+        }
       >
         Remover
       </button>
