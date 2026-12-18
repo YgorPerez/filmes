@@ -6,7 +6,7 @@ import type { PageShape } from './page-shape.ts'
 /** A tab of the phone's bar and the TV's rail. */
 export type Tab = 'today' | 'explore' | 'download' | 'you'
 
-type Screen = { kind: string; search?: unknown; tab?: Tab }
+type Screen = { kind: string; search?: unknown; tab?: Tab; shell?: unknown }
 
 /** The page on its way, in place of the content. */
 export type Opening = {
@@ -15,6 +15,9 @@ export type Opening = {
   /** Her shelves are on their way: a refused token sends her to the login. */
   shelves: boolean
   tab?: Tab
+  /** At a cold launch, her shell once the phone knows whose Início is on
+   * its way (#2170). */
+  shell?: unknown
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
@@ -31,19 +34,37 @@ const TABS: Readonly<Record<string, Tab>> = {
 /** The tab a screen lights; none on a screen without the shell. */
 export function screenTab(screen: Screen): Tab | undefined {
   if (screen.kind === 'shelf') return screen.search ? 'explore' : 'today'
-  if (screen.kind === 'start') return screen.tab
+  // An error keeps the tab of the page that failed (#2170).
+  if (screen.kind === 'start' || screen.kind === 'error') return screen.tab
   return TABS[screen.kind]
 }
 
 /** The shelf screen whose header and tabs stay on her other pages; the
- * picker, the login and the pairing leave it behind. */
+ * picker, the login and the pairing leave it behind. Her Início on its way
+ * at a cold launch brings its own. */
 export function shellAfter<S extends Screen>(
   shell: S | undefined,
   screen: S,
 ): S | undefined {
   if (screen.kind === 'shelf') return screen
+  if (screen.kind === 'start' && screen.shell) return screen.shell as S
   if (['profiles', 'login', 'pair'].includes(screen.kind)) return undefined
   return shell
+}
+
+/** Where her shell shows its tabs (#2170): the phone's bar on every page
+ * that lights a tab, and the TV's rail on every one but Início, whose own
+ * menu is the rail. */
+export function shellChrome({
+  tab,
+  television,
+  catalog,
+}: {
+  tab: Tab | undefined | false
+  television: boolean
+  catalog: boolean
+}) {
+  return { tabs: !!tab && !television, rail: !!tab && television && !catalog }
 }
 
 /** The loading screen for a page opened from `current`: the tab she tapped,

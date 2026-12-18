@@ -17,6 +17,8 @@ export type PageStore = {
   write(key: string, page: SavedPage): Promise<void>
   /** Forgets every page whose key starts with `prefix` ('' for all). */
   clear(prefix: string): Promise<void>
+  /** Forgets every page read for `person`, alone or in a group (#2170). */
+  forgetPerson(person: string): Promise<void>
 }
 
 /** What the app hears while it shows kept pages. */
@@ -53,6 +55,21 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
 export function pageKey(action: string, body?: Body) {
   if (!PAGES[action]?.(body)) return undefined
   return `${action}:${JSON.stringify(body ?? {})}`
+}
+
+/** Whether the page kept under `key` was read for `person`: hers, or a
+ * group's she was in. */
+export function pageOf(key: string, person: string) {
+  try {
+    const body: unknown = JSON.parse(key.slice(key.indexOf(':') + 1))
+    if (!(body instanceof Object)) return false
+    const { person: own, attendees } = body as Record<string, unknown>
+    return (
+      own === person || (Array.isArray(attendees) && attendees.includes(person))
+    )
+  } catch {
+    return false
+  }
 }
 
 /** A copy fetched this recently is shown as it is, without asking again. */
@@ -143,6 +160,13 @@ export function savedPages(
       void refresh(key, saved, action, body)
       return saved.page
     },
+    /** "Sair do perfil" (#2170): her pages go, so the next person on a
+     * shared phone does not see them. */
+    async forgetPerson(this: void, person: string) {
+      for (const kept of fetched.keys())
+        if (pageOf(kept, person)) fetched.delete(kept)
+      await store.forgetPerson(person).catch(() => undefined)
+    },
     /** Hears each `PageEvent`; returns how to stop. */
     listen(this: void, listener: (event: PageEvent) => void) {
       listeners.add(listener)
@@ -173,5 +197,7 @@ export function devicePageStore(
     write: async (key, saved) =>
       void (await send({ op: 'gravar', key, saved })),
     clear: async (prefix) => void (await send({ op: 'esquecer', prefix })),
+    forgetPerson: async (person) =>
+      void (await send({ op: 'esquecer', person })),
   }
 }

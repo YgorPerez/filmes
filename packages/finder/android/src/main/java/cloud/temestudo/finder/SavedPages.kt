@@ -34,6 +34,17 @@ internal class SavedPages(context: Context, private val limit: Int = 120) {
         entries().sortedByDescending { (_, entry) -> entry.optString("savedAt") }.drop(limit).forEach { (file, _) -> file.delete() }
     }
 
+    /** "Sair do perfil" (#2170): forgets every page read for [person], alone (`person`) or in a group (`attendees`). */
+    @Synchronized fun forgetPerson(person: String) {
+        entries().filter { (_, entry) -> readFor(entry.optString("key"), person) }.forEach { (file, _) -> file.delete() }
+    }
+
+    private fun readFor(key: String, person: String): Boolean {
+        val body = runCatching { JSONObject(key.substringAfter(':')) }.getOrNull() ?: return false
+        val attendees = body.optJSONArray("attendees")
+        return body.optString("person") == person || (attendees != null && (0 until attendees.length()).any { attendees.optString(it) == person })
+    }
+
     /** Forgets every page whose key starts with [prefix]; an empty one forgets them all. */
     @Synchronized fun clear(prefix: String) {
         if (prefix.isEmpty()) folder.deleteRecursively()
