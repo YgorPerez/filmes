@@ -518,8 +518,9 @@ function childOf(member: Person, today: string) {
   return child ? { child } : {}
 }
 
-// Send film metadata only. Evidence, predicted ratings and file names
-// belong to the app, never to the living-room screen.
+// Send film metadata only: Evidence and file names never reach the
+// living-room screen. Her Nota prevista goes on the title card
+// (`predictionOf`, #2151), as the web's shows it.
 const card = (film: RecommendedFilm) => ({
   id: film.id,
   title: film.title,
@@ -531,6 +532,15 @@ const card = (film: RecommendedFilm) => ({
   genres: film.genres,
   imdbRating: film.imdbRating,
 })
+
+/** Her Nota prevista on a card (#2151): the value and how sure it is,
+ * the title card's view model's `predicted`. */
+const predictionOf = (film: RecommendedFilm, person: string) => {
+  const rating = film.predictedRating?.[person]
+  return rating
+    ? { predicted: { value: rating.value, confidence: rating.confidence } }
+    : {}
+}
 
 /** The service and key of the TV's own Casa (#1812), never another's. */
 export const tvDebrid = Effect.fnUntraced(function* (token: string) {
@@ -890,7 +900,7 @@ const memberShelves = Effect.fnUntraced(function* (
     title,
     films: films.map((f) => ({
       ...card(f),
-      predicted: f.predictedRating?.[person]?.value,
+      ...predictionOf(f, person),
     })),
   }))
   const options = {

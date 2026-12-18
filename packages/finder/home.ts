@@ -2,6 +2,8 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
+import { seenStamp, type CardPrediction, type SeenMark } from './title-card.ts'
+
 export { homeLink } from './home-link.ts'
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
@@ -52,21 +54,32 @@ export type CardProgress = {
   dismissed?: boolean
   episode?: { code: string; episode?: string } | null
   runtimeMinutes?: number | null
-  predicted?: number | null
+  /** The card view model's facts (`TitleCard`, #2151). */
+  predicted?: CardPrediction | null
+  imdbRating?: number | null
+  seen?: SeenMark | null
+  /** How much of it she played, 0 to 1, where no position came. */
+  progress?: number
   year?: number | null
 }
 
-/** What a title card says: the year and the previsto, how much of it she
+/** What a title card says: the year and the previsto, or the IMDb rating
+ * where she has no previsto (as Explorar, #1703), how much of it she
  * saw (0 to 100) and whether it belongs in Continuar assistindo, between 3%
  * and 95% for a film (past 95% are the credits) and any episode to watch. */
 export function cardInfo(film: CardProgress) {
   const duration = film.lengthMs || (film.runtimeMinutes ?? 0) * 60000
-  const percent = duration
-    ? Math.min(100, ((film.position ?? 0) * 100) / duration)
-    : 0
+  const percent =
+    film.position === undefined || !duration
+      ? (film.progress ?? 0) * 100
+      : Math.min(100, (film.position * 100) / duration)
   const detail = [
     film.year,
-    film.predicted != null ? 'previsto ' + decimalText(film.predicted) : null,
+    film.predicted != null
+      ? 'previsto ' + decimalText(film.predicted.value)
+      : film.imdbRating != null
+        ? 'IMDb ' + decimalText(film.imdbRating)
+        : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -79,12 +92,13 @@ export function cardInfo(film: CardProgress) {
 export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
 
 /** What a title card says to a screen reader: "Título (ano)", as the rest
- * of the app names a film, then the episode to watch and how much of it
- * she saw. */
+ * of the app names a film, then her Já vi, the episode to watch and how
+ * much of it she saw. */
 export function cardLabel(film: CardProgress & { title: string }) {
   const { percent } = cardInfo(film)
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
+    film.seen != null && seenStamp(film.seen),
     film.episode?.code,
     percent > 0 && 'visto ' + Math.round(percent) + '%',
   ]

@@ -168,11 +168,17 @@ export const Card: StoryObj<typeof FinderCard> = {
   render: () => (
     <ul className="grid w-80 grid-cols-2 gap-3 p-4">
       <li>
-        <FinderCard film={{ ...films[0]!, predicted: 8.4 }} />
+        <FinderCard
+          film={{ ...films[0]!, predicted: { value: 8.4, confidence: 0.7 } }}
+        />
       </li>
       <li>
         <FinderCard
-          film={{ ...films[1]!, position: 30 * 60_000, predicted: 7 }}
+          film={{
+            ...films[1]!,
+            position: 30 * 60_000,
+            predicted: { value: 7, confidence: 0.5 },
+          }}
         />
       </li>
     </ul>

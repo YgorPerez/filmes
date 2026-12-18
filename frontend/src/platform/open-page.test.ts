@@ -32,9 +32,10 @@ test('a visitor reads the Catálogo by votes, with no taste of anyone', async ()
   // The Catálogo's order by votes is the same for anyone.
   expect(ids(visitor)).toEqual(ids(owner))
   for (const film of visitor!.films) {
-    expect(film).toMatchObject({ seen: null, watchlist: null })
+    expect(film).not.toHaveProperty('seen')
+    expect(film).not.toHaveProperty('watchlist')
     expect(film).not.toHaveProperty('predicted')
-    expect(film).not.toHaveProperty('fraction')
+    expect(film).not.toHaveProperty('progress')
   }
   expect(visitor!.options?.serviceRow).toEqual([])
   expect(visitor).not.toHaveProperty('computing')
@@ -96,7 +97,7 @@ test('a visitor’s page without its posters answers, and is read again', async 
   const search = {}
   const partial = await appVisitorGallery(search)
   expect(partial!.films.length).toBeGreaterThan(0)
-  for (const film of partial!.films) expect(film.poster).toBeNull()
+  for (const film of partial!.films) expect(film).not.toHaveProperty('poster')
   failing.mockRestore()
   const calls = vi.spyOn(engine, 'run')
   const whole = await appVisitorGallery(search)

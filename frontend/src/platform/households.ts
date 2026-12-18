@@ -176,6 +176,8 @@ import {
   type SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { withTitleCards } from './title-cards'
+import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
 import {
   attemptLimit,
@@ -2555,7 +2557,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   },
   buscar: async (engine, token, { person, query }) =>
     typeof person === 'string' && validLookupQuery(query)
-      ? result(await engine.run(tvSearch(token, person, query)))
+      ? carded(engine, person, await engine.run(tvSearch(token, person, query)))
       : invalid(),
   remover: async (engine, token, { person, film }) =>
     typeof person === 'string' && typeof film === 'string'
@@ -2566,7 +2568,9 @@ const PLAY: Readonly<Record<string, Play>> = {
   prateleiras: async (engine, token, { person, attendees }) =>
     typeof person === 'string' &&
     (attendees === undefined || strings(attendees))
-      ? result(
+      ? cardedShelves(
+          engine,
+          person,
           await engine.run(
             tvShelves(token, person, episodeAvailability(), attendees),
           ),
@@ -2591,6 +2595,55 @@ const PLAY: Readonly<Record<string, Play>> = {
     (day === undefined || typeof day === 'string')
       ? result(await engine.run(tvWatched(token, film, viewers, day)))
       : invalid(),
+}
+
+/** A search's titles with their cards (#2151), as the web's draw them. */
+async function carded<F extends { id: string }>(
+  engine: Engine,
+  person: string,
+  found: Outcome<{ films: readonly F[] }>,
+) {
+  if (found.exitCode !== 0) return result(found)
+  const films = await withTitleCards(engine, person, found.output.films)
+  return response({ ...found.output, films })
+}
+
+/** A row of her home, as the engine reads it. */
+type ShelfRow = { readonly films: readonly { id: string }[] }
+
+/** A row with its films' cards laid over them. */
+type CardedRow<Row extends ShelfRow> = Omit<Row, 'films'> & {
+  films: (Row['films'][number] & Partial<TitleCard>)[]
+}
+
+/** Her rows with the title cards (#2151): each film says what the web's
+ * card says, beside where she stopped and its still. */
+async function cardedRows<Row extends ShelfRow>(
+  engine: Engine,
+  person: string,
+  rows: readonly Row[],
+): Promise<CardedRow<Row>[]> {
+  const all = await withTitleCards(
+    engine,
+    person,
+    rows.flatMap((row) => row.films),
+  )
+  let at = 0
+  return rows.map((row) => {
+    at += row.films.length
+    return { ...row, films: all.slice(at - row.films.length, at) }
+  })
+}
+
+/** `cardedRows` of a device's read, or the engine's refusal. */
+async function cardedShelves<Row extends ShelfRow>(
+  engine: Engine,
+  person: string,
+  read: Outcome<{ shelves: readonly Row[] }>,
+) {
+  if (read.exitCode !== 0) return result(read)
+  const shelves = await cardedRows(engine, person, read.output.shelves)
+  return response({ ...read.output, shelves })
 }
 
 /** The Impressão do áudio of the file a device played (#1947): kept, and
@@ -3507,7 +3560,8 @@ async function personalRows(
     ),
   )
   if (result.exitCode !== 0) return null
-  const { shelves, unfinished } = result.output
+  const { unfinished } = result.output
+  const shelves = await cardedRows(appEngine(), person, result.output.shelves)
   return {
     shelves: shelves.filter((row) => enabled || row.slug !== 'series'),
     unfinished,
@@ -3843,34 +3897,16 @@ async function discovery(
     [person, ...group],
     discoverySearch(filters),
   )
-  const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
-  const results = stored
-    ? groupResults(stored)
-    : group.length
-      ? await groupFilms(
-          engine,
-          person,
-          group,
-          casa.household,
-          search,
-          kind,
-          filters.visto !== 'todos',
-        )
-      : await galleryPage(engine, person, search, {
-          cursor: discoveryCursor(filters.cursor),
-        })
+  const results = await discoveryResults(engine, person, filters, search, {
+    group,
+    household: casa.household,
+    stored,
+  })
   if (!results) return null
   const options = results.options ?? (await discoveryMenu(engine, person))
   if (!options) return null
   return {
-    films: results.films.map((film) => ({
-      id: film.id,
-      title: film.title,
-      year: film.year,
-      poster: film.poster,
-      ...('synopsis' in film && { synopsis: film.synopsis }),
-      kind,
-    })),
+    films: results.films,
     total: discoveryTotal(search, results.total),
     warnings: results.warnings,
     computing: results.computing,
@@ -3878,6 +3914,62 @@ async function discovery(
     next: results.next,
     groups: discoveryGroups(options, others),
   }
+}
+
+/** The titles Explorar lists, as cards (#2151) the web's Explorar draws,
+ * none of their facts stripped: a group's from its Recomendação (the one
+ * kept, or a new one), her own from the Galeria. */
+async function discoveryResults(
+  engine: Engine,
+  person: string,
+  filters: Record<string, unknown>,
+  search: GallerySearch,
+  {
+    group,
+    household,
+    stored,
+  }: { group: string[]; household: string; stored?: StoredGroup },
+) {
+  if (!stored && !group.length)
+    return galleryPage(engine, person, search, {
+      cursor: discoveryCursor(filters.cursor),
+    })
+  const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
+  const unseen = filters.visto !== 'todos'
+  const results = stored
+    ? groupResults(stored)
+    : await groupFilms(engine, person, group, household, search, kind, unseen)
+  if (!results) return null
+  return { ...results, films: await groupCards(engine, person, results.films) }
+}
+
+/** A group's titles as cards (#2151): the synopsis the group's screen
+ * shows, and her Nota prevista where the Recomendação gave one. */
+function groupCards(
+  engine: Engine,
+  person: string,
+  films: readonly {
+    id: string
+    synopsis?: string | null
+    predictedRating?: Readonly<
+      Record<string, { value: number; confidence: number }>
+    >
+  }[],
+) {
+  return withTitleCards(
+    engine,
+    person,
+    films.map(({ id, synopsis, predictedRating }) => {
+      const rating = predictedRating?.[person]
+      return {
+        id,
+        ...(synopsis !== undefined && { synopsis }),
+        ...(rating && {
+          predicted: { value: rating.value, confidence: rating.confidence },
+        }),
+      }
+    }),
+  )
 }
 
 /** `search` with "Classificação até" no higher than the youngest child's

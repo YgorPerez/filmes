@@ -526,6 +526,13 @@ Um filme da versão anterior que não está na nova, com a causa. A causa `mood`
 **Capa** [poster, `poster`]:
 O pôster do filme, vindo do TMDB. Não é o Cartaz, que é a Recomendação inteira.
 
+**Cartão do título** [title card, `TitleCard`]:
+O que a Capa de um filme ou de uma série diz em qualquer tela, no site, no celular e na TV: título, ano, Capa, se é série, a nota do IMDb, o Já vi dela, a Nota prevista e quanto ela já assistiu. O servidor o monta uma vez (`titleCards`) e todas as telas o leem (#2151, ADR 0017).
+_Evitar_: tile, card do app
+
+**Modelo da página** [view model]:
+O que uma página mostra, montado uma vez no servidor para quem olha e lido igual pela rota do site e pela API do app; cada tela o desenha do seu jeito (ADR 0017). O Cartão do título é o primeiro.
+
 **Regerar** [regenerate, `regenerate`]:
 Fazer a próxima versão da Sessão a partir do Cartaz colado, trocando só o que caiu (Já visto, Trocar, Restrição ou Veto novos). O resto fica como Mantido; os que entram levam o selo "novo" (#380).
 _Evitar_: refazer do zero, recomendar de novo

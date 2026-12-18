@@ -16,6 +16,7 @@ import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
 import { cardInfo, homeLink, homeHero, homeRows } from './home'
+import { seenStamp, type SeenMark } from './title-card'
 import { heroAction, titleFacts } from './title-facts'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
@@ -339,6 +340,20 @@ function ProgressBar({ percent }: { percent: number }) {
   )
 }
 
+/** Her Já vi on a poster (#2151), as Explorar on the web stamps it: a
+ * check, and her Nota when she gave one. The card's label says it. */
+function SeenSeal({ mark }: { mark: SeenMark }) {
+  return (
+    <Text
+      importantForAccessibility="no"
+      accessibilityElementsHidden
+      className={`${ink} absolute top-[6px] right-[6px] overflow-hidden rounded-xs bg-canvas px-[6px] text-[13px] tabular-nums`}
+    >
+      {mark === 'seen' ? '✓' : '✓ ' + String(mark).replace('.', ',')}
+    </Text>
+  )
+}
+
 /** The Finder's one title card (#1973): the poster, a thin progress bar
  * along its bottom edge when she started it, the episode tag of a series,
  * the title and the year with the previsto. */
@@ -372,6 +387,7 @@ export function TitleCard({
             {film.episode.code}
           </Text>
         )}
+        {film.seen != null && <SeenSeal mark={film.seen} />}
         {(percent > 0 || film.episode) && <ProgressBar percent={percent} />}
       </Artwork>
       {caption && (
@@ -687,7 +703,11 @@ export function Catalog({
                             last.current = node
                         }}
                         accessibilityRole="button"
-                        accessibilityLabel={[item.title, detail]
+                        accessibilityLabel={[
+                          item.title,
+                          detail,
+                          item.seen != null && seenStamp(item.seen),
+                        ]
                           .filter(Boolean)
                           .join(', ')}
                         focusable

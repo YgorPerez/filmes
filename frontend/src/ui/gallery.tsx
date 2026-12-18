@@ -1,4 +1,5 @@
 import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
+import { decimalText } from '@filmes/finder/home'
 import { TitleSearch } from '@filmes/finder/title-search'
 import {
   GALLERY_OFFERS,
@@ -1652,22 +1653,22 @@ function GalleryPosterLink({
   // Under the Nota prevista order, her previsto takes the IMDb's place
   // (#1703).
   const facts = [
-    film.year === null ? null : String(film.year),
-    film.rating === null || film.predicted !== undefined
+    film.year === undefined ? null : String(film.year),
+    film.imdbRating === undefined || film.predicted !== undefined
       ? null
-      : GALLERY.imdb(film.rating),
+      : GALLERY.imdb(decimalText(film.imdbRating)),
   ].filter((fact) => fact !== null)
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
       href={filmPath(film.id)}
       onClick={onOpen}
-      aria-label={GALLERY.poster(film.title, film.year)}
+      aria-label={GALLERY.poster(film.title, film.year ?? null)}
       className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
     >
       <div className="relative">
         <Poster
-          fraction={film.fraction}
+          fraction={film.progress}
           src={film.poster}
           title={film.title}
           sizes={GALLERY_SIZES}

@@ -1244,12 +1244,12 @@ export function FilmCard({
     <PosterCard
       href={filmPath(film.id)}
       film={{
-        fraction: useContext(PlaybackFractions)[film.id],
+        fraction: useContext(PlaybackFractions)[film.id] ?? film.progress,
         title: film.title,
         year: film.year,
         posterUrl: film.poster,
-        predicted: film.predicted,
-        confidence: film.confidence,
+        predicted: film.predicted?.value,
+        confidence: film.predicted?.confidence,
       }}
       priority={priority}
     />

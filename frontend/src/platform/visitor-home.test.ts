@@ -48,8 +48,10 @@ test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste
   expect(drama.total).toBe(byVotes.output.total)
   for (const row of shelves) {
     expect(row.films.length).toBeGreaterThan(0)
-    for (const film of row.films)
-      expect(film).toMatchObject({ predicted: null, confidence: null })
+    for (const film of row.films) {
+      expect(film).not.toHaveProperty('seen')
+      expect(film).not.toHaveProperty('predicted')
+    }
   }
 })
 
