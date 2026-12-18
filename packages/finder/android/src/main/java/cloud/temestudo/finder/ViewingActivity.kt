@@ -97,6 +97,8 @@ open class ViewingActivity : Activity() {
     private var connected = false
     private var episode: EpisodePlayback? = null
     private var nextButton: Button? = null
+    private lateinit var episodesButton: Button
+    private val seasonEpisodes get() = prepared?.data?.optJSONArray("seasonEpisodes")
     /** Our controls over the title, the same on phone and TV (#1941). */
     private lateinit var overlay: PlayerControls
     /** "Pular resumo" and "Pular abertura" from the episode's Marcadores (#1946). */
@@ -117,6 +119,9 @@ open class ViewingActivity : Activity() {
             else -> overlay.update(0, 0, false, false)
         }
         nextButton?.visibility = if (controls.player != null && successor != null && !replacing) View.VISIBLE else View.GONE
+        val episodes = download?.show != null ||
+            (controls.prepared != null && !replacing && (seasonEpisodes?.length() ?: 0) > 0)
+        episodesButton.visibility = if (episodes) View.VISIBLE else View.GONE
     }
 
     /**
@@ -174,7 +179,7 @@ open class ViewingActivity : Activity() {
         val position = online?.currentPosition?.toLong() ?: 0L
         skip.update(markers, position)
         if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
-        if (online.isPlaying && !nextEpisode.offered) offerNext(titleId, source, view)
+        if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered) offerNext(titleId, source, view)
     }
 
     /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
@@ -338,6 +343,7 @@ open class ViewingActivity : Activity() {
                     Player.STATE_READY -> {
                         if (!localReady) readThumbnails(thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
                         localReady = true
+                        refreshControls()
                         localEnded = false
                         phone.refreshAction()
                     }
@@ -440,14 +446,7 @@ open class ViewingActivity : Activity() {
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
         val forward = Button(this).apply { setOnClickListener { seek(10000) } }
         overlay.attachTransport(back, toggle, forward)
-        // The right of the bar, in the shared order (PlayerOptions.bar, #2098): Velocidade is in Opções, as on a touch screen on the web.
-        if (!offline) nextButton = overlay.action("Próximo episódio", R.drawable.player_next) {
-            if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
-        }.apply { visibility = View.GONE }
-        overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
-        overlay.action("Opções", R.drawable.player_options) {
-            if (!ended && !replacing) overlay.openMenu("Opções", rows = ::optionMenu)
-        }
+        attachBarActions()
         phone?.onFloating = { active ->
             floating = active
             overlay.pictureMode(active)
@@ -484,6 +483,56 @@ open class ViewingActivity : Activity() {
                 main.postDelayed(this, 2500)
             }
         })
+    }
+
+    private fun attachBarActions() {
+        val (next, episodes, tracks, options) = PlayerOptions.bar
+        if (!offline) nextButton = overlay.action(next, R.drawable.player_next) {
+            if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
+        }.apply { visibility = View.GONE }
+        episodesButton = overlay.action(episodes, R.drawable.player_list) {
+            openEpisodes(episodes)
+        }.apply { visibility = View.GONE }
+        overlay.action(tracks, R.drawable.player_tracks) { openPanel("audio") }
+        overlay.action(options, R.drawable.player_options) {
+            if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
+        }
+    }
+
+    private fun openEpisodes(title: String) {
+        if (ended || replacing) return
+        val choices = download?.let { downloadedEpisodes(it) } ?: onlineEpisodes()
+        if (choices.isEmpty()) return
+        nextEpisode.clear()
+        val section = PanelSection("episodes", title, choices)
+        overlay.openPanel(title, { listOf(section) }, section.key)
+    }
+
+    private fun onlineEpisodes(): List<PanelChoice> {
+        val items = seasonEpisodes ?: return emptyList()
+        return List(items.length()) { index ->
+            val item = items.getJSONObject(index)
+            val current = item.getBoolean("current")
+            PanelChoice(item.getString("label"), current) {
+                overlay.panel.close()
+                if (!current) play(titleId, item)
+            }
+        }
+    }
+
+    private fun downloadedEpisodes(current: Download): List<PanelChoice> {
+        val library = store.libraryIfUnlocked(current.person) ?: return emptyList()
+        return library.filter { it.show == current.show && it.season == current.season }
+            .sortedBy { it.number }.map { item ->
+                val selected = item.id == current.id
+                PanelChoice(item.title, selected) {
+                    overlay.panel.close()
+                    if (!selected) {
+                        saveDownload(false)
+                        playDownload(current.person, item.id)
+                    }
+                }
+            }
     }
 
     /** Opens the side panel on [section]: audio, subtitles, source, quality, remote controls. */

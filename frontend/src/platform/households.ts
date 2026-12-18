@@ -4,6 +4,7 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
+import { playerEpisodes } from '@filmes/finder/player-options'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { administration } from '../../server/administration'
 import {
@@ -2069,31 +2070,26 @@ const sameService = (
 
 type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>>
 
-async function successor(
+async function playbackEpisodes(
   engine: Engine,
   request: PlaybackRequest,
   credential: PlaybackCredential,
 ) {
   const { film, household, season, episode } = request
-  if (!season || !episode) return
+  if (!positive(season) || !positive(episode)) return {}
   const result = await engine.run(showEpisodes({ show: film }))
-  if (result.exitCode !== 0) return
-  const list = unambiguousEpisodes(result.output.episodes)
-  const at = list.findIndex((e) => e.season === season && e.number === episode)
-  if (at < 0) return
+  if (result.exitCode !== 0) return {}
   const available = episodeAvailability()
-  return list
-    .slice(at + 1)
-    .find(
-      (e) =>
-        e.season &&
-        e.number &&
-        available(household, film, e.season, e.number, credential),
-    )
+  return playerEpisodes(
+    unambiguousEpisodes(result.output.episodes),
+    season,
+    episode,
+    (s, n) => available(household, film, s, n, credential),
+  )
 }
 
-/** For a device that asked (`successor`): the next episode it may play and
- * the episode's markers, for its skip buttons (#1946). */
+/** For a device that asked (`successor`): playable episodes and the
+ * current episode's markers for its skip buttons (#1946). */
 async function episodeExtras(
   engine: Engine,
   request: PlaybackRequest,
@@ -2102,13 +2098,13 @@ async function episodeExtras(
 ) {
   if (body.successor !== true) return {}
   const { film: show, season, episode } = request
-  const [nextEpisode, markers] = await Promise.all([
-    successor(engine, request, credential),
+  const [episodes, markers] = await Promise.all([
+    playbackEpisodes(engine, request, credential),
     typeof season === 'number' && typeof episode === 'number'
       ? episodeMarkers({ show, season, episode })
       : undefined,
   ])
-  return { nextEpisode, markers }
+  return { ...episodes, markers }
 }
 
 /** Without IntroDB's markers, an episode's source names its file
