@@ -467,12 +467,7 @@ function SourceFailure({
     <>
       {links && <PlayerHandoff links={links} />}
       {/* The hand-off already says it could not play. */}
-      {message && (
-        <p role={links ? undefined : 'alert'}>
-          {episode && <strong>{episode} · </strong>}
-          {message}
-        </p>
-      )}
+      <FailureMessage message={message} episode={episode} alert={!links} />
       {/* Retrying and the other sources are the play row and the source
           choices; a refused account is fixed in the Casa (#2092). */}
       {actions?.includes('casa') && (
@@ -485,6 +480,25 @@ function SourceFailure({
       )}
       {installers && <MotorInstallers installers={installers} />}
     </>
+  )
+}
+
+/** What failed, with the episode's code when an episode failed (#2121). */
+function FailureMessage({
+  message,
+  episode,
+  alert,
+}: {
+  message?: string
+  episode?: string
+  alert: boolean
+}) {
+  if (!message) return null
+  return (
+    <p role={alert ? 'alert' : undefined}>
+      {episode && <strong>{episode} · </strong>}
+      {message}
+    </p>
   )
 }
 
