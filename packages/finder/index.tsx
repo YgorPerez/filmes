@@ -1,4 +1,5 @@
 import { cardInfo, returnToShelf, withProgress } from './home'
+import { episodePlayLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
   Catalog,
@@ -221,8 +222,15 @@ type Screen =
 
 // Android TV skips EditText during directional navigation. Let the remote
 // select a normal focus target before opening the system keyboard.
-function SearchField({ field }: { field: TitleSearchField }) {
-  const [editing, setEditing] = useState(false)
+// `start`: an empty Buscar opens on the keyboard, as on Netflix (#2103).
+function SearchField({
+  field,
+  start = false,
+}: {
+  field: TitleSearchField
+  start?: boolean
+}) {
+  const [editing, setEditing] = useState(start)
   if (device.television && !editing)
     return (
       <Choice onPress={() => setEditing(true)}>
@@ -231,7 +239,7 @@ function SearchField({ field }: { field: TitleSearchField }) {
     )
   return (
     <TextInput
-      autoFocus={device.television}
+      autoFocus={device.television || start}
       onBlur={() => setEditing(false)}
       accessibilityLabel={field.label}
       placeholder={field.placeholder}
@@ -417,9 +425,16 @@ function ShowEpisodes({
   initialAttendees,
   profiles,
   play,
+  focusFirst = false,
 }: {
+  /** With no episode to continue, the TV's focus starts on the first one. */
+  focusFirst?: boolean
   show: string
-  download?: (title: string, items: readonly Episode[]) => ReactNode
+  download?: (
+    title: string,
+    items: readonly Episode[],
+    short?: string,
+  ) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
@@ -429,6 +444,14 @@ function ShowEpisodes({
   const person = initialAttendees[0]
   const [attendees, setAttendees] = useState(initialAttendees)
   const [locked, setLocked] = useState<Profile>()
+  // The focus moves to an episode once the rows are laid out, so the page
+  // scrolls to it; asked at mount, it lands below the fold unseen.
+  const [laidOut, setLaidOut] = useState(false)
+  useEffect(() => {
+    if (!seasons) return
+    const frame = requestAnimationFrame(() => setLaidOut(true))
+    return () => cancelAnimationFrame(frame)
+  }, [seasons])
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
@@ -541,29 +564,41 @@ function ShowEpisodes({
             )}
           </View>
         )}
-        row={(item, selected, select) => (
-          <View key={item.episode} style={{ gap: 6, paddingLeft: 16 }}>
-            <Choice selected={selected} onPress={select}>
-              <Text
-                style={{
-                  ...label,
-                  color: selected ? theme.color.brandInk : theme.color.fg,
-                }}
+        row={(item, resumed) => (
+          // One press plays the episode, as on the web and Netflix (#2103):
+          // the row is the play button, and the one she stopped in has the
+          // TV's focus.
+          <View
+            key={item.episode}
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+              paddingLeft: 16,
+            }}
+          >
+            <View style={{ flexGrow: 1, flexBasis: 200 }}>
+              <Choice
+                selected={resumed}
+                preferred={
+                  laidOut &&
+                  (resumed || (focusFirst && item === chosen.episodes[0]))
+                }
+                accessibilityLabel={episodePlayLabel(item)}
+                onPress={() => play(item, attendees)}
               >
-                {item.code} · {item.title}
-              </Text>
-            </Choice>
-            {selected && download?.('Baixar ' + item.code, [item])}
-            {selected && (
-              <Choice primary onPress={() => play(item, attendees)}>
-                <Text style={label}>
-                  {device.television
-                    ? 'Assistir nesta TV'
-                    : 'Assistir neste celular'}{' '}
-                  · {item.code}
+                <Text
+                  style={{
+                    ...label,
+                    color: resumed ? theme.color.brandInk : theme.color.fg,
+                  }}
+                >
+                  ▶ {item.code} · {item.title}
                 </Text>
               </Choice>
-            )}
+            </View>
+            {download?.('Baixar ' + item.code, [item], 'Baixar')}
           </View>
         )}
       />
@@ -642,14 +677,23 @@ function Finder() {
   const [household, setHousehold] = useState('')
   const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
   const [selected, setSelected] = useState<string>()
+  // A film resumed from a Home card plays at once, and Back from the player
+  // goes back to that card, as on Netflix (#2103): only a film that started
+  // elsewhere (a phone, the next film) opens its page to be rated.
+  const resumedFromHome = useRef<string>(undefined)
   useEffect(() => {
     if (!device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderPlaying',
       ({ id, title }: { id: string; title: string | null }) => {
-        setScreen((current) =>
-          current.kind === 'shelf' ? afterViewing(current, id, title) : current,
-        )
+        const fromHome = resumedFromHome.current === id
+        resumedFromHome.current = undefined
+        if (!fromHome)
+          setScreen((current) =>
+            current.kind === 'shelf'
+              ? afterViewing(current, id, title)
+              : current,
+          )
         setSelected(id)
       },
     )
@@ -1553,9 +1597,10 @@ function Finder() {
                   download={
                     device.television
                       ? undefined
-                      : (title, items) => (
+                      : (title, items, short) => (
                           <EpisodeDownload
                             title={title}
+                            short={short}
                             save={async (quality, cellular) => {
                               const { person, name } = viewers[0]
                               await afterDownload(
@@ -1574,6 +1619,7 @@ function Finder() {
                         )
                   }
                   profiles={profiles}
+                  focusFirst={!resume?.episode}
                   initialAttendees={attendees}
                   play={(episode, attendees) =>
                     view(film.id, episode, attendees)
@@ -1640,14 +1686,15 @@ function Finder() {
         if (!search)
           return (
             <Catalog
-              resume={(item) =>
+              resume={(item) => {
+                resumedFromHome.current = item.id
                 view(
                   item.id,
                   shelf.unfinished?.find((f) => f.id === item.id)?.episode,
                   attendees,
                   item,
                 )
-              }
+              }}
               shelf={shelf}
               selected={selected}
               tv={device.television}
@@ -1736,10 +1783,13 @@ function Finder() {
                     }}
                   >
                     <View style={{ flex: 1 }}>
-                      <SearchField field={field} />
+                      <SearchField
+                        field={field}
+                        start={!films.length && !field.value}
+                      />
                     </View>
                     <Choice
-                      preferred={!films.length}
+                      preferred={!films.length && !!field.value}
                       primary
                       onPress={() => field.search()}
                     >

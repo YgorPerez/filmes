@@ -43,7 +43,7 @@ export function titleFacts(film: TitleFacts) {
 /** What the hero's main button says (#2101): where she stopped, as the
  * Continuar assistindo card goes on from there, else Assistir. `resume`
  * says the button starts playback instead of opening the page. */
-export function heroAction(film: CardProgress) {
+export function heroAction(film: CardProgress & { kind?: string | null }) {
   const resume = cardInfo(film).continuing
   const at = film.position ? clockText(film.position) : ''
   const label = !resume
@@ -51,5 +51,7 @@ export function heroAction(film: CardProgress) {
     : film.episode
       ? ['Continuar', film.episode.code, at].filter(Boolean).join(' · ')
       : 'Continuar' + (at && ' de ' + at)
-  return { label, resume }
+  // Assistir plays at once, as Netflix's Play does (#2103); a series she has
+  // not started opens its page, where she picks the episode.
+  return { label, resume, playsAtOnce: resume || film.kind !== 'show' }
 }
