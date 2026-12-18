@@ -6,14 +6,14 @@ import {
   ScrollView,
   Text,
   View,
-  useWindowDimensions,
   DeviceEventEmitter,
 } from 'react-native'
+import { useViewport } from './viewport-root'
 
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
-import { cardInfo, homeHero, homeRows } from './home'
+import { cardInfo, homeLink, homeHero, homeRows } from './home'
 import { heroAction, titleFacts } from './title-facts'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the web.
@@ -40,14 +40,35 @@ export const actionColor = color.brand
 function asset(icon: string) {
   return { uri: 'asset:/' + icon + '.png' }
 }
-export function Brand() {
-  return (
+export function Brand({ onHome }: { onHome?: () => void }) {
+  const logo = (
     <Image
       accessibilityLabel="Finder"
       accessible={false}
       source={asset('finder')}
       style={{ width: 100, height: 35 }}
     />
+  )
+  if (!onHome) return logo
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={homeLink.label}
+      onPress={onHome}
+      focusable
+      style={({ focused, pressed }) => ({
+        minHeight: 48,
+        alignSelf: 'flex-start',
+        justifyContent: 'center',
+        paddingHorizontal: 4,
+        borderWidth: 2,
+        borderColor: focused ? accent : 'transparent',
+        borderRadius: 8,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      {logo}
+    </Pressable>
   )
 }
 /** `image`: her Avatar on the avatar menu's entry (#1951), in the icon's place. */
@@ -348,7 +369,7 @@ export function TitleCard({
 }
 
 function Preview({ film }: { film: Film }) {
-  const { height } = useWindowDimensions()
+  const { height } = useViewport()
   const [failed, fail] = useState(false)
   const uri = failed ? null : film.backdrop || film.poster
   return (
@@ -484,7 +505,7 @@ export function Catalog({
   select: (item: Film) => void
   menu: Destination[]
 }) {
-  const { width } = useWindowDimensions()
+  const { width } = useViewport()
   const films = [
     ...shelf.films,
     ...(shelf.rows ?? []).flatMap((row) => row.films),

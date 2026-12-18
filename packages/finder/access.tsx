@@ -7,9 +7,9 @@ import {
   Pressable,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native'
+import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import { CHILD_BADGE, childDescription, type Profile } from './client'
 import type { LastViewers } from './last-viewers'
@@ -348,7 +348,7 @@ export function Viewers({
     viewers: Profile[]
     chooser: Profile
   }>()
-  const { width, fontScale } = useWindowDimensions()
+  const { width, fontScale } = useViewport()
   const locked = pending?.viewers.find((p) => p.locked)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) setPending({ viewers, chooser })

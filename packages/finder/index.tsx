@@ -1,4 +1,4 @@
-import { cardInfo, withProgress } from './home'
+import { cardInfo, returnToShelf, withProgress } from './home'
 import { titleFacts } from './title-facts'
 import {
   Catalog,
@@ -44,8 +44,9 @@ import {
   TextInput,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native'
+import { catalogLayout } from './viewport'
+import { useViewport, ViewportRoot } from './viewport-root'
 import { Library, DownloadOptions, EpisodeDownload } from './downloads'
 import {
   Choice,
@@ -68,6 +69,7 @@ import {
   type Season,
   type Download,
   type Home,
+  pairingWatch,
   phoneAction,
   type PhonePlayback,
   type Profile,
@@ -250,10 +252,12 @@ function SearchField({ field }: { field: TitleSearchField }) {
 const home = device.television ? client.home : client.onlinePhone
 
 function PhoneRemote({
+  onHome,
   film,
   household,
   person,
 }: {
+  onHome: () => void
   film?: Film
   household: string
   person: string
@@ -285,7 +289,7 @@ function PhoneRemote({
       </Choice>
     )
   }
-  const { height } = useWindowDimensions()
+  const { height } = useViewport()
   const inactive = !frame || frame.type === 'closed'
   return (
     <View
@@ -304,7 +308,7 @@ function PhoneRemote({
             gap: 8,
           }}
         >
-          <Brand />
+          <Brand onHome={onHome} />
           <View style={{ flexShrink: 1 }}>
             {frame && <Text style={label}>Controle desconectado.</Text>}
             {action('Controlar uma TV', () =>
@@ -688,11 +692,10 @@ function Finder() {
     }
     previous.current = page
   }, [page])
-  const { width } = useWindowDimensions()
-  const gutter = Platform.isTV ? 48 : 20
-  const columns = Platform.isTV ? 5 : width > 600 ? 4 : 2
-  const cardWidth = Math.floor(
-    (width - 2 * gutter - (columns - 1) * 12) / columns,
+  const { width } = useViewport()
+  const { gutter, cardWidth, posterWidth, narrowPadding } = catalogLayout(
+    width,
+    Platform.isTV,
   )
   useEffect(() => {
     device.updates(false)
@@ -709,8 +712,6 @@ function Finder() {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
       if (screen.kind === 'profiles' && !device.television) void open(home)
-      if (screen.kind === 'pair' && !device.television)
-        void open(() => client.resume(screen))
       if (screen.kind === 'shelf' && screen.viewers.length === 1) {
         void client
           .shelf(screen.viewers[0].person)
@@ -732,6 +733,25 @@ function Finder() {
     })
     return () => subscription.remove()
   }, [screen, open, setScreen])
+  // The pairing screen asks every few seconds whether the Dono approved it,
+  // and again when the phone comes back from the browser (#2099).
+  const pairing = useRef<ReturnType<typeof pairingWatch>>(undefined)
+  useEffect(() => {
+    if (screen.kind !== 'pair') return
+    const watch = pairingWatch(screen, client.resume, (next) =>
+      setScreen((current) => (current === screen ? next : current)),
+    )
+    pairing.current = watch
+    const timer = setInterval(() => void watch.check(), 5000)
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void watch.check()
+    })
+    return () => {
+      watch.stop()
+      clearInterval(timer)
+      subscription.remove()
+    }
+  }, [screen, setScreen])
   async function library(person: string, name: string) {
     await open(async () => ({
       kind: 'library',
@@ -1057,49 +1077,62 @@ function Finder() {
           </>
         )
       case 'pair':
-        return (
+        return device.television ? (
+          // The TV fits on one screen: the QR, which takes the focus, beside
+          // the address and the code (#2099). No "Já confirmei": the TV
+          // moves on alone once the Dono approves.
           <>
             <Text accessibilityRole="header" style={heading}>
               Conectar à Casa
             </Text>
-            {device.television ? (
-              <>
-                {screen.qr && (
+            <View style={{ flexDirection: 'row', gap: 32 }}>
+              {screen.qr && (
+                <Choice
+                  card
+                  preferred
+                  accessibilityLabel={'QR para conectar: ' + screen.url}
+                  onPress={() => void pairing.current?.check()}
+                >
                   <Image
                     source={{ uri: screen.qr }}
                     accessible={false}
-                    style={{ width: 176, height: 176 }}
+                    style={{ width: 200, height: 200 }}
                   />
-                )}
+                </Choice>
+              )}
+              <View style={{ flex: 1, gap: 14 }}>
                 <Text style={body}>
                   {screen.qr ? 'Leia o QR com o celular ou abra ' : 'Abra '}
-                  {screen.url}. Para controlar a TV pelo celular, marque Android
-                  TV ou Fire TV Stick.
+                  {screen.url}. Para controlar a TV pelo celular, deixe marcado
+                  Android TV ou Fire TV Stick.
                 </Text>
-              </>
-            ) : (
-              <>
+                <Text style={codeStyle}>{screen.code}</Text>
                 <Text style={body}>
-                  Entre no navegador, confira o código e escolha sua Casa.
-                  Depois volte ao Finder.
+                  A TV continua sozinha quando você confirmar.
                 </Text>
-                {button('Entrar com Google', () => {
-                  void Linking.openURL(screen.url).catch(() =>
-                    Alert.alert('Não foi possível abrir o navegador.'),
-                  )
-                })}
-              </>
-            )}
+                <Choice preferred={!screen.qr} onPress={back}>
+                  <Text style={label}>Voltar à entrada</Text>
+                </Choice>
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text accessibilityRole="header" style={heading}>
+              Conectar à Casa
+            </Text>
+            <Text style={body}>
+              Entre no navegador, confira o código e escolha sua Casa. O Finder
+              continua sozinho quando você confirmar.
+            </Text>
+            {button('Entrar com Google', () => {
+              void Linking.openURL(screen.url).catch(() =>
+                Alert.alert('Não foi possível abrir o navegador.'),
+              )
+            })}
             <Text selectable style={codeStyle}>
               {screen.code}
             </Text>
-            <Choice
-              primary
-              preferred={device.television}
-              onPress={() => void open(() => client.resume(screen))}
-            >
-              <Text style={label}>Já confirmei</Text>
-            </Choice>
             <Choice onPress={back}>
               <Text style={label}>Voltar à entrada</Text>
             </Choice>
@@ -1392,10 +1425,7 @@ function Finder() {
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 <View
                   style={{
-                    width: Math.min(
-                      220,
-                      width * (device.television ? 0.24 : 0.28),
-                    ),
+                    width: posterWidth,
                   }}
                 >
                   <TitleCard
@@ -1752,12 +1782,19 @@ function Finder() {
       }
     }
   }
+  function goHome() {
+    if (screen.kind !== 'shelf') return
+    offset.current = 0
+    setSelected(undefined)
+    setScreen(returnToShelf(screen))
+  }
   const catalog = page === 'shelf'
   const compact = !['shelf', 'search', 'film', 'filters'].includes(page)
   const phone = screen.kind === 'shelf' && !device.television
   const tabs = phone && (catalog || page === 'search')
   const remote = phone && (
     <PhoneRemote
+      onHome={goHome}
       film={screen.film?.kind === 'show' ? undefined : screen.film}
       household={household}
       person={screen.viewers[0].person}
@@ -1784,15 +1821,9 @@ function Finder() {
           contentContainerStyle={{
             paddingHorizontal:
               compact || page === 'filters'
-                ? Math.max(
-                    gutter,
-                    (width - (device.television ? 680 : 560)) / 2,
-                  )
+                ? narrowPadding(device.television ? 680 : 560)
                 : page === 'film'
-                  ? Math.max(
-                      gutter,
-                      (width - (device.television ? 940 : 680)) / 2,
-                    )
+                  ? narrowPadding(device.television ? 940 : 680)
                   : gutter,
             flexGrow: 1,
             justifyContent:
@@ -1806,7 +1837,9 @@ function Finder() {
             gap: 18,
           }}
         >
-          {!phone && <Brand />}
+          {!phone && (
+            <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
+          )}
           <View key={page} style={{ gap: 16 }}>
             {content()}
             {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
@@ -1824,10 +1857,7 @@ function Finder() {
             {
               name: 'Início',
               icon: 'today',
-              go: () => {
-                setSelected(undefined)
-                setScreen({ ...screen, search: undefined })
-              },
+              go: goHome,
             },
             {
               name: 'Explorar',
@@ -1898,7 +1928,11 @@ function playbackDetails({
   }
 }
 
-AppRegistry.registerComponent('Finder', () => Finder)
+AppRegistry.registerComponent('Finder', () => () => (
+  <ViewportRoot>
+    <Finder />
+  </ViewportRoot>
+))
 
 function useFilterLabel(
   person: string,

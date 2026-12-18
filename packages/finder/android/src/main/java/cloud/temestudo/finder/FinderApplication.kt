@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.KeyEvent
@@ -28,6 +29,8 @@ class MainActivity : ReactActivity() {
             view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             window
         }
+        // Runs after React Native's own layout listener, which may have put back stale metrics.
+        root.viewTreeObserver.addOnGlobalLayoutListener { root.post { followWindow() } }
         if (!isTelevision()) return
         // Android TV may move focus before React subscribes to the first row.
         val density = resources.displayMetrics.density
@@ -53,6 +56,16 @@ class MainActivity : ReactActivity() {
             else if (!key.startsWith("menu/")) poster = null
             (current.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
         }
+    }
+
+    override fun onConfigurationChanged(config: Configuration) {
+        super.onConfigurationChanged(config)
+        followWindow()
+    }
+
+    // A new layout pass makes React Native send the corrected size to the screens.
+    private fun followWindow() {
+        if (refreshWindowMetrics(this)) findViewById<View>(android.R.id.content).requestLayout()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

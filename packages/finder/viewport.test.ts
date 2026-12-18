@@ -1,0 +1,47 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { catalogLayout, sameSize, viewportSize } from './viewport.ts'
+
+const portrait = { width: 411, height: 891 }
+const landscape = { width: 891, height: 411 }
+
+void test('after the landscape player closes, the page follows the measured portrait root', () => {
+  // The window still reports landscape; the root view is laid out in portrait.
+  const stale = { ...landscape, scale: 2.625, fontScale: 1 }
+  const size = viewportSize(stale, portrait)
+  assert.deepEqual(size, { ...portrait, scale: 2.625, fontScale: 1 })
+  const page = catalogLayout(size.width, false)
+  assert.equal(page.columns, 2)
+  assert.equal(page.cardWidth, 179)
+  assert.equal(Math.round(page.posterWidth), 115)
+  assert.equal(page.narrowPadding(560), 20)
+})
+
+void test('rotating portrait, landscape and back gives the same portrait layout', () => {
+  const before = catalogLayout(viewportSize(portrait, portrait).width, false)
+  const turned = catalogLayout(viewportSize(portrait, landscape).width, false)
+  const after = catalogLayout(viewportSize(landscape, portrait).width, false)
+  assert.equal(turned.columns, 4)
+  assert.deepEqual(
+    { ...after, narrowPadding: after.narrowPadding(560) },
+    { ...before, narrowPadding: before.narrowPadding(560) },
+  )
+})
+
+void test('before the root is measured, the window size stands', () => {
+  assert.deepEqual(viewportSize(portrait, null), portrait)
+  assert.deepEqual(viewportSize(portrait, { width: 0, height: 0 }), portrait)
+})
+
+void test('the TV keeps five columns and its wider gutter', () => {
+  const tv = catalogLayout(1280, true)
+  assert.equal(tv.columns, 5)
+  assert.equal(tv.gutter, 48)
+  assert.equal(tv.narrowPadding(680), 300)
+})
+
+void test('a repeated layout of the same size is not a change', () => {
+  assert.equal(sameSize(null, portrait), false)
+  assert.equal(sameSize(portrait, { ...portrait }), true)
+  assert.equal(sameSize(portrait, landscape), false)
+})
