@@ -121,6 +121,12 @@ import {
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
 import { SessionScreen } from './session-screen'
+import { SessionsScreen } from './sessions-screen'
+import {
+  casaSessions,
+  personalSessions,
+  type SessionAccess,
+} from './session-access'
 import { TitleSections } from './title-sections'
 import { devicePageStore, offlineNote, savedPages } from './page-cache'
 
@@ -233,14 +239,27 @@ function DeviceQuality() {
 }
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
 type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
+type SessionsScreen = {
+  kind: 'sessions'
+  access: SessionAccess
+  back: ShelfScreen
+}
 /** The avatar menu (#1952); from the shelves it goes back to them. */
 type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
 type Screen =
   | Opening
   /** Sua Conta on a phone (#2102), back to where it opened. */
   | { kind: 'you'; back: Screen }
-  /** The Sessão the TV opened for the group (#2156), back to its home. */
-  | { kind: 'session'; id: string; back: ShelfScreen }
+  /** The open Sessões and Pedir filme (#2172), back to the home. */
+  | SessionsScreen
+  /** A Sessão (#2156), back to the list it opened from, or the home. */
+  | {
+      kind: 'session'
+      id: string
+      access: SessionAccess
+      back: ShelfScreen
+      list?: SessionsScreen
+    }
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
@@ -1095,8 +1114,12 @@ function Finder() {
       setScreen({ kind: 'login' })
       return true
     }
-    if (screen.kind === 'you' || screen.kind === 'session') {
+    if (screen.kind === 'you' || screen.kind === 'sessions') {
       setScreen(screen.back)
+      return true
+    }
+    if (screen.kind === 'session') {
+      setScreen(screen.list ?? screen.back)
       return true
     }
     if (screen.kind === 'library' || screen.kind === 'unlock') {
@@ -1635,11 +1658,32 @@ function Finder() {
           <SessionScreen
             id={screen.id}
             tv={device.television}
-            read={client.session}
-            confirmTonight={client.confirmTonight}
+            access={screen.access}
             back={back}
+            backLabel={
+              screen.list ? 'Voltar às Sessões' : 'Voltar às Prateleiras'
+            }
             posterWidth={cardWidth}
             open={(card) => setScreen({ ...screen.back, film: card })}
+          />
+        )
+      case 'sessions':
+        return (
+          <SessionsScreen
+            tv={device.television}
+            access={screen.access}
+            profiles={screen.back.profiles}
+            chosen={screen.back.chooser.person}
+            back={back}
+            open={(id) =>
+              setScreen({
+                kind: 'session',
+                id,
+                access: screen.access,
+                back: screen.back,
+                list: screen,
+              })
+            }
           />
         )
       case 'shelf': {
@@ -1959,9 +2003,16 @@ function Finder() {
               menu={[
                 { name: 'Buscar', icon: 'search', go: find },
                 { name: 'Explorar', icon: 'explore', go: discover },
-                ...sessionMenu(shelf.session, (id) =>
-                  setScreen({ kind: 'session', id, back: screen }),
-                ),
+                // The open Sessões of the Casa (#2172): the one this home
+                // opened is among them.
+                {
+                  name: 'Sessões',
+                  icon: 'people',
+                  go: () =>
+                    void sessionAccess(screen).then((access) =>
+                      setScreen({ kind: 'sessions', access, back: screen }),
+                    ),
+                },
                 ...(screen.target
                   ? [
                       {
@@ -2301,12 +2352,15 @@ function ShellNavigation({
   )
 }
 
-/** "Sessão de hoje" on a group's home (#2156): the Sessão the TV opened for
- * it, with its list, Votos, QR and Hoje é este. */
-const sessionMenu = (session: string | undefined, go: (id: string) => void) =>
-  session
-    ? [{ name: 'Sessão de hoje', icon: 'people', go: () => go(session) }]
-    : []
+/** Who acts in a Sessão here (#2172): her Conta on a phone signed in with
+ * it, else the Casa for the profile chosen on the home. */
+async function sessionAccess(shelf: ShelfScreen): Promise<SessionAccess> {
+  const personal =
+    !device.television && (await account.signedIn().catch(() => false))
+  return personal
+    ? personalSessions(account, client)
+    : casaSessions(client, shelf.chooser.person)
+}
 
 /** When a kept page was saved, while the server does not answer; a newer
  * page reads the screen again, and a refused Casa starts over (#2152). */

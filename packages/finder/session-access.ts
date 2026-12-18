@@ -1,0 +1,92 @@
+import type { finderClient } from './client.ts'
+import type { PersonalClient, SessionListed } from './personal.ts'
+import type { SessionView, SessionVote } from './session-view.ts'
+
+// Who acts in a Sessão on this device (#2172, map #2146): a phone signed in
+// with her own Conta acts as herself, through the Entrada pessoal (the web's
+// rules: she votes for herself, and confirms Hoje é este as a Dono among the
+// Presentes); a TV, or a phone with only the Casa, acts as the Casa for the
+// profile chosen on it. Both read the same Sessão view model (ADR 0017).
+
+type FinderClient = ReturnType<typeof finderClient>
+
+export type SessionAccess = {
+  /** She acts as her own Conta. */
+  personal: boolean
+  /** The open Sessões, the latest first. */
+  sessions: () => Promise<SessionListed[]>
+  /** The view, or null while it is still `revision`. */
+  read: (id: string, revision?: string) => Promise<SessionView | null>
+  vote: (session: string, film: string, vote: SessionVote) => Promise<void>
+  confirmTonight: (session: string, film: string) => Promise<void>
+  /** Pedir filme: the Presentes and her words; the new Sessão's id. */
+  ask: (attendees: string[], words?: string) => Promise<string>
+}
+
+/** The Casa, voting for `voter`, the profile chosen here. */
+export function casaSessions(
+  client: FinderClient,
+  voter: string,
+): SessionAccess {
+  return {
+    personal: false,
+    sessions: client.sessions,
+    read: (id, revision) => client.session(id, revision, voter),
+    vote: (session, film, vote) => client.vote(session, voter, film, vote),
+    confirmTonight: client.confirmTonight,
+    async ask(attendees) {
+      const { session } = await client.group(attendees)
+      if (!session) throw new Error('No session opened')
+      return session
+    },
+  }
+}
+
+/** Her Conta; the list also has the Casa's open Sessões she may not be
+ * listed in yet. */
+export function personalSessions(
+  account: PersonalClient,
+  client: FinderClient,
+): SessionAccess {
+  return {
+    personal: true,
+    async sessions() {
+      const [hers, casa] = await Promise.all([
+        account.sessions(),
+        client.sessions().catch(() => []),
+      ])
+      const ids = new Set(hers.map((s) => s.id))
+      return [...hers, ...casa.filter((s) => !ids.has(s.id))]
+    },
+    read: account.session,
+    async vote(session, film, vote) {
+      await account.sessionAct('sessao-votar', { session, film, vote })
+    },
+    async confirmTonight(session, film) {
+      await account.sessionAct('sessao-hoje', { session, film })
+    },
+    async ask(attendees, words) {
+      const request = words?.trim()
+      const { id } = await account.sessionAct('sessao-pedir', {
+        attendees,
+        ...(request && { request }),
+      })
+      if (!id) throw new Error('No session opened')
+      return id
+    },
+  }
+}
+
+/** "Sessão de 18/12": a Sessão in the list, by the day it was opened. */
+export function sessionDay({ id, date }: SessionListed) {
+  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(date) ?? []
+  return month && day ? `Sessão de ${day}/${month}` : `Sessão ${id}`
+}
+
+/** What Pedir filme still needs, or null when it can ask: the Casa opens a
+ * Sessão for two or more (ADR 0014), her Conta for one. */
+export function askHint(attendees: readonly string[], personal: boolean) {
+  if (attendees.length === 0) return 'Escolha quem vai ver.'
+  if (!personal && attendees.length < 2) return 'Escolha duas pessoas ou mais.'
+  return null
+}

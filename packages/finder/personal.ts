@@ -4,6 +4,7 @@
 
 import { statsOf } from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
+import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
 import type {
   FeedItemView,
@@ -24,6 +25,11 @@ import type {
   WriteupView,
   WriteupsView,
 } from './social-views.ts'
+
+/** A Sessão in a list (#2172). */
+export type SessionListed = { id: string; date: string }
+
+type SessionAction = 'sessao-votar' | 'sessao-hoje' | 'sessao-pedir'
 
 export type PersonalPairing = { code: string; url: string }
 
@@ -183,6 +189,33 @@ export function personalClient(request: Request) {
         body,
       })) as SocialActionResult
       if (!done || !('ok' in done)) throw new Error('Invalid action response')
+      return done
+    },
+    /** The open Sessões she sees (#2172). */
+    async sessions(this: void) {
+      return shaped<{ sessions: SessionListed[] }>(
+        await read('sessoes'),
+        'sessions',
+        (view) => Array.isArray(view.sessions),
+      ).sessions
+    },
+    /** A Sessão as she sees it; null while it is still `revision`. */
+    async session(this: void, id: string, revision?: string) {
+      const view = shaped<SessionView | { same: true }>(
+        await read('sessao', { id, revisao: revision }),
+        'session',
+        (v) => 'same' in v || Array.isArray(v.cards),
+      )
+      return 'same' in view ? null : view
+    },
+    /** Her Voto, her Hoje é este or her Pedir filme, as herself (#2172). */
+    async sessionAct(this: void, action: SessionAction, body: object) {
+      const done = (await request('conta', {
+        op: 'agir',
+        path: action,
+        body,
+      })) as { ok?: true; id?: string; error?: string }
+      if (!done?.ok) throw new Error(done?.error ?? 'Invalid action response')
       return done
     },
     /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a

@@ -1,0 +1,129 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { makeEngine, recommendSession, signIn } from '@filmes/engine'
+import type { SessionView } from '@filmes/finder/session-view'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { tvOrigin, tvOwner } from '../../test/finder'
+import { personalRequest } from './finder-personal'
+import { requestLimit } from './owners'
+
+// The Sessões of a phone signed in with her Conta (#2172): she lists the open
+// ones she sees, reads one as the web's Cartaz builds it for her, and votes,
+// confirms and asks for a film as herself.
+
+/** Bruno's phone, signed in with his Conta, over the fixture. */
+async function brunoPhone(fixture: Fixture) {
+  const auth = mkdtempSync(join(tmpdir(), 'filmes-auth-'))
+  vi.stubEnv('AUTH_DATABASE_PATH', join(auth, 'auth.sqlite'))
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    rmSync(auth, { recursive: true, force: true })
+  })
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(engine.dispose)
+  const done = await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  if (done.exitCode !== 0 || done.output?.kind !== 'account')
+    throw new Error('no account')
+  const account = done.output.account
+  const verify = async (token: string) => ({
+    token,
+    clientId: 'client',
+    scopes: ['finder'],
+    extra: { account, owner: tvOwner },
+  })
+  const limit = () =>
+    requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 })
+  const deps = {
+    verify,
+    engine,
+    reads: limit(),
+    writes: limit(),
+    cursorKey: randomBytes(32),
+  }
+  const headers = { authorization: 'Bearer phone' }
+  const get = async (path: string) =>
+    personalRequest(
+      new Request(tvOrigin + '/api/pessoal/' + path, { headers }),
+      path.split('?')[0]!,
+      deps,
+    )
+  const post = async (path: string, body: object) =>
+    personalRequest(
+      new Request(tvOrigin + '/api/pessoal/' + path, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      }),
+      path,
+      deps,
+    )
+  const read = async (id: string) =>
+    (await (await get('sessao?id=' + id)).json()) as SessionView
+  return { engine, get, post, read }
+}
+
+test('Sessões no celular: lists the open Sessões she sees and reads one as her Cartaz, with her Votos (#2172)', async () => {
+  const { engine, get, post, read } = await brunoPhone(useFixture())
+  const opened = await engine.run(
+    recommendSession({ attendees: ['bruno', 'iara'] }),
+    { owner: 'bruno' },
+  )
+  if (opened.exitCode !== 0) throw new Error('open')
+  const id = opened.output.session.id
+  const { sessions } = (await (await get('sessoes')).json()) as {
+    sessions: { id: string }[]
+  }
+  expect(sessions.map((s) => s.id)).toContain(id)
+  const view = await read(id)
+  expect(view).toMatchObject({ id, open: true, canConfirm: true })
+  expect(view.canVote).toBe(true)
+  const [first, second] = view.cards.map((card) => card.id)
+  const voted = await post('sessao-votar', {
+    session: id,
+    film: first,
+    vote: 'yes',
+  })
+  expect(await voted.json()).toEqual({ ok: true, match: null })
+  expect(
+    (await post('sessao-votar', { session: id, film: second, vote: 'no' }))
+      .status,
+  ).toBe(200)
+  const after = await read(id)
+  expect(after.cards.find((card) => card.id === first)?.vote).toBe('yes')
+  expect(after.cards.map((card) => card.id)).not.toContain(second)
+  expect(after.members.find((m) => m.person === 'bruno')?.voted).toBe(true)
+  expect(
+    await (await get(`sessao?id=${id}&revisao=${after.revision}`)).json(),
+  ).toEqual({ same: true })
+  expect((await post('sessao-hoje', { session: id, film: first })).status).toBe(
+    200,
+  )
+  const confirmed = await read(id)
+  expect(confirmed.tonight).toMatchObject({ film: first, confirmed: true })
+  expect(confirmed).not.toHaveProperty('canVote')
+  expect((await get('sessao?id=nada-assim')).status).toBe(404)
+})
+
+test('Sessões no celular: Pedir filme opens a Sessão with the Presentes and her words, as the web does (#2172)', async () => {
+  const { post, read } = await brunoPhone(useFixture())
+  const asked = await post('sessao-pedir', {
+    attendees: ['bruno', 'iara'],
+    request: 'algo leve',
+  })
+  expect(asked.status).toBe(200)
+  const { id } = (await asked.json()) as { id: string }
+  const view = await read(id)
+  expect(view.members.map((m) => m.person)).toEqual(['bruno', 'iara'])
+  expect(view.cards.length).toBeGreaterThan(0)
+  expect((await post('sessao-pedir', { attendees: [] })).status).toBe(400)
+  expect(
+    (await post('sessao-pedir', { attendees: ['ninguem-assim'] })).status,
+  ).toBe(400)
+})

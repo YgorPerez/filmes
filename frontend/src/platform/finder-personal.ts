@@ -28,6 +28,11 @@ import {
   SOCIAL_READERS,
   type SocialCaller,
 } from './finder-social'
+import {
+  isSessionAction,
+  sessionAction,
+  SESSION_READERS,
+} from './finder-sessions'
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
@@ -164,6 +169,7 @@ async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
 
 const READERS = {
   ...SOCIAL_READERS,
+  ...SESSION_READERS,
   estatisticas: readStats,
 } satisfies Record<
   string,
@@ -208,7 +214,12 @@ export async function personalRequest(
 ) {
   const { verify, engine, reads, cursorKey, now = Date.now } = deps
   const read = isRead(action)
-  if (!read && !isSocialAction(action) && action !== SITE)
+  if (
+    !read &&
+    !isSessionAction(action) &&
+    !isSocialAction(action) &&
+    action !== SITE
+  )
     return reply({ error: 'not_found' }, 404)
   if (request.method !== (read ? 'GET' : 'POST'))
     return reply({ error: 'method' }, 405)
@@ -219,7 +230,9 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
-    return socialAction(action, request, as, signed.owner)
+    return isSocialAction(action)
+      ? socialAction(action, request, as, signed.owner)
+      : sessionAction(action, request, as, signed.owner)
   }
   if (!allowed(reads, signed.account, now()))
     return reply({ error: 'busy' }, 429)

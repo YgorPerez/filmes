@@ -2,6 +2,9 @@ import type { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
   castVotes,
+  castVotesNow,
+  sessionVotesOf,
+  tvVote,
   pairTv,
   recommendSession,
   tvSession,
@@ -81,4 +84,47 @@ test('Finder TV: the Sessão it reads follows the Votos, with who still has to v
   )
   const read = await f.ok(tvSessionRead(token, session))
   expect(read.waiting).toEqual(['teo'])
+})
+
+test('Finder TV: votes for a Presente of its Casa on the current list, and reads her standing Votos (#2172)', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const { session, films } = await f.ok(tvSession(token, ['iara', 'teo']))
+  const [first, second] = films.map((film) => film.id)
+  const cast = await f.ok(
+    tvVote(token, session, 'iara', [{ film: second!, vote: 'yes' }]),
+  )
+  expect(cast.match).toBeNull()
+  const read = await f.ok(tvSessionRead(token, session, 'iara'))
+  expect(read.waiting).toEqual(['teo'])
+  expect(read.votes).toEqual({ [second!]: 'yes' })
+  expect(read.canVote).toBe(true)
+  expect((await f.ok(tvSessionRead(token, session))).canVote).toBe(false)
+  // Bruno is a member, but not a Presente: not his to vote here.
+  await refuses(
+    f.run(tvVote(token, session, 'bruno', [{ film: first!, vote: 'yes' }])),
+  )
+  expect((await f.ok(tvSessionRead(token, session, 'bruno'))).canVote).toBe(
+    false,
+  )
+})
+
+test('Her Conta votes in a Sessão she is in, on its current list (#2172)', async () => {
+  const f = useFixture()
+  const opened = await asBruno(
+    f,
+    recommendSession({ attendees: ['bruno', 'iara'] }),
+  )
+  const film = opened.films[0]!.id
+  await asBruno(
+    f,
+    castVotesNow({
+      session: opened.session.id,
+      person: 'bruno',
+      votes: [{ film, vote: 'yes' }],
+    }),
+  )
+  expect(await asBruno(f, sessionVotesOf(opened.session.id, 'bruno'))).toEqual({
+    [film]: 'yes',
+  })
 })

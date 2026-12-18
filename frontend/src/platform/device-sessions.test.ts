@@ -102,3 +102,45 @@ test('Finder TV: a Sessão the web opened for the Casa is read, but not its to c
   expect(refused.status).toBe(400)
   expect((await call('sessao-ler', {})).status).toBe(400)
 })
+
+test('Finder TV: votes for the chosen profile, and her não takes the film out of the list (#2172)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
+  const { session } = (await opened.json()) as { session: string }
+  const before = await read({ session, person: 'iara' })
+  expect(before.canVote).toBe(true)
+  const [first, second] = before.cards.map((card) => card.id)
+  const vote = (film: string, value: string) =>
+    call('sessao-votar', { session, person: 'iara', film, vote: value })
+  expect(await (await vote(first!, 'yes')).json()).toEqual({
+    ok: true,
+    match: null,
+  })
+  expect((await vote(second!, 'no')).status).toBe(200)
+  const after = await read({ session, person: 'iara' })
+  expect(after.cards.find((card) => card.id === first)?.vote).toBe('yes')
+  expect(after.cards.map((card) => card.id)).not.toContain(second)
+  expect(after.members.find((m) => m.person === 'iara')?.voted).toBe(true)
+  // Without a chosen profile, the TV reads the Casa's, with no Votos.
+  const casa = await read({ session })
+  expect(casa).not.toHaveProperty('canVote')
+  expect(casa.cards.every((card) => card.vote === undefined)).toBe(true)
+  expect((await vote(first!, 'maybe')).status).toBe(400)
+})
+
+test('Finder TV: does not vote for a member who is not among the Presentes (#2172)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const opened = await call('sessao', { attendees: ['iara', 'teo'] })
+  const { session, films } = (await opened.json()) as {
+    session: string
+    films: { id: string }[]
+  }
+  expect(await read({ session, person: 'bruno' })).not.toHaveProperty('canVote')
+  const refused = await call('sessao-votar', {
+    session,
+    person: 'bruno',
+    film: films[0]!.id,
+    vote: 'yes',
+  })
+  expect(refused.status).toBe(400)
+})

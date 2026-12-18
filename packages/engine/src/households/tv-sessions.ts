@@ -4,7 +4,12 @@ import { engineError } from '../runtime/EngineError.ts'
 import { listSessions } from '../sessions/directory.ts'
 import { pyStrValue } from '../data/yaml.ts'
 import { readAnySession, sessionAttendees } from '../sessions/file.ts'
-import { waitingOf } from '../sessions/votes.ts'
+import {
+  castVotesNow,
+  latestVotes,
+  waitingOf,
+  type CastVotesRequest,
+} from '../sessions/votes.ts'
 import { groupMembers, type GroupAccess } from './history.ts'
 
 // The Sessões of a Casa on its TV and phone (#2156, map #2146). A paired
@@ -28,15 +33,12 @@ const ofTheCasa = (group: Group, attendees: readonly string[]) =>
       !group.locked.has(slug) && group.members.some((p) => p.slug === slug),
   )
 
-/** The Sessão `session` as the paired device `token` reads it: its Cartaz,
- * with nobody named "Você"; the Presentes who sent no Votos yet
- * (`waiting`), also before any yes gives a suggestion; and whether this
- * device opened it (`mine`), which makes Hoje é este its to confirm. */
-export const tvSessionRead = Effect.fnUntraced(function* (
-  token: GroupAccess,
+/** The Sessão `session` of the device's Casa, with its Presentes; any
+ * other is `outside`. */
+const casaSession = Effect.fnUntraced(function* (
+  group: Group,
   session: string,
 ) {
-  const group = yield* groupMembers(token)
   const { frontmatter: front } = yield* readAnySession(session).pipe(
     Effect.catchIf(
       (e) => e.code === 'unknown_session' || e.code === 'deleted_session',
@@ -46,7 +48,24 @@ export const tvSessionRead = Effect.fnUntraced(function* (
   const attendees = sessionAttendees(front)
   if (front.get('household') !== group.h.slug || !ofTheCasa(group, attendees))
     return yield* outside()
+  return { front, attendees }
+})
+
+/** The Sessão `session` as the paired device `token` reads it: its Cartaz,
+ * with nobody named "Você"; the Presentes who sent no Votos yet
+ * (`waiting`), also before any yes gives a suggestion; and whether this
+ * device opened it (`mine`), which makes Hoje é este its to confirm. With
+ * `voter`, the profile chosen on the device (#2172): her standing Votos,
+ * and whether she may vote here (`canVote`: a Presente, the Votos open). */
+export const tvSessionRead = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  session: string,
+  voter?: string,
+) {
+  const group = yield* groupMembers(token)
+  const { front, attendees } = yield* casaSession(group, session)
   const { billboard: model } = yield* billboard({ session })
+  const votes = voter && attendees.includes(voter) && !group.locked.has(voter)
   return {
     billboard: {
       ...model,
@@ -55,7 +74,28 @@ export const tvSessionRead = Effect.fnUntraced(function* (
     waiting: waitingOf(front),
     date: pyStrValue(front.get('date') ?? ''),
     mine: front.get('tv_device') === group.id,
+    votes: votes ? Object.fromEntries(latestVotes(front, voter)) : {},
+    canVote: Boolean(votes) && model.open && !model.tonight?.confirmed,
   }
+})
+
+/** The device votes for `person`, a Presente of a Sessão of its Casa
+ * (#2172): the profile chosen on it, as the same phone signs for each
+ * Presente on the web's Cartaz (ADR 0005). Each Voto on the current list. */
+export const tvVote = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  session: string,
+  person: string,
+  votes: CastVotesRequest['votes'],
+) {
+  const group = yield* groupMembers(token)
+  const { attendees } = yield* casaSession(group, session)
+  if (!attendees.includes(person) || group.locked.has(person))
+    return yield* engineError(
+      'invalid_usage',
+      'Esta Pessoa não está entre os Presentes da Sessão.',
+    )
+  return yield* castVotesNow({ session, person, votes })
 })
 
 /** How many Sessões the device lists: the latest of its Casa. */
