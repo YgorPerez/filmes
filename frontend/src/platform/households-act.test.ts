@@ -21,9 +21,12 @@ test('the Casa page forms reach the engine as the Dono, the DeepL key among them
     FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
   })
   onTestFinished(engine.dispose)
-  // DeepL's Free API takes the key (#2133).
-  vi.stubGlobal('fetch', async () =>
-    Response.json({ character_count: 0, character_limit: 500000 }),
+  // DeepL's Free API takes the key (#2133), and so does TorBox the debrid
+  // one (#2134): each save checks it first.
+  vi.stubGlobal('fetch', async (input: string | URL) =>
+    String(input).includes('torbox')
+      ? Response.json({ success: true, data: { email: 'casa@example.com' } })
+      : Response.json({ character_count: 0, character_limit: 500000 }),
   )
   onTestFinished(() => {
     vi.unstubAllGlobals()

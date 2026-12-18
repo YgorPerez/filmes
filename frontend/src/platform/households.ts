@@ -12,6 +12,7 @@ import {
   withLocalReading,
 } from '../../server/subtitles/local'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
+import { debridStatus } from '../../server/debrid-account'
 import type { ServiceStatuses } from '@filmes/finder/administration'
 import {
   checkService,
@@ -1066,16 +1067,12 @@ function keyAction(
         as,
       )
     case 'debrid':
-      return engine.run(
-        setHouseholdDebrid({
-          household,
-          service: action.service,
-          key: action.key,
-        }),
-        as,
-      )
     case 'debrid-remove':
-      return engine.run(removeHouseholdDebrid({ household }), as)
+      return forgetting(
+        household,
+        'debrid',
+        debridAct(engine, household, action, as),
+      )
     case 'deepl':
     case 'deepl-remove':
       return forgetting(
@@ -1097,7 +1094,7 @@ function keyAction(
  * Casa's cached status of that service is forgotten (#2132). */
 async function forgetting(
   household: string,
-  service: 'deepl' | 'opensubtitles',
+  service: 'debrid' | 'deepl' | 'opensubtitles',
   change: Promise<Outcome<unknown>>,
 ) {
   const done = await change
@@ -1181,6 +1178,32 @@ async function openSubtitlesAct(
   )
 }
 
+/** Saves or removes the Casa's debrid key (#2134): the key is checked
+ * with its service first, for a Dono of the Casa only, and kept only when
+ * the service takes it. */
+async function debridAct(
+  engine: Engine,
+  household: string,
+  action: Extract<HouseholdAction, { kind: 'debrid' | 'debrid-remove' }>,
+  as: As,
+): Promise<Outcome<unknown>> {
+  if (action.kind === 'debrid-remove')
+    return engine.run(removeHouseholdDebrid({ household }), as)
+  const { service, key } = action
+  const read = await engine.run(readHousehold({ household }), as)
+  if (read.exitCode !== 0) return read
+  const checked = await checkService((signal) =>
+    debridStatus(service, key, signal),
+  )
+  if (checked.state !== 'active')
+    return refused(
+      'o serviço de debrid não aceitou a chave',
+      'debrid',
+      checked.state,
+    )
+  return engine.run(setHouseholdDebrid({ household, service, key }), as)
+}
+
 /** Saves or removes the Casa's DeepL key (#1944): a new key is checked
  * against DeepL's Free API first (#2133), for a Dono of the Casa only. */
 async function deeplAct(
@@ -1207,10 +1230,10 @@ const succeeded = <A>(outcome: Outcome<A>): A | null =>
   outcome.exitCode === 0 ? outcome.output : null
 
 /** The service refused the login or key, or could not be asked (#1956,
- * #2133): the form goes back saying which, and nothing is kept. */
+ * #2133, #2134): the form goes back saying which, and nothing is kept. */
 const refused = (
   message: string,
-  service: 'opensubtitles' | 'deepl',
+  service: 'opensubtitles' | 'deepl' | 'debrid',
   why: 'refused' | 'unavailable',
 ): Outcome<never> => ({
   exitCode: 2,
@@ -1395,6 +1418,8 @@ const REFUSALS: Partial<Record<ErrorReason, HouseholdRefusal>> = {
   opensubtitles_login: 'login-opensubtitles',
   opensubtitles_refused: 'opensubtitles-recusado',
   opensubtitles_unavailable: 'opensubtitles-fora',
+  debrid_refused: 'debrid-recusado',
+  debrid_unavailable: 'debrid-fora',
   deepl_refused: 'deepl-recusado',
   deepl_unavailable: 'deepl-fora',
 }

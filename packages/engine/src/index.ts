@@ -609,6 +609,7 @@ export {
   enableTorrentio,
   setHouseholdDebrid,
   removeHouseholdDebrid,
+  debridCredentialOf,
   tvAdministration,
   type CollectionFilmJson,
   type CollectionJson,

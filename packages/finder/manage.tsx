@@ -9,6 +9,7 @@ import {
   DEEPL_STATUS,
   HOUSEHOLDS,
   type AdminPage,
+  DEBRID_STATUS,
   OPEN_SUBTITLES,
   statusLine,
   SERVICE_SITES,
@@ -364,6 +365,11 @@ function Settings({
         page.debrid,
         <>
           {site(SERVICE_SITES.debrid(service as DebridService))}
+          {data.status?.debrid && (
+            <Text style={body}>
+              {statusLine(data.status.debrid, DEBRID_STATUS)}
+            </Text>
+          )}
           <DebridFields
             select={(_, options) =>
               options.map(([id, title]) =>

@@ -1320,6 +1320,9 @@ const HOUSEHOLD_REFUSALS = [
   'login-opensubtitles',
   'opensubtitles-recusado',
   'opensubtitles-fora',
+  // A debrid key its service refused, or the service not answering (#2134).
+  'debrid-recusado',
+  'debrid-fora',
   // The DeepL key the Free API refused, and DeepL not answering (#2133).
   'deepl-recusado',
   'deepl-fora',

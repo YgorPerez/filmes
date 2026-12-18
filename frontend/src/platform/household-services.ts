@@ -1,4 +1,5 @@
 import {
+  debridCredentialOf,
   householdDeeplKey,
   openSubtitlesLoginOf,
   readHousehold,
@@ -9,6 +10,7 @@ import type {
   ServiceStatus,
   ServiceStatuses,
 } from '@filmes/finder/administration'
+import { debridStatus } from '../../server/debrid-account'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import type { Owner } from './owners'
@@ -44,6 +46,15 @@ const CHECKERS: {
     const read = await engine.run(openSubtitlesLoginOf(household))
     const login = read.exitCode === 0 ? read.output : null
     return login && ((signal) => openSubtitlesStatus(login, signal))
+  },
+  // #2134: the key of the chosen service; one that no longer opens is none.
+  debrid: async (engine, household) => {
+    const read = await engine.run(debridCredentialOf(household))
+    const credential = read.exitCode === 0 ? read.output : null
+    return (
+      credential &&
+      ((signal) => debridStatus(credential.service, credential.key, signal))
+    )
   },
   deepl: async (engine, household) => {
     const read = await engine.run(householdDeeplKey(household))

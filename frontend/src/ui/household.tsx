@@ -7,10 +7,12 @@ import {
   MemberList,
   SERVICE_SITES,
   type DebridService,
+  DEBRID_STATUS,
 } from '@filmes/finder/administration'
 import { ServiceSiteLink } from './service-site-link'
 import { HouseholdLoginForm } from './login'
 import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
+import { ServiceStatusBadge } from './household-service-status'
 import {
   type ReactNode,
   useEffect,
@@ -1077,6 +1079,33 @@ function RealDebrid({
   )
 }
 
+/** The Casa's debrid service, when it was saved, and how it answers now
+ * (#2134). */
+function DebridConfigured({
+  household,
+  debrid,
+}: {
+  household: string
+  debrid: NonNullable<HouseholdPage['debrid']>
+}) {
+  const copy = HOUSEHOLDS.page
+  return (
+    <>
+      <p className="text-meta text-ink-2">
+        {copy.debridConfigured(
+          copy.debridServices[debrid.service],
+          shortDate(debrid.configuredOn),
+        )}
+      </p>
+      <ServiceStatusBadge
+        household={household}
+        service="debrid"
+        copy={DEBRID_STATUS}
+      />
+    </>
+  )
+}
+
 function HouseholdDebridSection({
   household,
   debrid,
@@ -1092,12 +1121,7 @@ function HouseholdDebridSection({
           {copy.debridLead}
         </p>
         {debrid !== null && (
-          <p className="text-meta text-ink-2">
-            {copy.debridConfigured(
-              copy.debridServices[debrid.service],
-              shortDate(debrid.configuredOn),
-            )}
-          </p>
+          <DebridConfigured household={household} debrid={debrid} />
         )}
         {debrid?.service === 'real-debrid' && (
           <RealDebrid

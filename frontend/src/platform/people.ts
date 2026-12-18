@@ -1727,6 +1727,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   opensubtitles_login: 'indisponivel',
   opensubtitles_refused: 'indisponivel',
   opensubtitles_unavailable: 'indisponivel',
+  debrid_refused: 'indisponivel',
+  debrid_unavailable: 'indisponivel',
   deepl_refused: 'indisponivel',
   deepl_unavailable: 'indisponivel',
 }

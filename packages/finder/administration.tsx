@@ -129,6 +129,10 @@ export const HOUSEHOLDS = {
     'servicos-fora':
       'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
     'chave-debrid': 'Digite a chave do serviço.',
+    'debrid-recusado':
+      'O serviço de debrid recusou essa chave. Confira a chave e o serviço escolhido e tente de novo.',
+    'debrid-fora':
+      'O serviço de debrid não respondeu agora. Tente de novo daqui a pouco.',
     'chave-deepl': 'Cole a chave da API do DeepL, sem espaços.',
     'login-opensubtitles': 'Digite o usuário e a senha do OpenSubtitles.',
     'opensubtitles-recusado':
@@ -182,13 +186,36 @@ export type OpenSubtitlesAccount = {
   allowed: number
 }
 
+/** The Casa's debrid account, as its service reports it (#2134): the
+ * account's name (or e-mail, or number, as the service knows it) and the
+ * day its premium ends, null when it has none now. */
+export type DebridAccount = {
+  service: DebridService
+  account: string
+  premiumUntil: string | null
+}
+
+/** The badge of the Casa's debrid key (#2134). */
+export const DEBRID_STATUS = {
+  active: ({ service, account, premiumUntil }: DebridAccount) => {
+    const name = HOUSEHOLDS.page.debridServices[service]
+    if (premiumUntil === null)
+      return `${name} ativo: conta ${account}, sem premium agora.`
+    const [year, month, day] = premiumUntil.split('-')
+    return `${name} ativo: conta ${account}, premium até ${day}/${month}/${year}.`
+  },
+  refused:
+    'O serviço de debrid recusou a chave salva. Cole a chave de agora e salve de novo.',
+}
+
 /** The month's characters of the Casa's DeepL key (#2133). */
 export type DeeplUsage = { used: number; limit: number }
 
-/** What each service's active status carries; debrid (#2134) adds its. */
+/** What each service's active status carries. */
 export type ServiceDetails = {
   opensubtitles: OpenSubtitlesAccount
   deepl: DeeplUsage
+  debrid: DebridAccount
 }
 
 /** A count with the dot between thousands, as in pt-BR. */
