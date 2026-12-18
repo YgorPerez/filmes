@@ -108,7 +108,7 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
   const target = opened
     ? (body?.querySelector<HTMLElement>('input:checked') ??
       body?.querySelector<HTMLElement>('button,a[href],input'))
-    : null
+    : body?.querySelector<HTMLElement>('[aria-current="true"]')
   if (!target) return
   // In the middle of the panel, clear of its sticky head: the browser would
   // scroll it to the top edge, under the head, and scroll the page too.
@@ -149,13 +149,13 @@ export function PlayerMenu({
   useEffect(() => {
     const element = dialog.current
     if (!element) return
-    if (opened) focusView(element, opened)
-    else if (left.current)
+    if (!opened && left.current)
       element
         .querySelector<HTMLElement>(
           `[data-menu-row="${CSS.escape(left.current)}"]`,
         )
         ?.focus()
+    else focusView(element, opened)
   }, [opened])
   const row = rows.find((r) => r.label === opened)
   return (

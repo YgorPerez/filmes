@@ -39,6 +39,39 @@ export const optionRowLabel = (key: PlayerOptionKey) => LABELS[key]
  * cheia last. */
 export const PLAYER_BAR_ACTIONS = [
   'Próximo episódio',
+  'Episódios',
   'Áudio e legendas',
   'Opções',
 ] as const
+
+type Episode = {
+  episode: string
+  season: number | null
+  number: number | null
+  code: string | null
+  title: string
+}
+
+/** The resolver gives all three players the same rows. Only Próximo
+ * episódio can cross into another season. */
+export function playerEpisodes(
+  episodes: readonly Episode[],
+  season: number,
+  number: number,
+  available: (season: number, number: number) => boolean,
+) {
+  const at = episodes.findIndex(
+    (e) => e.season === season && e.number === number,
+  )
+  if (at < 0) return {}
+  const nextEpisode = episodes
+    .slice(at + 1)
+    .find((e) => e.season && e.number && available(e.season, e.number))
+  const seasonEpisodes = episodes.flatMap((e) => {
+    if (e.season !== season || !e.number || !e.code) return []
+    const current = e.number === number
+    if (!current && !available(season, e.number)) return []
+    return [{ ...e, label: e.code + ' · ' + e.title, current }]
+  })
+  return { nextEpisode, seasonEpisodes }
+}

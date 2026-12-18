@@ -65,6 +65,7 @@ import {
 } from '@filmes/finder/web-player'
 import {
   CONTROLS_IDLE_MS,
+  PLAYER_BAR_ACTIONS,
   PLAYER_OPTION_ROWS,
   optionRowLabel,
   type PlayerOptionKey,
@@ -143,8 +144,8 @@ export type FinderPlayerProps = {
   overlay?: ReactNode
   /** The episode ended. */
   ended?: boolean
-  /** Plays the next episode, from the bottom row. */
-  next?: () => void
+  /** Plays an episode in the same Casa, from the bar or the season list. */
+  advance?: FilmPlayerProps['advance']
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
@@ -152,7 +153,7 @@ export type FinderPlayerProps = {
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
 type Props = FinderPlayerProps & { source: Source }
-type PanelKind = 'tracks' | 'details' | 'options' | 'speed'
+type PanelKind = 'episodes' | 'tracks' | 'details' | 'options' | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
@@ -449,8 +450,9 @@ function useSpeedGroup(): PanelGroup {
   }
 }
 
+const [nextLabel, episodesLabel, tracksLabel, optionsLabel] = PLAYER_BAR_ACTIONS
 const PANEL_TITLES = {
-  tracks: 'Áudio e legendas',
+  tracks: tracksLabel,
   details: 'Detalhes',
   speed: optionRowLabel('speed'),
 } as const
@@ -550,16 +552,34 @@ const ACTION_ROWS = {
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
-function Panel({
-  kind,
-  video,
-  player,
-  styled,
-  look,
-  tell,
-  onClose,
-  ...props
-}: Pick<Props, 'source' | 'player' | 'details' | 'episode'> & {
+function episodeRows(
+  source: Source,
+  advance: Props['advance'],
+  onClose: () => void,
+): MenuRow[] {
+  return (source.seasonEpisodes ?? []).map(({ label, episode, current }) => ({
+    label,
+    icon: current && <Icon name="check" size={20} />,
+    render: ({ className, children }) => (
+      <button
+        type="button"
+        className={className}
+        aria-current={current}
+        onClick={() => {
+          onClose()
+          if (!current) advance?.(episode)
+        }}
+      >
+        {children}
+      </button>
+    ),
+  }))
+}
+
+type PanelProps = Pick<
+  Props,
+  'source' | 'player' | 'details' | 'episode' | 'advance'
+> & {
   kind: PanelKind
   video: HTMLVideoElement | null
   styled: ReturnType<typeof useStyledChoice>
@@ -567,7 +587,10 @@ function Panel({
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
   onClose: () => void
-}) {
+}
+
+function Panel(props: PanelProps) {
+  const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
   const tracks = told(
     [
@@ -579,48 +602,53 @@ function Panel({
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
-  if (kind === 'options')
+  if (kind === 'options' || kind === 'episodes') {
+    const rows =
+      kind === 'episodes'
+        ? episodeRows(props.source, props.advance, onClose)
+        : optionRows(
+            sourceRow(props.source, player),
+            speed,
+            qualityGroup(player),
+            appearanceRow(look.appearance, look.change, look.preview),
+          )
     return (
       <PlayerMenu
-        title="Opções"
-        rows={optionRows(
-          sourceRow(props.source, player),
-          speed,
-          qualityGroup(player),
-          appearanceRow(look.appearance, look.change, look.preview),
-        )}
+        title={kind === 'episodes' ? episodesLabel : optionsLabel}
+        rows={rows}
         busy={player.pending}
         onClose={onClose}
       />
     )
+  }
   return (
     <PlayerPanel
       title={PANEL_TITLES[kind]}
       groups={{ tracks, speed: [speed], details: [] }[kind]}
       busy={player.pending}
       onClose={onClose}
-      footer={
-        kind === 'tracks' ? (
-          <TracksFooter
-            player={player}
-            video={video}
-            chosen={tracks[1]!.value}
-          />
-        ) : (
-          kind === 'details' && (
-            <DetailsBody
-              {...props}
-              playing={playingFacts(
-                props.source,
-                tracks,
-                player.subtitleDelay.value,
-              )}
-            />
-          )
-        )
-      }
+      footer={panelFooter(props, tracks)}
     />
   )
+}
+
+function panelFooter(
+  { kind, player, video, source, details, episode }: PanelProps,
+  tracks: PanelGroup[],
+) {
+  if (kind === 'tracks')
+    return (
+      <TracksFooter player={player} video={video} chosen={tracks[1]!.value} />
+    )
+  if (kind === 'details')
+    return (
+      <DetailsBody
+        details={details}
+        episode={episode}
+        playing={playingFacts(source, tracks, player.subtitleDelay.value)}
+      />
+    )
+  return null
 }
 
 /** Áudio and Legendas, each switch told in a notice (#2097). An audio that
@@ -1022,27 +1050,7 @@ function Transport() {
  * panels and Tela cheia. In a narrow frame or on a touch screen the middle
  * of the picture holds play and the jumps, there is no volume, and
  * Velocidade is in Opções alone, as on Android's phone and TV (#2098). */
-function Row({
-  open,
-  next,
-  title,
-}: {
-  open: (panel: PanelKind) => void
-  next?: () => void
-  title?: ReactNode
-}) {
-  const panelButton = (panel: PanelKind, label: string, icon: ReactNode) => (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={label}
-      data-hint={label}
-      onClick={() => open(panel)}
-      className={control}
-    >
-      {icon}
-    </button>
-  )
+function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
   return (
     <Controls.Group
       aria-label="Controles"
@@ -1057,27 +1065,54 @@ function Row({
         {title}
       </p>
       <div className="flex items-center justify-end gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
-        {next && (
-          <button
-            type="button"
-            aria-label="Próximo episódio"
-            data-hint="Próximo episódio"
-            onClick={next}
-            className={control}
-          >
-            {nextIcon}
-          </button>
-        )}
-        {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
-        {/* With a mouse, as the volume: one click to Velocidade. On a touch
-            screen and on a TV it is only in Opções (#2098). */}
-        <span className="hidden pointer-fine:@lg:contents">
-          {panelButton('speed', optionRowLabel('speed'), <SpeedIcon />)}
-        </span>
-        {panelButton('options', 'Opções', <GearIcon />)}
-        <Fullscreen />
+        <BarActions {...actions} />
       </div>
     </Controls.Group>
+  )
+}
+
+type BarActionsProps = {
+  open: (panel: PanelKind) => void
+  next?: () => void
+  episodes: boolean
+}
+
+function BarActions({ open, next, episodes }: BarActionsProps) {
+  const panelButton = (panel: PanelKind, label: string, icon: ReactNode) => (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={label}
+      data-hint={label}
+      onClick={() => open(panel)}
+      className={control}
+    >
+      {icon}
+    </button>
+  )
+  return (
+    <>
+      {next && (
+        <button
+          type="button"
+          aria-label={nextLabel}
+          data-hint={nextLabel}
+          onClick={next}
+          className={control}
+        >
+          {nextIcon}
+        </button>
+      )}
+      {episodes && panelButton('episodes', episodesLabel, <Icon name="list" />)}
+      {panelButton('tracks', tracksLabel, <SpeechIcon />)}
+      {/* With a mouse, as the volume: one click to Velocidade. On a touch
+            screen and on a TV it is only in Opções (#2098). */}
+      <span className="hidden pointer-fine:@lg:contents">
+        {panelButton('speed', optionRowLabel('speed'), <SpeedIcon />)}
+      </span>
+      {panelButton('options', optionsLabel, <GearIcon />)}
+      <Fullscreen />
+    </>
   )
 }
 
@@ -1484,12 +1519,59 @@ function Loading({
   )
 }
 
-function Skin(props: Props) {
-  const { source, player, details, episode, overlay, next, ended } = props
-  const { video, ref } = useVideo(player, source)
-  const [frame, setFrame] = useState<HTMLElement | null>(null)
+function PlaybackControls({
+  frame,
+  ...props
+}: Props &
+  Pick<PanelProps, 'video' | 'styled' | 'look' | 'tell'> & {
+    frame: HTMLElement | null
+  }) {
+  const { source, video, details, episode, overlay, advance, ended } = props
+  const next = source.nextEpisode
   const [panel, setPanel] = useState<PanelKind>()
   const opener = useRef<HTMLElement | null>(null)
+  return (
+    <>
+      <Chrome
+        frame={frame}
+        panel={Boolean(panel)}
+        // A remuxed file's frames come from the file, not the playlist.
+        src={source.file ?? source.url}
+        details={details}
+        episode={episode}
+        next={next && advance ? () => advance(next.episode) : undefined}
+        episodes={Boolean(advance && source.seasonEpisodes?.length)}
+        open={(kind) => {
+          opener.current = document.activeElement as HTMLElement | null
+          setPanel(kind)
+        }}
+      />
+      <OverPicture
+        video={video}
+        markers={props.markers ?? source.markers}
+        autoSkip={props.profile.autoSkip}
+        ended={ended}
+      >
+        {panel !== 'episodes' && overlay}
+      </OverPicture>
+      {panel && (
+        <Panel
+          kind={panel}
+          {...props}
+          onClose={() => {
+            setPanel(undefined)
+            opener.current?.focus()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function Skin(props: Props) {
+  const { source, player, details } = props
+  const { video, ref } = useVideo(player, source)
+  const [frame, setFrame] = useState<HTMLElement | null>(null)
   const styled = useStyledChoice(video, source, props.profile)
   const look = useLook(props)
   const step = useLoading(video)
@@ -1521,44 +1603,14 @@ function Skin(props: Props) {
             step={step && (source.note ? source.note + ' · ' + step : step)}
             details={details}
           />
-          <Chrome
+          <PlaybackControls
+            {...props}
             frame={frame}
-            panel={Boolean(panel)}
-            // A remuxed file's frames come from the file, not the playlist.
-            src={source.file ?? source.url}
-            details={details}
-            episode={episode}
-            next={source.nextEpisode && next}
-            open={(kind) => {
-              opener.current = document.activeElement as HTMLElement | null
-              setPanel(kind)
-            }}
-          />
-          <OverPicture
             video={video}
-            markers={props.markers ?? source.markers}
-            autoSkip={props.profile.autoSkip}
-            ended={ended}
-          >
-            {overlay}
-          </OverPicture>
-          {panel && (
-            <Panel
-              kind={panel}
-              video={video}
-              source={source}
-              player={player}
-              styled={styled}
-              look={look}
-              tell={notice.tell}
-              details={details}
-              episode={episode}
-              onClose={() => {
-                setPanel(undefined)
-                opener.current?.focus()
-              }}
-            />
-          )}
+            styled={styled}
+            look={look}
+            tell={notice.tell}
+          />
           <SwitchNotice text={notice.text} />
           <Shortcuts />
           <StatusAnnouncer />
