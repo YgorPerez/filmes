@@ -2329,6 +2329,30 @@ export function TvPairingScreen({
   )
 }
 
+/** The only Casa comes preselected (#2099). */
+function HouseholdPicker({ households }: { households: HouseholdEntry[] }) {
+  return (
+    <label className="flex flex-col gap-xs">
+      Casa
+      <select
+        className={FIELD}
+        name="casa"
+        required
+        defaultValue={households.length === 1 ? households[0].household : ''}
+      >
+        <option value="" disabled>
+          Escolha uma Casa
+        </option>
+        {households.map((h) => (
+          <option key={h.household} value={h.household}>
+            {h.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 function TvPairingForm({
   households,
   code,
@@ -2360,26 +2384,7 @@ function TvPairingForm({
               defaultValue={code}
             />
           </label>
-          <label className="flex flex-col gap-xs">
-            Casa
-            <select
-              className={FIELD}
-              name="casa"
-              required
-              defaultValue={
-                households.length === 1 ? households[0].household : ''
-              }
-            >
-              <option value="" disabled>
-                Escolha uma Casa
-              </option>
-              {households.map((h) => (
-                <option key={h.household} value={h.household}>
-                  {h.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <HouseholdPicker households={households} />
           {!phone && (
             <label className="flex min-h-touch cursor-pointer items-center gap-md">
               <input
