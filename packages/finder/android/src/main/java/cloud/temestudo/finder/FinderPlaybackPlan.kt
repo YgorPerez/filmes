@@ -16,7 +16,9 @@ data class FinderPlaybackPlan(
     val subtitlesOnlyWhenAudioDiffers: Boolean,
     val subtitleSizePercent: Int,
     /** A `finder_subtitle_*` colour resource (DESIGN.md: the same over the video in any theme). */
-    val subtitleColor: Int
+    val subtitleColor: Int,
+    /** Her other subtitle languages, in order (#2047): tried when none is in [subtitleLanguage]. */
+    val subtitleFallbacks: List<String> = emptyList()
 ) {
     /** The player's second audio choice; none when it repeats the first. */
     val secondaryAudioLanguage: String?
@@ -39,7 +41,9 @@ data class FinderPlaybackPlan(
                     "cyan" -> R.color.finder_subtitle_cyan
                     "green" -> R.color.finder_subtitle_green
                     else -> R.color.finder_subtitle_white
-                }
+                },
+                subtitleFallbacks = chooser.optJSONArray("subtitleFallbacks")
+                    ?.let { list -> List(list.length()) { playerLanguage(list.optString(it)) } }.orEmpty()
             )
         }
 

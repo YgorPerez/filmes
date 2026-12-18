@@ -254,6 +254,32 @@ class PlayerControlsTest {
         media.release()
     }
 
+    @Test fun otherLanguagesWaitFoldedUnderOutrosIdiomasBelowTheirHeadings() {
+        val controls = controls(true)
+        var picked = "Português 1"
+        controls.update(0, 60000, playing = true, active = true)
+        controls.openPanel("Áudio e legendas", {
+            listOf(PanelSection("subtitles", "Legendas", listOf(
+                PanelChoice("Português 1", picked == "Português 1", "deste arquivo · Subdl", section = "Português") { picked = "Português 1" },
+                PanelChoice("Inglês 1", picked == "Inglês 1", "embutida", section = "Inglês", folded = true) { picked = "Inglês 1" }
+            )))
+        }, "subtitles")
+        assertTrue(controls.texts().containsAll(listOf("Português", "✓  Português 1\ndeste arquivo · Subdl", "▸  Outros idiomas")))
+        assertTrue(controls.texts().none { it.startsWith("Inglês") })
+        // On the D-pad, the row keeps the focus once it opens.
+        controls.button("▸  Outros idiomas").apply { requestFocus() }.performClick()
+        assertTrue(controls.texts().containsAll(listOf("▾  Outros idiomas", "Inglês 1\nembutida")))
+        assertEquals("Outros idiomas, aberto", controls.panel.findFocus().contentDescription)
+        controls.button("Inglês 1\nembutida").performClick()
+        // Chosen, the other language stays in sight when the panel opens again.
+        controls.openPanel("Áudio e legendas", {
+            listOf(PanelSection("subtitles", "Legendas", listOf(
+                PanelChoice("Inglês 1", true, "embutida", section = "Inglês", folded = true) {}
+            )))
+        }, "subtitles")
+        assertTrue(controls.texts().contains("✓  Inglês 1\nembutida"))
+    }
+
     @Test fun aSourceWithoutSubtitlesSaysSoInThePanel() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val playback = TitlePlayback(null)
@@ -263,9 +289,9 @@ class PlayerControlsTest {
         shadowOf(Looper.getMainLooper()).idle()
         val sections = trackSections(media, playback) {}
         val subtitles = sections.single { it.key == "subtitles" }
-        assertEquals("Esta fonte não traz legendas.", subtitles.note)
-        assertEquals(listOf("Desligadas"), subtitles.choices.map { it.label })
-        assertTrue(subtitles.choices.single().selected)
+        // The web's words; nothing to choose, not even Sem legendas.
+        assertEquals("Nenhuma legenda disponível nesta fonte.", subtitles.note)
+        assertTrue(subtitles.choices.isEmpty())
         assertTrue(sections.none { it.key == "delay" })
         assertEquals(View.GONE, PlayerPanel(activity) {}.visibility)
         media.release()
