@@ -57,6 +57,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         context.emitDeviceEvent("FinderDownload", event.toString())
     })
     private val worker = Executors.newSingleThreadExecutor()
+    private val pages = SavedPages(context)
+    // Kept pages answer apart from the network, which may hold the worker for a minute.
+    private val pageWorker = Executors.newSingleThreadExecutor()
     init {
         if (!context.isTelevision()) worker.execute { downloads.resume() }
     }
@@ -91,6 +94,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
         worker.shutdownNow()
+        pageWorker.shutdownNow()
     }
 
     @ReactMethod fun updates(manual: Boolean) {
@@ -140,6 +144,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
             "sair" -> {
                 account.signOut()
+                pages.clear("conta:")
                 promise.resolve("{}")
             }
             "ler" -> {
@@ -161,7 +166,35 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix. */
+    private fun page(input: JSONObject): String? {
+        val key = input.optString("key")
+        return when (input.getString("op")) {
+            "ler" -> pages.read(key)?.let { kept ->
+                // Who watched last is this device's, newer than the kept profiles.
+                val saved = JSONObject(kept)
+                val roster = saved.optJSONObject("page")
+                if (key.startsWith("perfis:") && roster != null) {
+                    roster.remove("last")
+                    last.read(roster.optString("household"))?.let { roster.put("last", it) }
+                }
+                saved.toString()
+            }
+            "gravar" -> pages.write(key, input.getJSONObject("saved").toString()).let { "{}" }
+            "esquecer" -> pages.clear(input.optString("prefix")).let { "{}" }
+            else -> error("Unsupported page request")
+        }
+    }
+
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
+        if (action == "pagina") {
+            pageWorker.execute {
+                runCatching { page(JSONObject(requireNotNull(body))) }
+                    .onSuccess { promise.resolve(it ?: "null") }
+                    .onFailure { promise.reject("offline", "Unable to read saved page") }
+            }
+            return
+        }
         worker.execute {
             try {
                 if (action == "conta") {
@@ -175,6 +208,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     pending = null
                     downloads.cancel()
                     last.clear()
+                    pages.clear("")
                     store.logout { requests.request("sair", it) }
                     promise.resolve("{}")
                     return@execute
@@ -233,6 +267,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) {
                         reactApplicationContext.runOnUiQueueThread { remote.close() }
                         downloads.cancel()
+                        pages.clear("")
                     }
                     promise.reject(if (rejected) "pair" else "offline", "Device request failed")
                     return@execute
@@ -245,6 +280,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (action == "administrar" && result.optBoolean("signedOut")) {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     downloads.cancel()
+                    pages.clear("")
                 }
                 when (action) {
                     "sessao-ler" -> {

@@ -4,6 +4,7 @@ import { Choice, label, link } from './access'
 import { body, codeStyle, heading, surface, alert } from './cinema'
 import { EntryCard, FriendsSection } from './friends-screens'
 import { PersonalListsSection } from './personal-lists'
+import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
 import {
   appendPage,
@@ -139,10 +140,13 @@ export function PersonalArea({
   account,
   openUrl,
   back,
+  listen,
 }: {
   account: PersonalClient
   openUrl: (url: string) => void
   back: () => void
+  /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
+  listen?: (listener: (event: PageEvent) => void) => () => void
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
@@ -169,6 +173,20 @@ export function PersonalArea({
   useEffect(() => {
     void signedInState(account).then(setState)
   }, [account])
+  useEffect(
+    () =>
+      listen?.((event) => {
+        if (event.kind === 'refused' && event.personal)
+          setState({ kind: 'out' })
+        if (event.kind === 'fresh' && event.key.startsWith('conta:'))
+          void signedInState(account).then((next) =>
+            setState((current) =>
+              current.kind === 'in' && next.kind === 'in' ? next : current,
+            ),
+          )
+      }),
+    [account, listen],
+  )
   useEffect(() => {
     if (state.kind !== 'pair') return
     const subscription = AppState.addEventListener('change', (next) => {
