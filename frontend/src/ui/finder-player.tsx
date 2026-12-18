@@ -1485,10 +1485,6 @@ function reveal(frame: HTMLElement | null) {
   frame?.scrollIntoView({ block: 'nearest' })
 }
 
-/** A source that would not open was swapped on its own: the loading screen
- * says so before its step. */
-const REPLACED = 'A fonte anterior não abriu · '
-
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
   step,
@@ -1543,7 +1539,9 @@ function Skin(props: Props) {
           />
           <GoogleCast />
           <Loading
-            step={step && (source.replaced ? REPLACED + step : step)}
+            // A source swapped on its own, or a start over that saves
+            // nothing, is said before the step (#2092).
+            step={step && (source.note ? source.note + ' · ' + step : step)}
             details={details}
           />
           <Chrome

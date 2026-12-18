@@ -4,6 +4,10 @@ import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import {
+  POSITION_FAILURE,
+  RECOVERY_LABELS,
+} from '@filmes/finder/playback-recovery'
+import {
   useAudioMarkers,
   usePlayer,
   saveSubtitleAppearance,
@@ -245,6 +249,7 @@ export function FilmPlayer({
       <SourceActions
         fullWidth={fullWidth}
         player={player}
+        household={props.household}
         episode={props.episode?.code}
         {...removal}
       />
@@ -273,9 +278,15 @@ function useRemoval(props: FilmPlayerProps) {
 
 function SourceActions({
   player,
+  household,
   ...play
-}: PlayRowProps & { player: ReturnType<typeof usePlayer> }) {
+}: PlayRowProps & {
+  player: ReturnType<typeof usePlayer>
+  household: string
+}) {
   const { source, pending, failure } = player
+  if (failure?.position)
+    return <PositionFailure player={player} message={failure.message} />
   return (
     <>
       {!source
@@ -284,8 +295,39 @@ function SourceActions({
         : failure?.mediaFailed && (
             <SourceChoices player={player} source={source} />
           )}
-      {failure && <SourceFailure failure={failure} />}
+      {failure && <SourceFailure failure={failure} household={household} />}
     </>
+  )
+}
+
+/** The source was found, but not where she stopped (#2092): she reads it
+ * again or starts over, and the saved position stays either way. */
+function PositionFailure({
+  player,
+  message,
+}: {
+  player: ReturnType<typeof usePlayer>
+  message?: string
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p role="alert">{message}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={player.pending}
+          onClick={() => void player.settle(false)}
+        >
+          {POSITION_FAILURE.retry}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={player.pending}
+          onClick={() => void player.settle(true)}
+        >
+          {POSITION_FAILURE.start}
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -375,10 +417,12 @@ function RemoveFromContinue({
 
 function SourceFailure({
   failure,
+  household,
 }: {
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
+  household: string
 }) {
-  const { links, message, torrents, installers } = failure
+  const { links, message, torrents, installers, actions } = failure
   if (torrents)
     return (
       <TorrentSources
@@ -393,6 +437,16 @@ function SourceFailure({
       {links && <PlayerHandoff links={links} />}
       {/* The hand-off already says it could not play. */}
       {message && <p role={links ? undefined : 'alert'}>{message}</p>}
+      {/* Retrying and the other sources are the play row and the source
+          choices; a refused account is fixed in the Casa (#2092). */}
+      {actions?.includes('casa') && (
+        <AppLink
+          href={'/casas/' + encodeURIComponent(household)}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {RECOVERY_LABELS.casa}
+        </AppLink>
+      )}
       {installers && <MotorInstallers installers={installers} />}
     </>
   )
@@ -521,7 +575,7 @@ function SourceChoices({
           </Button>
         ))}
       <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
-        Tentar novamente
+        {RECOVERY_LABELS.retry}
       </Button>
     </div>
   )

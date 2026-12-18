@@ -1604,6 +1604,36 @@ async function expectGroupRatings(
   }
 }
 
+test('a saved position that cannot be read waits for her, and starting over saves nothing', async ({
+  page,
+}) => {
+  // #2092: the source answers, where she stopped does not.
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ status: 503, json: { error: 'unavailable' } }),
+  )
+  await start.click()
+  await expect(
+    page.getByText(/^Não deu para carregar onde você parou/u),
+  ).toBeVisible()
+  await expect(page.getByLabel('Reprodução do filme')).toHaveCount(0)
+  const writes = playbackRequests(page, 'posicao')
+  await page.unroute('**/api/tv/posicao')
+  await page.getByRole('button', { name: 'Começar do início' }).click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await page.goto('/filme/tt9000102')
+  expect(writes).toEqual([])
+})
+
 test('a failed manual switch keeps the working source without handoff', async ({
   page,
 }) => {
@@ -1623,7 +1653,7 @@ test('a failed manual switch keeps the working source without handoff', async ({
     name: /Fonte 2/,
   })
   await choice.click()
-  await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
+  await expect(page.getByText(/^Não há outra fonte que combine/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
   await expect(video).toHaveJSProperty('paused', false)
   await expect(video).toHaveJSProperty('videoHeight', 48)
