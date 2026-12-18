@@ -1,0 +1,83 @@
+import { DatabaseSync } from 'node:sqlite'
+import { expect, test } from 'vite-plus/test'
+import {
+  readHouseholdAccess,
+  setHouseholdLogin,
+  signInHousehold,
+} from '../../src/index.ts'
+import { useFixture, type Fixture } from '../fixture.ts'
+
+// The Acesso compartilhado's status (#2135): a Dono member reads whether it
+// is on, with the identifier saved sealed next to the hash; never the password.
+
+const AS_BRUNO = { owner: 'bruno' }
+const AS_VERA = { owner: 'vera' }
+const CASA = 'casa-do-bruno'
+const casa = { household: CASA }
+const ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
+const PASSWORD = 'uma senha comprida'
+const read = (f: Fixture, vars = ENV) =>
+  f.ok(readHouseholdAccess(casa), vars, AS_BRUNO)
+
+test('shared access: none, then the identifier and its date, and sign-in still uses the hash', async () => {
+  const f = useFixture()
+  expect(await read(f)).toBeNull()
+
+  await f.ok(setHouseholdLogin(CASA, ' Sala-Azul ', PASSWORD), ENV, AS_BRUNO)
+
+  const status = await read(f)
+  expect(status).toEqual({
+    identifier: 'Sala-Azul',
+    configuredOn: '2026-11-20',
+  })
+  expect(JSON.stringify(status)).not.toContain(PASSWORD)
+  await f.ok(signInHousehold('sala-azul', PASSWORD))
+})
+
+test('shared access: a non-member is refused', async () => {
+  const f = useFixture()
+  await f.ok(setHouseholdLogin(CASA, 'sala-azul', PASSWORD), ENV, AS_BRUNO)
+  expect(await f.run(readHouseholdAccess(casa), ENV, AS_VERA)).toMatchObject({
+    exitCode: 1,
+    output: { error: { code: 'unknown_household' } },
+  })
+})
+
+test('shared access: without the sealing key it still saves, and reads as date only', async () => {
+  const f = useFixture()
+  const noKey = { FILMES_DEBRID_CHAVE: undefined }
+  await f.ok(setHouseholdLogin(CASA, 'sala-azul', PASSWORD), noKey, AS_BRUNO)
+  expect(await read(f, ENV)).toEqual({ configuredOn: '2026-11-20' })
+  await f.ok(signInHousehold('sala-azul', PASSWORD))
+})
+
+test('shared access: a login saved before the migration reads as date only, from when it was set', async () => {
+  const f = useFixture()
+  await f.ok(setHouseholdLogin(CASA, 'sala-azul', PASSWORD), ENV, AS_BRUNO)
+  const setAt = unmigrate(f.usersDb)
+
+  expect(await read(f)).toEqual({ configuredOn: setAt })
+  await f.ok(signInHousehold('sala-azul', PASSWORD))
+})
+
+/** users.sqlite as it was before the identifier was kept: the table and
+ * its migration gone. Gives the date of the change that set the login. */
+function unmigrate(path: string) {
+  const db = new DatabaseSync(path)
+  try {
+    const version = Number(
+      db.prepare('PRAGMA user_version').get()?.['user_version'],
+    )
+    db.exec('DROP TABLE household_access')
+    db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
+    db.exec(`PRAGMA user_version = ${version - 1}`)
+    const change = db
+      .prepare(
+        "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",
+      )
+      .get()
+    return String(change?.['at']).slice(0, 10)
+  } finally {
+    db.close()
+  }
+}

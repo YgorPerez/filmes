@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from 'vite-plus/test'
-import { makeEngine } from '@filmes/engine'
+import { makeEngine, setHouseholdLogin } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { householdsFromEngine } from './households'
 
@@ -42,4 +42,22 @@ test('the Casa page forms reach the engine as the Dono, the DeepL key among them
   expect(await act({ kind: 'debrid-remove' })).toBe(0)
   expect(await act({ kind: 'delete' })).toBe(0)
   expect(await households.deepl(casa, bruno)).toBeNull()
+})
+
+test('the Casa page reads the Acesso compartilhado as the Dono (#2135)', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine({
+    ...fixture.vars,
+    FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+  })
+  onTestFinished(engine.dispose)
+  const households = householdsFromEngine(engine)
+  expect(await households.access(casa, bruno)).toMatchObject({ output: null })
+  const login = setHouseholdLogin(casa, 'sala-azul', 'uma senha comprida')
+  expect((await engine.run(login, { owner: 'bruno' })).exitCode).toBe(0)
+  expect(await households.access(casa, bruno)).toMatchObject({
+    output: { identifier: 'sala-azul', configuredOn: '2026-11-20' },
+  })
+  const vera = { ...bruno, person: 'vera', name: 'Vera' }
+  expect((await households.access(casa, vera)).exitCode).not.toBe(0)
 })

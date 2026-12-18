@@ -1687,6 +1687,23 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
   )
 }
 
+/** Whether the Acesso compartilhado is on, and which (#2135); nothing
+ * when it did not open. */
+function SharedAccessStatus({ access }: { access: HouseholdPage['access'] }) {
+  if (access === undefined) return null
+  const configuredOn = access?.configuredOn
+  return (
+    <p className="text-meta text-ink-2">
+      {HOUSEHOLDS.page.access(
+        access && {
+          ...access,
+          ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
+        },
+      )}
+    </p>
+  )
+}
+
 function HouseholdAdministration({
   household,
   self,
@@ -1703,6 +1720,7 @@ function HouseholdAdministration({
           4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
           4 caracteres. Salvar encerra os acessos compartilhados anteriores.
         </p>
+        <SharedAccessStatus access={household.access} />
         <HouseholdLoginForm household={household.household} />
       </Section>
       {householdTvs(household, self)}
