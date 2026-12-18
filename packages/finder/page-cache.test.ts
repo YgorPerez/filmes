@@ -131,6 +131,7 @@ void test('only pages are kept: Explorar, writes and a next page go through', as
   const pages = savedPages(async (action) => ({ action }), store)
   await pages.request('explorar', { person: 'ana', filters: {} })
   await pages.request('assistida', { film: 'tt1', viewers: [] })
+  await pages.request('acao', { person: 'ana', film: 'tt1', acao: 'vetar' })
   await pages.request('conta', {
     op: 'ler',
     path: 'historico',
@@ -158,11 +159,13 @@ void test('only pages are kept: Explorar, writes and a next page go through', as
   assert.equal(store.pages.size, 0)
   await pages.request('conta', { op: 'ler', path: 'listas' })
   await pages.request('episodios', { person: 'ana', show: 'tt2' })
+  await pages.request('titulo', { person: 'ana', film: 'tt3' })
   assert.deepEqual(
     [...store.pages.keys()],
     [
       'conta:{"op":"ler","path":"listas"}',
       'episodios:{"person":"ana","show":"tt2"}',
+      'titulo:{"person":"ana","film":"tt3"}',
     ],
   )
 })

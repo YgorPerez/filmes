@@ -177,6 +177,7 @@ import {
   type SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
@@ -2570,6 +2571,19 @@ const PLAY: Readonly<Record<string, Play>> = {
     if (!object(filters)) return invalid()
     const page = await discovery(engine, person, filters, access.output)
     return discoveryResponse(page)
+  },
+  // The title page (#2153): the view model the web's `/filme` reads.
+  titulo: async (engine, token, body) => {
+    const asked = askedOf(body)
+    return asked
+      ? appTitle(engine, token, asked, logEngineError, result)
+      : invalid()
+  },
+  acao: async (engine, token, body) => {
+    const asked = askedOf(body)
+    return asked
+      ? appTitleAction(engine, token, asked, body, logEngineError, result)
+      : invalid()
   },
   buscar: async (engine, token, { person, query }) =>
     typeof person === 'string' && validLookupQuery(query)

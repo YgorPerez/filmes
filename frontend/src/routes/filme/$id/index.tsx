@@ -24,19 +24,16 @@ export const Route = createFileRoute('/filme/$id/')({
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
   loader: async ({ params, context: { owner, queryClient } }) => {
-    const [{ page, friends, providers, social, preview }, [alert, origin]] =
-      await Promise.all([
-        readTitleBundle({ data: { id: params.id, includeFriends: true } }),
-        readTitleFrame(owner, queryClient),
-      ])
+    const [{ page, view, preview }, [alert, origin]] = await Promise.all([
+      readTitleBundle({ data: { id: params.id, includeFriends: true } }),
+      readTitleFrame(owner, queryClient),
+    ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')
       throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })
     return {
       page,
-      friends,
-      providers,
-      social,
+      view,
       alert,
       origin,
       meta: preview
@@ -82,17 +79,14 @@ function FilmNotFound() {
 }
 
 function FilmRoute() {
-  const { page, friends, providers, social, alert, origin } =
-    Route.useLoaderData()
+  const { page, view, alert, origin } = Route.useLoaderData()
   const { feito, erro, ate } = Route.useSearch()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
       <FilmScreen
         page={page}
-        friends={friends}
-        providers={providers}
-        social={social}
+        view={view}
         notice={feito}
         refusal={erro}
         undoUntil={ate}

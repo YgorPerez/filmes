@@ -1,0 +1,168 @@
+import { tvTitles, type Engine, type Outcome } from '@filmes/engine'
+import type { TitleActionDone, TitlePage } from '@filmes/finder/title-page'
+import {
+  parseFilmAction,
+  type FilmAction,
+  type PersonAction,
+} from '#/content/person-action'
+import { FILM_ACTIONS } from '#/ui/film-declared'
+import { peopleFromEngine } from './people'
+import { titlePage, type Log } from './title-page'
+
+// The title page on the phone and the TV (#2153): `titulo` reads the view
+// model the web's `/filme` reads, for one profile of the paired Casa, and
+// `acao` runs Quero ver, Tirar da lista, Nunca mais and Tirar o Veto as
+// she would on the web, answering with the page again. Only a member of
+// the Casa, unlocked; a child sees no title above her age's Classificação,
+// in the page or among its related films. Server only.
+
+/** A request of the app for one profile and one title. */
+type Asked = { readonly person: string; readonly film: string }
+
+const reply = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: { 'Cache-Control': 'private, no-store' },
+  })
+
+const FILM = /^tt\d+$/
+
+/** The profile and the title of `body`, or null when it holds neither. */
+export function askedOf(body: Record<string, unknown>): Asked | null {
+  const { person, film } = body
+  return typeof person === 'string' &&
+    typeof film === 'string' &&
+    FILM.test(film)
+    ? { person, film }
+    : null
+}
+
+/** Her page of the title, read through the TV's grant. */
+async function pageFor(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+): Promise<TitlePage | 'unknown' | null | Outcome<never>> {
+  let refused: Outcome<never> | null = null
+  const page = await titlePage(engine, film, person, {
+    log,
+    allowed: async (ids) => {
+      const kept = await engine.run(tvTitles(token, person, ids))
+      if (kept.exitCode === 0) return kept.output
+      refused ??= kept
+      return []
+    },
+  })
+  return refused ?? page
+}
+
+/** `pageFor`'s answer as the app hears it; `refused` says why the grant
+ * failed, as the other TV reads do. */
+function pageReply(
+  page: Awaited<ReturnType<typeof pageFor>>,
+  refused: (outcome: Outcome<never>) => Response,
+  done?: (page: TitlePage) => unknown,
+) {
+  if (page === null) return reply({ error: 'unavailable' }, 503)
+  if (page === 'unknown') return reply({ error: 'unknown' }, 404)
+  if ('exitCode' in page) return refused(page)
+  return reply(done ? done(page) : page)
+}
+
+/** `titulo`: the title page as the profile sees it. */
+export async function appTitle(
+  engine: Engine,
+  token: string,
+  asked: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  return pageReply(await pageFor(engine, token, asked, log), refused)
+}
+
+/** The actions of the page the app offers. */
+const APP_ACTIONS = new Set([
+  'quero-ver',
+  'tirar-da-lista',
+  'vetar',
+  'remover-veto',
+])
+
+type AppAction = Extract<
+  FilmAction,
+  { kind: 'want' | 'unwant' | 'veto' | 'unveto' }
+>
+
+/** The action the app asked, or null for any the page does not offer. */
+function appActionOf(body: Record<string, unknown>): AppAction | null {
+  const { acao, texto, id } = body
+  if (typeof acao !== 'string' || !APP_ACTIONS.has(acao)) return null
+  const action = parseFilmAction({
+    action: acao,
+    text: typeof texto === 'string' ? texto.slice(0, 500) : undefined,
+    id: typeof id === 'string' ? id : undefined,
+  })
+  return action as AppAction | null
+}
+
+function personActionOf(action: AppAction, film: string): PersonAction {
+  switch (action.kind) {
+    case 'want':
+    case 'unwant':
+      return { kind: action.kind, film }
+    case 'veto':
+      return { kind: 'veto', text: action.text, target: film, group: false }
+    case 'unveto':
+      return { kind: 'remove', what: 'veto', id: action.id }
+  }
+}
+
+const NOTICE_OF = {
+  want: 'na-lista',
+  unwant: 'fora-da-lista',
+  veto: 'vetado',
+  unveto: 'veto-removido',
+} as const
+
+/** `acao`: runs the action as the profile, then reads her page again. */
+export async function appTitleAction(
+  engine: Engine,
+  token: string,
+  asked: Asked,
+  body: Record<string, unknown>,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const action = appActionOf(body)
+  if (action === null) return reply({ error: 'invalid_request' }, 400)
+  // Her grant first: the action runs only for a profile the TV may show
+  // this title to.
+  const kept = await engine.run(tvTitles(token, asked.person, [asked.film]))
+  if (kept.exitCode !== 0) return refused(kept)
+  if (!kept.output.includes(asked.film)) return reply({ error: 'unknown' }, 404)
+  const owner = {
+    person: asked.person,
+    name: asked.person,
+    email: '',
+    admin: false,
+  }
+  const done = await peopleFromEngine(engine).act(
+    asked.person,
+    personActionOf(action, asked.film),
+    owner,
+  )
+  if (done.exitCode !== 0) {
+    if (!done.output.error.code.startsWith('unknown_')) log(done)
+    return reply({ error: 'refused', message: FILM_ACTIONS.refusals.item }, 409)
+  }
+  const notice =
+    FILM_ACTIONS.notices[
+      done.output === 'igual' ? 'igual' : NOTICE_OF[action.kind]
+    ]
+  return pageReply(
+    await pageFor(engine, token, asked, log),
+    refused,
+    (page): TitleActionDone => ({ notice, page }),
+  )
+}
