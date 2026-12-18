@@ -89,6 +89,11 @@ def bundle = tasks.register('bundleFinder', Exec) {
             from '../../../frontend/src/fonts'
             include 'archivo-*.ttf', 'archivo-OFL.txt'
             into 'build/generated/finder/fonts'
+            // By role, as theme.ts names them (#2150): uniwind reads a
+            // family like `archivo-latin-500` as arithmetic.
+            rename 'archivo-latin-500.ttf', 'archivo-regular.ttf'
+            rename 'archivo-latin-650.ttf', 'archivo-strong.ttf'
+            rename 'archivo-condensed-latin-800.ttf', 'archivo-title.ttf'
         }
         providers.exec {
             workingDir '../../../frontend'

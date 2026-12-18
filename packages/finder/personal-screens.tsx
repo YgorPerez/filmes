@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
-import { Choice, label } from './access'
-import { accent, body, codeStyle, heading, surface } from './cinema'
+import { Choice, label, link } from './access'
+import { body, codeStyle, heading, surface, alert } from './cinema'
 import { EntryCard, FriendsSection } from './friends-screens'
 import { PersonalListsSection } from './personal-lists'
 import { PersonalStatsArea } from './personal-stats-screen'
@@ -61,11 +61,11 @@ function HistorySection({
 }) {
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         Histórico
       </Text>
       {history.items.length === 0 && (
-        <Text style={body}>
+        <Text className={body}>
           O que você vir aparece aqui, do mais novo para o mais antigo.
         </Text>
       )}
@@ -73,13 +73,13 @@ function HistorySection({
         <Watch key={`${watch.film}-${watch.day}-${index}`} watch={watch} />
       ))}
       {more === 'failed' && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+        <Text accessibilityRole="alert" className={alert}>
           Não foi possível ler mais. Tente de novo.
         </Text>
       )}
       {history.next && more !== 'busy' && (
         <Choice onPress={nextPage}>
-          <Text style={label}>Mais do Histórico</Text>
+          <Text className={label}>Mais do Histórico</Text>
         </Choice>
       )}
     </>
@@ -89,22 +89,22 @@ function HistorySection({
 function Profile({ profile }: { profile: PersonalProfile }) {
   return (
     <View style={{ gap: 6 }}>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         {profile.name}
       </Text>
-      <Text style={body}>{memberSince(profile.memberSince)}</Text>
+      <Text className={body}>{memberSince(profile.memberSince)}</Text>
       {!profile.public && (
-        <Text style={body}>Seu Perfil está fechado: só você o vê.</Text>
+        <Text className={body}>Seu Perfil está fechado: só você o vê.</Text>
       )}
       {profile.public && !profile.showHistory && (
-        <Text style={body}>Só você vê o seu Histórico.</Text>
+        <Text className={body}>Só você vê o seu Histórico.</Text>
       )}
-      <Text style={body}>{profileCounts(profile).join(' · ')}</Text>
+      <Text className={body}>{profileCounts(profile).join(' · ')}</Text>
       {profile.favorites.length > 0 && (
         <>
-          <Text style={label}>Favoritos</Text>
+          <Text className={label}>Favoritos</Text>
           {profile.favorites.map((favorite) => (
-            <Text key={favorite.film} style={body}>
+            <Text key={favorite.film} className={body}>
               {favorite.title}
               {favorite.year ? ` (${favorite.year})` : ''}
             </Text>
@@ -216,7 +216,7 @@ export function PersonalArea({
   }
   const backButton = (
     <Choice quiet onPress={back}>
-      <Text style={label}>Voltar</Text>
+      <Text className={label}>Voltar</Text>
     </Choice>
   )
 
@@ -240,12 +240,12 @@ export function PersonalArea({
     case 'error':
       return (
         <>
-          <Text accessibilityRole="alert" style={heading}>
+          <Text accessibilityRole="alert" className={heading}>
             Não foi possível abrir a sua Conta
           </Text>
-          <Text style={body}>Confira sua conexão e tente de novo.</Text>
+          <Text className={body}>Confira sua conexão e tente de novo.</Text>
           <Choice primary onPress={load}>
-            <Text style={label}>Tentar novamente</Text>
+            <Text className={label}>Tentar novamente</Text>
           </Choice>
           {backButton}
         </>
@@ -253,21 +253,21 @@ export function PersonalArea({
     case 'out':
       return (
         <>
-          <Text accessibilityRole="header" style={heading}>
+          <Text accessibilityRole="header" className={heading}>
             Sua Conta
           </Text>
           {state.notice && (
-            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+            <Text accessibilityRole="alert" className={alert}>
               {state.notice}
             </Text>
           )}
-          <Text style={body}>
+          <Text className={body}>
             Entre com a sua Conta do Google para ver o seu Perfil, o seu
             Histórico, as suas Listas, as suas Estatísticas e os seus Amigos
             neste celular, como no site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
-            <Text style={label}>Entrar com Google</Text>
+            <Text className={label}>Entrar com Google</Text>
           </Choice>
           {backButton}
         </>
@@ -275,26 +275,26 @@ export function PersonalArea({
     case 'pair':
       return (
         <>
-          <Text accessibilityRole="header" style={heading}>
+          <Text accessibilityRole="header" className={heading}>
             Entrar com a sua Conta
           </Text>
-          <Text style={body}>
+          <Text className={body}>
             Confira no navegador se o código é o mesmo e entre com o Google.
             Depois volte ao Finder.
           </Text>
           {state.notice && (
-            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+            <Text accessibilityRole="alert" className={alert}>
               {state.notice}
             </Text>
           )}
-          <Text selectable style={codeStyle}>
+          <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
             {state.pairing.code}
           </Text>
           <Choice onPress={() => openUrl(state.pairing.url)}>
-            <Text style={label}>Abrir o navegador</Text>
+            <Text className={label}>Abrir o navegador</Text>
           </Choice>
           <Choice primary onPress={() => void confirm(state.pairing)}>
-            <Text style={label}>Já confirmei</Text>
+            <Text className={label}>Já confirmei</Text>
           </Choice>
           {backButton}
         </>
@@ -312,13 +312,13 @@ export function PersonalArea({
             style={{ flexDirection: 'row', gap: 8 }}
           >
             <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
-              <Text style={label}>Você</Text>
+              <Text className={label}>Você</Text>
             </Choice>
             <Choice
               selected={tab === 'friends'}
               onPress={() => setTab('friends')}
             >
-              <Text style={label}>Amigos</Text>
+              <Text className={label}>Amigos</Text>
             </Choice>
           </View>
           {tab === 'friends' ? (
@@ -327,7 +327,7 @@ export function PersonalArea({
             <>
               <Profile profile={state.profile} />
               <Choice onPress={() => setStats(true)}>
-                <Text style={label}>Estatísticas</Text>
+                <Text className={label}>Estatísticas</Text>
               </Choice>
               <PersonalListsSection account={account} lists={state.lists} />
               <HistorySection
@@ -338,7 +338,7 @@ export function PersonalArea({
             </>
           )}
           <Choice quiet onPress={signOut}>
-            <Text style={{ ...label, color: accent }}>Sair da sua Conta</Text>
+            <Text className={link}>Sair da sua Conta</Text>
           </Choice>
         </>
       )

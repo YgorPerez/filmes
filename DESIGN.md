@@ -177,7 +177,7 @@ O Finder é a sala onde a turma vai ver o filme. Escolher é sentar: cada filtro
 
 O claro é o saguão numa matinê; o escuro é a sala com as luzes apagadas, onde o app mais se usa (no sofá, à noite). Os mesmos papéis nos dois.
 
-As telas de assistir (a escolha de perfis em `/perfis`, o catálogo e o player, no site, no celular e na TV) ficam sempre na sala escura, qualquer que seja o tema do aparelho. O app nativo lê os mesmos tokens: `packages/finder/theme.ts` para as telas em React Native e `res/values/finder_theme.xml`, escrito a partir dele, para o Kotlin; o `theme.test.ts` os confere com `tokens.css` (#1949).
+As telas de assistir (a escolha de perfis em `/perfis`, o catálogo e o player, no site, no celular e na TV) ficam sempre na sala escura, qualquer que seja o tema do aparelho. O app nativo lê os mesmos tokens, gerados a partir de `tokens.css` por `packages/finder/theme-resources.ts`: as telas em React Native usam as mesmas classes do Tailwind do site pelo uniwind (`uniwind-theme.gen.css`, ADR 0016), o código que precisa de um número lê `theme.ts` e o Kotlin lê `res/values/finder_theme.xml`; o `theme.test.ts` confere que os três estão em dia (#1949, #2150).
 
 Por baixo da sala, o Finder é uma ferramenta: abas embaixo, uma busca, chips, cards e folhas que qualquer um usa com uma mão, sem aprender nada. A sala fica nas bordas (a forma da poltrona, a cor do veludo, a luz que baixa), nunca no lugar da informação. O pôster continua sendo a imagem do produto.
 

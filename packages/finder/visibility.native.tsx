@@ -26,11 +26,11 @@ export function VisibilitySwitch({
   return (
     <View style={{ gap: 8 }}>
       <Choice selected={on} onPress={confirm}>
-        <Text style={label}>
+        <Text className={label}>
           {title} · {on ? 'Ligado' : 'Desligado'}
         </Text>
       </Choice>
-      <Text style={body}>{description}</Text>
+      <Text className={body}>{description}</Text>
     </View>
   )
 }

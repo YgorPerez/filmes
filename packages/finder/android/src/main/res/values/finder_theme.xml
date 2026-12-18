@@ -47,7 +47,9 @@
     <dimen name="finder_text_control_s">14sp</dimen>
     <dimen name="finder_text_caption">12.5sp</dimen>
     <dimen name="finder_text_overline">11.5sp</dimen>
+    <dimen name="finder_text_tab_label">11.5sp</dimen>
     <dimen name="finder_text_display_wide">48sp</dimen>
+    <dimen name="finder_text_poster_title">15sp</dimen>
     <dimen name="finder_radius_xs">4dp</dimen>
     <dimen name="finder_radius_sm">8dp</dimen>
     <dimen name="finder_radius_md">12dp</dimen>

@@ -32,7 +32,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         alpha = 0f
     }
     private val title = TextView(context).apply {
-        typeface = cinemaFont("archivo-condensed-latin-800")
+        typeface = cinemaFont("archivo-title")
         textToken(R.dimen.finder_text_title_l)
         setTextColor(token(R.color.finder_fg))
         gravity = Gravity.CENTER
@@ -45,7 +45,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     }
     /** The step, or the failure. */
     val step = TextView(context).apply {
-        typeface = cinemaFont("archivo-latin-500")
+        typeface = cinemaFont("archivo-regular")
         textToken(R.dimen.finder_text_body_l)
         setTextColor(token(R.color.finder_fg2))
         gravity = Gravity.CENTER

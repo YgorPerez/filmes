@@ -26,7 +26,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
             setTextColor(token(R.color.finder_fg))
             textToken(R.dimen.finder_text_title_l)
             gravity = Gravity.CENTER
-            typeface = cinemaFont("archivo-condensed-latin-800")
+            typeface = cinemaFont("archivo-title")
             setPadding(0, 0, 0, dp(14))
         }
         val now = Button(activity).apply {

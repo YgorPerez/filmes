@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { theme } from './theme'
-import { ink, body, heading, surface, actionColor, accent } from './cinema'
+import { ink, body, heading, surface, accent, alert } from './cinema'
 import {
   DeviceEventEmitter,
   Image,
@@ -39,8 +39,8 @@ export function ProfileAvatar({
   return (
     <Text
       accessible={false}
+      className={ink}
       style={{
-        ...ink,
         ...round,
         alignSelf: 'center',
         textAlign: 'center',
@@ -73,6 +73,34 @@ function ChildBadge() {
       {CHILD_BADGE}
     </Text>
   )
+}
+
+/** The site's classes for a choice, on the phone and the TV (#2150): only
+ * focus draws a ring; a selected choice is filled (#2101), so the chosen
+ * quality never reads as the focused one. */
+function choiceClass(kind: {
+  excluded?: boolean
+  selected?: boolean
+  quiet: boolean
+  card: boolean
+  primary: boolean
+}) {
+  const fill = kind.excluded
+    ? 'bg-excluded'
+    : kind.primary
+      ? 'bg-brand active:opacity-82'
+      : kind.selected
+        ? 'bg-brand-tint'
+        : kind.quiet || kind.card
+          ? 'bg-transparent'
+          : 'bg-sunken'
+  return [
+    'min-h-[50px] min-w-12 max-w-full justify-center gap-2 rounded-md border-[3px] border-transparent',
+    kind.card ? 'p-[3px]' : kind.quiet ? 'px-1.5 py-2.5' : 'px-3.5 py-2.5',
+    kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
+    fill,
+    kind.excluded || kind.primary ? '' : 'focus:bg-lifted active:bg-lifted',
+  ].join(' ')
 }
 
 export function Choice({
@@ -110,47 +138,16 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}
-      style={({ pressed, focused }) => ({
-        width,
-        minWidth: 48,
-        maxWidth: '100%',
-        minHeight: 50,
-        justifyContent: 'center',
-        paddingHorizontal: card ? 3 : quiet ? 6 : 14,
-        paddingVertical: card ? 3 : 10,
-        borderRadius: theme.radius.md,
-        borderWidth: 3,
-        // Only focus draws a ring; a selected choice is filled (#2101), so
-        // the chosen quality never reads as the focused one.
-        borderColor: focused
-          ? excluded
-            ? theme.color.brand
-            : theme.color.fg
-          : 'transparent',
-        opacity: primary && pressed ? 0.82 : 1,
-        backgroundColor: excluded
-          ? theme.color.excluded
-          : primary
-            ? actionColor
-            : focused || pressed
-              ? theme.color.lifted
-              : selected
-                ? theme.color.brandTint
-                : quiet || card
-                  ? 'transparent'
-                  : surface,
-        gap: 8,
-      })}
+      className={choiceClass({ excluded, selected, quiet, card, primary })}
+      style={{ width }}
     >
       {children}
     </Pressable>
   )
 }
-export const label = {
-  ...ink,
-  ...theme.text.titleS,
-  fontFamily: ink.fontFamily,
-}
+export const label = 'text-title-s text-fg'
+/** A quiet choice's words that leave or go back (Sair, Voltar). */
+export const link = 'text-title-s text-brand-ink'
 export function Credential({
   limit,
   title,
@@ -170,7 +167,7 @@ export function Credential({
   if (television && !editing)
     return (
       <Choice preferred={!secret && !value} onPress={() => setEditing(true)}>
-        <Text style={label}>
+        <Text className={label}>
           {value ? (secret ? '••••••••' : value) : title}
         </Text>
       </Choice>
@@ -190,8 +187,8 @@ export function Credential({
       value={value}
       onChangeText={change}
       onBlur={() => setEditing(false)}
+      className={label}
       style={{
-        ...label,
         minHeight: 52,
         padding: 12,
         backgroundColor: surface,
@@ -219,16 +216,16 @@ export function Login({
   const [password, setPassword] = useState('')
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         Acesso da Casa
       </Text>
-      <Text style={body}>
+      <Text className={body}>
         {television
           ? 'Use a senha da Casa ou leia o QR com o celular.'
           : 'Use a senha da Casa ou entre pelo navegador.'}
       </Text>
       {refused && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+        <Text accessibilityRole="alert" className={alert}>
           Confira o identificador e a senha da Casa.
         </Text>
       )}
@@ -246,12 +243,12 @@ export function Login({
         )}
         submit={(title) => (
           <Choice primary onPress={() => signIn(identifier, password)}>
-            <Text style={label}>{title}</Text>
+            <Text className={label}>{title}</Text>
           </Choice>
         )}
       />
       <Choice onPress={pair}>
-        <Text style={label}>
+        <Text className={label}>
           {television ? 'Entrar com QR' : 'Entrar pelo navegador'}
         </Text>
       </Choice>
@@ -276,11 +273,11 @@ export function PinPrompt({
   const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         PIN de {profile.name}
       </Text>
       {status === 'failed' && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+        <Text accessibilityRole="alert" className={alert}>
           Confira o PIN ou tente de novo em um minuto.
         </Text>
       )}
@@ -304,10 +301,10 @@ export function PinPrompt({
               )
             }}
           >
-            <Text style={label}>Desbloquear</Text>
+            <Text className={label}>Desbloquear</Text>
           </Choice>
           <Choice onPress={cancel}>
-            <Text style={label}>Cancelar</Text>
+            <Text className={label}>Cancelar</Text>
           </Choice>
         </>
       )}
@@ -398,15 +395,19 @@ export function Viewers({
           }
         >
           <ProfileAvatar profile={profile} size={56} origin={origin} />
-          <Text numberOfLines={2} style={{ ...label, textAlign: 'center' }}>
+          <Text
+            numberOfLines={2}
+            className={label}
+            style={{ textAlign: 'center' }}
+          >
             {profile.name}
             {profile.locked ? ' · PIN' : ''}
           </Text>
           {profile.child && <ChildBadge />}
           {selected !== undefined && (
             <Text
+              className={body}
               style={{
-                ...body,
                 fontSize: 14,
                 textAlign: 'center',
                 color: selected ? theme.color.brandInk : theme.color.fg2,
@@ -418,13 +419,13 @@ export function Viewers({
         </Choice>
       )}
       hint={(text) => (
-        <Text accessibilityLiveRegion="polite" style={body}>
+        <Text accessibilityLiveRegion="polite" className={body}>
           {text}
         </Text>
       )}
       mode={(title, toggle) => (
         <Choice quiet onPress={toggle}>
-          <Text style={label}>{title}</Text>
+          <Text className={label}>{title}</Text>
         </Choice>
       )}
       submit={(title, group, chooser, preferred) => (
@@ -434,7 +435,7 @@ export function Viewers({
           testID={CONTINUE}
           onPress={() => start(group, chooser)}
         >
-          <Text style={label}>{title}</Text>
+          <Text className={label}>{title}</Text>
         </Choice>
       )}
     />
@@ -458,11 +459,11 @@ export function Ratings({
     if (rating) setRatings({ ...ratings, [viewer.person]: rating })
     setIndex(index + 1)
   }
-  if (status === 'saved') return <Text style={label}>Assistida salva.</Text>
+  if (status === 'saved') return <Text className={label}>Assistida salva.</Text>
   if (status === 'idle')
     return (
       <Choice onPress={() => setStatus('editing')}>
-        <Text style={label}>
+        <Text className={label}>
           {viewers.length === 1
             ? 'Registrar que assisti'
             : 'Registrar que assistimos'}
@@ -476,7 +477,7 @@ export function Ratings({
         viewer={viewer}
         scale={(title) => (
           <View style={{ gap: 8 }}>
-            <Text style={label}>{title} (opcional)</Text>
+            <Text className={label}>{title} (opcional)</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {Array.from({ length: 10 }, (_, i) => (
                 <Choice
@@ -485,7 +486,7 @@ export function Ratings({
                   preferred={i === 0}
                   onPress={() => advance(i + 1)}
                 >
-                  <Text style={label}>{i + 1}</Text>
+                  <Text className={label}>{i + 1}</Text>
                 </Choice>
               ))}
             </View>
@@ -493,7 +494,7 @@ export function Ratings({
         )}
         skip={(title) => (
           <Choice onPress={() => advance()}>
-            <Text style={label}>{title}</Text>
+            <Text className={label}>{title}</Text>
           </Choice>
         )}
       />
@@ -501,12 +502,12 @@ export function Ratings({
   return (
     <>
       {viewers.map(({ person, name }) => (
-        <Text key={person} style={label}>
+        <Text key={person} className={label}>
           {name} · {ratings[person] ?? 'Sem nota'}
         </Text>
       ))}
       {status === 'failed' && (
-        <Text style={label}>
+        <Text className={label}>
           Não foi possível salvar. Confira o acesso da Casa.
         </Text>
       )}
@@ -518,7 +519,7 @@ export function Ratings({
             setStatus('editing')
           }}
         >
-          <Text style={label}>Rever notas</Text>
+          <Text className={label}>Rever notas</Text>
         </Choice>
       )}
       {status !== 'saving' && (
@@ -532,7 +533,7 @@ export function Ratings({
             )
           }}
         >
-          <Text style={label}>Salvar</Text>
+          <Text className={label}>Salvar</Text>
         </Choice>
       )}
     </>

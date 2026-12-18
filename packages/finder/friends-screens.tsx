@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { accent, body, heading, surface } from './cinema'
+import { body, heading, surface, alert } from './cinema'
 import { theme } from './theme'
 import {
   appendPage,
@@ -40,13 +40,13 @@ export function EntryCard({
         backgroundColor: surface,
       }}
     >
-      {headline && <Text style={body}>{headline}</Text>}
-      <Text style={label}>{title}</Text>
-      {details !== '' && <Text style={body}>{details}</Text>}
-      {text && (!spoiler || shown) && <Text style={body}>{text}</Text>}
+      {headline && <Text className={body}>{headline}</Text>}
+      <Text className={label}>{title}</Text>
+      {details !== '' && <Text className={body}>{details}</Text>}
+      {text && (!spoiler || shown) && <Text className={body}>{text}</Text>}
       {text && spoiler && !shown && (
         <Choice quiet onPress={() => setShown(true)}>
-          <Text style={label}>Mostrar spoiler</Text>
+          <Text className={label}>Mostrar spoiler</Text>
         </Choice>
       )}
     </View>
@@ -97,7 +97,7 @@ function FeedCard({
       />
       {author && (
         <Choice quiet onPress={() => openLists(author)}>
-          <Text style={label}>{author.action}</Text>
+          <Text className={label}>{author.action}</Text>
         </Choice>
       )}
     </>
@@ -121,7 +121,7 @@ function AuthorLists({
   return (
     <>
       <Choice quiet onPress={close}>
-        <Text style={label}>Voltar a Amigos</Text>
+        <Text className={label}>Voltar a Amigos</Text>
       </Choice>
       {lists === 'busy' && (
         <View
@@ -130,7 +130,7 @@ function AuthorLists({
         />
       )}
       {lists === 'failed' && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+        <Text accessibilityRole="alert" className={alert}>
           Não foi possível abrir as Listas de {author.name}.
         </Text>
       )}
@@ -203,7 +203,7 @@ function TabList<T>({
   const { pages, status, more } = usePages(read)
   return (
     <>
-      {pages?.items.length === 0 && <Text style={body}>{EMPTY[tab]}</Text>}
+      {pages?.items.length === 0 && <Text className={body}>{EMPTY[tab]}</Text>}
       {pages?.items.map(render)}
       {status === 'busy' && (
         <View
@@ -212,13 +212,13 @@ function TabList<T>({
         />
       )}
       {status === 'failed' && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+        <Text accessibilityRole="alert" className={alert}>
           Não deu para trazer mais.
         </Text>
       )}
       {status !== 'busy' && (pages === null || pages.next) && (
         <Choice onPress={more}>
-          <Text style={label}>
+          <Text className={label}>
             {status === 'failed' ? 'Tentar de novo' : 'Carregar mais'}
           </Text>
         </Choice>
@@ -243,7 +243,7 @@ export function FriendsSection({ account }: { account: PersonalClient }) {
     )
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         Amigos
       </Text>
       <View
@@ -251,13 +251,13 @@ export function FriendsSection({ account }: { account: PersonalClient }) {
         style={{ flexDirection: 'row', gap: 8 }}
       >
         <Choice selected={tab === 'feed'} onPress={() => setTab('feed')}>
-          <Text style={label}>Seguindo</Text>
+          <Text className={label}>Seguindo</Text>
         </Choice>
         <Choice
           selected={tab === 'writeups'}
           onPress={() => setTab('writeups')}
         >
-          <Text style={label}>Resenhas</Text>
+          <Text className={label}>Resenhas</Text>
         </Choice>
       </View>
       {tab === 'feed' ? (

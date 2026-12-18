@@ -4,7 +4,7 @@ import { Text, View, Switch } from 'react-native'
 import type { Download } from './client'
 
 import { Choice, label } from './access'
-import { heading, body, accent } from './cinema'
+import { heading, body, accent, alert } from './cinema'
 
 function qualityLabel(quality: number) {
   return quality ? quality + 'p' : 'Padrão'
@@ -27,7 +27,7 @@ function Action({
       onPress={run}
       accessibilityLabel={short && title}
     >
-      <Text style={label}>
+      <Text className={label}>
         {selected && '✓ '}
         {short ?? title}
       </Text>
@@ -49,10 +49,10 @@ export function Library({
   const [error, fail] = useState(false)
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         Downloads de {name}
       </Text>
-      <Text style={body}>
+      <Text className={body}>
         {films.length
           ? 'Assista sem internet aos títulos já baixados.'
           : 'Você ainda não baixou nada. Abra um filme ou uma série no catálogo para baixar.'}
@@ -67,8 +67,8 @@ export function Library({
               accessibilityLabel={'Assistir · ' + title}
               onPress={() => play(film.id)}
             >
-              <Text style={label}>{film.title}</Text>
-              <Text style={{ ...body, color: accent }}>
+              <Text className={label}>{film.title}</Text>
+              <Text className={alert}>
                 Assistir · {qualityLabel(film.quality)}
               </Text>
             </Choice>
@@ -76,11 +76,11 @@ export function Library({
         const failed = progress === 'wifi' || progress === 'failed'
         return (
           <View key={film.id} style={{ gap: 8 }}>
-            <Text style={label}>{title}</Text>
+            <Text className={label}>{title}</Text>
             <Text
               accessibilityLiveRegion="polite"
+              className={body}
               style={{
-                ...body,
                 color: failed ? theme.color.error : theme.color.markInk,
               }}
             >
@@ -105,7 +105,7 @@ export function Library({
         )
       })}
       {error && (
-        <Text accessibilityRole="alert" style={label}>
+        <Text accessibilityRole="alert" className={label}>
           Não foi possível reiniciar o download.
         </Text>
       )}
@@ -173,13 +173,13 @@ export function DownloadOptions({
   if (complete && open) return <Action title="Ver downloads" run={open} />
   if (progress)
     return (
-      <Text accessibilityLiveRegion="polite" style={label}>
+      <Text accessibilityLiveRegion="polite" className={label}>
         Baixando · {progress}
       </Text>
     )
   return (
     <View style={{ gap: 12 }}>
-      <Text accessibilityRole="header" style={label}>
+      <Text accessibilityRole="header" className={label}>
         Qualidade do download
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -199,7 +199,9 @@ export function DownloadOptions({
           justifyContent: 'space-between',
         }}
       >
-        <Text style={{ ...label, flexShrink: 1 }}>Permitir dados móveis</Text>
+        <Text className={label} style={{ flexShrink: 1 }}>
+          Permitir dados móveis
+        </Text>
         <Switch
           style={{ minWidth: 48, minHeight: 48 }}
           trackColor={{ true: accent }}
@@ -215,7 +217,8 @@ export function DownloadOptions({
       {!!error && (
         <Text
           accessibilityRole="alert"
-          style={{ ...label, color: theme.color.error }}
+          className={label}
+          style={{ color: theme.color.error }}
         >
           {error}
         </Text>
