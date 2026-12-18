@@ -207,13 +207,6 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await expect(page.locator('[aria-label*="Nota prevista"]')).toHaveCount(0)
   await snap(page, info, 'galeria-visitante')
 
-  // What reads a Pessoa leaves her address, and Dar notas goes to Entrar.
-  await page.goto('/explorar?visto=sim&ordem=prevista')
-  await expect(page).toHaveURL(/\/explorar$/)
-  await page.goto('/explorar?avaliar=1')
-  await expect(page).toHaveURL(/\/entrar\?voltar=%2Fexplorar%3Favaliar%3D1$/)
-  await page.goto('/explorar')
-
   // The sheet's searches read the Catálogo alone, so they answer her too.
   await openSheet(page, 'Mais filtros')
   const more = sheet(page, 'Mais filtros')
@@ -233,7 +226,13 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
     expect(await response.text()).toContain(found)
   }
   await expect(more.getByRole('button', { name: /Helena Prado/ })).toBeVisible()
-  await page.keyboard.press('Escape')
+
+  // What reads a Pessoa leaves her address, and Dar notas goes to Entrar.
+  await page.goto('/explorar?visto=sim&ordem=prevista')
+  await expect(page).toHaveURL(/\/explorar$/)
+  await page.goto('/explorar?avaliar=1')
+  await expect(page).toHaveURL(/\/entrar\?voltar=%2Fexplorar%3Favaliar%3D1$/)
+  await page.goto('/explorar')
 
   await pick(page, 'Gênero', 'Drama')
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
