@@ -49,7 +49,7 @@ data class SubtitleAppearance(
     /** Media3's style for these cues: the colour, the box in the edge colour, the edge and the font. */
     fun captionStyle(text: Int, edgeColor: Int) = CaptionStyleCompat(
         text,
-        Color.argb(Math.round(255 * background / 100f), Color.red(edgeColor), Color.green(edgeColor), Color.blue(edgeColor)),
+        edgeColor.seenThrough(background / 100f),
         Color.TRANSPARENT,
         when (edge) {
             "none" -> CaptionStyleCompat.EDGE_TYPE_NONE
