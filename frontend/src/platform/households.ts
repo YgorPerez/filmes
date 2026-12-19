@@ -2016,10 +2016,18 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
 }
 /** A resolver failure; `tried` says how many sources did not open (#2092). */
 function addonFailure(error: string, tried?: number) {
-  return response(
-    { error, tried },
-    error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502,
-  )
+  const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
+  if (status === 502) {
+    const known = [
+      'provider_unavailable',
+      'invalid_key',
+      'provider_denied',
+      'addon_unavailable',
+      'addon_throttled',
+    ]
+    console.warn('Finder resolver 502', known.includes(error) ? error : 'other')
+  }
+  return response({ error, tried }, status)
 }
 async function addonTitle(
   engine: Engine,

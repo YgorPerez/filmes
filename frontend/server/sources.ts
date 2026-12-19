@@ -14,11 +14,13 @@ import {
 const kept = 30 * 60_000
 const throttled = 60_000
 const answers = new Map<string, { expires: number; streams: Stream[] }>()
+const pending = new Map<string, Promise<Stream[]>>()
 const resting = new Map<string, number>()
 
 /** Forgets every cached answer and throttle: for tests. */
 export function forgetAddonAnswers() {
   answers.clear()
+  pending.clear()
   resting.clear()
 }
 
@@ -29,8 +31,24 @@ async function ask(addon: Addon, media: Media, signal: AbortSignal) {
   const ref = addon.name + ' ' + resource(media)
   const cached = answers.get(ref)
   if (cached && cached.expires > now) return cached.streams
+  // Only the public listing is shared. Ranking, authorization and the
+  // provider URL still belong to each playback request.
+  const opening = pending.get(ref)
+  if (opening) return opening
+  return listStreams(addon, media, signal, ref, now)
+}
+
+async function listStreams(
+  addon: Addon,
+  media: Media,
+  signal: AbortSignal,
+  ref: string,
+  now: number,
+) {
+  const listing = addon.streams(media, signal)
+  pending.set(ref, listing)
   try {
-    const streams = await addon.streams(media, signal)
+    const streams = await listing
     if (answers.size >= 500) answers.delete(answers.keys().next().value!)
     answers.set(ref, { expires: now + kept, streams })
     return streams
@@ -38,6 +56,8 @@ async function ask(addon: Addon, media: Media, signal: AbortSignal) {
     if (error instanceof AddonFailure && error.message === 'addon_throttled')
       resting.set(addon.name, now + throttled)
     throw error
+  } finally {
+    if (pending.get(ref) === listing) pending.delete(ref)
   }
 }
 
