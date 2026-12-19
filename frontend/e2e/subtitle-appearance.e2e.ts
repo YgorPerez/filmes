@@ -28,7 +28,7 @@ async function playWithCue(page: Page, film: string) {
     const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
     track.addCue(new VTTCue(0, 3600, 'Uma fala da cena'))
   })
-  const cue = page.locator('[data-cue]')
+  const cue = page.locator('[data-cue]').filter({ hasText: 'Uma fala da cena' })
   await expect(cue).toHaveText('Uma fala da cena')
   return { video, cue }
 }
@@ -65,6 +65,23 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
   await panel.getByRole('radio', { name: 'Amarelo clássico' }).click()
   await expect(cue).toHaveCSS('color', 'rgb(255, 235, 59)')
   expect((await saved).ok()).toBe(true)
+  await video.evaluate((v: HTMLVideoElement) => {
+    const sign = new VTTCue(0, 3600, 'Estação central')
+    sign.snapToLines = false
+    sign.line = 18
+    sign.position = 25
+    Array.from(v.textTracks)
+      .find((t) => t.mode === 'showing')!
+      .addCue(sign)
+  })
+  const sign = page.getByText('Estação central', { exact: true })
+  await expect(sign).toBeVisible()
+  const anchor = await top(sign)
+  const original = await top(cue)
+  const height = panel.getByRole('slider', { name: /Altura da legenda/ })
+  await height.fill('45')
+  await expect.poll(() => top(cue)).toBeLessThan(original)
+  expect(await top(sign)).toBeCloseTo(anchor, 0)
   await customize(page, panel, cue)
   await snap(page, info, 'subtitle-custom', video.locator('..'))
   await expect
@@ -97,7 +114,6 @@ async function customize(page: Page, panel: Locator, cue: Locator) {
   const size = () =>
     cue.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
   const before = await size()
-  await panel.getByText('Personalizar', { exact: true }).click()
   await panel.getByRole('radio', { name: 'Muito grande' }).click()
   await expect.poll(size).toBeCloseTo(before * 1.5, 0)
   await panel.getByRole('radio', { name: 'Sólido' }).click()
