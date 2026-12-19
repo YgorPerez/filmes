@@ -154,7 +154,11 @@ export function savedPages(
       if (!key) return request(action, body)
       const recent = fetched.get(key)
       if (recent && now().getTime() - recent.at < FRESH_MS) return recent.page
-      const saved = await store.read(key).catch(() => null)
+      const saved = await store.read(key).catch((error: unknown) => {
+        if (error instanceof Error && error.message === 'Profile changed')
+          throw error
+        return null
+      })
       if (!saved) {
         const page = await request(action, body)
         await keep(key, page)
@@ -210,12 +214,23 @@ export function devicePageStore(
 export function authorizedPages(request: Request, store: PageStore) {
   let unlocked = new Set<string>()
   let generation = 0
-  const cache = savedPages(async (action, body) => {
-    const version = generation
-    const result = await request(action, body)
-    if (version !== generation) throw new Error('Profile changed')
-    return result
-  }, store)
+  const cache = savedPages(
+    async (action, body) => {
+      const version = generation
+      const result = await request(action, body)
+      if (version !== generation) throw new Error('Profile changed')
+      return result
+    },
+    {
+      ...store,
+      async read(key) {
+        const version = generation
+        const result = await store.read(key).catch(() => null)
+        if (version !== generation) throw new Error('Profile changed')
+        return result
+      },
+    },
+  )
   function reset() {
     generation++
     unlocked.clear()
@@ -242,16 +257,23 @@ export function authorizedPages(request: Request, store: PageStore) {
       }
       if (action === 'perfis') {
         const version = ++generation
-        unlocked.clear()
+        const previous = unlocked
+        unlocked = new Set()
         cache.invalidate()
         try {
           const result = (await request(action, body)) as {
             profiles?: { locked?: boolean; person: string }[]
           }
-          if (version === generation)
-            unlocked = new Set(
-              result.profiles?.filter((p) => !p.locked).map((p) => p.person),
-            )
+          if (version !== generation) throw new Error('Profile changed')
+          unlocked = new Set(
+            result.profiles?.filter((p) => !p.locked).map((p) => p.person),
+          )
+          await Promise.all(
+            [...previous]
+              .filter((person) => !unlocked.has(person))
+              .map((person) => cache.forgetPerson(person)),
+          )
+          if (version !== generation) throw new Error('Profile changed')
           return result
         } catch (error) {
           if (codeOf(error) === 'pair') await reset()
@@ -268,7 +290,15 @@ export function authorizedPages(request: Request, store: PageStore) {
         !people.every((p) => typeof p === 'string' && unlocked.has(p))
       )
         return request(action, body)
-      return cache.request(action, body)
+      const version = generation
+      try {
+        const result = await cache.request(action, body)
+        if (version !== generation) throw new Error('Profile changed')
+        return result
+      } catch (error) {
+        if (codeOf(error) === 'pair') await reset()
+        throw error
+      }
     },
   }
 }

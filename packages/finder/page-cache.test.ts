@@ -291,3 +291,22 @@ void test('disk shelves stay locked until every viewer has a verified profile', 
   assert.equal(store.pages.size, 0)
   await assert.rejects(pages.request('prateleiras', group), /offline/)
 })
+
+void test('a profile exit cancels an outstanding disk read before it can refresh', async () => {
+  const store = memoryStore()
+  const pending = Promise.withResolvers<SavedPage>()
+  store.read = () => pending.promise
+  let refreshes = 0
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person: 'ana' }] }
+    refreshes++
+    return ['private']
+  }, store)
+  await pages.request('perfis')
+  const reading = pages.request('prateleiras', { person: 'ana' })
+  await pages.forgetPerson('ana')
+  pending.resolve(kept(['old']))
+  await assert.rejects(reading, /Profile changed/)
+  assert.equal(refreshes, 0)
+  assert.equal(store.pages.size, 0)
+})
