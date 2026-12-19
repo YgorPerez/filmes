@@ -823,6 +823,18 @@ describe('pwa', () => {
 
   type Handler = (event: unknown) => void
 
+  async function requestImage(handle: Handler, url: string) {
+    const request = new Request(url)
+    Object.defineProperty(request, 'destination', { value: 'image' })
+    const tasks: Promise<unknown>[] = []
+    handle({
+      request,
+      waitUntil: (p: Promise<unknown>) => tasks.push(p),
+      respondWith: (p: Promise<unknown>) => tasks.push(p),
+    })
+    await Promise.all(tasks)
+  }
+
   /** Runs the worker's source; `network` answers its fetches and counts
    * them. */
   async function startWorker(network: (url: string) => Response) {
@@ -876,17 +888,7 @@ describe('pwa', () => {
       })
       return answer === null ? null : await (answer as Promise<Response>)
     }
-    const image = async (url: string) => {
-      const request = new Request(url)
-      Object.defineProperty(request, 'destination', { value: 'image' })
-      const tasks: Promise<unknown>[] = []
-      handlers.get('fetch')!({
-        request,
-        waitUntil: (p: Promise<unknown>) => tasks.push(p),
-        respondWith: (p: Promise<unknown>) => tasks.push(p),
-      })
-      await Promise.all(tasks)
-    }
+    const image = (url: string) => requestImage(handlers.get('fetch')!, url)
     return { lifecycle, get, fetched, caches, image }
   }
 

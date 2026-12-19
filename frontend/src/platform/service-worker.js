@@ -36,22 +36,26 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-self.addEventListener('fetch', (event) => {
-  const { request } = event
-  const url = new URL(request.url)
-  if (
-    request.method === 'GET' &&
+function isPublicArtwork(request, url) {
+  return (
     request.destination === 'image' &&
     url.origin === 'https://image.tmdb.org' &&
     !url.search &&
     /^\/t\/p\/(?:w|h)\d+\/[a-zA-Z0-9_-]+\.(?:jpg|png|webp)$/u.test(url.pathname)
-  ) {
+  )
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  const url = new URL(request.url)
+  if (request.method !== 'GET') return
+  if (isPublicArtwork(request, url)) {
     const result = artwork(request)
     event.respondWith(result.then(({ response }) => response))
     event.waitUntil(result.then(({ write }) => write))
     return
   }
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+  if (url.origin !== self.location.origin) return
   if (UNTOUCHED.test(url.pathname)) return
   if (request.mode !== 'navigate') return
   event.respondWith(
