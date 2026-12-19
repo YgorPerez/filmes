@@ -3685,21 +3685,37 @@ export async function householdView(
       group,
       selection,
     })
-  const cached =
-    mode === 'saved' && !film && entry.savedHome?.scope === scope
-      ? entry.savedHome.value
-      : undefined
-  const own =
-    cached ?? (await homeShelves(entry.access, chooser, enabled, group))
+  const { own, cached } = await sessionHome(
+    entry,
+    scope,
+    chooser,
+    enabled,
+    group,
+    mode === 'saved' && !film,
+  )
   if (!own) return null
-  if (!cached && entry.primary === attendees.join(','))
-    entry.savedHome = { scope, value: own }
   const shelves = [...own.shelves, ...rows]
   return {
     ...casa,
     ...(cached && { refreshId: crypto.randomUUID() }),
     selected: { ...selection, shelves, home: own.home },
   }
+}
+
+async function sessionHome(
+  entry: SharedSession,
+  scope: string,
+  chooser: string,
+  enabled: boolean,
+  group: StoredGroup | undefined,
+  reuse: boolean,
+) {
+  const primary = entry.primary
+  if (reuse && entry.savedHome?.scope === scope)
+    return { own: entry.savedHome.value, cached: true }
+  const own = await homeShelves(entry.access, chooser, enabled, group)
+  if (own && entry.primary === primary) entry.savedHome = { scope, value: own }
+  return { own, cached: false }
 }
 
 /** The home's rows (#1953): hers, or in a group the chooser's, with the

@@ -94,7 +94,7 @@ export const Route = createFileRoute('/perfis')({
   component: Profiles,
 })
 
-function Profiles() {
+function useVerifiedHome() {
   const initial = Route.useLoaderData()
   const deps = Route.useLoaderDeps()
   const id = initial && 'refreshId' in initial ? initial.refreshId : undefined
@@ -107,6 +107,11 @@ function Profiles() {
     refetchOnWindowFocus: false,
   })
   const data = id && update.isSuccess ? update.data : initial
+  return { data, stale: !!id && update.isError }
+}
+
+function Profiles() {
+  const { data, stale } = useVerifiedHome()
   const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
   // After the picker, the home spans the screen under its hero (#1953).
@@ -119,7 +124,7 @@ function Profiles() {
       aside={data && <Bar data={data} home={!!home} />}
     >
       <div className={frame.page}>
-        {id && update.isError && (
+        {stale && (
           <Alert>Mostrando dados salvos. Não foi possível atualizar.</Alert>
         )}
         {data ? (
