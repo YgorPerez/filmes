@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
 import {
@@ -157,25 +158,27 @@ type PanelKind = 'episodes' | 'tracks' | 'details' | 'options' | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
-async function styledRenderer(
-  video: HTMLVideoElement,
-  canvas: HTMLCanvasElement,
-  subUrl: string,
-) {
-  const [{ default: JASSUB }, response] = await Promise.all([
-    import('jassub'),
-    fetch(subUrl),
-  ])
-  if (!response.ok) return undefined
-  const subContent = await response.text()
-  if (!canvas.isConnected) return undefined
-  const renderer = new JASSUB({ video, canvas, subContent })
-  const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
-  scriptHeights.set(renderer, height || 288)
-  return renderer
+async function loadScript(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error('Subtitle unavailable')
+  return response.text()
 }
 
-type Renderer = Awaited<ReturnType<typeof styledRenderer>>
+type Renderer = import('jassub').default
+function styledRenderer(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  subContent: string,
+) {
+  return import('jassub').then(({ default: JASSUB }) => {
+    if (!canvas.isConnected) return undefined
+    const renderer = new JASSUB({ video, canvas, subContent })
+    const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
+    scriptHeights.set(renderer, height || 288)
+    return renderer
+  })
+}
+
 const scriptHeights = new WeakMap<object, number>()
 
 /** The Aparência da legenda over the file's first style; Padrão gives the
@@ -231,6 +234,13 @@ function StyledSubtitles({
   appearance: SubtitleAppearance
   room: CueRoom
 }) {
+  const { data: script } = useQuery({
+    queryKey: ['subtitle-script', subtitle.url],
+    queryFn: ({ signal }) => loadScript(subtitle.url, signal),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+  })
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
   const look = useRestyle(renderer, appearance)
@@ -242,11 +252,9 @@ function StyledSubtitles({
     if (renderer.current) renderer.current.timeOffset = offset
   }, [offset])
   useEffect(() => {
-    if (!canvas) return
+    if (!canvas || !script) return
     // A JASSUB that fails to load draws nothing: the player plays on.
-    const made = styledRenderer(video, canvas, subtitle.url).catch(
-      () => undefined,
-    )
+    const made = styledRenderer(video, canvas, script).catch(() => undefined)
     const stop = new AbortController()
     const attach = async () => {
       const r = await made
@@ -262,7 +270,7 @@ function StyledSubtitles({
       renderer.current = undefined
       void made.then((r) => r?.destroy())
     }
-  }, [video, canvas, subtitle.url, look])
+  }, [video, canvas, script, look])
   return (
     <canvas
       ref={setCanvas}
