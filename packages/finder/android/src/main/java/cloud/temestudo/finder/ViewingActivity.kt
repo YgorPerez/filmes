@@ -1230,7 +1230,7 @@ open class ViewingActivity : Activity() {
             prepared = source
             listen(source)
             readFile(source)
-            played = source.data.optInt("resolution")
+            played = playingResolution(source.data, source.next) ?: 0
             releaseTorrents(keep = source.torrent)
             active = source.next
             sourceAction(failed = false)
@@ -1377,9 +1377,12 @@ open class ViewingActivity : Activity() {
         super.finish()
     }
 
-    /** Where the phone's film stopped: the playing source, else the last one that played. */
+    /**
+     * Where the film stopped: the playing source, else the last one that played. The TV hands it back
+     * too, so Continuar asks for the quality that played, as on the phone (#2189).
+     */
     private fun resultPosition(): Int? {
-        if (phone == null || revoked || offline || played == null) return null
+        if (revoked || offline || played == null) return null
         if (controls.prepared != null && controls.player == null) return 0
         remember()
         return media?.positionMs?.toInt()
