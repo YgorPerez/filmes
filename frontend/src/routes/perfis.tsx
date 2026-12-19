@@ -10,6 +10,7 @@ import {
   FinderHome,
 } from '#/ui/ds/finder-home'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
@@ -38,7 +39,9 @@ const readProfiles = createServerFn({ method: 'GET' })
       session: string
       explore?: string
       film?: string
+      refresh?: boolean
     }) => ({
+      refresh: value?.refresh === true,
       film: searchText(value?.film),
       person: searchText(value?.person) ?? '',
       explore: searchText(value?.explore)?.slice(0, 8000),
@@ -54,6 +57,7 @@ const readProfiles = createServerFn({ method: 'GET' })
       data.session,
       data.explore,
       data.film,
+      data.refresh ? 'refresh' : 'saved',
     )
   })
 
@@ -91,7 +95,18 @@ export const Route = createFileRoute('/perfis')({
 })
 
 function Profiles() {
-  const data = Route.useLoaderData()
+  const initial = Route.useLoaderData()
+  const deps = Route.useLoaderDeps()
+  const id = initial && 'refreshId' in initial ? initial.refreshId : undefined
+  const update = useQuery({
+    queryKey: ['refresh-home', id],
+    enabled: !!id,
+    queryFn: () => readProfiles({ data: { ...deps, refresh: true } }),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+  const data = id && update.isSuccess ? update.data : initial
   const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
   // After the picker, the home spans the screen under its hero (#1953).
@@ -104,6 +119,9 @@ function Profiles() {
       aside={data && <Bar data={data} home={!!home} />}
     >
       <div className={frame.page}>
+        {id && update.isError && (
+          <Alert>Mostrando dados salvos. Não foi possível atualizar.</Alert>
+        )}
         {data ? (
           <Casa data={data} settings={frame.settings} />
         ) : (

@@ -3269,7 +3269,13 @@ const sharedLifetime = 86400
 type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
   chooser: string
 }
+// A single authorized home per live browser session. Never serialize this
+// into a cookie, service worker response or shared HTTP cache.
 type SharedSession = {
+  savedHome?: {
+    scope: string
+    value: NonNullable<Awaited<ReturnType<typeof homeShelves>>>
+  }
   access: BrowserAccess & { proofs: Map<string, string> }
   primary?: string
   discovery?: { attendees: string[]; session: string }
@@ -3492,6 +3498,7 @@ function browserProfiles({ access }: SharedSession) {
 
 function selectProfiles(entry: SharedSession, primary: string) {
   if (entry.primary !== primary) {
+    delete entry.savedHome
     entry.access.proofs.clear()
     entry.primary = primary
   }
@@ -3639,15 +3646,19 @@ export async function householdView(
   session: string,
   explore?: string,
   film?: string,
+  mode?: 'saved' | 'refresh',
 ) {
   const entry = sharedSession(request)
   if (!entry) return null
   const group = entry.groups.get(session)
   const attendees = group?.attendees ?? person.split(',')
+  if (mode === 'refresh' && entry.primary !== attendees.join(',')) return null
   selectProfiles(entry, attendees.join(','))
   entry.discovery = undefined
   const engine = appEngine()
   const profiles = await browserProfiles(entry)
+  const previous = entry.savedHome
+  delete entry.savedHome
   if (profiles.exitCode !== 0) return null
   const casa = { ...profiles.output, locked: null }
   const picker = { ...casa, selected: null }
@@ -3659,6 +3670,8 @@ export async function householdView(
   if (group && !(await validGroup(entry, group, viewers, person, explore)))
     return picker
   const chooser = group?.chooser ?? person
+  const scope = JSON.stringify([session, chooser, viewers])
+  if (previous?.scope === scope) entry.savedHome = previous
   const { rows, seasons, enabled } = await browserSeries(
     engine,
     entry.access,
@@ -3672,10 +3685,21 @@ export async function householdView(
       group,
       selection,
     })
-  const own = await homeShelves(entry.access, chooser, enabled, group)
+  const cached =
+    mode === 'saved' && !film && entry.savedHome?.scope === scope
+      ? entry.savedHome.value
+      : undefined
+  const own =
+    cached ?? (await homeShelves(entry.access, chooser, enabled, group))
   if (!own) return null
+  if (!cached && entry.primary === attendees.join(','))
+    entry.savedHome = { scope, value: own }
   const shelves = [...own.shelves, ...rows]
-  return { ...casa, selected: { ...selection, shelves, home: own.home } }
+  return {
+    ...casa,
+    ...(cached && { refreshId: crypto.randomUUID() }),
+    selected: { ...selection, shelves, home: own.home },
+  }
 }
 
 /** The home's rows (#1953): hers, or in a group the chooser's, with the
