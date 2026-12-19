@@ -8,11 +8,13 @@ import { Skeleton, SkeletonText } from './ds/skeleton'
 // they will land, built only from `ds/skeleton.tsx`, so the first chunk of every page stays small. No spinner and no
 // "Carregando": the reader hears it once, in the hidden line.
 
-function Title({ width = '55%' }: { width?: string }) {
+// Build these static fragments only when a page is pending. They have no
+// state or effects and need no separate React components for each copy.
+function title(width = '55%') {
   return <SkeletonText width={width} className="text-display" />
 }
 
-function Poster() {
+function poster() {
   return (
     <div>
       <Skeleton className="aspect-[2/3] rounded-md" />
@@ -22,7 +24,7 @@ function Poster() {
   )
 }
 
-function Row() {
+function row() {
   return (
     <div className="flex items-start gap-3 py-2.5">
       <Skeleton className="aspect-[2/3] w-14 shrink-0 rounded-sm" />
@@ -38,13 +40,13 @@ function Row() {
 const repeat = (count: number, piece: () => ReactNode) =>
   Array.from({ length: count }, (_, index) => <div key={index}>{piece()}</div>)
 
-function Shelf() {
+function shelf() {
   return (
     <section className="mt-6">
       <SkeletonText width="40%" className="text-title-m" />
       <div className="mt-3 grid grid-cols-3 gap-3 min-[600px]:grid-cols-5">
-        {repeat(3, Poster)}
-        <div className="hidden min-[600px]:contents">{repeat(2, Poster)}</div>
+        {repeat(3, poster)}
+        <div className="hidden min-[600px]:contents">{repeat(2, poster)}</div>
       </div>
     </section>
   )
@@ -52,7 +54,7 @@ function Shelf() {
 
 /** The latest Sessão on Início (#1041): its title and day over its films,
  * a row each, the list the page draws (`home-parts.tsx`). */
-function LatestSession() {
+function latestSession() {
   return (
     <section className="mt-8">
       <SkeletonText width="35%" className="text-title-m" />
@@ -69,7 +71,7 @@ function LatestSession() {
   )
 }
 
-function Paragraphs() {
+function paragraphs() {
   return (
     <div className="mt-4 text-body-l">
       <SkeletonText width="100%" />
@@ -82,25 +84,25 @@ function Paragraphs() {
 const SHAPES: Record<PageShape, () => ReactNode> = {
   home: () => (
     <>
-      <Title width="70%" />
+      {title('70%')}
       <SkeletonText width="85%" className="mt-4 text-body-m" />
       <Skeleton className="mt-4 h-12 rounded-md" />
-      <LatestSession />
+      {latestSession()}
     </>
   ),
   list: () => (
     <>
-      <Title />
+      {title()}
       <Skeleton className="mt-4 h-11 w-40 rounded-md" />
-      <div className="mt-4">{repeat(6, Row)}</div>
+      <div className="mt-4">{repeat(6, row)}</div>
     </>
   ),
   grid: () => (
     <>
-      <Title width="40%" />
+      {title('40%')}
       <Skeleton className="mt-4 h-11 rounded-md" />
       <div className="mt-4 grid grid-cols-3 gap-3 min-[600px]:grid-cols-4 min-[900px]:grid-cols-5">
-        {repeat(9, Poster)}
+        {repeat(9, poster)}
       </div>
     </>
   ),
@@ -122,7 +124,7 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
         <Skeleton className="h-11 flex-1 rounded-md" />
         <Skeleton className="h-11 flex-1 rounded-md" />
       </div>
-      <Paragraphs />
+      {paragraphs()}
     </>
   ),
   person: () => (
@@ -130,7 +132,7 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
       <div className="flex items-center gap-4">
         <Skeleton className="size-16 shrink-0 rounded-full" />
         <div className="flex-1">
-          <Title width="60%" />
+          {title('60%')}
           <SkeletonText width="45%" className="text-caption" />
         </div>
       </div>
@@ -139,13 +141,13 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
           <Skeleton className="h-10 w-16" />
         ))}
       </div>
-      <Shelf />
-      <div className="mt-4">{repeat(3, Row)}</div>
+      {shelf()}
+      <div className="mt-4">{repeat(3, row)}</div>
     </>
   ),
   stats: () => (
     <>
-      <Title width="50%" />
+      {title('50%')}
       <div className="mt-4 flex gap-2">
         {repeat(4, () => (
           <Skeleton className="h-11 w-16 rounded-md" />
@@ -159,14 +161,14 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
       <SkeletonText width="40%" className="mt-8 text-title-m" />
       <Skeleton className="mt-3 h-40 rounded-md" />
       <SkeletonText width="40%" className="mt-8 text-title-m" />
-      <div className="mt-3">{repeat(4, Row)}</div>
+      <div className="mt-3">{repeat(4, row)}</div>
     </>
   ),
   text: () => (
     <>
-      <Title />
-      <Paragraphs />
-      <Paragraphs />
+      {title()}
+      {paragraphs()}
+      {paragraphs()}
     </>
   ),
 }
