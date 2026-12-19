@@ -23,6 +23,7 @@ class PhoneDownloads(
     executor: Executor? = null
 ) {
     private val store = DownloadStore(context)
+    private val rates = context.getSharedPreferences("download-rates", Context.MODE_PRIVATE)
     private val ownedWorker = if (executor == null) Executors.newSingleThreadExecutor() else null
     private val worker = executor ?: requireNotNull(ownedWorker)
     private val lock = DownloadStore.lock
@@ -212,15 +213,36 @@ class PhoneDownloads(
 
     private fun transfer(client: OkHttpClient, token: String, data: JSONObject,
                          film: Download, pending: DownloadStore.Pending) {
-        val started = android.os.SystemClock.elapsedRealtime()
+        var started = 0L
+        var estimated = 0L
         var last = -1L
-        FinderRequests(client, device).transfer(token, data.getString("household"), film, pending) { value ->
-            if (value != last) {
+        var key = ""
+        var bytes = 0L
+        fun connected(length: Long, source: String) {
+            key = source + if (data.optBoolean("cellular")) ".mobile" else ".wifi"
+            // Seed with fixture throughput, then retain only aggregate bytes per second.
+            bytes = length
+            estimated = (length * 1000 / rates.getLong(key, 7_813_449L)).coerceAtLeast(1000)
+            started = android.os.SystemClock.elapsedRealtime()
+            report(client, film, "Etapa 2 de 3 · Baixando · ≈1% · faltam ≈${estimated / 1000 + 1} s")
+        }
+        FinderRequests(client, device).transfer(token, data.getString("household"), film, pending, ::connected) { value ->
+            if (value != last && value in 1..99) {
                 last = value
                 val elapsed = android.os.SystemClock.elapsedRealtime() - started
-                val seconds = ((elapsed * (100 - value) / value.coerceAtLeast(1) + 999) / 1000).coerceAtLeast(1)
-                if (value < 100L) report(client, film, "Etapa 2 de 3 · ≈$value% · faltam ≈$seconds s")
+                val projected = elapsed * 100 / value
+                val weight = value.coerceAtMost(10)
+                val duration = (estimated * (10 - weight) + projected * weight) / 10
+                val seconds = duration * (100 - value) / 100_000 + 1
+                val percent = 1 + value * 98 / 100
+                report(client, film, "Etapa 2 de 3 · Baixando · ≈$percent% · faltam ≈$seconds s")
             }
+        }
+        val elapsed = android.os.SystemClock.elapsedRealtime() - started
+        if (elapsed >= 100 && bytes > 0) {
+            val measured = (bytes * 1000 / elapsed).coerceAtLeast(1)
+            val previous = rates.getLong(key, measured)
+            rates.edit().putLong(key, (previous * 7 + measured * 3) / 10).apply()
         }
     }
 }
