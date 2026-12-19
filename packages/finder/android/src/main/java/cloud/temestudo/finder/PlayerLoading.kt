@@ -117,11 +117,48 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         }
     }
 
+    private val timings = context.getSharedPreferences("playback-timings", Context.MODE_PRIVATE)
+    private val defaults = longArrayOf(1260, 1000, 2500)
+    private var phase = -1
+    private var since = 0L
+    private var label = ""
+
+    private fun duration(index: Int) = timings.getLong("step$index", defaults[index])
+
+    private fun advance(next: Int) {
+        if (phase == next) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val elapsed = now - since
+        if (phase >= 0 && elapsed in 50L..120000L && next > phase)
+            timings.edit().putLong("step$phase", (duration(phase) * 7 + elapsed * 3) / 10).apply()
+        since = now
+        phase = next
+    }
+
+    fun estimate() {
+        if (phase !in defaults.indices || !loading) return
+        val elapsed = android.os.SystemClock.elapsedRealtime() - since
+        val expected = duration(phase)
+        val done = (0 until phase).sumOf(::duration) + elapsed
+        val left = maxOf(expected - elapsed, expected / 4, elapsed / 5) +
+            (phase + 1 until defaults.size).sumOf(::duration)
+        val percent = (100 * done / (done + left)).coerceAtMost(99)
+        val seconds = (left + 999) / 1000
+        val next = "$label\nEtapa ${phase + 1} de 3 · ≈$percent% · faltam ≈$seconds s"
+        if (step.text.toString() != next) step.text = next
+    }
+
     /** A step on the way to the first frame. */
     fun progress(text: String) {
         visibility = VISIBLE
         spinner.visibility = VISIBLE
-        step.text = text
+        label = text.replace(Regex("Carregando [0-9]+%"), "Preparando vídeo")
+        advance(when {
+            text.contains("Procurando fonte") -> 0
+            text.contains("Carregando") -> 2
+            else -> 1
+        })
+        estimate()
         step.setTextColor(token(R.color.finder_fg2))
         details.visibility = GONE
         action.visibility = GONE
@@ -139,6 +176,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     /** A message without a spinner: a failure, with its [detail] line, or the TV waiting for a title. */
     fun message(text: String, detail: String? = null) {
         visibility = VISIBLE
+        phase = -1
         spinner.visibility = GONE
         step.text = text
         step.setTextColor(token(R.color.finder_fg))
@@ -149,6 +187,8 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     val loading get() = visibility == VISIBLE && spinner.visibility == VISIBLE
 
     fun done() {
+        advance(defaults.size)
+        phase = -1
         visibility = GONE
     }
 

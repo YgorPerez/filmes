@@ -193,26 +193,34 @@ class PhoneDownloads(
 
     private fun save(client: OkHttpClient, token: String, data: JSONObject, film: Download) {
         device.beginDownload(token, film).use { pending ->
+            report(client, film, "Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar")
             transfer(client, token, data, film, pending)
+            report(client, film, "Etapa 3 de 3 · Salvando · ≈99% · falta ≈1 s")
             synchronized(lock) {
                 check(active === client)
                 pending.publish()
+                report(client, film, "100%")
             }
         }
     }
 
+    private fun report(client: OkHttpClient, film: Download, label: String) = synchronized(lock) {
+        check(active === client)
+        val event = film.json().put("progress", label)
+        if (film.show != null) progress = event
+        if (!device.locked(film.person)) emit(event)
+    }
+
     private fun transfer(client: OkHttpClient, token: String, data: JSONObject,
                          film: Download, pending: DownloadStore.Pending) {
+        val started = android.os.SystemClock.elapsedRealtime()
         var last = -1L
         FinderRequests(client, device).transfer(token, data.getString("household"), film, pending) { value ->
             if (value != last) {
                 last = value
-                val event = film.json().put("progress", "$value%")
-                synchronized(lock) {
-                    check(active === client)
-                    if (film.show != null) progress = event
-                    if (!device.locked(film.person)) emit(event)
-                }
+                val elapsed = android.os.SystemClock.elapsedRealtime() - started
+                val seconds = ((elapsed * (100 - value) / value.coerceAtLeast(1) + 999) / 1000).coerceAtLeast(1)
+                if (value < 100L) report(client, film, "Etapa 2 de 3 · ≈$value% · faltam ≈$seconds s")
             }
         }
     }

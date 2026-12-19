@@ -1,5 +1,6 @@
+import { useEstimate } from './progress'
 import type { ReactNode } from 'react'
-import { View, type DimensionValue } from 'react-native'
+import { Text, View, type DimensionValue } from 'react-native'
 import { OPENING, type PageShape } from './page-shape'
 
 // The app's page while its data comes (#2148), the web's PageSkeleton
@@ -181,14 +182,20 @@ export function PageSkeleton({
   shape: PageShape
   poster: number
 }) {
+  const estimate = useEstimate('page.' + shape, 0, 2000)
   return (
     <View
       accessible
-      accessibilityLabel={OPENING}
+      accessibilityLabel={estimate || OPENING}
       accessibilityLiveRegion="polite"
       accessibilityState={{ busy: true }}
       className="gap-4"
     >
+      {estimate !== '' && (
+        <Text className="text-body-m text-fg">
+          Abrindo a página · {estimate}
+        </Text>
+      )}
       {SHAPES[shape](poster)}
     </View>
   )

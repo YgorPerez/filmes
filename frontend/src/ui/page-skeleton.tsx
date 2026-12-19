@@ -1,3 +1,4 @@
+import { useEstimate } from '@filmes/finder/progress'
 import type { ReactNode } from 'react'
 import { OPENING, type PageShape } from '@filmes/finder/page-shape'
 import { Skeleton, SkeletonText } from './ds/skeleton'
@@ -172,6 +173,7 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
 
 /** The page of `shape` while it opens, in the width of the page. */
 export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
+  const estimate = useEstimate('page.' + shape, 0, 2000)
   return (
     <main
       aria-busy="true"
@@ -180,6 +182,11 @@ export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
       <p role="status" className="sr-only">
         {OPENING}
       </p>
+      {estimate && (
+        <p>
+          {OPENING} · {estimate}
+        </p>
+      )}
       {SHAPES[shape]()}
     </main>
   )

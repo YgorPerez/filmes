@@ -461,6 +461,7 @@ open class ViewingActivity : Activity() {
                 refreshControls()
                 followMarkers()
                 loadingStep()
+                loading.estimate()
                 main.postDelayed(this, 500)
             }
         })

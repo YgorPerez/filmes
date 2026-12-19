@@ -1,3 +1,4 @@
+import { useEstimate } from '@filmes/finder/progress'
 import {
   useId,
   useLayoutEffect,
@@ -573,6 +574,10 @@ export function LoadingScreen({
   backdrop?: string | null
   step: string
 }) {
+  const estimate = useEstimate(
+    'play',
+    step.includes('Procurando fonte') ? 0 : step.includes('Conectando') ? 1 : 2,
+  )
   return (
     <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-canvas text-fg">
       {backdrop && (
@@ -588,7 +593,9 @@ export function LoadingScreen({
         )}
         <SpinnerIcon className="size-12 animate-spin text-brand" />
         <p role="status" className="text-body-m text-fg-2 tabular-nums">
-          {step}
+          {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
+          <br />
+          {estimate}
         </p>
       </div>
     </div>
