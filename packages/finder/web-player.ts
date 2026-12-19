@@ -1104,7 +1104,7 @@ function useLocalEngine(props: FilmPlayerProps) {
     cap: number,
   ): Promise<Source> {
     let after = from
-    for (let tries = 0; ; tries++) {
+    for (let tries = 0; tries < TORRENT_TRIES; tries++) {
       const response = await post(props, 'resolver', {
         ...options(cap),
         from: after,
@@ -1137,6 +1137,7 @@ function useLocalEngine(props: FilmPlayerProps) {
         after = chosen.next
       }
     }
+    throw new Error('No compatible torrent')
   }
   return { resolve }
 }
@@ -1446,7 +1447,8 @@ export function useCountdown(
     if (!running) return
     let left = COUNTDOWN
     timer.current = window.setInterval(() => {
-      if (--left === 0) expire()
+      left -= 1
+      if (left === 0) expire()
       else setSeconds(left)
     }, 1000)
     function escape(event: KeyboardEvent) {
