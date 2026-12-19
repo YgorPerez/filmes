@@ -182,7 +182,6 @@ export function SubtitleCues({
 
 /** Positioned WebVTT signs use their authored anchors independently of dialogue. */
 function signPlacement(cue: VTTCue): CSSProperties {
-  const line = cue.line === 'auto' ? -1 : cue.line
   const x = cue.position === 'auto' ? 50 : cue.position
   const y =
     cue.lineAlign === 'end' ? -100 : cue.lineAlign === 'center' ? -50 : 0
@@ -196,10 +195,15 @@ function signPlacement(cue: VTTCue): CSSProperties {
     left: x + '%',
     width: cue.size + '%',
     translate: anchor + '% ' + y + '%',
-    ...(cue.snapToLines || cue.line === 'auto'
-      ? line < 0
-        ? { bottom: (-line - 1) * 1.3 + 'em' }
-        : { top: line * 1.3 + 'em' }
-      : { top: line + '%' }),
+    ...signLine(cue),
   }
+}
+
+/** WebVTT counts negative lines up from the bottom and percentages from the top. */
+function signLine({ line, snapToLines }: VTTCue): CSSProperties {
+  if (line === 'auto') return { bottom: '0em' }
+  if (!snapToLines) return { top: line + '%' }
+  return line < 0
+    ? { bottom: (-line - 1) * 1.3 + 'em' }
+    : { top: line * 1.3 + 'em' }
 }

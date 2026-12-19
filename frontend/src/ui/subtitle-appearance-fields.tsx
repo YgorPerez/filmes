@@ -73,6 +73,12 @@ function Presets({
   )
 }
 
+function customHeight(field: string, position: string) {
+  return field === 'subtitlePosition' && position.endsWith('%')
+    ? [{ value: position, label: position }]
+    : []
+}
+
 /** The presets, Personalizar and the preview, posted with the form. */
 export function SubtitleAppearanceFields({
   initial,
@@ -110,15 +116,7 @@ export function SubtitleAppearanceFields({
               label={label}
               options={[
                 ...options.map(([value, text]) => ({ value, label: text })),
-                ...(field === 'subtitlePosition' &&
-                look.subtitlePosition.endsWith('%')
-                  ? [
-                      {
-                        value: look.subtitlePosition,
-                        label: look.subtitlePosition,
-                      },
-                    ]
-                  : []),
+                ...customHeight(field, look.subtitlePosition),
               ]}
               defaultValue={String(look[field])}
               onChange={({ value }) =>

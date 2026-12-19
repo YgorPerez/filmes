@@ -220,6 +220,16 @@ function useRestyle(
   return look
 }
 
+function useSubtitleScript(url: string) {
+  return useQuery({
+    queryKey: ['subtitle-script', url],
+    queryFn: ({ signal }) => loadScript(url, signal),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+  }).data
+}
+
 function StyledSubtitles({
   video,
   subtitle,
@@ -234,13 +244,7 @@ function StyledSubtitles({
   appearance: SubtitleAppearance
   room: CueRoom
 }) {
-  const { data: script } = useQuery({
-    queryKey: ['subtitle-script', subtitle.url],
-    queryFn: ({ signal }) => loadScript(subtitle.url, signal),
-    gcTime: 0,
-    staleTime: Infinity,
-    retry: false,
-  })
+  const script = useSubtitleScript(subtitle.url)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
   const look = useRestyle(renderer, appearance)
