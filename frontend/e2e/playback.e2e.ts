@@ -2544,6 +2544,9 @@ test('disabling autoplay leaves the next episode available manually', async ({
 async function startFilm(page: Page, start: Locator) {
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
+  // Resolution can still be in flight. Measure the advancing clock only
+  // after the player has actually mounted.
+  await video.waitFor({ state: 'visible' })
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
