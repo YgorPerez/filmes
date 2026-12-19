@@ -1216,8 +1216,11 @@ function useTurnToFullscreen() {
     sideways.addEventListener('change', turned)
     // Fullscreen may resize the viewport before the media query changes.
     const resized = () => {
-      if (window.innerHeight >= window.innerWidth && document.fullscreenElement &&
-          matchMedia('(pointer: coarse)').matches)
+      if (
+        window.innerHeight >= window.innerWidth &&
+        document.fullscreenElement &&
+        matchMedia('(pointer: coarse)').matches
+      )
         document.exitFullscreen().catch(() => undefined)
     }
     window.addEventListener('resize', resized)
