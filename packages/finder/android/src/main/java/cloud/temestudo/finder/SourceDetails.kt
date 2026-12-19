@@ -146,6 +146,13 @@ internal fun sourceLabel(detail: SourceDetail): String =
 private fun playingDetail(details: JSONArray?, playing: Int) =
     SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing)
 
+/**
+ * The height of what plays, which Continuar asks for again: the resolver's `resolution` when it says it,
+ * else the playing source's line in `sourceDetails`, the only place it is since Qualidade became a cap (#2189).
+ */
+internal fun playingResolution(data: JSONObject, playing: Int): Int? =
+    data.optInt("resolution").takeIf { it > 0 } ?: playingDetail(data.optJSONArray("sourceDetails"), playing).resolution
+
 /** The playing source in short, from the resolver's `sourceDetails`, else `Fonte N`; none before one plays. */
 internal fun sourceSummary(details: JSONArray?, playing: Int): String? =
     if (playing <= 0) null else sourceSummary(playingDetail(details, playing))

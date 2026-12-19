@@ -361,6 +361,9 @@ class SourceTest {
         val shown = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString().replace("\u200B", "") }.toList()
         // The web's groups and order: 4K, then 1080p.
         assertTrue(shown.indexOf("4K") in 0 until shown.indexOf("1080p"))
+        // A group reads as the rest of the player, "1080p", not in the panel's caps (#2189).
+        val group = screen.allViews.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == "1080p" }
+        assertEquals("1080p", (group.transformationMethod?.getTransformation(group.text, group) ?: group.text).toString())
         assertEquals(listOf("Fonte 2 · HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.contains("HEVC") })
         assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
             shown.filter { it.contains("H.264") })
@@ -867,6 +870,29 @@ class SourceTest {
         assertEquals("iara", result.getString("person"))
         assertEquals(17000, result.getInt("position"))
         assertEquals(720, result.getInt("resolution"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePhoneHandsBackTheHeightThatPlayedFromTheSourceDetails() = checkPlayedHeight(television = false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theTvHandsBackThePlayedHeightAsThePhoneDoes() = checkPlayedHeight(television = true)
+
+    /**
+     * Continuar asks for the height that played (#2189). The resolver says it only in `sourceDetails` since
+     * Qualidade became a cap, and the TV hands it back as the phone does.
+     */
+    private fun checkPlayedHeight(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        phone.answer(source(2).put("sourceDetails", org.json.JSONArray("""[{"next":1,"resolution":48},{"next":2,"resolution":96}]""")))
+        ready()
+        player.seekTo(21000)
+        player.pause()
+        phone.finish()
+        val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
+        assertEquals(21000, result.getInt("position"))
+        assertEquals(96, result.getInt("resolution"))
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
