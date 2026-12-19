@@ -145,10 +145,18 @@ export function SubtitleCues({
 }) {
   const cues = useActiveCues(video)
   if (!cues.length && !sample) return null
+  const dialogue = cues.filter(cue => cue.line === 'auto' && cue.position === 'auto')
+  const signs = cues.filter(cue => cue.line !== 'auto' || cue.position !== 'auto')
   return (
+    <>
+    {signs.map(cue => (
+      <div key={cue.startTime+'-'+cue.text} aria-hidden="true" className="pointer-events-none absolute z-[11] text-center" style={signPlacement(cue)}>
+        <CueLine appearance={appearance} cue={cue} />
+      </div>
+    ))}
     <CueArea appearance={appearance} room={room}>
       {cues.length ? (
-        cues.map((cue) => (
+        dialogue.map((cue) => (
           <CueLine
             key={`${cue.startTime}-${cue.endTime}-${cue.text}`}
             appearance={appearance}
@@ -159,5 +167,22 @@ export function SubtitleCues({
         <CueLine appearance={appearance}>{SAMPLE_CUE}</CueLine>
       )}
     </CueArea>
+    </>
   )
+}
+
+/** Positioned WebVTT signs use their authored anchors independently of dialogue. */
+function signPlacement(cue: VTTCue): CSSProperties {
+  const line = cue.line === 'auto' ? -1 : cue.line
+  const x = cue.position === 'auto' ? 50 : cue.position
+  const y = cue.lineAlign === 'end' ? -100 : cue.lineAlign === 'center' ? -50 : 0
+  const anchor = cue.positionAlign === 'line-left' ? 0 : cue.positionAlign === 'line-right' ? -100 : -50
+  return {
+    left: x + '%',
+    width: cue.size + '%',
+    translate: anchor + '% ' + y + '%',
+    ...(cue.snapToLines || cue.line === 'auto'
+      ? line < 0 ? {bottom: (-line - 1) * 1.3 + 'em'} : {top:line * 1.3 + 'em'}
+      : {top:line + '%'}),
+  }
 }
