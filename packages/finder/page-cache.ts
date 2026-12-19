@@ -230,6 +230,11 @@ export function authorizedPages(request: Request, store: PageStore) {
   return {
     ...cache,
     reset,
+    async forgetPerson(this: void, person: string) {
+      generation++
+      unlocked.delete(person)
+      await cache.forgetPerson(person)
+    },
     async request(this: void, action: string, body?: Body) {
       if (action === 'sair' || (action === 'conta' && body?.op === 'sair')) {
         await reset()
