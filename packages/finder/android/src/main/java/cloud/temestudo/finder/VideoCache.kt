@@ -23,6 +23,9 @@ internal object VideoCache {
     private fun settings(context: Context) = context.getSharedPreferences("video-cache", Context.MODE_PRIVATE)
     private fun limit(context: Context) = settings(context).getInt("limit", 4096)
 
+    internal fun pageBudget(context: Context) =
+        minOf(32 * MB, budget(context.cacheDir.usableSpace, limit(context)) / 10)
+
     @Synchronized fun clear(context: Context) {
         current?.release()
         current = null
@@ -43,7 +46,7 @@ internal object VideoCache {
     @Synchronized fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
         val key = identity(url) ?: return null
         val app = context.applicationContext
-        val bytes = budget(app.cacheDir.usableSpace, limit(app))
+        val bytes = budget(app.cacheDir.usableSpace, limit(app)) - pageBudget(app)
         if (bytes < 8 * MB) return null
         if (current == null || bytes < capacity) {
             current?.release()

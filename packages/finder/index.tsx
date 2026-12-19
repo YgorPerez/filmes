@@ -222,7 +222,7 @@ function StorageSettings() {
   async function configure(input: { limit?: number; clear?: boolean } = {}) {
     try {
       const next = await network('cache', input)
-      if (input.clear) await pages.clear()
+      if (input.clear || input.limit !== undefined) await pages.clear()
       show(next)
       tell(input.clear ? 'Cache limpo.' : '')
     } catch {
@@ -240,8 +240,8 @@ function StorageSettings() {
       {status && (
         <>
           <Text className={body}>
-            Vídeos compatíveis · até {status.available} MB agora. Alterar o
-            limite limpa os trechos salvos. Os downloads ficam separados.
+            Páginas e vídeos compatíveis · até {status.available} MB agora.
+            Alterar o limite limpa o cache. Os downloads ficam separados.
           </Text>
           {[4096, 2048, 1024, 512, 0].map((limit) => (
             <Choice

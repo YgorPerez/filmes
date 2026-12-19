@@ -313,3 +313,30 @@ void test('a profile exit cancels an outstanding disk read before it can refresh
   assert.equal(refreshes, 0)
   assert.equal(store.pages.size, 0)
 })
+
+void test('a local account record alone never unlocks history and a refused account loses it', async () => {
+  const store = memoryStore()
+  const profile = { op: 'ler', path: 'perfil' }
+  const history = { op: 'ler', path: 'historico' }
+  let online = true
+  const open = () =>
+    authorizedPages(async (_action, body) => {
+      assert.equal(body?.account, undefined)
+      if (body?.op === 'estado') return { signedIn: true }
+      if (body?.path === 'perfil') return { profile: { handle: 'ana' } }
+      if (body?.path === 'feed') throw { code: 'pair' }
+      if (!online) throw new Error('offline')
+      return ['private']
+    }, store)
+  const first = open()
+  await first.request('conta', profile)
+  await first.request('conta', history)
+  online = false
+  const second = open()
+  await second.request('conta', { op: 'estado' })
+  await assert.rejects(second.request('conta', history), /offline/)
+  await second.request('conta', profile)
+  assert.deepEqual(await second.request('conta', history), ['private'])
+  await assert.rejects(second.request('conta', { op: 'ler', path: 'feed' }))
+  assert.equal(store.pages.size, 0)
+})
