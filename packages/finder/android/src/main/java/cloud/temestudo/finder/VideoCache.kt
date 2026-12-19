@@ -7,6 +7,11 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.facebook.cache.disk.DiskCacheConfig
+import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.modules.fresco.FrescoModule
+import com.facebook.react.shell.MainPackageConfig
 import java.io.File
 import org.json.JSONObject
 
@@ -26,7 +31,23 @@ internal object VideoCache {
     internal fun pageBudget(context: Context) =
         minOf(32 * MB, budget(context.cacheDir.usableSpace, limit(context)) / 10)
 
+    private fun artworkBudget(context: Context) =
+        minOf(64 * MB, budget(context.cacheDir.usableSpace, limit(context)) / 5)
+
+    fun images(context: Context): MainPackageConfig {
+        val bytes = artworkBudget(context)
+        val disk = DiskCacheConfig.newBuilder(context)
+            .setMaxCacheSize(bytes)
+            .setMaxCacheSizeOnLowDiskSpace(bytes / 2)
+            .setMaxCacheSizeOnVeryLowDiskSpace(bytes / 4)
+            .build()
+        val config = FrescoModule.getDefaultConfigBuilder(BridgeReactContext(context))
+            .setMainDiskCacheConfig(disk).setDiskCacheEnabled(bytes > 0).build()
+        return MainPackageConfig(config)
+    }
+
     @Synchronized fun clear(context: Context) {
+        if (Fresco.hasBeenInitialized()) Fresco.getImagePipeline().clearCaches()
         current?.release()
         current = null
         SimpleCache.delete(File(context.cacheDir, "video"), StandaloneDatabaseProvider(context.applicationContext))
@@ -46,7 +67,7 @@ internal object VideoCache {
     @Synchronized fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
         val key = identity(url) ?: return null
         val app = context.applicationContext
-        val bytes = budget(app.cacheDir.usableSpace, limit(app)) - pageBudget(app)
+        val bytes = budget(app.cacheDir.usableSpace, limit(app)) - pageBudget(app) - artworkBudget(app)
         if (bytes < 8 * MB) return null
         if (current == null || bytes < capacity) {
             current?.release()
