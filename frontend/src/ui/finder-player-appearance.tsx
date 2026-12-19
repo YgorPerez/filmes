@@ -86,7 +86,7 @@ function AppearancePage({
           }
         />
       </label>
-      <p className="text-body-s">
+      <p className="text-body-m">
         Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.
       </p>
       <details

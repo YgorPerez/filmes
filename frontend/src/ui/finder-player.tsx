@@ -401,17 +401,21 @@ function useSubtitleGroup(
   ]
   const selected =
     styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen
-  let remaining = 3
-  const choices = subtitleSections(listed, styled.languages).flatMap(
+  const tracksByPreference = subtitleSections(listed, styled.languages).flatMap(
     (section) =>
       section.entries.map((entry) => ({
         ...entry,
         section: section.name,
-        folded:
-          entry.value !== selected &&
-          ((styled.languages.length > 0 && section.folded) || remaining-- <= 0),
+        folded: styled.languages.length > 0 && section.folded,
       })),
   )
+  const preferred = tracksByPreference
+    .filter((entry) => !entry.folded && entry.value !== selected)
+    .slice(0, 3)
+  const choices = tracksByPreference.map((entry) => ({
+    ...entry,
+    folded: entry.value !== selected && !preferred.includes(entry),
+  }))
   return {
     label: 'Legendas',
     value: selected,
