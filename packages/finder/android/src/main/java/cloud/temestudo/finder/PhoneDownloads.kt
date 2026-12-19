@@ -193,7 +193,6 @@ class PhoneDownloads(
 
     private fun save(client: OkHttpClient, token: String, data: JSONObject, film: Download) {
         device.beginDownload(token, film).use { pending ->
-            report(client, film, "Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar")
             transfer(client, token, data, film, pending)
             report(client, film, "Etapa 3 de 3 · Salvando · ≈99% · falta ≈1 s")
             synchronized(lock) {
