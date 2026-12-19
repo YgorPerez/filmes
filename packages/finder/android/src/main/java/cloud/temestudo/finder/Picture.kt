@@ -1,7 +1,6 @@
 package cloud.temestudo.finder
 
 import android.content.Context
-import android.graphics.Color
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 
@@ -15,8 +14,8 @@ internal class Picture(context: Context, private val film: String) {
     )
 
     fun applyTo(view: PlayerView) {
-        view.setBackgroundColor(Color.BLACK)
-        view.setShutterBackgroundColor(Color.BLACK)
+        view.setBackgroundColor(view.token(R.color.finder_subtitle_edge))
+        view.setShutterBackgroundColor(view.token(R.color.finder_subtitle_edge))
         view.resizeMode = modes.firstOrNull { it.second == saved.getInt(film, -1) }?.second ?: modes.first().second
     }
 
