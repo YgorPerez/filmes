@@ -1,132 +1,278 @@
-import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { useCallback, useState } from 'react'
+import { Alert, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { accent, body, heading, surface } from './cinema'
-import { theme } from './theme'
+import { body } from './cinema'
+import { listDetails, listSaveBody, listsWords, moveItem } from './personal'
 import {
-  listDetails,
-  listsWords,
-  type PersonalClient,
-  type PersonalList,
-  type PersonalListSummary,
-  type PersonalLists,
-} from './personal'
+  Busy,
+  Cover,
+  Failed,
+  Field,
+  Heading,
+  ReactLine,
+  backChoice,
+  card,
+  titled,
+  useAct,
+  useRead,
+  type SocialNav,
+} from './social-parts'
+import type { ListJsonView, ListView } from './social-views'
 
-const card = {
-  gap: 4,
-  padding: 12,
-  borderRadius: theme.radius.md,
-  backgroundColor: surface,
-} as const
+// The Listas on the phone (#2110, #2155), as "Suas Listas" and the Lista page of the site: hers, which she makes,
+// orders, opens to others and deletes here; another's, which she copies and hearts. Who may see what is the engine's.
 
-type Opened =
-  | { kind: 'none' }
-  | { kind: 'busy'; id: string }
-  | { kind: 'open'; list: PersonalList }
-  | { kind: 'failed'; id: string; missing: boolean }
-
-function ListRow({
-  list,
-  busy,
-  open,
+/** The Listas of a Perfil as rows; each opens the Lista. `owner` names whose they are, null for hers. */
+export function ListRows({
+  nav,
+  lists,
+  owner = null,
 }: {
-  list: PersonalListSummary
-  busy: boolean
-  open: () => void
+  nav: SocialNav
+  lists: readonly ListJsonView[]
+  owner?: string | null
 }) {
+  const words = listsWords(owner)
   return (
-    <Choice card onPress={busy ? () => undefined : open}>
-      <View style={{ gap: 2 }}>
-        <Text style={label}>{list.title}</Text>
-        <Text style={body}>{listDetails(list)}</Text>
-      </View>
-    </Choice>
+    <>
+      <Heading>{words.heading}</Heading>
+      {lists.length === 0 && <Text className={body}>{words.empty}</Text>}
+      {lists.map((list) => (
+        <Choice
+          card
+          key={list.id}
+          onPress={() =>
+            nav.go({ kind: 'list', id: list.id, owner: list.owner })
+          }
+        >
+          <View className="gap-0.5">
+            <Text className={label}>{list.title}</Text>
+            <Text className={body}>{listDetails(list)}</Text>
+          </View>
+        </Choice>
+      ))}
+    </>
   )
 }
 
-/** One Lista opened: its description and films in its order, numbered when
- * it is numerada, each with the note its owner wrote. */
-function OpenList({ list, close }: { list: PersonalList; close: () => void }) {
+/** "Nova Lista": the title, then the new Lista opens, private until she makes it public. */
+export function NewList({ nav }: { nav: SocialNav }) {
+  const act = useAct(nav.account)
+  const [title, setTitle] = useState<string | null>(null)
+  async function create() {
+    const made = await act.run('lista-criar', { title: title ?? '' })
+    if (made?.id) {
+      setTitle(null)
+      nav.go({ kind: 'list', id: made.id, owner: nav.me })
+    }
+  }
+  if (title === null)
+    return (
+      <Choice onPress={() => setTitle('')}>
+        <Text className={label}>Nova Lista</Text>
+      </Choice>
+    )
+  return (
+    <View className="gap-2">
+      <Field title="Título" value={title} change={setTitle} limit={100} />
+      <Choice primary onPress={() => void create()}>
+        <Text className={label}>Criar Lista</Text>
+      </Choice>
+      {act.failed && <Failed>{act.failed}</Failed>}
+    </View>
+  )
+}
+
+/** Her Lista's controls: who sees it, numbered, each film moved or taken out, and Excluir. Each change saves the
+ * whole Lista, as the site's editor does. */
+function useListControls({
+  view,
+  nav,
+  saved,
+  gone,
+}: {
+  view: ListView
+  nav: SocialNav
+  saved: () => void
+  gone: () => void
+}) {
+  const act = useAct(nav.account)
+  const { list } = view
+  const save = async (change: Parameters<typeof listSaveBody>[1]) => {
+    if (await act.run('lista-salvar', listSaveBody(list, change))) saved()
+  }
+  const remove = () =>
+    Alert.alert(`Excluir "${list.title}"?`, 'A Lista sai para sempre.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Excluir',
+        style: 'destructive',
+        onPress: () =>
+          void act
+            .run('lista-excluir', { id: list.id })
+            .then((done) => done && gone()),
+      },
+    ])
+  const items = list.items.map(({ film, note }) => ({ film, note }))
+  return {
+    act,
+    bar: (
+      <View className="flex-row flex-wrap gap-2">
+        <Choice
+          selected={list.visibility === 'public'}
+          onPress={() =>
+            void save({
+              visibility: list.visibility === 'public' ? 'private' : 'public',
+            })
+          }
+        >
+          <Text className={label}>
+            {list.visibility === 'public' ? 'Pública' : 'Só eu (privada)'}
+          </Text>
+        </Choice>
+        <Choice
+          selected={list.ranked}
+          onPress={() => void save({ ranked: !list.ranked })}
+        >
+          <Text className={label}>Numerada</Text>
+        </Choice>
+        <Choice quiet onPress={remove}>
+          <Text className={label}>Excluir esta Lista</Text>
+        </Choice>
+      </View>
+    ),
+    item: (index: number) => (
+      <View className="flex-row flex-wrap gap-2">
+        <Choice
+          quiet
+          onPress={() => void save({ items: moveItem(items, index, -1) })}
+        >
+          <Text className={label}>Subir</Text>
+        </Choice>
+        <Choice
+          quiet
+          onPress={() => void save({ items: moveItem(items, index, 1) })}
+        >
+          <Text className={label}>Descer</Text>
+        </Choice>
+        <Choice
+          quiet
+          onPress={() =>
+            void save({ items: items.filter((_, at) => at !== index) })
+          }
+        >
+          <Text className={label}>Tirar</Text>
+        </Choice>
+      </View>
+    ),
+  }
+}
+
+/** Another's Lista: "Copiar para mim", which opens her copy. */
+function CopyChoice({ view, nav }: { view: ListView; nav: SocialNav }) {
+  const act = useAct(nav.account)
+  async function copy() {
+    const made = await act.run('lista-copiar', { id: view.list.id })
+    if (made?.id) nav.go({ kind: 'list', id: made.id, owner: nav.me })
+  }
   return (
     <>
-      <Choice quiet onPress={close}>
-        <Text style={label}>Todas as Listas</Text>
+      <Choice onPress={() => void copy()}>
+        <Text className={label}>Copiar para mim</Text>
       </Choice>
-      <Text accessibilityRole="header" style={heading}>
-        {list.title}
+      {act.failed && <Failed>{act.failed}</Failed>}
+    </>
+  )
+}
+
+function OpenList({
+  view,
+  nav,
+  reload,
+  back,
+}: {
+  view: ListView
+  nav: SocialNav
+  reload: () => void
+  back: () => void
+}) {
+  const { list } = view
+  const owner = view.viewer === 'owner'
+  const all = useListControls({ view, nav, saved: reload, gone: back })
+  const controls = owner ? all : null
+  return (
+    <>
+      {backChoice(back)}
+      <Heading>{list.title}</Heading>
+      <Text className={body}>
+        {owner ? listDetails(list) : `${view.name} · ${listDetails(list)}`}
       </Text>
-      <Text style={body}>{listDetails(list)}</Text>
-      {list.description && <Text style={body}>{list.description}</Text>}
+      {list.description && <Text className={body}>{list.description}</Text>}
+      {controls?.bar}
+      {controls?.act.failed && <Failed>{controls.act.failed}</Failed>}
+      {!owner && <CopyChoice view={view} nav={nav} />}
+      {list.visibility === 'public' && (
+        <ReactLine
+          nav={nav}
+          target={`list:${list.id}`}
+          title={list.title}
+          hearts={0}
+          comments={0}
+        />
+      )}
       {list.items.length === 0 && (
-        <Text style={body}>Esta Lista ainda não tem filmes.</Text>
+        <Text className={body}>Esta Lista ainda não tem filmes.</Text>
       )}
       {list.items.map((item, index) => (
-        <View key={item.film} style={card}>
-          <Text style={label}>
-            {list.ranked ? `${index + 1}. ` : ''}
-            {item.title}
-            {item.year ? ` (${item.year})` : ''}
-          </Text>
-          {item.note && <Text style={body}>{item.note}</Text>}
+        <View key={item.film} className={card}>
+          <Cover
+            film={item.film}
+            title={item.title}
+            poster={view.covers[item.film]}
+          />
+          <View className="flex-1 gap-1">
+            <Text className={label}>
+              {list.ranked ? `${index + 1}. ` : ''}
+              {titled(item)}
+            </Text>
+            {item.note && <Text className={body}>{item.note}</Text>}
+            {controls?.item(index)}
+          </View>
         </View>
       ))}
     </>
   )
 }
 
-const FAILED = {
-  missing: 'Esta Lista não existe mais ou deixou de ser pública.',
-  offline: 'Não foi possível abrir a Lista. Tente de novo.',
-}
-
-const isMissing = (error: unknown) =>
-  error instanceof Object && 'code' in error && error.code === 'missing'
-
-/** Her Listas on a phone (#2110), as "Suas Listas" on the site lists them, or with `owner` the ones she sees of
- * that Perfil (from Amigos), each opening in place. Who may see what is the engine's (`canSee`). */
-export function PersonalListsSection({
-  account,
-  lists,
-  owner = null,
+/** One Lista opened at its owner's Perfil. */
+export function ListScreen({
+  nav,
+  id,
+  owner,
+  back,
 }: {
-  account: PersonalClient
-  lists: PersonalLists
-  /** The name of whose Listas these are; null for her own. */
-  owner?: string | null
+  nav: SocialNav
+  id: string
+  owner: string
+  back: () => void
 }) {
-  const words = listsWords(owner)
-  const [opened, setOpened] = useState<Opened>({ kind: 'none' })
-  async function open(id: string) {
-    setOpened({ kind: 'busy', id })
-    try {
-      setOpened({ kind: 'open', list: await account.list(id) })
-    } catch (error) {
-      setOpened({ kind: 'failed', id, missing: isMissing(error) })
-    }
-  }
-  if (opened.kind === 'open')
-    return (
-      <OpenList list={opened.list} close={() => setOpened({ kind: 'none' })} />
-    )
+  const read = useCallback(
+    () => nav.account.list(id, owner),
+    [nav.account, id, owner],
+  )
+  const { value, reload } = useRead(read)
+  if (typeof value === 'object')
+    return <OpenList view={value} nav={nav} reload={reload} back={back} />
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
-        {words.heading}
-      </Text>
-      {lists.lists.length === 0 && <Text style={body}>{words.empty}</Text>}
-      {opened.kind === 'failed' && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
-          {opened.missing ? FAILED.missing : FAILED.offline}
-        </Text>
+      {backChoice(back, 'Voltar')}
+      {value === 'busy' && <Busy />}
+      {value === 'missing' && (
+        <Failed>Esta Lista não existe mais ou deixou de ser pública.</Failed>
       )}
-      {lists.lists.map((list) => (
-        <ListRow
-          key={list.id}
-          list={list}
-          busy={opened.kind === 'busy'}
-          open={() => void open(list.id)}
-        />
-      ))}
+      {value === 'failed' && (
+        <Failed>Não foi possível abrir a Lista. Tente de novo.</Failed>
+      )}
     </>
   )
 }

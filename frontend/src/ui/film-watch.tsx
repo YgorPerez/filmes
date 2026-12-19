@@ -7,6 +7,7 @@ import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
   POSITION_FAILURE,
   RECOVERY_LABELS,
+  type RecoveryAction,
 } from '@filmes/finder/playback-recovery'
 import {
   useAudioMarkers,
@@ -21,7 +22,7 @@ import {
 } from '@filmes/finder/web-player'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -449,7 +450,7 @@ function SourceFailure({
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
   household: string
 }) {
-  const { links, message, torrents, installers, actions } = failure
+  const { links, message, details, torrents, installers, actions } = failure
   if (torrents)
     return (
       <TorrentSources
@@ -464,19 +465,49 @@ function SourceFailure({
       {links && <PlayerHandoff links={links} />}
       {/* The hand-off already says it could not play. */}
       <FailureMessage message={message} episode={episode} alert={!links} />
-      {/* Retrying and the other sources are the play row and the source
-          choices; a refused account is fixed in the Casa (#2092). */}
-      {actions?.includes('casa') && (
-        <AppLink
-          href={'/casas/' + encodeURIComponent(household)}
-          className={buttonClass({ variant: 'secondary' })}
-        >
-          {RECOVERY_LABELS.casa}
-        </AppLink>
+      {/* The technical cause, so a screenshot says it (#2147). */}
+      {message && details && (
+        <p className="text-caption text-fg-2">{details}</p>
       )}
+      {/* Retrying and the other sources are the play row and the source
+          choices. */}
+      {actions && <RecoveryLinks actions={actions} household={household} />}
       {installers && <MotorInstallers installers={installers} />}
     </>
   )
+}
+
+/** The next steps that leave the player: a refused account is fixed in the
+ * Casa (#2092), and a browser that left the account signs in again, back on
+ * this page (#2171). */
+function RecoveryLinks({
+  actions,
+  household,
+}: {
+  actions: readonly RecoveryAction[]
+  household: string
+}) {
+  const wanted = new Set(actions)
+  const links: [RecoveryAction, string][] = [
+    ['casa', '/casas/' + encodeURIComponent(household)],
+    [
+      'signin',
+      signInPath(
+        typeof window === 'undefined' ? '/' : window.location.pathname,
+      ),
+    ],
+  ]
+  return links
+    .filter(([action]) => wanted.has(action))
+    .map(([action, href]) => (
+      <AppLink
+        key={action}
+        href={href}
+        className={buttonClass({ variant: 'secondary' })}
+      >
+        {RECOVERY_LABELS[action]}
+      </AppLink>
+    ))
 }
 
 /** What failed, with the episode's code when an episode failed (#2121). */

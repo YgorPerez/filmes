@@ -43,6 +43,7 @@ import {
   setRequestAccount,
 } from './server-env'
 import { signingKey } from './session-link'
+import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import {
   OAuthError,
   OAuthErrorCode,
@@ -1671,6 +1672,8 @@ button { width: 100%; padding: .8rem; border: 0; border-radius: 8px; background:
 //   GET  /auth/callback  Google's return, shared by the web login and the
 //                        MCP connector's `/oauth/authorize` (#120)
 //   POST /auth/logout    ends the session
+//   GET  /auth/app       a site link the phone asked for (#2173,
+//                        `site-sign-in.ts`): her session, then the page
 // A refusal goes back to `/entrar?recusa=<code>` (`LoginRefusal`).
 
 export type AuthOptions = {
@@ -1693,6 +1696,13 @@ export type AuthOptions = {
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60
 const HOUR = 60 * 60 * 1000
+/** Wrong keys of a site link (#2173) a network may try before it waits. */
+const SITE_LINK_GUESSES = {
+  max: 10,
+  windowMs: 10 * 60_000,
+  waitMs: 10 * 60_000,
+}
+const siteLinkGuesses = attemptLimit(SITE_LINK_GUESSES)
 
 /** The hash of the client's IP: the last address of `X-Forwarded-For`, the
  * one Nginx appends (`nginx/filmes.conf`), since the client may write the
@@ -1810,18 +1820,65 @@ export class Auth {
   async handle(request: Request): Promise<Response | null> {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/auth/')) return null
-    if (url.pathname === '/auth/google' && request.method === 'GET')
-      return this.start(
-        url.searchParams.get('reivindicar'),
-        url.searchParams.get('voltar'),
-      )
-    if (url.pathname === '/auth/callback' && request.method === 'GET')
-      return this.callback(request)
-    if (url.pathname === '/auth/logout' && request.method === 'POST')
-      return request.headers.get('origin') === this.options.origin
+    const route = this.routes[`${request.method} ${url.pathname}`]
+    return route
+      ? route(request, url.searchParams)
+      : authPlain(404, 'Página não encontrada.')
+  }
+
+  /** Each `/auth/*` route, by `METHOD /path`. */
+  private readonly routes: Record<
+    string,
+    (request: Request, query: URLSearchParams) => Promise<Response> | Response
+  > = {
+    'GET /auth/google': (_, query) =>
+      this.start(query.get('reivindicar'), query.get('voltar')),
+    'GET /auth/callback': (request) => this.callback(request),
+    'GET /auth/app': (request, query) =>
+      this.fromApp(request, query.get('chave')),
+    'POST /auth/logout': (request) =>
+      request.headers.get('origin') === this.options.origin
         ? this.logout(request)
-        : authPlain(403, 'Abra o Finder neste site e tente de novo.')
-    return authPlain(404, 'Página não encontrada.')
+        : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+  }
+
+  /** A one-use link for `holder` to a page of this site (`sitePath`), or
+   * null for any other path or with the login off. */
+  siteLink(holder: { account: string; email: string }, path: unknown) {
+    const target = sitePath(path)
+    const { origin } = this.options
+    if (!target || !origin || !this.google) return null
+    using db = this.database()
+    const key = issueSiteLink(db, holder, target, this.now())
+    return `${origin}/auth/app?chave=${key}`
+  }
+
+  /** A site link opened: the browser gets a session of its Conta, while it
+   * is Dono, and lands on its page. A browser already in that Conta keeps
+   * its session. A wrong key counts for the network, which waits after
+   * ten; while it waits, no key is read, so none is spent. */
+  private async fromApp(request: Request, key: string | null) {
+    const ip = clientIpHash(request)
+    const now = this.now()
+    if (!this.google || siteLinkGuesses.waiting(ip, now))
+      return refused('expirou')
+    const taken = (() => {
+      using db = this.database()
+      return takeSiteLink(db, key, now)
+    })()
+    if (!taken) {
+      siteLinkGuesses.wrong(ip, now)
+      return refused('expirou')
+    }
+    if (!(await this.options.accounts.login(taken.account)))
+      return refused('expirou')
+    const same = this.verifiedSession(request)?.account === taken.account
+    const page = redirect(
+      taken.path,
+      same ? [] : [this.createSession(request, taken.email, taken.account)],
+    )
+    page.headers.set('referrer-policy', 'no-referrer')
+    return page
   }
 
   /** The web login, which keeps the title's page it comes back to
@@ -1954,6 +2011,7 @@ export class Auth {
         gone.account,
         gone.email,
       )
+      db.prepare('DELETE FROM site_links WHERE account = ?').run(gone.account)
       // Each keeps its account since #524; one from before, only the e-mail.
       for (const table of ['oauth_grants', 'oauth_codes', 'oauth_device_codes'])
         db.prepare(

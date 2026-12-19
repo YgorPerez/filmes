@@ -93,7 +93,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfis' }).click()
+  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
@@ -394,7 +394,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfis' }).click()
+  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
   await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
   await snap(page, info, 'picker-restored')
   await page.getByRole('button', { name: 'Assistir sozinho' }).click()
@@ -402,7 +402,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfis' }).click()
+  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
 }
 
 async function exploreTitles(page: Page, info: TestInfo) {

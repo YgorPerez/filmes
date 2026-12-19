@@ -1,3 +1,4 @@
+import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { LoginRefusal } from '#/content/paths'
 import type { TraktError, PeopleRefusal } from '#/content/gallery-search'
 import {
@@ -10,7 +11,6 @@ import {
   type ChoiceRefusal,
   type ModerationNotice,
   type ModerationRefusal,
-  FLAG_REASON_LABELS,
   FLAG_REASONS,
 } from '#/content/person-action'
 import { listed, MONTHS } from './dates'

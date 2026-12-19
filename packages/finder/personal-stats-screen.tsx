@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { accent, actionColor, body, heading, surface } from './cinema'
+import { actionColor, body, heading, surface, alert } from './cinema'
 import { theme } from './theme'
 import type { PersonalClient } from './personal'
 import {
@@ -43,7 +43,9 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
           accessibilityLabel={`${row.label}: ${row.value}`}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
         >
-          <Text style={{ ...body, width: 48 }}>{row.label}</Text>
+          <Text className={body} style={{ width: 48 }}>
+            {row.label}
+          </Text>
           <View style={{ flex: 1, height: 10 }}>
             <View
               style={{
@@ -54,7 +56,7 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
               }}
             />
           </View>
-          <Text style={{ ...body, minWidth: 28, textAlign: 'right' }}>
+          <Text className={body} style={{ minWidth: 28, textAlign: 'right' }}>
             {row.value}
           </Text>
         </View>
@@ -66,7 +68,7 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={card}>
-      <Text accessibilityRole="header" style={label}>
+      <Text accessibilityRole="header" className={label}>
         {title}
       </Text>
       {children}
@@ -79,7 +81,7 @@ function Ranking({ title, items }: { title: string; items: PersonalRank[] }) {
   return (
     <Section title={title}>
       {items.map((item) => (
-        <Text key={item.label} style={body}>
+        <Text key={item.label} className={body}>
           {item.label} · {rankDetails(item)}
         </Text>
       ))}
@@ -103,7 +105,7 @@ function YearTabs({
           selected={stats.year === year}
           onPress={() => pick(year)}
         >
-          <Text style={label}>{year ?? 'Sempre'}</Text>
+          <Text className={label}>{year ?? 'Sempre'}</Text>
         </Choice>
       ))}
     </ScrollView>
@@ -115,15 +117,15 @@ function Summary({ stats }: { stats: PersonalStats }) {
   const shows = showsLine(stats)
   return (
     <>
-      <Text style={label}>{statsTiles(stats).join(' · ')}</Text>
+      <Text className={label}>{statsTiles(stats).join(' · ')}</Text>
       {stats.totals.withoutDuration > 0 && (
-        <Text style={body}>
+        <Text className={body}>
           {withoutDuration(stats.totals.withoutDuration)}
         </Text>
       )}
-      {shows !== '' && <Text style={body}>Séries: {shows}</Text>}
+      {shows !== '' && <Text className={body}>Séries: {shows}</Text>}
       <Section title="Notas">
-        <Text style={body}>{ratingsLead(stats)}</Text>
+        <Text className={body}>{ratingsLead(stats)}</Text>
         {stats.ratings.count > 0 && (
           <Bars
             rows={stats.ratings.buckets.map((value, index) => ({
@@ -136,7 +138,7 @@ function Summary({ stats }: { stats: PersonalStats }) {
       {(lines.length > 0 || stats.calendar.bars.length > 0) && (
         <Section title="Calendário">
           {lines.map((line) => (
-            <Text key={line} style={body}>
+            <Text key={line} className={body}>
               {line}
             </Text>
           ))}
@@ -155,7 +157,7 @@ function Summary({ stats }: { stats: PersonalStats }) {
 function StatsBody({ stats }: { stats: PersonalStats }) {
   if (stats.totals.films === 0 && stats.shows.episodes === 0)
     return (
-      <Text style={body}>
+      <Text className={body}>
         {stats.year === null
           ? 'Você ainda não tem nenhum filme visto. Importe seu Letterboxd ou dê Notas no site, e as estatísticas aparecem aqui.'
           : `Você não tem nenhum filme visto com data em ${stats.year}.`}
@@ -177,7 +179,7 @@ function StatsBody({ stats }: { stats: PersonalStats }) {
       {RANKINGS.map(({ key, title }) => (
         <Ranking key={key} title={title} items={stats.rankings[key]} />
       ))}
-      <Text style={body}>
+      <Text className={body}>
         Idiomas, temas, o resto da equipe, o Progresso e a Retrospectiva estão
         nas Estatísticas do site.
       </Text>
@@ -211,9 +213,9 @@ export function PersonalStatsArea({
   return (
     <>
       <Choice quiet onPress={back}>
-        <Text style={label}>Voltar</Text>
+        <Text className={label}>Voltar</Text>
       </Choice>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         Suas estatísticas
       </Text>
       {shown.kind === 'loading' && (
@@ -224,7 +226,7 @@ export function PersonalStatsArea({
       )}
       {shown.kind === 'error' && (
         <>
-          <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+          <Text accessibilityRole="alert" className={alert}>
             Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.
           </Text>
           <Choice
@@ -233,7 +235,7 @@ export function PersonalStatsArea({
               setRequest({ ...request, attempt: request.attempt + 1 })
             }
           >
-            <Text style={label}>Tentar novamente</Text>
+            <Text className={label}>Tentar novamente</Text>
           </Choice>
         </>
       )}

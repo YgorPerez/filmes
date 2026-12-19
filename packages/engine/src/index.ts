@@ -548,6 +548,10 @@ export {
   type Tonight,
   tonightOf,
   sessionTonight,
+  sessionWaiting,
+  sessionVotesOf,
+  waitingOf,
+  castVotesNow,
   type ConfirmTonightRequest,
   type ConfirmTonight,
   confirmTonight,
@@ -630,6 +634,7 @@ export {
   readHouseholdAccess,
 } from './households/access.ts'
 export * from './households/history.ts'
+export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
 export {
   childMayPlay,

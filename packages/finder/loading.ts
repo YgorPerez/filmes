@@ -1,0 +1,119 @@
+import type { PageShape } from './page-shape.ts'
+
+// The app's shell while a page opens (#2148): the header and the tabs of her
+// last shelves stay, and only the content area shows the page's skeleton.
+
+/** A tab of the phone's bar and the TV's rail. */
+export type Tab = 'today' | 'explore' | 'download' | 'you'
+
+type Screen = { kind: string; search?: unknown; tab?: Tab; shell?: unknown }
+
+/** The page on its way, in place of the content. */
+export type Opening = {
+  kind: 'start'
+  shape: PageShape
+  /** Her shelves are on their way: a refused token sends her to the login. */
+  shelves: boolean
+  tab?: Tab
+  /** At a cold launch, her shell once the phone knows whose Início is on
+   * its way (#2170). */
+  shell?: unknown
+}
+
+const TABS: Readonly<Record<string, Tab>> = {
+  downloads: 'download',
+  library: 'download',
+  unlock: 'download',
+  menu: 'you',
+  you: 'you',
+  device: 'you',
+  accounts: 'you',
+  social: 'you',
+}
+
+/** The tab a screen lights; none on a screen without the shell. */
+export function screenTab(screen: Screen): Tab | undefined {
+  if (screen.kind === 'shelf') return screen.search ? 'explore' : 'today'
+  // An error keeps the tab of the page that failed (#2170).
+  if (screen.kind === 'start' || screen.kind === 'error') return screen.tab
+  return TABS[screen.kind]
+}
+
+/** The shelf screen whose header and tabs stay on her other pages; the
+ * picker, the login and the pairing leave it behind. Her Início on its way
+ * at a cold launch brings its own. */
+export function shellAfter<S extends Screen>(
+  shell: S | undefined,
+  screen: S,
+): S | undefined {
+  if (screen.kind === 'shelf') return screen
+  if (screen.kind === 'start' && screen.shell) return screen.shell as S
+  if (['profiles', 'login', 'pair'].includes(screen.kind)) return undefined
+  return shell
+}
+
+/** Where her shell shows its tabs (#2170): the phone's bar on every page
+ * that lights a tab, and the TV's rail on every one but Início, whose own
+ * menu is the rail. */
+export function shellChrome({
+  tab,
+  television,
+  catalog,
+}: {
+  tab: Tab | undefined | false
+  television: boolean
+  catalog: boolean
+}) {
+  return { tabs: !!tab && !television, rail: !!tab && television && !catalog }
+}
+
+/** The loading screen for a page opened from `current`: the tab she tapped,
+ * or the one she was on. */
+export function opening(
+  current: Screen,
+  {
+    shelves = false,
+    shape,
+    tab,
+  }: { shelves?: boolean; shape?: PageShape; tab?: Tab },
+): Opening {
+  return {
+    kind: 'start',
+    shape: shape ?? (shelves ? 'home' : 'text'),
+    shelves,
+    tab: tab ?? screenTab(current),
+  }
+}
+
+/** The shelves she last saw with the same people, shown at once while the
+ * new ones come. */
+export function shelfMemory<T>() {
+  const saved = new Map<string, T>()
+  const key = (people: readonly string[], chooser: string) =>
+    JSON.stringify([people, chooser])
+  return {
+    recall: (people: readonly string[], chooser: string) =>
+      saved.get(key(people, chooser)),
+    remember(people: readonly string[], chooser: string, shelves: T) {
+      saved.set(key(people, chooser), shelves)
+    },
+  }
+}
+
+type Shown = { kind: string; viewers?: readonly { person: string }[] }
+
+const sameViewers = (a: Shown, b: Shown) =>
+  JSON.stringify(a.viewers?.map((v) => v.person)) ===
+  JSON.stringify(b.viewers?.map((v) => v.person))
+
+/** What she sees once a kept page came newer from the server (#2152): the
+ * same people's shelves take the new rows, and keep the title or the search
+ * she opened on them; the picker takes the new profiles. Any other page
+ * stays as it is. */
+export function freshScreen<S extends Shown>(current: S, next: S): S {
+  if (current.kind !== next.kind) return current
+  if (current.kind === 'profiles') return next
+  if (current.kind !== 'shelf' || !sameViewers(current, next)) return current
+  const { shelf } = next as S & { shelf: unknown }
+  return { ...current, shelf }
+}

@@ -55,7 +55,7 @@ internal fun Button.cinemaStyle(primary: Boolean = false) {
         addState(normal, pill(if (primary) brand else fg.seenThrough(.25f), dp(30)))
     }
     setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
-    typeface = cinemaFont("archivo-latin-650")
+    typeface = cinemaFont("archivo-strong")
     textToken(R.dimen.finder_text_control_m)
     setSingleLine()
     setPadding(dp(15), 0, dp(15), 0)
@@ -91,7 +91,7 @@ internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: Strin
 internal fun Button.setIcon(icon: Int, number: String? = null) {
     val side = (layoutParams?.width ?: dp(56)) * 11 / 20
     val base = requireNotNull(context.getDrawable(icon)).mutate()
-    val drawable = if (number == null) base else Numbered(base, number, cinemaFont("archivo-latin-650"))
+    val drawable = if (number == null) base else Numbered(base, number, cinemaFont("archivo-strong"))
     drawable.setBounds(0, 0, side, side)
     setCompoundDrawables(drawable, null, null, null)
     compoundDrawableTintList = textColors
@@ -116,7 +116,7 @@ internal fun Button.barStyle(icon: Int, label: String) {
         addState(normal, pill(Color.TRANSPARENT, dp(12)))
     }
     setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
-    typeface = cinemaFont("archivo-latin-650")
+    typeface = cinemaFont("archivo-strong")
     textToken(R.dimen.finder_text_caption)
     setSingleLine()
     val drawable = requireNotNull(context.getDrawable(icon)).mutate().apply { setBounds(0, 0, dp(26), dp(26)) }
@@ -177,7 +177,7 @@ private class Numbered(private val base: Drawable, private val number: String, f
 internal fun AlertDialog.cinemaDialog() = apply {
     window?.let { it.setBackgroundDrawable(pill(context.token(R.color.finder_raised).seenThrough(.98f), it.decorView.dp(18))) }
     findViewById<TextView>(android.R.id.message)?.apply {
-        typeface = cinemaFont("archivo-latin-500")
+        typeface = cinemaFont("archivo-regular")
         setTextColor(token(R.color.finder_fg))
         textToken(R.dimen.finder_text_body_l)
     }
@@ -185,7 +185,7 @@ internal fun AlertDialog.cinemaDialog() = apply {
         getButton(which)?.apply {
             isAllCaps = false
             minimumHeight = dp(48)
-            typeface = cinemaFont("archivo-latin-650")
+            typeface = cinemaFont("archivo-strong")
             setTextColor(token(if (which == AlertDialog.BUTTON_POSITIVE) R.color.finder_brand_ink else R.color.finder_fg))
         }
     }
@@ -200,7 +200,7 @@ internal fun AlertDialog.styleOptions() {
         setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
             override fun onChildViewAdded(parent: View, child: View) {
                 (child as? TextView)?.apply {
-                    typeface = cinemaFont("archivo-latin-650")
+                    typeface = cinemaFont("archivo-strong")
                     setTextColor(token(R.color.finder_fg))
                 }
             }

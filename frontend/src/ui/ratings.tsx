@@ -1327,7 +1327,7 @@ function PosterFace({
     <>
       <span className="relative block">
         <PosterImage
-          fraction={film.fraction}
+          fraction={film.progress}
           src={film.poster}
           title={film.title}
           sizes={GALLERY_SIZES}
@@ -1425,7 +1425,7 @@ function Poster({
   rateFor: string | null
 }) {
   const live = useRouterHydrated()
-  const name = GALLERY.poster(film.title, film.year)
+  const name = GALLERY.poster(film.title, film.year ?? null)
   if (!live && rateFor !== null)
     return <PlainRate film={film} action={rateFor} name={name} />
   const face = <PosterFace film={film} mark={mark} open={open} />
@@ -1537,7 +1537,14 @@ function useGalleryRatingDraft(
   const mark = (film: Film, value: number | 'seen' | null) => {
     const next = { ...local }
     if (shared && typeof value === 'number') {
-      saveDraft(person, withRating(loadDraft(person), film, value))
+      saveDraft(
+        person,
+        withRating(
+          loadDraft(person),
+          { ...film, year: film.year ?? null },
+          value,
+        ),
+      )
       delete next[film.id]
     } else {
       if (shared) saveDraft(person, withoutRating(loadDraft(person), film.id))

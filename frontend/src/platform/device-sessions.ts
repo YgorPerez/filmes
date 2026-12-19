@@ -1,0 +1,145 @@
+import {
+  billboard,
+  pyStrValue,
+  readSession,
+  sessionVotesOf,
+  waitingOf,
+  tvSessionRead,
+  tvSessions,
+  tvVote,
+  type Billboard,
+  type Engine,
+  type Outcome,
+} from '@filmes/engine'
+import type { SessionView, SessionVote } from '@filmes/finder/session-view'
+import { sessionInvite } from './session-link'
+import { sessionView, type SessionSource } from './session-view'
+import { voteNow } from './session-votes'
+
+// The Sessões of a Casa on its TV and phone (#2156): `POST /api/tv/sessoes`
+// lists the open ones, `POST /api/tv/sessao-ler` returns one as the Sessão's
+// view model, the same the web's Cartaz reads, for the Casa (no Evidence).
+// A device that sends the `revision` it has gets `{same: true}` while
+// nothing changed: it asks again every few seconds while the Sessão is on
+// its screen. With `person`, the profile chosen on it, the view carries her
+// Votos, and `POST /api/tv/sessao-votar` casts one for her (#2172).
+
+/** `sessao-ler`: the Sessão `session` for the device `token`, with the
+ * Votos of `voter` when she is one of its Presentes. */
+export async function deviceSessionRead(
+  engine: Engine,
+  token: string,
+  session: string,
+  revision?: string,
+  voter?: string,
+): Promise<Outcome<SessionView | { same: true }>> {
+  const read = await engine.run(tvSessionRead(token, session, voter))
+  if (read.exitCode !== 0) return read
+  const { billboard, waiting, date, mine, votes, canVote } = read.output
+  const open = billboard.open && !billboard.tonight?.confirmed
+  const view = await sessionView(
+    engine,
+    {
+      billboard,
+      waiting,
+      date,
+      invite: open ? await sessionInvite(engine, session) : null,
+      canConfirm: mine,
+      voter: canVote ? { votes } : null,
+    },
+    { kind: 'casa' },
+  )
+  return {
+    exitCode: 0,
+    output: view.revision === revision ? { same: true } : view,
+  }
+}
+
+/** `sessoes`: the open Sessões of the device's Casa. */
+export const deviceSessions = (engine: Engine, token: string) =>
+  engine.run(tvSessions(token))
+
+/** A Voto as the phone and the TV send it (#2172). */
+export type VoteAsked = { session: string; film: string; vote: SessionVote }
+
+/** The Voto of a device's body, or null when it cannot be one. */
+export function voteAsked(body: Record<string, unknown>): VoteAsked | null {
+  const { session, film, vote } = body
+  return typeof session === 'string' &&
+    typeof film === 'string' &&
+    (vote === 'yes' || vote === 'no')
+    ? { session, film, vote }
+    : null
+}
+
+/** What a cast Voto answers: the match it made, if any. */
+export const voted = (
+  cast: Outcome<{ match: { film: string; title: string } | null }>,
+): Outcome<{ ok: true; match: { film: string; title: string } | null }> =>
+  cast.exitCode === 0
+    ? { exitCode: 0, output: { ok: true, match: cast.output.match } }
+    : cast
+
+/** `sessao-votar`: the device votes for `person`, a Presente of a Sessão of
+ * its Casa, and the Sessão is redone when a film left. */
+export async function deviceVote(
+  engine: Engine,
+  token: string,
+  person: string,
+  { session, film, vote }: VoteAsked,
+) {
+  return voted(
+    await voteNow(engine, session, () =>
+      engine.run(tvVote(token, session, person, [{ film, vote }])),
+    ),
+  )
+}
+
+/** The Sessão `id` as `person` sees it: the web Cartaz's view, with her
+ * Votos while she is a Presente and they are open. */
+export async function personSessionView(
+  engine: Engine,
+  id: string,
+  person: string,
+): Promise<Outcome<SessionView>> {
+  const [made, read, votes] = await Promise.all([
+    engine.run(billboard({ session: id })),
+    engine.run(readSession(id)),
+    engine.run(sessionVotesOf(id, person)),
+  ])
+  if (read.exitCode !== 0) return read
+  if (made.exitCode !== 0) return made
+  if (votes.exitCode !== 0) return votes
+  const source = await personSource(engine, person, {
+    billboard: made.output.billboard,
+    front: read.output.frontmatter,
+    votes: votes.output,
+  })
+  const view = await sessionView(engine, source, { kind: 'person', person })
+  return { exitCode: 0, output: view }
+}
+
+type PersonRead = {
+  billboard: Billboard
+  front: Parameters<typeof waitingOf>[0]
+  votes: Readonly<Record<string, SessionVote>>
+}
+
+/** What `person` sees of a Sessão: Hoje é este hers to confirm, her Votos
+ * and the invite while she is a Presente. */
+async function personSource(
+  engine: Engine,
+  person: string,
+  { billboard: model, front, votes }: PersonRead,
+): Promise<SessionSource> {
+  const attends = model.attendees.some((p) => p.slug === person)
+  const open = model.open && !model.tonight?.confirmed
+  return {
+    billboard: model,
+    waiting: waitingOf(front),
+    date: pyStrValue(front.get('date') ?? ''),
+    invite: open && attends ? await sessionInvite(engine, model.session) : null,
+    canConfirm: attends,
+    voter: attends ? { votes } : null,
+  }
+}

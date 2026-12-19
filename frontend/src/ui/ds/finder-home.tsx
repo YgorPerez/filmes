@@ -243,9 +243,10 @@ function FinderHero({
   )
 }
 
-/** The Finder's one title card (#1973): the poster with a thin bar along its
- * bottom edge for what she saw and the episode tag of a series, then the
- * title and the year with the previsto. The link around it carries the
+/** The Finder's one title card (#1973): the poster with her Já vi (#2151),
+ * a thin bar along its bottom edge for what she saw and the episode tag of
+ * a series, then the title and the year with the previsto or the IMDb
+ * rating. The link around it carries the
  * words (`cardLabel`). A page whose heading already names the title
  * draws it without the caption. */
 export function FinderCard({
@@ -270,6 +271,12 @@ export function FinderCard({
         {film.episode && (
           <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
             {film.episode.code}
+          </span>
+        )}
+        {film.seen != null && (
+          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
+            <Icon name="check" size={12} />
+            {film.seen !== 'seen' && String(film.seen).replace('.', ',')}
           </span>
         )}
         {(percent > 0 || film.episode) && (
@@ -424,7 +431,7 @@ export const FINDER_MENU_ITEM =
 
 /** The bar's actions: Explorar (search and filters) on the home, and the
  * viewers' avatars, which open the menu with what the caller puts in it:
- * Trocar perfis and the settings. */
+ * Trocar de perfil and the settings. */
 export function FinderBarActions({
   explore,
   viewers,

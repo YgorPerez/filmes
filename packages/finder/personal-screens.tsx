@@ -1,33 +1,37 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
-import { Choice, label } from './access'
-import { accent, body, codeStyle, heading, surface } from './cinema'
-import { EntryCard, FriendsSection } from './friends-screens'
-import { PersonalListsSection } from './personal-lists'
+import { Choice, label, link } from './access'
+import { body, codeStyle, heading, surface, alert } from './cinema'
+import { FriendsSection } from './friends-screens'
+import { ListRows, ListScreen, NewList } from './personal-lists'
+import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
+import { SiteLinks } from './site-links'
 import {
   appendPage,
-  memberSince,
-  profileCounts,
-  watchDetails,
   type PersonalClient,
-  type PersonalHistory,
-  type PersonalLists,
   type PersonalPairing,
-  type PersonalProfile,
-  type PersonalWatch,
 } from './personal'
+import type { HistoryView, ProfileView } from './social-views'
+import {
+  Failed,
+  Heading,
+  type SocialNav,
+  type SocialRoute,
+} from './social-parts'
+import {
+  FollowsScreen,
+  ProfileHeader,
+  ProfileScreen,
+  ReactionsScreen,
+  WatchCard,
+} from './social-screens'
 
 type State =
   | { kind: 'loading' }
   | { kind: 'out'; notice?: string }
   | { kind: 'pair'; pairing: PersonalPairing; notice?: string }
-  | {
-      kind: 'in'
-      profile: PersonalProfile
-      history: PersonalHistory
-      lists: PersonalLists
-    }
+  | { kind: 'in'; profile: ProfileView; history: HistoryView }
   | { kind: 'error' }
 
 const NOTICES = {
@@ -38,99 +42,148 @@ const NOTICES = {
     'Uma Pessoa do Finder já tem esse e-mail. Reivindique-a no site e entre de novo.',
 }
 
-function Watch({ watch }: { watch: PersonalWatch }) {
-  return (
-    <EntryCard
-      title={`${watch.title}${watch.year ? ` (${watch.year})` : ''}`}
-      details={watchDetails(watch)}
-      text={watch.text}
-      spoiler={watch.spoiler}
-    />
-  )
-}
-
 /** Her Histórico, the pages read so far, with "Mais do Histórico". */
 function HistorySection({
   history,
   more,
   nextPage,
+  nav,
 }: {
-  history: PersonalHistory
+  history: HistoryView
   more: 'idle' | 'busy' | 'failed'
   nextPage: () => void
+  nav: SocialNav
 }) {
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
-        Histórico
-      </Text>
+      <Heading>Histórico</Heading>
       {history.items.length === 0 && (
-        <Text style={body}>
+        <Text className={body}>
           O que você vir aparece aqui, do mais novo para o mais antigo.
         </Text>
       )}
       {history.items.map((watch, index) => (
-        <Watch key={`${watch.film}-${watch.day}-${index}`} watch={watch} />
+        <WatchCard key={`${watch.id}-${index}`} watch={watch} nav={nav} />
       ))}
       {more === 'failed' && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
-          Não foi possível ler mais. Tente de novo.
-        </Text>
+        <Failed>Não foi possível ler mais. Tente de novo.</Failed>
       )}
       {history.next && more !== 'busy' && (
         <Choice onPress={nextPage}>
-          <Text style={label}>Mais do Histórico</Text>
+          <Text className={label}>Mais do Histórico</Text>
         </Choice>
       )}
     </>
   )
 }
 
-function Profile({ profile }: { profile: PersonalProfile }) {
-  return (
-    <View style={{ gap: 6 }}>
-      <Text accessibilityRole="header" style={heading}>
-        {profile.name}
-      </Text>
-      <Text style={body}>{memberSince(profile.memberSince)}</Text>
-      {!profile.public && (
-        <Text style={body}>Seu Perfil está fechado: só você o vê.</Text>
-      )}
-      {profile.public && !profile.showHistory && (
-        <Text style={body}>Só você vê o seu Histórico.</Text>
-      )}
-      <Text style={body}>{profileCounts(profile).join(' · ')}</Text>
-      {profile.favorites.length > 0 && (
-        <>
-          <Text style={label}>Favoritos</Text>
-          {profile.favorites.map((favorite) => (
-            <Text key={favorite.film} style={body}>
-              {favorite.title}
-              {favorite.year ? ` (${favorite.year})` : ''}
-            </Text>
-          ))}
-        </>
-      )}
-    </View>
-  )
-}
-
-/** Where she stands: out, or in with her Perfil, the first page of
- * her Histórico and her Listas. A refused sign-in (`pair`) is out. */
+/** Where she stands: out, or in with her Perfil (Favoritos and Listas) and the first page of her Histórico. A refused
+ * sign-in (`pair`) is out. */
 async function signedInState(account: PersonalClient): Promise<State> {
   try {
     if (!(await account.signedIn())) return { kind: 'out' }
-    const [profile, history, lists] = await Promise.all([
+    const [profile, history] = await Promise.all([
       account.profile(),
       account.history(),
-      account.lists(),
     ])
-    return { kind: 'in', profile, history, lists }
+    return { kind: 'in', profile, history }
   } catch (error) {
     const code =
       error instanceof Object && 'code' in error ? error.code : undefined
     return code === 'pair' ? { kind: 'out' } : { kind: 'error' }
   }
+}
+
+/** The screen a route opens over the tabs. */
+function RouteScreen({
+  route,
+  nav,
+  back,
+}: {
+  route: SocialRoute
+  nav: SocialNav
+  back: () => void
+}) {
+  switch (route.kind) {
+    case 'profile':
+      return (
+        <ProfileScreen
+          nav={nav}
+          handle={route.handle}
+          asFollower={route.asFollower}
+          back={back}
+        />
+      )
+    case 'list':
+      return (
+        <ListScreen nav={nav} id={route.id} owner={route.owner} back={back} />
+      )
+    case 'reactions':
+      return (
+        <ReactionsScreen
+          nav={nav}
+          target={route.target}
+          title={route.title}
+          back={back}
+        />
+      )
+    case 'follows':
+      return (
+        <FollowsScreen
+          nav={nav}
+          handle={route.handle}
+          name={route.name}
+          side={route.side}
+          back={back}
+        />
+      )
+    case 'stats':
+      return <PersonalStatsArea account={nav.account} back={back} />
+  }
+}
+
+/** Você: her Perfil, as the others see it too, her Estatísticas, the site's admin pages (#2173), her Listas (Nova Lista) and her Histórico. */
+function YouTab({
+  state,
+  nav,
+  more,
+  nextPage,
+}: {
+  state: Extract<State, { kind: 'in' }>
+  nav: SocialNav
+  more: 'idle' | 'busy' | 'failed'
+  nextPage: () => void
+}) {
+  const { profile } = state
+  return (
+    <>
+      <ProfileHeader view={profile} nav={nav} />
+      {profile.profile.public && profile.profile.showHistory === false && (
+        <Text className={body}>Só você vê o seu Histórico.</Text>
+      )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Choice onPress={() => nav.go({ kind: 'stats' })}>
+          <Text className={label}>Estatísticas</Text>
+        </Choice>
+        <Choice
+          onPress={() =>
+            nav.go({ kind: 'profile', handle: nav.me, asFollower: true })
+          }
+        >
+          <Text className={label}>Como os outros me veem</Text>
+        </Choice>
+      </View>
+      <SiteLinks open={nav.account.openSite} />
+      <ListRows nav={nav} lists={profile.lists} />
+      <NewList nav={nav} />
+      <HistorySection
+        history={state.history}
+        more={more}
+        nextPage={nextPage}
+        nav={nav}
+      />
+    </>
+  )
 }
 
 /** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
@@ -139,15 +192,15 @@ export function PersonalArea({
   account,
   openUrl,
   back,
+  listen,
 }: {
   account: PersonalClient
   openUrl: (url: string) => void
   back: () => void
+  /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
+  listen?: (listener: (event: PageEvent) => void) => () => void
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
-  const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
-  const [tab, setTab] = useState<'you' | 'friends'>('you')
-  const [stats, setStats] = useState(false)
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void signedInState(account).then(setState)
@@ -169,6 +222,20 @@ export function PersonalArea({
   useEffect(() => {
     void signedInState(account).then(setState)
   }, [account])
+  useEffect(
+    () =>
+      listen?.((event) => {
+        if (event.kind === 'refused' && event.personal)
+          setState({ kind: 'out' })
+        if (event.kind === 'fresh' && event.key.startsWith('conta:'))
+          void signedInState(account).then((next) =>
+            setState((current) =>
+              current.kind === 'in' && next.kind === 'in' ? next : current,
+            ),
+          )
+      }),
+    [account, listen],
+  )
   useEffect(() => {
     if (state.kind !== 'pair') return
     const subscription = AppState.addEventListener('change', (next) => {
@@ -185,16 +252,6 @@ export function PersonalArea({
       openUrl(pairing.url)
     } catch {
       setState({ kind: 'error' })
-    }
-  }
-  async function nextPage(shown: Extract<State, { kind: 'in' }>) {
-    setMore('busy')
-    try {
-      const page = await account.history(shown.history.next)
-      setState({ ...shown, history: appendPage(shown.history, page) })
-      setMore('idle')
-    } catch {
-      setMore('failed')
     }
   }
   function signOut() {
@@ -216,7 +273,7 @@ export function PersonalArea({
   }
   const backButton = (
     <Choice quiet onPress={back}>
-      <Text style={label}>Voltar</Text>
+      <Text className={label}>Voltar</Text>
     </Choice>
   )
 
@@ -240,12 +297,12 @@ export function PersonalArea({
     case 'error':
       return (
         <>
-          <Text accessibilityRole="alert" style={heading}>
+          <Text accessibilityRole="alert" className={heading}>
             Não foi possível abrir a sua Conta
           </Text>
-          <Text style={body}>Confira sua conexão e tente de novo.</Text>
+          <Text className={body}>Confira sua conexão e tente de novo.</Text>
           <Choice primary onPress={load}>
-            <Text style={label}>Tentar novamente</Text>
+            <Text className={label}>Tentar novamente</Text>
           </Choice>
           {backButton}
         </>
@@ -253,21 +310,21 @@ export function PersonalArea({
     case 'out':
       return (
         <>
-          <Text accessibilityRole="header" style={heading}>
+          <Text accessibilityRole="header" className={heading}>
             Sua Conta
           </Text>
           {state.notice && (
-            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+            <Text accessibilityRole="alert" className={alert}>
               {state.notice}
             </Text>
           )}
-          <Text style={body}>
+          <Text className={body}>
             Entre com a sua Conta do Google para ver o seu Perfil, o seu
             Histórico, as suas Listas, as suas Estatísticas e os seus Amigos
             neste celular, como no site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
-            <Text style={label}>Entrar com Google</Text>
+            <Text className={label}>Entrar com Google</Text>
           </Choice>
           {backButton}
         </>
@@ -275,72 +332,110 @@ export function PersonalArea({
     case 'pair':
       return (
         <>
-          <Text accessibilityRole="header" style={heading}>
+          <Text accessibilityRole="header" className={heading}>
             Entrar com a sua Conta
           </Text>
-          <Text style={body}>
+          <Text className={body}>
             Confira no navegador se o código é o mesmo e entre com o Google.
             Depois volte ao Finder.
           </Text>
           {state.notice && (
-            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+            <Text accessibilityRole="alert" className={alert}>
               {state.notice}
             </Text>
           )}
-          <Text selectable style={codeStyle}>
+          <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
             {state.pairing.code}
           </Text>
           <Choice onPress={() => openUrl(state.pairing.url)}>
-            <Text style={label}>Abrir o navegador</Text>
+            <Text className={label}>Abrir o navegador</Text>
           </Choice>
           <Choice primary onPress={() => void confirm(state.pairing)}>
-            <Text style={label}>Já confirmei</Text>
+            <Text className={label}>Já confirmei</Text>
           </Choice>
           {backButton}
         </>
       )
     case 'in':
-      if (stats)
-        return (
-          <PersonalStatsArea account={account} back={() => setStats(false)} />
-        )
       return (
-        <>
-          {backButton}
-          <View
-            accessibilityRole="tablist"
-            style={{ flexDirection: 'row', gap: 8 }}
-          >
-            <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
-              <Text style={label}>Você</Text>
-            </Choice>
-            <Choice
-              selected={tab === 'friends'}
-              onPress={() => setTab('friends')}
-            >
-              <Text style={label}>Amigos</Text>
-            </Choice>
-          </View>
-          {tab === 'friends' ? (
-            <FriendsSection account={account} />
-          ) : (
-            <>
-              <Profile profile={state.profile} />
-              <Choice onPress={() => setStats(true)}>
-                <Text style={label}>Estatísticas</Text>
-              </Choice>
-              <PersonalListsSection account={account} lists={state.lists} />
-              <HistorySection
-                history={state.history}
-                more={more}
-                nextPage={() => void nextPage(state)}
-              />
-            </>
-          )}
-          <Choice quiet onPress={signOut}>
-            <Text style={{ ...label, color: accent }}>Sair da sua Conta</Text>
-          </Choice>
-        </>
+        <SignedIn
+          account={account}
+          state={state}
+          change={setState}
+          signOut={signOut}
+          backButton={backButton}
+        />
       )
   }
+}
+
+/** Signed in: Você and Amigos as tabs, and the screens a tap opens over them (a Perfil, a Lista, the comments), each
+ * closed by Voltar back to where she was. Coming back to the tabs reads Você again, so a Lista she changed shows. */
+function SignedIn({
+  account,
+  state,
+  change,
+  signOut,
+  backButton,
+}: {
+  account: PersonalClient
+  state: Extract<State, { kind: 'in' }>
+  change: (state: State) => void
+  signOut: () => void
+  backButton: ReactNode
+}) {
+  const [stack, setStack] = useState<SocialRoute[]>([])
+  const [tab, setTab] = useState<'you' | 'friends'>('you')
+  const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const nav: SocialNav = {
+    account,
+    me: state.profile.profile.handle,
+    go: (route) => setStack((open) => [...open, route]),
+  }
+  const top = stack.at(-1)
+  function back() {
+    setStack((open) => open.slice(0, -1))
+    if (stack.length === 1) void signedInState(account).then(change)
+  }
+  async function nextPage() {
+    setMore('busy')
+    try {
+      const page = await account.history(state.history.next)
+      change({ ...state, history: appendPage(state.history, page) })
+      setMore('idle')
+    } catch {
+      setMore('failed')
+    }
+  }
+  if (top)
+    return <RouteScreen key={stack.length} route={top} nav={nav} back={back} />
+  return (
+    <>
+      {backButton}
+      <View
+        accessibilityRole="tablist"
+        style={{ flexDirection: 'row', gap: 8 }}
+      >
+        <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
+          <Text className={label}>Você</Text>
+        </Choice>
+        <Choice selected={tab === 'friends'} onPress={() => setTab('friends')}>
+          <Text className={label}>Amigos</Text>
+        </Choice>
+      </View>
+      {tab === 'friends' ? (
+        <FriendsSection nav={nav} />
+      ) : (
+        <YouTab
+          state={state}
+          nav={nav}
+          more={more}
+          nextPage={() => void nextPage()}
+        />
+      )}
+      <Choice quiet onPress={signOut}>
+        <Text className={link}>Sair da sua Conta</Text>
+      </Choice>
+    </>
+  )
 }

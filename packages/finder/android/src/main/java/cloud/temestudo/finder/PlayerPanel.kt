@@ -80,7 +80,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         setOnClickListener { back() }
     }
     private val title = TextView(context).apply {
-        typeface = cinemaFont("archivo-latin-650")
+        typeface = cinemaFont("archivo-strong")
         textToken(R.dimen.finder_text_title_s)
         setTextColor(token(R.color.finder_fg))
         setSingleLine()
@@ -245,7 +245,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
                     if (row == fold.tag) target = fold
                 }
                 if (choice.folded && folded) return@forEachIndexed
-                if (choice.section != null && choice.section != shownSection) body.addView(heading(choice.section))
+                if (choice.section != null && choice.section != shownSection) body.addView(heading(choice.section, caps = false))
                 shownSection = choice.section
                 val id = group.key + ":" + index
                 val view = row(choice, id)
@@ -276,7 +276,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
                 line.addView(TextView(context).apply {
                     text = stepper.value
                     gravity = Gravity.CENTER
-                    typeface = cinemaFont("archivo-latin-650")
+                    typeface = cinemaFont("archivo-strong")
                     textToken(R.dimen.finder_text_body_l)
                     setTextColor(token(R.color.finder_fg))
                     fontFeatureSettings = "tnum"
@@ -321,18 +321,19 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
             imageTintList = tint
             isDuplicateParentStateEnabled = true
         }
-        fun label(value: String, tint: ColorStateList, font: String) = TextView(context).apply {
+        // The name wraps rather than lose words beside its value (#2189); the value stays on one line.
+        fun label(value: String, tint: ColorStateList, font: String, lines: Int) = TextView(context).apply {
             text = value
             typeface = cinemaFont(font)
             textToken(R.dimen.finder_text_body_l)
             setTextColor(tint)
-            setSingleLine()
+            maxLines = lines
             ellipsize = android.text.TextUtils.TruncateAt.END
             isDuplicateParentStateEnabled = true
         }
         addView(icon(row.icon, colors), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
-        addView(label(row.label, colors, "archivo-latin-650"), LinearLayout.LayoutParams(0, -2, 1f))
-        row.value?.let { addView(label(it, quiet, "archivo-latin-500"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
+        addView(label(row.label, colors, "archivo-strong", 2), LinearLayout.LayoutParams(0, -2, 1f))
+        row.value?.let { addView(label(it, quiet, "archivo-regular", 1), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
         if (row.opens) addView(icon(R.drawable.player_chevron, quiet), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
         setOnClickListener {
             if (row.opens) opened(row.label)
@@ -358,11 +359,15 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         addState(intArrayOf(), fill(token(R.color.finder_raised).seenThrough(0f)))
     }
 
-    private fun heading(label: String) = TextView(context).apply {
+    /**
+     * A title in the panel. A section's ("Áudio") is in caps; a heading inside a list, a resolution or a
+     * language, keeps its case, so "96p" reads as everywhere else (#2189).
+     */
+    private fun heading(label: String, caps: Boolean = true) = TextView(context).apply {
         text = label
-        typeface = cinemaFont("archivo-latin-650")
+        typeface = cinemaFont("archivo-strong")
         textToken(R.dimen.finder_text_overline)
-        isAllCaps = true
+        isAllCaps = caps
         letterSpacing = .08f
         setTextColor(token(R.color.finder_fg2))
         setPadding(dp(4), dp(18), 0, dp(6))
@@ -370,7 +375,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
 
     private fun note(label: String) = TextView(context).apply {
         text = label
-        typeface = cinemaFont("archivo-latin-500")
+        typeface = cinemaFont("archivo-regular")
         textToken(R.dimen.finder_text_body_m)
         setTextColor(token(R.color.finder_fg2))
         setPadding(dp(4), 0, 0, dp(6))
@@ -396,17 +401,17 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
             // Long release names break after their dots, not mid-word.
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
         }
-        fact.label?.let { addView(line(it, R.dimen.finder_text_body_m, "archivo-latin-500", quiet)) }
+        fact.label?.let { addView(line(it, R.dimen.finder_text_body_m, "archivo-regular", quiet)) }
         val value = android.text.SpannableString(fact.value)
         fact.mark?.let { value.setSpan(android.text.style.ForegroundColorSpan(token(R.color.finder_mark_ink)), it.first,
             it.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         addView(when (fact.kind) {
-            PanelFact.Kind.TITLE -> line(value, R.dimen.finder_text_title_m, "archivo-condensed-latin-800", fg)
-            PanelFact.Kind.SUBTITLE -> line(value, R.dimen.finder_text_title_s, "archivo-latin-650", fg)
-            PanelFact.Kind.QUIET -> line(value, R.dimen.finder_text_body_m, "archivo-latin-500", quiet)
-            PanelFact.Kind.BODY -> line(value, R.dimen.finder_text_body_l, "archivo-latin-500", fg)
+            PanelFact.Kind.TITLE -> line(value, R.dimen.finder_text_title_m, "archivo-title", fg)
+            PanelFact.Kind.SUBTITLE -> line(value, R.dimen.finder_text_title_s, "archivo-strong", fg)
+            PanelFact.Kind.QUIET -> line(value, R.dimen.finder_text_body_m, "archivo-regular", quiet)
+            PanelFact.Kind.BODY -> line(value, R.dimen.finder_text_body_l, "archivo-regular", fg)
         })
-        fact.notes.forEach { addView(line(it.replace(".", ".\u200B"), R.dimen.finder_text_body_m, "archivo-latin-500", quiet)) }
+        fact.notes.forEach { addView(line(it.replace(".", ".\u200B"), R.dimen.finder_text_body_m, "archivo-regular", quiet)) }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
 
@@ -444,7 +449,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         stateListAnimator = null
         elevation = 0f
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        typeface = cinemaFont(if (choice.selected) "archivo-latin-650" else "archivo-latin-500")
+        typeface = cinemaFont(if (choice.selected) "archivo-strong" else "archivo-regular")
         textToken(R.dimen.finder_text_body_l)
         minHeight = dp(48)
         minimumHeight = dp(48)

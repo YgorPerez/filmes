@@ -1,7 +1,12 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { finderClient } from './client.ts'
-import { pickerStart, readLastViewers } from './last-viewers.ts'
+import {
+  exitGuard,
+  launchViewers,
+  pickerStart,
+  readLastViewers,
+} from './last-viewers.ts'
 
 const profiles = ['bruno', 'iara', 'teo'].map((person) => ({ person }))
 
@@ -76,4 +81,65 @@ await test('each device sends its choice and gets it back with the profiles', as
     chooser: 'iara',
   })
   assert.deepEqual(await last(bedroom), { people: ['teo'], chooser: 'teo' })
+})
+
+const people = [
+  { person: 'bruno' },
+  { person: 'iara' },
+  { person: 'teo', locked: true },
+]
+
+await test('the phone opens straight on the last profile or group', () => {
+  assert.deepEqual(
+    launchViewers(people, { people: ['iara'], chooser: 'iara' }),
+    { viewers: [{ person: 'iara' }], chooser: { person: 'iara' } },
+  )
+  assert.deepEqual(
+    launchViewers(people, { people: ['bruno', 'iara'], chooser: 'iara' }),
+    {
+      viewers: [{ person: 'iara' }, { person: 'bruno' }],
+      chooser: { person: 'iara' },
+    },
+  )
+})
+
+await test('the phone asks only with no one to reopen or a PIN to type', () => {
+  assert.equal(launchViewers(people), undefined)
+  assert.equal(
+    launchViewers(people, { people: ['vera'], chooser: 'vera' }),
+    undefined,
+  )
+  assert.equal(
+    launchViewers(people, { people: ['teo'], chooser: 'teo' }),
+    undefined,
+  )
+  assert.equal(launchViewers(people, { people: [], chooser: '' }), undefined)
+  assert.deepEqual(launchViewers([{ person: 'bruno' }]), {
+    viewers: [{ person: 'bruno' }],
+    chooser: { person: 'bruno' },
+  })
+})
+
+await test('leaving the profile makes the next launch ask', async () => {
+  let stored: unknown
+  const client = finderClient(async (action, body) => {
+    if (action === 'ultimo') stored = body
+    return {}
+  })
+  await client.remember('casa', [{ person: 'iara' }], { person: 'iara' })
+  await client.forget('casa')
+  assert.equal(
+    launchViewers(people, readLastViewers(stored, 'casa')),
+    undefined,
+  )
+})
+
+await test('Back at Início warns once, and a second Back soon after closes', () => {
+  const exit = exitGuard()
+  assert.equal(exit.press(1000), 'warn')
+  assert.equal(exit.press(2500), 'exit')
+  assert.equal(exit.press(10_000), 'warn')
+  assert.equal(exit.press(13_000), 'warn')
+  exit.reset()
+  assert.equal(exit.press(13_500), 'warn')
 })

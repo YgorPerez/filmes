@@ -1,4 +1,5 @@
-import { playbackFractions } from './playback-fractions'
+import { titleCards, type CardSource } from './title-cards'
+import type { TitleCard } from '@filmes/finder/title-card'
 import {
   expandSeed,
   filmCovers,
@@ -86,7 +87,6 @@ import {
   browseCatalog,
   browseCount,
   browseOptions,
-  filmTileMeta,
   personSeenOf,
   personWatchlistOf,
   popularTags,
@@ -96,7 +96,6 @@ import {
   type BrowsePerson,
   type BrowseStreaming,
   type PopularTag,
-  type SeenMark,
   RATING_SCREEN_SOURCE,
   REWATCH_TEXT,
 } from '@filmes/engine'
@@ -337,24 +336,9 @@ const withRowServices = (
 // film with the Portuguese title and the cover of its TMDB tile metadata (`filmTileMeta`, batched), and on the first
 // page the choices of the filters. Server only.
 
-/** One poster of the grid. */
-export interface GalleryFilm {
-  readonly fraction?: number
-  readonly id: string
-  /** The Portuguese title when TMDB has one, else the Catálogo's. */
-  readonly title: string
-  readonly year: number | null
-  /** The IMDb rating as the Cartaz writes it ("7,4"), or null. */
-  readonly rating: string | null
-  /** The TMDB poster, or null: the cover shows the title. */
-  readonly poster: string | null
-  /** The JÁ VI stamp (#562): her Nota of 1 to 10, `seen` for a Já visto without one, or null for a film she has not seen. */
-  readonly seen: SeenMark | null
-  /** The list it is on (#566): `filmes` for her Lista do Finder, the service's name for an imported one, or null. */
-  readonly watchlist: string | null
-  /** Under the Nota prevista order (#1702): her Nota prevista, 1 to 10, and how sure it is, 0 to 1. */
-  readonly predicted?: { readonly value: number; readonly confidence: number }
-}
+/** One poster of the grid: the title card's view model (#2151, ADR 0017), and the list it is on (#566): `filmes` for
+ * her Lista do Finder, the service's name for an imported one, or null. */
+export type GalleryFilm = TitleCard & { readonly watchlist?: string }
 
 /** The choices of the filters (#989): the engine's, and the tags the sheet offers before a search. */
 export type GalleryOptions = BrowseOptions & {
@@ -401,13 +385,29 @@ export interface GalleryView {
   readonly computing?: boolean
 }
 
-const ratingText = (rating: number | null) =>
-  rating === null
-    ? null
-    : rating.toLocaleString('pt-BR', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      })
+/** A title of a page of `browseCatalog`, and her Nota prevista under the Nota prevista order (#1702). */
+const scored =
+  (kind: 'film' | 'show') =>
+  (film: {
+    readonly id: string
+    readonly title: string
+    readonly year: number | null
+    readonly rating: number | null
+    readonly predicted?: number | null
+    readonly confidence?: number | null
+  }): CardSource => ({
+    id: film.id,
+    known: {
+      kind,
+      title: film.title,
+      year: film.year,
+      imdbRating: film.rating,
+    },
+    ...(film.predicted != null &&
+      film.confidence != null && {
+        predicted: { value: film.predicted, confidence: film.confidence },
+      }),
+  })
 
 function galleryValueOf<A>(outcome: Outcome<A>): A | null {
   if (outcome.exitCode === 0) return outcome.output
@@ -428,9 +428,6 @@ function knownMoods(
   )
   return withListState(search, { ...state, moods })
 }
-
-/** A visitor's progress in the films: none. */
-const NO_FRACTIONS: Readonly<Record<string, number>> = {}
 
 /** The engine's run options for whoever looks: none for a visitor. */
 const lookerOf = (person: string | null) =>
@@ -487,29 +484,30 @@ export async function galleryPage(
   if (options === null || page === null) return null
   const ids = page.films.map((film) => film.id)
   const about = subject === null ? null : { person: subject, films: ids }
-  const [fractions, cards, seen, lists, first] = await Promise.all([
-    person === null ? NO_FRACTIONS : playbackFractions(engine, person, ids),
-    engine.run(filmTileMeta(ids), owner).then(galleryValueOf),
-    about && engine.run(personSeenOf(about), owner).then(galleryValueOf),
+  const other = about !== null && subject !== person ? about : null
+  const [cards, seen, lists, first] = await Promise.all([
+    titleCards(
+      engine,
+      person,
+      page.films.map(scored(search.tipo === 'serie' ? 'show' : 'film')),
+      logEngineError,
+    ),
+    other && engine.run(personSeenOf(other), owner).then(galleryValueOf),
     about && engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,
   ])
-  const cardOf = new Map(cards?.map((card) => [card.id, card]))
   return {
-    films: page.films.map((film) => ({
-      id: film.id,
-      title: cardOf.get(film.id)?.title ?? film.title,
-      year: film.year,
-      rating: ratingText(film.rating),
-      ...(film.id in fractions && { fraction: fractions[film.id] }),
-      poster: cardOf.get(film.id)?.poster ?? null,
-      seen: seen?.[film.id] ?? null,
-      watchlist: lists?.[film.id] ?? null,
-      ...(film.predicted != null &&
-        film.confidence != null && {
-          predicted: { value: film.predicted, confidence: film.confidence },
-        }),
-    })),
+    // "Já vi" is about `subject`, who is not whoever looks in the rating mode (#569); none for a visitor's.
+    films: cards.map((card) => {
+      const { seen: own, ...rest } = card
+      const mark = other ? seen?.[card.id] : own
+      const list = lists?.[card.id]
+      return {
+        ...rest,
+        ...(mark !== undefined && { seen: mark }),
+        ...(list != null && { watchlist: list }),
+      }
+    }),
     total: page.total,
     next: page.next,
     ...(page.streaming !== undefined && { streaming: page.streaming }),
@@ -1119,11 +1117,11 @@ export interface People {
   keepers(person: string): Promise<Outcome<Keeper[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
   email(person: string): Promise<Outcome<string | null>>
-  /** Runs the action on the Pessoa as the logged-in Dono, who signs the commit; says what happened. */
+  /** Runs the action on the Pessoa as `owner`, who signs the commit; says what happened. */
   act(
     person: string,
     action: PersonAction,
-    owner: Owner,
+    owner: Acting,
   ): Promise<Outcome<PersonDone>>
   /** Creates a Pessoa as the logged-in Dono, who signs the commit; gives her slug. */
   create(input: NewPersonForm, owner: Owner): Promise<Outcome<string>>
@@ -1230,7 +1228,7 @@ function writeFact(
   run: Engine['run'],
   by: By,
   action: FactWrite,
-  owner: Owner,
+  owner: Acting,
 ): Promise<Outcome<PersonNotice>> {
   const added = (r: { new: boolean }) => newOrSame(r.new)
   switch (action.kind) {
@@ -1777,7 +1775,11 @@ async function personCreateAction(
 
 /** The logged-in Dono as the commit's author: the engine's `authorOf` of her file, which the login read with the engine's
  * own reader (the email in lower case). */
-export const ownerAuthor = (owner: Owner): Author => ({
+/** Who an action runs as: the Pessoa whose run it is, and her name and e-mail, which sign the commit. A logged-in Dono is
+ * one; so is a profile of a paired TV, acting in her own file. */
+export type Acting = Pick<Owner, 'person' | 'name' | 'email'>
+
+export const ownerAuthor = (owner: Acting): Author => ({
   name: owner.name,
   email: owner.email,
 })

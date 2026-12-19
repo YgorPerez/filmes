@@ -1,24 +1,18 @@
 import {
   browseCatalog,
   type Engine,
-  filmCovers,
   genreInPortuguese,
   type Outcome,
   releases,
 } from '@filmes/engine'
+import type { TitleCard } from '@filmes/finder/title-card'
+import { titleCards, type CardSource } from './title-cards'
 import { galleryHref } from '#/content/gallery-search'
 import { releasesHref, ROW_PAGE } from '#/content/paths'
 
-/** A film of a row, as Hoje draws a shelf's (`ShelfFilm`): nobody's Nota
- * prevista. */
-type RowFilm = {
-  readonly id: string
-  readonly title: string
-  readonly year: number | null
-  readonly poster: string | null
-  readonly predicted: null
-  readonly confidence: null
-}
+/** A film of a row, as Hoje draws a shelf's (`ShelfFilm`): the title
+ * card's view model (#2151) with nobody's Nota prevista nor Já vi. */
+type RowFilm = TitleCard
 
 /** A row, as Hoje draws a shelf (`ShelfView`). */
 type Row = {
@@ -65,26 +59,31 @@ const valueOf =
     return null
   }
 
+/** A row before its cards: its films, in order, with what the row read of
+ * each (`CardSource`). */
+type RowIds = Omit<Row, 'films'> & { readonly films: readonly CardSource[] }
+
 const yearOf = (date: string) => Number(date.slice(0, 4)) || null
 
 /** Nos cinemas: the films in cinemas now that the Catálogo has, by TMDB's
  * popularity; null when the engine refused. */
-async function cinemaRow(engine: Engine, log: Log): Promise<Row | null> {
+async function cinemaRow(engine: Engine, log: Log): Promise<RowIds | null> {
   const listed = valueOf(log)(
     await engine.run(releases({ where: ['cinema'], sort: 'popularity' })),
   )
   if (listed === null) return null
-  const films = listed.items.flatMap((item): RowFilm[] =>
+  const films = listed.items.flatMap((item): CardSource[] =>
     item.filmId === null
       ? []
       : [
           {
             id: item.filmId,
-            title: item.title,
-            year: yearOf(item.date),
-            poster: item.poster,
-            predicted: null,
-            confidence: null,
+            known: {
+              kind: 'film',
+              title: item.title,
+              year: yearOf(item.date),
+              imdbRating: null,
+            },
           },
         ],
   )
@@ -98,12 +97,12 @@ async function cinemaRow(engine: Engine, log: Log): Promise<Row | null> {
   }
 }
 
-/** The most voted films of `genre` in the Catálogo, with no poster yet. */
+/** The most voted films of `genre` in the Catálogo. */
 async function genreRow(
   engine: Engine,
   log: Log,
   genre: string,
-): Promise<Row | null> {
+): Promise<RowIds | null> {
   const page = valueOf(log)(
     await engine.run(
       browseCatalog({ genres: [genre], sort: 'votes', limit: ROW_PAGE }),
@@ -118,11 +117,12 @@ async function genreRow(
     total: page.total,
     films: page.films.map((film) => ({
       id: film.id,
-      title: film.title,
-      year: film.year,
-      poster: null,
-      predicted: null,
-      confidence: null,
+      known: {
+        kind: 'film',
+        title: film.title,
+        year: film.year,
+        imdbRating: film.rating,
+      },
     })),
   }
 }
@@ -133,27 +133,25 @@ export async function visitorHome(
   engine: Engine,
   log: Log,
 ): Promise<VisitorShelves> {
-  const [cinema, ...genres] = await Promise.all([
+  const listed = await Promise.all([
     cinemaRow(engine, log),
     ...VISITOR_GENRES.map((genre) => genreRow(engine, log, genre)),
   ])
-  const ids = [
-    ...new Set(genres.flatMap((row) => row?.films.map((f) => f.id) ?? [])),
+  const titles = [
+    ...new Map(
+      listed.flatMap((row) => row?.films ?? []).map((f) => [f.id, f]),
+    ).values(),
   ]
-  const covers =
-    ids.length === 0
-      ? {}
-      : (valueOf(log)(await engine.run(filmCovers({ films: ids }))) ?? {})
-  const rows = [
-    cinema,
-    ...genres.map(
-      (row) =>
-        row && {
-          ...row,
-          films: row.films.map((f) => ({ ...f, poster: covers[f.id] ?? null })),
-        },
-    ),
-  ]
+  const cards =
+    titles.length === 0 ? [] : await titleCards(engine, null, titles, log)
+  const cardOf = new Map(cards.map((card) => [card.id, card]))
+  const rows = listed.map(
+    (row): Row | null =>
+      row && {
+        ...row,
+        films: row.films.flatMap(({ id }) => cardOf.get(id) ?? []),
+      },
+  )
   return {
     hidden: false,
     shelves: rows.filter(

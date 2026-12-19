@@ -168,11 +168,17 @@ export const Card: StoryObj<typeof FinderCard> = {
   render: () => (
     <ul className="grid w-80 grid-cols-2 gap-3 p-4">
       <li>
-        <FinderCard film={{ ...films[0]!, predicted: 8.4 }} />
+        <FinderCard
+          film={{ ...films[0]!, predicted: { value: 8.4, confidence: 0.7 } }}
+        />
       </li>
       <li>
         <FinderCard
-          film={{ ...films[1]!, position: 30 * 60_000, predicted: 7 }}
+          film={{
+            ...films[1]!,
+            position: 30 * 60_000,
+            predicted: { value: 7, confidence: 0.5 },
+          }}
         />
       </li>
     </ul>
@@ -184,7 +190,7 @@ export const Empty: Story = {
   args: { rows: [] },
 }
 
-/** The bar's search and the avatars, whose menu holds Trocar perfis and the
+/** The bar's search and the avatars, whose menu holds Trocar de perfil and the
  * settings: they show only once the avatars are tapped. */
 export const BarActions: StoryObj<typeof FinderBarActions> = {
   render: () => (
@@ -199,7 +205,7 @@ export const BarActions: StoryObj<typeof FinderBarActions> = {
       >
         <p className="px-3 pt-1 pb-2 text-caption text-fg-2">Casa do Bruno</p>
         <a href="#perfis" className={FINDER_MENU_ITEM}>
-          Trocar perfis
+          Trocar de perfil
         </a>
         <a href="#perfil" className={FINDER_MENU_ITEM}>
           Perfil

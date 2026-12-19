@@ -1,10 +1,8 @@
-import {
-  LIST_FILTERS,
-  offered,
-  SORT_LABELS,
-} from '@filmes/finder/filter-options'
+import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { seenStamp } from '@filmes/finder/title-card'
 import {
   nominateFromGallerySubmit,
   markSeenSubmit,
@@ -446,15 +444,8 @@ const LOOKED_IN = {
   titulo: 'primeiros de A a Z',
 } as const
 
-/** An offer in a chip's few words (#1177). */
-const OFFER_WORDS = {
-  assinatura: 'assinatura',
-  gratis: 'grátis',
-  aluguel: 'aluguel',
-  compra: 'compra',
-} as const
-
 export const GALLERY = {
+  ...EXPLORE_WORDS,
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
   /** Under Séries (#1043). */
@@ -470,22 +461,13 @@ export const GALLERY = {
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
-  /** Explorar's sheet of what the quick chips do not hold (#1478). */
-  moreFilters: 'Mais filtros',
   apply: 'Aplicar filtros',
   clear: 'Tirar os filtros',
-  /** A filter off, the same word as in Pedir filme (#1556). */
-  any: 'Qualquer',
-  genre: 'Gênero',
   mood: 'Clima',
-  decade: 'Década',
   decadeOf: LIST_FILTERS.decadeOf,
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
-  /** The quick bar's chip (#1478). */
-  quickRating: 'Nota mínima',
-  ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
   votes: 'Votos no IMDb',
   votesOf: (n: number) =>
     n >= 1000
@@ -496,49 +478,20 @@ export const GALLERY = {
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
-  topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
   /** "Classificação até" (#1102): the ClassInd badge, the films with no
    * rating out. */
   ageRating: 'Classificação até',
   ageRatingHint: 'Filme sem classificação fica de fora.',
   ageRatingOf: (rating: string | number) =>
     rating === 'L' ? 'Livre' : `${rating} anos`,
-  /** The chips of the filters that are not a list (#1102). */
-  chips: {
-    nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
-    votos: (n: number) =>
-      n >= 1000
-        ? `${thousands(n / 1000)} mil+ votos`
-        : `${thousands(n)}+ votos`,
-    classificacao: (rating: string | number) =>
-      rating === 'L' ? 'Livre' : `Até ${rating} anos`,
-    /** The offers that count, when not the default (#1177). */
-    oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
-      `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
-    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
-    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
-  },
   seen: 'Já vi?',
-  seenAny: 'Tanto faz',
-  /** Gênero's and Década's quick menus, first: the group off (#1556). */
-  listAny: 'Tanto faz',
-  seenYes: 'Já vi',
-  seenNo: 'Não vi',
   /** The chip of the Já vi? filter (#1977), the rating mode's default too. */
   seenChipYes: 'Já vi? Sim',
   seenChipNo: 'Já vi? Não',
-  /** The removable chip of "Já vi?" (#1977): Dar notas starts at "Não". */
-  seenChip: (seen: boolean) => (seen ? 'Já vi? Sim' : 'Já vi? Não'),
-  watchlist: 'Na minha lista',
-  filmList: 'Lista de filmes',
-  /** The streaming services (#559): only the films one offers in Brazil
-   * by subscription, free or with ads. */
-  services: 'Onde assistir',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
   servicesHint:
     'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
-  justWatch: 'dados: JustWatch',
   /** The row of logos over the grid (#1177): a tap turns the service's
    * filter on, another takes it out. */
   serviceRow: 'Onde assistir',
@@ -566,10 +519,6 @@ export const GALLERY = {
   lookMore: 'Procurar mais',
   emptySoFar: 'Nenhum filme nesses serviços até aqui',
   emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
-  sort: 'Ordem',
-  /** The button in the filter row (#1543): the order on, which opens the
-   * choice. */
-  sortBy: (order: string) => `Ordenar: ${order}`,
   ratingOrder: 'Da maior para a menor nota do IMDb.',
   /** #1702: the order is the safe score, the prediction less its doubt;
    * #1703: over every film she has not rated, the ones with none last. */
@@ -595,7 +544,6 @@ export const GALLERY = {
     explore: 'Explorar',
     rate: 'Dar notas',
   },
-  sorts: SORT_LABELS,
   imdb: (rating: string) => `${rating} IMDb`,
   poster: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
@@ -606,8 +554,7 @@ export const GALLERY = {
   moreFailed: 'Não deu para trazer mais filmes.',
   retry: 'Tentar de novo',
   /** The JÁ VI stamp on a poster (#562), with her Nota. */
-  stamp: (mark: number | 'seen') =>
-    mark === 'seen' ? 'Já vi' : `Já vi · ${ratingText(mark)}`,
+  stamp: seenStamp,
   /** The poster's button that opens the 1–10 strip. */
   seenButton: (title: string, mark: number | 'seen' | null) =>
     mark === null
@@ -752,7 +699,8 @@ export function useSeenMarks(send: SendSeen | undefined) {
     const entry = said[film.id]
     return entry?.over === film ? entry : undefined
   }
-  const markOf = (film: GalleryFilm): Mark => saidOf(film)?.mark ?? film.seen
+  const markOf = (film: GalleryFilm): Mark =>
+    saidOf(film)?.mark ?? film.seen ?? null
   return {
     open,
     refused,
@@ -799,7 +747,7 @@ export function useWatchlistMarks(send: SendWatchlist | undefined) {
   const [refused, setRefused] = useState<WatchlistRefusal | null>(null)
   const listOf = (film: GalleryFilm): string | null => {
     const toggled = lists[film.id]
-    return toggled?.over === film ? toggled.list : film.watchlist
+    return toggled?.over === film ? toggled.list : (film.watchlist ?? null)
   }
   return {
     refused,

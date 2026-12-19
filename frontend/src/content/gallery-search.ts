@@ -9,7 +9,6 @@ import {
   galleryHref,
   offersOf,
   sideOf,
-  GALLERY_SORTS,
 } from '@filmes/finder/filter-query'
 export {
   type GallerySearch,
@@ -897,8 +896,7 @@ const OFFER_TYPE: Readonly<Record<GalleryOffer, OfferType>> = {
 // a Lista, the Nota prevista order) and what asks TMDB of each film (Onde assistir and its offers) are dropped, so the
 // read is the same for every visitor and nothing of a Pessoa goes in. Client-safe.
 
-/** The orders a visitor has: all but the Nota prevista. */
-export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
+export { VISITOR_SORTS } from '@filmes/finder/filter-query'
 
 /** Whether the query asks for what a visitor has not: a Pessoa's marks,
  * Lista, Serviços or Nota prevista (`visitorSearch` drops them). */
@@ -971,28 +969,7 @@ export function browseRequestOf(
   }
 }
 
-/** The filters that are not a list, each one value (#1102: each has a
- * chip in the band). */
-export const OTHER_FILTERS = [
-  'nota',
-  'votos',
-  'classificacao',
-  'oferta',
-  'ano',
-  'lista_id',
-  'visto',
-  'lista',
-  'maior_nota',
-] as const satisfies ReadonlyArray<keyof GallerySearch>
-export type OtherFilter = (typeof OTHER_FILTERS)[number]
-
-/** How many filters the query turns on: each list value, and each other
- * filter; not the kind, the title search nor the order. */
-export const filtersOn = (search: GallerySearch) =>
-  Object.values(galleryListState(search)).reduce(
-    (n, values) => n + Object.keys(values).length,
-    0,
-  ) + OTHER_FILTERS.filter((key) => search[key] !== undefined).length
+export { filtersOn } from '@filmes/finder/filter-query'
 
 /** The query with only its kind and its title search: "buscar sem os
  * filtros" (#1478). */

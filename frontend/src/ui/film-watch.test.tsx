@@ -53,3 +53,111 @@ it('names the failed episode and links to playback settings when no source match
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
   expect(resolve).toHaveBeenCalledTimes(2)
 })
+
+const film = {
+  household: 'home',
+  person: 'bruno',
+  film: 'tt9000101',
+  details: { title: 'O Irlandês' },
+  position: 0,
+  profile: {
+    preferredAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
+    subtitleLanguage: 'pt-BR',
+    subtitleFallbacks: [],
+    autoplay: true,
+    autoSkip: false,
+    maxResolution: 720,
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleSize: 'medium',
+    subtitleStyle: 'white',
+    subtitleAutosync: true,
+    subtitleEdge: 'outline',
+    subtitleBackground: 0,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
+  },
+} as const
+
+it.each([
+  [
+    'a throttled addon',
+    async () => Response.json({ error: 'addon_throttled' }, { status: 502 }),
+    'As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.',
+    'Detalhes: addon_throttled · HTTP 502',
+  ],
+  [
+    'a gateway page',
+    async () => new Response('<html>Bad Gateway</html>', { status: 504 }),
+    'O servidor do Finder está fora do ar. Tente de novo em alguns minutos.',
+    'Detalhes: gateway_error · HTTP 504',
+  ],
+  [
+    'a request that never reached the server',
+    async (): Promise<Response> => {
+      throw new TypeError('Failed to fetch')
+    },
+    'A conexão com o Finder caiu. Tente novamente.',
+    'Detalhes: network_error',
+  ],
+  [
+    'a request that outlasted its timeout',
+    async (): Promise<Response> => {
+      throw new DOMException('The operation timed out.', 'TimeoutError')
+    },
+    'O Finder demorou demais para responder. Confira a conexão e tente novamente.',
+    'Detalhes: network_timeout',
+  ],
+  [
+    'a refusal with no body',
+    async () => new Response(null, { status: 403 }),
+    'O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente.',
+    'Detalhes: forbidden · HTTP 403',
+  ],
+])(
+  'says the cause and its code for %s',
+  async (_, answer, message, details) => {
+    vi.stubGlobal('fetch', vi.fn<() => Promise<Response>>(answer))
+    render(<FilmPlayer {...film} />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Assistir filme' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(screen.getByText(details)).toBeTruthy()
+  },
+)
+
+it('gives the resolver request a timeout', async () => {
+  const resolve = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+    async () => Response.json({ error: 'busy' }, { status: 429 }),
+  )
+  vi.stubGlobal('fetch', resolve)
+  render(<FilmPlayer {...film} />)
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Assistir filme' }))
+  await screen.findByRole('alert')
+  expect(resolve.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)
+})
+
+it.each([
+  ['unauthorized', 401, 'Entrar de novo', '/entrar?voltar=%2F'],
+  ['invalid_key', 502, 'Abrir a Casa', '/casas/home'],
+  ['provider_denied', 502, 'Abrir a Casa', '/casas/home'],
+])(
+  'offers the next step of %s as a link',
+  async (error, status, name, href) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<() => Promise<Response>>(async () =>
+        Response.json({ error }, { status }),
+      ),
+    )
+    render(<FilmPlayer {...film} />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Assistir filme' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(href)
+  },
+)

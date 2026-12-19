@@ -145,7 +145,7 @@ function useFilterSheet<T>({
 type Removed<T> = { readonly label: string; readonly before: T }
 
 /** A chip of a filter that is no list's value, and the state without it. */
-export type OtherFilterChip<T> = OtherChip & { readonly without: T }
+type OtherFilterChip<T> = OtherChip & { readonly without: T }
 
 type ListFilterProps<T> = {
   applied: T

@@ -18,8 +18,8 @@ import {
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
-import { heading, codeStyle, body, accent } from './cinema'
-import { Choice, Credential, label } from './access'
+import { heading, codeStyle, body, alert } from './cinema'
+import { Choice, Credential, label, link } from './access'
 import {
   AvatarSettings,
   PinSettings,
@@ -47,7 +47,7 @@ const page = HOUSEHOLDS.page
 function button(title: string, press: () => void, preferred = false) {
   return (
     <Choice key={title} onPress={press} preferred={preferred}>
-      <Text style={label}>{title}</Text>
+      <Text className={label}>{title}</Text>
     </Choice>
   )
 }
@@ -60,7 +60,7 @@ function site({ label: title, url }: { label: string; url: string }) {
       {button(title, () => {
         Linking.openURL(url).catch(() => undefined)
       })}
-      <Text style={body}>{url}</Text>
+      <Text className={body}>{url}</Text>
     </View>
   )
 }
@@ -134,30 +134,30 @@ export function Manage({
   }
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         {personal
           ? 'Perfil · @' + personal
           : (data?.name ?? 'Administrar a Casa')}
       </Text>
       {message !== '' && (
-        <Text accessibilityRole="alert" style={label}>
+        <Text accessibilityRole="alert" className={label}>
           {message}
         </Text>
       )}
       {!data ? (
         <>
-          <Text style={body}>
+          <Text className={body}>
             Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Finder TV,
             procure o aparelho {id.slice(-4).toUpperCase()}.
           </Text>
-          <Text style={body}>
+          <Text className={body}>
             Em “
             {personal
               ? 'Autorizar minha Conta no aparelho'
               : 'Administrar no aparelho'}
             ”, digite o código em até 5 minutos.
           </Text>
-          <Text selectable style={codeStyle}>
+          <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
             {code}
           </Text>
           <Choice
@@ -165,14 +165,16 @@ export function Manage({
             primary
             onPress={() => void change({ action: 'open' })}
           >
-            <Text style={label}>Já autorizei</Text>
+            <Text className={label}>Já autorizei</Text>
           </Choice>
         </>
       ) : (
-        <Text style={body}>Acesso temporário · até 5 minutos sem salvar.</Text>
+        <Text className={body}>
+          Acesso temporário · até 5 minutos sem salvar.
+        </Text>
       )}
       <Choice quiet onPress={hooks.exit}>
-        <Text style={{ ...label, color: accent }}>Sair da administração</Text>
+        <Text className={link}>Sair da administração</Text>
       </Choice>
       {data &&
         ('person' in data ? (
@@ -248,8 +250,10 @@ function Settings({
               gap: 12,
             }}
           >
-            <Text style={{ ...label, flexShrink: 1 }}>{title}</Text>
-            <Text style={{ ...body, color: accent }}>
+            <Text className={label} style={{ flexShrink: 1 }}>
+              {title}
+            </Text>
+            <Text className={alert}>
               {section === title ? 'Fechar' : 'Abrir'}
             </Text>
           </View>
@@ -297,12 +301,14 @@ function Settings({
       {fold(
         page.members,
         <>
-          <Text style={label}>Tirar alguém mantém o perfil e o histórico.</Text>
+          <Text className={label}>
+            Tirar alguém mantém o perfil e o histórico.
+          </Text>
           <MemberList
             members={data.members}
             row={(member, last) =>
               last ? (
-                <Text style={label} key={member.person}>
+                <Text className={label} key={member.person}>
                   {member.name} · {page.lastOwner}
                 </Text>
               ) : (
@@ -327,12 +333,12 @@ function Settings({
       {fold(
         'Acesso compartilhado',
         <>
-          <Text style={label}>
+          <Text className={label}>
             Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
             menos 4 caracteres. Salvar encerra os acessos por senha.
           </Text>
           {data.access !== undefined && (
-            <Text style={body}>{page.access(data.access)}</Text>
+            <Text className={body}>{page.access(data.access)}</Text>
           )}
           <HouseholdSignIn
             setting
@@ -383,7 +389,7 @@ function Settings({
         <>
           {site(SERVICE_SITES.debrid(service as DebridService))}
           {data.status?.debrid && (
-            <Text style={body}>
+            <Text className={body}>
               {statusLine(data.status.debrid, DEBRID_STATUS)}
             </Text>
           )}
@@ -413,7 +419,7 @@ function Settings({
           {site(SERVICE_SITES.deepl.signUp)}
           {site(SERVICE_SITES.deepl.key)}
           {data.status?.deepl && (
-            <Text style={body}>
+            <Text className={body}>
               {statusLine(data.status.deepl, DEEPL_STATUS)}
             </Text>
           )}
@@ -430,12 +436,12 @@ function Settings({
         <>
           {site(SERVICE_SITES.openSubtitles)}
           {data.openSubtitles && (
-            <Text style={body}>
+            <Text className={body}>
               {OPEN_SUBTITLES.linked(data.openSubtitles)}
             </Text>
           )}
           {data.status?.opensubtitles && (
-            <Text style={body}>
+            <Text className={body}>
               {statusLine(data.status.opensubtitles, OPEN_SUBTITLES)}
             </Text>
           )}

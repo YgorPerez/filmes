@@ -10,6 +10,7 @@ import {
   pairingWatch,
   childRating,
   childDescription,
+  sessionFollow,
 } from './client.ts'
 import {
   appLink,
@@ -268,7 +269,15 @@ await test('the film offers the last native position and quality only to its vie
   )
 })
 
-await test('a phone with downloads starts at local profiles without contacting Finder', async () => {
+await test('an online phone with downloads starts at its Casa, not at the downloads', async () => {
+  const client = finderClient(async (action) => {
+    if (action === 'downloads') return [{ person: 'bruno', name: 'Bruno' }]
+    return { household: 'casa', profiles: [] }
+  })
+  assert.equal((await client.startPhone()).kind, 'profiles')
+})
+
+await test('an offline phone with downloads starts at local profiles', async () => {
   const profiles = [{ person: 'bruno', name: 'Bruno' }]
   const client = finderClient(async (action) => {
     if (action === 'downloads') return profiles
@@ -1367,4 +1376,71 @@ void test('a group keeps to its youngest child, and the picker says her limit (#
     ', perfil infantil, classificação livre',
   )
   assert.equal(childDescription({}), '')
+})
+
+await test('the TV asks for her Perfil and a Lista with her person, and refuses an answer that is not one (#2155)', async () => {
+  const asked: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    asked.push([action, body])
+    if (action === 'perfil')
+      return {
+        profile: { profile: { handle: 'bruno', name: 'Bruno' }, lists: [] },
+        history: { items: [], total: 0, next: null },
+      }
+    if (action === 'lista') return { list: { items: [] }, name: 'Bruno' }
+    return {}
+  })
+  const perfil = await client.socialProfile('bruno')
+  assert.equal(perfil.profile.profile.name, 'Bruno')
+  const list = await client.socialList('bruno', '0123456789')
+  assert.equal(list.name, 'Bruno')
+  assert.deepEqual(asked, [
+    ['perfil', { person: 'bruno' }],
+    ['lista', { person: 'bruno', id: '0123456789' }],
+  ])
+  const broken = finderClient(async () => ({ profile: null }))
+  await assert.rejects(broken.socialProfile('bruno'))
+  await assert.rejects(broken.socialList('bruno', '0123456789'))
+})
+
+await test('a group keeps the Sessão the TV opened, to show it as the Sessão de hoje (#2156)', async () => {
+  const client = finderClient(async () => ({ session: 's1', films: [] }))
+  assert.equal((await client.group(['iara', 'teo'])).session, 's1')
+})
+
+await test('the device reads the Casa’s Sessões, a Sessão as its view, and only what changed (#2156)', async () => {
+  const calls: unknown[] = []
+  const view = { id: 's1', revision: 'r1' }
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    if (action === 'sessoes') return { sessions: [{ id: 's1', date: 'd' }] }
+    if (action === 'sessao-ler') return body?.revision ? { same: true } : view
+    return { session: 's1', film: 'tt1' }
+  })
+  assert.deepEqual(await client.sessions(), [{ id: 's1', date: 'd' }])
+  assert.deepEqual(await client.session('s1'), view)
+  assert.equal(await client.session('s1', 'r1'), null)
+  await client.confirmTonight('s1', 'tt1')
+  assert.deepEqual(calls.at(-1), ['hoje', { session: 's1', film: 'tt1' }])
+})
+
+await test('following a Sessão asks one question at a time and stops once tonight is confirmed (#2156)', async () => {
+  const shown: string[] = []
+  const answers = [
+    { open: true, revision: 'a' },
+    null,
+    { open: true, revision: 'b', tonight: { confirmed: true } },
+  ]
+  let asked = 0
+  const follow = sessionFollow(
+    async () => answers[asked++] as never,
+    (view) => shown.push(view.revision),
+  )
+  await Promise.all([follow.check(), follow.check()])
+  await follow.check()
+  await follow.check()
+  await follow.check()
+  assert.deepEqual(shown, ['a', 'b'])
+  assert.equal(asked, 3)
+  assert.equal(follow.following(), false)
 })

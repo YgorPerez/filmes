@@ -16,11 +16,12 @@ export interface MosaicPreview {
 /** Bump when the drawing changes and its data does not. */
 const REVISION = 2
 
-/** A film the page shows: its id, title and poster. */
+/** A film the page shows: its id, title and poster (none or null without
+ * one). */
 type PageFilm = {
   readonly id: string
   readonly title: string
-  readonly poster: string | null
+  readonly poster?: string | null
 }
 
 /** The preview of a page of posters: `title` and `description` for the
@@ -55,7 +56,7 @@ export function mosaicPreview({
           films.map(({ id, title: name, poster }) => ({
             id,
             title: name,
-            poster,
+            poster: poster ?? null,
           })),
         ),
         label: `${title}: ${description}`,

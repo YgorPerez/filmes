@@ -1,13 +1,20 @@
+import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
 import {
+  keepsFollowing,
+  type SessionView,
+  type SessionVote,
+} from './session-view.ts'
+import {
   readLastViewers,
   rememberedViewers,
   type LastViewers,
 } from './last-viewers.ts'
+import type { HistoryView, ListView, ProfileView } from './social-views.ts'
 
 export type Profile = {
   locked?: boolean
@@ -80,6 +87,8 @@ export type ShelfData = {
     group?: readonly Film[]
   }
   rows?: readonly Pick<ShelfData, 'title' | 'films'>[]
+  /** In a group, the Sessão the TV opened for it (#2156). */
+  session?: string
   series?: readonly Film[]
   title: string
   films: readonly Film[]
@@ -116,6 +125,10 @@ type Request = (
     | 'administrar'
     | 'explorar'
     | 'sessao'
+    | 'sessoes'
+    | 'sessao-ler'
+    | 'sessao-votar'
+    | 'hoje'
     | 'assistida'
     | 'entrar'
     | 'desbloquear'
@@ -124,12 +137,19 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'perfil'
+    | 'lista'
     | 'codigo'
     | 'token'
     | 'downloads'
-    | 'download',
+    | 'download'
+    | 'titulo'
+    | 'acao',
   body?: Record<string, unknown>,
 ) => Promise<unknown>
+
+/** Her Perfil and Histórico as the TV reads them (#2155). */
+export type TvProfile = { profile: ProfileView; history: HistoryView }
 
 export type Downloads = {
   kind: 'downloads'
@@ -179,6 +199,39 @@ export function pairingWatch(
         asking = false
       }
     },
+    stop() {
+      stopped = true
+    },
+  }
+}
+
+/** Follows a Sessão on screen (#2156), one question at a time like
+ * `pairingWatch`: `load` gets the view, or null while nothing changed, and
+ * `show` gets each new one. It stops once the Votos cannot move any more
+ * (tonight confirmed, or the Sessão told). */
+export function sessionFollow(
+  load: () => Promise<SessionView | null>,
+  show: (view: SessionView) => void,
+) {
+  let asking = false
+  let stopped = false
+  return {
+    async check() {
+      if (asking || stopped) return
+      asking = true
+      try {
+        const view = await load()
+        if (view && !stopped) {
+          show(view)
+          if (!keepsFollowing(view)) stopped = true
+        }
+      } catch {
+        // Offline for now: the next check asks again.
+      } finally {
+        asking = false
+      }
+    },
+    following: () => !stopped,
     stop() {
       stopped = true
     },
@@ -271,6 +324,10 @@ export function finderClient(request: Request) {
     ) {
       await request('ultimo', rememberedViewers(household, viewers, chooser))
     },
+    /** "Sair do perfil" (#2149): the next launch asks who is watching. */
+    async forget(this: void, household: string) {
+      await request('ultimo', { household, people: [], chooser: '' })
+    },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
     },
@@ -325,9 +382,16 @@ export function finderClient(request: Request) {
     async library(person: string) {
       return (await request('downloads', { person })) as Download[]
     },
+    /** Where the phone starts (#2149): its Casa online; offline, what it
+     * downloaded. */
     async startPhone() {
-      const local = await downloads()
-      return local.profiles.length ? local : onlinePhone()
+      try {
+        return await onlinePhone()
+      } catch (error) {
+        const local = await downloads().catch(() => null)
+        if (local?.profiles.length) return local
+        throw error
+      }
     },
     async resume(this: void, pair: Pairing): Promise<Home> {
       try {
@@ -342,6 +406,20 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    /** Her Perfil and Histórico on the Casa's TV, as her followers see them (#2155). */
+    async socialProfile(person: string) {
+      const page = (await request('perfil', { person })) as TvProfile
+      if (!page?.profile?.profile || !Array.isArray(page.history?.items))
+        throw new Error('Invalid profile response')
+      return page
+    },
+    /** One of her public Listas on the Casa's TV (#2155). */
+    async socialList(person: string, id: string) {
+      const page = (await request('lista', { person, id })) as ListView
+      if (!Array.isArray(page?.list?.items))
+        throw new Error('Invalid list response')
+      return page
     },
     async explore(person: string, filters: Filters) {
       const page = (await request('explorar', { person, filters })) as Discovery
@@ -366,8 +444,46 @@ export function finderClient(request: Request) {
       return films
     },
     async group(attendees: string[]): Promise<ShelfData> {
-      const { films } = (await request('sessao', { attendees })) as ShelfData
-      return { title: 'Para você', films }
+      const { films, session } = (await request('sessao', {
+        attendees,
+      })) as ShelfData
+      return { title: 'Para você', films, ...(session && { session }) }
+    },
+    /** The Casa's open Sessões, the latest first (#2156). */
+    async sessions(this: void) {
+      const { sessions } = (await request('sessoes', {})) as {
+        sessions: { id: string; date: string }[]
+      }
+      return sessions
+    },
+    /** The Sessão as its view model; null while it is still `revision`.
+     * With `person`, the profile chosen here: her Votos (#2172). */
+    async session(
+      this: void,
+      id: string,
+      revision?: string,
+      person?: string,
+    ): Promise<SessionView | null> {
+      const read = (await request('sessao-ler', {
+        session: id,
+        ...(revision && { revision }),
+        ...(person && { person }),
+      })) as SessionView | { same: true }
+      return 'same' in read ? null : read
+    },
+    /** A Voto for `person`, a Presente, the moment she taps it (#2172). */
+    async vote(
+      this: void,
+      session: string,
+      person: string,
+      film: string,
+      vote: SessionVote,
+    ) {
+      await request('sessao-votar', { session, person, film, vote })
+    },
+    /** Hoje é este, in the Sessão this TV opened (ADR 0014). */
+    async confirmTonight(this: void, session: string, film: string) {
+      await request('hoje', { session, film })
     },
     async watched(
       film: string,
@@ -378,6 +494,30 @@ export function finderClient(request: Request) {
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
       await request('assistida', { film, viewers })
+    },
+    /** Her title page (#2153), the view model the web's `/filme` reads. */
+    async title(person: string, film: string) {
+      const page = (await request('titulo', { person, film })) as TitlePage
+      if (page.id !== film) throw new Error('Invalid title response')
+      return page
+    },
+    /** An action of the title page as her; answers with the page again. */
+    async titleAction(
+      person: string,
+      film: string,
+      action: TitleAction,
+    ): Promise<TitleActionDone> {
+      const fields = {
+        want: { acao: 'quero-ver' },
+        unwant: { acao: 'tirar-da-lista' },
+        veto: { acao: 'vetar' },
+        unveto: { acao: 'remover-veto', id: 'id' in action ? action.id : '' },
+      }[action.kind]
+      return (await request('acao', {
+        person,
+        film,
+        ...fields,
+      })) as TitleActionDone
     },
     async seasons(person: string, show: string): Promise<Season[]> {
       const result = (await request('episodios', { person, show })) as {

@@ -22,6 +22,7 @@ class PlaybackRecoveryTest {
     @Test
     fun sameTextsAndLimitAsTheWeb() {
         assertEquals(golden.getInt("automaticSources"), PlaybackRecovery.AUTOMATIC_SOURCES)
+        assertEquals(golden.getLong("resolverTimeoutMs"), PlaybackRecovery.RESOLVER_TIMEOUT_MS)
         val labels = golden.getJSONObject("labels")
         assertEquals(labels.keys().asSequence().toList(), PlaybackRecovery.LABELS.keys.toList())
         PlaybackRecovery.LABELS.forEach { (key, label) -> assertEquals(labels.getString(key), label) }
@@ -54,11 +55,22 @@ class PlaybackRecoveryTest {
                 from = case.optInt("from"),
                 tried = case.optInt("tried"),
                 others = case.optBoolean("others"),
+                status = case.optInt("status"),
             )
             val actions = case.getJSONArray("actions")
             assertEquals("case $i", case.getString("kind"), found.kind)
             assertEquals("case $i", case.getString("message"), found.message)
             assertEquals("case $i", List(actions.length()) { actions.getString(it) }, found.actions)
+            assertEquals("case $i", case.getString("details"), found.details)
+        }
+    }
+
+    @Test
+    fun sameCodeForAnAnswerWithoutAnError() {
+        val http = golden.getJSONArray("http")
+        for (i in 0 until http.length()) {
+            val case = http.getJSONObject(i)
+            assertEquals(case.getString("code"), PlaybackRecovery.httpFailure(case.getInt("status")))
         }
     }
 }

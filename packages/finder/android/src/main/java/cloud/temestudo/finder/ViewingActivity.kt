@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.ConnectivityManager
 import android.net.Network
 import android.app.AlertDialog
+import android.util.Log
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -965,23 +966,34 @@ open class ViewingActivity : Activity() {
     }
 
     private fun sourceFailure(response: JSONObject?, from: Int) {
-        val error = response?.optString("error")
+        val error = response?.optString("error")?.takeIf { it.isNotEmpty() }
+        val status = response?.optInt("status") ?: 0
         val recovery = PlaybackRecovery.resolver(
             error, episode = episode != null, from = from,
-            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1
+            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1, status = status
         )
+        Log.w("FinderPlayback", "Source failed: ${error ?: "unknown"}, HTTP $status")
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
             "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
             "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
             else -> recovery.message
-        })
-        val settings = if ("settings" in recovery.actions) playbackSettings() else null
-        if (settings == null) return sourceAction(failed = true)
-        loadingChoice = Pair(settings, { resolve(titleId, 0) })
-        loading.offer(PlaybackRecovery.LABELS.getValue("settings"), PlaybackRecovery.LABELS.getValue("retry"))
+        }, recovery.details)
+        // The step that leaves the player comes first, then the same request again, as the web offers it (#2171).
+        val step = recovery.actions.firstOrNull { it in LEAVING } ?: return sourceAction(failed = true)
+        val leave = leaving(step) ?: return sourceAction(failed = true)
+        loadingChoice = Pair(leave, { resolve(titleId, 0) })
+        loading.offer(PlaybackRecovery.LABELS.getValue(step), PlaybackRecovery.LABELS.getValue("retry"))
         if (isTelevision()) loading.action.requestFocus()
     }
+
+    /** A next step the app carries out: the profile's playback settings, the Casa or the login. */
+    private fun leaving(step: String): (() -> Unit)? =
+        if (step == "settings") playbackSettings()
+        else PlaybackSettingsLink.recover?.let { recover -> {
+            recover(step)
+            finish()
+        } }
 
     private fun resolve(id: String, from: Int, choice: Int? = null) {
         if (ended) return
@@ -1197,9 +1209,10 @@ open class ViewingActivity : Activity() {
                     // A few files that did not open are switched on their own; then she chooses (#2092).
                     stopSource()
                     active = next
-                    loading.message(PlaybackRecovery.resolver(
+                    val recovery = PlaybackRecovery.resolver(
                         "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
-                    ).message)
+                    )
+                    loading.message(recovery.message, recovery.details)
                     sourceAction(failed = true)
                     showTransport()
                 } else if (restore == null) {
@@ -1217,7 +1230,7 @@ open class ViewingActivity : Activity() {
             prepared = source
             listen(source)
             readFile(source)
-            played = source.data.optInt("resolution")
+            played = playingResolution(source.data, source.next) ?: 0
             releaseTorrents(keep = source.torrent)
             active = source.next
             sourceAction(failed = false)
@@ -1279,9 +1292,7 @@ open class ViewingActivity : Activity() {
         val restore = checkpoint == null && !unsaved
         worker.execute {
             if (revoked) return@execute
-            val source = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse {
-                if (it is PlaybackFailure) JSONObject().put("error", it.reason).put("tried", it.tried) else null
-            }
+            val source = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
             val found = source != null && (source.has("url") || source.has("torrent"))
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
@@ -1300,6 +1311,20 @@ open class ViewingActivity : Activity() {
                 done(source)
             }
         }
+    }
+
+    /** A resolver request that failed, as the answer the screen reads: its code and HTTP status (#2147). */
+    private fun failedSource(failure: Throwable): JSONObject {
+        val answer = JSONObject().put("error", when (failure) {
+            is PlaybackFailure -> failure.reason
+            is java.net.SocketTimeoutException, is java.io.InterruptedIOException -> "network_timeout"
+            is java.net.UnknownHostException, is java.net.ConnectException -> "network_offline"
+            is java.io.IOException -> "network_error"
+            else -> "app_error"
+        })
+        if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status)
+        Log.w("FinderPlayback", "Resolver failed", failure)
+        return answer
     }
 
     /**
@@ -1352,9 +1377,12 @@ open class ViewingActivity : Activity() {
         super.finish()
     }
 
-    /** Where the phone's film stopped: the playing source, else the last one that played. */
+    /**
+     * Where the film stopped: the playing source, else the last one that played. The TV hands it back
+     * too, so Continuar asks for the quality that played, as on the phone (#2189).
+     */
     private fun resultPosition(): Int? {
-        if (phone == null || revoked || offline || played == null) return null
+        if (revoked || offline || played == null) return null
         if (controls.prepared != null && controls.player == null) return 0
         remember()
         return media?.positionMs?.toInt()
@@ -1493,3 +1521,6 @@ open class ViewingActivity : Activity() {
 
 /** How long a title plays before its thumbnails are read. */
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
+
+/** The next steps of a failed play that leave the player for the app (#2171). */
+private val LEAVING = setOf("settings", "casa", "signin")

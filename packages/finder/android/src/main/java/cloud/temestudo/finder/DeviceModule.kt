@@ -24,11 +24,9 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
             if (activity.isFinishing || activity.isDestroyed || viewing) return@runOnUiThread
             val intent = Intent(activity, ViewingActivity::class.java).putExtra("viewing", body)
             try {
-                if (activity.isTelevision()) activity.startActivity(intent)
-                else {
-                    viewing = true
-                    activity.startActivityForResult(intent, 1857)
-                }
+                // The TV waits for the result too: Continuar asks for the quality that played (#2189).
+                viewing = true
+                activity.startActivityForResult(intent, 1857)
             } catch (error: RuntimeException) {
                 viewing = false
                 android.widget.Toast.makeText(activity, "Não foi possível abrir o vídeo.", android.widget.Toast.LENGTH_SHORT).show()
@@ -44,9 +42,13 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
     }
 }
 
-/** Opções › Você › Reprodução (#2053): leaving the player, the app opens the Pessoa's playback settings. */
+/**
+ * Opções › Você › Reprodução (#2053): leaving the player, the app opens the Pessoa's playback settings. [recover] is
+ * the next step of a failed play the app carries out (#2171): `casa` opens Administrar a Casa, `signin` the start.
+ */
 internal object PlaybackSettingsLink {
     @Volatile var open: ((String) -> Unit)? = null
+    @Volatile var recover: ((String) -> Unit)? = null
 }
 
 // Only these operations cross the bridge. Neither bearer is returned to JS.
@@ -57,6 +59,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         context.emitDeviceEvent("FinderDownload", event.toString())
     })
     private val worker = Executors.newSingleThreadExecutor()
+    private val pages = SavedPages(context)
+    // Kept pages answer apart from the network, which may hold the worker for a minute.
+    private val pageWorker = Executors.newSingleThreadExecutor()
     init {
         if (!context.isTelevision()) worker.execute { downloads.resume() }
     }
@@ -81,16 +86,19 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     init {
         context.addActivityEventListener(playback)
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
+        PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
     }
 
     override fun invalidate() {
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
+        PlaybackSettingsLink.recover = null
         if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
         worker.shutdownNow()
+        pageWorker.shutdownNow()
     }
 
     @ReactMethod fun updates(manual: Boolean) {
@@ -140,6 +148,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
             "sair" -> {
                 account.signOut()
+                pages.clear("conta:")
+                promise.resolve("{}")
+            }
+            "site" -> {
+                // The one-use link never crosses the bridge: the browser gets it here. Without one, the plain page,
+                // where she signs in with Google.
+                val path = input.getString("path")
+                openBrowser(account.siteLink(path) ?: "$ORIGIN$path")
                 promise.resolve("{}")
             }
             "ler" -> {
@@ -157,11 +173,62 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "Personal read failed",
                 )
             }
+            "agir" -> {
+                val (status, data) = account.act(input.getString("path"), input.getJSONObject("body").toString())
+                if (status in 200..299) promise.resolve(data)
+                else promise.reject(
+                    when (status) {
+                        401 -> "pair"
+                        404 -> "missing"
+                        400, 429 -> "refused"
+                        else -> "offline"
+                    },
+                    // The server's code (name_required, rate_limited...), for the screen to say.
+                    runCatching { JSONObject(data).optString("error") }.getOrDefault(""),
+                )
+            }
             else -> error("Unsupported personal request")
         }
     }
 
+    private fun openBrowser(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        reactApplicationContext.startActivity(intent)
+    }
+
+    /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix or a person's (#2170). */
+    private fun page(input: JSONObject): String? {
+        val key = input.optString("key")
+        return when (input.getString("op")) {
+            "ler" -> pages.read(key)?.let { kept ->
+                // Who watched last is this device's, newer than the kept profiles.
+                val saved = JSONObject(kept)
+                val roster = saved.optJSONObject("page")
+                if (key.startsWith("perfis:") && roster != null) {
+                    roster.remove("last")
+                    last.read(roster.optString("household"))?.let { roster.put("last", it) }
+                }
+                saved.toString()
+            }
+            "gravar" -> pages.write(key, input.getJSONObject("saved").toString()).let { "{}" }
+            "esquecer" -> {
+                val person = input.optString("person")
+                if (person.isEmpty()) pages.clear(input.optString("prefix")) else pages.forgetPerson(person)
+                "{}"
+            }
+            else -> error("Unsupported page request")
+        }
+    }
+
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
+        if (action == "pagina") {
+            pageWorker.execute {
+                runCatching { page(JSONObject(requireNotNull(body))) }
+                    .onSuccess { promise.resolve(it ?: "null") }
+                    .onFailure { promise.reject("offline", "Unable to read saved page") }
+            }
+            return
+        }
         worker.execute {
             try {
                 if (action == "conta") {
@@ -175,6 +242,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     pending = null
                     downloads.cancel()
                     last.clear()
+                    pages.clear("")
                     store.logout { requests.request("sair", it) }
                     promise.resolve("{}")
                     return@execute
@@ -196,6 +264,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     val resolution = body?.let { JSONObject(it).optInt("maxResolution") }
                     if (resolution != null) store.saveMaxResolution(resolution)
                     promise.resolve(JSONObject().put("maxResolution", store.quality().maxResolution).toString())
+                    return@execute
+                }
+                if (action == "site-qr") {
+                    // The TV (#2173): a QR of a page of the site, which the phone that reads it opens and signs in to.
+                    promise.resolve(siteQr(JSONObject(requireNotNull(body)).getString("path"), reactApplicationContext).toString())
                     return@execute
                 }
                 if (action == "ultimo") {
@@ -223,7 +296,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
+                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "sessoes", "sessao-ler", "sessao-votar", "hoje" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -232,6 +306,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) {
                         reactApplicationContext.runOnUiQueueThread { remote.close() }
                         downloads.cancel()
+                        pages.clear("")
                     }
                     promise.reject(if (rejected) "pair" else "offline", "Device request failed")
                     return@execute
@@ -244,8 +319,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (action == "administrar" && result.optBoolean("signedOut")) {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     downloads.cancel()
+                    pages.clear("")
                 }
                 when (action) {
+                    "sessao-ler" -> {
+                        val view = sessionScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
+                        promise.resolve(view.toString())
+                        return@execute
+                    }
                     "codigo" -> {
                         val screen = pairingScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
                         pending = result.getString("pollToken")

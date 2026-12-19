@@ -1,3 +1,4 @@
+import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import { playbackFractions } from './playback-fractions'
 import {
   type Result,
@@ -114,7 +115,6 @@ import type { Owner } from './owners'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import {
   BLOCKED_PATH,
-  FLAG_REASON_LABELS,
   moderationBack,
   parseModeration,
   type ModerationAction,
@@ -172,20 +172,34 @@ export type PublicList = {
 /** As the logged-in Pessoa: her Conta, or the Dono's. */
 const as = (owner: Owner) => ({ owner: owner.person })
 
+/** The Listas of the Perfil at `handle` that `viewer` sees, the last edited first (the `ListsView` of the phone, #2155): all of hers,
+ * the public ones of another; `'unknown'` where she has no Perfil for him, null when the engine cannot run. */
+export async function listsView(
+  engine: Engine,
+  handle: string,
+  viewer: string,
+): Promise<
+  { person: string; lists: readonly FilmListJson[] } | 'unknown' | null
+> {
+  const outcome = await engine.run(listsOf({ handle, viewer }), {
+    owner: viewer,
+  })
+  if (outcome.exitCode === 0)
+    return { person: handle, lists: outcome.output.lists }
+  if (outcome.output.error.code === 'not_found') return 'unknown'
+  logEngineError(outcome)
+  return null
+}
+
 /** Her Listas, the last edited first; null when the engine cannot run. A
  * Dono with no Perfil yet has none. */
 export async function myLists(
   engine: Engine,
   owner: Owner,
 ): Promise<readonly FilmListJson[] | null> {
-  const outcome = await engine.run(
-    listsOf({ handle: owner.person, viewer: owner.person }),
-    as(owner),
-  )
-  if (outcome.exitCode === 0) return outcome.output.lists
-  if (outcome.output.error.code === 'not_found') return []
-  logEngineError(outcome)
-  return null
+  const view = await listsView(engine, owner.person, owner.person)
+  if (view === 'unknown') return []
+  return view && view.lists
 }
 
 /** Her Lista for the editor; `'unknown'` when it is not hers. */
@@ -265,6 +279,35 @@ function refusalOf(outcome: { output: ErrorOutput }): ListRefusal {
 const refused = (path: string, refusal: ListRefusal, hash = '') =>
   destination(`${path}?erro=${refusal}${hash}`)
 
+/** A new Lista of `poster`, private until she makes it public: the site's "Nova Lista" and the phone's (#2155). */
+export const runListCreate = (engine: Engine, poster: Owner, title: string) =>
+  engine.run(
+    listCreate({ title: title.trim(), visibility: 'private' }),
+    as(poster),
+  )
+
+/** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
+export const runListSave = (
+  engine: Engine,
+  poster: Owner,
+  list: {
+    id: string
+    title: string
+    description: string | null
+    ranked: boolean
+    visibility: 'public' | 'private'
+    items: readonly { film: string; note: string | null }[]
+  },
+) =>
+  engine.run(
+    listEdit({
+      ...list,
+      description: list.description || null,
+      items: [...list.items],
+    }),
+    as(poster),
+  )
+
 /** "Nova lista": a private Lista with the title, in her editor. She makes
  * it public when it is ready. */
 export async function createAction(
@@ -275,10 +318,7 @@ export async function createAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const outcome = await engine.run(
-    listCreate({ title: request.data.title.trim(), visibility: 'private' }),
-    as(poster),
-  )
+  const outcome = await runListCreate(engine, poster, request.data.title)
   if (outcome.exitCode !== 0) return refused(MY_LISTS, refusalOf(outcome))
   return destination(`${listEditorPath(outcome.output.id)}?feito=criada`)
 }
@@ -293,10 +333,7 @@ export async function saveAction(
   if (isResult(poster)) return poster
   const { query, ...list } = request.data
   const editor = listEditorPath(list.id)
-  const outcome = await engine.run(
-    listEdit({ ...list, description: list.description || null }),
-    as(poster),
-  )
+  const outcome = await runListSave(engine, poster, list)
   if (outcome.exitCode !== 0) return refused(editor, refusalOf(outcome))
   if (query)
     return destination(
@@ -382,7 +419,7 @@ export const appPublicList = (
 /** Whether `owner` follows the Perfil at `handle`; null where the button
  * has no place: no one logged in, her own Perfil, or a Pessoa who cannot
  * follow (no Conta of her own). */
-async function followState(
+export async function followState(
   engine: Engine,
   handle: string,
   owner: Owner | null,
@@ -407,6 +444,22 @@ async function followState(
 const back = (handle: string, notice: FollowNotice) =>
   destination(`/u/${encodeURIComponent(handle)}?seguir=${notice}`)
 
+/** Follows the Perfil at `handle` as `poster` (`on`), or stops: the site's button and the phone's (#2155). */
+export const runFollow = (
+  engine: Engine,
+  poster: Owner,
+  handle: string,
+  on: boolean,
+) => {
+  const input = {
+    handle,
+    author: { name: poster.name, email: poster.email },
+  }
+  return engine.run(on ? follow(input) : unfollow(input), {
+    owner: poster.person,
+  })
+}
+
 /** The button's POST: `acao=seguir` follows the Perfil at `handle`,
  * `acao=deixar` stops. */
 async function followAction(
@@ -420,14 +473,7 @@ async function followAction(
   if (isResult(poster)) return poster
   const action = request.data.action
   if (action !== 'seguir' && action !== 'deixar') return back(handle, 'falha')
-  const input = {
-    handle,
-    author: { name: poster.name, email: poster.email },
-  }
-  const outcome = await engine.run(
-    action === 'seguir' ? follow(input) : unfollow(input),
-    { owner: poster.person },
-  )
+  const outcome = await runFollow(engine, poster, handle, action === 'seguir')
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code !== 'invalid_usage') logEngineError(outcome)
     return back(handle, 'falha')
@@ -449,7 +495,7 @@ export type FollowListPage = { profile: PublicProfile; list: FollowList }
 /** A page of who follows the Perfil at `handle` (`followers`) or whom it
  * follows (`following`), as `viewer` sees it; `'unknown'` where she has no
  * Perfil for him, null when the engine cannot run. */
-async function followListPage(
+export async function followListPage(
   engine: Engine,
   handle: string,
   viewer: string | null,
@@ -709,7 +755,7 @@ function listOf<T>(outcome: Outcome<readonly T[]> | null): readonly T[] {
 
 /** The search and the suggestions for `viewer`; a part the engine could
  * not read comes out empty. */
-async function profileSearch(
+export async function profileSearch(
   engine: Engine,
   viewer: string,
   query: string,
@@ -784,7 +830,7 @@ async function favoritesOf(
  * none for him, null when the engine cannot run. With `as: 'follower'`
  * (#1683), her own Perfil as one of her followers sees it: when they see
  * none, the page says so with her name and nothing of hers. */
-async function profilePage(
+export async function profilePage(
   engine: Engine,
   handle: string,
   viewer: string | null,
@@ -1097,7 +1143,7 @@ async function tileMetaById(
 
 /** A page of `viewer`'s Feed after `before`; null when the engine cannot
  * run. */
-async function feedPage(
+export async function feedPage(
   engine: Engine,
   viewer: string,
   before?: string,
@@ -1382,7 +1428,7 @@ export type WriteupsScreenPage = {
 
 /** A page of the Resenhas `viewer` sees after `cursor`; null when the
  * engine cannot run. */
-async function writeupsPage(
+export async function writeupsPage(
   engine: Engine,
   viewer: string,
   cursor?: string,
@@ -1468,7 +1514,7 @@ const unread = (outcome: { output: ErrorOutput }) => {
 
 /** The item's Curtidas and comments for `viewer`; null when it is not
  * there for her, or the engine cannot run (logged). */
-async function reactionsOf(
+export async function reactionsOf(
   engine: Engine,
   target: string,
   viewer: string | null,
@@ -1498,7 +1544,7 @@ async function reactionsOf(
   }
 }
 
-const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
+export const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
   const author = { name: owner.name, email: owner.email }
   const options = { owner: owner.person }
   switch (post.kind) {

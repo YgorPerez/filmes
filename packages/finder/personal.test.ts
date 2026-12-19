@@ -1,25 +1,34 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  listDetails,
-  listsOwner,
-  listsWords,
   appendPage,
   companyText,
+  countsText,
   feedDetails,
   feedHeadline,
-  writeupDetails,
-  type PersonalFeedItem,
-  type PersonalFeedWatch,
+  feedTarget,
+  followWords,
+  listDetails,
+  listSaveBody,
+  listsWords,
   memberSince,
+  moveItem,
   personalClient,
   profileCounts,
   watchDetails,
-  type PersonalHistory,
-  type PersonalWatch,
+  writeupDetails,
 } from './personal.ts'
+import type {
+  FeedItemView,
+  HistoryView,
+  HistoryWatchView,
+  ListJsonView,
+  WatchView,
+} from './social-views.ts'
+import { SITE_PAGES } from './site-pages.ts'
 
-const watch: PersonalWatch = {
+const feedWatch: WatchView = {
+  id: 'app:1',
   film: 'tt0000001',
   title: 'Filme',
   year: 2020,
@@ -29,8 +38,15 @@ const watch: PersonalWatch = {
   text: null,
   spoiler: false,
   rewatch: true,
-  private: true,
-  source: 'app',
+  source: { kind: 'app' },
+  target: 'seen:ana.tt0000001',
+}
+
+const watch: HistoryWatchView = {
+  ...feedWatch,
+  editable: true,
+  visibility: 'private',
+  poster: null,
 }
 
 await test('a watch says its day, Nota, Reprise, Fonte and "só você" in the site words (#2102)', () => {
@@ -44,51 +60,50 @@ await test('a watch says its day, Nota, Reprise, Fonte and "só você" in the si
       day: null,
       rating: null,
       rewatch: false,
-      private: false,
-      source: 'letterboxd',
+      visibility: 'public',
+      source: { kind: 'letterboxd' },
     }),
     'Não lembro o dia · Letterboxd',
   )
 })
 
-await test('her Perfil header says since when and her counts', () => {
+await test('a Perfil header says since when, the counts and the follow button (#2155)', () => {
   assert.equal(memberSince('2026-11-02'), 'No Finder desde novembro de 2026')
   assert.deepEqual(
     profileCounts({
-      counts: { history: 1, lists: 2, followers: 1, following: 0, watched: 0 },
+      counts: { history: 1, lists: 2, followers: 1, following: 0 },
     }),
     ['1 vez no Histórico', '2 Listas', '1 seguidor', 'seguindo 0'],
   )
   assert.equal(
     profileCounts({
-      counts: {
-        history: 1234,
-        lists: 1,
-        followers: 0,
-        following: 0,
-        watched: 0,
-      },
+      counts: { history: 1234, lists: 1, followers: 0, following: 0 },
     })[0],
     '1.234 vezes no Histórico',
   )
+  assert.deepEqual(followWords('Ana', false), {
+    state: null,
+    action: 'Seguir',
+  })
+  assert.deepEqual(followWords('Ana', true), {
+    state: 'Você segue Ana.',
+    action: 'Deixar de seguir',
+  })
 })
 
 await test('the next history page appends to the ones read', () => {
-  const first: PersonalHistory = { items: [watch], total: 2, next: 'a' }
-  const second: PersonalHistory = {
-    items: [{ ...watch, film: 'tt0000002' }],
-    total: 3,
-    next: null,
-  }
+  const first: HistoryView = { items: [watch], total: 2, next: 'a' }
+  const other = { ...watch, film: 'tt0000002' }
+  const second: HistoryView = { items: [other], total: 3, next: null }
   assert.deepEqual(appendPage(null, first), first)
   assert.deepEqual(appendPage(first, second), {
-    items: [watch, { ...watch, film: 'tt0000002' }],
+    items: [watch, other],
     total: 3,
     next: null,
   })
 })
 
-await test('the client asks the native module for each step, and refuses a broken answer', async () => {
+await test('the client reads through the native module with each query, and refuses a broken answer', async () => {
   const asked: unknown[] = []
   const answers: unknown[] = [
     { signedIn: true },
@@ -100,6 +115,8 @@ await test('the client asks the native module for each step, and refuses a broke
     { status: 'something else' },
     { items: [watch], total: 1, next: null },
     { items: 'no' },
+    { profile: { handle: 'ana' }, lists: [], favorites: [], follow: null },
+    { query: 'an', results: [], suggestions: [] },
   ]
   const account = personalClient(async (action, body) => {
     asked.push([action, body])
@@ -109,85 +126,129 @@ await test('the client asks the native module for each step, and refuses a broke
   assert.equal((await account.start()).code, 'BCDF-GHJK')
   assert.equal(await account.poll(), 'pending')
   assert.equal(await account.poll(), 'expired')
-  assert.equal((await account.history('cursor')).total, 1)
+  assert.equal((await account.history('cursor', 'ana')).total, 1)
   await assert.rejects(account.history())
+  assert.equal((await account.profile('ana')).profile.handle, 'ana')
+  assert.deepEqual((await account.people(' an ')).results, [])
   assert.deepEqual(asked, [
     ['conta', { op: 'estado' }],
     ['conta', { op: 'entrar' }],
     ['conta', { op: 'confirmar' }],
     ['conta', { op: 'confirmar' }],
-    ['conta', { op: 'ler', path: 'historico', query: { antes: 'cursor' } }],
+    [
+      'conta',
+      {
+        op: 'ler',
+        path: 'historico',
+        query: { antes: 'cursor', de: 'ana' },
+      },
+    ],
     ['conta', { op: 'ler', path: 'historico' }],
+    ['conta', { op: 'ler', path: 'perfil', query: { de: 'ana' } }],
+    ['conta', { op: 'ler', path: 'pessoas', query: { q: 'an' } }],
   ])
 })
 
-await test('her Listas and one Lista go through the native module with their query, and a Lista line says what the site says (#2110)', async () => {
-  const summary = {
-    id: 'a1b2c3d4e5',
-    owner: 'bruno',
-    title: 'Faróis',
-    description: null,
-    ranked: true,
-    private: true,
-    hidden: false,
-    editedOn: '2026-11-20',
-    films: 1,
-  }
-  assert.equal(listDetails(summary), '1 filme, numerada, privada')
+const list: ListJsonView = {
+  id: 'a1b2c3d4e5',
+  owner: 'bruno',
+  title: 'Faróis',
+  description: null,
+  ranked: true,
+  visibility: 'private',
+  editedOn: '2026-11-20',
+  items: [{ film: 'tt0000001', title: 'Filme', year: 2020, note: 'O melhor' }],
+}
+
+await test('a Lista line says what the site says, and one opens at its owner (#2110, #2155)', async () => {
+  assert.equal(listDetails(list), '1 filme, numerada, privada')
   assert.equal(
-    listDetails({ ...summary, ranked: false, private: false, films: 3 }),
-    '3 filmes',
+    listDetails({ ...list, ranked: false, visibility: 'public', items: [] }),
+    '0 filmes',
   )
   const asked: unknown[] = []
   const answers: unknown[] = [
-    { person: 'bruno', lists: [summary] },
     { person: 'ana', lists: [] },
-    { ...summary, items: [] },
+    { list, name: 'Bruno', covers: {}, viewer: 'owner' },
     { lists: 'no' },
   ]
   const account = personalClient(async (action, body) => {
     asked.push([action, body])
     return answers.shift()
   })
-  assert.equal((await account.lists()).lists.length, 1)
   assert.equal((await account.lists('ana')).person, 'ana')
-  assert.equal((await account.list('a1b2c3d4e5')).title, 'Faróis')
+  assert.equal((await account.list('a1b2c3d4e5', 'bruno')).list.title, 'Faróis')
   await assert.rejects(account.lists())
-  assert.deepEqual(asked.slice(0, 3), [
-    ['conta', { op: 'ler', path: 'listas' }],
+  assert.deepEqual(asked.slice(0, 2), [
     ['conta', { op: 'ler', path: 'listas', query: { de: 'ana' } }],
-    ['conta', { op: 'ler', path: 'lista', query: { id: 'a1b2c3d4e5' } }],
+    [
+      'conta',
+      { op: 'ler', path: 'lista', query: { id: 'a1b2c3d4e5', de: 'bruno' } },
+    ],
+  ])
+  assert.deepEqual(listsWords('Ana'), {
+    heading: 'Listas de Ana',
+    empty: 'Ana não tem nenhuma Lista que você possa ver.',
+  })
+})
+
+await test('she saves a whole Lista, a film moved, as the site editor does (#2155)', async () => {
+  const two = {
+    ...list,
+    items: [
+      ...list.items,
+      { film: 'tt0000002', title: 'Outro', year: null, note: null },
+    ],
+  }
+  assert.deepEqual(
+    moveItem(two.items, 1, -1).map((i) => i.film),
+    ['tt0000002', 'tt0000001'],
+  )
+  assert.deepEqual(moveItem(two.items, 1, 1), two.items)
+  assert.deepEqual(listSaveBody(two, { visibility: 'public' }), {
+    id: 'a1b2c3d4e5',
+    title: 'Faróis',
+    description: null,
+    ranked: true,
+    visibility: 'public',
+    items: [
+      { film: 'tt0000001', note: 'O melhor' },
+      { film: 'tt0000002', note: null },
+    ],
+  })
+  const asked: unknown[] = []
+  const account = personalClient(async (action, body) => {
+    asked.push([action, body])
+    return { ok: true, id: 'b1b2c3d4e5' }
+  })
+  assert.deepEqual(await account.act('lista-criar', { title: 'Nova' }), {
+    ok: true,
+    id: 'b1b2c3d4e5',
+  })
+  assert.deepEqual(asked, [
+    ['conta', { op: 'agir', path: 'lista-criar', body: { title: 'Nova' } }],
   ])
 })
 
 const ana = { handle: 'ana', name: 'Ana' }
-const feedWatch: PersonalFeedWatch = {
-  film: 'tt0000001',
-  title: 'Filme',
-  year: 2020,
-  kind: 'film',
-  day: '2026-11-20',
-  rating: 8,
-  text: null,
-  spoiler: false,
-  rewatch: true,
-  source: 'app',
-}
 
-await test('a Feed item opens with what the site says of it (#2111)', () => {
-  const imports: PersonalFeedItem = {
+await test('a Feed item opens with what the site says of it, and names what a Curtida is about (#2111, #2155)', () => {
+  const imports: FeedItemView = {
     kind: 'imports',
     at: '2023-03-12',
     person: ana,
-    source: 'letterboxd',
+    target: 'imports:ana.letterboxd.2023-03-12',
+    source: { kind: 'letterboxd' },
     day: '2023-03-12',
     watches: [feedWatch, feedWatch, feedWatch],
+    poster: null,
   }
-  const list: PersonalFeedItem = {
+  const changed: FeedItemView = {
     kind: 'list',
     at: '2026-11-20',
     person: ana,
     list: {
+      id: 'a1b2c3d4e5',
       title: 'Faroles',
       description: null,
       ranked: true,
@@ -195,22 +256,34 @@ await test('a Feed item opens with what the site says of it (#2111)', () => {
       films: 1,
       preview: [],
     },
+    poster: null,
+    counts: { hearts: 2, comments: 1 },
   }
-  const session: PersonalFeedItem = {
+  const session: FeedItemView = {
     kind: 'session',
     at: '2026-11-15',
     person: ana,
     watch: { ...feedWatch, rewatch: false, day: '2026-11-15' },
-    with: { named: ['Caio'], you: true, others: 2 },
+    with: { named: [{ handle: 'caio', name: 'Caio' }], you: true, others: 2 },
+    poster: null,
   }
-  assert.equal(
-    feedHeadline({ kind: 'watch', at: '', person: ana, watch: feedWatch }),
-    'Ana reviu',
-  )
+  const watched: FeedItemView = {
+    kind: 'watch',
+    at: '',
+    person: ana,
+    watch: feedWatch,
+    poster: null,
+  }
+  assert.equal(feedHeadline(watched), 'Ana reviu')
+  assert.equal(feedTarget(watched), 'seen:ana.tt0000001')
   assert.equal(feedHeadline(imports), 'Ana viu 3 filmes')
   assert.equal(feedDetails(imports), '12/03/2023 · pelo Letterboxd')
-  assert.equal(feedHeadline(list), 'Ana mudou uma Lista')
-  assert.equal(feedDetails(list), 'Faroles · 1 filme · numerada')
+  assert.equal(feedTarget(imports), 'imports:ana.letterboxd.2023-03-12')
+  assert.equal(feedHeadline(changed), 'Ana mudou uma Lista')
+  assert.equal(feedDetails(changed), 'Faroles · 1 filme · numerada')
+  assert.equal(feedTarget(changed), 'list:a1b2c3d4e5')
+  assert.equal(countsText(changed.counts), '2 Curtidas · 1 comentário')
+  assert.equal(countsText(undefined), '')
   assert.equal(feedHeadline(session), 'Ana viu')
   assert.equal(
     feedDetails(session),
@@ -226,66 +299,32 @@ await test('a Feed item opens with what the site says of it (#2111)', () => {
 await test('a Resenha says who, when, the Nota and its Curtidas (#2111)', () => {
   assert.equal(
     writeupDetails({
+      kind: 'watch',
       at: '2026-11-20',
       person: ana,
-      film: 'tt0000001',
-      title: 'Filme',
-      year: 2020,
-      kind: 'film',
-      day: null,
-      rating: 9,
-      rewatch: false,
-      text: 'O farol no fim.',
-      spoiler: true,
+      watch: { ...feedWatch, day: null, rating: 9, rewatch: false },
+      poster: null,
+      counts: { hearts: 1, comments: 2 },
       popular: true,
-      hearts: 1,
-      comments: 2,
     }),
     'Ana · Não lembra quando · Nota 9 · 1 Curtida · 2 comentários',
   )
 })
 
-await test('a page of the Feed appends to the ones read (#2111)', () => {
-  const first: { items: number[]; next: string | null } = {
-    items: [1],
-    next: 'a',
-  }
-  assert.deepEqual(appendPage(null, first), first)
-  assert.deepEqual(appendPage(first, { items: [2], next: null }), {
-    items: [1, 2],
-    next: null,
+await test('she opens a page of the site signed in: the native side asks for the link and opens it (#2173)', async () => {
+  const asked: unknown[] = []
+  const account = personalClient(async (_action, body) => {
+    asked.push(body)
+    return {}
   })
-})
-
-await test('a Feed item about a Lista opens the public Listas of whoever made it (#2110)', () => {
-  const list: PersonalFeedItem = {
-    kind: 'list',
-    at: '2026-11-20',
-    person: ana,
-    list: {
-      title: 'Faroles',
-      description: null,
-      ranked: false,
-      created: true,
-      films: 0,
-      preview: [],
-    },
-  }
-  assert.deepEqual(listsOwner(list), {
-    handle: 'ana',
-    name: 'Ana',
-    action: 'Ver as Listas de Ana',
-  })
-  assert.equal(
-    listsOwner({ kind: 'watch', at: '', person: ana, watch: feedWatch }),
-    null,
+  await account.openSite('/meu-gosto/importar')
+  assert.deepEqual(asked, [{ op: 'site', path: '/meu-gosto/importar' }])
+  assert.deepEqual(
+    SITE_PAGES.map((page) => [page.path, page.label]),
+    [
+      ['/meu-gosto/importar', 'Importar'],
+      ['/casas', 'Configurações da Casa'],
+      ['/meu-gosto/dados', 'Baixar meus dados'],
+    ],
   )
-  assert.deepEqual(listsWords(null), {
-    heading: 'Listas',
-    empty: 'Você ainda não tem nenhuma Lista. Crie as suas no site.',
-  })
-  assert.deepEqual(listsWords('Ana'), {
-    heading: 'Listas de Ana',
-    empty: 'Ana não tem nenhuma Lista que você possa ver.',
-  })
 })

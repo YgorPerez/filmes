@@ -516,8 +516,9 @@ function childOf(member: Person, today: string) {
   return child ? { child } : {}
 }
 
-// Send film metadata only. Evidence, predicted ratings and file names
-// belong to the app, never to the living-room screen.
+// Send film metadata only: Evidence and file names never reach the
+// living-room screen. Her Nota prevista goes on the title card
+// (`predictionOf`, #2151), as the web's shows it.
 const card = (film: RecommendedFilm) => ({
   id: film.id,
   title: film.title,
@@ -529,6 +530,15 @@ const card = (film: RecommendedFilm) => ({
   genres: film.genres,
   imdbRating: film.imdbRating,
 })
+
+/** Her Nota prevista on a card (#2151): the value and how sure it is,
+ * the title card's view model's `predicted`. */
+const predictionOf = (film: RecommendedFilm, person: string) => {
+  const rating = film.predictedRating?.[person]
+  return rating
+    ? { predicted: { value: rating.value, confidence: rating.confidence } }
+    : {}
+}
 
 /** The service and key of the TV's own Casa (#1812), never another's. */
 export const tvDebrid = Effect.fnUntraced(function* (token: string) {
@@ -888,7 +898,7 @@ const memberShelves = Effect.fnUntraced(function* (
     title,
     films: films.map((f) => ({
       ...card(f),
-      predicted: f.predictedRating?.[person]?.value,
+      ...predictionOf(f, person),
     })),
   }))
   const options = {
@@ -919,7 +929,7 @@ export type BrowserAccess = HouseholdAccess & {
   browser: string
   proofs?: ReadonlyMap<string, string>
 }
-type GroupAccess = string | BrowserAccess
+export type GroupAccess = string | BrowserAccess
 
 const roster = Effect.fnUntraced(function* (
   h: Household,
@@ -932,7 +942,7 @@ const roster = Effect.fnUntraced(function* (
   return { h, all, locked, members }
 })
 
-const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
+export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
   if (typeof access === 'string') return yield* paired(access)
   const h = yield* sharedHousehold(access)
   const proofs = [...(access.proofs?.values() ?? [])]
@@ -1351,6 +1361,24 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   if (!includesAll(members, [person])) return yield* invalid()
   return yield* showEpisodes({ show })
 })
+
+/** Of the titles `ids`, the ones the TV may show `person` (#2153): she is
+ * a member of its Casa, unlocked, and a child sees only what her age's
+ * Classificação allows. Fails for anyone else. */
+export const tvTitles = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  ids: readonly string[],
+) {
+  const { members } = yield* paired(token)
+  if (!includesAll(members, [person])) return yield* invalid()
+  const kept = yield* forChildren(
+    [person],
+    ids.map((id) => ({ id })),
+  )
+  return kept.map((title) => title.id)
+})
+
 const invalidPin = () =>
   engineError('invalid_usage', 'Confira o PIN do perfil.', 'profile_locked')
 

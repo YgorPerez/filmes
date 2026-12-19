@@ -6,13 +6,23 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-/** The resolver's error and, for `no_source`, how many sources it tried (#2092). */
-internal class PlaybackFailure(val reason: String?, val tried: Int = 0) : IllegalStateException("Playback unavailable")
+/**
+ * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
+ * `no_source`, how many sources it tried (#2092).
+ */
+internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0) :
+    IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
     // A cold recommendation query can outlast OkHttp's default ten-second read.
     private val recommendations by lazy {
         client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    /** The resolver waits as long as the web does (#2171). */
+    private val resolver by lazy {
+        client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(PlaybackRecovery.RESOLVER_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS).build()
     }
 
     private val subtitles by lazy {
@@ -113,7 +123,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = when (action) {
-            "resolver", "prateleiras", "sessao" -> recommendations
+            "resolver" -> resolver
+            "prateleiras", "sessao" -> recommendations
             "legendas" -> subtitles
             else -> client
         }
@@ -135,7 +146,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val (status, source) = request(action, token, body.toString())
         if (action == "resolver" && status !in 200..299) {
             val answer = runCatching { JSONObject(source) }.getOrNull()
-            throw PlaybackFailure(answer?.optString("error"), answer?.optInt("tried") ?: 0)
+            val error = answer?.optString("error").takeUnless { it.isNullOrEmpty() } ?: PlaybackRecovery.httpFailure(status)
+            throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, status)
         }
         check(status in 200..299)
         return JSONObject(source)

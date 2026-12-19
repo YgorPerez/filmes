@@ -1,0 +1,146 @@
+import type { TitleCard } from './title-card.ts'
+
+// The Sessão's view model (#2156, map #2146, ADR 0017): what the web's
+// Cartaz, the phone and the TV show of one Sessão. The server builds it
+// once (frontend/src/platform/session-view.ts) and every host reads the
+// same fields; what a field says in words lives here, so the three say it
+// the same. A Casa's device (the TV, a phone without a personal sign-in)
+// never gets Evidence: no Motivo, no Nota prevista of a Presente.
+
+/** A Presente, in the Sessão's order. */
+export type SessionMember = {
+  person: string
+  name: string
+  /** The shortest start of her name no other Presente's starts with. */
+  initial: string
+  /** 1 to the palette's size, as her avatar's. */
+  color: number
+  /** She sent her Votos. */
+  voted: boolean
+}
+
+/** A film of the current list, on the screen's number. */
+export type SessionCard = TitleCard & {
+  /** Its number on the list, from 1 (not `position`, which a card's
+   * playback already names). */
+  number: number
+  /** Came in with this version. */
+  new?: true
+  /** "Fora do pedido: de 1951" (#1229): the Afrouxar let it in. */
+  outsideRequest?: string
+  /** "indicado por Teo" (#506). */
+  nomination?: string
+  /** The standing Voto on it of who votes on this screen (#2172): her
+   * Conta on a signed-in phone, the chosen profile on the TV. */
+  vote?: SessionVote
+}
+
+/** A Voto (#182): one no takes the film out. */
+export type SessionVote = 'yes' | 'no'
+
+/** Hoje é este (#398): the confirmed film, or the suggestion while the
+ * Votos are open. */
+export type SessionTonight = {
+  film: string
+  title: string
+  poster?: string
+  /** A Dono confirmed it, or the match did: the Votos closed. */
+  confirmed?: true
+  /** The Votos' match confirmed it (#1511). */
+  match?: true
+}
+
+/** How someone who is not there joins (Chamar, #1533): the Link da Sessão,
+ * which a phone reads from the QR, and its Código. */
+export type SessionInvite = { url: string; code: string }
+
+export type SessionView = {
+  id: string
+  /** The day it was opened, ISO. */
+  date: string
+  /** `show` for a Sessão of Séries de TV. */
+  kind?: 'show'
+  /** No Feedback yet. */
+  open: boolean
+  members: SessionMember[]
+  /** The request as the Cartaz's label says it: "Iara e Teo · até 1h40 ·
+   * leve". */
+  request: string
+  /** The Falta (#357), with the list short. */
+  shortfall?: string
+  cards: SessionCard[]
+  tonight?: SessionTonight
+  /** Todos toparam (#647): the films every Presente said yes to. */
+  allYes?: string[]
+  /** While the Votos are open. */
+  invite?: SessionInvite
+  /** Whoever looks may confirm Hoje é este here: a Dono among the
+   * Presentes, or the TV in the Sessão it opened (ADR 0014). */
+  canConfirm?: true
+  /** Who votes on this screen is a Presente and the Votos are open
+   * (#2172): each card takes her Sim or Não. */
+  canVote?: true
+  /** Changes whenever anything above does: a device asks again with it and
+   * gets `{same: true}` while nothing changed. */
+  revision: string
+}
+
+/** Who still owes her Votos: the Pessoa who looks (`you`) and the others
+ * by name. */
+export type Missing = {
+  readonly you: boolean
+  readonly others: readonly string[]
+}
+
+/** "a", "a e b", "a, b e c". */
+export const joinNames = (items: readonly string[]) =>
+  items.length <= 1
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
+
+/** Who of `members` has not voted, as `viewer` (a slug, or null for the
+ * Casa) reads it. */
+export const missingOf = (
+  members: readonly Pick<SessionMember, 'person' | 'name' | 'voted'>[],
+  viewer: string | null,
+): Missing => {
+  const missing = members.filter((m) => !m.voted)
+  return {
+    you: missing.some((m) => m.person === viewer),
+    others: missing.filter((m) => m.person !== viewer).map((m) => m.name),
+  }
+}
+
+/** "Falta o seu Voto e os de Iara e Teo.", "Falta o Voto de Iara.",
+ * "Faltam os Votos de Iara e Teo." (#966); empty when nobody owes one. */
+export const missingVotes = ({ you, others }: Missing) => {
+  if (you)
+    return others.length === 0
+      ? 'Falta o seu Voto.'
+      : `Falta o seu Voto e ${others.length === 1 ? 'o' : 'os'} de ${joinNames(others)}.`
+  if (others.length === 0) return ''
+  return others.length === 1
+    ? `Falta o Voto de ${joinNames(others)}.`
+    : `Faltam os Votos de ${joinNames(others)}.`
+}
+
+/** The caption over tonight's film: "Deu match", "Hoje é este", or the
+ * suggestion's "Hoje é este?". */
+export const tonightCaption = (tonight: SessionTonight) =>
+  tonight.match
+    ? 'Deu match'
+    : tonight.confirmed
+      ? 'Hoje é este'
+      : 'Hoje é este?'
+
+/** What the device says about joining (Chamar): scan, or type the code. */
+export const inviteWords = (invite: SessionInvite) =>
+  `Leia o QR com o celular ou digite o código ${invite.code} em ${new URL(invite.url).host}/participar.`
+
+/** How often a device asks again while the Sessão is on screen, in ms: the
+ * TV is the shared screen and follows closer. */
+export const followEvery = (television: boolean) => (television ? 3_000 : 5_000)
+
+/** Whether the device keeps asking: only while the Votos may still move. */
+export const keepsFollowing = (view: SessionView) =>
+  view.open && !view.tonight?.confirmed

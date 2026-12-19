@@ -1465,16 +1465,6 @@ export const FLAG_REASONS = [
   'other',
 ] as const satisfies readonly FlagReason[]
 
-/** Each reason as the dialog, the queue and the notice of an Oculto say it. */
-export const FLAG_REASON_LABELS: Readonly<Record<FlagReason, string>> = {
-  spam: 'Spam',
-  harassment: 'Assédio',
-  hate: 'Discurso de ódio',
-  sexual: 'Conteúdo sexual',
-  spoiler: 'Spoiler sem aviso',
-  other: 'Outro',
-}
-
 /** What a form did. */
 const MODERATION_NOTICES = [
   'denunciado',

@@ -22,6 +22,7 @@ import {
   peopleList,
   personAction,
   personPage,
+  type Acting,
   type People,
 } from './people'
 
@@ -229,7 +230,7 @@ describe('people', () => {
       output: 'gravado',
     },
   ) {
-    const acted: { person: string; action: PersonAction; owner: Owner }[] = []
+    const acted: { person: string; action: PersonAction; owner: Acting }[] = []
     const created: { input: NewPersonForm; owner: Owner }[] = []
     const people: People = {
       list: async () => ({

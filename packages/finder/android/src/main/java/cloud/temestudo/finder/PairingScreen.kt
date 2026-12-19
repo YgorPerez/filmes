@@ -16,8 +16,12 @@ fun pairingScreen(response: JSONObject, television: Boolean, context: Context): 
     require(response.getString("url") == url)
     val screen = JSONObject().put("code", code).put("url", url)
     if (!television) return screen
+    return screen.put("qr", qrImage(url, context))
+}
+
+/** A QR of `url` as a PNG data URI, in the room's darkest and lightest tokens: a QR in the theme that still scans. */
+internal fun qrImage(url: String, context: Context): String {
     val size = 512
-    // The room's darkest and lightest tokens: a QR in the theme that still scans.
     val dark = context.token(R.color.finder_canvas)
     val light = context.token(R.color.finder_fg)
     val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, size, size)
@@ -25,10 +29,33 @@ fun pairingScreen(response: JSONObject, television: Boolean, context: Context): 
     val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     val bytes = ByteArrayOutputStream()
     bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
-    return screen.put("qr", "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+    return "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+}
+
+/**
+ * A Sessão's view (#2156) with its invite's QR on the TV: only a Link da Sessão of this Finder's own site, so a
+ * server answer can never make the TV show a QR to somewhere else.
+ */
+internal fun sessionScreen(view: JSONObject, television: Boolean, context: Context): JSONObject {
+    val invite = view.optJSONObject("invite") ?: return view
+    val url = invite.optString("url")
+    if (!url.startsWith("$ORIGIN/participar?")) {
+        view.remove("invite")
+        return view
+    }
+    if (television) invite.put("qr", qrImage(url, context))
+    return view
 }
 
 internal fun membershipUrl(household: String, television: Boolean): String? =
     if (!television && household.matches(Regex("[a-z0-9-]+")))
         "$ORIGIN/casas/$household#membros"
     else null
+
+/** A QR of one of the site's admin pages (#2173): the TV holds no person's sign-in, so the phone that reads it signs in
+ * there with her own Google. */
+internal fun siteQr(path: String, context: Context): JSONObject {
+    require(path in SITE_PATHS)
+    val url = "$ORIGIN$path"
+    return JSONObject().put("url", url).put("qr", qrImage(url, context))
+}

@@ -59,13 +59,15 @@ class SourceTest {
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
                 if (action == "posicao" && positionDown) throw java.io.IOException()
+                if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 posts.add(action to body)
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
+                val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200).message("OK").body(output.toResponseBody()).build()
+                    .code(status).message("OK").body(output.toResponseBody()).build()
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
@@ -192,6 +194,41 @@ class SourceTest {
         assertTrue(views.isEmpty())
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.text == PlaybackRecovery.Position.MESSAGE })
         return { label -> screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == label } }
+    }
+
+    /** The resolver fails as [answer] sets it up; the loading screen's texts after it (#2147). */
+    private fun failedResolution(answer: Intent.() -> Unit): List<String> {
+        intent.putExtra("post", true).answer()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(views.isEmpty())
+        return screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aThrottledAddonSaysSoAndShowsItsCodeAndStatus() {
+        val texts = failedResolution {
+            putExtra("status", 502).putExtra("source", """{"error":"addon_throttled"}""")
+        }
+        assertTrue(texts.toString(), "As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto." in texts)
+        assertTrue(texts.toString(), "Detalhes: addon_throttled · HTTP 502" in texts)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aGatewayPageIsNamedInsteadOfTheGenericText() {
+        val gateway = failedResolution { putExtra("status", 504).putExtra("source", "<html>Gateway Timeout</html>") }
+        assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 504" in gateway)
+        assertTrue(gateway.toString(), "O servidor do Finder está fora do ar. Tente de novo em alguns minutos." in gateway)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aTimeoutSaysTheFinderTookTooLong() {
+        val texts = failedResolution { putExtra("timeout", true) }
+        assertTrue(texts.toString(), "Detalhes: network_timeout" in texts)
+        assertTrue(texts.toString(), "O Finder demorou demais para responder. Confira a conexão e tente novamente." in texts)
+        phone.finish()
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -324,6 +361,9 @@ class SourceTest {
         val shown = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString().replace("\u200B", "") }.toList()
         // The web's groups and order: 4K, then 1080p.
         assertTrue(shown.indexOf("4K") in 0 until shown.indexOf("1080p"))
+        // A group reads as the rest of the player, "1080p", not in the panel's caps (#2189).
+        val group = screen.allViews.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == "1080p" }
+        assertEquals("1080p", (group.transformationMethod?.getTransformation(group.text, group) ?: group.text).toString())
         assertEquals(listOf("Fonte 2 · HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.contains("HEVC") })
         assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
             shown.filter { it.contains("H.264") })
@@ -420,6 +460,34 @@ class SourceTest {
             assertTrue(phone.isFinishing)
         } finally {
             PlaybackSettingsLink.open = null
+        }
+    }
+
+    @Test fun phoneOpensTheCasaWhenTheProviderRefusesItsKey() = checkLinkedRecovery(false, "invalid_key", "Abrir a Casa", "casa")
+
+    @Test fun tvOpensTheCasaWhenTheProviderRefusesItsAccount() = checkLinkedRecovery(true, "provider_denied", "Abrir a Casa", "casa")
+
+    @Test fun phoneSignsInAgainWhenTheDeviceLeftTheAccount() = checkLinkedRecovery(false, "unauthorized", "Entrar de novo", "signin")
+
+    @Test fun tvSignsInAgainWhenTheDeviceLeftTheAccount() = checkLinkedRecovery(true, "unauthorized", "Entrar de novo", "signin")
+
+    /** The next step of [error] leaves the player for the app, as the web's link does (#2171). */
+    private fun checkLinkedRecovery(television: Boolean, error: String, label: String, action: String) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        val opened = mutableListOf<String>()
+        PlaybackSettingsLink.recover = { opened += it }
+        try {
+            phone.answer(JSONObject().put("error", error))
+            val loading = screen.allViews.filterIsInstance<PlayerLoading>().single()
+            val buttons = loading.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
+            assertEquals(listOf(label, "Tentar novamente"), buttons.map { it.text.toString() })
+            if (television) assertTrue(buttons.first().hasFocus())
+            buttons.first().performClick()
+            assertEquals(listOf(action), opened)
+            assertTrue(phone.isFinishing)
+        } finally {
+            PlaybackSettingsLink.recover = null
         }
     }
 
@@ -802,6 +870,29 @@ class SourceTest {
         assertEquals("iara", result.getString("person"))
         assertEquals(17000, result.getInt("position"))
         assertEquals(720, result.getInt("resolution"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePhoneHandsBackTheHeightThatPlayedFromTheSourceDetails() = checkPlayedHeight(television = false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theTvHandsBackThePlayedHeightAsThePhoneDoes() = checkPlayedHeight(television = true)
+
+    /**
+     * Continuar asks for the height that played (#2189). The resolver says it only in `sourceDetails` since
+     * Qualidade became a cap, and the TV hands it back as the phone does.
+     */
+    private fun checkPlayedHeight(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        phone.answer(source(2).put("sourceDetails", org.json.JSONArray("""[{"next":1,"resolution":48},{"next":2,"resolution":96}]""")))
+        ready()
+        player.seekTo(21000)
+        player.pause()
+        phone.finish()
+        val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
+        assertEquals(21000, result.getInt("position"))
+        assertEquals(96, result.getInt("resolution"))
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

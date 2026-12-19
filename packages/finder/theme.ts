@@ -1,81 +1,56 @@
 // The Finder's theme on the phone and the TV (#1949): the design system's
 // tokens (`frontend/src/ui/ds/tokens.css`, DESIGN.md) in the dark room, where
-// the Finder is always used. The web page gets the same values from the CSS;
-// the React Native screens read this object, and the Kotlin playback chrome
-// reads `res/values/finder_theme.xml`, which `themeResources` writes from it.
-// theme.test.ts keeps the three equal to tokens.css.
+// the Finder is always used. The values are not copied by hand:
+// theme-resources.ts reads tokens.css and writes `theme.gen.ts`, which this
+// file shapes for the native code, the uniwind theme, which gives the React
+// Native screens the site's Tailwind classes (#2150, ADR 0016), and
+// `res/values/finder_theme.xml` for the Kotlin playback chrome. theme.test.ts
+// keeps the three equal to tokens.css.
+import { tokens } from './theme.gen.ts'
 
-const color = {
-  canvas: '#130c10',
-  raised: '#1d151a',
-  sunken: '#2a1f25',
-  lifted: '#46363f',
-  fg: '#f6eff2',
-  fg2: '#b9abb2',
-  line: '#382a32',
-  lineStrong: '#7e6d76',
-  brand: '#d42855',
-  onBrand: '#ffffff',
-  brandInk: '#ff6f91',
-  brandTint: '#3a1724',
-  logoFront: '#a80f3a',
-  logoFold: '#d42855',
-  logoShade: '#130c10',
-  mark: '#ffb547',
-  onMark: '#130c10',
-  markInk: '#ffb547',
-  excluded: '#f6eff2',
-  onExcluded: '#130c10',
-  error: '#ff8a5c',
-  ok: '#6fd39a',
-  scrim: 'rgb(0 0 0 / 0.7)',
-  swipeNo: '#ff7a6e',
-  onSwipeNo: '#130c10',
-  swipeYes: '#6fd39a',
-  onSwipeYes: '#130c10',
-  swipeLike: '#7fb2ff',
-  onSwipeLike: '#130c10',
-  swipeDislike: '#f59a3c',
-  onSwipeDislike: '#130c10',
-  subtitleWhite: '#ffffff',
-  subtitleYellow: '#ffeb3b',
-  subtitleCyan: '#4dd0e1',
-  subtitleGreen: '#8bc34a',
-  subtitleEdge: '#000000',
-}
+const camel = (name: string) =>
+  name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())
+const byCamelName = <T>(values: Record<string, T>) =>
+  Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [camel(name), value]),
+  )
+
+type Camel<S extends string> = S extends `${infer Head}-${infer Tail}`
+  ? `${Head}${Capitalize<Camel<Tail>>}`
+  : S
+type Tokens = typeof tokens
+type ColorName = Camel<Extract<keyof Tokens['color'], string>>
+type TextName = Camel<Extract<keyof Tokens['text'], string>>
+
+const color = byCamelName(tokens.color) as Record<ColorName, string>
 
 /** The native files of the one family: the web's variable Archivo, cut at
- * the weights the scale uses, condensed for titles as on the web. */
-const font = {
-  regular: 'archivo-latin-500',
-  strong: 'archivo-latin-650',
-  title: 'archivo-condensed-latin-800',
+ * the weights the scale uses (500, 650, and 800 condensed for titles, as on
+ * the web), named by role in the APK (android/build.gradle). */
+export const font = {
+  regular: 'archivo-regular',
+  strong: 'archivo-strong',
+  title: 'archivo-title',
 }
 
-function type(size: number, lineHeight: number, weight: number) {
-  return {
-    fontSize: size,
-    lineHeight: Math.round(size * lineHeight),
-    fontFamily:
-      weight >= 760 ? font.title : weight >= 580 ? font.strong : font.regular,
-  }
+/** The file that draws a weight of the scale. */
+export function familyFor(weight: number): keyof typeof font {
+  return weight >= 760 ? 'title' : weight >= 580 ? 'strong' : 'regular'
 }
 
-const text = {
-  display: type(34, 1.04, 800),
-  titleL: type(26, 1.1, 760),
-  titleM: type(20, 1.2, 700),
-  titleS: type(16, 1.25, 650),
-  bodyL: type(17, 1.5, 400),
-  bodyM: type(15, 1.45, 400),
-  controlM: type(15, 1.1, 620),
-  controlS: type(14, 1.1, 580),
-  caption: type(12.5, 1.3, 500),
-  overline: type(11.5, 1.2, 650),
-  displayWide: type(48, 1.02, 800),
-}
+type TextStyle = { fontSize: number; lineHeight: number; fontFamily: string }
+const text = Object.fromEntries(
+  Object.entries(tokens.text).map(([name, t]) => [
+    camel(name),
+    {
+      fontSize: t.size,
+      lineHeight: Math.round(t.size * t.lineHeight),
+      fontFamily: font[familyFor(t.weight)],
+    },
+  ]),
+) as Record<TextName, TextStyle>
 
-const radius = { xs: 4, sm: 8, md: 12, lg: 20 }
+const radius = tokens.radius
 
 export const theme = { color, font, text, radius }
 

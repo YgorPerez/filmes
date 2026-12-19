@@ -1,4 +1,5 @@
 import { playbackFractions } from './playback-fractions'
+import { titlePageOf } from './title-page'
 import {
   episodeAvailability,
   addonHousehold,
@@ -12,20 +13,14 @@ import {
   type ErrorOutput,
   type Outcome,
   filmCovers,
-  favoritedBy,
   filmPage,
   playbackPositions,
   unfinishedFilms,
   audioProfile,
   listHouseholds,
-  friendsWatched,
   listsWithFilm,
-  watchProviders,
-  type FavoritedBy,
   type FilmPage,
-  type FriendsWatched,
   type ListsWithFilm,
-  type WatchProviders,
   namePage,
   type NamePage,
   predictionBreakdown,
@@ -39,6 +34,7 @@ import {
   withAddition,
   type Billboard,
   sessionDeletion,
+  sessionWaiting,
   type WaitingAnswers,
   readVisiblePeople,
   markEpisodes,
@@ -138,8 +134,12 @@ import {
   sessionsFromEngine,
   type Sessions,
   type SessionItem,
+  openRequested,
+  personSessions,
 } from './sessions'
 import { cartazWanted } from './lists'
+import type { SessionView } from '@filmes/finder/session-view'
+import { sessionView } from './session-view'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
 // da Sessão, and any Dono page. Server only. Does the Dog Die is a network source, so only a Dono or whoever holds a
@@ -513,75 +513,24 @@ async function filmPlayback(
 export const appFilmPage = (id: string, owner: Owner | null) =>
   filmPageFor(appEngine().run, id, owner?.person ?? null)
 
-/** What the Pessoas `viewer` follows left public about film `id`; null
- * when the engine failed (logged). */
-async function friendsWatchedFor(
-  run: Engine['run'],
+/** The title page (#2153): what `filmPage` gives the web, with where she
+ * can play it, and the view model the app reads too, built from it; the
+ * process's engine, the logged-in Dono or nobody. `friends` asks for
+ * "Amigos que viram". */
+export async function appTitleBundle(
   id: string,
-  viewer: string,
-): Promise<FriendsWatched | null> {
-  const outcome = await run(friendsWatched({ film: id, viewer }))
-  if (outcome.exitCode === 0) return outcome.output
-  logEngineError(outcome)
-  return null
+  owner: Owner | null,
+  friends: boolean,
+) {
+  const engine = appEngine()
+  const page = await filmPageFor(engine.run, id, owner?.person ?? null)
+  if (page === null || page === 'unknown') return { page, view: null }
+  const view = await titlePageOf(engine, page, {
+    friends,
+    log: logEngineError,
+  })
+  return { page, view }
 }
-
-/** "Amigos que viram" for the app: the process's engine, the logged-in
- * Dono. */
-export const appFriendsWatched = (id: string, owner: Owner) =>
-  friendsWatchedFor(appEngine().run, id, owner.person)
-
-/** Where to watch film `id` in Brazil (#990); null when TMDB did not
- * answer, does not know the film, or the engine failed (logged). */
-async function watchProvidersFor(
-  run: Engine['run'],
-  id: string,
-): Promise<WatchProviders | null> {
-  const outcome = await run(watchProviders({ film: id }))
-  if (outcome.exitCode === 0) return outcome.output.watchProviders
-  if (outcome.output.error.code !== 'unknown_target') logEngineError(outcome)
-  return null
-}
-
-/** Onde assistir for the app: the process's engine. */
-export const appWatchProviders = (id: string) =>
-  watchProvidersFor(appEngine().run, id)
-
-/** How many Listas the film page names before "Ver todas" (#1174). */
-const FILM_PAGE_LISTS = 5
-
-/** The public Listas a film is in and who has it among the Favoritos
- * (#1174), as the viewer may see them. */
-export type FilmSocial = {
-  lists: ListsWithFilm
-  favorites: FavoritedBy
-}
-
-/** "Em N Listas" and "Nos Favoritos de" of film `id` for `viewer`; null
- * when the engine failed (logged). */
-async function filmSocialFor(
-  run: Engine['run'],
-  id: string,
-  viewer: string | null,
-): Promise<FilmSocial | null> {
-  const [lists, favorites] = await Promise.all([
-    run(listsWithFilm({ film: id, viewer, pageSize: FILM_PAGE_LISTS })),
-    run(favoritedBy({ film: id, viewer })),
-  ])
-  if (lists.exitCode !== 0) {
-    logEngineError(lists)
-    return null
-  }
-  if (favorites.exitCode !== 0) {
-    logEngineError(favorites)
-    return null
-  }
-  return { lists: lists.output, favorites: favorites.output }
-}
-
-/** The film's social block for the app: the process's engine. */
-export const appFilmSocial = (id: string, viewer: string | null) =>
-  filmSocialFor(appEngine().run, id, viewer)
 
 /** A page of every public Lista with film `id` that `viewer` may see
  * (#1174); `unknown` out of the Catálogo, null when the engine failed
@@ -898,6 +847,9 @@ export type CartazPage = {
   /** The Lista da Casa lists each card toggles (#502), folded into the
    * Session page load to avoid a sequential RPC. */
   wanted?: WantedList[]
+  /** The Sessão's view model (#2156, ADR 0017): what the phone and the
+   * TV read of it too. */
+  view?: SessionView
 }
 
 export async function cartazPage(
@@ -1051,6 +1003,31 @@ async function withOpenSessionLinks(
   }
 }
 
+/** The Sessão's view model as the Dono `viewer` sees it (#2156); null
+ * without a Cartaz. Hers to confirm while she is among the Presentes. */
+async function personSessionView(
+  engine: Engine,
+  page: CartazPage,
+  viewer: string,
+): Promise<SessionView | null> {
+  if (!page.billboard) return null
+  const waiting = await engine.run(sessionWaiting(page.session.id), {
+    owner: viewer,
+  })
+  if (waiting.exitCode !== 0) return null
+  const attends = page.session.attendees.some((p) => p.person === viewer)
+  return sessionView(
+    engine,
+    {
+      billboard: page.billboard,
+      waiting: waiting.output,
+      date: page.session.date,
+      canConfirm: attends,
+    },
+    { kind: 'person', person: viewer },
+  )
+}
+
 export async function appCartazPage(
   id: string,
   note: string | undefined,
@@ -1101,12 +1078,22 @@ export async function appCartazPage(
       visible.exitCode === 0 ? visible.output.map((p) => p.slug) : [],
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
+  const view = await personSessionView(engine, page, viewer)
+  if (view) page.view = view
   // A told Session is a record: only its own reactions, never the
   // Satisfação of now, which later Sessions change (#272). Contar and the
   // next Nova Sessão show that.
   if (!page.session.open) return page
   return withOpenSessionLinks(page, id, viewer, sessionLink, engine)
 }
+
+/** Pedir filme from the phone with her Conta (#2172): the Presentes and her
+ * words, opened as the web's Recomendar já opens them, as `person`. */
+export const openAsked = (
+  engine: Engine,
+  person: string,
+  form: Parameters<typeof openRequested>[0],
+) => openRequested(form, person, personSessions(engine, person))
 
 /** The public page of a Link da Sessão, for the app, as `viewer` (the
  * logged-in Dono's Pessoa, or null) opens it. */
