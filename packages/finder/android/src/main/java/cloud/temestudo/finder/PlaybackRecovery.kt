@@ -67,7 +67,7 @@ internal object PlaybackRecovery {
         "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
         "busy" to ("Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente." to listOf("retry")),
         "unavailable" to ("O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos." to listOf("retry")),
-        "gateway_error" to ("O servidor do Finder está fora do ar. Tente de novo em alguns minutos." to listOf("retry")),
+        "gateway_error" to ("Não foi possível obter a fonte agora. Tente novamente." to listOf("retry")),
         "invalid_request" to ("O Finder recusou o pedido. Atualize o app ou a página e tente novamente." to listOf("retry")),
         "forbidden" to ("O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente." to listOf("retry")),
         "not_found" to ("O Finder não encontrou este título. Atualize o app ou a página e tente novamente." to listOf("retry")),
@@ -122,5 +122,20 @@ internal object PlaybackRecovery {
         skipped <= 0 -> null
         skipped == 1 -> "Trocamos de fonte: a anterior não abriu"
         else -> "Trocamos de fonte: $skipped fontes não abriram"
+    }
+}
+
+/** The player samples this with its existing transport clock. */
+internal class StallWatch {
+    private var since = 0L
+    private var position = -1L
+    private var buffered = -1L
+    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean): Boolean {
+        if (!waiting || at != position || end > buffered) since = now
+        position = at
+        buffered = end
+        if (now - since < 15_000L) return false
+        since = now
+        return true
     }
 }

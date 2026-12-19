@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   AUTOMATIC_SOURCES,
+  stallWatch,
   httpFailure,
   RESOLVER_TIMEOUT_MS,
   POSITION_FAILURE,
@@ -156,4 +157,14 @@ void test('An answer without a code is named by its status', () => {
   assert.equal(httpFailure(403), 'forbidden')
   assert.equal(httpFailure(404), 'not_found')
   assert.equal(httpFailure(429), 'busy')
+})
+
+void test('only a full 15 seconds without playback or buffer progress counts as a stall', () => {
+  const check = stallWatch()
+  assert.equal(check(0, 20, 25, true), false)
+  assert.equal(check(14999, 20, 25, true), false)
+  assert.equal(check(15000, 20, 26, true), false)
+  assert.equal(check(30000, 20, 26, true), true)
+  assert.equal(check(45500, 20, 26, false), false)
+  assert.equal(check(70500, 21, 26, true), false)
 })

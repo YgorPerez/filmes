@@ -160,7 +160,7 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
     ['retry'],
   ],
   gateway_error: [
-    'O servidor do Finder está fora do ar. Tente de novo em alguns minutos.',
+    'Não foi possível obter a fonte agora. Tente novamente.',
     ['retry'],
   ],
   invalid_request: [
@@ -280,3 +280,18 @@ export const POSITION_FAILURE = {
   start: 'Começar do início',
   fromStart: 'Começando do início. Esta vez não muda o progresso salvo.',
 } as const
+
+/** A source is stalled only while neither playback nor its buffer advances. */
+export function stallWatch() {
+  let last = 0
+  let position = -1
+  let buffered = -1
+  return (now: number, at: number, end: number, waiting: boolean) => {
+    if (!waiting || at !== position || end > buffered) last = now
+    position = at
+    buffered = end
+    if (now - last < 15000) return false
+    last = now
+    return true
+  }
+}

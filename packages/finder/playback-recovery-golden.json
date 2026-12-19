@@ -253,7 +253,7 @@
       "error": "gateway_error",
       "status": 502,
       "kind": "server",
-      "message": "O servidor do Finder está fora do ar. Tente de novo em alguns minutos.",
+      "message": "Não foi possível obter a fonte agora. Tente novamente.",
       "actions": ["retry"],
       "details": "Detalhes: gateway_error · HTTP 502"
     },

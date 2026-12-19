@@ -246,6 +246,7 @@ open class ViewingActivity : Activity() {
         if (replacing) return
         // Her own choice starts the count of files that did not open again.
         deviceTried = 0
+        stalls = 0
         if (choices.none { it != active }) return resolve(titleId, 0)
         overlay.openMenu("Opções", "Fonte", ::optionMenu)
     }
@@ -461,6 +462,7 @@ open class ViewingActivity : Activity() {
                 refreshControls()
                 followMarkers()
                 loadingStep()
+                checkStall()
                 main.postDelayed(this, 500)
             }
         })
@@ -840,6 +842,37 @@ open class ViewingActivity : Activity() {
     private var unsaved = false
     /** Sources of this play that did not open on the device (#2092). */
     private var deviceTried = 0
+    private var stalls = 0
+    private var stallWatch = StallWatch()
+    private var playingSource: Source? = null
+
+    private fun checkStall() {
+        val source = playingSource ?: return
+        val player = titleView?.player ?: return
+        if (!stallWatch.stalled(android.os.SystemClock.elapsedRealtime(), player.currentPosition, player.bufferedPosition,
+            !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) return
+        remember()
+        val at = player.currentPosition
+        if (stalls++ == 0) {
+            tell("Sem progresso. Tentando a mesma fonte novamente.")
+            player.stop()
+            player.seekTo(at)
+            player.prepare()
+            return
+        }
+        stopSource()
+        if (stalls == 2 && choices.any { it > source.next }) {
+            fellBack = true
+            deviceTried++
+            resolve(titleId, source.next)
+        } else {
+            active = source.next
+            loading.message("A reprodução parou de avançar.")
+            loadingChoice = Pair({ chooseSource() }, { finish() })
+            loading.offer(if (choices.size > 1) "Escolher fonte" else "Tentar novamente", "Cancelar")
+            if (isTelevision()) loading.action.requestFocus()
+        }
+    }
     /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
     /** The callbacks for a pair of choices on the loading screen. */
@@ -950,6 +983,7 @@ open class ViewingActivity : Activity() {
         checkpoint = null
         unsaved = false
         deviceTried = 0
+        stalls = 0
         sourceNote = null
         loadingChoice = null
         played = null
@@ -1168,6 +1202,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun stopSource() {
+        playingSource = null
         exhausted = false
         ++generation
         replacing = false
@@ -1292,7 +1327,10 @@ open class ViewingActivity : Activity() {
         val restore = checkpoint == null && !unsaved
         worker.execute {
             if (revoked) return@execute
-            val source = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
+            fun attempt() = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
+            val first = attempt()
+            val source = if (!revoked && !ended && request == resolution &&
+                first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt() else first
             val found = source != null && (source.has("url") || source.has("torrent"))
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
@@ -1416,6 +1454,8 @@ open class ViewingActivity : Activity() {
         fallback: () -> Unit, rendered: () -> Unit
     ) {
         val view = titleView(this, playback)
+        stallWatch = StallWatch()
+        playingSource = source
         val media = view.createTitlePlayer(playback)
         attach(view)
         val phone = phone

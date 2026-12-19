@@ -219,7 +219,7 @@ class SourceTest {
     @Test fun aGatewayPageIsNamedInsteadOfTheGenericText() {
         val gateway = failedResolution { putExtra("status", 504).putExtra("source", "<html>Gateway Timeout</html>") }
         assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 504" in gateway)
-        assertTrue(gateway.toString(), "O servidor do Finder está fora do ar. Tente de novo em alguns minutos." in gateway)
+        assertTrue(gateway.toString(), "Não foi possível obter a fonte agora. Tente novamente." in gateway)
         phone.finish()
     }
 

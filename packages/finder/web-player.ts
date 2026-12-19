@@ -10,6 +10,7 @@ import {
   resolverRecovery,
   switchedNote,
   tryNextSource,
+  stallWatch,
   type RecoveryAction,
 } from './playback-recovery'
 import { browserStorage, readMaxQuality } from './settings'
@@ -912,6 +913,7 @@ function useSource(
   const engine = useLocalEngine(props)
   /** Sources of this play that did not open in the browser (#2092). */
   const tried = useRef(0)
+  const stalled = useRef(0)
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<{ chosen: Source; quality: number }>(undefined)
   function show(chosen: Source, quality: number, fromStart = false) {
@@ -944,6 +946,7 @@ function useSource(
     quality = maxResolution,
   ) {
     if (pending) return
+    if (!mediaFailed) stalled.current = 0
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 : 0
     const next = mediaFailed
@@ -957,10 +960,24 @@ function useSource(
     setFailure(undefined)
     held.current = undefined
     if (failure?.mediaFailed) setSource(undefined)
+    async function resolve() {
+      try {
+        return await engine.resolve(from, quality)
+      } catch (error) {
+        if (
+          !(error instanceof PlaybackProblem) ||
+          !['network_error', 'network_timeout', 'gateway_error'].includes(
+            error.code,
+          )
+        )
+          throw error
+        return engine.resolve(from, quality)
+      }
+    }
     let chosen: Source
     try {
       chosen = {
-        ...(await engine.resolve(from, quality)),
+        ...(await resolve()),
         ...(next?.retried && { retried: true }),
         // The player says the last one did not open (#2052), or that the
         // one she chose took over (#2097).
@@ -1004,7 +1021,37 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
-  return { source, pending, failure, play, settle, found, maxResolution }
+  function stalledVideo(video: HTMLVideoElement) {
+    if (!source || pending || failure) return
+    remember()
+    const attempt = stalled.current++
+    if (attempt === 0) {
+      setSource({
+        ...source,
+        note: 'Sem progresso. Tentando a mesma fonte novamente.',
+      })
+      video.load()
+    } else if (attempt === 1 && source.sources.some((n) => n > source.next)) {
+      void play(source.next, true)
+    } else {
+      setFailure({
+        mediaFailed: true,
+        message:
+          'A reprodução parou de avançar. Escolha outra fonte ou tente de novo.',
+        actions: ['sources', 'retry'],
+      })
+    }
+  }
+  return {
+    source,
+    pending,
+    failure,
+    play,
+    settle,
+    found,
+    maxResolution,
+    stalledVideo,
+  }
 }
 
 /** How many torrents a play tries before giving up: each one without peers
@@ -1262,7 +1309,7 @@ export function usePlayer(
       rememberTracks(video, selection.current)
     }
   })
-  const { found, ...shared } = controls
+  const { found, stalledVideo, ...shared } = controls
   const shown = controls.source
   const lookUp = useEffectEvent((source: Source) => {
     void externalSubtitles(props, source).then((list) => found(source, list))
@@ -1270,6 +1317,23 @@ export function usePlayer(
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
+  const recover = useEffectEvent(stalledVideo)
+  useEffect(() => {
+    if (!video) return
+    const check = stallWatch()
+    const timer = window.setInterval(() => {
+      const ranges = video.buffered
+      const end = ranges.length ? ranges.end(ranges.length - 1) : 0
+      const waiting =
+        !video.paused &&
+        !video.ended &&
+        !video.error &&
+        video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+      if (check(performance.now(), video.currentTime, end, waiting))
+        recover(video)
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [video])
   const subtitleDelay = useSubtitleDelay(props, shown, video)
   const subtitleSync = useSubtitleSync(shown, video)
   // What the Motor reads of the file comes back as a new list (#1945).
