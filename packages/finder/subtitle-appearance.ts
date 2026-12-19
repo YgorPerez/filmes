@@ -209,7 +209,9 @@ export function assStyle<T extends AssLook>(
     Shadow: edge === 'shadow' || edge === 'raised' ? size / 20 : 0,
     Alignment: appearance.subtitlePosition === 'top' ? 8 : 2,
     MarginV: appearance.subtitlePosition.endsWith('%')
-      ? Math.round(scriptHeight * subtitleHeight(appearance.subtitlePosition) / 100)
+      ? Math.round(
+          (scriptHeight * subtitleHeight(appearance.subtitlePosition)) / 100,
+        )
       : appearance.subtitlePosition === 'higher'
         ? file.MarginV + size * 3
         : file.MarginV,

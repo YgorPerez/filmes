@@ -162,7 +162,10 @@ async function styledRenderer(
   canvas: HTMLCanvasElement,
   subUrl: string,
 ) {
-  const [{default:JASSUB}, response] = await Promise.all([import('jassub'),fetch(subUrl)])
+  const [{ default: JASSUB }, response] = await Promise.all([
+    import('jassub'),
+    fetch(subUrl),
+  ])
   if (!response.ok) return undefined
   const subContent = await response.text()
   if (!canvas.isConnected) return undefined
@@ -173,7 +176,7 @@ async function styledRenderer(
 }
 
 type Renderer = Awaited<ReturnType<typeof styledRenderer>>
-const scriptHeights = new WeakMap<object,number>()
+const scriptHeights = new WeakMap<object, number>()
 
 /** The Aparência da legenda over the file's first style; Padrão gives the
  * file its own styles back. */
@@ -183,7 +186,8 @@ async function restyle(
 ) {
   try {
     const [style] = await renderer.renderer.getStyles()
-    const look = style && assStyle(appearance, style, scriptHeights.get(renderer))
+    const look =
+      style && assStyle(appearance, style, scriptHeights.get(renderer))
     if (look) await renderer.renderer.styleOverride(look)
     else await renderer.renderer.disableStyleOverride()
   } catch {
