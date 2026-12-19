@@ -4,6 +4,7 @@ import {
   APPEARANCE_CHOICES,
   SUBTITLE_PRESETS,
   presetOf,
+  subtitleHeight,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 import { Choices, type PanelGroup } from './finder-player-panel'
@@ -70,6 +71,24 @@ function AppearancePage({
   return (
     <div className="flex flex-col gap-4">
       <Choices group={presetGroup(appearance, change)} legend={false} />
+      <label className="flex flex-col gap-2">
+        Altura da legenda · {subtitleHeight(appearance.subtitlePosition)}%
+        <input
+          type="range"
+          min={5}
+          max={80}
+          value={subtitleHeight(appearance.subtitlePosition)}
+          onChange={(event) =>
+            change({
+              ...appearance,
+              subtitlePosition: event.currentTarget.value + '%',
+            })
+          }
+        />
+      </label>
+      <p className="text-body-s">
+        Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.
+      </p>
       <details
         open={!presetOf(appearance)}
         className="group flex flex-col gap-4"

@@ -303,6 +303,7 @@ open class ViewingActivity : Activity() {
         completion = null
         releaseTitle()
         val playback = TitlePlayback(runCatching { store.localPlan(person) }.getOrNull())
+        store.appearance(person)?.let { playback.appearance = it }
         media = playback
         val view = titleView(this, playback)
         val player = view.createTitlePlayer(playback)
@@ -573,6 +574,8 @@ open class ViewingActivity : Activity() {
         val playback = media ?: return null
         return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
             playback.appearance = look
+            val person = download?.person ?: chooser
+            worker.execute { runCatching { store.saveAppearance(person, look) } }
             titleView?.let(::placeCues)
         }
     }
@@ -960,7 +963,9 @@ open class ViewingActivity : Activity() {
         episode = item?.let {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
         }
-        media = TitlePlayback(plan)
+        media = TitlePlayback(plan).also { playback ->
+            store.appearance(chooser)?.let { playback.appearance = it }
+        }
         describeTitle()
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
     }

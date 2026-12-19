@@ -399,18 +399,22 @@ function useSubtitleGroup(
       description: ['com estilo', track.label].filter(Boolean).join(' · '),
     })),
   ]
+  const selected =
+    styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen
+  let remaining = 3
   const choices = subtitleSections(listed, styled.languages).flatMap(
     (section) =>
       section.entries.map((entry) => ({
         ...entry,
         section: section.name,
-        folded: section.folded,
+        folded:
+          entry.value !== selected &&
+          ((styled.languages.length > 0 && section.folded) || remaining-- <= 0),
       })),
   )
   return {
     label: 'Legendas',
-    value:
-      styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen,
+    value: selected,
     choices: choices.length
       ? [{ value: off, label: 'Sem legendas' }, ...choices]
       : [],

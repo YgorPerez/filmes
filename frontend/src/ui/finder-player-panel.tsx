@@ -31,7 +31,7 @@ export type PanelChoice = {
   note?: string
   /** The heading it sits under, such as a subtitle's language (#2047). */
   section?: string
-  /** Its section is under "Outros idiomas", closed until opened. */
+  /** Its section is under "Mostrar mais", closed until opened. */
   folded?: boolean
 }
 
@@ -100,7 +100,7 @@ function Rows({
 }
 
 /** A group's choices, one radio each; the legend names them unless the
- * panel's heading already does. Folded sections go under "Outros idiomas",
+ * panel's heading already does. Folded sections go under "Mostrar mais",
  * open when the choice in use is there. */
 export function Choices({
   group,
@@ -131,7 +131,7 @@ export function Choices({
           className="group flex flex-col gap-1"
         >
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm px-2 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
-            Outros idiomas
+            Mostrar mais
             <InlineIcon
               name="chevron"
               className="size-5 transition-transform group-open:rotate-180"

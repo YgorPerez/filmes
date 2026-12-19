@@ -59,6 +59,14 @@ export const FONT_OPTIONS: Options = [
   ['mono', 'Monoespaçada'],
 ]
 
+export function subtitleHeight(position: string) {
+  if (position === 'top') return 80
+  if (position === 'higher') return 22
+  return /^(?:[5-9]|[1-7]\d|80)%$/.test(position)
+    ? Number.parseInt(position, 10)
+    : 6
+}
+
 export const POSITION_OPTIONS: Options = [
   ['bottom', 'Embaixo'],
   ['higher', 'Um pouco acima'],

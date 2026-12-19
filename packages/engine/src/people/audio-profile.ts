@@ -39,7 +39,16 @@ export const SUBTITLE_FONTS = ['sans', 'serif', 'mono'] as const
 export type SubtitleFont = (typeof SUBTITLE_FONTS)[number]
 
 export const SUBTITLE_POSITIONS = ['bottom', 'higher', 'top'] as const
-export type SubtitlePosition = (typeof SUBTITLE_POSITIONS)[number]
+export type SubtitlePosition =
+  | (typeof SUBTITLE_POSITIONS)[number]
+  | `${number}%`
+
+function isPosition(value: unknown): value is SubtitlePosition {
+  return (
+    isOneOf(SUBTITLE_POSITIONS, value) ||
+    (typeof value === 'string' && /^(?:[5-9]|[1-7]\d|80)%$/.test(value))
+  )
+}
 
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
@@ -123,7 +132,7 @@ const checkAppearance = (
     return `fundo da legenda inválido (use ${SUBTITLE_BACKGROUNDS.join(', ')})`
   if (!isOneOf(SUBTITLE_FONTS, subtitleFont))
     return `fonte da legenda inválida (use ${SUBTITLE_FONTS.join(', ')})`
-  if (!isOneOf(SUBTITLE_POSITIONS, subtitlePosition))
+  if (!isPosition(subtitlePosition))
     return `posição da legenda inválida (use ${SUBTITLE_POSITIONS.join(', ')})`
   return { subtitleEdge, subtitleBackground, subtitleFont, subtitlePosition }
 }

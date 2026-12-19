@@ -108,7 +108,18 @@ export function SubtitleAppearanceFields({
               key={`${field}-${version}`}
               name={NAMES[field]}
               label={label}
-              options={options.map(([value, text]) => ({ value, label: text }))}
+              options={[
+                ...options.map(([value, text]) => ({ value, label: text })),
+                ...(field === 'subtitlePosition' &&
+                look.subtitlePosition.endsWith('%')
+                  ? [
+                      {
+                        value: look.subtitlePosition,
+                        label: look.subtitlePosition,
+                      },
+                    ]
+                  : []),
+              ]}
               defaultValue={String(look[field])}
               onChange={({ value }) =>
                 setLook((current) => ({

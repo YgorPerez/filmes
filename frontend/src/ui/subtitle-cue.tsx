@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   cueData,
+  subtitleHeight,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 import './subtitle-cue.css'
@@ -30,7 +31,7 @@ export const SAMPLE_CUE = 'Assim fica a legenda.'
 function placement(position: string, room: CueRoom): CSSProperties {
   const gap = 8
   if (position === 'top') return { top: `max(6%, ${room.top + gap}px)` }
-  const base = position === 'higher' ? '22%' : '6%'
+  const base = subtitleHeight(position) + '%'
   return { bottom: `max(${base}, ${room.bottom + gap}px)` }
 }
 
