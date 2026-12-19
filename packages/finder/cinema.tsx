@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, type ReactNode } from 'react'
+import { useMemo, useRef, useState, useEffect, type ReactNode } from 'react'
 import { theme } from './theme'
 import {
   Image,
@@ -15,7 +15,7 @@ import { useViewport } from './viewport-root'
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
-import { cardInfo, homeLink, homeHero, homeRows } from './home'
+import { cardInfo, homeLink, homeHero, homeRows, focusRow } from './home'
 import { seenStamp, type SeenMark } from './title-card'
 import { heroAction, titleFacts } from './title-facts'
 
@@ -422,7 +422,8 @@ function Preview({ film }: { film: Film }) {
     <View
       style={{
         // Short enough for the next row to peek below the focused one.
-        minHeight: Math.max(150, height * 0.3),
+        height: Math.max(160, height * 0.3),
+        overflow: 'hidden',
         paddingVertical: 10,
         justifyContent: 'center',
       }}
@@ -460,7 +461,7 @@ function Preview({ film }: { film: Film }) {
           <Brand />
         </View>
       )}
-      <View style={{ width: uri ? '49%' : '74%', gap: 8 }}>
+      <View style={{ width: '49%', gap: 8 }}>
         <FilmIdentity
           heading="h1"
           film={{
@@ -533,6 +534,7 @@ export function Catalog({
   shelf,
   tv,
   selected,
+  selectedRow,
   select,
   resume,
   menu,
@@ -540,45 +542,46 @@ export function Catalog({
   shelf: ShelfData
   tv: boolean
   selected?: string
-  resume: (item: Film) => void
-  select: (item: Film) => void
+  selectedRow?: string
+  resume: (item: Film, row?: string) => void
+  select: (item: Film, row?: string) => void
   menu: Destination[]
 }) {
   const { width } = useViewport()
-  const films = [
-    ...shelf.films,
-    ...(shelf.rows ?? []).flatMap((row) => row.films),
-    ...(shelf.series ?? []),
-  ]
-  const progress = shelf.unfinished ?? []
-  const continuing = progress.map((f) => ({
-    ...films.find((item) => item.id === f.id),
-    ...f,
-  }))
-  // The map's order (#1953): Continuar assistindo, Para você (the group's
-  // in a group), the moods, Da sua lista, Lançamentos and Aposta.
-  const rows = shelf.home
-    ? homeRows({
-        shelves: shelf.home.shelves,
-        unfinished: continuing,
-        group: shelf.home.group,
-      })
-    : homeRows({
-        shelves: [
-          { slug: 'para-voce', title: shelf.title, films: shelf.films },
-          ...(shelf.rows ?? []),
-          {
-            slug: 'series',
-            title: 'Séries para você',
-            films: shelf.series ?? [],
-          },
-        ],
-        unfinished: continuing,
-      })
+  const rows = useMemo(() => {
+    const films = [
+      ...shelf.films,
+      ...(shelf.rows ?? []).flatMap((row) => row.films),
+      ...(shelf.series ?? []),
+    ]
+    const progress = shelf.unfinished ?? []
+    const continuing = progress.map((f) => ({
+      ...films.find((item) => item.id === f.id),
+      ...f,
+    }))
+    // The map's order (#1953): Continuar assistindo, Para você (the group's
+    // in a group), the moods, Da sua lista, Lançamentos and Aposta.
+    return shelf.home
+      ? homeRows({
+          shelves: shelf.home.shelves,
+          unfinished: continuing,
+          group: shelf.home.group,
+        })
+      : homeRows({
+          shelves: [
+            { slug: 'para-voce', title: shelf.title, films: shelf.films },
+            ...(shelf.rows ?? []),
+            {
+              slug: 'series',
+              title: 'Séries para você',
+              films: shelf.series ?? [],
+            },
+          ],
+          unfinished: continuing,
+        })
+  }, [shelf])
   const hero = homeHero(rows)
-  const initial =
-    rows.find((row) => row.films.some((item) => item.id === selected)) ??
-    rows[0]
+  const initial = focusRow(rows, selected, selectedRow)
   const start =
     initial?.films.find((f) => f.id === selected) ?? initial?.films[0]
   const [preview, show] = useState<Film>()
@@ -720,10 +723,12 @@ export function Catalog({
                           expand(false)
                         }}
                         onLongPress={
-                          continuing ? () => select(item) : undefined
+                          continuing ? () => select(item, row.key) : undefined
                         }
                         onPress={() =>
-                          continuing ? resume(item) : select(item)
+                          continuing
+                            ? resume(item, row.key)
+                            : select(item, row.key)
                         }
                         style={({ focused, pressed }) => ({
                           width: tv
