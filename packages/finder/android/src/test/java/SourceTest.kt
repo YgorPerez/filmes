@@ -336,7 +336,7 @@ class SourceTest {
             intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara","details":{"title":"Farol"}}""")
             start()
             bar("Opções").performClick()
-            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Aparência da legenda", "menu:Você › Reprodução"),
+            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Aparência da legenda", "menu:Você › Reprodução"),
                 screen.allViews.filter { it.isShown && (it.tag as? String)?.startsWith("menu:") == true }.map { it.tag }.toList())
             // The bar is the web's on a touch screen: Velocidade is only in Opções, Detalhes at the top.
             assertTrue(screen.allViews.none { it.contentDescription == "Velocidade" })
