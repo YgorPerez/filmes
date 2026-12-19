@@ -1180,6 +1180,7 @@ open class ViewingActivity : Activity() {
 
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
+        loading.sourceType = if (source.torrent != null) "torrent" else "direct"
         loading.progress(noted("Conectando"))
         val version = generation
         val next = source.next

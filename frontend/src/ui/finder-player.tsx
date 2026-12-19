@@ -1498,15 +1498,18 @@ function reveal(frame: HTMLElement | null) {
 
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
+  local,
   step,
   details,
 }: {
+  local?: boolean
   step: string | null
   details: Props['details']
 }) {
   if (step)
     return (
       <LoadingScreen
+        local={local}
         title={details?.title}
         backdrop={details?.backdrop ?? details?.poster}
         step={step}
@@ -1598,6 +1601,7 @@ function Skin(props: Props) {
           />
           <GoogleCast />
           <Loading
+            local={Boolean(source.local)}
             // A source swapped on its own, or a start over that saves
             // nothing, is said before the step (#2092).
             step={step && (source.note ? source.note + ' · ' + step : step)}

@@ -123,14 +123,16 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     private var since = 0L
     private var label = ""
 
-    private fun duration(index: Int) = timings.getLong("step$index", defaults[index])
+    var sourceType = "direct"
+    private fun key(index: Int) = if (index == 0) "step0" else "$sourceType.step$index"
+    private fun duration(index: Int) = timings.getLong(key(index), defaults[index])
 
     private fun advance(next: Int) {
         if (phase == next) return
         val now = android.os.SystemClock.elapsedRealtime()
         val elapsed = now - since
         if (phase >= 0 && elapsed in 50L..120000L && next > phase)
-            timings.edit().putLong("step$phase", (duration(phase) * 7 + elapsed * 3) / 10).apply()
+            timings.edit().putLong(key(phase), (duration(phase) * 7 + elapsed * 3) / 10).apply()
         since = now
         phase = next
     }

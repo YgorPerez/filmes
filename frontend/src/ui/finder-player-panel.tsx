@@ -566,6 +566,7 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
  * spinner in the accent and the real step, "Procurando fonte", "Conectando"
  * or "Carregando 42%". */
 export function LoadingScreen({
+  local = false,
   title,
   backdrop,
   step,
@@ -573,9 +574,10 @@ export function LoadingScreen({
   title?: string
   backdrop?: string | null
   step: string
+  local?: boolean
 }) {
   const estimate = useEstimate(
-    'play',
+    local ? 'play.motor' : 'play.direct',
     step.includes('Procurando fonte') ? 0 : step.includes('Conectando') ? 1 : 2,
   )
   return (
