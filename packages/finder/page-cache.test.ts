@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   devicePageStore,
+  authorizedPages,
   offlineNote,
   pageOf,
   savedPages,
@@ -267,4 +268,26 @@ void test('her pages are the ones read for her, alone or in a group', () => {
   assert.equal(pageOf('prateleiras:{"person":"anabela"}', 'ana'), false)
   assert.equal(pageOf('perfis:{}', 'ana'), false)
   assert.equal(pageOf('conta:{"op":"ler","path":"perfil"}', 'ana'), false)
+})
+
+void test('disk shelves stay locked until every viewer has a verified profile', async () => {
+  const store = memoryStore()
+  const group = { attendees: ['ana', 'bia'] }
+  store.pages.set('prateleiras:' + JSON.stringify(group), kept(['private']))
+  let locked = true
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis')
+      return { profiles: [{ person: 'ana' }, { person: 'bia', locked }] }
+    if (action === 'sair') return {}
+    throw new Error('offline')
+  }, store)
+  await assert.rejects(pages.request('prateleiras', group), /offline/)
+  await pages.request('perfis')
+  await assert.rejects(pages.request('prateleiras', group), /offline/)
+  locked = false
+  await pages.request('perfis')
+  assert.deepEqual(await pages.request('prateleiras', group), ['private'])
+  await pages.request('sair')
+  assert.equal(store.pages.size, 0)
+  await assert.rejects(pages.request('prateleiras', group), /offline/)
 })

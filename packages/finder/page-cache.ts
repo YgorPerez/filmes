@@ -97,7 +97,7 @@ export function savedPages(
   async function keep(key: string, page: unknown) {
     const savedAt = now().toISOString()
     fetched.set(key, { page, at: now().getTime(), text: JSON.stringify(page) })
-    await store.write(key, { page, savedAt }).catch(() => undefined)
+    void store.write(key, { page, savedAt }).catch(() => undefined)
     if (offline) {
       offline = false
       emit({ kind: 'online' })
@@ -132,6 +132,7 @@ export function savedPages(
       if (changed) emit({ kind: 'fresh', key })
     } catch (error) {
       if (codeOf(error) === 'pair') return await refused(key)
+      if (error instanceof Error && error.message === 'Profile changed') return
       offline = true
       emit({ kind: 'offline', savedAt: saved.savedAt })
     } finally {
@@ -140,6 +141,8 @@ export function savedPages(
   }
 
   return {
+    invalidate: () => fetched.clear(),
+    clear: () => forget(''),
     async request(this: void, action: string, body?: Record<string, unknown>) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
@@ -199,5 +202,68 @@ export function devicePageStore(
     clear: async (prefix) => void (await send({ op: 'esquecer', prefix })),
     forgetPerson: async (person) =>
       void (await send({ op: 'esquecer', person })),
+  }
+}
+
+/** A disk hit cannot establish access. Verify the Casa first and do not reuse
+ * a PIN proof or the personal account across launches. */
+export function authorizedPages(request: Request, store: PageStore) {
+  let unlocked = new Set<string>()
+  let generation = 0
+  const cache = savedPages(async (action, body) => {
+    const version = generation
+    const result = await request(action, body)
+    if (version !== generation) throw new Error('Profile changed')
+    return result
+  }, store)
+  function reset() {
+    generation++
+    unlocked.clear()
+    return cache.clear()
+  }
+  cache.listen((event) => {
+    if (event.kind === 'refused' && !event.personal) {
+      generation++
+      unlocked.clear()
+    }
+  })
+  return {
+    ...cache,
+    reset,
+    async request(this: void, action: string, body?: Body) {
+      if (action === 'sair' || (action === 'conta' && body?.op === 'sair')) {
+        await reset()
+        return request(action, body)
+      }
+      if (action === 'perfis') {
+        const version = ++generation
+        unlocked.clear()
+        cache.invalidate()
+        try {
+          const result = (await request(action, body)) as {
+            profiles?: { locked?: boolean; person: string }[]
+          }
+          if (version === generation)
+            unlocked = new Set(
+              result.profiles?.filter((p) => !p.locked).map((p) => p.person),
+            )
+          return result
+        } catch (error) {
+          if (codeOf(error) === 'pair') await reset()
+          throw error
+        }
+      }
+      const people: unknown[] = [
+        ...(body?.person ? [body.person] : []),
+        ...(Array.isArray(body?.attendees) ? body.attendees : []),
+      ]
+      if (
+        action === 'conta' ||
+        !people.length ||
+        !people.every((p) => typeof p === 'string' && unlocked.has(p))
+      )
+        return request(action, body)
+      return cache.request(action, body)
+    },
   }
 }
