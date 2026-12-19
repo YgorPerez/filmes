@@ -9,6 +9,7 @@ import {
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
   switchedNote,
+  AUTOMATIC_SOURCES,
   tryNextSource,
   stallWatch,
   type RecoveryAction,
@@ -887,7 +888,8 @@ function afterMediaError(
     return source.retried ? handoff(props, source, true) : { retried: true }
   // A file that does not open gives way to the next compatible source, a few
   // times on its own, then she chooses (#2092).
-  if (source?.manualFallback && !tryNextSource(tried)) {
+  if (source && !tryNextSource(tried)) {
+    if (!source.manualFallback) return handoff(props, source, true)
     const { message, actions } = resolverRecovery('no_source', {
       episode: Boolean(props.episode),
       tried,
@@ -914,6 +916,23 @@ function useSource(
   /** Sources of this play that did not open in the browser (#2092). */
   const tried = useRef(0)
   const stalled = useRef(0)
+  const revision = useRef(0)
+  const [recovering, setRecovering] = useState('')
+  function stopRecovery(choose: boolean) {
+    revision.current++
+    setPending(false)
+    setRecovering('')
+    if (choose)
+      setFailure({
+        mediaFailed: true,
+        message: 'Escolha uma fonte para continuar.',
+        actions: ['sources'],
+      })
+    else {
+      setFailure(undefined)
+      setSource(undefined)
+    }
+  }
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<{ chosen: Source; quality: number }>(undefined)
   function show(chosen: Source, quality: number, fromStart = false) {
@@ -926,10 +945,11 @@ function useSource(
   }
   /** Where she stopped, then the source; a failed read keeps the source
    * and waits for her choice, and nothing saved is touched. */
-  async function resume(chosen: Source, quality: number) {
+  async function resume(chosen: Source, quality: number, version: number) {
     try {
       await restore()
     } catch {
+      if (version !== revision.current) return
       held.current = { chosen, quality }
       setFailure({
         mediaFailed: false,
@@ -938,7 +958,7 @@ function useSource(
       })
       return
     }
-    show(chosen, quality)
+    if (version === revision.current) show(chosen, quality)
   }
   async function play(
     from: number,
@@ -946,9 +966,13 @@ function useSource(
     quality = maxResolution,
   ) {
     if (pending) return
-    if (!mediaFailed) stalled.current = 0
+    const version = ++revision.current
+    if (!mediaFailed) {
+      stalled.current = 0
+      setRecovering('')
+    }
     // Her own play starts the count again; a failed file adds to it.
-    tried.current = mediaFailed ? tried.current + 1 : 0
+    tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     const next = mediaFailed
       ? afterMediaError(props, source, tried.current)
       : undefined
@@ -971,6 +995,7 @@ function useSource(
           )
         )
           throw error
+        if (version !== revision.current) throw error
         return engine.resolve(from, quality)
       }
     }
@@ -984,12 +1009,15 @@ function useSource(
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
       }
     } catch (error) {
+      if (version !== revision.current) return
+      setRecovering('')
       setFailure(failureOf(error, props, { from, mediaFailed, source }))
       setPending(false)
       return
     }
-    await resume(chosen, quality)
-    setPending(false)
+    if (version !== revision.current) return
+    await resume(chosen, quality, version)
+    if (version === revision.current) setPending(false)
   }
   /** After a failed read: "Tentar de novo" reads it again, "Começar do
    * início" plays from 0 and saves no position in this play. */
@@ -1004,7 +1032,7 @@ function useSource(
       return
     }
     setPending(true)
-    await resume(waiting.chosen, waiting.quality)
+    await resume(waiting.chosen, waiting.quality, revision.current)
     setPending(false)
   }
   const startOnce = useEffectEvent(() => {
@@ -1030,8 +1058,10 @@ function useSource(
         ...source,
         note: 'Sem progresso. Tentando a mesma fonte novamente.',
       })
+      setRecovering('Sem progresso. Tentando a mesma fonte novamente.')
       video.load()
     } else if (attempt === 1 && source.sources.some((n) => n > source.next)) {
+      setRecovering('Tentando outra fonte compatível.')
       void play(source.next, true)
     } else {
       setFailure({
@@ -1051,12 +1081,15 @@ function useSource(
     found,
     maxResolution,
     stalledVideo,
+    recovering,
+    stopRecovery,
+    recovered: () => setRecovering(''),
   }
 }
 
 /** How many torrents a play tries before giving up: each one without peers
  * or metadata takes the engine a while. */
-const TORRENT_TRIES = 3
+const TORRENT_TRIES = AUTOMATIC_SOURCES
 
 /** The engine on this computer (#1938), asked only once a play needs it: a
  * torrent for a Casa without Real-Debrid, or a remux for a file the browser
@@ -1169,6 +1202,7 @@ function useLocalEngine(props: FilmPlayerProps) {
           sources,
           sourceDetails,
           nextEpisode,
+          skipped: tries,
           seasonEpisodes: chosen.seasonEpisodes,
           audio,
           markers,
@@ -1178,7 +1212,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||
-          tries + 1 >= TORRENT_TRIES
+          tries + 1 >= (from ? 1 : TORRENT_TRIES)
         )
           throw error
         after = chosen.next

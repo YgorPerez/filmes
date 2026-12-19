@@ -7,7 +7,7 @@ package cloud.temestudo.finder
  */
 internal object PlaybackRecovery {
     /** Sources one play tries on its own, the first included, before it asks. */
-    const val AUTOMATIC_SOURCES = 3
+    const val AUTOMATIC_SOURCES = 2
 
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
     const val RESOLVER_TIMEOUT_MS = 60_000L

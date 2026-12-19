@@ -1709,7 +1709,7 @@ test.describe('Android fallback', () => {
     const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
     await expect(vlc).toBeVisible()
     expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
-    expect(resolved).toEqual([0, 1, 2])
+    expect(resolved).toEqual([0, 1])
     await snap(
       page,
       info,
@@ -1764,7 +1764,7 @@ for (const [device, agent] of [
         page.getByRole('link', { name: 'Abrir no VLC' }),
       ).toBeVisible()
       expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
-      expect(resolved).toEqual([0, 1, 2])
+      expect(resolved).toEqual([0, 1])
       const app = page.getByRole('link', { name: 'Abrir no Finder' })
       if (device !== 'phone') {
         await expect(app).toHaveCount(0)

@@ -7,7 +7,7 @@
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
 /** Sources one play tries on its own, the first included, before it asks. */
-export const AUTOMATIC_SOURCES = 3
+export const AUTOMATIC_SOURCES = 2
 
 /** How long a resolver request waits for the Finder before the play says it
  * took too long (`network_timeout`), on the web and on Android (#2171). */

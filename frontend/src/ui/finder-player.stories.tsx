@@ -22,6 +22,9 @@ const idle = () => undefined
 const player = {
   source: undefined,
   pending: false,
+  recovering: '',
+  recovered: idle,
+  stopRecovery: idle,
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
