@@ -3685,14 +3685,9 @@ export async function householdView(
       group,
       selection,
     })
-  const { own, cached } = await sessionHome(
-    entry,
-    scope,
-    chooser,
-    enabled,
-    group,
-    mode === 'saved' && !film,
-  )
+  const useSaved = mode === 'saved' && !film
+  const home = { scope, chooser, enabled, group }
+  const { own, cached } = await sessionHome(entry, home, useSaved)
   if (!own) return null
   const shelves = [...own.shelves, ...rows]
   return {
@@ -3704,10 +3699,17 @@ export async function householdView(
 
 async function sessionHome(
   entry: SharedSession,
-  scope: string,
-  chooser: string,
-  enabled: boolean,
-  group: StoredGroup | undefined,
+  {
+    scope,
+    chooser,
+    enabled,
+    group,
+  }: {
+    scope: string
+    chooser: string
+    enabled: boolean
+    group: StoredGroup | undefined
+  },
   reuse: boolean,
 ) {
   const primary = entry.primary
