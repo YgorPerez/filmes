@@ -409,12 +409,14 @@ function useSubtitleGroup(
         folded: styled.languages.length > 0 && section.folded,
       })),
   )
-  const preferred = tracksByPreference
-    .filter((entry) => !entry.folded && entry.value !== selected)
-    .slice(0, 3)
+  const preferred = new Set(
+    tracksByPreference
+      .filter((entry) => !entry.folded && entry.value !== selected)
+      .slice(0, 3),
+  )
   const choices = tracksByPreference.map((entry) => ({
     ...entry,
-    folded: entry.value !== selected && !preferred.includes(entry),
+    folded: entry.value !== selected && !preferred.has(entry),
   }))
   return {
     label: 'Legendas',
