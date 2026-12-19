@@ -389,6 +389,8 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   await audio
     .getByRole('radio', { name: /^Outras fontes com áudio em Português.*720p/ })
     .click()
+  // Both sources are paused at 56 s. Wait for the new one before adding its tracks.
+  await choosePlaying(page)
   await expect
     .poll(() =>
       video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
