@@ -59,13 +59,13 @@
     "uniwind": "1.14.1"
   },
   "devDependencies": {
-    "babel-plugin-react-compiler": "^1.0.0",
-    "react-doctor": "^0.9.17",
     "@babel/core": "^7.28.0",
     "@react-native/babel-preset": "0.81.5",
     "@react-native/metro-config": "0.81.5",
     "@types/react": "^19.3.0",
+    "babel-plugin-react-compiler": "^1.0.0",
     "metro": "0.83.3",
+    "react-doctor": "^0.9.17",
     "typescript": "catalog:"
   }
 }
