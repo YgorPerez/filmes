@@ -20,8 +20,12 @@ export function useEstimate(kind: string, index: number, delay = 0) {
   useEffect(() => {
     const start = performance.now()
     const base = kind.startsWith('page.') ? [1054] : [1260, 1000, 2500]
-    const key = (i:number) => 'finder.timing.' + (i === 0 && kind.startsWith('play') ? 'play' : kind) + '.' + i
-    const times = base.map((ms,i)=>previous(key(i),ms))
+    const key = (i: number) =>
+      'finder.timing.' +
+      (i === 0 && kind.startsWith('play') ? 'play' : kind) +
+      '.' +
+      i
+    const times = base.map((ms, i) => previous(key(i), ms))
     function tick() {
       const elapsed = performance.now() - start
       if (elapsed >= delay) setLabel(estimateProgress(index, times, elapsed))
