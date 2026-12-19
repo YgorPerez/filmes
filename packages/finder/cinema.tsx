@@ -425,7 +425,7 @@ function Preview({ film }: { film: Film }) {
         height: Math.max(160, height * 0.3),
         overflow: 'hidden',
         paddingVertical: 10,
-        justifyContent: 'center',
+        justifyContent: 'flex-start',
       }}
     >
       {uri && (
