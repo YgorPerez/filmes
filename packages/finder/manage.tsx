@@ -1,14 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, BackHandler, Text, View } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
   DebridFields,
   DeviceList,
   AccountAdministration,
   type AccountPage,
   MemberList,
+  DEEPL_STATUS,
   HOUSEHOLDS,
   type AdminPage,
+  DEBRID_STATUS,
   OPEN_SUBTITLES,
+  statusLine,
+  SERVICE_SITES,
+  type DebridService,
+  type ServiceStatuses,
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
@@ -31,6 +37,8 @@ type Props = {
   send: (
     command: Command,
   ) => Promise<AdminPage | AccountPage | { kind: 'login' }>
+  /** The live status of the Casa's services (#2132). */
+  serviceStatus: () => Promise<ServiceStatuses>
   signedOut: (screen: { kind: 'login' }) => void
   exit: () => void
 }
@@ -44,12 +52,26 @@ function button(title: string, press: () => void, preferred = false) {
   )
 }
 
+/** A service's own site (#2131): it opens in the device's browser, and the
+ * address stays on screen for a TV without one. */
+function site({ label: title, url }: { label: string; url: string }) {
+  return (
+    <View key={url} style={{ gap: 4 }}>
+      {button(title, () => {
+        Linking.openURL(url).catch(() => undefined)
+      })}
+      <Text className={body}>{url}</Text>
+    </View>
+  )
+}
+
 export function Manage({
   id,
   code,
   personal,
   origin,
   send,
+  serviceStatus,
   exit,
   signedOut,
   television,
@@ -59,6 +81,17 @@ export function Manage({
   const [busy, setBusy] = useState(false)
   const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
   const [hooks] = useState(() => administrationExit(exit, !television))
+  // The page each status answer belongs to: an older one is dropped.
+  const pages = useRef(0)
+  /** The Casa page opens without the live status of its services, and it
+   * fills in after (#2132): a slow service never holds up the page. */
+  async function showStatus(page: number) {
+    const status = await serviceStatus().catch(() => undefined)
+    if (!status || page !== pages.current || !hooks.active()) return
+    setData((shown) =>
+      shown && !('person' in shown) ? { ...shown, status } : shown,
+    )
+  }
   useEffect(() => {
     if (AppState.currentState) hooks.state(AppState.currentState)
     const timer = setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
@@ -87,6 +120,8 @@ export function Manage({
       )
       setDeadline(() => Date.now() + 300_000)
       setData(next)
+      const page = ++pages.current
+      if (!('person' in next)) void showStatus(page)
     } catch {
       if (!hooks.active()) return
       if (data) hooks.exit()
@@ -300,8 +335,11 @@ function Settings({
         <>
           <Text className={label}>
             Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
-            menos 12 caracteres. Salvar encerra os acessos por senha.
+            menos 4 caracteres. Salvar encerra os acessos por senha.
           </Text>
+          {data.access !== undefined && (
+            <Text className={body}>{page.access(data.access)}</Text>
+          )}
           <HouseholdSignIn
             setting
             field={(item, title) =>
@@ -349,6 +387,12 @@ function Settings({
       {fold(
         page.debrid,
         <>
+          {site(SERVICE_SITES.debrid(service as DebridService))}
+          {data.status?.debrid && (
+            <Text className={body}>
+              {statusLine(data.status.debrid, DEBRID_STATUS)}
+            </Text>
+          )}
           <DebridFields
             select={(_, options) =>
               options.map(([id, title]) =>
@@ -372,6 +416,13 @@ function Settings({
       {fold(
         page.deepl,
         <>
+          {site(SERVICE_SITES.deepl.signUp)}
+          {site(SERVICE_SITES.deepl.key)}
+          {data.status?.deepl && (
+            <Text className={body}>
+              {statusLine(data.status.deepl, DEEPL_STATUS)}
+            </Text>
+          )}
           {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
           {button(page.deeplSave, () => {
             save({ action: 'deepl', key: deeplKey })
@@ -383,9 +434,15 @@ function Settings({
       {fold(
         OPEN_SUBTITLES.title,
         <>
+          {site(SERVICE_SITES.openSubtitles)}
           {data.openSubtitles && (
             <Text className={body}>
               {OPEN_SUBTITLES.linked(data.openSubtitles)}
+            </Text>
+          )}
+          {data.status?.opensubtitles && (
+            <Text className={body}>
+              {statusLine(data.status.opensubtitles, OPEN_SUBTITLES)}
             </Text>
           )}
           {field(

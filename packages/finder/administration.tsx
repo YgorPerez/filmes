@@ -1,4 +1,5 @@
 import { VisibilitySwitch } from './visibility'
+import { shortDate } from './dates'
 import type { ReactNode } from 'react'
 import type { PlaybackPreferences } from './settings'
 /** "Bruno, Iara e Teo". */
@@ -83,6 +84,15 @@ export const HOUSEHOLDS = {
     deeplSave: 'Salvar chave do DeepL',
     deeplRemove: 'Remover chave do DeepL',
     deeplConfigured: (date: string) => `Chave do DeepL salva em ${date}`,
+    /** The Acesso compartilhado's status (#2135); never the password. */
+    access: (status: AccessStatus | null | undefined) =>
+      !status
+        ? 'Sem acesso compartilhado'
+        : status.identifier && status.configuredOn
+          ? `Ativo: identificador ${status.identifier}, salvo em ${status.configuredOn}`
+          : status.configuredOn
+            ? `Ativo desde ${status.configuredOn}`
+            : 'Ativo',
     debridServices: {
       'real-debrid': 'Real-Debrid',
       torbox: 'TorBox',
@@ -120,12 +130,19 @@ export const HOUSEHOLDS = {
     'servicos-fora':
       'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
     'chave-debrid': 'Digite a chave do serviço.',
+    'debrid-recusado':
+      'O serviço de debrid recusou essa chave. Confira a chave e o serviço escolhido e tente de novo.',
+    'debrid-fora':
+      'O serviço de debrid não respondeu agora. Tente de novo daqui a pouco.',
     'chave-deepl': 'Cole a chave da API do DeepL, sem espaços.',
     'login-opensubtitles': 'Digite o usuário e a senha do OpenSubtitles.',
     'opensubtitles-recusado':
       'O OpenSubtitles recusou esse usuário e senha. Confira e tente de novo.',
     'opensubtitles-fora':
       'O OpenSubtitles não respondeu agora. Tente de novo daqui a pouco.',
+    'deepl-recusado':
+      'O DeepL recusou essa chave. Confira se é uma chave da API Free e tente de novo.',
+    'deepl-fora': 'O DeepL não respondeu agora. Tente de novo daqui a pouco.',
     acesso:
       'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
     acao: 'O formulário veio incompleto. Tente de novo.',
@@ -148,7 +165,94 @@ export const OPEN_SUBTITLES = {
   linking: 'Conferindo…',
   unlink: 'Desligar conta',
   unlinking: 'Desligando…',
+  active: ({ username, remaining, allowed }: OpenSubtitlesAccount) =>
+    `Conta ${username} ativa: ${remaining} de ${allowed} downloads restantes hoje.`,
+  refused:
+    'O OpenSubtitles recusou o login salvo. Ligue a conta de novo com o usuário e a senha de agora.',
 }
+
+/** A service a Casa configured, as it answers now (map #2129): active with
+ * what matters for it, refused (the login or key no longer works), or
+ * unavailable (it did not answer in time). */
+export type ServiceStatus<Detail> =
+  | { state: 'active'; detail: Detail }
+  | { state: 'refused' }
+  | { state: 'unavailable' }
+
+/** The Casa's OpenSubtitles account, as OpenSubtitles reports it (#2132). */
+export type OpenSubtitlesAccount = {
+  username: string
+  level: string
+  remaining: number
+  allowed: number
+}
+
+/** The Casa's debrid account, as its service reports it (#2134): the
+ * account's name (or e-mail, or number, as the service knows it) and the
+ * day its premium ends, null when it has none now. */
+export type DebridAccount = {
+  service: DebridService
+  account: string
+  premiumUntil: string | null
+}
+
+/** The badge of the Casa's debrid key (#2134). */
+export const DEBRID_STATUS = {
+  active: ({ service, account, premiumUntil }: DebridAccount) => {
+    const name = HOUSEHOLDS.page.debridServices[service]
+    if (premiumUntil === null)
+      return `${name} ativo: conta ${account}, sem premium agora.`
+    return `${name} ativo: conta ${account}, premium até ${shortDate(premiumUntil)}.`
+  },
+  refused:
+    'O serviço de debrid recusou a chave salva. Cole a chave de agora e salve de novo.',
+}
+
+/** The month's characters of the Casa's DeepL key (#2133). */
+export type DeeplUsage = { used: number; limit: number }
+
+/** What each service's active status carries. */
+export type ServiceDetails = {
+  opensubtitles: OpenSubtitlesAccount
+  deepl: DeeplUsage
+  debrid: DebridAccount
+}
+
+/** A count with the dot between thousands, as in pt-BR. */
+const thousands = (count: number) =>
+  String(count).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
+/** The badge of the Casa's DeepL key (#2133). */
+export const DEEPL_STATUS = {
+  active: ({ used, limit }: DeeplUsage) =>
+    `Chave ativa: ${thousands(used)} de ${thousands(limit)} caracteres usados neste mês.`,
+  refused:
+    'O DeepL recusou a chave salva. Cole uma chave nova da API Free do DeepL.',
+}
+
+/** The status of each service the Casa configured; one it did not is
+ * left out. */
+export type ServiceStatuses = {
+  [Service in keyof ServiceDetails]?: ServiceStatus<ServiceDetails[Service]>
+}
+
+/** The copy a status shares across services. */
+export const SERVICE_STATUS = {
+  unavailable: 'Não deu para conferir agora: o serviço não respondeu.',
+}
+
+/** The line a service's badge says. */
+export function statusLine<Detail>(
+  status: ServiceStatus<Detail>,
+  copy: { active: (detail: Detail) => string; refused: string },
+) {
+  if (status.state === 'active') return copy.active(status.detail)
+  return status.state === 'refused' ? copy.refused : SERVICE_STATUS.unavailable
+}
+
+/** The Acesso compartilhado as a Dono member sees it, the date already
+ * written for the page. */
+export type AccessStatus = { identifier?: string; configuredOn?: string }
 
 export type Member = { person: string; name: string; owner: boolean }
 export type AdminPage = {
@@ -163,6 +267,10 @@ export type AdminPage = {
   deepl?: boolean
   /** The OpenSubtitles account linked (#1956), by user name. */
   openSubtitles?: string
+  /** The Acesso compartilhado (#2135); null without one. */
+  access?: AccessStatus | null
+  /** The live status of the services it configured (#2132). */
+  status?: ServiceStatuses
   saved: boolean
 }
 
@@ -279,4 +387,36 @@ export function DebridFields({
       {submit(page.debridSave)}
     </>
   )
+}
+
+export type DebridService = keyof typeof HOUSEHOLDS.page.debridServices
+
+const DEBRID_KEY_PAGES: Record<DebridService, string> = {
+  'real-debrid': 'https://real-debrid.com/apitoken',
+  torbox: 'https://torbox.app/settings?section=account',
+  alldebrid: 'https://alldebrid.com/apikeys',
+  premiumize: 'https://www.premiumize.me/account',
+}
+
+/** Where each third-party service of the Casa page lives (#2131): where to
+ * sign up and where to find the key, the same links on the web and the TV. */
+export const SERVICE_SITES = {
+  openSubtitles: {
+    label: 'Criar conta no OpenSubtitles.com',
+    url: 'https://www.opensubtitles.com/en/users/sign_up',
+  },
+  deepl: {
+    signUp: {
+      label: 'Criar conta no DeepL API Free',
+      url: 'https://www.deepl.com/en/signup?cta=checkout&is_api=true&productId=api-developer',
+    },
+    key: {
+      label: 'Ver sua chave no DeepL',
+      url: 'https://www.deepl.com/en/your-account/keys',
+    },
+  },
+  debrid: (service: DebridService) => ({
+    label: `Pegar a chave no ${HOUSEHOLDS.page.debridServices[service]}`,
+    url: DEBRID_KEY_PAGES[service],
+  }),
 }

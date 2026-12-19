@@ -117,9 +117,21 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
   await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
   await expect(section).toContainText('TorBox configurado em')
+  // TorBox took the key on save, and its badge fills in after the page (#2134).
+  await expect(section.locator('[data-service-status]')).toHaveText(
+    'TorBox ativo: conta casa-e2e, premium até 20 fev 2027.',
+  )
   await expect(section).not.toContainText('fake-tv-debrid-token')
   await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
   await snap(page, info, 'casa-debrid-configurado')
+  // Opened again, the form picks the saved service, and its link follows.
+  await page.reload()
+  await expect(section.getByRole('combobox', { name: 'Serviço' })).toHaveValue(
+    'torbox',
+  )
+  await expect(
+    section.getByRole('link', { name: 'Pegar a chave no TorBox' }),
+  ).toBeVisible()
 
   // Only a TV paired with the Casa gets the key back.
   const tv = await engineRun((engine) =>
@@ -372,12 +384,23 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
   )
   const section = page.getByRole('region', { name: 'Tradução de legendas' })
   await expect(section).toContainText('com o DeepL Free desta Casa')
+  // A key DeepL refuses is not kept (#2133).
+  await reactHydrated(section.getByLabel('Chave do DeepL (API Free)'))
+  await section.getByLabel('Chave do DeepL (API Free)').fill('wrong-key:fx')
+  await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
+  await expect(page.getByRole('alert')).toContainText(
+    'O DeepL recusou essa chave.',
+  )
+  await expect(section).not.toContainText('Chave do DeepL salva em')
   await section
     .getByLabel('Chave do DeepL (API Free)')
     .fill('fake-e2e-deepl-key:fx')
   await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
   await expect(notice(page)).toHaveText('Chave do DeepL salva.')
   await expect(section).toContainText('Chave do DeepL salva em')
+  await expect(section.locator('[data-service-status]')).toHaveText(
+    'Chave ativa: 1.234 de 500.000 caracteres usados neste mês.',
+  )
   await expect(section).not.toContainText('fake-e2e-deepl-key')
   await expect(section.getByLabel('Chave do DeepL (API Free)')).toHaveValue('')
   await snap(page, info, 'casa-deepl-configurado')
@@ -428,8 +451,62 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
   await page.reload()
   await expect(section).toContainText('Conta casa-e2e ligada em')
   await expect(section).not.toContainText('fake-e2e-password')
+  // The live status fills in after the page opens (#2132); with no
+  // OpenSubtitles key here, it is the badge of a service that did not answer.
+  await expect(section.locator('[data-service-status]')).toHaveText(
+    'Não deu para conferir agora: o serviço não respondeu.',
+  )
   await snap(page, info, 'casa-opensubtitles-ligada')
   await section.getByRole('button', { name: 'Desligar conta' }).click()
   await expect(notice(page)).toHaveText('Conta do OpenSubtitles desligada.')
   await expect(section).not.toContainText('ligada em')
+})
+
+test('each service section links to the service’s site, and the debrid link follows the service picked (#2131)', async ({
+  page,
+}, info) => {
+  await newCasa(
+    page,
+    `Links ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const outside = async (
+    region: string,
+    name: string,
+    href: string | RegExp,
+  ) => {
+    const link = page
+      .getByRole('region', { name: region })
+      .getByRole('link', { name })
+    await expect(link).toHaveAttribute('href', href)
+    await expect(link).toHaveAttribute('target', '_blank')
+  }
+  await outside(
+    'Legendas do OpenSubtitles',
+    'Criar conta no OpenSubtitles.com',
+    /^https:\/\/www\.opensubtitles\.com\//,
+  )
+  await outside(
+    'Tradução de legendas',
+    'Criar conta no DeepL API Free',
+    /^https:\/\/www\.deepl\.com\//,
+  )
+  await outside(
+    'Tradução de legendas',
+    'Ver sua chave no DeepL',
+    /^https:\/\/www\.deepl\.com\//,
+  )
+  const debrid = page.getByRole('region', { name: 'Serviço de debrid' })
+  await outside(
+    'Serviço de debrid',
+    'Pegar a chave no Real-Debrid',
+    'https://real-debrid.com/apitoken',
+  )
+  await reactHydrated(debrid.getByRole('combobox', { name: 'Serviço' }))
+  await debrid.getByRole('combobox', { name: 'Serviço' }).selectOption('torbox')
+  await outside(
+    'Serviço de debrid',
+    'Pegar a chave no TorBox',
+    /^https:\/\/torbox\.app\//,
+  )
 })

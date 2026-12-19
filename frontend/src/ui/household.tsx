@@ -6,9 +6,14 @@ import {
   DebridFields,
   DeviceList,
   MemberList,
+  SERVICE_SITES,
+  type DebridService,
+  DEBRID_STATUS,
 } from '@filmes/finder/administration'
+import { ServiceSiteLink } from './service-site-link'
 import { HouseholdLoginForm } from './login'
 import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
+import { ServiceStatusBadge } from './household-service-status'
 import {
   type ReactNode,
   useEffect,
@@ -932,8 +937,16 @@ function HouseholdServicesSection({
   )
 }
 
-function HouseholdDebridFields({ busy }: { busy: boolean }) {
+function HouseholdDebridFields({
+  busy,
+  initial,
+}: {
+  busy: boolean
+  initial: DebridService
+}) {
   const copy = HOUSEHOLDS.page
+  // The link to the key page follows the service picked (#2131).
+  const [service, setService] = useState(initial)
   // The key is write-only: once a post ends, the field forgets it.
   const key = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -944,9 +957,17 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
       select={(title, options) => (
         <label className="flex flex-col gap-xs text-meta text-ink-2">
           <span>{title}</span>
-          <select name="servico-debrid" required className={FIELD}>
-            {options.map(([service, label]) => (
-              <option key={service} value={service}>
+          <select
+            name="servico-debrid"
+            required
+            defaultValue={initial}
+            className={FIELD}
+            onChange={(event) =>
+              setService(event.currentTarget.value as DebridService)
+            }
+          >
+            {options.map(([id, label]) => (
+              <option key={id} value={id}>
                 {label}
               </option>
             ))}
@@ -954,19 +975,22 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
         </label>
       )}
       secret={(title, limit, hint) => (
-        <label className="flex flex-col gap-xs text-meta text-ink-2">
-          <span>{title}</span>
-          <input
-            ref={key}
-            className={FIELD}
-            type="password"
-            name="chave"
-            required
-            maxLength={limit}
-            autoComplete="new-password"
-            placeholder={hint}
-          />
-        </label>
+        <>
+          <ServiceSiteLink site={SERVICE_SITES.debrid(service)} />
+          <label className="flex flex-col gap-xs text-meta text-ink-2">
+            <span>{title}</span>
+            <input
+              ref={key}
+              className={FIELD}
+              type="password"
+              name="chave"
+              required
+              maxLength={limit}
+              autoComplete="new-password"
+              placeholder={hint}
+            />
+          </label>
+        </>
       )}
       submit={(title) => (
         <Submit disabled={busy}>{busy ? copy.debridSaving : title}</Submit>
@@ -1057,6 +1081,33 @@ function RealDebrid({
   )
 }
 
+/** The Casa's debrid service, when it was saved, and how it answers now
+ * (#2134). */
+function DebridConfigured({
+  household,
+  debrid,
+}: {
+  household: string
+  debrid: NonNullable<HouseholdPage['debrid']>
+}) {
+  const copy = HOUSEHOLDS.page
+  return (
+    <>
+      <p className="text-meta text-ink-2">
+        {copy.debridConfigured(
+          copy.debridServices[debrid.service],
+          shortDate(debrid.configuredOn),
+        )}
+      </p>
+      <ServiceStatusBadge
+        household={household}
+        service="debrid"
+        copy={DEBRID_STATUS}
+      />
+    </>
+  )
+}
+
 function HouseholdDebridSection({
   household,
   debrid,
@@ -1072,12 +1123,7 @@ function HouseholdDebridSection({
           {copy.debridLead}
         </p>
         {debrid !== null && (
-          <p className="text-meta text-ink-2">
-            {copy.debridConfigured(
-              copy.debridServices[debrid.service],
-              shortDate(debrid.configuredOn),
-            )}
-          </p>
+          <DebridConfigured household={household} debrid={debrid} />
         )}
         {debrid?.service === 'real-debrid' && (
           <RealDebrid
@@ -1093,7 +1139,12 @@ function HouseholdDebridSection({
           className="flex flex-col gap-md"
           values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
         >
-          {(busy) => <HouseholdDebridFields busy={busy} />}
+          {(busy) => (
+            <HouseholdDebridFields
+              busy={busy}
+              initial={debrid?.service ?? 'real-debrid'}
+            />
+          )}
         </ActionForm>
         {debrid !== null && (
           <ActionForm
@@ -1681,6 +1732,17 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
   )
 }
 
+/** Whether the Acesso compartilhado is on, and which (#2135); nothing
+ * when it did not open. */
+function SharedAccessStatus({ access }: { access: HouseholdPage['access'] }) {
+  if (!access.opened) return null
+  return (
+    <p className="text-meta text-ink-2">
+      {HOUSEHOLDS.page.access(access.status)}
+    </p>
+  )
+}
+
 function HouseholdAdministration({
   household,
   self,
@@ -1695,8 +1757,9 @@ function HouseholdAdministration({
         <p>
           Para escolher um perfil e ver as Prateleiras, use um identificador de
           4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
-          12 caracteres. Salvar encerra os acessos compartilhados anteriores.
+          4 caracteres. Salvar encerra os acessos compartilhados anteriores.
         </p>
+        <SharedAccessStatus access={household.access} />
         <HouseholdLoginForm household={household.household} />
       </Section>
       {householdTvs(household, self)}

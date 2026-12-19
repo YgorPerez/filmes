@@ -14,6 +14,7 @@ import {
   setHouseholdLogin,
   tvProfiles,
   type Engine,
+  type HouseholdAccessStatus,
   type Outcome,
 } from '@filmes/engine'
 import { avatarOf } from '@filmes/finder/avatars'
@@ -24,7 +25,13 @@ import type {
   HouseholdPerson,
 } from '#/platform/households'
 import type { Owner } from '#/platform/owners'
-import type { AccountPage, AdminPage } from '@filmes/finder/administration'
+import { shortDate } from '#/ui/dates'
+import type {
+  AccessStatus,
+  AccountPage,
+  AdminPage,
+  ServiceStatuses,
+} from '@filmes/finder/administration'
 import { serviceGroups } from '@filmes/finder/service-ids'
 import { parseHouseholdAction, householdPath } from '#/content/session-request'
 
@@ -159,6 +166,28 @@ function householdChange(
   return async () => (await data.act(household, change, owner)).exitCode === 0
 }
 
+/** The Acesso compartilhado as the web page and the TV show it (#2135):
+ * its status, null without one, with the date written; or that it did not
+ * open. */
+export type SharedAccess =
+  | { opened: true; status: AccessStatus | null }
+  | { opened: false }
+
+export function sharedAccess(
+  read: Outcome<HouseholdAccessStatus | null>,
+): SharedAccess {
+  if (read.exitCode !== 0) return { opened: false }
+  if (!read.output) return { opened: true, status: null }
+  const { identifier, configuredOn } = read.output
+  return {
+    opened: true,
+    status: {
+      ...(identifier && { identifier }),
+      ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
+    },
+  }
+}
+
 async function adminPage(
   port: typeof householdsFromEngine,
   serviceOptions: typeof servicesOf,
@@ -170,7 +199,7 @@ async function adminPage(
 ) {
   const data = port(engine)
   const { household } = entry
-  const [found, people, services, tvs, debrid, deepl, openSubtitles] =
+  const [found, people, services, tvs, debrid, deepl, openSubtitles, access] =
     await Promise.all([
       data.read(household, owner),
       data.pickable(owner),
@@ -179,6 +208,7 @@ async function adminPage(
       data.debrid(household, owner),
       data.deepl(household, owner),
       data.openSubtitles(household, owner),
+      data.access(household, owner).then(sharedAccess),
     ])
   if (
     found.exitCode !== 0 ||
@@ -209,6 +239,7 @@ async function adminPage(
     service: succeeded(debrid)?.service,
     deepl: deepl !== null,
     openSubtitles: succeeded(openSubtitles)?.username,
+    ...(access.opened && { access: access.status }),
   } satisfies Omit<AdminPage, 'saved'>
 }
 
@@ -360,6 +391,8 @@ async function execute(
   const { authorized, account, owner, shared, active } = approved
   const { household } = entry
   if (entry.personal) return personalChange(entry, approved, body, now)
+  if (body.action === 'status')
+    return liveStatus(port(authorized), entry, approved)
   const change = adminChange(port, authorized, household, owner, body)
   if (!change) return forbidden()
   entry.proof = newProof()
@@ -383,6 +416,28 @@ async function execute(
 }
 
 type Approved = NonNullable<Administration['approved']>
+
+/** The live status of the Casa's services (#2132), which the TV asks after
+ * the page opens, so the page never waits on a slow service. It writes
+ * nothing, so the proof stays as it is and the time left does not grow. */
+async function liveStatus(
+  data: ReturnType<typeof householdsFromEngine>,
+  entry: Administration,
+  { authorized, account, owner, active, verify }: Approved,
+) {
+  if (!(await signedIn(authorized, account, owner)) || !active())
+    return forbidden()
+  const [status, grant] = await Promise.all([
+    data.serviceStatus(entry.household, owner),
+    authorized.run(verify, { owner: owner.person }),
+  ])
+  return status && grant.exitCode === 0 && active()
+    ? response({
+        status,
+        proof: entry.proof,
+      } satisfies { status: ServiceStatuses; proof: string })
+    : forbidden()
+}
 
 async function updatedPage(
   page: Awaited<ReturnType<typeof adminPage>>,

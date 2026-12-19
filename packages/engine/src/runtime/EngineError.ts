@@ -212,6 +212,14 @@ const ERROR_REASONS = [
   'opensubtitles_login',
   'opensubtitles_refused',
   'opensubtitles_unavailable',
+  // The Casa's debrid key (#2134, `invalid_usage`): refused by its
+  // service, or the service could not be asked.
+  'debrid_refused',
+  'debrid_unavailable',
+  // The Casa's DeepL key (#2133, `invalid_usage`): refused by DeepL's Free
+  // API, or DeepL could not be asked.
+  'deepl_refused',
+  'deepl_unavailable',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

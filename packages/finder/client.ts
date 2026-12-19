@@ -1,5 +1,5 @@
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
-import type { AccountPage, AdminPage } from './administration'
+import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
@@ -303,6 +303,14 @@ export function finderClient(request: Request) {
         | AdminPage
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
+    },
+    /** The live status of the Casa's services (#2132), asked after the
+     * administration page opens; it changes nothing. */
+    async serviceStatus(this: void) {
+      const result = (await request('administrar', { action: 'status' })) as {
+        status: ServiceStatuses
+      }
+      return result.status
     },
     async unlockDownloads(this: void, person: string, pin: string) {
       await request('downloads', { person, pin })

@@ -1461,6 +1461,7 @@ function Finder() {
             television={device.television}
             origin={device.origin}
             send={client.administer}
+            serviceStatus={client.serviceStatus}
             exit={leaveAdministration}
             signedOut={(login) => {
               setPlayback(undefined)

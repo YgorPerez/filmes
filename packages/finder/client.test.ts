@@ -1155,6 +1155,18 @@ await test('disconnecting this device and rotating its shared password return st
   }
 })
 
+await test('the live status of the Casa services is asked after the administration page, with no change', async () => {
+  const asked: unknown[] = []
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return { status: { deepl: { state: 'refused' } }, proof: 'same' }
+  })
+  assert.deepEqual(await client.serviceStatus(), {
+    deepl: { state: 'refused' },
+  })
+  assert.deepEqual(asked, [['administrar', { action: 'status' }]])
+})
+
 await test('a delayed Conta confirmation cannot use a new grant after leaving the device screen', async () => {
   const { administrationExit } = await import('./client.ts')
   for (const event of ['back', 'background', 'timeout', 'exit'] as const) {
