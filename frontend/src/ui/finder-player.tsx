@@ -1214,7 +1214,17 @@ function useTurnToFullscreen() {
         document.exitFullscreen().catch(() => undefined)
     }
     sideways.addEventListener('change', turned)
-    return () => sideways.removeEventListener('change', turned)
+    // Fullscreen may resize the viewport before the media query changes.
+    const resized = () => {
+      if (window.innerHeight >= window.innerWidth && document.fullscreenElement &&
+          matchMedia('(pointer: coarse)').matches)
+        document.exitFullscreen().catch(() => undefined)
+    }
+    window.addEventListener('resize', resized)
+    return () => {
+      window.removeEventListener('resize', resized)
+      sideways.removeEventListener('change', turned)
+    }
   }, [store])
 }
 
