@@ -44,6 +44,7 @@ const meta = {
   title: 'Finder/Web player',
   component: FinderPlayer,
   args: {
+    film: 'story',
     player,
     source: { url: '/sem-video.mp4', next: 1, sources: [1, 2, 3] },
     profile: {

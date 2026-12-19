@@ -638,6 +638,12 @@ test('Qualidade switches to the best source under the cap at the paused time for
     v.currentTime = 18
   })
   await page.getByRole('button', { name: 'Opções' }).click()
+  await expect(video).toHaveCSS('object-fit', 'contain')
+  await expect(video).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await page.getByRole('button', { name: /^Imagem.*Ajustar/ }).click()
+  await page.getByRole('radio', { name: 'Preencher' }).click()
+  await expect(video).toHaveCSS('object-fit', 'cover')
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
   await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
   const request = page.waitForRequest('**/api/tv/resolver')
   // A cap, and it reads as one (#2052).
@@ -647,6 +653,7 @@ test('Qualidade switches to the best source under the cap at the paused time for
     from: 0,
   })
   await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
   await page.getByRole('button', { name: 'Opções' }).click()

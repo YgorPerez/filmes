@@ -17,6 +17,7 @@ export const PLAYER_OPTION_ROWS = [
   { key: 'source', label: 'Fonte' },
   { key: 'speed', label: 'Velocidade' },
   { key: 'quality', label: 'Qualidade' },
+  { key: 'picture', label: 'Imagem' },
   { key: 'appearance', label: 'Aparência da legenda' },
   { key: 'float', label: 'Janela flutuante' },
   { key: 'cast', label: 'Transmitir' },
