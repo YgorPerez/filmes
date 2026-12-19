@@ -2890,6 +2890,9 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   })
   await reactHydrated(start)
   await start.click()
+  // Each silent file must play for two seconds. Observe the automatic
+  // switch before waiting for the second file's handoff.
+  await expect.poll(() => asked.map((a) => a.from)).toEqual([0, 1])
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', 'vlc://' + files[1])
