@@ -244,9 +244,12 @@ test('a search link opens the ficha and a failed source advances to the next aut
     route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
   )
   const attempts: number[] = []
+  const times: number[] = []
   page.on('request', (request) => {
-    if (request.url().endsWith('/api/tv/resolver'))
+    if (request.url().endsWith('/api/tv/resolver')) {
+      times.push(performance.now())
       attempts.push((request.postDataJSON() as { from?: number }).from ?? 0)
+    }
   })
   await start.click()
   await expect.poll(() => attempts).toEqual([0, 1])
@@ -257,6 +260,10 @@ test('a search link opens the ficha and a failed source advances to the next aut
         .evaluate((v: HTMLVideoElement) => v.currentTime),
     )
     .toBeGreaterThan(0)
+  console.log(
+    'Resolver request interval (ms)',
+    Math.round(times[1]! - times[0]!),
+  )
   // Detalhes says the source was swapped on its own (#2052).
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   await expect(
@@ -3377,6 +3384,93 @@ test('a legally restricted file offers neither retry nor external playback', asy
   expect(calls).toBe(1)
 })
 
+test(
+  'episode opening identifies the episode and keeps skip clear of playback controls',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/serie/tt9050703')
+    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    const answer = await holdResolver(page)
+    await start.click()
+    const loading = page
+      .getByRole('status')
+      .filter({ hasText: 'Procurando fonte' })
+      .locator('../..')
+    await snap(page, info, 'episode-opening', loading)
+    await expect(loading).toContainText('T1E2')
+    const estimate = loading.getByRole('progressbar')
+    await expect(estimate).toBeVisible()
+    expect((await estimate.boundingBox())!.width).toBeGreaterThan(100)
+    answer()
+    const video = page.getByLabel('Reprodução de T1E2')
+    await video.evaluate(async (v: HTMLVideoElement) => {
+      v.muted = true
+      await v.play()
+      v.currentTime = 12
+    })
+    const skip = page.getByRole('button', { name: 'Pular abertura' })
+    await expect(skip).toBeVisible()
+    await snap(page, info, 'episode-skip', video.locator('..'))
+    const button = (await skip.boundingBox())!
+    for (const control of [
+      page.getByRole('button', { name: 'Avançar 10 segundos' }),
+      page.getByRole('slider', { name: 'Buscar' }),
+      page.getByRole('button', { name: 'Tela cheia', exact: true }),
+    ]) {
+      const box = (await control.boundingBox())!
+      expect(button.y + button.height).toBeLessThanOrEqual(box.y)
+    }
+    await skip.click()
+  },
+)
+
+test(
+  'replacement actions remain reachable after a broken file',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await page.route('**/fixture.webm', (route) =>
+      route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+    )
+    const held = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { from } = route.request().postDataJSON() as { from?: number }
+      if (from === 1) await held.promise
+      await route.continue()
+    })
+    try {
+      await start.click()
+      const choose = page.getByRole('button', {
+        name: 'Escolher fonte',
+        exact: true,
+      })
+      await expect(choose).toBeVisible()
+      await snap(
+        page,
+        info,
+        'replacement',
+        page.getByLabel('Reprodução do filme').locator('..'),
+      )
+      await page
+        .getByRole('button', { name: 'Cancelar', exact: true })
+        .click({ trial: true })
+      await choose.click()
+      await expect(
+        page.getByText('Escolha uma fonte para continuar.', { exact: true }),
+      ).toBeVisible()
+    } finally {
+      held.resolve()
+    }
+  },
+)
+
 async function holdSecondCandidate(page: Page, cancel: boolean) {
   const requests: string[][] = []
   let release = () => {}
@@ -3414,40 +3508,48 @@ async function holdSecondCandidate(page: Page, cancel: boolean) {
 }
 
 for (const cancel of [false, true]) {
-  test(`initial recovery ${cancel ? 'cancels during the second resolver request' : 'opens only the third compatible file'}`, async ({
-    page,
-  }, info) => {
-    await loginAsBruno(page)
-    const { requests, release } = await holdSecondCandidate(page, cancel)
-    await page.goto('/filme/tt9000303')
-    const start = page.getByRole('button', {
-      name: /Assistir filme|Continuar de/,
-    })
-    await reactHydrated(start)
-    await start.click()
-    const video = page.getByLabel('Reprodução do filme')
-    if (cancel) {
-      await expect(page.getByText(/tentativa 2/)).toBeVisible()
-      await snap(page, info, 'cancel-resolver')
-      const aborted = page.waitForEvent('requestfailed', (req) =>
-        req.url().endsWith('/resolver'),
-      )
-      await page
-        .getByRole('button', { name: 'Cancelar', exact: true })
-        .press('Enter')
-      release()
-      await aborted
-      await expect(video).toHaveCount(0)
-      expect(requests).toEqual([[], ['1']])
-    } else {
-      await expect(video).toHaveAttribute('src', /file=third/)
-      await video.dispatchEvent('error')
-      await expect(
-        page.getByRole('link', { name: 'Abrir no VLC' }),
-      ).toHaveAttribute('href', /file=third/)
-      expect(requests).toEqual([[], ['1'], ['1', '2']])
-    }
-  })
+  test(
+    `initial recovery ${cancel ? 'cancels during the second resolver request' : 'opens only the third compatible file'}`,
+    { tag: cancel ? ['@layout'] : [] },
+    async ({ page }, info) => {
+      await loginAsBruno(page)
+      const { requests, release } = await holdSecondCandidate(page, cancel)
+      await page.goto('/filme/tt9000303')
+      const start = page.getByRole('button', {
+        name: /Assistir filme|Continuar de/,
+      })
+      await reactHydrated(start)
+      await start.click()
+      const video = page.getByLabel('Reprodução do filme')
+      if (cancel) {
+        await expect(page.getByText(/tentativa 2/)).toBeVisible()
+        const frame = page.getByText(/tentativa 2/).locator('../..')
+        await snap(page, info, 'cancel-resolver', frame)
+        if (info.project.name === 'mobile') {
+          await page.setViewportSize({ width: 844, height: 390 })
+          await snap(page, info, 'cancel-landscape', frame)
+        }
+        await expect(frame.getByRole('status')).toHaveCount(1)
+        const aborted = page.waitForEvent('requestfailed', (req) =>
+          req.url().endsWith('/resolver'),
+        )
+        await page
+          .getByRole('button', { name: 'Cancelar', exact: true })
+          .click()
+        release()
+        await aborted
+        await expect(video).toHaveCount(0)
+        expect(requests).toEqual([[], ['1']])
+      } else {
+        await expect(video).toHaveAttribute('src', /file=third/)
+        await video.dispatchEvent('error')
+        await expect(
+          page.getByRole('link', { name: 'Abrir no VLC' }),
+        ).toHaveAttribute('href', /file=third/)
+        expect(requests).toEqual([[], ['1'], ['1', '2']])
+      }
+    },
+  )
 }
 
 test('two media errors keep the position on the third file and exhaust without another request', async ({
