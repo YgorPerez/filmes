@@ -113,6 +113,72 @@ function showing(tracks: TextTrack[]) {
   return tracks.find((t) => t.mode === 'showing') ?? null
 }
 
+// No provider URLs or credentials survive a play. Preferences invalidate
+// the hint when the profile or the device quality changes.
+function playScope(props: FilmPlayerProps) {
+  return [
+    props.household,
+    props.person,
+    props.film,
+    props.episode?.episodeId,
+    props.shared?.session,
+    props.shared?.viewers.map((v) => v.person),
+  ]
+}
+
+function playbackKey(props: FilmPlayerProps) {
+  const { profile } = props
+  return (
+    'finder:last:' +
+    JSON.stringify([
+      ...playScope(props),
+      profile.preferredAudioLanguage,
+      profile.fallbackAudioLanguage,
+      profile.subtitleLanguage,
+      profile.subtitleFallbacks,
+      profile.subtitlesOnlyWhenAudioDiffers,
+      profile.maxResolution,
+      readMaxQuality(browserStorage()),
+    ])
+  )
+}
+
+function previousPlay(
+  props: FilmPlayerProps,
+): Pick<Selection, 'audio' | 'subtitles'> & { fileId?: string } {
+  try {
+    const data = JSON.parse(
+      browserStorage()?.getItem(playbackKey(props)) ?? '{}',
+    ) as Record<string, unknown>
+    return {
+      fileId:
+        typeof data.fileId === 'string' && /^[a-f0-9]{64}$/.test(data.fileId)
+          ? data.fileId
+          : undefined,
+      audio: typeof data.audio === 'string' ? data.audio : undefined,
+      subtitles:
+        data.subtitles === null || typeof data.subtitles === 'string'
+          ? data.subtitles
+          : undefined,
+    }
+  } catch {
+    return {}
+  }
+}
+function keepPlay(
+  key: string,
+  fileId: string | undefined,
+  selection: Selection,
+) {
+  if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
+  try {
+    const { audio, subtitles } = selection
+    browserStorage()?.setItem(key, JSON.stringify({ fileId, audio, subtitles }))
+  } catch {
+    /* Playback also works without browser storage. */
+  }
+}
+
 function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
@@ -150,7 +216,9 @@ function playbackTracks(
                 (track.id &&
                   track.id === selection.manual?.id &&
                   track.language === selection.subtitles),
-            ) ?? preferred(tracks, selection.subtitles))
+            ) ??
+            preferred(tracks, selection.subtitles) ??
+            automatic(tracks, spokenLanguage(audio, selection.hint), profile))
           : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
     for (const track of tracks)
       track.mode = track === match ? 'showing' : 'disabled'
@@ -787,6 +855,41 @@ function samePoint(a: Sample, b: Sample | Checkpoint) {
   return a.position === b.position && a.completed === Boolean(b.completed)
 }
 
+// A close can race the final keepalive. Only replay a local sample
+// against exactly the server revision on which it was taken.
+function localPosition(
+  props: FilmPlayerProps,
+  point: Checkpoint,
+  save?: Sample,
+) {
+  const key = 'finder:checkpoint:' + JSON.stringify(playScope(props))
+  const revision = JSON.stringify(point.revisions)
+  try {
+    const storage = browserStorage()
+    if (save)
+      storage?.setItem(
+        key,
+        JSON.stringify({ revision, position: save.position }),
+      )
+    else {
+      const entry = JSON.parse(storage?.getItem(key) ?? '{}') as Record<
+        string,
+        unknown
+      >
+      if (
+        entry.revision === revision &&
+        typeof entry.position === 'number' &&
+        Number.isSafeInteger(entry.position) &&
+        entry.position >= 0
+      )
+        return entry.position
+    }
+  } catch {
+    /* The authoritative checkpoint remains on the server. */
+  }
+  return point.position
+}
+
 function checkpointWriter(
   props: FilmPlayerProps,
   initial: Checkpoint,
@@ -833,6 +936,7 @@ function checkpointWriter(
     // confirmed seek even if the element can no longer supply a fresh sample.
     sample ??= queued
     if (!sample) return
+    localPosition(props, saved, sample)
     if (pending) {
       queued = undefined
       if (samePoint(sample, pending)) return
@@ -857,7 +961,7 @@ function useCheckpoint(props: FilmPlayerProps) {
     if (write.current || unsaved.current) return
     const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
-    position.current = current.position / 1000
+    position.current = localPosition(props, current) / 1000
     write.current = checkpointWriter(props, current, setFinished)
   }
   function startOver() {
@@ -1360,6 +1464,10 @@ function useLocalEngine(props: FilmPlayerProps) {
       'resolver',
       {
         ...data,
+        preferredFile:
+          !manual && !failedFiles.length && !blocked.size
+            ? previousPlay(props).fileId
+            : undefined,
         manual,
         failedFiles,
         step: true,
@@ -1612,7 +1720,14 @@ export function usePlayer(
   const { position, save, rememberPosition, finished } = checkpoint
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
-  const selection = useRef<Selection>({})
+  const [initialTracks] = useState(() => previousPlay(props))
+  const selection = useRef<Selection>(initialTracks)
+  const successful = useRef<string | undefined>(undefined)
+  const [key] = useState(() => playbackKey(props))
+  const persist = useCallback(
+    () => keepPlay(key, successful.current, selection.current),
+    [key],
+  )
   const resume = useRef(true)
   const { profile } = props
   const controls = useSource(props, checkpoint, () => {
@@ -1710,7 +1825,10 @@ export function usePlayer(
       setVideo(video)
       if (!video) return
       const detach = playbackTracks(video, profile, selection.current)
-      const exit = () => save(video, true)
+      const exit = () => {
+        save(video, true)
+        if (successful.current) persist()
+      }
       const retry = () => save(video)
       window.addEventListener('beforeunload', exit)
       window.addEventListener('pagehide', exit)
@@ -1720,15 +1838,21 @@ export function usePlayer(
         window.removeEventListener('pagehide', exit)
         window.removeEventListener('online', retry)
         retry()
+        if (successful.current) persist()
         current.current = null
         setVideo(null)
         detach()
       }
     },
-    [profile, save],
+    [profile, save, persist],
   )
   return {
     ...shared,
+    recovered: () => {
+      shared.recovered()
+      successful.current = shown?.fileId
+      keepPlay(key, shown?.fileId, selection.current)
+    },
     video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {

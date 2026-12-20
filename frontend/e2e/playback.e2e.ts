@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
+  addHouseholdMember,
   createHousehold,
   markEpisodes,
   editSessionAttendees,
@@ -16,7 +17,9 @@ import {
 import {
   engineRun,
   expect,
+  loginAs,
   loginAsBruno,
+  ownOwner,
   reactHydrated,
   snap,
   test,
@@ -3440,4 +3443,107 @@ test('two media errors keep the position on the third file and exhaust without a
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', /file=c/)
   expect(requests).toEqual([[], ['a'], ['a', 'b']])
+})
+
+test('reopening a film prefers the file that played after recovery', async ({
+  page,
+}) => {
+  await stubAudioTracks(page)
+  await loginAsBruno(page)
+  const open = async () => {
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    return startFilm(page, button)
+  }
+  let calls = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver')) calls++
+  })
+  await page.route('**/fixture.webm', (route) =>
+    route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+  )
+  const first = await open()
+  await expect(first).toHaveAttribute('src', /fixture-96.webm/)
+  const { addSubtitles, switchAudio } = playbackTracks(page)
+  expect(await addSubtitles(true)).toBe('showing')
+  await first.evaluate(async (v: HTMLVideoElement) => {
+    const changed = new Promise<void>((resolve) =>
+      v.textTracks.addEventListener('change', () => resolve(), { once: true }),
+    )
+    v.textTracks[0]!.mode = 'disabled'
+    await changed
+  })
+  await switchAudio('pt')
+  expect(calls).toBe(2)
+  await page.unroute('**/fixture.webm')
+  const again = await open()
+  await expect(again).toHaveAttribute('src', /fixture-96.webm/)
+  expect(calls).toBe(3)
+  expect(
+    await again.evaluate(
+      (v: HTMLVideoElement) =>
+        (
+          v as HTMLVideoElement & {
+            audioTracks: ArrayLike<{ enabled: boolean }>
+          }
+        ).audioTracks[1]?.enabled,
+    ),
+  ).toBe(true)
+  expect(await addSubtitles()).toBe('disabled')
+  await page.evaluate(() => localStorage.setItem('finder-max-quality', '720'))
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  await page.evaluate(() => localStorage.removeItem('finder-max-quality'))
+  const { person, email } = await ownOwner('Retomada')
+  await engineRun((engine) =>
+    engine.run(addHouseholdMember({ household: 'casa-do-bruno', person }), {
+      owner: 'bruno',
+      account: null,
+    }),
+  )
+  await page.context().clearCookies()
+  await loginAs(page, email)
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  expect(await addSubtitles(true)).toBe('showing')
+})
+
+test('a local seek survives a failed checkpoint until the server revision advances', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  let revision = 1
+  await page.route('**/api/tv/posicao', (route) => {
+    if (route.request().postDataJSON().position !== undefined)
+      return route.fulfill({ status: 503 })
+    return route.fulfill({
+      json: { revisions: [revision], position: revision === 1 ? 0 : 7000 },
+    })
+  })
+  const open = async () => {
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    const video = await startFilm(page, button)
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+    return video
+  }
+  const video = await open()
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    const seek = new Promise<void>((resolve) =>
+      v.addEventListener('seeked', () => resolve(), { once: true }),
+    )
+    v.currentTime = 20
+    await seek
+  })
+  expect(
+    await (await open()).evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeCloseTo(20, -1)
+  revision++
+  expect(
+    await (await open()).evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeCloseTo(7, -1)
 })
