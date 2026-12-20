@@ -1,6 +1,9 @@
 import { expect, test } from 'vite-plus/test'
 import {
   importImdb,
+  readSession,
+  sharedResponses,
+  pairwiseAnswers,
   personRate,
   personView,
   castVotesNow,
@@ -22,7 +25,7 @@ async function voting(fixture: ReturnType<typeof useFixture>) {
     person,
     film,
     undo: () => send(person, 'undo', ids[1]),
-    react: (reaction: SeenReaction) =>
+    react: (reaction: SeenReaction, rated = true) =>
       fixture.ok(
         castVotesNow({
           session,
@@ -30,7 +33,7 @@ async function voting(fixture: ReturnType<typeof useFixture>) {
           shared: 'answer',
           deck: [film],
           votes: [],
-          seen: [{ film, reaction }],
+          seen: [{ film, reaction, ...(rated && { rated }) }],
         }),
       ),
     finish: async () => {
@@ -158,3 +161,51 @@ test('approving a legacy two-way reaction creates no rating', async () => {
   await fixture.ok(decidePairwise({ session, person, record: true }))
   expect(await fixture.ok(personRatingOf({ person, film }))).toBeNull()
 })
+
+test.each(['like', 'dislike'] as const)(
+  'legacy shared %s carries no rating through approval',
+  async (reaction) => {
+    const v = await voting(useFixture())
+    await v.react(reaction, false)
+    await v.finish()
+    await v.decide(true)
+    expect(await v.rating()).toBeNull()
+  },
+)
+
+test.each([null, 8])(
+  'a private rewatch survives retries and approval with prior rating %s',
+  async (prior) => {
+    const fixture = useFixture()
+    const { session, ids } = await open(fixture)
+    const person = 'iara'
+    const film = ids[0]!
+    if (prior)
+      await fixture.ok(
+        personRate({ person, ratings: [{ film, rating: prior }] }),
+      )
+    const rating = () => fixture.ok(personRatingOf({ person, film }))
+    const before = await rating()
+    const send = () =>
+      fixture.ok(
+        castVotesNow({
+          session,
+          person,
+          votes: [{ film, vote: 'yes' }],
+          seen: [{ film, reaction: 'love', rated: true }],
+          rewatch: [film],
+        }),
+      )
+    await send()
+    await send()
+    expect(await rating()).toEqual(before)
+    const { frontmatter } = await fixture.ok(readSession(session))
+    expect(sharedResponses(frontmatter)).toEqual({})
+    expect(frontmatter.get('votes')).toHaveLength(1)
+    expect((await fixture.ok(pairwiseAnswers(session)))[0]?.seen).toHaveLength(
+      1,
+    )
+    await fixture.ok(decidePairwise({ session, person, record: true }))
+    expect(await rating()).toMatchObject(before ?? { rating: 9 })
+  },
+)

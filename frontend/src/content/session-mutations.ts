@@ -214,6 +214,7 @@ export const phoneVotesInput = input(
     undo: 'desfazer',
     request: 'pedido',
     shared: 'compartilhada',
+    rated: 'notas',
   },
   {
     moods: 'pedir-clima',

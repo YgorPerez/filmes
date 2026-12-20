@@ -116,7 +116,14 @@ export function deviceVoteAsked(body: Record<string, unknown>) {
       isReaction(vote) ||
       vote === 'never')
   )
-    return { session, film, vote, shared } satisfies {
+    return {
+      session,
+      film,
+      vote,
+      shared,
+      rated: shared === 'answer' && body.rated === true,
+    } satisfies {
+      rated: boolean
       shared?: SharedAction
       session: string
       film: string
@@ -133,11 +140,11 @@ export async function deviceVote(
     session,
     film,
     vote,
+    rated,
     shared,
-  }: Omit<VoteAsked, 'vote'> & { vote: SharedVote },
+  }: Omit<VoteAsked, 'vote'> & { vote: SharedVote; rated?: boolean },
 ) {
-  const response = sharedResponse(vote)
-  const rewatch = vote !== response
+  const { response, rewatch } = sharedResponse(vote)
   return voted(
     await voteNow(engine, session, () =>
       engine.run(
@@ -151,9 +158,9 @@ export async function deviceVote(
               ? [{ film, vote }]
               : [],
           rewatch
-            ? { seen: [{ film, reaction: 'love' }], rewatch: [film] }
+            ? { seen: [{ film, reaction: 'love', rated }], rewatch: [film] }
             : isReaction(vote)
-              ? { seen: [{ film, reaction: vote }] }
+              ? { seen: [{ film, reaction: vote, rated }] }
               : vote === 'never'
                 ? { never: [film] }
                 : {},

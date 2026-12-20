@@ -1045,7 +1045,7 @@ export type Turns<F extends TurnFilm = TurnFilm> = {
   person: string | null
   /** The films of her turn, in order, and her answers so far. */
   deck: readonly F[]
-  answers: readonly Vote[]
+  answers: readonly LinkVote[]
   /** Her turn goes on on more films: her deck before had no sim. */
   again: boolean
   /** What the next deal asks, while `waiting` (or on the `deal`
@@ -1064,6 +1064,10 @@ export type Turns<F extends TurnFilm = TurnFilm> = {
 /** What a turn that ends sends: her answers, as the link's deck does, and
  * the films she was dealt. */
 export type TurnPost = {
+  rated?: string
+  love?: string[]
+  hate?: string[]
+  rewatch?: string[]
   person: string
   deck: string[]
   want?: string[]
@@ -1177,23 +1181,30 @@ export function dealt<F extends TurnFilm>(
 
 /** Her answers so far, to send: her nãos went as she tapped them. */
 function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
-  const of = (vote: Vote) =>
+  const of = (vote: LinkVote) =>
     t.deck.filter((_, i) => t.answers[i] === vote).map((f) => f.id)
   return {
     person: t.person ?? '',
     deck: t.deck.map((f) => f.id),
-    yes: [...of('yes'), ...of('want')],
+    yes: [...of('yes'), ...of('want'), ...of('again')],
+    love: [...of('love'), ...of('again')],
+    hate: of('hate'),
+    rewatch: of('again'),
+    rated: [...of('ratedLike'), ...of('ratedDislike')].join(','),
     ...(t.starter &&
       !t.away.length && { want: of('want'), willing: of('yes') }),
     no: [],
-    like: of('like'),
-    dislike: of('dislike'),
+    like: [...of('like'), ...of('ratedLike')],
+    dislike: [...of('dislike'), ...of('ratedDislike')],
     never: of('never'),
   }
 }
 
 /** Her answer to the card she is on. */
-export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
+export function answer<F extends TurnFilm>(
+  t: Turns<F>,
+  vote: LinkVote,
+): Step<F> {
   const film = t.deck[t.answers.length]
   if (t.screen !== 'cards' || film === undefined || t.person === null)
     return { turns: t, post: null, no: null }
@@ -1202,7 +1213,7 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   const no = vote === 'no' ? film.id : null
   const others = here(t).filter((p) => p !== person)
   const yes = new Set(film.yes)
-  if ((vote === 'yes' || vote === 'want') && others.every((p) => yes.has(p)))
+  if ((linkYes(vote) || vote === 'want') && others.every((p) => yes.has(p)))
     return {
       turns: { ...turns, screen: 'match', film },
       post: postOf(turns),
@@ -1213,7 +1224,7 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   // the phone does not wait for it (#1584). With no sim she goes again,
   // her cards loading, on a batch of 5 (#1586); else the hand-off to the
   // next one here. A batch with no sim either asks what she wants.
-  const again = !turns.answers.some((v) => v === 'yes' || v === 'want')
+  const again = !turns.answers.some((v) => linkYes(v) || v === 'want')
   if (again && t.again)
     return { turns: { ...turns, screen: 'ask' }, post: postOf(turns), no }
   return {

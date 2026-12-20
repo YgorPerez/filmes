@@ -218,7 +218,7 @@ function SessionBody({
       <Text className={label}>Treinar</Text>
     </Choice>
   )
-  const [failed, fail] = useState(false)
+  const [failed, fail] = useState<false | 'start' | 'turn'>(false)
   const [transition] = useState(votingTransition)
   const turn = billboard ? undefined : view.shared
   const voter = view.members.find((m) => m.person === turn?.person)
@@ -229,7 +229,9 @@ function SessionBody({
         fail(false)
       }, write)
     } catch {
-      fail(true)
+      // Polling may already have revealed the committed turn. Keep the
+      // read-only recovery action in focus until the explicit read succeeds.
+      fail(failed || (turn ? 'turn' : 'start'))
     }
   }
   const current = turn?.films[turn.at]
@@ -252,14 +254,14 @@ function SessionBody({
   const error = failed && (
     <View className="gap-2">
       <Text accessibilityRole="alert" className={alert}>
-        Não deu para atualizar a votação. Confira onde parou antes de votar de
-        novo.
+        {sharedVoting.failure}
       </Text>
       <Choice preferred onPress={() => void update()}>
-        <Text className={label}>Atualizar votação</Text>
+        <Text className={label}>{sharedVoting.refresh}</Text>
       </Choice>
     </View>
   )
+  if (failed === 'start' || (failed && !turn)) return error
   if (view.matches)
     return <SharedMatches view={view} films={view.matches} confirm={confirm} />
   if (turn && voter && view.canVote) {
@@ -441,7 +443,6 @@ function SessionBody({
         back={() => setBillboard(true)}
         mixed={mixed}
         start={(person) => void act(person, 'start')}
-        failed={failed}
       />
     )
   const missing = missingVotes(missingOf(view.members, null))
@@ -507,14 +508,12 @@ function Starter({
   back,
   mixed,
   start,
-  failed,
 }: {
   view: SessionView
   tv: boolean
   back: () => void
   mixed: () => void
   start: (person: string) => void
-  failed: boolean
 }) {
   const [help, showHelp] = useState(false)
   return (
@@ -585,11 +584,6 @@ function Starter({
             ))}
           </View>
         </ScrollView>
-        {failed && (
-          <Text accessibilityRole="alert" className={alert}>
-            Não deu para atualizar a votação. Tente de novo.
-          </Text>
-        )}
         <Choice quiet onPress={mixed}>
           <Text className="text-center text-title-s text-brand-ink">
             {sharedVoting.individual}
@@ -848,7 +842,7 @@ function SwipeArea({
   children: React.ReactNode
 }) {
   const start = useRef({ pageX: 0, pageY: 0 })
-  const [preview, setPreview] = useState<SharedChoice>()
+  const [preview, setPreview] = useState<ReturnType<typeof dragSide>>()
   const direction = ({ pageX, pageY }: typeof start.current) =>
     dragSide(pageX - start.current.pageX, pageY - start.current.pageY)
   return (
@@ -861,9 +855,7 @@ function SwipeArea({
         start.current = event.nativeEvent
       }}
       onResponderMove={(event) => {
-        if (stage !== 'proposal') return
-        const side = direction(event.nativeEvent)
-        setPreview(side && sharedSides[stage][side])
+        setPreview(direction(event.nativeEvent))
       }}
       onResponderTerminate={() => setPreview(undefined)}
       onResponderRelease={(event) => {
@@ -877,9 +869,9 @@ function SwipeArea({
       {preview && (
         <Text
           pointerEvents="none"
-          className="absolute top-6 self-center rounded-md bg-swipe-like px-3 py-2 font-strong text-lg text-on-swipe-like"
+          className={`absolute top-6 self-center rounded-md px-3 py-2 font-strong text-lg ${stamp[preview]}`}
         >
-          {voteLabel(preview, stage)}
+          {voteLabel(sharedSides[stage][preview], stage)}
         </Text>
       )}
     </View>
@@ -895,14 +887,17 @@ function sharedChoices(
   )
 }
 
+const practiceSide = {
+  '↑': 'up',
+  '↓': 'down',
+  '←': 'left',
+  '→': 'right',
+} as const
 const stamp = {
-  seen: 'bg-swipe-dislike text-on-swipe-dislike',
-  willing: 'bg-swipe-yes text-on-swipe-yes',
-  yes: 'bg-swipe-yes text-on-swipe-yes',
-  no: 'bg-swipe-no text-on-swipe-no',
-  like: 'bg-swipe-like text-on-swipe-like',
-  dislike: 'bg-swipe-dislike text-on-swipe-dislike',
-  want: 'bg-swipe-yes text-on-swipe-yes',
+  down: 'bg-swipe-dislike text-on-swipe-dislike',
+  right: 'bg-swipe-yes text-on-swipe-yes',
+  left: 'bg-swipe-no text-on-swipe-no',
+  up: 'bg-swipe-like text-on-swipe-like',
 }
 
 function PracticeCard({
@@ -945,7 +940,7 @@ function PracticeCard({
       <View className="rounded-md bg-sunken p-4 gap-2">
         <Text className={body}>Filme de exemplo</Text>
         <Text
-          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[step.vote]}`}
+          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[practiceSide[arrow]]}`}
         >
           {arrow + ' ' + step.title}
         </Text>

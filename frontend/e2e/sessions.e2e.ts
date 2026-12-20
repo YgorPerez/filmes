@@ -2232,11 +2232,11 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await swipe.getByRole('button', { name: 'Votar por link' }).click()
   await pastTutorial(page)
   await expect(swipe.getByRole('heading', { name: first })).toBeVisible()
-  await swipe.getByRole('button', { name: 'Sim', exact: true }).click()
+  await swipe.getByRole('button', { name: 'Topo', exact: true }).click()
   await expect(swipe.getByRole('heading', { name: second })).toBeVisible()
   await swipe.getByRole('button', { name: 'Não', exact: true }).click()
   await expect(swipe.getByRole('heading', { name: third })).toBeVisible()
-  await swipe.getByRole('button', { name: 'Sim', exact: true }).click()
+  await swipe.getByRole('button', { name: 'Topo', exact: true }).click()
   // Her turn went: the phone passes to the next Presente.
   await expect(
     page.getByRole('heading', { name: `Passe o celular para ${name}` }),

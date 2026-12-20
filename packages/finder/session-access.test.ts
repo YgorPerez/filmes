@@ -128,6 +128,7 @@ void test('passing the remote changes only the shared vote, never the profile or
       person: 'iara',
       film: 'tt1',
       vote,
+      rated: true,
       shared: 'answer',
     })
   }
@@ -202,3 +203,32 @@ void test('the remote cannot repeat a vote while saving or recovering a failed r
     ['sessao-votar', 'sessao-ler', 'sessao-ler'],
   )
 })
+
+for (const committed of [false, true]) {
+  void test(`a failed start reads the current turn before retrying (committed: ${committed})`, async () => {
+    const { calls, request } = recorder(({ action }) => {
+      if (action === 'sessao-votar' && calls.length === 1)
+        throw new Error('offline')
+      return committed
+        ? { shared: { person: 'iara' } }
+        : { canShareVoting: true }
+    })
+    const access = casaSessions(finderClient(request), 'bruno')
+    const turn = votingTransition()
+    const start = () => access.sharedVote!('s1', 'iara', '', 'yes', 'start')
+    const read = () => readSessionScreen(access.read, 's1', undefined, true)
+    await assert.rejects(turn.run(read, start))
+    await turn.run(read, start)
+    const latest = await turn.run(read)
+    assert.equal(latest?.shared?.person, committed ? 'iara' : undefined)
+    if (latest?.canShareVoting) await turn.run(read, start)
+    assert.deepEqual(
+      calls.map((c) => c.action),
+      [
+        'sessao-votar',
+        'sessao-ler',
+        ...(committed ? [] : ['sessao-votar', 'sessao-ler']),
+      ],
+    )
+  })
+}

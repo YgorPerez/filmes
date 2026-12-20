@@ -112,11 +112,11 @@ function readTurn(front: YamlMapping) {
 
 const named = (answer?: string) => answer === 'want' || answer === 'willing'
 
+const ratedRewatch = (answer?: string) =>
+  answer === 'love-want' || answer === 'love-willing'
+
 const accepts = (answer: StoredTurn['answers'][number] | undefined) =>
-  answer === 'yes' ||
-  named(answer) ||
-  answer === 'love-want' ||
-  answer === 'love-willing'
+  answer === 'yes' || named(answer) || ratedRewatch(answer)
 
 function votingProgress(turn: StoredTurn | undefined) {
   if (!turn) return undefined
@@ -233,7 +233,7 @@ function answerTurn(
       ? [...turn.rewatch, film]
       : turn.rewatch
   // Older saved turns may contain two-way reactions with no rating intent.
-  const rated = request.seen?.some((g) => g.film === film)
+  const rated = request.seen?.some((g) => g.film === film && g.rated)
     ? [...(turn.rated ?? []), film]
     : (turn.rated ?? [])
   const next = { ...turn, answers, rewatch, rated }
@@ -321,9 +321,9 @@ function finishTurn(
   answers.forEach((answer, i) => {
     const film = films[i]!
     const gesture = { film, rated: rated?.includes(film) ?? false }
-    if (answer === 'love-want' || answer === 'love-willing') {
-      seen.push({ ...gesture, reaction: 'love' })
+    if (ratedRewatch(answer)) {
       const response = answer === 'love-want' ? 'want' : 'willing'
+      seen.push({ ...gesture, reaction: 'love' })
       votes.push({ film, vote: 'yes', response })
     } else if (answer === 'never') never.push(film)
     else if (named(answer)) votes.push({ film, vote: 'yes', response: answer })
