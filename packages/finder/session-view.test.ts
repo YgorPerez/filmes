@@ -83,29 +83,28 @@ void test('choosing Teo first keeps the remaining Presentes in order and cannot 
 })
 
 void test('practice only advances on the requested action and clears mistakes between steps', () => {
-  const steps = practiceSteps(true)
+  const steps = practiceSteps
   const first = { at: 0, errors: 0, hint: '' }
-  const wrong = tryPractice(first, steps, 'no')!
+  assert.equal(practiceCue(first, false), 'demonstrate')
+  assert.equal(practiceCue(first, true), 'still')
+  const wrong = tryPractice(first, 'no')!
   assert.equal(wrong.hint, 'Tente para a direita.')
   assert.equal(
-    tryPractice(first, steps, 'no', 'remote')?.hint,
+    tryPractice(first, 'no', 'remote')?.hint,
     'Selecione Topo com o controle.',
   )
-  const short = tryPractice(wrong, steps, 'short')!
+  const short = tryPractice(wrong, 'short')!
   assert.deepEqual(short, { at: 0, errors: 2, hint: 'Arraste um pouco mais' })
-  assert.equal(practiceCue(wrong, false), 'none')
+  assert.equal(practiceCue(wrong, false), 'still')
   assert.equal(practiceCue(short, false), 'demonstrate')
   assert.equal(practiceCue(short, true), 'still')
-  assert.equal(practiceCue(tryPractice(short, steps, 'no')!, false), 'still')
-  assert.deepEqual(tryPractice(short, steps, 'willing'), { ...first, at: 1 })
+  assert.equal(practiceCue(tryPractice(short, 'no')!, false), 'still')
+  assert.deepEqual(tryPractice(short, 'willing'), { ...first, at: 1 })
   assert.deepEqual(
     steps.map((step) => step.vote),
     ['willing', 'no', 'want', 'seen', 'like'],
   )
-  assert.equal(tryPractice({ ...first, at: 4 }, steps, 'like'), null)
-  const link = practiceSteps(false)
-  assert.equal(link[0]?.vote, 'yes')
-  assert.equal(tryPractice({ ...first, at: 3 }, link, 'dislike'), null)
+  assert.equal(tryPractice({ ...first, at: 4 }, 'like'), null)
 })
 
 void test('starter summarizes the real deck without setting an impossible goal', () => {
