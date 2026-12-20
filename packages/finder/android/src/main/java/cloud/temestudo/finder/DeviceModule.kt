@@ -316,6 +316,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     else personal(JSONObject(requireNotNull(body)), promise)
                     return@execute
                 }
+                if (action == "edicoes-casa") {
+                    val input = JSONObject(requireNotNull(body))
+                    val pendingEdits = requests.exitEdits(input.getString("person"), input.getString("op"))
+                    promise.resolve(JSONObject().put("pending", pendingEdits).toString())
+                    return@execute
+                }
                 if (action == "sair") {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     pending = null
@@ -323,7 +329,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     last.clear()
                     pages.clear("")
                     runCatching { VideoCache.clear(reactApplicationContext) }
-                    store.logout { requests.request("sair", it) }
+                    val finish = requests.disconnect()
+                    client.dispatcher.executorService.execute { runCatching { finish() } }
                     promise.resolve("{}")
                     return@execute
                 }

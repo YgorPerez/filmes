@@ -172,6 +172,27 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return !store.pendingViewing(ids)
     }
 
+    fun exitEdits(person: String, op: String): Boolean {
+        require(op in setOf("pending", "sync", "discard"))
+        if (op == "sync") {
+            val token = requireNotNull(store.deviceToken())
+            store.sendViewings(token, person) { entry ->
+                val status = request("sincronizar", token, entry.toString()).first
+                if (status !in 200..299) throw java.io.IOException("Viewing delivery failed")
+                status
+            }
+        }
+        return store.exitViewings(person, op == "discard")
+    }
+
+    fun disconnect(): () -> Unit = store.disconnect({ bearer, row ->
+        // The server checks this receipt's author, membership revision and PIN proof.
+        val request = Request.Builder().url("$ORIGIN/api/tv/sincronizar")
+            .header("Authorization", "Bearer $bearer")
+            .post(row.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { it.code }
+    }, { request("sair", it) })
+
     private fun sendViewings(token: String) {
         store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()).first }
     }

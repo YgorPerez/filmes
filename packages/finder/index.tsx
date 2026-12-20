@@ -1,5 +1,6 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
+import { leaveAccount, storageFailed } from './edit-feedback'
 import { cardInfo, returnToShelf, withProgress } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
@@ -1500,7 +1501,28 @@ function Finder() {
       </Choice>
     )
   }
-  function signOut() {
+  function signOut(person?: string) {
+    function disconnect() {
+      void open(async () => {
+        await request('sair')
+        lastShelf.keep(undefined)
+        setPlayback(undefined)
+        return home()
+      })
+    }
+    function confirmExit() {
+      // No active profile at the picker: never query or disclose anyone's edits.
+      if (!person) return disconnect()
+      const edits = (op: string) => network('edicoes-casa', { person, op })
+      void leaveAccount(
+        {
+          pending: async () => (await edits('pending')).pending,
+          sync: () => edits('sync'),
+          discard: () => edits('discard'),
+        },
+        disconnect,
+      ).catch(storageFailed)
+    }
     return (
       <Choice
         quiet
@@ -1514,12 +1536,7 @@ function Finder() {
               { text: 'Cancelar', style: 'cancel' },
               {
                 text: 'Sair',
-                onPress: () =>
-                  void open(async () => {
-                    await request('sair')
-                    setPlayback(undefined)
-                    return home()
-                  }),
+                onPress: confirmExit,
               },
             ],
           )
@@ -1724,7 +1741,7 @@ function Finder() {
               'Abrir catálogo online',
               () => void open(launchPhone, { shelves: true }),
             )}
-            {signOut()}
+            {signOut(shelfShell?.chooser.person)}
           </>
         )
       case 'library':
@@ -2057,7 +2074,7 @@ function Finder() {
                 )}
               </>
             )}
-            {signOut()}
+            {signOut(screen.menu.back?.chooser.person)}
             <Choice quiet onPress={back}>
               <Text className={label}>Voltar</Text>
             </Choice>
