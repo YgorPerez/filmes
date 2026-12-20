@@ -94,11 +94,12 @@ internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) =
  * the rest folded, each entry numbered with what it is ([ExternalSubtitle.label], or "embutida").
  */
 private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose: (Track?, String?) -> Unit): PanelSection {
+    fun fixed(track: Track) = track.format.sampleMimeType in setOf("application/pgs", "application/dvbsubs", "application/vobsub")
     val listed = text.mapIndexed { i, track ->
         val subtitle = playback?.subtitleOf(track.format.id)
         val description = if (subtitle != null) listOfNotNull(subtitle.label,
             "sincronizada automaticamente".takeIf { playback.syncState(track.format.id) == SyncState.SYNCED }).joinToString(" · ")
-        else listOfNotNull("embutida", track.format.label?.takeIf { it.isNotBlank() },
+        else listOfNotNull(if (fixed(track)) "imagem · estilo fixo" else "embutida", track.format.label?.takeIf { it.isNotBlank() },
             "forçada".takeIf { track.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0 }).joinToString(" · ")
         ListedTrack(i.toString(), track.language.takeUnless { it == "und" }.orEmpty(), description)
     }
@@ -113,10 +114,15 @@ private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose:
                 folded = !selected && ((section.folded && languages.isNotEmpty()) || remaining-- <= 0)) { choose(track, entry.label) }
         }
     }.sortedBy { it.folded }
+    val image = text.any { fixed(it) && it.group.isTrackSelected(it.index) }
     val off = text.none { it.group.isTrackSelected(it.index) }
     return PanelSection("subtitles", "Legendas",
         if (choices.isEmpty()) emptyList() else listOf(PanelChoice("Sem legendas", off) { choose(null, null) }) + choices,
-        note = if (text.isEmpty()) "Nenhuma legenda disponível nesta fonte." else null)
+        note = when {
+            text.isEmpty() -> "Nenhuma legenda disponível nesta fonte."
+            image && text.any { !fixed(it) } -> "Legenda em imagem. Escolha uma faixa de texto para ajustar a aparência."
+            else -> null
+        })
 }
 
 /** Sincronização (#2048) of the chosen subtitle, when the server aligned it: Desfazer, Sincronizar de novo. */

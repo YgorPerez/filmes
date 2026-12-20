@@ -243,6 +243,19 @@ async function adminPage(
   } satisfies Omit<AdminPage, 'saved'>
 }
 
+function isDeviceProof(
+  body: unknown,
+): body is { device: string; proof: string } {
+  return (
+    !!body &&
+    typeof body === 'object' &&
+    'device' in body &&
+    typeof body.device === 'string' &&
+    'proof' in body &&
+    typeof body.proof === 'string'
+  )
+}
+
 export function administration(
   now: () => number,
   port: typeof householdsFromEngine,
@@ -252,6 +265,26 @@ export function administration(
   const sessions = new Map<string, Administration>()
   const state = { now, sessions, port, serviceOptions, members }
   return {
+    async approveSelf(this: void, engine: Engine, owner: Owner, body: unknown) {
+      if (!isDeviceProof(body)) return forbidden()
+      const entry = sessions.get(body.device)
+      if (
+        !entry ||
+        entry.personal !== owner.person ||
+        entry.proof !== body.proof ||
+        entry.approved ||
+        entry.expires <= now()
+      )
+        return forbidden()
+      const device = body.device
+      const active = () =>
+        sessions.get(device) === entry && entry.expires > now()
+      if (
+        !(await grantApproval(state, engine, owner, { entry, device, active }))
+      )
+        return forbidden()
+      return response({ ok: true })
+    },
     approve: (request: Request, engine: Engine, owner?: Owner | null) =>
       approve(state, request, engine, owner),
     run: (engine: Engine, token: string, body: Record<string, unknown>) =>
@@ -316,18 +349,9 @@ async function approve(
   const form = await request.formData().catch(() => null)
   const attempt = pending(state, form)
   if (!attempt) return forbidden()
-  const { entry, device, active } = attempt
+  const { entry } = attempt
   if (entry.personal && entry.personal !== owner.person) return forbidden()
-  const approved = await authorize(
-    engine,
-    owner,
-    entry.household,
-    device,
-    active,
-  )
-  if (!approved || !active() || entry.approved) return forbidden()
-  entry.approved = approved
-  entry.expires = state.now() + adminIdle
+  if (!(await grantApproval(state, engine, owner, attempt))) return forbidden()
   return new Response(null, {
     status: 303,
     headers: {
@@ -586,4 +610,23 @@ async function personalChange(
     saved,
     proof: entry.proof,
   } satisfies AccountPage & { proof: string })
+}
+
+async function grantApproval(
+  state: State,
+  engine: Engine,
+  owner: Owner,
+  { entry, device, active }: NonNullable<ReturnType<typeof pending>>,
+) {
+  const approved = await authorize(
+    engine,
+    owner,
+    entry.household,
+    device,
+    active,
+  )
+  if (!approved || !active() || entry.approved) return false
+  entry.approved = approved
+  entry.expires = state.now() + adminIdle
+  return true
 }

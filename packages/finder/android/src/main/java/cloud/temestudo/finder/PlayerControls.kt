@@ -408,6 +408,14 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         pauseInfo.visibility = if (on) VISIBLE else GONE
     }
 
+    // Leave the video and live captions unobscured while choosing their appearance.
+    fun previewCaptions(editing: Boolean) {
+        chrome.alpha = if (editing) 0f else 1f
+        chrome.importantForAccessibility = if (editing) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    val captionInset get() = if (panel.isOpen) panel.layoutParams.width.coerceAtLeast(0) else 0
+    val captionBottom get() = if (shown && height > 0) bottom.height.toFloat() / height else 0f
     val shown get() = chrome.visibility == VISIBLE
 
     private val hideLater = Runnable { if (prepared && !panel.isOpen) hide(idle = true) }

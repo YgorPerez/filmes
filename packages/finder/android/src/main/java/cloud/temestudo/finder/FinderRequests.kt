@@ -33,6 +33,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     // preferences, the JS bridge, profile unlocks or the live socket.
     private var proof: String? = null
 
+    fun approveSelf(account: PersonalAccount, device: String): Int {
+        val current = proof ?: return 403
+        return account.act("autorizar-perfil", JSONObject().put("device", device).put("proof", current).toString()).first
+    }
+
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {
         val action = body.getString("action")
         if (action == "start") proof = null

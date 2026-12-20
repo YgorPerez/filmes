@@ -1,3 +1,4 @@
+import { EstimateBar } from './estimate-bar'
 import { useEstimate } from '@filmes/finder/progress'
 import {
   useId,
@@ -9,7 +10,6 @@ import {
   type Ref,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { SpinnerIcon } from '@videojs/react/icons'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
 import { ratingText } from './ds/nota'
@@ -589,11 +589,11 @@ export function LoadingScreen({
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
-      <div className="relative flex max-w-full flex-col items-center gap-3 px-3 text-center">
+      <div className="relative flex w-full max-w-xl flex-col items-center gap-3 px-3 text-center">
         {title && (
           <p className="line-clamp-4 text-title-m @lg:text-display">{title}</p>
         )}
-        <SpinnerIcon className="size-12 animate-spin text-brand" />
+        {estimate && <EstimateBar estimate={estimate} />}
         <p role="status" className="text-body-m text-fg-2 tabular-nums">
           {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
           <br />

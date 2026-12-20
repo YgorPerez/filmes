@@ -1,6 +1,6 @@
 import { BrowserCasting } from '@filmes/finder/casting'
 import { ApprovalForm } from '@filmes/finder/approval'
-import { pairedPhoneLink } from '@filmes/finder/handoff'
+import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
 import { serviceGroups } from '@filmes/finder/service-ids'
 import {
   DebridFields,
@@ -1669,7 +1669,7 @@ function PairedPhoneReturn() {
   const hydrated = useHydrated()
   const href = hydrated ? pairedPhoneLink() : null
   useEffect(() => {
-    if (href) location.assign(href)
+    if (href) returnToPhone(href)
   }, [href])
   if (!hydrated) return null
   return href ? (

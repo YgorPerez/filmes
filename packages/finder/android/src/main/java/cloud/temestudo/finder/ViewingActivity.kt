@@ -433,8 +433,11 @@ open class ViewingActivity : Activity() {
         overlay.onDetails = ::openDetails
         // Subtitles keep clear of the bars while they show.
         overlay.onShown = { titleView?.let(::placeCues) }
+        overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
         // A sample line stands in while Aparência da legenda is open and no cue shows.
         overlay.panel.onPage = { page ->
+            if (page != APPEARANCE) flushAppearance()
+            overlay.previewCaptions(page == APPEARANCE)
             media?.sample = page == APPEARANCE
             titleView?.let(::placeCues)
         }
@@ -570,7 +573,23 @@ open class ViewingActivity : Activity() {
     private fun placeCues(view: PlayerView) {
         val playback = media ?: return
         playback.controlsShown = overlay.shown
+        playback.captionBottom = overlay.captionBottom
+        view.subtitleView?.setPadding(0, 0, overlay.captionInset, 0)
         playback.style(view)
+    }
+
+    private var changedAppearance: Pair<String, SubtitleAppearance>? = null
+    private fun flushAppearance() {
+        val (person, look) = changedAppearance ?: return
+        changedAppearance = null
+        val module = if (isTelevision()) null else (application as? FinderApplication)?.reactNativeHost
+            ?.reactInstanceManager?.currentReactContext?.getNativeModule(DeviceModule::class.java)
+        fun report(saved: Boolean) {
+            main.post {
+                if (!isDestroyed && !isFinishing && !saved) tell("Legenda salva só neste aparelho.")
+            }
+        }
+        if (module != null) module.syncAppearance(person, look, ::report) else report(false)
     }
 
     /** Personalizar was opened in Aparência da legenda. */
@@ -582,6 +601,7 @@ open class ViewingActivity : Activity() {
         return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
             playback.appearance = look
             val person = download?.person ?: chooser
+            changedAppearance = person to look
             worker.execute { runCatching { store.saveAppearance(person, look) } }
             titleView?.let(::placeCues)
         }
@@ -1588,6 +1608,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        flushAppearance()
         nextEpisode.clear()
         monitoring?.close()
         ++generation

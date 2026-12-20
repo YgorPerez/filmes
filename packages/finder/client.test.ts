@@ -20,6 +20,7 @@ import {
   listenHandoff,
   playbackTarget,
   pairedPhoneLink,
+  returnToPhone,
 } from './handoff.ts'
 
 const profile = {
@@ -212,10 +213,25 @@ await test('the connected phone goes back to the Finder app from the browser', (
   const page = 'https://finder.example/casas/casa-do-bruno?feito=celular'
   assert.equal(
     pairedPhoneLink('Mozilla/5.0 (Linux; Android 14; Pixel 8)', page),
-    'intent://conectado#Intent;scheme=finder;package=cloud.temestudo.finder;S.browser_fallback_url=' +
-      encodeURIComponent(page) +
+    'intent://conectado#Intent;scheme=finder;S.browser_fallback_url=' +
+      encodeURIComponent(page + '#voltar-ao-finder') +
       ';end',
   )
+  const launches: string[] = []
+  const location = { hash: '', assign: (url: string) => launches.push(url) }
+  const browser = {
+    location,
+    history: {
+      replaceState(_: unknown, __: string, hash: string) {
+        location.hash = hash
+      },
+    },
+  } as unknown as Window
+  const link = pairedPhoneLink('Android', page)!
+  returnToPhone(link, browser)
+  returnToPhone(link, browser)
+  assert.deepEqual(launches, [link])
+  assert.equal(location.hash, '#voltar-ao-finder')
   assert.equal(pairedPhoneLink('Mozilla/5.0 (X11; Linux x86_64)', page), null)
 })
 

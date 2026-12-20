@@ -79,6 +79,7 @@ function ChildBadge() {
  * focus draws a ring; a selected choice is filled (#2101), so the chosen
  * quality never reads as the focused one. */
 function choiceClass(kind: {
+  compact: boolean
   excluded?: boolean
   selected?: boolean
   quiet: boolean
@@ -95,8 +96,16 @@ function choiceClass(kind: {
           ? 'bg-transparent'
           : 'bg-sunken'
   return [
-    'min-h-[50px] min-w-12 max-w-full justify-center gap-2 rounded-md border-[3px] border-transparent',
-    kind.card ? 'p-[3px]' : kind.quiet ? 'px-1.5 py-2.5' : 'px-3.5 py-2.5',
+    kind.compact
+      ? 'min-h-12 min-w-12 max-w-full justify-center rounded-full border-[3px] border-transparent'
+      : 'min-h-[50px] min-w-12 max-w-full justify-center gap-2 rounded-md border-[3px] border-transparent',
+    kind.compact
+      ? 'px-3 py-1'
+      : kind.card
+        ? 'p-[3px]'
+        : kind.quiet
+          ? 'px-1.5 py-2.5'
+          : 'px-3.5 py-2.5',
     kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
     fill,
     kind.excluded || kind.primary ? '' : 'focus:bg-lifted active:bg-lifted',
@@ -109,6 +118,7 @@ export function Choice({
   accessibilityLabel,
   excluded,
   selected,
+  compact = false,
   quiet = false,
   card = false,
   primary = false,
@@ -123,6 +133,7 @@ export function Choice({
   accessibilityLabel?: string
   excluded?: boolean
   selected?: boolean
+  compact?: boolean
   quiet?: boolean
   card?: boolean
   primary?: boolean
@@ -138,7 +149,14 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}
-      className={choiceClass({ excluded, selected, quiet, card, primary })}
+      className={choiceClass({
+        compact,
+        excluded,
+        selected,
+        quiet,
+        card,
+        primary,
+      })}
       style={{ width }}
     >
       {children}
