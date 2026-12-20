@@ -215,6 +215,9 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  failure:
+    'Não deu para atualizar a votação. Confira onde parou antes de votar de novo.',
+  refresh: 'Atualizar votação',
   results: 'Todos toparam',
   choose: 'Hoje é este',
   discuss: 'Escolham juntos qual filme ver hoje.',
@@ -304,10 +307,11 @@ export const practiceSteps = [
 
 export const practiceRewatch = 'Gostei muito permite rever hoje'
 
-export function sharedResponse(vote?: SharedVote) {
-  if (vote === 'love-want') return 'want'
-  if (vote === 'love-willing') return 'willing'
-  return vote
+export function sharedResponse(vote: SharedVote) {
+  if (vote === 'love-want') return { response: 'want', rewatch: true } as const
+  if (vote === 'love-willing')
+    return { response: 'willing', rewatch: true } as const
+  return { response: vote, rewatch: false } as const
 }
 
 export const sharedQuestion = {

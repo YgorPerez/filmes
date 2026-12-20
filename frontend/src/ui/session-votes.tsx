@@ -444,7 +444,7 @@ function deckParts(deck: VoteDeck, revote: boolean) {
 }
 
 type CardStepProps = {
-  stage?: SharedStage
+  stage: SharedStage
   cancel?: () => void
   film: Film
   /** The film behind it, if any. */
@@ -565,8 +565,7 @@ function useCardStep(step: CardStepProps) {
   const { sheet, setSheet, quitting, guide } = state
   const open = () => setSheet(true)
   const toss = useThrow(cast)
-  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
-    stage ? cast(vote) : toss.fling(vote, from)
+  const answer = cast
   const enabled = !toss.leaving && !quitting && guide === null
   const swipe = useSwipe({ card: film.id, answer, tap: open, enabled })
   useArrowKeys(!sheet && enabled, answer, open)
@@ -1305,8 +1304,7 @@ const SHARED_BUTTONS = [
   { vote: 'yes', icon: 'check', ink: 'text-fg', arrow: '→' },
 ] as const
 
-function buttonsFor(stage?: SharedStage) {
-  if (!stage) return BUTTONS
+function buttonsFor(stage: SharedStage) {
   return SHARED_BUTTONS.map((button) => ({
     ...button,
     icon:
@@ -1328,7 +1326,7 @@ function VoteButtons({
   dim = false,
 }: {
   cast: (vote: Vote) => void
-  stage?: SharedStage
+  stage: SharedStage
   /** The answer a card on the deck goes toward: its button lights up. */
   cue?: Cue | null
   /** Under the finger, the button follows at once. */
@@ -2160,8 +2158,6 @@ const PHONE_SWIPE = {
  * (#1586), its Desfazer (`undo`), or her Nada agradou? (`moods`,
  * `request`). */
 export type PhonePost = TurnPost & {
-  love?: string[]
-  hate?: string[]
   shared?: SharedAction
   rewatch: string[]
   undo?: string
@@ -2318,9 +2314,12 @@ function usePhoneTurns({
       posts.post(bare(step.turns.person, { no: [step.no] }))
     if (step.post) {
       const { person, yes } = step.post
+      const again = new Set(step.post.rewatch)
       posts.post({
         ...step.post,
-        rewatch: yes.filter((f) => rewatch.films.has(`${person} ${f}`)),
+        rewatch: yes.filter(
+          (f) => again.has(f) || rewatch.films.has(`${person} ${f}`),
+        ),
       })
     }
   }
@@ -2548,12 +2547,11 @@ function VotingRecovery({
       className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
     >
       <p role="alert" className="mb-md text-body">
-        Não deu para atualizar a votação. Confira onde parou antes de votar de
-        novo.
+        {sharedVoting.failure}
       </p>
       <div className="flex flex-col gap-sm">
         <button type="button" className={OPTION_BUTTON} onClick={retry}>
-          Atualizar votação
+          {sharedVoting.refresh}
         </button>
         <ToCartaz close={close} />
       </div>
@@ -2777,19 +2775,20 @@ function sharedAction(
   id: string,
 ) {
   return (shared: SharedAction, vote?: SharedVote) => {
-    const response = sharedResponse(vote)
-    const again = vote !== response
+    const { response, rewatch: again } = vote ? sharedResponse(vote) : {}
     void refresh(
       bare(person, {
         shared,
         deck: [id],
+        rated: id,
         ...(response === 'want' || response === 'willing'
-          ? { yes: [id], [response]: [id], ...(again && { love: [id] }) }
+          ? {
+              yes: [id],
+              [response]: [id],
+              ...(again && { love: [id] }),
+              rewatch: again || rewatch ? [id] : [],
+            }
           : response && { [response]: [id] }),
-        rewatch:
-          (again || rewatch) && (response === 'want' || response === 'willing')
-            ? [id]
-            : [],
       }),
     )
   }
@@ -2822,11 +2821,12 @@ function currentStage(
 }
 
 function linkAnswer(vote: SharedVote): LinkVote {
-  if (vote === 'want' || vote === 'willing') return 'yes'
-  if (vote === 'love-want' || vote === 'love-willing') return 'again'
+  const { response, rewatch } = sharedResponse(vote)
+  if (response === 'want' || response === 'willing')
+    return rewatch ? 'again' : 'yes'
   if (vote === 'like') return 'ratedLike'
   if (vote === 'dislike') return 'ratedDislike'
-  return vote
+  return response
 }
 
 function useGestureControls(
@@ -3199,6 +3199,11 @@ function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
   const at = turns.answers.length
   const film = turns.deck[at]
   useFocusOnCard(heading, at)
+  const controls = useGestureControls(
+    film?.id ?? '',
+    film?.keepRating,
+    (vote) => apply(answer(turns, linkAnswer(vote))),
+  )
   if (!film) return null
   const key = `${voter.person} ${film.id}`
   return (
@@ -3209,9 +3214,9 @@ function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
       total={turns.deck.length}
       people={meta.people}
       heading={heading}
-      cast={(vote: Vote) => apply(answer(turns, vote))}
+      {...controls}
       back={
-        at > 0
+        !controls.cancel && at > 0
           ? () => {
               // Desfazer on a saved não takes it back (#1586).
               const film = undoneNo(turns)
@@ -3229,7 +3234,7 @@ function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
       said={PHONE_SWIPE.card(voter.name, film.title, at + 1, turns.deck.length)}
       rewatch={rewatch.films.has(key)}
       onRewatch={(on) => rewatch.set(key, on)}
-      status={status}
+      status={controls.status ?? status}
       tutorial={tutorial}
       keep={(): KeptPhone => ({ phone: session })}
     />

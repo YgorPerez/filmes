@@ -42,10 +42,10 @@ async function recommendWithSwipe(page: Page, count: string) {
 
 /** Her answer on the card, once its buttons are on (they are off while
  * a card leaves). */
-const answerButton = (page: Page, name: 'Sim' | 'Não' | 'Quero' | 'Topo') =>
+const answerButton = (page: Page, name: 'Não' | 'Quero' | 'Topo') =>
   phoneSwipe(page).getByRole('button', { name, exact: true, disabled: false })
 
-const vote = (page: Page, name: 'Sim' | 'Não' | 'Quero' | 'Topo') =>
+const vote = (page: Page, name: 'Não' | 'Quero' | 'Topo') =>
   answerButton(page, name).click()
 
 async function expectTurnHeader(page: Page) {
@@ -150,16 +150,18 @@ async function practice(page: Page) {
   await expect(page.getByRole('article').getByText('Topo')).toBeVisible()
   await expect(heading('Topo')).toBeVisible()
   await swipeRight(page)
-  for (const [name, key, x, y] of [
-    ['Não', 'ArrowLeft', -160, 0],
-    ['Quero', 'ArrowUp', 0, -180],
-    ['Já vi', 'ArrowDown', 0, 180],
-    ['Gostei', 'ArrowRight', 160, 0],
+  for (const [name, key, x, y, color] of [
+    ['Não', 'ArrowLeft', -160, 0, 'rgb(255, 122, 110)'],
+    ['Quero', 'ArrowUp', 0, -180, 'rgb(127, 178, 255)'],
+    ['Já vi', 'ArrowDown', 0, 180, 'rgb(245, 154, 60)'],
+    ['Gostei', 'ArrowRight', 160, 0, 'rgb(111, 211, 154)'],
   ] as const) {
     await expect(heading(name)).toBeVisible()
-    await expect(
-      phoneSwipe(page).getByRole('article').getByText(name, { exact: true }),
-    ).toBeVisible()
+    const stamp = phoneSwipe(page)
+      .getByRole('article')
+      .getByText(name, { exact: true })
+    await expect(stamp).toBeVisible()
+    await expect(stamp).toHaveCSS('background-color', color)
     if (name === 'Gostei') {
       await expect(
         page.getByText('Gostei muito permite rever hoje'),
@@ -197,10 +199,21 @@ async function dragCard(page: Page, x: number, y: number, stamp?: string) {
     timestamp: end - 0.2,
     touchPoints: [point(0.5)],
   })
-  if (stamp)
-    await expect(
-      phoneSwipe(page).getByRole('article').getByText(stamp, { exact: true }),
-    ).toBeVisible()
+  if (stamp) {
+    const preview = phoneSwipe(page)
+      .getByRole('article')
+      .getByText(stamp, { exact: true })
+    await expect(preview).toBeVisible()
+    const color =
+      x < 0
+        ? 'rgb(255, 122, 110)'
+        : x > 0
+          ? 'rgb(111, 211, 154)'
+          : y < 0
+            ? 'rgb(127, 178, 255)'
+            : 'rgb(245, 154, 60)'
+    await expect(preview).toHaveCSS('background-color', color)
+  }
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchEnd',
     timestamp: end,
@@ -280,7 +293,7 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
   expect(await pastTutorial(page)).toBe(true)
   await expect(page.getByText('Quem começa?')).toHaveCount(0)
   await vote(page, 'Não')
-  await vote(page, 'Sim')
+  await vote(page, 'Topo')
   await expect(
     page.getByRole('heading', { name: 'Hoje é este!' }),
   ).toBeVisible()
@@ -291,18 +304,7 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
   ).toBeVisible()
 })
 
-test('Votar opens the turns, and leaving them is Voltar à votação', async ({
-  page,
-}) => {
-  const host = await ownOwner('Sala')
-  await loginAs(page, host.email)
-  const guest = await ownPerson('Poltrona', host.person)
-  await page.goto('/sessoes/nova')
-  await callPresente(page, guest.name)
-  await recommendWithSwipe(page, '3')
-  await phoneSwipe(page).getByRole('button', { name: 'Votar por link' }).click()
-  await pastTutorial(page)
-  await vote(page, 'Sim')
+async function resumeMixedTurn(page: Page) {
   await expect(
     phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
   ).toBeVisible()
@@ -318,12 +320,58 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   await expect(
     phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
   ).toBeVisible()
-  await vote(page, 'Não')
-  await vote(page, 'Não')
-  await expect(
-    page.getByRole('heading', { name: `Passe o celular para ${guest.name}` }),
-  ).toBeVisible()
-})
+}
+
+test(
+  'mixed turns resume with private rewatch votes after undo',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const guest = await ownPerson('Poltrona', host.person)
+    await page.goto('/sessoes/nova')
+    await callPresente(page, guest.name)
+    await recommendWithSwipe(page, '3')
+    await phoneSwipe(page)
+      .getByRole('button', { name: 'Votar por link' })
+      .click()
+    await pastTutorial(page)
+    const choose = (name: string) =>
+      phoneSwipe(page).getByRole('button', { name, exact: true }).click()
+    const react = async (name: string, x: number, y: number) => {
+      await choose('Já vi')
+      if (test.info().project.name === 'mobile')
+        await dragCard(page, x, y, name)
+      else await choose(name)
+    }
+    await snap(page, test.info(), 'mixed-vote', phoneSwipe(page))
+    await react('Gostei · 7', 160, 0)
+    await choose('Desfazer')
+    await react('Odiei · 2', 0, 180)
+    await choose('Desfazer')
+    await choose('Já vi')
+    await snap(page, test.info(), 'mixed-reaction', phoneSwipe(page))
+    await choose('Gostei muito · 9')
+    await snap(page, test.info(), 'mixed-rewatch', phoneSwipe(page))
+    await choose('Quero')
+    await resumeMixedTurn(page)
+    await react('Não gostei · 4', -160, 0)
+    await vote(page, 'Não')
+    await expect(
+      page.getByRole('heading', { name: `Passe o celular para ${guest.name}` }),
+    ).toBeVisible()
+    await choose(`Sou ${guest.name}, começar`)
+    await expect(phoneSwipe(page).getByText('Quero: ' + host.name)).toHaveCount(
+      0,
+    )
+    await choose('Já vi')
+    await choose('Gostei muito · 9')
+    await choose('Topo')
+    await expect(
+      page.getByRole('heading', { name: 'Deu match!' }),
+    ).toBeVisible()
+  },
+)
 
 async function answerRewatch(page: Page, title: string) {
   const dialog = phoneSwipe(page)

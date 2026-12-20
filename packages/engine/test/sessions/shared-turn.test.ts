@@ -423,7 +423,7 @@ test.each([
           shared: 'answer',
           deck: [film],
           votes: [{ film, vote: 'yes', response }],
-          seen: [{ film, reaction: 'love' }],
+          seen: [{ film, reaction: 'love', rated: true }],
           rewatch: [film],
         }),
       )
@@ -475,7 +475,7 @@ test('a previous 10 does not turn like into a rewatch', async () => {
       shared: 'answer',
       deck: [film],
       votes: [{ film, vote: 'yes', response: 'want' }],
-      seen: [{ film, reaction: 'like' }],
+      seen: [{ film, reaction: 'like', rated: true }],
       rewatch: [film],
     }),
   )

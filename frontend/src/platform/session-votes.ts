@@ -1169,13 +1169,21 @@ export async function phoneDeal(
   for (const person of order) {
     const size = ask.batch ? VOTE_BATCH_SIZE : undefined
     const deck = nextDeck(front, person, size).filter((f) => cards.has(f.id))
-    if (deck.length > 0)
+    if (deck.length > 0) {
+      const ratings = await priorRatings(engine, owner, person, link.films)
       return {
         ...base,
         tonight: null,
         person,
-        films: deck.map((f) => asFilm(f, f.yes)),
+        films: deck.map((f) => ({
+          ...asFilm(f, f.yes),
+          ...(ratings?.exitCode === 0 &&
+            ratings.output[f.id] !== undefined && {
+              keepRating: true as const,
+            }),
+        })),
       }
+    }
   }
   const away = new Set(ask.away)
   const here = turns.map((p) => p.person).filter((p) => !away.has(p))
@@ -1189,6 +1197,7 @@ export async function phoneDeal(
 function ballotOf(form: PhoneVotesCommand['data']) {
   const want = new Set(form.want)
   const willing = new Set(form.willing)
+  const rated = new Set(form.rated?.split(','))
   return {
     votes: [
       ...form.yes.map((film) => ({
@@ -1206,15 +1215,17 @@ function ballotOf(form: PhoneVotesCommand['data']) {
       })),
     ],
     seen: [
-      ...form.love.map((film) => ({ film, reaction: 'love' as const })),
-      ...form.hate.map((film) => ({ film, reaction: 'hate' as const })),
+      ...gestures(form.love, 'love'),
+      ...gestures(form.hate, 'hate'),
       ...form.like.map((film) => ({
         film,
         reaction: 'like' as const,
+        rated: rated.has(film),
       })),
       ...form.dislike.map((film) => ({
         film,
         reaction: 'dislike' as const,
+        rated: rated.has(film),
       })),
     ],
     never: form.never,
