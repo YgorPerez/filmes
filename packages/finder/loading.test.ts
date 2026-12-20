@@ -177,15 +177,14 @@ void test('shelf recovery keeps browsing available, retries once and honors revo
   assert.equal(calls, 1)
 })
 
-void test('phone keeps the browsed order until she accepts computed predictions', () => {
+void test('the remote and touch screen keep the browsed order until she accepts computed predictions', () => {
   const old = { films: [{ id: 'a' }, { id: 'b' }], computing: true }
   const next = { films: [{ id: 'b' }, { id: 'a' }], computing: false }
-  assert.deepEqual(predictionOrder(old, next, false), {
+  assert.deepEqual(predictionOrder(old, next), {
     results: old,
     offered: next,
   })
-  assert.deepEqual(predictionOrder(old, next, true), { results: next })
-  assert.deepEqual(predictionOrder(old, { ...next, films: old.films }, false), {
+  assert.deepEqual(predictionOrder(old, { ...next, films: old.films }), {
     results: { ...next, films: old.films },
   })
 })

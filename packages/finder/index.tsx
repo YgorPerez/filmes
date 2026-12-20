@@ -167,11 +167,10 @@ async function network(action: string, body?: Record<string, unknown>) {
     await device.call(action, body ? JSON.stringify(body) : null),
   )
 }
-/** What she has seen stays on the phone across launches (#2152). */
+/** What she has seen stays on the device across launches (#2152). */
 const pages = authorizedPages(
   network,
   devicePageStore((action, body) => device.call(action, body)),
-  !device.television,
 )
 const request = pages.request
 const client = finderClient(request)
@@ -610,6 +609,7 @@ function ShowEpisodes({
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number>()
+  const [savedAt, setSavedAt] = useState<string>()
   const person = initialAttendees[0]
   const [tvAttendees, setAttendees] = useState(initialAttendees)
   const attendees = device.television ? tvAttendees : initialAttendees
@@ -625,6 +625,14 @@ function ShowEpisodes({
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
+    const stop = pages.listen((event) => {
+      if (
+        device.television &&
+        event.kind === 'saved' &&
+        event.key === pageKey('episodios', { person, show })
+      )
+        setSavedAt(event.savedAt)
+    })
     void client.seasons(person, show).then(
       (rows) => {
         if (active) setSeasons(rows)
@@ -635,6 +643,7 @@ function ShowEpisodes({
     )
     return () => {
       active = false
+      stop()
     }
   }, [person, show, seasons])
   const selectedSeason =
@@ -700,6 +709,11 @@ function ShowEpisodes({
     <>
       {device.television && (
         <>
+          {savedAt && (
+            <Text className={label}>
+              Episódios salvos em {new Date(savedAt).toLocaleString('pt-BR')}
+            </Text>
+          )}
           <Text className={label}>Quem está assistindo?</Text>
           <View className="flex-row flex-wrap gap-2">
             {profiles.map((profile) => {
@@ -980,8 +994,20 @@ function Finder() {
     afterDownload,
   } = useScreen()
   // The Casa was refused while she saw kept pages: start over, as a launch.
-  const restart = useCallback(() => void open(home, { shelves: true }), [open])
-  const offline = useKeptPages(reread, restart)
+  const [lastShelf] = useState(lastShelfMemory)
+  const restart = useCallback(() => {
+    lastShelf.keep(undefined)
+    void open(home, { shelves: true })
+  }, [open, lastShelf])
+  const { offline, shelves, clearShelves } = useKeptPages(reread, restart)
+  useEffect(
+    () =>
+      pages.listen((event) => {
+        if (device.television && event.kind === 'profiles')
+          lastShelf.keep(undefined)
+      }),
+    [lastShelf],
+  )
   const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
   useEffect(() => {
     if (!recovery) return
@@ -1066,7 +1092,8 @@ function Finder() {
           setSnapshot((last) =>
             last?.key === event.key ? { ...last, changed: true } : last,
           )
-        if (event.kind === 'refused') setSnapshot(undefined)
+        if (event.kind === 'refused' || event.kind === 'profiles')
+          setSnapshot(undefined)
       }),
     [],
   )
@@ -1087,7 +1114,6 @@ function Finder() {
     const { results, offered } = predictionOrder(
       screen.search.results ?? next,
       next,
-      device.television,
     )
     setScreen((current) =>
       current === screen
@@ -1230,11 +1256,12 @@ function Finder() {
         void (device.television ? client : liveClient)
           .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
           .then((shelf) => {
-            lastShelves.remember(
-              screen.viewers.map((v) => v.person),
-              screen.chooser.person,
-              shelf,
-            )
+            if (!device.television)
+              lastShelves.remember(
+                screen.viewers.map((v) => v.person),
+                screen.chooser.person,
+                shelf,
+              )
             setScreen((current) =>
               current.kind === 'shelf' && current.viewers === screen.viewers
                 ? { ...current, shelf }
@@ -1373,7 +1400,6 @@ function Finder() {
   }
   // The shelf she last left, where Back from Downloads, a failed load or
   // a profile switch returns: never to the login or the picker (#2149).
-  const [lastShelf] = useState(lastShelfMemory)
   function accountChanged() {
     lastShelf.keep(undefined)
     setPlayback(undefined)
@@ -1382,6 +1408,8 @@ function Finder() {
   const [exit] = useState(exitGuard)
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
+    if (device.television && ['pair', 'login'].includes(screen.kind))
+      lastShelf.keep(undefined)
     if (screen.kind !== 'shelf' || screen.film || screen.search) exit.reset()
   }, [screen, exit, lastShelf])
   function leave() {
@@ -1514,11 +1542,9 @@ function Finder() {
           : current,
       )
     return (read: Promise<Search>) => {
-      const load = device.television
-        ? read
-        : phoneRead(read, () =>
-            setScreen((current) => (current === pending ? slow : current)),
-          )
+      const load = phoneRead(read, () =>
+        setScreen((current) => (current === pending ? slow : current)),
+      )
       void load.then(finish, () => finish({ ...input, status: 'failed' }))
     }
   }
@@ -1844,7 +1870,9 @@ function Finder() {
               choose={(viewers, chooser) => {
                 const people = viewers.map((v) => v.person)
                 const saved =
-                  !target && lastShelves.recall(people, chooser.person)
+                  !device.television &&
+                  !target &&
+                  lastShelves.recall(people, chooser.person)
                 if (saved) {
                   // Her last shelves at once, the new ones when they come.
                   interrupt()
@@ -2395,64 +2423,95 @@ function Finder() {
           explore(
             attendees.length > 1 ? { grupo: attendees.slice(1).join(',') } : {},
           )
-        if (!search)
-          return (
-            <Catalog
-              recovery={
-                screen.recovery
-                  ? 'pending'
-                  : screen.failedShelves
-                    ? 'failed'
-                    : undefined
-              }
-              retry={() => {
-                const next = shelfFor(screen.viewers, screen.chooser)
-                setScreen({
-                  ...screen,
-                  failedShelves: false,
-                  recovery: shelfRecovery(next),
-                })
-              }}
-              selectedRow={selectedRow}
-              resume={(item, row) => {
-                setSelectedRow(row)
-                homeResume.mark(item.id)
-                view(
-                  item.id,
-                  shelf.unfinished?.find((f) => f.id === item.id)?.episode,
-                  attendees,
-                  item,
-                )
-              }}
-              shelf={shelf}
-              selected={selected}
-              tv={device.television}
-              select={(item, row) => {
-                setSelectedRow(row)
-                setSelected(item.id)
-                setScreen({ ...screen, film: item })
-              }}
-              menu={[
-                { name: 'Buscar', icon: 'search', go: find },
-                { name: 'Explorar', icon: 'explore', go: discover },
-                ...tvActions(screen),
-                {
-                  name: screen.chooser.name,
-                  icon: 'you',
-                  image: avatarImage(
-                    screen.chooser.avatar?.id,
-                    'png',
-                    device.origin,
-                  ),
-                  go: () => settings(screen),
-                },
-              ]}
-            />
+        if (!search) {
+          const shelfKey = pageKey(
+            'prateleiras',
+            screen.viewers.length === 1
+              ? { person: primary.person }
+              : { person: screen.chooser.person, attendees },
           )
+          const groupKey =
+            screen.viewers.length > 1
+              ? pageKey('sessao', { attendees })
+              : undefined
+          const kept = shelves.filter(
+            (item) => item.key === shelfKey || item.key === groupKey,
+          )
+          return (
+            <>
+              {kept.length > 0 && (
+                <Text className={label}>
+                  Salvo em {new Date(kept[0].savedAt).toLocaleString('pt-BR')}
+                </Text>
+              )}
+              {kept.some((item) => item.changed) &&
+                button('Atualizar Prateleiras', () => {
+                  clearShelves()
+                  setScreen({
+                    ...screen,
+                    recovery: shelfRecovery(
+                      shelfFor(screen.viewers, screen.chooser),
+                    ),
+                  })
+                })}
+              <Catalog
+                recovery={
+                  screen.recovery
+                    ? 'pending'
+                    : screen.failedShelves
+                      ? 'failed'
+                      : undefined
+                }
+                retry={() => {
+                  const next = shelfFor(screen.viewers, screen.chooser)
+                  setScreen({
+                    ...screen,
+                    failedShelves: false,
+                    recovery: shelfRecovery(next),
+                  })
+                }}
+                selectedRow={selectedRow}
+                resume={(item, row) => {
+                  setSelectedRow(row)
+                  homeResume.mark(item.id)
+                  view(
+                    item.id,
+                    shelf.unfinished?.find((f) => f.id === item.id)?.episode,
+                    attendees,
+                    item,
+                  )
+                }}
+                shelf={shelf}
+                selected={selected}
+                tv={device.television}
+                select={(item, row) => {
+                  setSelectedRow(row)
+                  setSelected(item.id)
+                  setScreen({ ...screen, film: item })
+                }}
+                menu={[
+                  { name: 'Buscar', icon: 'search', go: find },
+                  { name: 'Explorar', icon: 'explore', go: discover },
+                  ...tvActions(screen),
+                  {
+                    name: screen.chooser.name,
+                    icon: 'you',
+                    image: avatarImage(
+                      screen.chooser.avatar?.id,
+                      'png',
+                      device.origin,
+                    ),
+                    go: () => settings(screen),
+                  },
+                ]}
+              />
+            </>
+          )
+        }
         const person = screen.viewers[0].person
         const savedKey = search.filters
-          ? pageKey('explorar', { person, filters: search.filters }, true)
-          : pageKey('buscar', { person, query: search.query.trim() }, true)
+          ? pageKey('explorar', { person, filters: search.filters })
+          : pageKey('buscar', { person, query: search.query.trim() })
         const kept =
           search.films && snapshot?.key === savedKey ? snapshot : undefined
         const retry = () =>
@@ -2934,21 +2993,53 @@ async function sessionAccess(shelf: ShelfScreen): Promise<SessionAccess> {
  * page reads the screen again, and a refused Casa starts over (#2152). */
 function useKeptPages(reread: () => Promise<void>, refused: () => void) {
   const [offline, setOffline] = useState<string>()
+  const [shelves, setShelves] = useState<
+    { key: string; savedAt: string; changed?: boolean }[]
+  >([])
+  const clearShelves = useCallback(() => setShelves([]), [])
   useEffect(() => {
     return pages.listen((event) => {
       if (event.kind === 'offline') setOffline(event.savedAt)
+      if (
+        event.kind === 'refused' ||
+        event.kind === 'revoked' ||
+        event.kind === 'profiles'
+      ) {
+        setOffline(undefined)
+        clearShelves()
+      }
+      if (
+        device.television &&
+        'key' in event &&
+        /^(prateleiras|sessao):/.test(event.key)
+      ) {
+        if (event.kind === 'saved')
+          setShelves((previous) =>
+            [event, ...previous.filter((row) => row.key !== event.key)].slice(
+              0,
+              2,
+            ),
+          )
+        if (event.kind === 'fresh')
+          setShelves((previous) =>
+            previous.map((row) =>
+              row.key === event.key ? { ...row, changed: true } : row,
+            ),
+          )
+      }
       if (event.kind === 'online') setOffline(undefined)
       if (event.kind === 'revoked' && !event.key.startsWith('conta:')) refused()
       if (
         event.kind === 'fresh' &&
         !event.key.startsWith('conta:') &&
-        (device.television || /^(prateleiras|sessao):/.test(event.key))
+        !device.television &&
+        /^(prateleiras|sessao):/.test(event.key)
       )
         void reread()
       if (event.kind === 'refused' && !event.personal) refused()
     })
-  }, [reread, refused])
-  return offline
+  }, [reread, refused, clearShelves])
+  return { offline, shelves, clearShelves }
 }
 
 /** The shelves she last saw with these people, kept for this run (#2148). */
@@ -2963,7 +3054,7 @@ async function shelfFor(viewers: Profile[], chooser: Profile) {
     title: 'Sem filmes nas Prateleiras',
     films: [],
   }
-  lastShelves.remember(people, chooser.person, shelf)
+  if (!device.television) lastShelves.remember(people, chooser.person, shelf)
   return shelf
 }
 

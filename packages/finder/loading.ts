@@ -159,9 +159,8 @@ export function shelfRecovery<T>(read: Promise<T>) {
 /** A finished prediction may reorder cards under the reader's finger. */
 export function predictionOrder<
   T extends { films: readonly { id: string }[]; computing?: boolean },
->(current: T, next: T, television: boolean): { results: T; offered?: T } {
+>(current: T, next: T): { results: T; offered?: T } {
   if (
-    !television &&
     !next.computing &&
     current.films.length &&
     (current.films.length !== next.films.length ||

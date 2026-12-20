@@ -63,7 +63,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     })
     private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.LinkedBlockingQueue())
-    private val pages = SavedPages(context, phone = !context.isTelevision())
+    private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
     private val pageWorker = Executors.newSingleThreadExecutor()
@@ -385,7 +385,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     promise.reject(when {
                         rejected -> "pair"
-                        !reactApplicationContext.isTelevision() && status in setOf(403, 404) -> "refused"
+                        status in setOf(403, 404) && (!reactApplicationContext.isTelevision() ||
+                            action in setOf("buscar", "explorar", "titulo", "episodios")) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
                         else -> "offline"
                     }, "Device request failed")
