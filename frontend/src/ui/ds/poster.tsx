@@ -182,7 +182,7 @@ export function PosterCard({
 /** "previsto 8,5 · 80%" in the aisle light's ink (#1349, #1702): the
  * Nota prevista for whoever looks and how sure it is; a screen reader
  * hears whose it is and the word "confiança". */
-export function PredictedFact({
+function PredictedFact({
   value,
   confidence,
 }: {

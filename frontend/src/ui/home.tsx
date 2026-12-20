@@ -664,7 +664,7 @@ function GrowingRow({
               className="pointer-events-none absolute inset-0"
             />
           )}
-          <FilmCard film={film} priority={first && i < 3} />
+          <FilmCard film={film} priority={first && i < 3} heading="h3" />
         </ShelfItem>
       ))}
       {row.busy && (
@@ -687,10 +687,12 @@ function GrowingRow({
 const PlaybackFractions = createContext<Record<string, number>>({})
 
 export function FilmCard({
+  heading = 'h2',
   film,
   priority,
 }: {
-  film: ShelfFilm
+  film: HomeFilm
+  heading?: 'h2' | 'h3'
   priority: boolean
 }) {
   const card = {
@@ -703,7 +705,7 @@ export function FilmCard({
       aria-label={cardLabel(card)}
       className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
     >
-      <FinderCard film={card} priority={priority} />
+      <FinderCard film={card} priority={priority} heading={heading} />
     </a>
   )
 }

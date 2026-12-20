@@ -1,0 +1,4 @@
+/* Storybook imports the shared styles directly. Only the shipped app
+ * omits the utilities used by the stories alone. */
+@import '../styles.css';
+@source not './**/*.stories.tsx';

@@ -257,22 +257,22 @@ export function FinderCard({
   film,
   priority = false,
   caption = true,
+  heading,
   sizes,
   open,
 }: {
   film: HomeFilm
   priority?: boolean
   caption?: boolean
+  heading?: 'h2' | 'h3'
   sizes?: string
   open?: boolean
 }) {
-  const { percent, when, prediction, confidence, imdb } = cardInfo(film)
+  const facts = cardInfo(film)
+  const { percent } = facts
   return (
-    <div
-      aria-hidden="true"
-      className="@container title-card flex min-w-0 flex-col gap-1.5"
-    >
-      <div className="relative">
+    <div className="@container title-card flex min-w-0 flex-col gap-1.5">
+      <div aria-hidden="true" className="relative">
         <Poster
           src={film.poster}
           title={film.title}
@@ -302,39 +302,52 @@ export function FinderCard({
         </span>
       </div>
       {caption && (
-        <>
-          <span className="@min-[6.9rem]:line-clamp-2 text-title-s font-semibold leading-tight text-fg wrap-anywhere">
-            {film.title}
-          </span>
-          <span
-            data-card-fact
-            className="flex flex-wrap gap-x-1.5 text-caption leading-snug text-fg-2 tabular-nums wrap-anywhere"
-          >
-            {when && (
-              <span className="hidden @min-[6.9rem]:inline">{when}</span>
-            )}
-            {prediction && (
-              <span className="font-semibold text-mark-ink">
-                {prediction}
-                <span className="hidden @min-[5.8rem]:inline">
-                  {' '}
-                  · {confidence}
-                </span>
-              </span>
-            )}
-            {imdb && (
-              <span
-                className={
-                  prediction ? 'hidden @min-[4.9rem]:inline' : undefined
-                }
-              >
-                {imdb}
-              </span>
-            )}
-          </span>
-        </>
+        <CardCaption title={film.title} heading={heading} facts={facts} />
       )}
     </div>
+  )
+}
+
+function CardCaption({
+  title,
+  heading,
+  facts,
+}: {
+  title: string
+  heading?: 'h2' | 'h3'
+  facts: ReturnType<typeof cardInfo>
+}) {
+  const Title = heading ?? 'span'
+  const { when, prediction, confidence, imdb } = facts
+  return (
+    <>
+      <Title
+        aria-hidden={Title === 'span'}
+        className="text-title-s font-semibold leading-tight text-fg wrap-anywhere"
+      >
+        {title}
+      </Title>
+      <span
+        aria-hidden="true"
+        data-card-fact
+        className="flex flex-wrap gap-x-1.5 text-caption leading-snug text-fg-2 tabular-nums wrap-anywhere"
+      >
+        {when && <span className="hidden @min-[6.9rem]:inline">{when}</span>}
+        {prediction && (
+          <span className="font-semibold text-mark-ink">
+            {prediction}
+            <span className="hidden @min-[5.8rem]:inline"> · {confidence}</span>
+          </span>
+        )}
+        {imdb && (
+          <span
+            className={prediction ? 'hidden @min-[4.9rem]:inline' : undefined}
+          >
+            {imdb}
+          </span>
+        )}
+      </span>
+    </>
   )
 }
 
@@ -345,10 +358,11 @@ function MoreButton({ href, title }: { href: string; title: string }) {
     <a
       data-reload
       className={cx(
-        'absolute top-0 right-0 grid size-[44px] place-items-center rounded-round text-fg no-underline',
+        'absolute top-0 right-0 grid place-items-center rounded-round text-fg no-underline',
         FOCUS,
       )}
       href={href}
+      style={{ width: 44, height: 44 }}
       aria-label={'Detalhes e remover: ' + title}
     >
       <span className="grid size-8 max-h-full max-w-full place-items-center rounded-round bg-canvas hover:bg-sunken">
@@ -377,7 +391,8 @@ function FinderRow({
         {row.films.map((film, column) => (
           <li
             key={film.id}
-            className="relative w-[112px] shrink-0 snap-start sm:w-[144px] lg:w-[160px]"
+            className="relative shrink-0 snap-start"
+            style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
           >
             <a
               data-reload

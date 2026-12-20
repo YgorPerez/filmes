@@ -711,22 +711,7 @@ export function ProfileShelf({
             <FinderCard film={f} priority={priority} />
           </a>
         ) : (
-          <FilmCard
-            film={{
-              id: f.id,
-              title: f.title,
-              ...(f.kind === 'show' && { kind: 'show' }),
-              ...(f.runtimeMinutes && { runtimeMinutes: f.runtimeMinutes }),
-              ...(f.seasonCount && { seasonCount: f.seasonCount }),
-              ...(f.progress && { progress: f.progress }),
-              ...(f.poster && { poster: f.poster }),
-              ...(f.year != null && { year: f.year }),
-              ...(f.imdbRating != null && { imdbRating: f.imdbRating }),
-              ...(f.seen != null && { seen: f.seen }),
-              ...(f.predicted && { predicted: f.predicted }),
-            }}
-            priority={priority}
-          />
+          <FilmCard film={f} priority={priority} />
         )
       }
     />
