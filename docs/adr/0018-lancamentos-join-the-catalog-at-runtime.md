@@ -18,7 +18,7 @@ The list is not a Pessoa's document, so it does not fit ADR 0010's rule that new
 
 ## Consequences
 
-- The served database now has two kinds of runtime writes: user Fatos and Catálogo rows. A rebuild that ignores the list drops pages people have shared, so `rebuild` must load every tconst on it (#2460).
+- The served database now has two kinds of runtime writes: user Fatos and Catálogo rows. A rebuild that ignores the list drops pages people have shared, so `rebuild` must load every tconst on it (#2460). It takes a tconst the pinned IMDb dump has from the dump, under the vote floor, and any other from TMDB's `/movie/<id>` answer through the sources' cache. With no TMDB answer (no key, TMDB down) the film stays out of that one database and stays on the list, so the next rebuild brings it back; the rebuild does not fail for it.
 - Changing `filmes`, `titulos` or the search tables means checking `insertAddedFilm` too: it writes the same rows a rebuild's steps write.
 - `catalog/` is the list's path prefix in both stores and in the cache scopes of `Sqlite`. A document under it would clear the Catálogo memo on every write.
 - The `changes` trail and the nightly commit list each addition as `catalog add <tconst>...` by `filmes`.

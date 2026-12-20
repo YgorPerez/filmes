@@ -3,7 +3,10 @@ import { Effect } from 'effect'
 import {
   browseCatalog,
   DataStore,
+  consult,
+  filmPage,
   history,
+  rebuild,
   recommend,
   searchCatalog,
   personRate,
@@ -105,5 +108,91 @@ describe('a Lançamento joins the Catálogo', () => {
         [GUARDIOES, LONGE_DEMAIS].includes(film.id),
       ),
     ).toEqual([])
+  })
+})
+
+describe('a rebuild keeps the Filmes acrescentados (#2460)', () => {
+  /** Joins both films and gives Guardiões Bruno's Já vi and Nota and Longe
+   * Demais his Watchlist. */
+  const joinAndMark = async (fixture: Fixture) => {
+    await filmIds(fixture)
+    await fixture.ok(personSeen({ person: 'bruno', film: GUARDIOES }))
+    await fixture.ok(
+      personRate({
+        person: 'bruno',
+        ratings: [{ film: GUARDIOES, rating: 8 }],
+      }),
+    )
+    await fixture.ok(
+      watchlistAdd({ person: 'bruno', film: LONGE_DEMAIS, addedBy: 'bruno' }),
+    )
+  }
+
+  test('a new rebuild keeps the films, their marks, the Galeria and the search', async () => {
+    const fixture = useFixture()
+    await joinAndMark(fixture)
+
+    await fixture.ok(rebuild, RECORDED)
+
+    const page = await fixture.ok(history({ person: 'bruno', viewer: 'bruno' }))
+    expect(
+      page.items
+        .filter((item) => item.film === GUARDIOES)
+        .map((item) => [item.title, item.year, item.rating]),
+    ).toEqual([['Guardiões: Hora Final', 2026, 8]])
+    const listed = await fixture.ok(
+      browseCatalog({ person: 'bruno', onWatchlist: true }),
+    )
+    expect(listed.films.map((film) => film.id)).toContain(LONGE_DEMAIS)
+    const gallery = await fixture.ok(browseCatalog({ q: 'longe demais' }))
+    expect(gallery.films.map((film) => film.id)).toEqual([LONGE_DEMAIS])
+    const found = await fixture.ok(
+      searchCatalog({ query: 'Guardians: Final Hour', kinds: ['film'] }),
+    )
+    expect(found.films.map((film) => [film.id, film.brTitle])).toEqual([
+      [GUARDIOES, 'Guardiões: Hora Final'],
+    ])
+  })
+
+  test("the films' Fatos keep their fato_id from one rebuild to the next", async () => {
+    const fixture = useFixture()
+    await joinAndMark(fixture)
+    const facts = async () =>
+      (
+        await fixture.ok(
+          consult(
+            `SELECT 'notas', fato_id FROM notas WHERE filme_id IN ('${GUARDIOES}', '${LONGE_DEMAIS}')
+             UNION ALL SELECT 'watchlist', fato_id FROM watchlist WHERE filme_id IN ('${GUARDIOES}', '${LONGE_DEMAIS}')
+             UNION ALL SELECT 'ja_visto', fato_id FROM ja_visto WHERE filme_id IN ('${GUARDIOES}', '${LONGE_DEMAIS}')
+             ORDER BY 1, 2`,
+          ),
+        )
+      ).rows
+
+    const written = await facts()
+    await fixture.ok(rebuild, RECORDED)
+    const rebuilt = await facts()
+    await fixture.ok(rebuild, RECORDED)
+
+    expect(written.map(([table]) => table)).toEqual([
+      'ja_visto',
+      'notas',
+      'watchlist',
+    ])
+    expect(rebuilt).toEqual(written)
+    expect(await facts()).toEqual(written)
+  })
+
+  test('past its release window, the film is still in the Catálogo and its page answers', async () => {
+    const fixture = useFixture()
+    await joinAndMark(fixture)
+    const later = { ...RECORDED, FILMES_HOJE: '2027-08-01' }
+
+    await fixture.ok(rebuild, later)
+
+    const page = await fixture.ok(filmPage({ id: LONGE_DEMAIS }), later)
+    expect([page.id, page.title]).toEqual([LONGE_DEMAIS, 'Longe Demais'])
+    const gallery = await fixture.ok(browseCatalog({ q: 'guardioes' }), later)
+    expect(gallery.films.map((film) => film.id)).toEqual([GUARDIOES])
   })
 })

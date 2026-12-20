@@ -71,7 +71,10 @@ import {
   TMDB_ALT_BR_TITLE,
 } from '../catalog/film-details.ts'
 import { ENTITY_LINKS } from '../catalog/search.ts'
-import type { DataStore } from '../data/DataStore.ts'
+import { DataStore } from '../data/DataStore.ts'
+import { keepAddedFilms } from '../catalog/additions.ts'
+import type { Run } from '../runtime/Run.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 
 // Apply the catalog and activity scripts in name order.
 //
@@ -164,7 +167,15 @@ const realCatalog: Step = {
       // Create the compact genome while the staging table is still empty.
       yield* timedPart('compact', applyCompaction(db))
       const indexes = yield* deferIndexes(db)
-      yield* timedPart('11_catalogo_real:imdb', loadImdb(db, catalog, dumps))
+      const kept = new Set(
+        (yield* (yield* DataStore).catalogAdditions).map(
+          (addition) => addition.tconst,
+        ),
+      )
+      yield* timedPart(
+        '11_catalogo_real:imdb',
+        loadImdb(db, catalog, dumps, kept),
+      )
       yield* timedPart('11_catalogo_real:graph', loadGraph(db, catalog, dumps))
       yield* timedPart('11_catalogo_real:cast', loadCast(db, catalog, dumps))
       yield* timedPart('11_catalogo_real:akas', loadAkas(db, catalog, dumps))
@@ -174,6 +185,11 @@ const realCatalog: Step = {
       )
       yield* timedPart('indexes', db.exec(indexes))
     }),
+}
+
+const addedFilms: Step = {
+  name: '21_filmes_acrescentados',
+  load: keepAddedFilms,
 }
 
 // `21_series_de_filmes`: drops the series edges that point at lists, not at film series, when the catalog says
@@ -504,9 +520,9 @@ const embeddings: Step = {
 // on either side of a MovieLens neighbour row (#1406). `ln` is the connection's function (`sqlite/functions.ts`),
 // as Python registered `math.log`.
 
-export const similarity: Step = {
+export const similarity = {
   name: '70_parecenca',
-  load: (db) =>
+  load: (db: Connection) =>
     Effect.gen(function* () {
       yield* db.run(`
         INSERT INTO tags_no_catalogo (fonte, tag, valor)
@@ -556,7 +572,7 @@ export const similarity: Step = {
         JOIN palavras_tmdb_no_catalogo r ON r.palavra = k.palavra
         GROUP BY k.filme_id`)
     }),
-}
+} satisfies Step
 
 // `71_escalas_de_gosto`: the percentile of each rating of each MovieLens user of the taste neighbours' sample on
 // that user's own scale (schema in `52_vizinhos_de_gosto.sql`), the same mid-rank as a Pessoa's `ratingPercentile`:
@@ -737,6 +753,7 @@ const STEPS: ReadonlyArray<Step> = [
   modelTags,
   subgenres,
   csvTables,
+  addedFilms,
   filmSeries,
   releaseYear,
   tmdbTitles,
@@ -847,7 +864,7 @@ const removeCompanions = (target: string) =>
 export const rebuild: Effect.Effect<
   Rebuilt,
   EngineError | SqliteError,
-  Environment | Sqlite | DataStore
+  Environment | Sqlite | DataStore | Tmdb | Run
 > = Effect.gen(function* () {
   const environment = yield* Environment
   const target = yield* environment.path('database')
@@ -888,5 +905,9 @@ interface Step {
   readonly name: string
   readonly load: (
     db: Connection,
-  ) => Effect.Effect<void, EngineError | SqliteError, Environment | DataStore>
+  ) => Effect.Effect<
+    void,
+    EngineError | SqliteError,
+    Environment | DataStore | Tmdb | Run
+  >
 }
