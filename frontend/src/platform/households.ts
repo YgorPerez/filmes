@@ -118,6 +118,7 @@ import {
   recommend,
   searchFilterItems,
   searchCatalog,
+  searchKey,
   searchTags,
   tvSearch,
   tvEpisodes,
@@ -4181,7 +4182,17 @@ async function discoveryResults(
     ? groupResults(stored)
     : await groupFilms(engine, person, group, household, search, kind, unseen)
   if (!results) return null
-  return { ...results, films: await groupCards(engine, person, results.films) }
+  const cards = await groupCards(engine, person, results.films)
+  const key = searchKey(search.q ?? '')
+  const films =
+    key.length < 2
+      ? cards
+      : cards.filter((card) => matchesGroupTitle(card.title, key))
+  return { ...results, films, total: films.length }
+}
+
+function matchesGroupTitle(title: string | undefined, key: string) {
+  return title !== undefined && searchKey(title).includes(key)
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen

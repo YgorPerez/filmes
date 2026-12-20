@@ -7,6 +7,7 @@ export type Search = {
   filters?: Filters
   results?: Discovery
   editing?: boolean
+  focusSearch?: boolean
   fromHome?: boolean
   query: string
   films?: readonly Film[]
@@ -41,9 +42,32 @@ export function TitleSearch({
   })
 }
 
+export function titleFilters(filters: Filters, text: string): Filters {
+  const { cursor: _, q: _query, ...rest } = filters
+  const q = text.trim()
+  return q ? { ...rest, q } : rest
+}
+
+export function canExpand(filters: Filters, page: Discovery) {
+  return (
+    !page.films.length &&
+    !page.next &&
+    !!filters.q?.trim() &&
+    Object.keys(filters).some(
+      (key) => !['tipo', 'grupo', 'q', 'cursor'].includes(key),
+    )
+  )
+}
+
+/** Expanding the query never changes who is watching or the selected kind. */
+export function catalogSearch({ q, tipo, grupo }: Filters): Filters {
+  return { ...(q && { q }), ...(tipo && { tipo }), ...(grupo && { grupo }) }
+}
+
 /** Only the first tap from Home requests the keyboard. TV has its own Buscar in the rail. */
 export function searchEntry(search: Search, television: boolean) {
-  if (search.filters && television) return 'shortcut'
+  if (search.focusSearch) return 'focus'
+  if (search.filters && television && !search.query) return 'shortcut'
   if (search.filters) return search.fromHome ? 'focus' : 'field'
   return !search.films?.length && !search.query ? 'focus' : 'field'
 }

@@ -60,4 +60,4 @@ export function viewerFilters(
   return others.length ? { grupo: others.join(',') } : {}
 }
 /** These fields apply only to individual discovery. */
-export const INDIVIDUAL_FILTERS = ['q', 'ordem', 'lista', 'ano'] as const
+export const INDIVIDUAL_FILTERS = ['ordem', 'lista', 'ano'] as const

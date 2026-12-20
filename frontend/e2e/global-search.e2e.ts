@@ -1,7 +1,7 @@
 // Explorar's search (#476, #1478), over the build and on the fixture copy:
 // the box on top of the Galeria filters the grid by title as Bruno types,
 // with the people it finds in a row above the covers, and adds to the
-// filters; when nothing is left, "Buscar sem os filtros" drops them. An old
+// filters; when nothing is left, "Buscar em todo o catálogo" drops them. An old
 // `/buscar?q=` link lands on `/explorar?q=`, and without the JavaScript the
 // box is a plain GET. Read only.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
@@ -43,6 +43,22 @@ test('Bruno types a title in Explorar and the grid narrows to it', async ({
   await snap(page, info, 'volta')
 })
 
+test('clearing the title restores highlights without losing filters or sorting @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?genero=Drama&ordem=nota')
+  await reactHydrated(box(page))
+  const highlights = page.getByRole('navigation', { name: 'Destaques' })
+  await expect(highlights).toBeVisible()
+  await box(page).fill('farol')
+  await expect(highlights).toHaveCount(0)
+  await expect(page).toHaveURL(/q=farol/)
+  await box(page).fill('')
+  await expect(highlights).toBeVisible()
+  await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=nota$/)
+})
+
 test('the people the search finds lead to their page', async ({ page }) => {
   await loginAsBruno(page)
   await page.goto('/explorar?q=helena')
@@ -53,7 +69,7 @@ test('the people the search finds lead to their page', async ({ page }) => {
   await expect(page).toHaveURL(/\/nome\/Q9000001$/)
 })
 
-test('with nothing left, “Buscar sem os filtros” keeps only the title', async ({
+test('with nothing left, “Buscar em todo o catálogo” keeps only the title', async ({
   page,
 }) => {
   await loginAsBruno(page)
@@ -66,7 +82,7 @@ test('with nothing left, “Buscar sem os filtros” keeps only the title', asyn
     await route.continue()
   })
   await page.goto('/explorar?q=farol&ano=passado', { waitUntil: 'commit' })
-  const clear = page.getByRole('link', { name: 'Buscar sem os filtros' })
+  const clear = page.getByRole('link', { name: 'Buscar em todo o catálogo' })
   await expect(clear).toHaveAttribute('href', '/explorar?q=farol')
   await clear.hover()
   await page.mouse.down()
