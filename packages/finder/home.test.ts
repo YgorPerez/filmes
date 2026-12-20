@@ -7,6 +7,7 @@ import {
   cardInfo,
   cardLabel,
   homeHero,
+  focusRow,
   returnToShelf,
   homeRows,
   trailerAutoplay,
@@ -230,4 +231,16 @@ void test('Assistir plays a film at once; a series not started opens its page', 
       .playsAtOnce,
     true,
   )
+})
+
+void test('Back restores the same occurrence of a repeated film even after rows move', () => {
+  const rows = ['continuar', 'para-voce', 'mood'].map((key) => ({
+    key,
+    title: key,
+    films: [{ id: 'a' }],
+  }))
+  assert.equal(focusRow(rows, 'a', 'mood'), rows[2])
+  assert.equal(focusRow(rows.slice(1), 'a', 'mood'), rows[2])
+  assert.equal(focusRow(rows, 'a', 'gone'), rows[0])
+  assert.equal(focusRow([], 'a', 'gone'), undefined)
 })
