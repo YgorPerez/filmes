@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.Button
 import androidx.core.view.allViews
 import androidx.media3.common.C
@@ -103,7 +104,13 @@ class ManualSyncTest {
             assertTrue(button.requestFocus())
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
                 button.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_CENTER))
-        } else button.performClick()
+        } else {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 0, action, 1f, 1f, 0)
+                assertTrue(button.dispatchTouchEvent(event))
+                event.recycle()
+            }
+        }
         main.idle()
     }
 
