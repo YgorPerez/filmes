@@ -2391,7 +2391,7 @@ export function CatalogFilters(props: CatalogFiltersProps) {
         </div>
       )}
       {/* The prizes and lists are of films: none under Séries (#1043). */}
-      {search.tipo !== 'serie' && (
+      {!search.q && search.tipo !== 'serie' && (
         <GalleryShelves
           hrefOf={rating?.hrefOf}
           lead={rating?.lead}

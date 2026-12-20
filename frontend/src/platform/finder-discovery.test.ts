@@ -204,6 +204,19 @@ test('Finder discovery reports the provisional prediction order', async () => {
   expect(await read()).not.toHaveProperty('computing')
 })
 
+test('a title narrows the group selection and never broadens it', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const filters = { grupo: 'iara', visto: 'todos' }
+  const read = async (q: string) =>
+    (await (await explore({ ...filters, q })).json()) as { films: TitleCard[] }
+  const [first] = (await read('')).films
+  expect(first).toBeDefined()
+  expect((await read(first!.title)).films.map((item) => item.id)).toContain(
+    first!.id,
+  )
+  expect((await read('zzzzzz')).films).toEqual([])
+})
+
 test('Finder discovery ranks groups like a new Session', async () => {
   const { engine, explore } = await pairedDevice(useFixture())
   for (const thresholds of [

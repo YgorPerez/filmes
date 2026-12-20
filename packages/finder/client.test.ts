@@ -1004,6 +1004,7 @@ await test('shared discovery excludes private lists and keeps individual filters
   assert.deepEqual(discoverySearch(shared), filters)
   assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
     genero: 'Drama',
+    q: 'Farol',
   })
 })
 
