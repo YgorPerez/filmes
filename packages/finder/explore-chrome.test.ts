@@ -1,3 +1,6 @@
+import { DiscoveryFilters, type Filters } from './discovery.ts'
+import { discoveryGroups } from './filter-options.ts'
+import { preferredHighlight } from './title-search.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { exploreChrome, type ExploreOptions } from './explore-chrome.ts'
@@ -153,4 +156,62 @@ void test('Filmes and Séries switch the kind and keep the filters', () => {
 void test('the prizes and lists are of films: no Destaques under Séries nor in a group', () => {
   assert.deepEqual(exploreChrome({ tipo: 'serie' }, options).shelves, [])
   assert.deepEqual(exploreChrome({}, options, { group: true }).shelves, [])
+})
+
+void test('TV returns to the pressed Destaque even after removing it, without targeting it on phone', () => {
+  const initial = exploreChrome({}, options)
+  const oscar = initial.shelves[2]!
+  const included = exploreChrome(oscar.next, options)
+  const removed = exploreChrome(included.shelves[2]!.next, options)
+  for (const chrome of [included, removed]) {
+    assert.equal(preferredHighlight(chrome, oscar.key, true), oscar.key)
+    assert.equal(preferredHighlight(chrome, oscar.key, false), undefined)
+    assert.equal(preferredHighlight(chrome, undefined, true), undefined)
+  }
+})
+
+void test('Mais filtros exposes Excluir for Prêmio without replacing the other award or order', () => {
+  const groups = discoveryGroups(
+    {
+      ...options,
+      awards: [{ id: 'Q102427', label: 'Oscar de melhor filme' }],
+    },
+    [],
+  )
+  let filters: Filters = { premio: 'Q179808', ordem: 'ano' }
+  let excluding = false
+  let active: string | undefined
+  const press = (label: string) => {
+    const buttons = new Map<string, () => void>()
+    void DiscoveryFilters({
+      groups,
+      filters,
+      active,
+      excluding,
+      change: (next) => {
+        filters = next
+      },
+      open: (key) => {
+        active = key
+      },
+      setExcluding: (value) => {
+        excluding = value
+      },
+      button: (_key, text, action) => {
+        buttons.set(text, action)
+        return null
+      },
+    })
+    const action = buttons.get(label)
+    assert.ok(action, label)
+    action()
+  }
+  press('Prêmio · Q179808')
+  press('Excluir')
+  press('Oscar de melhor filme')
+  assert.deepEqual(filters, {
+    premio: 'Q179808',
+    ordem: 'ano',
+    'sem-premio': 'Q102427',
+  })
 })

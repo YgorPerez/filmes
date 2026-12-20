@@ -101,6 +101,7 @@ import {
   catalogSearch,
   titleFilters,
   searchEntry,
+  preferredHighlight,
   TitleSearch,
   type Search,
   type TitleSearchField,
@@ -1603,6 +1604,7 @@ function Finder() {
     filters: Filters,
     focusSearch = false,
     save = false,
+    highlight?: string,
   ) => {
     setSelected(undefined)
     const current = device.television
@@ -1631,7 +1633,7 @@ function Finder() {
         filters,
         save,
       )
-      const input = { query, ...page }
+      const input = { query, ...page, highlight }
       try {
         const read = client.explore(screen.viewers[0].person, page.filters)
         const results = await (device.television
@@ -2559,6 +2561,11 @@ function Finder() {
         const retry = () =>
           search.filters ? explore(search.filters) : submit(search.query)
         const entry = searchEntry(search, device.television)
+        const highlight = preferredHighlight(
+          search.results?.chrome,
+          selected ? undefined : search.highlight,
+          device.television,
+        )
         return (
           <>
             <Choice quiet onPress={back}>
@@ -2614,7 +2621,7 @@ function Finder() {
                       <SearchField field={field} start={entry === 'focus'} />
                     </View>
                     <Choice
-                      preferred={!films.length && !!field.value}
+                      preferred={!highlight && !films.length && !!field.value}
                       primary
                       onPress={() => field.search()}
                     >
@@ -2642,7 +2649,8 @@ function Finder() {
                     <ExploreChips
                       chrome={search.results.chrome}
                       filters={search.filters}
-                      apply={(next) =>
+                      highlight={highlight}
+                      apply={(next, key) =>
                         discoverFilms(
                           screen,
                           titleFilters(
@@ -2651,6 +2659,7 @@ function Finder() {
                           ),
                           false,
                           true,
+                          key,
                         )
                       }
                       more={() =>
@@ -2663,7 +2672,7 @@ function Finder() {
                         })
                       }
                       television={device.television}
-                      preferred={!films.length}
+                      preferred={!highlight && !films.length}
                     />
                   </>
                 ) : (
@@ -2728,6 +2737,7 @@ function Finder() {
                   // and the chips in view, and its scroll comes back alone.
                   preferred={
                     device.television &&
+                    !highlight &&
                     item.id === (selected ?? first?.id) &&
                     !unfinished.some((film) => film.id === item.id)
                   }
