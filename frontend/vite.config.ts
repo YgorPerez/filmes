@@ -116,6 +116,13 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Guest step wrappers share the Link and form imports.
+                {
+                  name: 'invitation-pages',
+                  test: /\/routes\/participar(?:\/(?:index|votar|(?:perguntas|indicar|importar)\/index))?\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The session steps and the two title list routes each
                 // repeat the same imports when split into tiny chunks.
                 {

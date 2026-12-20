@@ -295,6 +295,17 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         val executor = if (action == "prateleiras" || action == "sessao") shelfWorker else worker
         executor.execute {
             try {
+                // A Link da Sessão travels without account, profile or pairing credentials.
+                if (action == "convite") {
+                    val request = Request.Builder().url("$ORIGIN/api/tv/convite")
+                        .header("Origin", ORIGIN)
+                        .post(requireNotNull(body).toRequestBody("application/json".toMediaType())).build()
+                    client.newCall(request).execute().use {
+                        if (it.isSuccessful) promise.resolve(it.body!!.string())
+                        else promise.reject("offline", "Guest request failed")
+                    }
+                    return@execute
+                }
                 if (action == "conta") {
                     // A TV is shared: it stays paired with its Casa and never holds a person's own sign-in.
                     if (reactApplicationContext.isTelevision()) promise.reject("pair", "Personal sign-in is phone only")

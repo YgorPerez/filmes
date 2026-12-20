@@ -1727,3 +1727,48 @@ export const appNominationCheck = (
   session: string,
   films: readonly string[],
 ) => nominationCheckAsOwner(appEngine(), person, session, films)
+
+// The Finder guest never borrows the active Conta, even if an HTTP
+// client also sent its cookie. Use the same Link checks as the web.
+const linkDatabase = () => serverEnv().AUTH_DATABASE_PATH
+export const anonymousLink = {
+  accepts: (http: Request) => fromThisSite(http, serverEnv().APP_ORIGIN),
+  read: (search: SessionLinkSearch) =>
+    resolveSessionLink(search, appLinkEngine(), linkDatabase(), null),
+  deck: (search: SessionLinkSearch) =>
+    voteDeck(search, appLinkEngine(), linkDatabase(), null),
+  questions: (search: SessionLinkSearch) =>
+    pairwisePage(search, appLinkEngine(), linkDatabase()),
+  practice: (search: SessionLinkSearch) =>
+    swipeTutorialDoneByLink(search, appLinkEngine(), linkDatabase(), null),
+  find: (search: SessionLinkSearch, buscar: string) =>
+    nominateAnswer(
+      { ...search, buscar },
+      appLinkEngine(),
+      linkDatabase(),
+      null,
+    ),
+  answer: (command: PairwiseAnswerCommand) =>
+    pairwiseAnswerAction(
+      command,
+      appLinkEngine(),
+      linkDatabase(),
+      serverEnv().APP_ORIGIN,
+    ),
+  nominate: (command: NominateCommand) =>
+    nominateAction(
+      command,
+      appLinkEngine(),
+      linkDatabase(),
+      serverEnv().APP_ORIGIN,
+      null,
+    ),
+  vote: (command: VotesCommand) =>
+    voteAction(
+      command,
+      appLinkEngine(),
+      linkDatabase(),
+      serverEnv().APP_ORIGIN,
+      null,
+    ),
+}
