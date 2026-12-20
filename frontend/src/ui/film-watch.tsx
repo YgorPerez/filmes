@@ -164,27 +164,6 @@ function WatchDate({ watch }: { watch?: FilmPageWatch }) {
   )
 }
 
-export function EpisodeLead({
-  start,
-  interrupted = false,
-  select,
-}: {
-  start?: { episode: string; code: string }
-  interrupted?: boolean
-  select: (id: string) => void
-}) {
-  if (!start) return null
-  return (
-    <button
-      type="button"
-      className={buttonClass({ className: 'self-start' })}
-      onClick={() => select(start.episode)}
-    >
-      {interrupted ? 'Continuar' : 'Assistir'} · {start.code}
-    </button>
-  )
-}
-
 export function EpisodeAction({
   playing,
   select,
@@ -197,7 +176,12 @@ export function EpisodeAction({
   episode: NonNullable<FilmPlayerProps['episode']>
 }) {
   return playing ? (
-    <FilmPlayer {...playback} episode={episode} advance={advance} />
+    <FilmPlayer
+      key={episode.episodeId}
+      {...playback}
+      episode={episode}
+      advance={advance}
+    />
   ) : (
     <Button variant="secondary" onClick={select}>
       <InlineIcon name="play" className="size-[18px]" />
@@ -253,7 +237,7 @@ export function FilmPlayer({
           }
         >
           <FinderPlayer
-            key={props.film + ':' + (source?.next ?? 'busca')}
+            key={props.film + ':' + (source?.fileId ?? source?.next ?? 'busca')}
             film={props.film}
             source={source}
             player={player}
@@ -308,6 +292,23 @@ function useRemoval(props: FilmPlayerProps) {
   return { start, onRemove }
 }
 
+function recoveryControl(
+  player: ReturnType<typeof usePlayer>,
+  play: PlayRowProps,
+  retry: () => void,
+) {
+  const { failure, source, pending } = player
+  if (!failure?.actions) return
+  if (!failure.actions.length) return null
+  const { actions, mediaFailed } = failure
+  if (actions.includes('settings'))
+    return <PlayRow {...play} settings play={retry} />
+  if (actions.includes('sources') || (source && !mediaFailed)) return
+  return pending ? null : (
+    <Button onClick={retry}>{RECOVERY_LABELS.retry}</Button>
+  )
+}
+
 function SourceActions({
   player,
   household,
@@ -327,11 +328,12 @@ function SourceActions({
     />
   )
   const retry = () => void player.play(0)
-  if (failure?.actions?.includes('settings'))
+  const control = recoveryControl(player, play, retry)
+  if (control !== undefined)
     return (
       <>
         {notice}
-        <PlayRow {...play} settings play={retry} />
+        {control}
       </>
     )
   return (
@@ -654,8 +656,8 @@ function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
         ))}
       </div>
       <p className="text-caption text-fg-2">
-        Se o player não abrir, confira se está instalado ou tente novamente no
-        navegador.
+        O Finder mantém sua posição. O progresso no VLC não volta ao Finder. Se
+        o VLC não abrir, confira se está instalado.
       </p>
     </div>
   )
@@ -673,13 +675,13 @@ function SourceChoices({
   const { pending, play } = player
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {source.sources.length > 1 &&
+      {source.sources.length > 0 &&
         source.sources.map((n) => (
           <Button
             key={n}
             variant="secondary"
             disabled={pending}
-            onClick={() => void play(n - 1)}
+            onClick={() => void player.chooseSource(n)}
           >
             Fonte {n}
           </Button>

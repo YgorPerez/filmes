@@ -78,6 +78,7 @@ export function updateLibrary(
 
 export type Episode = {
   successorCode?: string
+  playable?: boolean
   still?: string
   synopsis?: string
   episode: string
@@ -486,8 +487,9 @@ export function finderClient(request: Request) {
       })) as { options: Option[] }
       return options
     },
-    async search(person: string, query: string) {
+    async search(person: string, query: string, attendees?: string[]) {
       const { films } = (await request('buscar', {
+        ...(attendees && { attendees }),
         person,
         query: query.trim(),
       })) as ShelfData

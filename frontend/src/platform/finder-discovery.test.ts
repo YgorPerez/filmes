@@ -5,7 +5,10 @@ import {
   recommendSession,
   childBirthYearSet,
 } from '@filmes/engine'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
+import { ROOT, useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   tvCasa,
   pairedDevice,
@@ -14,9 +17,46 @@ import {
   direct,
   playback,
 } from '../../test/finder'
+import { finderClient } from '@filmes/finder/client'
+import { tvTitleSearch } from '@filmes/finder/tv-title-search'
 import type { TitleCard } from '@filmes/finder/title-card'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import { galleryPage } from './people'
+
+test('the exact show leads phone, TV and web suggestions over a nonempty 1990s film gallery', async () => {
+  const f = useFixture()
+  const films = readFileSync(
+    join(ROOT, 'tests/fixture/catalogo/filmes.csv'),
+    'utf8',
+  ).trimEnd()
+  await titledCatalog(f, {
+    files: {
+      'filmes.csv':
+        films +
+        '\ntt9243601,The Body Guard,1995,113,910000,8.1,film,\ntt9243602,The Body,2026,45,500,7.4,show,\n',
+    },
+  })
+  const { engine, explore, api, deviceToken } = await pairedDevice(f)
+  const filters = { q: 'the body', decada: '1990' }
+  const page = await galleryPage(engine, 'bruno', filters)
+  expect(page?.films.map((film) => film.id)).toEqual(['tt9243601'])
+  expect(page?.suggestions?.map((film) => film.id)).toEqual([
+    'tt9243602',
+    'tt9243601',
+  ])
+  expect(await (await explore(filters)).json()).toMatchObject({
+    films: page!.films,
+    suggestions: page!.suggestions,
+  })
+  expect(
+    await (
+      await api('buscar', deviceToken, { person: 'bruno', query: filters.q })
+    ).json(),
+  ).toMatchObject({ films: page!.suggestions })
+  expect(
+    await (await explore({ tipo: 'serie', q: 'The Body Guard' })).json(),
+  ).toMatchObject({ films: [], suggestions: [{ id: 'tt9243601' }] })
+})
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
   const { engine, explore } = await pairedDevice(useFixture())
@@ -168,6 +208,14 @@ test('Finder: a child profile explores and plays only what her age allows (#1957
   expect(await ids({}, 'teo')).toEqual(expected)
   expect(await ids({ classificacao: '16' }, 'teo')).toEqual(expected)
   expect(await ids({}, 'bruno')).toContain('tt9000401')
+  for (const [filters, person] of [
+    [{ q: 'Fronteira' }, 'teo'],
+    [{ q: 'Fronteira', grupo: 'teo' }, 'bruno'],
+  ] as const) {
+    const response = await explore(filters, person)
+    expect(response.status).toBe(200)
+    expect(await response.json()).not.toHaveProperty('suggestions')
+  }
   const attendees = ['bruno', 'teo']
   sources({ ...direct, film: 'tt9000401' }, { ...direct, film: 'tt9000104' })
   const play = (film: string, people = attendees) =>
@@ -275,11 +323,20 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
     (await api('explorar', partial, { person: 'bruno', filters: {} })).status,
   ).toBe(200)
   const both = await complete('0456')
+  const search = (token: string) =>
+    api('buscar', token, {
+      person: 'bruno',
+      attendees: ['bruno', 'iara'],
+      query: 'farol',
+    })
+  expect((await search(partial)).ok).toBe(false)
+  expect((await search(both)).ok).toBe(true)
   for (const body of [group, individual, lookup]) {
     expect((await api('explorar', partial, body)).status).toBe(403)
     expect((await api('explorar', both, body)).status).toBe(200)
   }
   await protect('iara', '9876')
+  expect((await search(both)).ok).toBe(false)
   for (const body of [group, individual, lookup])
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
@@ -307,4 +364,56 @@ test('Finder and web agree after adding a second award and removing it again', a
   expect(both.ordem).toBe('titulo')
   const again = await compare(String(both.premio), ['tt9000102'])
   await compare(String(again.premio), single)
+})
+
+test('TV search starts afresh with the paired child’s permitted catalog', async () => {
+  const f = useFixture()
+  const films = readFileSync(
+    join(ROOT, 'tests/fixture/catalogo/filmes.csv'),
+    'utf8',
+  )
+  const unrated = Array.from(
+    { length: 8 },
+    (_, i) => `tt924380${i},O Farol,2026,90,90000,,film,`,
+  ).join('\n')
+  await titledCatalog(f, {
+    files: { 'filmes.csv': films.trimEnd() + '\n' + unrated + '\n' },
+  })
+  const { engine, api, deviceToken } = await pairedDevice(f)
+  expect(
+    (
+      await engine.run(childBirthYearSet({ person: 'teo', birthYear: 2013 }), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  const client = finderClient(async (action, body) =>
+    (await api(action, deviceToken, body)).json(),
+  )
+  const adult = tvTitleSearch('bruno', client)
+  const child = tvTitleSearch('teo', client)
+  const restricted = expect.objectContaining({ id: 'tt9000401' })
+  expect(await adult('fr')).toContainEqual(restricted)
+  const group = tvTitleSearch('bruno', client, [
+    { person: 'teo', child: { age: 12, maxRating: '12' } },
+  ])
+  expect(await adult('O Farol')).toHaveLength(8)
+  expect(await group('O Farol')).toMatchObject([{ id: 'tt9000101', seen: 10 }])
+  expect(
+    (
+      await api('buscar', deviceToken, {
+        person: 'bruno',
+        query: 'O Farol',
+        attendees: ['bruno', 'outsider'],
+      })
+    ).ok,
+  ).toBe(false)
+  expect(await group('fr')).not.toContainEqual(restricted)
+  expect(await group('')).not.toContainEqual(restricted)
+  const initial = await child('')
+  expect(initial.length).toBeGreaterThan(0)
+  expect(initial).not.toContainEqual(restricted)
+  expect(await child('f')).not.toContainEqual(restricted)
+  expect(await child('fr')).not.toContainEqual(restricted)
+  expect(await child('')).toEqual(initial)
 })

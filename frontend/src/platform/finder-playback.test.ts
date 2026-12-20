@@ -315,9 +315,17 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
     await premiumizePlayback(useFixture())
   const resolved = await api('resolver', deviceToken, playback)
   expect(await resolved.json()).toEqual({ url: link, next: 5 })
+  provider.mockClear()
+  provider.mockResolvedValueOnce(new Response(null, { status: 429 }))
+  expect(
+    await (
+      await api('resolver', deviceToken, { ...playback, step: true })
+    ).json(),
+  ).toEqual({ error: 'provider_unavailable' })
+  expect(provider).toHaveBeenCalledTimes(1)
   provider.mockRejectedValue(new Error(key))
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
-    error: 'no_source',
+    error: 'provider_unavailable',
   })
   const pin = (value: string | null) => setFinderPin(engine, 'iara', value)
   provider.mockImplementationOnce(async () => {
@@ -618,9 +626,23 @@ function accountReply(url: URL, valid: boolean) {
       : new Response(null, { status: 401 })
 }
 
+function torrentInfoReply(ready: boolean) {
+  return Response.json({
+    status: ready ? 'downloaded' : 'waiting_files_selection',
+    files: [
+      { id: 3, path: '/sample.mp4', selected: 0 },
+      { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+    ],
+    links: ['https://real-debrid.com/d/FILE'],
+  })
+}
+
 function stubRealDebrid(key: string, filename?: string) {
   const calls: string[] = []
-  const account = { valid: false }
+  const account = {
+    valid: false,
+    reject: undefined as (() => Response) | undefined,
+  }
   let ready = false
   let selected = ''
   let addonHeaders: HeadersInit | undefined
@@ -635,16 +657,9 @@ function stubRealDebrid(key: string, filename?: string) {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     const about = accountReply(url, account.valid)
     if (about) return about
+    if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
-    if (url.pathname.endsWith('/info/ABC'))
-      return Response.json({
-        status: ready ? 'downloaded' : 'waiting_files_selection',
-        files: [
-          { id: 3, path: '/sample.mp4', selected: 0 },
-          { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
-        ],
-        links: ['https://real-debrid.com/d/FILE'],
-      })
+    if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
     if (url.pathname.endsWith('/selectFiles/ABC')) {
       selected = (init.body as URLSearchParams).toString()
       ready = true
@@ -666,6 +681,31 @@ function stubRealDebrid(key: string, filename?: string) {
     addonHeaders: () => addonHeaders,
   }
 }
+
+test('a resolver outage carries the reason outside the legacy JSON as well', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'outage-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json({ error_code: 25, error: 'private' }, { status: 400 })
+  const result = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+  })
+  expect(result.status).toBe(502)
+  expect(await result.json()).toEqual({ error: 'provider_unavailable' })
+  expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
+  ])
+})
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
   const { post, engine } = personalPlayback(useFixture())
@@ -798,6 +838,22 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     next: 1,
     audio: ['en'],
   })
+  const local = await post('resolver', {
+    ...request,
+    torrents: true,
+    failedFiles: [],
+  })
+  const { fileId } = (await local.json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  expect(
+    (
+      await post('resolver', {
+        ...request,
+        torrents: true,
+        failedFiles: [fileId],
+      })
+    ).status,
+  ).toBe(404)
   const exhausted = await post('resolver', {
     ...request,
     torrents: true,
@@ -812,6 +868,19 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     manualFallback: true,
     next: 1,
     audio: ['en'],
+  })
+  // A fresh provider URL still names the same torrent and file.
+  expect(
+    (await post('resolver', { ...request, failedFiles: [fileId] })).status,
+  ).toBe(404)
+  expect(
+    await (
+      await post('resolver', { ...request, failedFiles: [], step: true })
+    ).json(),
+  ).toMatchObject({
+    fileId,
+    remaining: 0,
+    linkId: expect.stringMatching(/^[a-f0-9]{64}$/),
   })
   expect(selected()).toBe('files=7')
   expect(addonHeaders()).toBeUndefined()
@@ -1110,4 +1179,367 @@ test('Finder rejects unauthorized or malformed live speech and leaves inconclusi
       })
     ).status,
   ).toBe(401)
+})
+
+test('Finder playback: recovery skips refreshed duplicates even when the remaining file moves before the cursor', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const resolve = (failedFiles: string[], from = 0) =>
+    api('resolver', deviceToken, {
+      ...playback,
+      failedFiles,
+      step: true,
+      from,
+      maxResolution: 720,
+    })
+  const backup = {
+    ...direct,
+    url: 'https://other.example' + new URL(direct.url).pathname,
+  }
+  sources(backup, direct)
+  const { fileId } = (await (await resolve([], 1)).json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  sources(
+    { ...direct, resolution: 1080, url: 'https://media.example/high.mp4' },
+    { ...direct, url: direct.url + '?renewed' },
+    backup,
+    direct,
+  )
+  expect(await (await resolve([])).json()).toMatchObject({ remaining: 1 })
+  // Source 1 is above the cap. A deliberate pick must not fall through to 2.
+  expect(
+    (
+      await api('resolver', deviceToken, {
+        ...playback,
+        from: 0,
+        manual: true,
+        maxResolution: 720,
+      })
+    ).status,
+  ).toBe(404)
+  const next = (await (await resolve([fileId], 4)).json()) as { fileId: string }
+  expect(next).toMatchObject({ url: backup.url, next: 3, remaining: 0 })
+  expect((await resolve([fileId, next.fileId])).status).toBe(404)
+  expect(await (await resolve([], 3)).json()).toMatchObject({
+    url: direct.url,
+    fileId,
+  })
+})
+
+test.each([
+  [
+    'rejected',
+    () =>
+      new Response('https://private.example/id?token=secret', { status: 429 }),
+    429,
+  ],
+  ['malformed', () => new Response('private'), 200],
+  [
+    'malformed',
+    () => Response.json({ id: 'private/key' }, { status: 201 }),
+    201,
+  ],
+  [
+    'timeout',
+    () => {
+      throw new DOMException('private', 'TimeoutError')
+    },
+    undefined,
+  ],
+  [
+    'transport',
+    () => {
+      throw new TypeError('private')
+    },
+    undefined,
+  ],
+  [
+    'local',
+    () => {
+      throw new Error('private')
+    },
+    undefined,
+  ],
+] as const)(
+  'resolver distinguishes %s without forwarding private provider details',
+  async (category, reject, status) => {
+    const { post, engine } = personalPlayback(useFixture())
+    const key = 'private-' + category
+    await saveDebrid(engine, 'real-debrid', key)
+    const { account } = stubRealDebrid(key)
+    account.valid = true
+    await post('verificar', { household: playback.household, enabled: true })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => warn.mockRestore())
+    account.reject = reject
+    const reply = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+    })
+    expect(reply.status).toBe(502)
+    expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
+    expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
+    expect(reply.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+    expect(warn.mock.calls).toEqual([
+      [
+        'Finder resolver 502',
+        'provider_unavailable',
+        'add/' + category,
+        ...(status ? [status] : []),
+      ],
+    ])
+  },
+)
+
+test('a 451 addMagnet refusal with code 35 after a successful list never hands off the file', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'restricted-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account, calls } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json(
+      { error_code: 35, error: 'private', download: 'https://private.example' },
+      { status: 451 },
+    )
+  const reply = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    sources: true,
+  })
+  expect(calls.filter((path) => path.includes('/torrents'))).toEqual([
+    '/rest/1.0/torrents',
+    '/rest/1.0/torrents/addMagnet',
+  ])
+  expect(reply.status).toBe(451)
+  expect(await reply.json()).toEqual({ error: 'file_restricted', tried: 1 })
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver no_source', 'add/rejected', 451, 35],
+  ])
+})
+
+test.each([4000, 42000])(
+  'Finder playback gives the preferred file five seconds from an authorized backup link at %i ms',
+  async (elapsed) => {
+    const { api, deviceToken, provider, link } =
+      await premiumizePlayback(useFixture())
+    const preferred = Promise.withResolvers<Response>()
+    const backup = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<void>()
+    provider
+      .mockImplementationOnce(() => preferred.promise)
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return backup.promise
+      })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // Node's native AbortSignal.timeout otherwise uses the real clock.
+    const deadlines = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation((ms) => {
+        const controller = new AbortController()
+        setTimeout(() => controller.abort(), ms)
+        return controller.signal
+      })
+    onTestFinished(() => {
+      deadlines.mockRestore()
+      vi.useRealTimers()
+    })
+    const done = vi.fn<(answer: Response) => void>()
+    const playing = api('resolver', deviceToken, {
+      ...playback,
+      step: true,
+      failedFiles: ['previous'],
+    }).then(done)
+    await started.promise
+    await vi.advanceTimersByTimeAsync(elapsed)
+    backup.resolve(
+      Response.json({
+        status: 'success',
+        content: [{ type: 'file', id: 'approved', link }],
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await playing
+    expect(await done.mock.calls[0]![0].json()).toMatchObject({
+      url: link,
+      next: 5,
+      remaining: 1,
+    })
+    expect(provider.mock.calls[0]![1].signal?.aborted).toBe(true)
+    preferred.resolve(new Response(null, { status: 429 }))
+    expect(done).toHaveBeenCalledTimes(1)
+  },
+)
+
+async function initialRejection(fixture: ReturnType<typeof useFixture>) {
+  const { provider, engine, deviceToken, link, api } =
+    await premiumizePlayback(fixture)
+  const file = {
+    ...playback,
+    service: 'premiumize',
+    folder: 'library',
+    verifiedCrossNetwork: true,
+  }
+  sources(
+    ...['bad', 'first', 'first', 'second', 'third'].map((id) => ({
+      ...file,
+      file: id,
+    })),
+  )
+  const missing = () => Response.json({ status: 'success', content: [] })
+  const ready = (id: string) =>
+    Response.json({
+      status: 'success',
+      content: [{ id, type: 'file', link: link + '?' + id }],
+    })
+  const preferred = Promise.withResolvers<Response>()
+  const authorized = Promise.withResolvers<void>()
+  provider
+    .mockResolvedValueOnce(missing())
+    .mockImplementationOnce(() => preferred.promise)
+    .mockImplementationOnce(async () => {
+      const run = engine.run
+      vi.spyOn(engine, 'run').mockImplementationOnce(async (...args) => {
+        const grant = await run(...args)
+        authorized.resolve()
+        return grant
+      })
+      return ready('second')
+    })
+  const first = await api('resolver', deviceToken, {
+    ...playback,
+    step: true,
+    failedFiles: [],
+  })
+  const { advance } = (await first.json()) as { advance: { fileId: string } }
+  expect(provider).toHaveBeenCalledTimes(1)
+  return {
+    engine,
+    deviceToken,
+    provider,
+    link,
+    preferred,
+    authorized,
+    ready,
+    missing,
+    advance,
+  }
+}
+
+test.each(['preferred', 'missing', 'throttled', 'cancelled'] as const)(
+  'Finder playback after an initial rejection with a ready backup and a %s first choice',
+  async (outcome) => {
+    const {
+      engine,
+      deviceToken,
+      provider,
+      link,
+      preferred,
+      authorized,
+      ready,
+      missing,
+      advance,
+    } = await initialRejection(useFixture())
+    const controller = new AbortController()
+    const playing = tvRequest(
+      new Request(tvOrigin + '/api/tv/resolver', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + deviceToken,
+        },
+        body: JSON.stringify({
+          ...playback,
+          step: true,
+          failedFiles: [advance.fileId],
+          from: 1,
+        }),
+      }),
+      'resolver',
+      engine,
+      tvPairing(() => 0),
+      tvOrigin,
+    )
+    await authorized.promise
+    if (outcome === 'cancelled') controller.abort()
+    else
+      preferred.resolve(
+        outcome === 'preferred'
+          ? ready('first')
+          : outcome === 'missing'
+            ? missing()
+            : new Response(null, { status: 429 }),
+      )
+    const result = await (await playing).json()
+    const expected = {
+      preferred: { url: link + '?first', next: 2, remaining: 2 },
+      missing: { url: link + '?second', next: 4, remaining: 1, skipped: 1 },
+      cancelled: { error: 'provider_unavailable' },
+      throttled: { error: 'provider_unavailable' },
+    }
+    expect(result).toMatchObject(expected[outcome])
+    expect(provider).toHaveBeenCalledTimes(3)
+    expect(provider.mock.calls[1]![1].signal?.aborted).toBe(true)
+  },
+)
+
+test('a throttled provider cancels its peer before grant revalidation can stall', async () => {
+  const { provider, engine, deviceToken, api } =
+    await premiumizePlayback(useFixture())
+  sources(
+    ...['first', 'second', 'third'].map((file) => ({
+      ...playback,
+      service: 'premiumize',
+      folder: 'folder',
+      verifiedCrossNetwork: true,
+      file,
+    })),
+  )
+  const preferred = Promise.withResolvers<Response>()
+  const peer = Promise.withResolvers<Response>()
+  const started = Promise.withResolvers<void>()
+  provider
+    .mockImplementationOnce(() => preferred.promise)
+    .mockImplementationOnce(() => {
+      started.resolve()
+      return peer.promise
+    })
+  const playing = api('resolver', deviceToken, {
+    ...playback,
+    step: true,
+    failedFiles: ['previous'],
+  })
+  await started.promise
+  const run = engine.run
+  const checking = Promise.withResolvers<void>()
+  const grant = Promise.withResolvers<void>()
+  const access = vi
+    .spyOn(engine, 'run')
+    .mockImplementationOnce(async (...args) => {
+      checking.resolve()
+      await grant.promise
+      return run(...args)
+    })
+  onTestFinished(() => {
+    access.mockRestore()
+  })
+  preferred.resolve(new Response(null, { status: 429 }))
+  await checking.promise
+  const cancelled = provider.mock.calls[1]![1].signal?.aborted
+  peer.resolve(Response.json({ status: 'success', content: [] }))
+  grant.resolve()
+  expect(await (await playing).json()).toMatchObject({
+    error: 'provider_unavailable',
+  })
+  expect(cancelled).toBe(true)
+  expect(provider).toHaveBeenCalledTimes(2)
 })

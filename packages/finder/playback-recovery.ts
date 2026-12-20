@@ -1,13 +1,20 @@
 // What a play does when it fails, on the web and on Android (#2092, map
 // #2090): a file that will not open gives way to the next compatible source,
-// up to AUTOMATIC_SOURCES, saying what switched; a provider that is down or an
+// saying what switched; a provider that is down or an
 // account it refuses is not asked again on its own; a saved position that
 // could not be read offers "Tentar de novo" or "Começar do início", and never
 // overwrites what was saved. The Android player follows the same table, held
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
-/** Sources one play tries on its own, the first included, before it asks. */
-export const AUTOMATIC_SOURCES = 2
+const origin =
+  /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
+
+export function resolverOrigin(value?: string | null) {
+  return value && origin.test(value) ? value : undefined
+}
+
+export const attemptNote = (n: number) =>
+  `Tentando fonte compatível · tentativa ${n}`
 
 /** How long a resolver request waits for the Finder before the play says it
  * took too long (`network_timeout`), on the web and on Android (#2171). */
@@ -85,6 +92,7 @@ const KINDS: Record<string, RecoveryKind> = {
   addon_throttled: 'provider',
   provider_denied: 'account',
   invalid_key: 'account',
+  file_restricted: 'rules',
   age_rating: 'rules',
   unauthorized: 'session',
   locked: 'profile',
@@ -105,7 +113,9 @@ const KINDS: Record<string, RecoveryKind> = {
  * transport failure the host named (`network_*`, `gateway_error`,
  * `http_error`). */
 export function recoveryKind(error: string | undefined): RecoveryKind {
-  return (error !== undefined && KINDS[error]) || 'unknown'
+  return error !== undefined && Object.hasOwn(KINDS, error)
+    ? KINDS[error]
+    : 'unknown'
 }
 
 const STATUS_CODES: Record<number, string> = {
@@ -113,6 +123,7 @@ const STATUS_CODES: Record<number, string> = {
   403: 'forbidden',
   404: 'not_found',
   429: 'busy',
+  451: 'file_restricted',
 }
 
 /** The code of an answer that carried no error of its own: the one its
@@ -141,6 +152,10 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
   invalid_key: [
     'A chave do Real-Debrid foi recusada. Atualize a chave na Casa.',
     ['casa'],
+  ],
+  file_restricted: [
+    'O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.',
+    [],
   ],
   age_rating: ['Este título passa da classificação do perfil infantil.', []],
   unauthorized: [
@@ -256,11 +271,6 @@ export function resolverRecovery(
     details,
   }
 }
-
-/** A file that did not open, as the player read it: the next compatible
- * source is tried on its own while this play has tried fewer than
- * AUTOMATIC_SOURCES. */
-export const tryNextSource = (tried: number) => tried < AUTOMATIC_SOURCES
 
 /** What the loading screen says before its step when the play switched
  * sources on its own; nothing when it did not. */

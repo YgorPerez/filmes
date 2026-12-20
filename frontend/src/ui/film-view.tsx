@@ -113,6 +113,7 @@ import {
   ContentNotesSection,
 } from './film-details'
 import { Skeleton, SkeletonText } from './ds/skeleton'
+import { useShowControls } from './show-controls'
 import { ShowSeasons } from './stale-sessions'
 import { useRouter } from '@tanstack/react-router'
 import { EmptyState } from './ds/notice'
@@ -2428,6 +2429,23 @@ function addressOf(page: FilmPage, address: string | undefined) {
   return page.kind === 'film' ? { film: address } : { show: address }
 }
 
+function usePageShowControls(page: FilmPage, view: TitlePage | null) {
+  const playback = page.viewer?.episodePlayback
+  return useShowControls(
+    playback
+      ? page.seasons.flatMap((s) =>
+          s.episodes.filter(
+            (e) => playback.households[e.season + ':' + e.number],
+          ),
+        )
+      : [],
+    view?.viewerProgress && {
+      ...view.viewerProgress,
+      interrupted: playback?.interrupted,
+    },
+  )
+}
+
 function FilmView({
   page,
   view = null,
@@ -2437,9 +2455,9 @@ function FilmView({
   session,
   ...own
 }: FilmViewProps) {
-  const { viewer } = page
   const providers = view?.watch ?? null
   const pageAddress = addressOf(page, address)
+  const show = usePageShowControls(page, view)
   return (
     <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
@@ -2448,7 +2466,8 @@ function FilmView({
         film={headerFilm(page)}
         badge={<FactsAgeRating details={page.details} />}
       />
-      {(pageAddress.show || !address || viewer) && (
+      {show.controls}
+      {(pageAddress.show || !address || page.viewer) && (
         <FilmShortcuts
           sections={sectionsOf(page)}
           url={pageAddress.show}
@@ -2464,12 +2483,13 @@ function FilmView({
         </div>
         <div className={READ}>
           <FilmSynopsis page={page} />
-          {viewer && (
-            <WhyLines viewer={viewer} breakdown={view?.you?.breakdown} />
+          {page.viewer && (
+            <WhyLines viewer={page.viewer} breakdown={view?.you?.breakdown} />
           )}
           {session?.people}
           {page.kind === 'show' && (
             <ShowSeasons
+              show={show}
               page={page}
               done={done}
               viewerProgress={view?.progress}

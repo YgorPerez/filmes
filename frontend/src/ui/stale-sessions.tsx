@@ -1,7 +1,7 @@
 import { confirmEpisodes, episodeCounts } from '@filmes/finder/episode-marks'
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
-import { EpisodeLead, EpisodeAction } from './film-watch'
+import { EpisodeAction } from './film-watch'
 import { AppLink, BusyLabel } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
 import type {
@@ -790,30 +790,37 @@ function episodeMarking(page: FilmPage, watched: ReadonlySet<string>) {
 }
 
 type ShowSeasonsProps = {
+  show: ReturnType<typeof import('./show-controls').useShowControls>
   page: FilmPage
   done?: ShowDone
   viewerProgress?: { name: string; watched: readonly string[] }
 }
 
-function showLead(page: FilmPage) {
-  const start = page.viewer?.progress?.next ?? page.seasons[0]?.episodes[0]
-  if (!start?.number || !start.season || !start.code) return
-  if (
-    !page.viewer?.episodePlayback?.households[`${start.season}:${start.number}`]
+function seasonList(number: number, children: ReactNode) {
+  return (
+    <div key={number} className="flex flex-col gap-1">
+      <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
+      <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
+    </div>
   )
-    return
-  return { episode: start.episode, code: start.code }
 }
 
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
-export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
+export function ShowSeasons({
+  show,
+  viewerProgress,
+  page,
+  done,
+}: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const marking = episodeMarking(page, watched)
   return (
     <section
+      data-seasons={show.seasons}
+      tabIndex={-1}
       id={SEASONS_ANCHOR}
       aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
       className="flex scroll-mt-6 flex-col gap-4"
@@ -834,18 +841,11 @@ export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
         progress && <Where progress={progress} />
       )}
       <FinderEpisodePicker
+        selection={show.selection}
         key={page.id}
         resume={resume}
-        lead={(select) => (
-          <EpisodeLead start={showLead(page)} select={select} />
-        )}
         seasons={page.seasons}
-        season={(number, children) => (
-          <div key={number} className="flex flex-col gap-1">
-            <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
-            <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
-          </div>
-        )}
+        season={seasonList}
         row={(episode, playing, select, advance, household) => (
           <EpisodeRow
             key={episode.episode}

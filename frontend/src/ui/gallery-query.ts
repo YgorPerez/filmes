@@ -841,9 +841,9 @@ export type WatchlistMarks = ReturnType<typeof useWatchlistMarks>
 const COMPUTING_REFETCH_MS = 5000
 
 /** The Galeria of `search`, a page at a time. */
-export const galleryQuery = (search: GallerySearch) => ({
+export const galleryQuery = (search: GallerySearch, person?: string) => ({
   ...cursorListQuery(
-    ['galeria', search],
+    ['galeria', { search, person }],
     (cursor) => readGallery({ data: { search, cursor } }),
     (page: GalleryPage) => page.next,
   ),
@@ -945,6 +945,7 @@ export function galleryViewOf(
     ...(last?.streaming !== undefined && { streaming: last.streaming }),
     ...(warnings.length > 0 && { warnings }),
     options: first.options,
+    ...(first.suggestions && { suggestions: first.suggestions }),
     ...(first.people !== undefined && { people: first.people }),
     ...(first.computing === true && { computing: true }),
   }

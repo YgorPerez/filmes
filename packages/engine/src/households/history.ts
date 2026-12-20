@@ -14,7 +14,12 @@ import { mergeImportedEpisodes } from '../episodes/facts.ts'
 import { recommend } from '../recommendation/recommend.ts'
 import * as crypto from 'node:crypto'
 import { Clock, Effect } from 'effect'
-import { searchCatalog, type FilmRef } from '../catalog/search.ts'
+import {
+  AGE_RATING_SQL,
+  CLASSIND_PROPERTIES,
+  ratingAge,
+} from '../catalog/credits.ts'
+import { rankedTitles } from '../catalog/search.ts'
 import {
   readAccounts,
   writeAccounts,
@@ -563,29 +568,38 @@ export const playbackCredential = Effect.fnUntraced(function* (
   return yield* debridCredentialOf(h.slug, h.rest.get('torrentio') ?? null)
 })
 
+export const titleSuggestions = Effect.fnUntraced(function* (
+  people: readonly string[],
+  query: string,
+) {
+  const limit = yield* groupLimit(people)
+  return yield* rankedTitles(
+    query,
+    limit
+      ? {
+          sql: AGE_RATING_SQL,
+          params: [...CLASSIND_PROPERTIES, ratingAge(limit.maxRating)],
+        }
+      : undefined,
+  )
+})
+
 export const tvSearch = Effect.fnUntraced(function* (
   token: string,
   person: string,
   query: string,
+  attendees: readonly string[] = [person],
 ) {
   const { members } = yield* paired(token)
-  if (!includesAll(members, [person])) return yield* invalid()
-  const kinds = ['film', 'show'] as const
-  const { films, shows } = yield* searchCatalog({ query, kinds })
-  const found = yield* forChildren([person], [...films, ...shows])
+  if (!attendees.includes(person) || !includesAll(members, attendees))
+    return yield* invalid()
+  const found = yield* titleSuggestions(attendees, query)
   const posters = yield* filmTileMeta(found.map((f) => f.id))
-  const ref = ({ id, title, year }: FilmRef) => ({
-    id,
-    title,
-    year,
-    poster: posters.find((p) => p.id === id)?.poster,
-  })
   return {
-    films: found.map((m) =>
-      'seasons' in m
-        ? { ...ref(m), kind: 'show', seasons: m.seasons }
-        : { ...ref(m), kind: 'film', originalTitle: m.originalTitle },
-    ),
+    films: found.map((item) => ({
+      ...item,
+      poster: posters.find((p) => p.id === item.id)?.poster,
+    })),
   }
 })
 
@@ -1318,6 +1332,7 @@ export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
         {
           household: p.household,
           position: p.position,
+          ...(p.episode && { episode: p.episode }),
           // The poster's bar: only strictly between 0 and 1, and none once
           // she removed the title from Continuar assistindo (#2030).
           ...(fraction !== undefined && !p.dismissed && { fraction }),

@@ -65,7 +65,10 @@ export function TitleSections({
   title: string
   registration: ReactNode
   account: PersonalClient
-  children: ReactNode
+  children: (
+    viewerProgress: TitlePage['viewerProgress'],
+    actions: ReactNode,
+  ) => ReactNode
   name: string
   person: string
   film: string
@@ -165,7 +168,7 @@ export function TitleSections({
       )
       .finally(() => setBusy(false))
   }
-  return (
+  const actions = (
     <>
       {(group || !personal || !page?.you?.version) && registration}
       {personal && page?.you?.version && page.kind !== 'show' && (
@@ -233,7 +236,11 @@ export function TitleSections({
           )}
         </>
       )}
-      {children}
+    </>
+  )
+  return (
+    <>
+      {children(page?.viewerProgress, actions)}
       {!page && failedAttempt === attempt && (
         <View className="gap-2">
           <Text className={quiet}>

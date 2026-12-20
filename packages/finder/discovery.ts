@@ -1,4 +1,5 @@
 import { plural } from './personal-words.ts'
+import { clearGallery, switchGallery } from './title-search.ts'
 import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { Film } from './screens'
@@ -15,6 +16,7 @@ type Group = {
 }
 export type Discovery = {
   films: readonly Film[]
+  suggestions?: readonly Film[]
   groups: Group[]
   total: number | null
   warnings?: readonly string[]
@@ -109,6 +111,7 @@ function pick(
 export function DiscoveryFilters({
   groups,
   filters,
+  otherFilters,
   active,
   change,
   open,
@@ -119,6 +122,7 @@ export function DiscoveryFilters({
 }: {
   groups: Group[]
   filters: Filters
+  otherFilters?: Filters
   active?: string
   change: (next: Filters) => void
   open: (key?: string) => void
@@ -138,7 +142,7 @@ export function DiscoveryFilters({
       'clear',
       'Limpar filtros',
       () => {
-        change(filters.tipo ? { tipo: filters.tipo } : {})
+        change(clearGallery(filters))
         open()
       },
       false,
@@ -204,7 +208,12 @@ export function DiscoveryFilters({
         button(
           key + ':' + value,
           label,
-          () => change(pick(filters, group, value, excluding)),
+          () =>
+            change(
+              key === 'tipo'
+                ? switchGallery(filters, otherFilters)
+                : pick(filters, group, value, excluding),
+            ),
           on || off,
           exclude ? (on ? 'include' : off ? 'exclude' : 'none') : undefined,
         ),

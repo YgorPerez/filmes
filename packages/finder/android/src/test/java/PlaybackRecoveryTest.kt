@@ -29,7 +29,7 @@ class PlaybackRecoveryTest {
 
     @Test
     fun sameTextsAndLimitAsTheWeb() {
-        assertEquals(golden.getInt("automaticSources"), PlaybackRecovery.AUTOMATIC_SOURCES)
+        assertEquals(golden.getString("attempt"), PlaybackRecovery.attemptNote(3))
         assertEquals(golden.getLong("resolverTimeoutMs"), PlaybackRecovery.RESOLVER_TIMEOUT_MS)
         val labels = golden.getJSONObject("labels")
         assertEquals(labels.keys().asSequence().toList(), PlaybackRecovery.LABELS.keys.toList())

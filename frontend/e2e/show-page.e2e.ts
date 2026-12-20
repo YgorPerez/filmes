@@ -72,6 +72,10 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await expect(page).toHaveURL(/\/serie\/tt9050701$/u)
   await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
   await expect(page.getByText('A seguir: T1E1 · Chegada')).toBeVisible()
+  await expect(page.getByText('Você está em dia')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
+  ).toHaveCount(0)
 })
 
 test('confirming across seasons and undoing preserves earlier history', async ({
