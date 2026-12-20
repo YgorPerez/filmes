@@ -1113,6 +1113,21 @@ const SEEN_TAP: Tap = {
   icon: 'eye',
 }
 
+/** "Registrar que vi", the page's form of the watch, as one of the row's buttons. */
+const WATCH_TAP: Tap = {
+  key: 'watch',
+  href: WATCH_HREF,
+  label: FILM_ACTIONS.logWatch,
+  icon: 'plus',
+}
+
+/** How the row says she watched it: on a cover's sheet, an unseen film is Já vi in one tap (#2458); anywhere else, the
+ * watch's form. */
+const logTap = (kind: Kind, viewer: FilmPageViewer, coverSheet: boolean) =>
+  coverSheet && kind === 'film' && !viewer.seen && !viewer.rating
+    ? SEEN_TAP
+    : WATCH_TAP
+
 /** "Quero ver" as one of the row's buttons, when the vote takes the first place (#1648). */
 const WANT_TAP: Tap = {
   key: 'want',
@@ -1132,18 +1147,7 @@ function tapsOf(
 ): Tap[] {
   return [
     ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
-    ...(lead === 'watch'
-      ? []
-      : coverSheet && kind === 'film' && !viewer.seen && !viewer.rating
-        ? [SEEN_TAP]
-        : [
-            {
-              key: 'watch',
-              href: WATCH_HREF,
-              label: FILM_ACTIONS.logWatch,
-              icon: 'plus',
-            } as const,
-          ]),
+    ...(lead === 'watch' ? [] : [logTap(kind, viewer, coverSheet)]),
     ...(onOwnList(viewer)
       ? [
           {

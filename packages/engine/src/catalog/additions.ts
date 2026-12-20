@@ -281,6 +281,25 @@ const tmdbSheets = (additions: ReadonlyArray<CatalogAddition>) =>
     return new Map<string, TmdbMovie | null>(pairs)
   })
 
+/** A sheet TMDB did not give. */
+const NO_SHEET = { title: null, originalTitle: null, year: null, runtime: null }
+
+/** The row a rebuild writes for a film on the list: TMDB's sheet where it
+ * says, else the minimal row the film joined with. */
+const keptRow = (
+  addition: CatalogAddition,
+  sheet: Pick<TmdbMovie, keyof typeof NO_SHEET> | null = NO_SHEET,
+): AddedFilmRow => {
+  const tmdb = sheet ?? NO_SHEET
+  return {
+    tconst: addition.tconst,
+    title: tmdb.title ?? addition.title,
+    originalTitle: tmdb.originalTitle ?? addition.originalTitle,
+    year: tmdb.year ?? addition.year,
+    runtime: tmdb.runtime,
+  }
+}
+
 /** Loads into a rebuild's database the Filmes acrescentados the dumps did
  * not bring, and TMDB's pt-BR title of every one, with their BR
  * certification dated the day each joined. */
@@ -291,16 +310,8 @@ export const keepAddedFilms = (
     const additions = yield* (yield* DataStore).catalogAdditions
     if (additions.length === 0) return
     const sheets = yield* tmdbSheets(additions)
-    for (const addition of additions) {
-      const sheet = sheets.get(addition.tconst)
-      yield* writeAddedFilm(db, {
-        tconst: addition.tconst,
-        title: sheet?.title ?? addition.title,
-        originalTitle: sheet?.originalTitle ?? addition.originalTitle,
-        year: sheet?.year ?? addition.year,
-        runtime: sheet?.runtime ?? null,
-      })
-    }
+    for (const addition of additions)
+      yield* writeAddedFilm(db, keptRow(addition, sheets.get(addition.tconst)))
     const ratings = yield* certificationsOf(
       additions.map((addition) => addition.tconst),
     )

@@ -337,6 +337,13 @@ const cardFromSheet = (
 const hasCardData = (card: Card) =>
   card.poster !== null || card.titlePt !== null || card.overview !== null
 
+/** TMDB's poster of the card; a Filme acrescentado TMDB does not find keeps
+ * the poster it joined with. */
+const cardPoster = (card: Card, film: string, belowFloor: boolean) =>
+  card.poster !== null || !belowFloor
+    ? Effect.succeed(card.poster)
+    : addedPoster(film)
+
 /** The film's card. Fails `unknown_target` on an id out of the Catalog. */
 export const filmCard = (
   request: FilmCardRequest,
@@ -362,9 +369,7 @@ export const filmCard = (
       ...rest,
       ...(movie ? cardFromSheet(rest, movie) : {}),
       ...filmTitles({ brTitle, originalTitle }, card.titlePt),
-      // A Filme acrescentado TMDB does not find keeps the poster it joined
-      // with.
-      poster: card.poster ?? (belowFloor ? yield* addedPoster(found.id) : null),
+      poster: yield* cardPoster(card, found.id, belowFloor),
       synopsis: card.overview ?? movie?.overviewPt ?? null,
       attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
     }

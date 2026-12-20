@@ -358,8 +358,6 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
   if (!truthy(body)) return null
   const minutes = field(body, 'runtime')
   const language = field(body, 'original_language')
-  const title = jsonText(field(body, 'title')) || null
-  const year = /^(\d{4})-/.exec(jsonText(field(body, 'release_date')))
   return {
     directors: list(field(field(body, 'credits'), 'crew'))
       .filter((person) => field(person, 'job') === 'Director')
@@ -374,6 +372,15 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
         ? language
         : null,
     overviewPt: pyStrip(jsonText(field(body, 'overview'))) || null,
+    ...sheetTitlesOf(body),
+  }
+}
+
+/** The genres, titles and year of TMDB's sheet. */
+const sheetTitlesOf = (body: unknown) => {
+  const title = jsonText(field(body, 'title')) || null
+  const year = /^(\d{4})-/.exec(jsonText(field(body, 'release_date')))
+  return {
     genres: list(field(body, 'genres'))
       .map((genre) => jsonText(field(genre, 'name')))
       .filter(Boolean),

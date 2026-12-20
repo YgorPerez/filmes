@@ -66,32 +66,29 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value !== ''
+const orNull =
+  (check: (value: unknown) => boolean) =>
+  (value: unknown): boolean =>
+    value === null || check(value)
+
+/** What each field of an entry must be. */
+const FIELDS: Record<keyof CatalogAddition, (value: unknown) => boolean> = {
+  tconst: (value) => isText(value) && TCONST.test(value),
+  tmdbId: Number.isSafeInteger,
+  addedOn: (value) => isText(value) && DAY.test(value),
+  title: isText,
+  originalTitle: isText,
+  year: orNull(Number.isSafeInteger),
+  poster: orNull(isText),
+}
 
 const additionOf = (value: unknown): CatalogAddition | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const entry = value as Record<string, unknown>
-  const { tconst, tmdbId, addedOn, title, originalTitle, year, poster } = entry
-  if (
-    !isText(tconst) ||
-    !TCONST.test(tconst) ||
-    !Number.isSafeInteger(tmdbId) ||
-    !isText(addedOn) ||
-    !DAY.test(addedOn) ||
-    !isText(title) ||
-    !isText(originalTitle) ||
-    !(year === null || Number.isSafeInteger(year)) ||
-    !(poster === null || isText(poster))
+  const valid = Object.entries(FIELDS).every(([key, check]) =>
+    check(entry[key]),
   )
-    return undefined
-  return {
-    tconst,
-    tmdbId: tmdbId as number,
-    addedOn,
-    title,
-    originalTitle,
-    year: year as number | null,
-    poster,
-  }
+  return valid ? (entry as unknown as CatalogAddition) : undefined
 }
 
 const parsed = (line: string): unknown => {
