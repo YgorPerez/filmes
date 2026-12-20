@@ -20,6 +20,7 @@ import type { usePlayer } from '@filmes/finder/web-player'
 
 const idle = () => undefined
 const player = {
+  diagnostics: () => [],
   source: undefined,
   pending: false,
   recovering: '',
