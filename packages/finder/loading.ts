@@ -117,3 +117,41 @@ export function freshScreen<S extends Shown>(current: S, next: S): S {
   const { shelf } = next as S & { shelf: unknown }
   return { ...current, shelf }
 }
+
+/** Keep the same authorized viewer selection. A refused or superseded
+ * request must never trigger another read for that profile. */
+export async function recoveringShelves<T>(
+  load: () => Promise<T>,
+  fallback: T,
+) {
+  try {
+    return { shelf: await load() }
+  } catch (error) {
+    if (
+      !error ||
+      typeof error !== 'object' ||
+      !('code' in error) ||
+      !['offline', 'timeout'].includes(String(error.code))
+    )
+      throw error
+    return {
+      shelf: fallback,
+      recovery: shelfRecovery(load()),
+    }
+  }
+}
+
+export function shelfRecovery<T>(read: Promise<T>) {
+  return read.then(
+    (shelf) => ({ kind: 'ready' as const, shelf }),
+    (failure: unknown) => ({
+      kind:
+        failure &&
+        typeof failure === 'object' &&
+        'code' in failure &&
+        failure.code === 'pair'
+          ? ('refused' as const)
+          : ('failed' as const),
+    }),
+  )
+}
