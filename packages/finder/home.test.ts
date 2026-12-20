@@ -1,7 +1,7 @@
 import { estimateProgress } from './page-shape.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { searchEntry } from './title-search.ts'
+import { searchEntry, TitleSearch, pressSearchKey } from './title-search.ts'
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
 import {
@@ -260,4 +260,26 @@ void test('estimates keep time for later steps and never report completion durin
     estimateProgress(2, times, 6000, 1),
     'Etapa 3 de 3 · ≈99% · faltam ≈1 s',
   )
+})
+
+void test('Finder keys edit the same query as the device keyboard and submit it', () => {
+  let query = 'Maré'
+  let submitted = ''
+  for (const key of ['Espaço', 'B', '9', 'Apagar', 'A', 'Buscar', 'Limpar']) {
+    void TitleSearch({
+      value: query,
+      change: (value) => {
+        query = value
+      },
+      submit: (value) => {
+        submitted = value
+      },
+      children: (field) => {
+        pressSearchKey(field, key)
+        return null
+      },
+    })
+  }
+  assert.equal(submitted, 'Maré BA')
+  assert.equal(query, '')
 })

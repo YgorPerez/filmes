@@ -14,22 +14,30 @@ const record = (v: unknown): v is Record<string, unknown> =>
 type FileRow = { id: number; path: string; selected: number }
 type Link = Stream
 class Failure extends Error {}
+class ProviderFailure extends Failure {
+  constructor(
+    message: string,
+    readonly diagnostic: string,
+  ) {
+    super(message)
+  }
+}
+
 function fail(reason: string): never {
   throw new Failure(reason)
 }
-async function call(
-  key: string,
-  signal: AbortSignal,
-  path: string,
-  fields?: Record<string, string>,
-) {
-  const reply = await fetch(api + path, {
-    signal,
-    redirect: 'error',
-    headers: { Authorization: 'Bearer ' + key },
-    method: fields ? 'POST' : 'GET',
-    body: fields ? new URLSearchParams(fields) : undefined,
-  })
+function providerCategory(error: unknown, signal: AbortSignal) {
+  if (error instanceof Failure) return 'rejected'
+  if (
+    signal.aborted ||
+    (error instanceof Error && error.name === 'TimeoutError')
+  )
+    return 'timeout'
+  if (error instanceof SyntaxError) return 'malformed'
+  if (error instanceof TypeError) return 'transport'
+  return 'local'
+}
+async function providerReply(reply: Response) {
   if (!reply.ok) {
     if (reply.status === 401) fail('invalid_key')
     if (reply.status === 403) fail('provider_denied')
@@ -37,12 +45,38 @@ async function call(
   }
   if (reply.status === 204 || reply.status === 202) return {}
   const data: unknown = await reply.json()
-  if (!record(data)) fail('provider_unavailable')
+  if (!record(data)) throw new SyntaxError()
   return data
+}
+async function call(
+  key: string,
+  signal: AbortSignal,
+  operation: 'account' | 'add' | 'select' | 'info' | 'link',
+  path: string,
+  fields?: Record<string, string>,
+) {
+  try {
+    const reply = await fetch(api + path, {
+      signal,
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + key },
+      method: fields ? 'POST' : 'GET',
+      body: fields ? new URLSearchParams(fields) : undefined,
+    })
+    return await providerReply(reply)
+  } catch (error) {
+    const category = providerCategory(error, signal)
+    throw new ProviderFailure(reason(error), operation + '/' + category)
+  }
 }
 export async function validateAccount(key: string) {
   try {
-    const account = await call(key, AbortSignal.timeout(5000), 'user')
+    const account = await call(
+      key,
+      AbortSignal.timeout(5000),
+      'account',
+      'user',
+    )
     return account.type === 'premium' ? 'valid' : 'not_premium'
   } catch (error) {
     return reason(error)
@@ -68,11 +102,11 @@ function chooseFile(files: FileRow[], source: Link) {
 }
 const jobs = new Map<string, { expires: number; id: Promise<string> }>()
 async function add(key: string, signal: AbortSignal, hash: string) {
-  const result = await call(key, signal, 'torrents/addMagnet', {
+  const result = await call(key, signal, 'add', 'torrents/addMagnet', {
     magnet: 'magnet:?xt=urn:btih:' + hash,
   })
   if (typeof result.id !== 'string' || !/^\w+$/.test(result.id))
-    fail('provider_unavailable')
+    throw new ProviderFailure('provider_unavailable', 'add/malformed')
   return result.id
 }
 async function job(key: string, source: Link, signal: AbortSignal) {
@@ -123,7 +157,7 @@ async function unrestricted(
     !/^https:\/\/real-debrid\.com\/d\/[a-z0-9_-]+$/i.test(link)
   )
     fail('no_source')
-  const result = await call(key, signal, 'unrestrict/link', {
+  const result = await call(key, signal, 'link', 'unrestrict/link', {
     link,
     remote: '0',
   })
@@ -138,7 +172,7 @@ async function readLink(source: Link, key: string, signal: AbortSignal) {
   const id = await job(key, source, signal)
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
-    const data = await call(key, signal, 'torrents/info/' + id)
+    const data = await call(key, signal, 'info', 'torrents/info/' + id)
     if (
       ['error', 'virus', 'dead', 'magnet_error'].includes(String(data.status))
     )
@@ -147,7 +181,7 @@ async function readLink(source: Link, key: string, signal: AbortSignal) {
     if (!files) continue
     const file = chooseFile(files, source)
     if (data.status === 'waiting_files_selection') {
-      await call(key, signal, 'torrents/selectFiles/' + id, {
+      await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
         files: String(file.id),
       })
       continue
@@ -278,6 +312,8 @@ export async function resolveAddon(
   } catch (error) {
     return {
       error: reason(error),
+      diagnostic:
+        error instanceof ProviderFailure ? error.diagnostic : undefined,
       tried: error instanceof Tried ? error.tried : undefined,
     }
   }

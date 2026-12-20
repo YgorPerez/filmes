@@ -186,6 +186,7 @@ class SourceTest {
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
                     .code(status).message("OK").body(output.toResponseBody())
                     .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
             }.build(), store)
@@ -509,10 +510,38 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun structuredResolverFailureCarriesOnlyTheOperationAndCategory() {
+        failedResolution {
+            putExtra("status", 502).putExtra("diagnostic", "add/rejected")
+                .putExtra("source", """{"error":"provider_unavailable","detail":"private"}""")
+        }
+        val entry = phone.diagnostics().single()
+        assertEquals("provider", entry.reason)
+        assertEquals("json", entry.format)
+        assertEquals("add/rejected", entry.origin)
+        assertFalse(entry.toString().contains("private"))
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun providerHeaderPreservesUnreadableBodyAndResolverOrigin() {
+        failedResolution {
+            putExtra("status", 502).putExtra("source", "<html>private</html>")
+                .putExtra("reason", "provider_unavailable").putExtra("diagnostic", "add/rejected")
+        }
+        val entry = phone.diagnostics().single()
+        assertEquals("provider", entry.reason)
+        assertEquals("unreadable", entry.format)
+        assertEquals("add/rejected", entry.origin)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aGatewayPageIsNamedInsteadOfTheGenericText() {
         val gateway = failedResolution { putExtra("status", 502).putExtra("source", """{"error":{}}""") }
         assertEquals(2, phone.posts.size)
         assertTrue("Tentar novamente" in gateway)
+        assertEquals(listOf("start", "retry"), phone.diagnostics().map { it.operation })
         assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 502" in gateway)
         assertTrue(gateway.toString(), "Não foi possível obter a fonte agora. Tente novamente." in gateway)
         phone.finish()
@@ -1310,5 +1339,23 @@ class SourceTest {
         phone.answer(source(2))
         assertFalse(player.playWhenReady)
         assertEquals(13000L, player.currentPosition)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun replacementGatewayAfterMediaFailureIsDistinctFromStart() {
+        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        ready()
+        phone.intent.putExtra("status", 502).putExtra("source", "<html>private</html>")
+        error()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        val trace = phone.diagnostics()
+        assertEquals(listOf("start", "media", "replacement", "retry"), trace.map { it.operation })
+        assertEquals(502, trace.last().status)
+        assertEquals("unreadable", trace.last().format)
+        assertFalse(Regex("private|fixture|bruno|https|tt9000101").containsMatchIn(trace.toString()))
+        phone.finish()
     }
 }

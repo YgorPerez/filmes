@@ -4,7 +4,6 @@ import android.app.Activity
 import android.net.ConnectivityManager
 import android.net.Network
 import android.app.AlertDialog
-import android.util.Log
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -95,6 +94,9 @@ open class ViewingActivity : Activity() {
     private var monitoring: AutoCloseable? = null
     @Volatile private var revoked = false
     private val ended get() = revoked || isFinishing || isDestroyed
+    private var trace = PlaybackTrace()
+    internal fun diagnostics() = trace.read()
+    private var operation = "start"
     private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
@@ -256,8 +258,13 @@ open class ViewingActivity : Activity() {
         deviceTried = 0
         stalls = 0
         recovering = false
-        if (choices.none { it != active }) return resolve(titleId, 0)
+        if (choices.none { it != active }) return retryResolution()
         overlay.openMenu("Opções", "Fonte", ::optionMenu)
+    }
+
+    private fun retryResolution() {
+        operation = "retry"
+        resolve(titleId, 0)
     }
 
     private fun remember() {
@@ -946,6 +953,7 @@ open class ViewingActivity : Activity() {
         val at = player.currentPosition
         recovering = true
         active = source.next
+        trace.media(stalled = true)
         if (stalls++ == 0) {
             loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
             recoveryActions()
@@ -959,6 +967,7 @@ open class ViewingActivity : Activity() {
         if (stalls == 2 && deviceTried == 0 && choices.any { it > source.next }) {
             fellBack = true
             deviceTried++
+            operation = "replacement"
             resolve(titleId, source.next)
             recoveryActions()
         } else {
@@ -1067,6 +1076,8 @@ open class ViewingActivity : Activity() {
             }
         }
         overlay.panel.close()
+        trace = PlaybackTrace()
+        operation = "start"
         titleId = id
         playerDownload?.close()
         localFailed = false
@@ -1109,7 +1120,6 @@ open class ViewingActivity : Activity() {
             error, episode = episode != null, from = from,
             tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1, status = status
         )
-        Log.w("FinderPlayback", "Source failed: ${error ?: "unknown"}, HTTP $status")
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
             "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
@@ -1125,7 +1135,7 @@ open class ViewingActivity : Activity() {
         // The step that leaves the player comes first, then the same request again, as the web offers it (#2171).
         val step = recovery.actions.firstOrNull { it in LEAVING } ?: return sourceAction(failed = true)
         val leave = leaving(step) ?: return sourceAction(failed = true)
-        loadingChoice = Pair(leave, { resolve(titleId, 0) })
+        loadingChoice = Pair(leave, ::retryResolution)
         loading.offer(PlaybackRecovery.LABELS.getValue(step), PlaybackRecovery.LABELS.getValue("retry"))
         if (isTelevision()) loading.action.requestFocus()
     }
@@ -1358,6 +1368,7 @@ open class ViewingActivity : Activity() {
         fun failed() {
             if (ended || version != generation || replacing) return
             ++resolution
+            trace.media()
             val restore = rollback
             controls.prepared = null
             prepared = null
@@ -1393,6 +1404,7 @@ open class ViewingActivity : Activity() {
                     showTransport()
                 } else if (restore == null) {
                     fellBack = true
+                    operation = "replacement"
                     resolve(id, next)
                 } else {
                     unavailable()
@@ -1465,12 +1477,24 @@ open class ViewingActivity : Activity() {
 
     internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
         val request = resolution
+        val journey = trace
+        val initial = operation
+        operation = "selection"
         val restore = checkpoint == null && !unsaved
         worker.execute {
             if (revoked) return@execute
-            fun attempt() = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
+            fun attempt(step: String): JSONObject {
+                val diagnostic = journey.Attempt(step)
+                return runCatching {
+                    requests.resolve(requireNotNull(token), body, diagnostic).also { diagnostic.finish() }
+                }.getOrElse { failure ->
+                    val answer = failedSource(failure)
+                    diagnostic.finish(answer.optString("error"), failure is PlaybackFailure && failure.parsed)
+                    answer
+                }
+            }
             val local = availableCopy(body) != null
-            val first = if (!local) attempt() else {
+            val first = if (!local) attempt(initial) else {
                 val data = JSONObject().put("local", localSource)
                 if (body.has("episodeId")) {
                     val navigation = runCatching {
@@ -1488,7 +1512,7 @@ open class ViewingActivity : Activity() {
                 data
             }
             val source = if (!revoked && !ended && request == resolution &&
-                first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt() else first
+                first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt("retry") else first
             val found = local || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
@@ -1519,7 +1543,6 @@ open class ViewingActivity : Activity() {
             else -> "app_error"
         })
         if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status)
-        Log.w("FinderPlayback", "Resolver failed", failure)
         return answer
     }
 

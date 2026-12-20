@@ -1134,3 +1134,39 @@ test('Finder rejects unauthorized or malformed live speech and leaves inconclusi
     ).status,
   ).toBe(401)
 })
+
+test.each([
+  ['rejected', () => new Response('private', { status: 503 })],
+  ['malformed', () => new Response('private')],
+  [
+    'timeout',
+    () => {
+      throw new DOMException('private', 'TimeoutError')
+    },
+  ],
+  [
+    'local',
+    () => {
+      throw new Error('private')
+    },
+  ],
+] as const)(
+  'resolver distinguishes %s without forwarding private provider details',
+  async (category, reject) => {
+    const { post, engine } = personalPlayback(useFixture())
+    const key = 'private-' + category
+    await saveDebrid(engine, 'real-debrid', key)
+    const { account } = stubRealDebrid(key)
+    account.valid = true
+    await post('verificar', { household: playback.household, enabled: true })
+    account.reject = reject
+    const reply = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+    })
+    expect(reply.status).toBe(502)
+    expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
+    expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
+  },
+)

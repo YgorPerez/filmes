@@ -10,7 +10,7 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0) :
+internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false) {
@@ -60,14 +60,14 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return status to result.toString()
     }
 
-    fun request(action: String, token: String, body: String? = null): Pair<Int, String> {
+    fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
         if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
         if (action == "perfis") {
             proof = null
             store.lockProfiles()
         }
         val bearer = store.bearer(token)
-        val response = send(action, token, bearer, body)
+        val response = send(action, token, bearer, body, trace)
         val (status, data) = response
         if (status !in 200..299) return response
         if (action == "perfis") {
@@ -122,7 +122,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    private fun send(action: String, token: String, bearer: String, body: String?): Pair<Int, String> {
+    private fun send(action: String, token: String, bearer: String, body: String?, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
         // Membership edits use the live Casa roster. Finder
         // validates additions and removals under the current approval.
         val input = body?.let(::JSONObject)?.takeUnless {
@@ -139,6 +139,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             else -> client
         }
         return transport.newCall(builder.build()).execute().use {
+            trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
             if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
             if (action == "resolver" && !it.isSuccessful) {
@@ -146,30 +147,28 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 val raw = try { it.body?.string().orEmpty() } catch (_: java.io.IOException) { "" }
                 val answer = runCatching { JSONObject(raw) }.getOrNull()
                 val reason = answer?.opt("error") as? String
-                if (PlaybackRecovery.kind(reason) != "unknown" || reason == "torrent_only") return it.code to raw
                 // A gateway may replace the body. Only accept known provider or account codes here.
-                val fallback = if (it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
+                val error = if (reason != null && (PlaybackRecovery.kind(reason) != "unknown" || reason == "torrent_only"))
+                    reason
+                else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
                     header else PlaybackRecovery.httpFailure(it.code)
-                return it.code to JSONObject().put("error", fallback).toString()
+                throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null)
             }
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }
     }
 
-    fun resolve(token: String, body: JSONObject) = post("resolver", token, body)
+    fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null) = post("resolver", token, body, trace)
 
     fun position(token: String, body: JSONObject) = post("posicao", token, body)
 
     /** The external subtitles of a file (#1942); never long enough to hold the film back. */
     fun subtitles(token: String, body: JSONObject) = post("legendas", token, body)
 
-    private fun post(action: String, token: String, body: JSONObject): JSONObject {
-        val (status, source) = request(action, token, body.toString())
-        if (action == "resolver" && status !in 200..299) {
-            val answer = runCatching { JSONObject(source) }.getOrNull()
-            val error = answer?.optString("error").takeUnless { it.isNullOrEmpty() } ?: PlaybackRecovery.httpFailure(status)
-            throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, status)
-        }
+    private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null): JSONObject {
+        val (status, source) = request(action, token, body.toString(), trace)
+        if (action == "resolver" && status !in 200..299)
+            throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
         check(status in 200..299)
         return JSONObject(source)
     }
