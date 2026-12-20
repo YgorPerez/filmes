@@ -1,4 +1,8 @@
-import { sharedSides, type SharedStage } from '@filmes/finder/session-view'
+import {
+  repeatPractice,
+  sharedSides,
+  type SharedStage,
+} from '@filmes/finder/session-view'
 import { PARTICIPATION } from './billboard-lines'
 import {
   useEffect,
@@ -339,7 +343,8 @@ function startOf(event: PointerEvent): Gesture {
   return {
     start,
     axis: null,
-    width: event.currentTarget.getBoundingClientRect().width || PHONE,
+    // A tilted card has a wider bounding box. The voting line stays fixed.
+    width: (event.currentTarget as HTMLElement).offsetWidth || PHONE,
     samples: [{ ...start, t: event.nativeEvent.timeStamp }],
   }
 }
@@ -369,6 +374,52 @@ function nearness(drag: Point, width: number) {
     progress: Math.min(1, Math.abs(d) / line),
     stamp: axis && Math.abs(d) >= line * STAMP_AT ? answerOf(axis, d) : null,
   }
+}
+
+// Drive the same drag, stamp, tint and button as a finger, without submitting a vote.
+export function useDemonstration(
+  demo: Parameters<typeof repeatPractice>[0],
+  expected: 'yes' | 'no' | 'like' | 'dislike',
+) {
+  const frame = useRef(0)
+  const card = useRef<HTMLElement>(null)
+  const [sample, setSample] = useState<ReturnType<typeof preview> | null>(null)
+  useEffect(() => {
+    if (!card.current || still()) return
+    const width = card.current.offsetWidth
+    const stop = repeatPractice(demo, () => {
+      cancelAnimationFrame(frame.current)
+      const start = performance.now()
+      const tick = (now: number) => {
+        const elapsed = Math.max(0, now - start)
+        if (elapsed >= 680) {
+          // Land before re-enabling the spring used for a real release.
+          setSample(preview(STILL, width, true))
+          frame.current = requestAnimationFrame(() => setSample(null))
+          return
+        }
+        const progress =
+          elapsed < 220
+            ? 1 - (1 - elapsed / 220) ** 3
+            : Math.min(1, (680 - elapsed) / 340) ** 2
+        setSample(
+          preview(offset(expected, width * LINE * progress), width, true),
+        )
+        frame.current = requestAnimationFrame(tick)
+      }
+      frame.current = requestAnimationFrame(tick)
+    })
+    return () => {
+      stop?.()
+      cancelAnimationFrame(frame.current)
+      setSample(null)
+    }
+  }, [demo, expected])
+  return { card, reduced: still(), sample: demo !== 'still' && sample }
+}
+
+function preview(drag: Point, width: number, held: boolean) {
+  return { drag, held, ...nearness(drag, width) }
 }
 
 /** A short buzz, where the browser has one and lets the page use it. */
@@ -445,34 +496,30 @@ export function useSwipe({ card, answer, tap, enabled, short }: SwipeOptions) {
     setDrag(STILL)
   }
   return {
-    drag,
-    /** The finger is on the card: it follows with no transition. */
-    held,
-    ...nearness(drag, width),
+    ...preview(drag, width, held),
     reset: () => setDrag(STILL),
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel },
   }
 }
 
 /** Where a card dragged to `drag` sits, turned by how far it went
- * sideways; under reduced motion, where it was. */
+ * sideways, less on a vertical swipe; under reduced motion, where it was. */
 export const placed = (drag: Point) =>
   (drag.x === 0 && drag.y === 0) || still()
     ? undefined
-    : `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x * TURN}deg)`
+    : `translate(${drag.x}px, ${drag.y}px) rotate(${(drag.x || drag.y * 0.55) * TURN}deg)`
+
+function offset(vote: Vote, far: number, from = STILL) {
+  if (vote === 'like' || vote === 'dislike')
+    return { x: from.x, y: vote === 'like' ? -far : far }
+  return { x: vote === 'no' || vote === 'never' ? -far : far, y: from.y }
+}
 
 /** Where a card thrown for `vote` from `from` ends: well past the
  * screen, in the Voto's direction, turning. */
 const thrown = (vote: Vote, from: Point) => {
   const far = Math.max(window.innerWidth, window.innerHeight) * 1.5
-  const to = {
-    want: { x: far, y: from.y },
-    yes: { x: far, y: from.y },
-    no: { x: -far, y: from.y },
-    never: { x: -far, y: from.y },
-    like: { x: from.x, y: -far },
-    dislike: { x: from.x, y: far },
-  }[vote]
+  const to = offset(vote, far, from)
   return `translate(${to.x}px, ${to.y}px) rotate(${EXIT_TURN[vote]}deg)`
 }
 

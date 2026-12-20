@@ -76,13 +76,10 @@ async function startPractice(page: Page) {
   ).toBeVisible()
   const example = phoneSwipe(page).getByRole('article')
   await expect(example.getByText('Topo')).toBeVisible()
-  await example.evaluate(async (card) => {
-    if (!card.getAnimations().length)
-      throw new Error('Missing practice demonstration')
-    await Promise.all(
-      card.getAnimations().map((animation) => animation.finished),
-    )
-  })
+  await expect(example).toHaveCSS('transform', /matrix\([^,]+, 0\.[1-9]/)
+  await snap(page, test.info(), 'practice-tilt', phoneSwipe(page))
+  await expect(example).toHaveCSS('transform', 'none')
+  await expect(phoneSwipe(page)).not.toContainText(/[←↑↓→]/)
   await snap(page, test.info(), 'practice', phoneSwipe(page))
   await practice(page)
 }
@@ -156,6 +153,14 @@ async function practice(page: Page) {
     ['Já vi', 'ArrowDown', 0, 180, 'rgb(245, 154, 60)'],
     ['Gostei', 'ArrowRight', 160, 0, 'rgb(111, 211, 154)'],
   ] as const) {
+    // Observe the short demonstration on animation frames, across the previous card's exit.
+    await page.waitForFunction(
+      (label) =>
+        Array.from(
+          document.querySelectorAll('dialog article, [role="dialog"] article'),
+        ).some((card) => card.textContent?.includes(label)),
+      name,
+    )
     await expect(heading(name)).toBeVisible()
     const stamp = phoneSwipe(page)
       .getByRole('article')
@@ -242,6 +247,44 @@ async function expectLongName(page: Page, name: string) {
     await page.setViewportSize({ width: 390, height: 844 })
   }
 }
+
+test(
+  'practice repeats every two seconds until the card is held',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const guest = await ownPerson('Lia')
+    await loginAsBruno(page)
+    await page.goto('/sessoes/nova')
+    await callPresente(page, guest.name)
+    await recommendWithSwipe(page, '3')
+    const dialog = phoneSwipe(page)
+    await dialog.getByRole('button', { name: 'Começar com Bruno' }).click()
+    await pastTutorial(page)
+    const help = dialog.getByRole('button', { name: 'Como votar' })
+    await expect(help).toBeVisible()
+    const now = Date.now()
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now + 2000)
+    await help.dispatchEvent('click')
+    const card = dialog.getByRole('article')
+    const stamp = card.getByText('Topo')
+    await expect(dialog.getByText('Treino', { exact: true })).toBeVisible()
+    await page.clock.runFor(224)
+    await expect(stamp).toBeVisible()
+    await page.clock.runFor(1760)
+    await expect(stamp).toBeHidden()
+    await page.clock.runFor(240)
+    await expect(stamp).toBeVisible()
+    const box = (await card.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await expect(stamp).toBeHidden()
+    await page.clock.runFor(2000)
+    await expect(card).toHaveCSS('transform', 'none')
+    await expect(stamp).toBeHidden()
+    await page.mouse.up()
+  },
+)
 
 test(
   'two Presentes pass the phone until a match',
@@ -753,11 +796,10 @@ test('replaying practice during a six-person turn leaves votes, ratings, history
   expect(before.report).toMatchObject({ starts: 1, pending: 1 })
   await dialog.getByRole('button', { name: 'Como votar' }).click()
   await expect(dialog.getByRole('article').getByText('Topo')).toBeVisible()
-  expect(
-    await dialog
-      .getByRole('article')
-      .evaluate((card) => card.getAnimations().length),
-  ).toBe(0)
+  await expect(dialog.getByRole('article')).toHaveCSS('transform', 'none')
+  await expect(
+    dialog.getByRole('heading', { name: 'Topo', exact: true }),
+  ).toContainText('→')
   await practice(page)
   await expect(second).toBeVisible()
   expect(await state()).toEqual(before)

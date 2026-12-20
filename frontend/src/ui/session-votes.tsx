@@ -45,6 +45,7 @@ import {
   linkYes,
   cueOf,
   placed,
+  useDemonstration,
   resting,
   useSwipe,
   sharedChoice,
@@ -79,7 +80,7 @@ import {
   type KeptPhone,
   type SavedTurns,
 } from './vote-sides'
-import { SwipeTint, SwipeStamp } from './session-frame'
+import { SwipeTint } from './session-frame'
 import {
   votePath,
   type VoteNotice,
@@ -106,7 +107,7 @@ import { SessionFilmSheet } from './film-view'
 import { takeSheet } from './came-from'
 import { SheetWantedToggle } from './guest-link'
 import { LinkFilmList, VotedOptions } from './session-link'
-import { CARD_WIDTH, VoteCard } from './vote-card'
+import { VoteCard } from './vote-card'
 import type { LinkPerson } from '#/platform/session-link'
 import { PosterCover, TapeCase } from './ds/film-cover'
 import { openStorage } from './billboard-marks'
@@ -563,13 +564,13 @@ function useCardStep(step: CardStepProps) {
   const { film, cast, stage } = step
   const state = useDeckState(step)
   const { sheet, setSheet, quitting, guide } = state
-  const open = () => setSheet(true)
+  const open = () => !quitting && setSheet(true)
   const toss = useThrow(cast)
   const answer = cast
   const enabled = !toss.leaving && !quitting && guide === null
   const swipe = useSwipe({ card: film.id, answer, tap: open, enabled })
   useArrowKeys(!sheet && enabled, answer, open)
-  return { state, toss, swipe, answer, stage, cue: cueOf(swipe, toss) }
+  return { state, open, toss, swipe, answer, stage, cue: cueOf(swipe, toss) }
 }
 
 /** A card up, the next one behind it, and its full sheet when she opens
@@ -586,7 +587,7 @@ function CardStep(props: CardStepProps) {
     <>
       <VotingDialog heading={heading} said={guide ? VOTES.tutorial.card : said}>
         {guide ? (
-          <SwipeTutorial close={guide} />
+          <SwipeTutorial close={guide} film={props.film} />
         ) : (
           <VotingCard step={props} motion={motion} />
         )}
@@ -626,13 +627,19 @@ function VotingCard({
         </div>
       )}
       {/* While Sair asks, the deck waits, and looks it (round 5). */}
-      <DeckStage step={step} motion={motion} />
+      <DeckStage
+        film={film}
+        next={step.next}
+        heading={step.heading}
+        viewer={step.people.find((p) => p.owner)?.slug ?? null}
+        motion={motion}
+      />
       <DeckButtons motion={motion} quitting={quitting} />
     </>
   )
 }
 
-type CardMotion = Omit<ReturnType<typeof useCardStep>, 'state'>
+type CardMotion = Omit<ReturnType<typeof useCardStep>, 'state' | 'open'>
 
 function motionStyle({ swipe, toss }: CardMotion) {
   return (
@@ -669,15 +676,24 @@ function DeckButtons({
  * card measures (`[container-type:size]`): the top card, dragged or
  * thrown, and the next one growing behind it. */
 function DeckStage({
-  step: { film, next, heading, people },
   motion,
+  film,
+  next,
+  heading,
+  viewer = null,
 }: {
-  step: CardStepProps
-  motion: ReturnType<typeof useCardStep>
+  motion: CardMotion & {
+    state?: ReturnType<typeof useDeckState>
+    card?: RefObject<HTMLElement | null>
+    open?: () => void
+  }
+  film: Film
+  next?: Film
+  heading?: CardStepProps['heading']
+  viewer?: string | null
 }) {
   const { swipe, toss, cue, stage, state } = motion
-  const viewer = people.find((p) => p.owner)?.slug ?? null
-  const { quitting, setSheet } = state
+  const quitting = state?.quitting
   return (
     <div
       className={`grid min-h-64 flex-1 place-items-center px-sm py-xs [container-type:size] ${quitting ? 'opacity-50' : ''}`}
@@ -696,7 +712,8 @@ function DeckStage({
         viewer={viewer}
         top={{
           heading,
-          open: () => !quitting && setSheet(true),
+          example: motion.card,
+          open: motion.open,
           stage,
           cue,
           handlers: swipe.handlers,
@@ -1298,10 +1315,10 @@ const BUTTONS = [
 const BUTTON_GROW = 0.18
 
 const SHARED_BUTTONS = [
-  { vote: 'no', icon: 'close', ink: 'text-fg', arrow: '←' },
-  { vote: 'dislike', icon: 'eyeCheck', ink: 'text-fg', arrow: '↓' },
-  { vote: 'like', icon: 'heart', ink: 'text-brand-ink', arrow: '↑' },
-  { vote: 'yes', icon: 'check', ink: 'text-fg', arrow: '→' },
+  { vote: 'no', icon: 'close', ink: 'text-fg' },
+  { vote: 'dislike', icon: 'eyeCheck', ink: 'text-fg' },
+  { vote: 'like', icon: 'heart', ink: 'text-brand-ink' },
+  { vote: 'yes', icon: 'check', ink: 'text-fg' },
 ] as const
 
 function buttonsFor(stage: SharedStage) {
@@ -1354,14 +1371,7 @@ function VoteButtons({
             held={held}
             off={!live || dim}
           />
-          <span className="text-center">
-            {'arrow' in button && (
-              <span aria-hidden="true" className="block">
-                {button.arrow}
-              </span>
-            )}
-            {button.label}
-          </span>
+          <span className="text-center">{button.label}</span>
         </button>
       ))}
     </div>
@@ -3515,30 +3525,6 @@ function StepDots({ place, total }: { place: number; total: number }) {
   )
 }
 
-function useDemonstration(demo: boolean, expected: Exclude<Vote, 'never'>) {
-  const card = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (
-      !demo ||
-      expected === 'want' ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return
-    const move = {
-      yes: 'translateX(35%)',
-      no: 'translateX(-35%)',
-      like: 'translateY(-23%)',
-      dislike: 'translateY(23%)',
-    }[expected]
-    const animation = card.current?.animate(
-      [{ transform: 'none' }, { transform: move }, { transform: 'none' }],
-      { duration: 1100, easing: 'ease-in-out' },
-    )
-    return () => animation?.cancel()
-  }, [demo, expected])
-  return card
-}
-
 function usePractice(close: () => void) {
   const [state, setState] = useState(firstPractice)
   const step = practiceSteps[state.at]!
@@ -3561,7 +3547,7 @@ function usePractice(close: () => void) {
     if (vote === expected) toss.fling(vote, from)
     else attempt(vote)
   }
-  const swipe = useSwipe({
+  const input = useSwipe({
     card: expected,
     answer,
     enabled: !toss.leaving,
@@ -3569,64 +3555,36 @@ function usePractice(close: () => void) {
     short: () => attempt('short'),
   })
   useArrowKeys(!toss.leaving, answer, () => {})
-  const demo = practiceCue(state, swipe.held || toss.leaving) === 'demonstrate'
-  const card = useDemonstration(demo, expected)
-  const cue: Cue | null =
-    cueOf(swipe, toss) ?? (swipe.held ? null : { vote: expected, near: 1 })
+  const demo = practiceCue(state, input.held || toss.leaving)
+  const { card, sample, reduced } = useDemonstration(demo, expected)
+  const swipe = sample ? { ...input, ...sample } : input
+  const cue =
+    cueOf(swipe, toss) ??
+    (!input.held && reduced ? { vote: expected, near: 1 } : null)
   return {
     swipe,
     toss,
     card,
+    reduced,
     expected,
     answer,
     cue,
-    state,
+    lesson: state,
     step,
     stage,
     total: practiceSteps.length,
   }
 }
 
-function ExampleCard({
-  practice,
-}: {
-  practice: ReturnType<typeof usePractice>
-}) {
-  const { card, expected, swipe, toss, cue, stage } = practice
-  return (
-    <div className="grid min-h-64 flex-1 place-items-center overflow-hidden px-sm py-xs [container-type:size]">
-      <article
-        key={expected}
-        ref={card}
-        {...swipe.handlers}
-        onTransitionEnd={(event) => {
-          if (event.target === event.currentTarget) toss.finish()
-        }}
-        style={{
-          width: CARD_WIDTH,
-          ...motionStyle(practice),
-        }}
-        className="relative grid aspect-[2/3] touch-none cursor-grab place-items-center overflow-hidden rounded-md border border-line-strong bg-sunken text-fg-2 select-none"
-      >
-        <InlineIcon name="film" className="size-16" />
-        <span className="absolute inset-x-0 bottom-0 px-lg pb-lg text-title-m text-fg">
-          {VOTES.tutorial.card}
-        </span>
-        {cue && <SwipeStamp stage={stage} {...cue} />}
-      </article>
-    </div>
-  )
-}
-
-function SwipeTutorial({ close }: { close: () => void }) {
+function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
   const practice = usePractice(close)
-  const { expected, cue, state, step, total, swipe } = practice
+  const { expected, cue, lesson, step, total, swipe } = practice
   return (
     <>
       <SwipeTint cue={cue} held={swipe.held} />
       <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
         <span className="text-title-s">Treino</span>
-        <StepDots place={state.at + 1} total={total} />
+        <StepDots place={lesson.at + 1} total={total} />
         <button
           type="button"
           onClick={close}
@@ -3638,7 +3596,18 @@ function SwipeTutorial({ close }: { close: () => void }) {
           {VOTES.tutorial.skip}
         </button>
       </div>
-      <ExampleCard practice={practice} />
+      <DeckStage
+        motion={practice}
+        film={{
+          id: expected,
+          position: 1,
+          title: VOTES.tutorial.card,
+          new: false,
+          mine: null,
+          sheet: null,
+          card: film?.card ?? null,
+        }}
+      />
       <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 py-sm">
         <h2
           key={expected}
@@ -3647,10 +3616,10 @@ function SwipeTutorial({ close }: { close: () => void }) {
           className="text-title-l font-stretch-condensed outline-none"
         >
           {step.title}
+          {practice.reduced && <span aria-hidden="true"> {step.arrow}</span>}
         </h2>
         <p role="status" className="text-body text-fg-2">
-          {state.hint ||
-            'Arraste ' + step.direction + ' ' + step.arrow + ' ou use o botão.'}
+          {lesson.hint || 'Arraste ' + step.direction + ' ou use o botão.'}
         </p>
         {practice.stage === 'reaction' && (
           <p className="text-body text-fg">{practiceRewatch}</p>

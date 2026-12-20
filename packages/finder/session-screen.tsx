@@ -4,6 +4,7 @@ import {
   BackHandler,
   AccessibilityInfo,
   Animated,
+  Easing,
   Image,
   ScrollView,
   Share,
@@ -18,6 +19,7 @@ import { readSessionScreen, type SessionAccess } from './session-access'
 import {
   firstPractice,
   practiceCue,
+  repeatPractice,
   practiceRewatch,
   sharedSides,
   sharedAnswer,
@@ -832,6 +834,7 @@ function SwipeArea({
   posterWidth,
   choose,
   short,
+  onHold,
   children,
 }: {
   tv: boolean
@@ -839,6 +842,7 @@ function SwipeArea({
   stage: SharedStage
   choose: (vote: SharedChoice) => void
   short?: () => void
+  onHold?: (held: boolean) => void
   children: React.ReactNode
 }) {
   const start = useRef({ pageX: 0, pageY: 0 })
@@ -852,13 +856,18 @@ function SwipeArea({
       onStartShouldSetResponder={() => !tv}
       onResponderTerminationRequest={() => false}
       onResponderGrant={(event) => {
+        onHold?.(true)
         start.current = event.nativeEvent
       }}
       onResponderMove={(event) => {
         setPreview(direction(event.nativeEvent))
       }}
-      onResponderTerminate={() => setPreview(undefined)}
+      onResponderTerminate={() => {
+        onHold?.(false)
+        setPreview(undefined)
+      }}
       onResponderRelease={(event) => {
+        onHold?.(false)
         setPreview(undefined)
         const side = direction(event.nativeEvent)
         if (side) choose(sharedSides[stage][side])
@@ -902,28 +911,38 @@ const stamp = {
 
 function PracticeCard({
   step,
-  state,
+  cue,
 }: {
   step: (typeof practiceSteps)[number]
-  state: typeof firstPractice
+  cue: ReturnType<typeof practiceCue>
 }) {
   const [offset] = useState(() => new Animated.Value(0))
+  const [reduced, setReduced] = useState(false)
   const arrow = step.arrow
-  const cue = practiceCue(state, false)
   useEffect(() => {
-    if (cue !== 'demonstrate') return
+    if (cue === 'still') return
+    let stop: ReturnType<typeof repeatPractice>
     let active = true
     const move = (toValue: number) =>
-      Animated.timing(offset, { toValue, duration: 350, useNativeDriver: true })
+      Animated.timing(offset, {
+        toValue,
+        duration: toValue ? 220 : 340,
+        easing: toValue ? Easing.out(Easing.cubic) : Easing.inOut(Easing.cubic),
+        useNativeDriver: true,
+      })
     const motion = Animated.sequence([
       move(arrow === '↑' || arrow === '←' ? -44 : 44),
+      Animated.delay(120),
       move(0),
     ])
     void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (active && !reduced) motion.start()
+      if (!active) return
+      setReduced(reduced)
+      if (!reduced) stop = repeatPractice(cue, () => motion.start())
     })
     return () => {
       active = false
+      stop?.()
       motion.stop()
       offset.setValue(0)
     }
@@ -934,6 +953,12 @@ function PracticeCard({
       style={{
         transform: [
           horizontal ? { translateX: offset } : { translateY: offset },
+          {
+            rotate: offset.interpolate({
+              inputRange: [-44, 44],
+              outputRange: horizontal ? ['-6deg', '6deg'] : ['-3deg', '3deg'],
+            }),
+          },
         ],
       }}
     >
@@ -942,7 +967,7 @@ function PracticeCard({
         <Text
           className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[practiceSide[arrow]]}`}
         >
-          {arrow + ' ' + step.title}
+          {reduced ? arrow + ' ' + step.title : step.title}
         </Text>
       </View>
     </Animated.View>
@@ -959,6 +984,7 @@ function Practice({
   close: () => void
 }) {
   const [state, setState] = useState(firstPractice)
+  const [held, setHeld] = useState(false)
   const step = practiceSteps[state.at]!
   const stage = step.vote === 'like' ? 'reaction' : 'vote'
   useEffect(() => {
@@ -988,9 +1014,10 @@ function Practice({
         posterWidth={posterWidth}
         stage={stage}
         choose={attempt}
+        onHold={setHeld}
         short={() => attempt('short')}
       >
-        <PracticeCard step={step} state={state} />
+        <PracticeCard step={step} cue={practiceCue(state, held)} />
       </SwipeArea>
       <Text accessibilityLiveRegion="polite" className={body + ' text-center'}>
         {state.hint ||
@@ -1014,11 +1041,7 @@ function Practice({
             selected={state.errors >= 2 && vote === step.vote}
             onPress={() => attempt(vote)}
           >
-            <Text className={label}>
-              {state.errors >= 2 && vote === step.vote
-                ? step.arrow + ' ' + words
-                : words}
-            </Text>
+            <Text className={label}>{words}</Text>
           </Choice>
         ))}
       </View>

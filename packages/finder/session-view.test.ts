@@ -95,10 +95,10 @@ void test('practice only advances on the requested action and clears mistakes be
   )
   const short = tryPractice(wrong, 'short')!
   assert.deepEqual(short, { at: 0, errors: 2, hint: 'Arraste um pouco mais' })
-  assert.equal(practiceCue(wrong, false), 'still')
+  assert.equal(practiceCue(wrong, false), 'wait')
   assert.equal(practiceCue(short, false), 'demonstrate')
   assert.equal(practiceCue(short, true), 'still')
-  assert.equal(practiceCue(tryPractice(short, 'no')!, false), 'still')
+  assert.equal(practiceCue(tryPractice(short, 'no')!, false), 'wait')
   assert.deepEqual(tryPractice(short, 'willing'), { ...first, at: 1 })
   assert.deepEqual(
     steps.map((step) => step.vote),

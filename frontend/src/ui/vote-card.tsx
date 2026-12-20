@@ -42,7 +42,7 @@ function ownReason(film: Film): string | null {
 
 /** The card's width: the whole poster (2:3) in the space between the bar
  * and the buttons, at most 460px. */
-export const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
+const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
 
 /** The card's place: the top one where the drag or the throw puts it,
  * the one behind smaller, growing as the top one goes. */
@@ -61,11 +61,12 @@ const cardStyle = (
 /** The top card's parts: its heading, the way to the sheet, its sticker
  * and the drag. */
 export type Top = {
-  heading: RefObject<HTMLHeadingElement | null>
-  open: () => void
+  heading?: RefObject<HTMLHeadingElement | null>
+  open?: () => void
+  example?: RefObject<HTMLElement | null>
   /** The answer the card shows (`Cue`, #1340): from a drag, a throw or
    * a tutorial. */
-  stage?: import('@filmes/finder/session-view').SharedStage
+  stage: import('@filmes/finder/session-view').SharedStage
   cue: Cue | null
   handlers: ReturnType<typeof useSwipe>['handlers']
   style: CSSProperties
@@ -93,6 +94,7 @@ export function VoteCard({
   const style = cardStyle(top, behind)
   return (
     <article
+      ref={top?.example}
       aria-labelledby={top ? titleId : undefined}
       aria-hidden={top ? undefined : true}
       inert={!top}
@@ -105,7 +107,11 @@ export function VoteCard({
       style={style}
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
-      <CardPoster film={film} top={top !== undefined} />
+      {top?.example && !film.card?.poster ? (
+        <Icon name="film" className="size-16 text-fg-2" />
+      ) : (
+        <CardPoster film={film} top={top !== undefined} />
+      )}
       {top?.cue && <SwipeStamp stage={top.stage} {...top.cue} />}
       {/* The card behind keeps its words out of sight until it comes up:
           a drag shows its poster at the edge, not a second title and
@@ -122,7 +128,7 @@ export function VoteCard({
           synopsis={film.sheet?.synopsis ?? null}
           reason={ownReason(film)}
         />
-        {top && <MoreButton open={top.open} />}
+        {top?.open && <MoreButton open={top.open} />}
       </div>
     </article>
   )
