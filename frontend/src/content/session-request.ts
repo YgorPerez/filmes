@@ -351,6 +351,46 @@ function requestFields(input: MutationFields | RequestInput): RequestInput {
   return requestFromFilters(fieldsOf(input))
 }
 
+/** Device requests use the same form fields as Pedir filme. Identity and the
+ * household come from the authenticated client, never from a guide field. */
+export function deviceRequestFields({
+  attendees,
+  request,
+  guide = {},
+}: Record<string, unknown>) {
+  if (
+    !Array.isArray(attendees) ||
+    !attendees.length ||
+    attendees.length > 20 ||
+    !attendees.every(
+      (value: unknown): value is string =>
+        typeof value === 'string' && value.length > 0 && value.length <= 64,
+    ) ||
+    (request !== undefined &&
+      (typeof request !== 'string' || request.length > 400)) ||
+    !guide ||
+    typeof guide !== 'object' ||
+    Array.isArray(guide)
+  )
+    return null
+  const filters: Filters = {}
+  for (const [key, values] of Object.entries(guide)) {
+    if (
+      !/^[a-z][a-z0-9_-]{0,60}$/u.test(key) ||
+      ['constructor', 'casa', 'presentes', 'pedido'].includes(key) ||
+      !Array.isArray(values) ||
+      !values.every(
+        (v: unknown): v is string => typeof v === 'string' && v.length <= 400,
+      )
+    )
+      return null
+    filters[key] = values
+  }
+  filters.presentes = attendees
+  if (request) filters.pedido = [request.trim()]
+  return requestFromFilters(filters)
+}
+
 function requestFromFilters(filters: Filters): RequestInput {
   return {
     request: filters.pedido?.[0],

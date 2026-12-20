@@ -1,3 +1,4 @@
+import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
@@ -474,7 +475,7 @@ export function finderClient(request: Request) {
         throw new Error('Invalid discovery response')
       return page
     },
-    async options(person: string, field: string, query: string) {
+    async options(this: void, person: string, field: string, query: string) {
       const { options } = (await request('explorar', {
         person,
         field,
@@ -482,7 +483,7 @@ export function finderClient(request: Request) {
       })) as { options: Option[] }
       return options
     },
-    async search(person: string, query: string) {
+    async search(this: void, person: string, query: string) {
       const { films } = (await request('buscar', {
         person,
         query: query.trim(),
@@ -490,8 +491,12 @@ export function finderClient(request: Request) {
       if (!Array.isArray(films)) throw new Error('Invalid search response')
       return films
     },
-    async group(attendees: string[]): Promise<ShelfData> {
+    async guide(this: void) {
+      return (await request('sessao', { guide: true })) as RequestGuide
+    },
+    async group(attendees: string[], fields?: object): Promise<ShelfData> {
       const { films, session } = (await request('sessao', {
+        ...fields,
         attendees,
       })) as ShelfData
       return { title: 'Para você', films, ...(session && { session }) }
