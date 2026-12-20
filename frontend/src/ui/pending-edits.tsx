@@ -68,7 +68,13 @@ export function PendingEdits({ person }: { person: string }) {
     else if (one) {
       const result = await retryEdit(one)
       if (result.to && !result.pending) location.assign(result.to)
-    } else await syncEdits(person, client)
+    } else {
+      await syncEdits(person, client).catch(() => undefined)
+      if (hasPendingEdits(person))
+        window.alert(
+          'Não foi possível enviar. Suas alterações continuam neste aparelho.',
+        )
+    }
     if (!one && !hasPendingEdits(person)) logout?.requestSubmit()
   }
   const button = buttonClass({ variant: 'secondary' })
@@ -120,6 +126,10 @@ export function PendingEdits({ person }: { person: string }) {
       ))}
       {logout && (
         <div className="flex flex-wrap gap-2">
+          <p>
+            Para enviar e sair, conecte-se à internet. Trocar de perfil mantém
+            suas alterações.
+          </p>
           <button
             className={button}
             disabled={!rows || busy || rows.some((row) => row.conflict)}
@@ -130,11 +140,22 @@ export function PendingEdits({ person }: { person: string }) {
           <button
             className={button}
             disabled={busy}
-            onClick={() => void resolve(false)}
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Descartar suas alterações pendentes e sair? Não é possível desfazer.',
+                )
+              )
+                void resolve(false)
+            }}
           >
             Descartar e sair
           </button>
-          <button className={button} onClick={() => setLogout(undefined)}>
+          <button
+            className={button}
+            disabled={busy}
+            onClick={() => setLogout(undefined)}
+          >
             Cancelar
           </button>
         </div>

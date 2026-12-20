@@ -416,6 +416,7 @@ test('locked edits require a logout decision without showing their content', asy
   await snap(page, info, 'locked-logout')
   await page.getByText('Cancelar', { exact: true }).click()
   await leave.click()
+  page.once('dialog', (dialog) => dialog.accept())
   await page.getByText('Descartar e sair').click()
   await expect(page).not.toHaveURL(/\/voce$/)
   expect(

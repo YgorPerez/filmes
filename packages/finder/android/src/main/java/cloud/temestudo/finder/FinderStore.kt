@@ -316,24 +316,69 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         ids.any { rows.has(it) }
     }
 
-    fun sendViewings(token: String, post: (JSONObject) -> Int) {
+    private fun eligible(row: JSONObject, person: String) =
+        person == row.getString("person") && household == row.getString("household") &&
+            membership(person) == row.getString("membership") && !locked(person)
+
+    private fun removeViewings(ids: List<String>) = synchronized(DownloadStore.lock) {
+        val rows = viewings()
+        ids.forEach { rows.remove(it) }
+        preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+    }
+
+    /** The exit decision belongs to a single unlocked author in this Casa. */
+    fun exitViewings(person: String, discard: Boolean = false): Boolean = synchronized(DownloadStore.lock) {
+        if (deviceToken() == null) return@synchronized false
+        val rows = viewings()
+        val ids = rows.keys().asSequence().filter { eligible(rows.getJSONObject(it), person) }.toList()
+        if (discard && ids.isNotEmpty()) removeViewings(ids)
+        !discard && ids.isNotEmpty()
+    }
+
+    fun sendViewings(token: String, person: String? = null, post: (JSONObject) -> Int) {
         val batch = synchronized(DownloadStore.lock) { viewings() }
         for (id in batch.keys()) {
             val row = batch.getJSONObject(id)
-            val person = row.getString("person")
             val allowed = synchronized(DownloadStore.lock) {
-                deviceToken() == token && household == row.getString("household") &&
-                    membership(person) == row.getString("membership") && !locked(person)
+                deviceToken() == token && eligible(row, person ?: row.getString("person")) && viewings().has(id)
             }
-            if (!allowed) continue
-            if (post(row) !in 200..299) continue
-            synchronized(DownloadStore.lock) {
-                val rows = viewings()
-                rows.remove(id)
-                preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
-            }
+            if (allowed && post(row) in 200..299) removeViewings(listOf(id))
         }
     }
+
+    /** End local access synchronously. The worker can only finish these already authorized
+     * receipts with their original grant before revoking it. Never persist a departed grant. */
+    fun disconnect(deliver: (String, JSONObject) -> Int, revoke: (String) -> Unit): () -> Unit =
+        synchronized(DownloadStore.lock) {
+            val token = deviceToken()
+            if (token == null) {
+                signOut()
+                return@synchronized {}
+            }
+            val grant = bearer(token)
+            val batch = try {
+                val rows = viewings()
+                rows.keys().asSequence().map { rows.getJSONObject(it) }
+                    .filter { eligible(it, it.getString("person")) }.toList()
+            } finally {
+                signOut()
+            }
+            val finish: () -> Unit = {
+                try {
+                    for (row in batch) {
+                        val id = row.getString("id")
+                        if (!pendingViewing(setOf(id))) continue
+                        when (deliver(grant, row)) {
+                            in 200..299 -> removeViewings(listOf(id))
+                            401, 410 -> break
+                        }
+                    }
+                } finally {
+                    revoke(token)
+                }
+            }
+            finish
+        }
 
     fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null || preferences.read(VIEWING_EDITS) != null
     fun pendingSync() = preferences.read(EDIT_SLOT) != null || hasEvents() || preferences.read(1) != null
