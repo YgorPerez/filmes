@@ -772,8 +772,22 @@ function EpisodePlayback(props: EpisodePlaybackProps) {
 
 /** An episode's "Marcar até aqui" by its place in the order against the
  * next episode's (`after`, -1 when none). */
-const markOf = (place: number, after: number) =>
+const markOf = (place: number, after: number): 'next' | 'later' | null =>
   after < 0 || place < after ? null : place === after ? 'next' : 'later'
+
+function episodeMarking(page: FilmPage, watched: ReadonlySet<string>) {
+  const next = page.viewer?.progress?.next
+  const counts = episodeCounts(page.seasons, watched)
+  const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
+  const after = next ? order.indexOf(next.episode) : -1
+  const positions = new Map(order.map((id, i) => [id, i]))
+  return (episode: string) => ({
+    count: counts.get(episode) ?? 0,
+    mark: counts.has(episode)
+      ? markOf(positions.get(episode) ?? -1, after)
+      : null,
+  })
+}
 
 type ShowSeasonsProps = {
   page: FilmPage
@@ -787,9 +801,7 @@ export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
-  const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
-  const counts = episodeCounts(page.seasons, watched)
-  const after = progress?.next ? order.indexOf(progress.next.episode) : -1
+  const marking = episodeMarking(page, watched)
   return (
     <section
       id={SEASONS_ANCHOR}
@@ -831,12 +843,7 @@ export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
             currentHousehold={household}
             seen={watched.has(episode.episode)}
             viewerName={viewerProgress?.name}
-            count={counts.get(episode.episode) ?? 0}
-            mark={
-              counts.has(episode.episode)
-                ? markOf(order.indexOf(episode.episode), after)
-                : null
-            }
+            {...marking(episode.episode)}
             page={page}
           />
         )}
