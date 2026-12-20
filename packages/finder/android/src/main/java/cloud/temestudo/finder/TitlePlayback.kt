@@ -183,23 +183,36 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         formatId?.let { id -> subtitles.firstOrNull { id == it.id || id.endsWith(":" + it.id) } }
 
     /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
-    internal fun syncState(formatId: String?): SyncState? {
-        speechSync?.state(formatId)?.let { return it }
+    internal fun syncState(formatId: String?): SyncState? =
+        syncControls(formatId)?.takeUnless { it == SyncState.PENDING }
+
+    /** Undo remains available while collecting speech, including between inconclusive replies. */
+    internal fun syncControls(formatId: String?): SyncState? =
+        referenceState(formatId) ?: speechSync?.state(formatId)
+
+    /** A server-aligned track has a separate original file, even while speech checks its timing. */
+    internal fun referenceState(formatId: String?): SyncState? {
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
         return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
     internal fun undoSync(media: Player, formatId: String?) {
-        speechSync?.let { if (it.state(formatId) != null) return it.reset(true) }
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
+        if (subtitle == null) {
+            speechSync?.let { if (it.state(formatId) != null) it.reset(true) }
+            return
+        }
         retime(media, subtitle, subtitle.raw!!, true)
     }
 
     /** Sincronizar de novo: aligned again on the lines around the second the film is at, not saved. */
     internal fun syncAgain(media: Player, formatId: String?) {
-        speechSync?.let { if (it.state(formatId) != null) return it.reset(false) }
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
+        if (subtitle == null) {
+            speechSync?.let { if (it.state(formatId) != null) it.reset(false) }
+            return
+        }
         retime(media, subtitle, subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000, false)
     }
 
@@ -209,6 +222,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
      * and label, so the viewer's choice of it holds; the delay still moves it.
      */
     private fun retime(media: Player, subtitle: ExternalSubtitle, file: String, raw: Boolean) {
+        speechSync?.select(Tracks.EMPTY)
         loaded[subtitle.id] = file
         if (raw) undone += subtitle.id else undone -= subtitle.id
         val playing = media.playWhenReady
@@ -328,8 +342,8 @@ fun titleView(context: Context, playback: TitlePlayback?) = PlayerView(context).
     if (playback?.plan != null) playback.style(this)
 }
 
-/** How a subtitle the server aligned shows (#2048): aligned, or with its own timing after Desfazer. */
-internal enum class SyncState { SYNCED, RAW }
+/** Timing shown in the subtitle panel, including a fit still awaiting evidence. */
+internal enum class SyncState { SYNCED, RAW, PENDING }
 
 internal data class Track(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)

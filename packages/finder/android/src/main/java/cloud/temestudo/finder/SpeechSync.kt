@@ -48,13 +48,13 @@ internal class SpeechSync(
         listen()
     }
 
-    private fun listen() {
-        playback.fit = null
+    private fun listen(keepFit: Boolean = false) {
+        if (!keepFit) playback.fit = null
         playback.speech = null
         pending = false
         observed = null
         val text = pair?.second?.format ?: return
-        if (undone) return
+        if (undone || playback.referenceState(text.id) == SyncState.RAW) return
         val subtitle = subtitles.firstOrNull { text.id == it.id || text.id?.endsWith(":" + it.id) == true }
         if (subtitle?.origin == SubtitleOrigin.TRANSLATED) return
         // Only an unaligned title match has its original timeline in the provider cache.
@@ -99,12 +99,17 @@ internal class SpeechSync(
     fun state(formatId: String?): SyncState? {
         val text = pair?.second ?: return null
         if (formatId != text.format.id) return null
-        return if (undone) SyncState.RAW else if (playback.fit != null) SyncState.SYNCED else null
+        return when {
+            undone -> SyncState.RAW
+            playback.fit != null -> SyncState.SYNCED
+            playback.speech != null -> SyncState.PENDING
+            else -> null
+        }
     }
 
     fun reset(undo: Boolean) {
         undone = undo
-        listen()
+        listen(keepFit = !undo)
     }
 }
 
