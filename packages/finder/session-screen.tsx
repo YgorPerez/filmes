@@ -49,6 +49,7 @@ export type SessionScreenProps = {
 
 export function SessionScreen(props: SessionScreenProps) {
   const { id, tv, access, back, backLabel, posterWidth } = props
+  const [billboard, setBillboard] = useState(false)
   const shared = useRef(false)
   const read = access.read
   const [view, setView] = useState<SessionView | null>(null)
@@ -110,13 +111,17 @@ export function SessionScreen(props: SessionScreenProps) {
   }, [id, read, tv, show])
   return (
     <ScrollView contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}>
-      <Choice quiet onPress={back}>
-        <Text className={link}>{backLabel}</Text>
-      </Choice>
+      {(!view?.shared || billboard || !view.canVote || view.matches) && (
+        <Choice quiet onPress={back}>
+          <Text className={link}>{backLabel}</Text>
+        </Choice>
+      )}
       {view ? (
         <SessionBody
           key={id}
           {...props}
+          billboard={billboard}
+          setBillboard={setBillboard}
           confirm={confirm}
           vote={vote}
           view={view}
@@ -140,6 +145,8 @@ type Vote = (
 ) => Promise<void>
 
 function SessionBody({
+  billboard,
+  setBillboard,
   practiced,
   finishPractice,
   view,
@@ -150,6 +157,8 @@ function SessionBody({
   posterWidth,
 }: SessionScreenProps & {
   view: SessionView
+  billboard: boolean
+  setBillboard: (show: boolean) => void
   confirm: (film: string) => Promise<void>
   vote: Vote
 }) {
@@ -162,7 +171,7 @@ function SessionBody({
   const [individual, setIndividual] = useState(false)
   const [failed, fail] = useState(false)
   const pending = useRef(false)
-  const turn = individual ? undefined : view.shared
+  const turn = billboard ? undefined : view.shared
   const voter = view.members.find((m) => m.person === turn?.person)
   const act = async (
     person: string,
@@ -207,7 +216,7 @@ function SessionBody({
             </Choice>
           ))}
           {error}
-          <Choice preferred onPress={() => setIndividual(true)}>
+          <Choice preferred onPress={() => setBillboard(true)}>
             <Text className={label}>Ver o Cartaz</Text>
           </Choice>
         </>
@@ -239,17 +248,60 @@ function SessionBody({
             <Text className={label}>Sou {voter.name}, começar</Text>
           </Choice>
           {replay}
+          <Choice quiet onPress={() => setBillboard(true)}>
+            <Text className={link}>Ver o Cartaz</Text>
+          </Choice>
           {error}
         </>
       )
     return (
       <>
-        <Text accessibilityRole="header" className={heading}>
-          Vez de {voter.name}
-        </Text>
-        <Text className={body}>
-          Filme {turn.at + 1} de {turn.films.length}
-        </Text>
+        <View>
+          <View className="flex-row items-center gap-2">
+            <Choice
+              compact
+              quiet
+              accessibilityLabel="Voltar ao Cartaz"
+              onPress={() => setBillboard(true)}
+            >
+              <Text className={label}>←</Text>
+            </Choice>
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={'Vez de ' + voter.name}
+              numberOfLines={1}
+              className={
+                tv
+                  ? 'flex-1 text-title-l text-fg'
+                  : 'flex-1 text-title-s text-fg'
+              }
+            >
+              Vez de {voter.name}
+            </Text>
+            <Choice
+              compact
+              quiet
+              accessibilityLabel="Como votar"
+              onPress={() => train(true)}
+            >
+              <Text className={label}>?</Text>
+            </Choice>
+          </View>
+          <View className="min-h-12 flex-row items-center justify-between px-3">
+            <Text className={body}>
+              Filme {turn.at + 1} de {turn.films.length}
+            </Text>
+            {turn.at > 0 && (
+              <Choice
+                compact
+                quiet
+                onPress={() => void act(voter.person, 'undo', film.id)}
+              >
+                <Text className={link}>Desfazer</Text>
+              </Choice>
+            )}
+          </View>
+        </View>
         {turn.goal !== undefined && (
           <Text className={body}>{sharedVoting.progress(turn)}</Text>
         )}
@@ -264,15 +316,9 @@ function SessionBody({
           shared={{ tv, posterWidth }}
           vote={(id, value) => act(voter.person, 'answer', id, value)}
         />
-        {replay}
         {turn.canPass && (
           <Choice onPress={() => void act(voter.person, 'pass', film.id)}>
             <Text className={label}>{sharedVoting.pass}</Text>
-          </Choice>
-        )}
-        {turn.at > 0 && (
-          <Choice onPress={() => void act(voter.person, 'undo', film.id)}>
-            <Text className={label}>Desfazer</Text>
           </Choice>
         )}
         {error}
@@ -297,6 +343,11 @@ function SessionBody({
       )}
       <Members view={view} />
       {missing !== '' && <Text className={body}>{missing}</Text>}
+      {billboard && view.shared && view.canVote && (
+        <Choice preferred primary onPress={() => setBillboard(false)}>
+          <Text className="text-title-s text-on-brand">Voltar à votação</Text>
+        </Choice>
+      )}
       {choose && (
         <View className="gap-2">
           <Text accessibilityRole="header" className={heading}>
@@ -328,7 +379,9 @@ function SessionBody({
           <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
             <Choice
               card
-              preferred={!choose && index === 0 && !view.tonight}
+              preferred={
+                !choose && !view.shared && index === 0 && !view.tonight
+              }
               accessibilityLabel={`${card.number}. ${card.title}`}
               onPress={() => open(card)}
             >
@@ -340,7 +393,9 @@ function SessionBody({
                 Fora do pedido: {card.outsideRequest}
               </Text>
             )}
-            {!choose && view.canVote && <CardVote card={card} vote={vote} />}
+            {!choose && !view.shared && view.canVote && (
+              <CardVote card={card} vote={vote} />
+            )}
           </View>
         ))}
       </ScrollView>
@@ -384,7 +439,7 @@ function SharedMatches({
       {films.map((card, index) => {
         const id = card.id
         return (
-          <View key={id} className="gap-1.5">
+          <View key={id} className="gap-2 rounded-md bg-raised p-4">
             <Text className={heading}>{card.title}</Text>
             {voteLines(card.namedVotes).map((line) => (
               <Text key={line} className={body}>
@@ -393,7 +448,6 @@ function SharedMatches({
             ))}
             {view.canConfirm && (
               <Choice
-                primary
                 preferred={index === 0}
                 accessibilityLabel={sharedVoting.choose + ' · ' + card.title}
                 onPress={() => void select(id)}
@@ -419,7 +473,7 @@ function Tonight({
 }) {
   const [saving, save] = useState(false)
   return (
-    <View className="gap-1.5">
+    <View className="gap-2 rounded-md bg-raised p-4">
       <Text className={label}>{tonightCaption(tonight)}</Text>
       <Text className={heading}>{tonight.title}</Text>
       {voteLines(
@@ -532,19 +586,26 @@ function CardVote({
     </Choice>
   )
   return (
-    <View className="gap-1">
-      {shared && (
+    <View
+      className={
+        shared?.tv ? 'flex-row items-center justify-center gap-6' : 'gap-2'
+      }
+    >
+      {shared ? (
         <>
           <SwipeArea {...shared} choose={choose}>
             <TitleCard film={card} tv={shared.tv} />
           </SwipeArea>
-          <Text className={body}>{card.title}</Text>
-        </>
-      )}
-      {shared ? (
-        <>
-          {sharedChoices(option)}
-          {option('never', 'Nunca mais')}
+          <View
+            className={
+              shared.tv
+                ? 'w-80 gap-1'
+                : 'flex-row flex-wrap justify-center gap-2'
+            }
+          >
+            {sharedChoices(option)}
+            {option('never', 'Nunca mais')}
+          </View>
         </>
       ) : (
         <>
@@ -577,6 +638,7 @@ function SwipeArea({
   const start = useRef({ pageX: 0, pageY: 0 })
   return (
     <View
+      className="self-center"
       style={{ width: posterWidth }}
       onStartShouldSetResponder={() => !tv}
       onResponderTerminationRequest={() => false}
@@ -662,17 +724,19 @@ function Practice({
       <Choice quiet onPress={close}>
         <Text className={link}>Pular</Text>
       </Choice>
-      {sharedChoices((vote, words) => (
-        <Choice
-          preferred={vote === 'willing'}
-          selected={state.errors >= 2 && vote === step.vote}
-          onPress={() => attempt(vote)}
-        >
-          <Text className={label}>
-            {state.errors >= 2 && vote === step.vote ? '→ ' + words : words}
-          </Text>
-        </Choice>
-      ))}
+      <View className="flex-row flex-wrap justify-center gap-2">
+        {sharedChoices((vote, words) => (
+          <Choice
+            preferred={vote === 'willing'}
+            selected={state.errors >= 2 && vote === step.vote}
+            onPress={() => attempt(vote)}
+          >
+            <Text className={label}>
+              {state.errors >= 2 && vote === step.vote ? '→ ' + words : words}
+            </Text>
+          </Choice>
+        ))}
+      </View>
     </>
   )
 }

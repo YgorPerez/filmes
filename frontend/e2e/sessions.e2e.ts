@@ -1391,6 +1391,24 @@ const deckTitle = (title: string | undefined) =>
 const answerTitle = (title: string | undefined) =>
   title === 'Sal & Ferrugem' ? 'Sal e Ferrugem' : title
 
+async function returnToLinkList(
+  participant: Page,
+  info: TestInfo,
+  name: string,
+) {
+  await expect(participant.getByText(name, { exact: true })).toBeVisible()
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await firstTutorial(participant, info)
+  await expect(
+    participant.getByText('Vez de ' + name, { exact: true }),
+  ).toBeInViewport()
+  await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await expect(
+    participant.getByText('Filme 1 de 3', { exact: true }),
+  ).toBeVisible()
+}
+
 async function voteYesNoYes(
   participant: Page,
   info: TestInfo,
@@ -1398,9 +1416,7 @@ async function voteYesNoYes(
   titles: (string | undefined)[],
 ) {
   const [first, second] = titles.map(deckTitle)
-  await expect(participant.getByText(name, { exact: true })).toBeVisible()
-  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
-  await firstTutorial(participant, info)
+  await returnToLinkList(participant, info, name)
   await expect(participant.getByRole('heading', { name: first })).toBeVisible()
   await snap(participant, info, 'sessao-votar')
 
