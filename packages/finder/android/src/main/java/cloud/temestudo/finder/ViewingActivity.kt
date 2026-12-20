@@ -1565,8 +1565,11 @@ open class ViewingActivity : Activity() {
             }
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
-                if (!ended && titleView === view && reason == Player.DISCONTINUITY_REASON_SEEK)
+                if (ended || titleView !== view) return
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                    playback.speechSync?.seek()
                     nextEpisode.clear()
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {

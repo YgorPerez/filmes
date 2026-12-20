@@ -347,9 +347,10 @@ private fun TrackSelectionParameters.choice(type: Int): Format? {
 
 private fun List<Track>.match(choice: Format?): Track? {
     if (choice == null) return null
+    firstOrNull { it.format == choice }?.let { return it }
     val tag = choice.language.orEmpty()
     return filter { track ->
-        if (tag.isBlank() || tag == "und") track.format == choice ||
+        if (tag.isBlank() || tag == "und")
             (choice.label != null && choice.label == track.format.label && track.language == tag)
         else language(track.language) == language(tag)
     }.maxByOrNull { track ->
