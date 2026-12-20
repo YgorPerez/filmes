@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 
 import type { Discovery, Filters } from './discovery'
+import type { CatalogMemory } from './catalog-memory'
 import type { Film } from './screens'
 
 export type Search = {
+  memory?: CatalogMemory
   filters?: Filters
   results?: Discovery
   editing?: boolean

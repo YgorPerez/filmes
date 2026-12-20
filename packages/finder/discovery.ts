@@ -134,7 +134,7 @@ export function DiscoveryFilters({
       'clear',
       'Limpar filtros',
       () => {
-        change({})
+        change(filters.tipo ? { tipo: filters.tipo } : {})
         open()
       },
       false,
