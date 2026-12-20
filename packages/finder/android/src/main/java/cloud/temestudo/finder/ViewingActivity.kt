@@ -54,7 +54,7 @@ open class ViewingActivity : Activity() {
     private lateinit var loading: PlayerLoading
     private var receiverCode: String? = null
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>,
-                              val video: VideoCache.Phone? = null, val local: Boolean = false) {
+                              val video: VideoCache.Phone? = null, val local: Boolean = false, val manual: Boolean = false) {
         /** What the app's engine holds for this source: the torrent, or the link it relays. */
         val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
@@ -236,7 +236,6 @@ open class ViewingActivity : Activity() {
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
     private var active = 0
-    private var manualRecovery = false
     private var external: Intent? = null
 
     private fun fileActions(message: String, details: String) {
@@ -984,10 +983,16 @@ open class ViewingActivity : Activity() {
 
     private var recovering = false
 
+    private fun cancelOpening() {
+        opening?.cancel()
+        requests.cancelResolution()
+    }
+
     private fun recoveryActions() {
         if (!recovering) return
         loadingChoice = Pair({
             ++resolution
+            cancelOpening()
             recovering = false
             stopSource()
             loading.done()
@@ -1011,7 +1016,7 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         trace.media(stalled = true)
-        if (manualRecovery || (remaining <= 0 && deviceTried > 0)) {
+        if (source.manual || (remaining <= 0 && deviceTried > 0)) {
             savePosition()
             rememberFailure(source.data)
             stopSource()
@@ -1159,7 +1164,6 @@ open class ViewingActivity : Activity() {
         blockedFiles.clear()
         attemptedLinks = JSONArray()
         external = null
-        manualRecovery = false
         resetAttempts()
         stalls = 0
         recovering = false
@@ -1239,6 +1243,9 @@ open class ViewingActivity : Activity() {
     private fun rememberFailure(data: JSONObject) {
         val fileId = data.optString("fileId")
         if (fileId.isNotBlank()) failedFiles.add(fileId)
+        val link = data.optString("linkId")
+        if (link.isNotBlank() && (0 until attemptedLinks.length()).none { attemptedLinks.optString(it) == link })
+            attemptedLinks.put(link)
     }
 
     private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
@@ -1257,7 +1264,6 @@ open class ViewingActivity : Activity() {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
             .put("from", from)
-        manualRecovery = manual && controls.prepared == null
         if (manual) body.put("manual", true)
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles
         body.put("failedFiles", JSONArray(excluded)).put("step", true)
@@ -1271,7 +1277,7 @@ open class ViewingActivity : Activity() {
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true)
         fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
-            val source = response?.let { runCatching { parseSource(it).copy(video = video) }.getOrNull() }
+            val source = response?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
                 ?.takeIf {
                     val file = it.data.optString("fileId")
                     if (excluded.isEmpty() || file.isBlank()) it.next > from else file !in excluded
@@ -1552,7 +1558,7 @@ open class ViewingActivity : Activity() {
                     stopSource()
                     load(id, source.copy(data = plain, url = direct), restore)
                 } else if (restore == null &&
-                    (remaining <= 0 || manualRecovery)
+                    (remaining <= 0 || source.manual)
                 ) {
 
                     stopSource()
@@ -1739,8 +1745,7 @@ open class ViewingActivity : Activity() {
     override fun finish() {
         if (isFinishing) return
         if (::loading.isInitialized) {
-            opening?.cancel()
-            requests.cancelResolution()
+            cancelOpening()
             loading.cancel()
         }
         resultPosition()?.let { position ->

@@ -17,6 +17,12 @@ export function playbackFile(
   return createHash('sha256').update(JSON.stringify(key)).digest('hex')
 }
 
+export function remainingFiles(
+  files: readonly Parameters<typeof playbackFile>[0][],
+) {
+  return Math.max(0, new Set(files.map(playbackFile)).size - 1)
+}
+
 /** The cursor still addresses manual choices and clients without history. */
 export function untried(
   next: number,

@@ -1,5 +1,9 @@
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
-import { playbackFile, untried } from '../../server/playback-file'
+import {
+  playbackFile,
+  remainingFiles,
+  untried,
+} from '../../server/playback-file'
 import { readShowProgressView } from './title-page'
 import {
   compatibleTorrent,
@@ -2162,6 +2166,7 @@ async function addonPlayback(
   return response({
     url,
     remaining: resolved.remaining,
+    linkId: resolved.linkId,
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     ...addonSource(resolved, body),
@@ -2239,9 +2244,7 @@ async function torrentPlayback(
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
   return response({
-    remaining: options.step
-      ? new Set(eligible.map(playbackFile)).size - 1
-      : undefined,
+    remaining: options.step ? remainingFiles(eligible) : undefined,
     ...torrentDetails(
       selected,
       options,
@@ -2656,11 +2659,7 @@ async function curatedPlayback(
       body.manual === true
         ? choices.filter((c) => c.next === from + 1)
         : choices,
-      from,
-      failedFiles,
-      step,
-      signal,
-      body.resolution,
+      { from, failedFiles, step, signal, resolution: body.resolution },
       async (key) => {
         const current = await authorizePlayback()
         if (current.exitCode !== 0) return playbackDenied(current.output.error)
@@ -2792,18 +2791,26 @@ function playbackDeadline(cancel?: AbortSignal) {
 
 async function nextSource(
   choices: ReturnType<typeof playbackChoices>,
-  from: number,
-  failedFiles: ReadonlySet<string> | undefined,
-  step: boolean,
-  cancel: AbortSignal | undefined,
-  resolution: unknown,
+  {
+    from,
+    failedFiles,
+    step,
+    signal: cancel,
+    resolution,
+  }: {
+    from: number
+    failedFiles: ReadonlySet<string> | undefined
+    step: boolean
+    signal: AbortSignal | undefined
+    resolution: unknown
+  },
   revalidate: (key: string) => Promise<Response | null>,
 ) {
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
   const signal = playbackDeadline(cancel)
   const candidates = eligibleSources(choices, from, failedFiles, resolution)
   const remaining = step
-    ? new Set(candidates.map((c) => playbackFile(c.authorized))).size - 1
+    ? remainingFiles(candidates.map((c) => c.authorized))
     : undefined
   for (const source of candidates) {
     const { authorized } = source

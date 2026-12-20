@@ -1,5 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
-import { playbackFile, untried } from './playback-file'
+import { playbackFile, remainingFiles, untried } from './playback-file'
 import { addons as listed } from './addons/index'
 import {
   AddonFailure,
@@ -210,7 +210,7 @@ async function unrestricted(
     link,
     remote: '0',
   })
-  return result.download
+  return { url: result.download, linkId: id }
 }
 function availableFiles(data: Record<string, unknown>) {
   if (!Array.isArray(data.files) || !data.files.length) return
@@ -254,7 +254,7 @@ async function held(key: string, signal: AbortSignal) {
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + key },
     })
-    if ([401, 403, 429].includes(reply.status) || reply.status >= 500)
+    if ([401, 403, 429, 451].includes(reply.status) || reply.status >= 500)
       throw new ProviderFailure(
         rejectionReason(reply.status, undefined, false),
         'account/rejected',
@@ -379,8 +379,8 @@ async function firstOpening(
   let failure = 'no_source'
   for (const [skipped, selected] of candidates.entries()) {
     try {
-      const url = await readLink(selected, key, signal, attempted)
-      return { selected, url, skipped, rejected }
+      const { url, linkId } = await readLink(selected, key, signal, attempted)
+      return { selected, url, linkId, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
       if (options.step)
@@ -390,7 +390,7 @@ async function firstOpening(
             next: selected.next,
             reason: failure,
             links: [...attempted],
-            remaining: new Set(candidates.map(playbackFile)).size - 1,
+            remaining: remainingFiles(candidates),
           },
         }
     }
@@ -454,9 +454,8 @@ export async function resolveAddon(
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
-      remaining: options.step
-        ? new Set(compatible.map(playbackFile)).size - 1
-        : undefined,
+      linkId: options.step ? opened.linkId : undefined,
+      remaining: options.step ? remainingFiles(compatible) : undefined,
       fileId: options.failedFiles && playbackFile(selected),
       next: selected.next,
       /** Sources before it that did not open (#2092). */

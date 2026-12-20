@@ -305,8 +305,6 @@ it.each([true, false])(
         throw new Error('Expected a resolver body')
       const { from } = JSON.parse(init.body) as { from: number }
       calls.push(from)
-      if (exhausted && calls.length === 2)
-        return Response.json({ error: 'no_source' }, { status: 404 })
       return Response.json({
         url: 'https://fixture.test/' + from,
         next: from + 1,
@@ -317,13 +315,17 @@ it.each([true, false])(
     const { result } = renderHook(() => usePlayer(film, () => {}))
     await act(() => result.current.play(0))
     await act(() => result.current.play(1, true))
-    if (!exhausted) await act(() => result.current.play(2, true))
-    expect(calls).toEqual([0, 1])
+    if (!exhausted) {
+      await act(() => result.current.play(2, true))
+      await act(() => result.current.play(3, true))
+    }
+    const expected = exhausted ? [0] : [0, 1, 2]
+    expect(calls).toEqual(expected)
     expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
     expect(result.current.failure?.message).toContain('fonte')
     await act(() => result.current.chooseSource(1))
     await act(() => result.current.play(1, true))
-    expect(calls).toEqual([0, 1, 0])
+    expect(calls).toEqual([...expected, 0])
   },
 )
 
@@ -344,4 +346,50 @@ it('keeps a local torrent inside the Finder', async () => {
   await act(() => result.current.play(1, true))
   expect(result.current.failure?.message).toContain('fonte')
   expect(result.current.failure?.links).toBeUndefined()
+})
+
+it('excludes only links that failed and keeps a manual switch deliberate', async () => {
+  const history: string[][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { links, from } = JSON.parse(init.body) as {
+      links: string[]
+      from: number
+    }
+    history.push(links)
+    return Response.json({
+      url: 'https://fixture.test/' + from,
+      next: from + 1,
+      sources: [1, 2, 3],
+      linkId: 'opaque' + from,
+      manualFallback: true,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  await act(() => result.current.play(0))
+  await act(() => result.current.chooseSource(2))
+  await act(() => result.current.play(2, true))
+  expect(history).toEqual([[], ['opaque0'], ['opaque0'], []])
+  expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
+})
+
+it('keeps malformed response excerpts out of diagnostics and warnings', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    vi.stubGlobal('fetch', async () => new Response('private-body'))
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    expect(result.current.diagnostics()).toMatchObject([
+      { reason: 'malformed' },
+    ])
+    expect(warn.mock.calls.flat().map(String).join(' ')).not.toContain(
+      'private-body',
+    )
+  } finally {
+    warn.mockRestore()
+  }
 })

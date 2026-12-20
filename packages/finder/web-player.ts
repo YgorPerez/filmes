@@ -564,6 +564,7 @@ export type Source = {
   nextEpisode?: { episode: string; code: string; title: string }
   url: string
   fileId?: string
+  linkId?: string
   rejectedFiles?: string[]
   next: number
   sources: number[]
@@ -943,7 +944,7 @@ function failureOf(
     others: (source?.sources.length ?? 0) > 1,
     status: answered ? error.status : undefined,
   })
-  console.warn('Playback failed', details, error)
+  console.warn('Playback failed', details)
   return { mediaFailed, message, actions, details }
 }
 
@@ -1056,6 +1057,8 @@ function useSource(
   function mediaFailure(trigger: 'silent' | 'stalled' | 'error') {
     trace.media(trigger)
     if (source?.fileId) failedFiles.current.add(source.fileId)
+    if (source?.linkId && !links.current.includes(source.linkId))
+      links.current.push(source.linkId)
   }
   async function play(
     from: number,
@@ -1073,7 +1076,6 @@ function useSource(
       setRecovering('')
     }
     // Preparation is temporary. Keep confirmed failures across explicit retries.
-    const picked = manual && !!failure?.mediaFailed
     const work = new AbortController()
     controller.current?.abort()
     controller.current = work
@@ -1137,7 +1139,7 @@ function useSource(
     try {
       chosen = {
         ...(await resolve()),
-        ...(picked && { manual: true }),
+        ...(manual && { manual: true }),
         // The player says the last one did not open (#2052), or that the
         // one she chose took over (#2097).
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
@@ -1344,9 +1346,9 @@ function useLocalEngine(props: FilmPlayerProps) {
       finish,
       signal,
     )
-    const value = (await response.json().catch((error: unknown) => {
+    const value = (await response.json().catch(() => {
       finish(response, 'malformed')
-      throw error
+      throw new PlaybackProblem('app_error')
     })) as T & { advance?: Advance; fileId?: string }
     signal.throwIfAborted()
     finish(response, value.advance?.reason, true)
