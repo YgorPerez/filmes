@@ -153,54 +153,103 @@ function advanceShared(
   request: CastVotesRequest,
 ) {
   const { person, shared } = request
-  const attendees = sessionAttendees(front)
   const turn = readTurn(front)
-  const empty = { ...request, votes: [], seen: [], never: [], rewatch: [] }
   if (shared === 'start') {
-    if (turn || attendees.length < 2 || sessionVoters(front).size) return null
-    saveTurn(front, {
-      order: [person, ...attendees.filter((p) => p !== person)],
-      films: nextDeck(front, person).map((f) => f.id),
-      answers: [],
-      rewatch: [],
-      handoff: false,
-    })
-    return empty
+    if (turn) return null
+    const first = firstTurn(front, person)
+    if (!first) return null
+    saveTurn(front, first)
+    return pendingVotes(request)
   }
   if (!turn || turn.order[0] !== person) return null
-  const { films, order } = turn
-  const answers = [...turn.answers]
-  const film = films[answers.length]
+  const film = turn.films[turn.answers.length]
   if (!film || film !== request.deck?.[0]) return null
-  if (turn.handoff) {
-    if (shared !== 'begin') return null
-    saveTurn(front, { ...turn, handoff: false })
-    return empty
+  return updateTurn(front, request, turn, film)
+}
+
+function updateTurn(
+  front: Map<string, YamlValue>,
+  request: CastVotesRequest,
+  turn: StoredTurn,
+  film: string,
+) {
+  const { shared } = request
+  if (turn.handoff || shared === 'undo') {
+    const next = resumeTurn(turn, shared)
+    if (!next) return null
+    saveTurn(front, next)
+    return pendingVotes(request)
   }
-  if (shared === 'undo' && answers.length) {
-    answers.pop()
-    saveTurn(front, {
-      ...turn,
-      answers,
-      rewatch: turn.rewatch.filter((id) => id !== films[answers.length]),
-    })
-    return empty
+  if (shared === 'pass' && sharedTurnOf(front)?.canPass)
+    return finishTurn(front, request, turn)
+  if (shared !== 'answer') return null
+  return answerTurn(front, request, turn, film)
+}
+
+function answerTurn(
+  front: Map<string, YamlValue>,
+  request: CastVotesRequest,
+  turn: StoredTurn,
+  film: string,
+) {
+  const answer = answerFor(request, film)
+  if (!answer) return null
+  const answers: StoredTurn['answers'] = [...turn.answers, answer]
+  const rewatch = request.rewatch?.includes(film)
+    ? [...turn.rewatch, film]
+    : turn.rewatch
+  const next = { ...turn, answers, rewatch }
+  if (answers.length === turn.films.length)
+    return finishTurn(front, request, next)
+  saveTurn(front, next)
+  return pendingVotes(request)
+}
+
+function pendingVotes(request: CastVotesRequest) {
+  return { ...request, votes: [], seen: [], never: [], rewatch: [] }
+}
+
+function firstTurn(front: YamlMapping, person: string): StoredTurn | null {
+  const attendees = sessionAttendees(front)
+  if (attendees.length < 2 || sessionVoters(front).size) return null
+  return {
+    order: [person, ...attendees.filter((p) => p !== person)],
+    films: nextDeck(front, person).map((f) => f.id),
+    answers: [],
+    rewatch: [],
+    handoff: false,
   }
-  const rewatch = [...turn.rewatch]
-  if (shared === 'answer') {
-    const answer =
-      request.seen?.find((g) => g.film === film)?.reaction ??
-      (request.never?.includes(film)
-        ? 'never'
-        : request.votes.find((v) => v.film === film)?.vote)
-    if (!answer) return null
-    answers.push(answer)
-    if (request.rewatch?.includes(film)) rewatch.push(film)
-    if (answers.length < films.length) {
-      saveTurn(front, { ...turn, answers, rewatch })
-      return empty
-    }
-  } else if (shared !== 'pass' || !sharedTurnOf(front)?.canPass) return null
+}
+
+function resumeTurn(
+  turn: StoredTurn,
+  action: SharedAction | undefined,
+): StoredTurn | null {
+  if (turn.handoff)
+    return action === 'begin' ? { ...turn, handoff: false } : null
+  if (!turn.answers.length) return null
+  const answers = turn.answers.slice(0, -1)
+  return {
+    ...turn,
+    answers,
+    rewatch: turn.rewatch.filter((id) => id !== turn.films[answers.length]),
+  }
+}
+
+function answerFor(request: CastVotesRequest, film: string) {
+  return (
+    request.seen?.find((g) => g.film === film)?.reaction ??
+    (request.never?.includes(film)
+      ? 'never'
+      : request.votes.find((v) => v.film === film)?.vote)
+  )
+}
+
+function finishTurn(
+  front: Map<string, YamlValue>,
+  request: CastVotesRequest,
+  { films, order, answers, rewatch }: StoredTurn,
+) {
   const survivors = films.filter((_, i) => answers[i] === 'yes')
   saveTurn(front, {
     order: survivors.length ? order.slice(1) : order,
@@ -734,6 +783,46 @@ const recordSeen = (
     addGestures(front, request.person, seen, today, byOwner ? today : null)
   })
 
+function submissionDone(
+  front: YamlMapping,
+  request: CastVotesRequest,
+  shared: SharedTurn | undefined,
+) {
+  return request.shared
+    ? !shared || shared.handoff || shared.films.length === 0
+    : turnDone(request.deck ?? answered(request), {
+        votes: [...latestVotes(front, request.person)].map(([film, vote]) => ({
+          film,
+          vote,
+        })),
+        seen: [...gesturedFilms(front)]
+          .filter(([, people]) => people.includes(request.person))
+          .map(([film]) => film),
+      })
+}
+
+function applyVotes(
+  front: Map<string, YamlValue>,
+  person: string,
+  cast: ReadonlyMap<string, VoteValue>,
+  screen: ReadonlyArray<ShownFilm>,
+  today: string,
+) {
+  if (cast.size > 0) addVotes(front, person, cast, today)
+  const { dropped, keep } = leaving(front, screen)
+  const match = cast.size ? matchOf(front, keep) : undefined
+  const matched = screen.find((film) => film.id === match)
+  if (matched !== undefined) recordMatch(front, matched, person, today)
+  return {
+    dropped,
+    keep,
+    match:
+      matched === undefined
+        ? null
+        : { film: matched.id, title: matched.title ?? matched.id },
+  }
+}
+
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
 const recordVotes = (
@@ -762,18 +851,16 @@ const recordVotes = (
       today,
     )
     yield* recordSeen(db, request, front, seen, today, owner)
-    if (cast.size > 0) addVotes(front, request.person, cast, today)
-    const { dropped, keep } = leaving(front, screen)
-    const matched =
-      cast.size > 0
-        ? screen.find((f) => f.id === matchOf(front, keep))
-        : undefined
-    if (matched !== undefined)
-      recordMatch(front, matched, request.person, today)
-    if (!request.shared && (cast.size || seen.length))
-      front.delete('shared_turn')
-    if (request.shared || cast.size > 0 || seen.length > 0)
-      yield* writeSession(id, front, session.body)
+    const { dropped, keep, match } = applyVotes(
+      front,
+      request.person,
+      cast,
+      screen,
+      today,
+    )
+    const changed = cast.size > 0 || seen.length > 0
+    if (!request.shared && changed) front.delete('shared_turn')
+    if (request.shared || changed) yield* writeSession(id, front, session.body)
 
     const shared = sharedTurnOf(front)
     const result: CastVotes = {
@@ -785,23 +872,8 @@ const recordVotes = (
       keep,
       dropped,
       vetoes,
-      match:
-        matched === undefined
-          ? null
-          : { film: matched.id, title: matched.title ?? matched.id },
-      turnDone: request.shared
-        ? !shared || shared.handoff || shared.films.length === 0
-        : turnDone(request.deck ?? answered(request), {
-            votes: [...latestVotes(front, request.person)].map(
-              ([film, vote]) => ({
-                film,
-                vote,
-              }),
-            ),
-            seen: [...gesturedFilms(front)]
-              .filter(([, people]) => people.includes(request.person))
-              .map(([film]) => film),
-          }),
+      match,
+      turnDone: submissionDone(front, request, shared),
       warnings,
     }
     return result
