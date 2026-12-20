@@ -14,7 +14,7 @@ import {
   playback,
 } from '../../test/finder'
 import { finderClient } from '@filmes/finder/client'
-import { tvTitleSearch } from '@filmes/finder/title-search'
+import { tvTitleSearch } from '@filmes/finder/tv-title-search'
 import type { TitleCard } from '@filmes/finder/title-card'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import { galleryPage } from './people'
