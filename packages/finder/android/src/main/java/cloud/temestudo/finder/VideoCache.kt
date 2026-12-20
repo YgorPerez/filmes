@@ -94,6 +94,11 @@ internal object VideoCache {
         return requireNotNull(current)
     }
 
+    private fun checked(app: Context, bytes: Long, key: String) =
+        CacheDataSource.Factory().setCache(CheckedRanges(shared(app, bytes)))
+            .setCacheKeyFactory { key }
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
     /** Probe once per resolved phone source, on the playback worker. A URL alone
      * cannot authorize a replay. A weak validator cannot identify byte ranges. */
     private fun validated(context: Context, url: String, scope: String, bytes: Long): DataSource.Factory? {
@@ -115,9 +120,7 @@ internal object VideoCache {
         }.build()
         val key = digest(JSONArray(listOf(scope, resource.toString(), tag, size)).toString())
         val upstream = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("If-Match" to tag))
-        val cache = CheckedRanges(shared(context.applicationContext, bytes))
-        return CacheDataSource.Factory().setCache(cache)
-            .setCacheKeyFactory { key }
+        return checked(context, bytes, key)
             .setUpstreamDataSourceFactory {
                 val http = upstream.createDataSource()
                 object : DataSource by http {
@@ -132,15 +135,24 @@ internal object VideoCache {
                     }
                 }
             }
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
-    fun direct(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
-               link: String = url): DataSource.Factory {
+    fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
+               link: String = url, torrent: Boolean = false): DataSource.Factory {
         val app = context.applicationContext
         // Only the main file may hit this cache. Subtitles, segments and unsupported
         // sources follow the original route, including the local relay when present.
-        val cached by lazy { runCatching { validated(app, link, scope, bytes) }.getOrNull() }
+        val cached by lazy {
+            runCatching {
+                if (!torrent) return@runCatching validated(app, link, scope, bytes)
+                if (bytes <= 0) return@runCatching null
+                // The engine verifies torrent pieces before serving them. Only the port
+                // changes on restart. Check the persisted bytes again on every hit.
+                val file = identity(url) ?: return@runCatching null
+                val key = digest(JSONArray(listOf("torrent", scope, file)).toString())
+                checked(app, bytes, key).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
+            }.getOrNull()
+        }
         val other = DefaultDataSource.Factory(app)
         return DataSource.Factory {
             object : DataSource {
@@ -156,7 +168,7 @@ internal object VideoCache {
                     active = source
                     listeners.forEach(source::addTransferListener)
                     return source.open(if (video == null) spec else spec.buildUpon()
-                        .setUri(link).setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build())
+                        .setUri(if (torrent) url else link).setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build())
                 }
                 override fun read(buffer: ByteArray, offset: Int, length: Int) =
                     checkNotNull(active).read(buffer, offset, length)
