@@ -644,7 +644,10 @@ function CardStep({
               })}
             />
             {voteLines(film.namedVotes).map((line) => (
-              <p key={line} className="text-center text-body-m">
+              <p
+                key={line}
+                className="mx-auto w-full max-w-[30rem] px-4 text-center text-body-m wrap-anywhere"
+              >
                 {line}
               </p>
             ))}
@@ -691,7 +694,7 @@ function CardStep({
 /** What the last post did, on the deck. */
 function DeckStatus({ status }: { status: ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-4">
+    <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 pb-xs">
       {status}
     </div>
   )
@@ -795,7 +798,7 @@ function DeckStage({
 }) {
   return (
     <div
-      className={`grid min-h-0 flex-1 place-items-center px-sm py-xs [container-type:size] ${dim ? 'opacity-50' : ''}`}
+      className={`grid min-h-64 flex-1 place-items-center px-sm py-xs [container-type:size] ${dim ? 'opacity-50' : ''}`}
     >
       {next && (
         <VoteCard
@@ -851,7 +854,7 @@ function DeckDialog({
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
       // Before the JavaScript opens it, it still covers the page (#1038).
-      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-raised p-0 text-fg"
+      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-x-hidden overflow-y-auto border-0 bg-canvas p-0 font-ui text-fg"
     >
       <p role="status" className="sr-only">
         {said}
@@ -956,15 +959,51 @@ function DeckBar({
   // link, and the browser's back takes an answer back.
   const live = useHydrated()
   return (
-    <div className="mx-auto flex w-full max-w-page items-center gap-xs px-4 pt-top-safe">
-      {exit && <DeckExit {...exit} voted={exit.voted && live} />}
-      <DeckPlace place={place} total={total} voter={voter} />
-      {live && <HelpButton show={help} />}
-      {back && live && (
+    <div className="mx-auto w-full max-w-[30rem] px-4 pt-top-safe">
+      <div className="flex items-center gap-sm">
+        {exit && <DeckExit {...exit} voted={exit.voted && live} />}
+        {voter && (
+          <span aria-hidden="true">
+            <Avatar person={voter} named />
+          </span>
+        )}
+        <strong className="flex-1 truncate text-title-s">
+          {voter ? `Vez de ${voter.name}` : VOTES.title}
+        </strong>
+        {live && <HelpButton show={help} />}
+      </div>
+      <DeckProgress place={place} total={total} back={back} live={live} />
+    </div>
+  )
+}
+
+function DeckProgress({
+  place,
+  total,
+  back,
+  live,
+}: Pick<Parameters<typeof DeckBar>[0], 'place' | 'total' | 'back'> & {
+  live: boolean
+}) {
+  return (
+    <div className="flex min-h-touch items-center gap-md">
+      <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
+        {VOTES.of(place, total)}
+      </span>
+      <div
+        aria-hidden="true"
+        className="h-1 flex-1 overflow-hidden rounded-full bg-sunken"
+      >
+        <div
+          className="h-full rounded-full bg-brand"
+          style={{ width: (place / total) * 100 + '%' }}
+        />
+      </div>
+      {live && (
         <button
           type="button"
-          onClick={back.undo}
-          disabled={back.busy}
+          onClick={back?.undo}
+          disabled={!back || back.busy}
           className={buttonVariants({
             variant: 'link',
             className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
@@ -1000,16 +1039,16 @@ function DeckExit({
       aria-label={VOTES.leaveUnsent}
       className={look}
     >
-      <InlineIcon name="home" className="size-6" />
+      <InlineIcon name="arrow" className="size-6 rotate-180" />
     </button>
   ) : (
     <AppLink
       href={href}
       onClick={inPlace(close)}
-      aria-label={VOTES.leave}
+      aria-label={close ? 'Voltar ao Cartaz' : VOTES.leave}
       className={look}
     >
-      <InlineIcon name="home" className="size-6" />
+      <InlineIcon name="arrow" className="size-6 rotate-180" />
     </AppLink>
   )
 }
@@ -1021,37 +1060,6 @@ const inPlace = (close: (() => void) | undefined) =>
     event.preventDefault()
     close()
   })
-
-/** Who votes and where she is: on a phone the bar has room for her
- * colour and initial only, and the name is still read. */
-function DeckPlace({
-  place,
-  total,
-  voter,
-}: {
-  place: number
-  total: number
-  voter: Voter | null
-}) {
-  return (
-    <p className="flex min-w-0 flex-1 items-center gap-xs text-caption text-fg-2 tabular-nums">
-      {voter && (
-        <>
-          <span aria-hidden="true">
-            <Avatar person={voter} />
-          </span>
-          <strong className="truncate text-fg max-[480px]:sr-only">
-            {voter.name}
-          </strong>
-          <span aria-hidden="true" className="max-[480px]:hidden">
-            ·
-          </span>
-        </>
-      )}
-      <span className="whitespace-nowrap">{VOTES.of(place, total)}</span>
-    </p>
-  )
-}
 
 /** "?", which opens the tutorial again (#1341). */
 function HelpButton({ show }: { show: () => void }) {
@@ -2554,10 +2562,14 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
         <h2 tabIndex={-1} className={HEADING}>
           {sharedVoting.title}
         </h2>
-        <p className="max-w-[28rem] text-body-l text-balance">
-          {sharedVoting.lead}{' '}
-          {props.sharedPlan && sharedVoting.plan(props.sharedPlan)}
+        <p className="text-body-l text-balance text-fg-2">
+          {sharedVoting.lead}
         </p>
+        {props.sharedPlan && (
+          <p className="rounded-md bg-raised p-md text-body-m text-balance">
+            {sharedVoting.plan(props.sharedPlan)}
+          </p>
+        )}
         <div className="flex w-full max-w-[28rem] flex-col gap-sm">
           {props.members.map((member) => (
             <button
@@ -2784,32 +2796,54 @@ function SharedMatches({
   return (
     <Between title={sharedVoting.results} lead={sharedVoting.discuss}>
       {failed && <p role="alert">Não deu para confirmar. Tente de novo.</p>}
-      <div className="flex w-full max-w-[28rem] flex-col gap-lg text-left">
+      <div className="flex w-full flex-col divide-y divide-line text-left">
         {films.map((film) => (
-          <div key={film.id} className="flex items-center gap-md">
-            <MatchPoster film={film} />
-            <div className="flex flex-col items-start gap-xs">
-              <h3 className="text-title-m">{film.title}</h3>
-              {voteLines(film.namedVotes).map((line) => (
-                <p className="text-body-m text-fg-2" key={line}>
-                  {line}
-                </p>
-              ))}
-              <button
-                disabled={saving}
-                type="button"
-                className={buttonVariants()}
-                aria-label={sharedVoting.choose + ' · ' + film.title}
-                onClick={() => void select(film.id)}
-              >
-                {sharedVoting.choose}
-              </button>
-            </div>
-          </div>
+          <MatchChoice
+            key={film.id}
+            film={film}
+            saving={saving}
+            select={select}
+          />
         ))}
       </div>
       <ToCartaz close={close} />
     </Between>
+  )
+}
+
+function MatchChoice({
+  film,
+  saving,
+  select,
+}: {
+  film: PhoneFilm
+  saving: boolean
+  select: (id: string) => Promise<void>
+}) {
+  return (
+    <div className="flex items-center gap-md py-md">
+      <MatchPoster film={film} />
+      <div className="flex flex-col items-start gap-xs">
+        <h3 className="text-title-m">{film.title}</h3>
+        {voteLines(film.namedVotes).map((line) => (
+          <p className="text-body-m text-fg-2" key={line}>
+            {line}
+          </p>
+        ))}
+        <button
+          disabled={saving}
+          type="button"
+          className={buttonVariants({
+            variant: 'commit',
+            className: 'mt-xs',
+          })}
+          aria-label={sharedVoting.choose + ' · ' + film.title}
+          onClick={() => void select(film.id)}
+        >
+          {sharedVoting.choose}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -3296,16 +3330,16 @@ function PhoneDialog({ children }: { children: ReactNode }) {
       // Esc never drops the turns: the way out is the Cartaz's link.
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto border-0 bg-raised p-0 text-fg"
+      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto border-0 bg-canvas p-0 font-ui text-fg"
     >
-      <div className="mx-auto flex w-full max-w-page flex-1 flex-col items-center justify-center gap-xl px-4 pt-top-safe pb-tab-safe text-center">
+      <div className="mx-auto flex w-full max-w-[30rem] flex-1 flex-col items-center justify-center gap-md px-4 pt-top-safe pb-tab-safe text-center wrap-anywhere">
         {children}
       </div>
     </dialog>
   )
 }
 
-const HEADING = 'text-display text-balance outline-none'
+const HEADING = 'text-display font-stretch-condensed text-balance outline-none'
 
 type HandOffProps = {
   shared?: boolean
@@ -3478,7 +3512,7 @@ function Match({
         {most ? match.most : names ? match.title : match.alone}
       </h2>
       {most && <p className="text-body-l text-fg-2">{match.mostLead}</p>}
-      <div ref={rise} className="w-[min(56vw,240px)]">
+      <div ref={rise} className="w-[min(56vw,32dvh,240px)]">
         <TapeCase
           cover={
             <PosterCover
@@ -3492,9 +3526,13 @@ function Match({
         />
       </div>
       <p className="text-title-l text-balance">{film.title}</p>
-      {voteLines(film.namedVotes).map((line) => (
-        <p key={line}>{line}</p>
-      ))}
+      {film.namedVotes && (
+        <div className="flex flex-col gap-xs text-body-m">
+          {voteLines(film.namedVotes).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
       {names && !most && (
         <p className="text-body-l text-fg-2">{match.who(names)}</p>
       )}
@@ -3662,7 +3700,7 @@ function ExampleCard({
   practice: ReturnType<typeof usePractice>
 }) {
   return (
-    <div className="grid min-h-0 flex-1 place-items-center overflow-hidden px-sm py-xs [container-type:size]">
+    <div className="grid min-h-64 flex-1 place-items-center overflow-hidden px-sm py-xs [container-type:size]">
       <article
         key={expected}
         ref={card}
@@ -3701,7 +3739,8 @@ function SwipeTutorial({
   return (
     <>
       <SwipeTint cue={cue} held={swipe.held} />
-      <div className="mx-auto flex w-full max-w-page items-center gap-xs px-4 pt-top-safe">
+      <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
+        <span className="text-title-s">Treino</span>
         <StepDots place={state.at + 1} total={total} />
         <button
           type="button"
@@ -3715,7 +3754,7 @@ function SwipeTutorial({
         </button>
       </div>
       <ExampleCard shared={shared} practice={practice} />
-      <div className="mx-auto flex w-full max-w-page flex-col gap-xs px-4 pb-sm">
+      <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 py-sm">
         <h2
           key={expected}
           ref={focusPractice}

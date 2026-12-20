@@ -407,7 +407,7 @@ export async function pastPhoneSwipe(page: Page) {
   const swipe = phoneSwipe(page)
   const out = page
     .getByRole('button', { name: 'Pular', exact: true })
-    .or(page.getByRole('link', { name: 'Sair e ver a lista' }))
+    .or(page.getByRole('link', { name: 'Voltar ao Cartaz' }))
     .or(page.getByRole('button', { name: 'Ver o Cartaz' }))
   for (let moves = 0; moves < 5; moves++) {
     await expect

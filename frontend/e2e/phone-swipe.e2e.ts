@@ -41,6 +41,22 @@ const answerButton = (page: Page, name: 'Sim' | 'Não' | 'Quero' | 'Topo') =>
 const vote = (page: Page, name: 'Sim' | 'Não' | 'Quero' | 'Topo') =>
   answerButton(page, name).click()
 
+async function expectTurnHeader(page: Page) {
+  const turn = phoneSwipe(page).getByText('Vez de Bruno', { exact: true })
+  await expect(turn).toBeInViewport()
+  const progress = await phoneSwipe(page)
+    .getByText('Filme 2 de 8', { exact: true })
+    .first()
+    .boundingBox()
+  const name = await turn.boundingBox()
+  expect(progress!.y).toBeGreaterThan(name!.y + name!.height)
+  const undo = await phoneSwipe(page)
+    .getByRole('button', { name: 'Desfazer' })
+    .boundingBox()
+  expect(undo!.y).toBeGreaterThan(name!.y + name!.height)
+  expect(undo!.height).toBeGreaterThanOrEqual(44)
+}
+
 async function brunoHandsOff(page: Page, guest: string) {
   await expect(page.getByText('Quem começa?')).toBeVisible()
   const start = phoneSwipe(page).getByRole('button', {
@@ -51,7 +67,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   await expect(
     phoneSwipe(page).getByRole('article').getByText('Filme de exemplo'),
   ).toBeVisible()
-  await snap(page, test.info(), 'practice')
+  await snap(page, test.info(), 'practice', phoneSwipe(page))
   await practice(page)
   // Replace Topo with Quero before handing off the sole survivor.
   if (test.info().project.name === 'mobile')
@@ -62,6 +78,7 @@ async function brunoHandsOff(page: Page, guest: string) {
       .getByText('Filme ' + at + ' de 8', { exact: true })
       .first()
   await expect(position(2)).toBeVisible()
+  await expectTurnHeader(page)
   const film = await phoneSwipe(page).getByRole('article').innerText()
   await page.getByRole('button', { name: 'Como votar' }).click()
   await vote(page, 'Topo')
@@ -88,7 +105,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   await expect(position(4)).toBeVisible()
   await phoneSwipe(page).getByRole('button', { name: 'Passar a vez' }).click()
   await expect(handOff).toBeVisible()
-  await snap(page, test.info(), 'handoff')
+  await snap(page, test.info(), 'handoff', phoneSwipe(page))
   await expect(page.getByText('1 filme em comum')).toBeVisible()
   await page.getByRole('button', { name: 'Treinar', exact: true }).click()
   await expect(
@@ -158,25 +175,49 @@ async function dragCard(page: Page, x: number, y: number) {
   await touch.detach()
 }
 
+async function expectLongName(page: Page, name: string) {
+  const turn = phoneSwipe(page).getByText('Vez de ' + name, {
+    exact: true,
+  })
+  await expect(turn).toBeInViewport({ ratio: 1 })
+  if (test.info().project.name === 'mobile') {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expect(turn).toBeInViewport({ ratio: 1 })
+    expect((await turn.boundingBox())!.width).toBeGreaterThan(120)
+    await expect(
+      page.getByRole('button', { name: 'Como votar' }),
+    ).toBeInViewport({ ratio: 1 })
+    await expect(
+      phoneSwipe(page).getByRole('link', { name: 'Voltar ao Cartaz' }),
+    ).toBeInViewport({ ratio: 1 })
+    await expect(answerButton(page, 'Quero')).toBeInViewport({ ratio: 1 })
+    await snap(page, test.info(), 'narrow', phoneSwipe(page))
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
+}
+
 test(
   'two Presentes pass the phone until a match',
   { tag: '@layout' },
   async ({ page }) => {
-    const guest = await ownPerson('Sofá')
+    if (test.info().project.name === 'mobile')
+      await page.setViewportSize({ width: 390, height: 844 })
+    const guest = await ownPerson('Ana Beatriz de Almeida Souza')
     await loginAsBruno(page)
     await page.goto('/sessoes/nova')
     await callPresente(page, guest.name)
     await recommendWithSwipe(page, '3')
     await brunoHandsOff(page, guest.name)
+    await expectLongName(page, guest.name)
     // Only Bruno's accepted film reaches her.
     await expect(phoneSwipe(page).getByText('Quero: Bruno')).toBeVisible()
     await phoneSwipe(page)
-      .getByRole('link', { name: 'Sair e ver a lista' })
+      .getByRole('link', { name: 'Voltar ao Cartaz' })
       .click()
     await page.reload()
     await page.getByRole('link', { name: 'Voltar à votação' }).click()
     await expect(phoneSwipe(page).getByText('Quero: Bruno')).toBeVisible()
-    await snap(page, test.info(), 'card')
+    await snap(page, test.info(), 'card', phoneSwipe(page))
     await swipeRight(page)
     await expect(
       page.getByRole('heading', { name: 'Deu match!' }),
@@ -184,7 +225,7 @@ test(
     await expect(page.getByText(`Bruno e ${guest.name} toparam.`)).toBeVisible()
     await expect(page.getByText('Quero: Bruno')).toBeVisible()
     await expect(page.getByText('Topo: ' + guest.name)).toBeVisible()
-    await snap(page, test.info(), 'result')
+    await snap(page, test.info(), 'result', phoneSwipe(page))
     await page.getByRole('button', { name: 'Ver o Cartaz' }).click()
     await expect(phoneSwipe(page)).toHaveCount(0)
     // The match is tonight's film: the Votos closed.
@@ -232,9 +273,7 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   await expect(
     phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
   ).toBeVisible()
-  await phoneSwipe(page)
-    .getByRole('link', { name: 'Sair e ver a lista' })
-    .click()
+  await phoneSwipe(page).getByRole('link', { name: 'Voltar ao Cartaz' }).click()
   await expect(phoneSwipe(page)).toHaveCount(0)
   // The Cartaz keeps the turns: back at the card where the host stopped.
   const back = page.getByRole('link', { name: 'Voltar à votação' })
@@ -463,7 +502,7 @@ test(
     await expect(position(1)).toBeVisible()
     await vote(page, 'Topo')
     await expect(position(2)).toBeVisible()
-    await dialog.getByRole('link', { name: 'Sair e ver a lista' }).click()
+    await dialog.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
     await page.reload()
     await page.getByRole('link', { name: 'Voltar à votação' }).click()
     for (const at of [2, 3]) {
