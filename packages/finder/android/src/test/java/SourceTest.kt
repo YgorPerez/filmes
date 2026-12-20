@@ -900,6 +900,24 @@ class SourceTest {
         phone.finish()
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun gapRequiresExplicitSkipEvenAfterTheTimerAndMediaNext() {
+        openEpisode()
+        val next = JSONObject("""{"episode":"tt9050716","season":2,"number":4,"title":"Fim","code":"T2E4","missing":{"episode":"tt9050714","season":2,"number":2,"code":"T2E2","title":"O Farol"}}""")
+        phone.answer(source(1).put("nextEpisode", next))
+        ready()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        val content = phone.findViewById<ViewGroup>(android.R.id.content)
+        fun action(label: String) = content.allViews.filterIsInstance<Button>().single { it.isShown && it.text == label }
+        action("Cancelar").performClick()
+        phone.dispatchKeyEvent(android.view.KeyEvent(0, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertEquals(1, phone.resolutions)
+        action("Pular para T2E4").performClick()
+        phone.worker.runAll()
+        assertEquals("tt9050716", phone.request.getString("episodeId"))
+    }
+
     private fun finishEpisode(paused: Boolean = false): Player.Listener {
         openEpisode()
         val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")

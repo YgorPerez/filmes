@@ -1042,6 +1042,7 @@ await test('the picker queues an episode or its season for the first group viewe
     season: 2,
     number: 1,
     title: 'Vila Serena · T2E1 · Inverno',
+    successorCode: 'T2E2',
   }
   const second = {
     id: 'tt9050714',

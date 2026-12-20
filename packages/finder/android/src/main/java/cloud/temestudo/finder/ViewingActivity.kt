@@ -196,9 +196,19 @@ open class ViewingActivity : Activity() {
     private fun offerNext(id: String, source: Source, view: PlayerView) {
         val next = source.data.optJSONObject("nextEpisode") ?: return
         val autoplay = !paused && (session.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
-        nextEpisode.show(next.getString("code"), autoplay) {
+        val missing = next.optJSONObject("missing")
+        nextEpisode.show(next.getString("code"), autoplay, missing?.getString("code"), find = {
+            if (!ended && titleView === view && missing != null) play(id, missing)
+        }) {
             if (!ended && titleView === view) play(id, next)
         }
+    }
+
+    private fun requestNext() {
+        val next = successor ?: return
+        if (nextEpisode.offered) nextEpisode.start()
+        else if (next.has("missing")) offerNext(titleId, prepared ?: return, titleView ?: return)
+        else play(titleId, next)
     }
 
     private fun showTransport() {
@@ -308,7 +318,15 @@ open class ViewingActivity : Activity() {
         val next = library.filter { it.show == current.show &&
             (it.season > current.season || it.season == current.season && it.number > current.number) }
             .minWithOrNull(compareBy({ it.season }, { it.number })) ?: return
-        nextEpisode.show("T${next.season}E${next.number}", !paused && store.autoplay(person)) {
+        val code = "T${next.season}E${next.number}"
+        // An older download cannot prove the last episode of a season.
+        val expected = current.successorCode.ifEmpty {
+            if (current.season == next.season) "T${current.season}E${current.number + 1}" else ""
+        }
+        val missing = expected.takeUnless { it == code }
+        nextEpisode.show(code, !paused && store.autoplay(person), missing, find = {
+            openEpisodes("Episódios baixados")
+        }) {
             if (!ended) playDownload(person, next.id)
         }
     }
@@ -517,7 +535,7 @@ open class ViewingActivity : Activity() {
     private fun attachBarActions() {
         val (next, episodes, tracks, options) = PlayerOptions.bar
         if (!offline) nextButton = overlay.action(next, R.drawable.player_next) {
-            if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
+            if (!replacing && controls.player != null) requestNext()
         }.apply { visibility = View.GONE }
         episodesButton = overlay.action(episodes, R.drawable.player_list) {
             openEpisodes(episodes)
@@ -798,7 +816,7 @@ open class ViewingActivity : Activity() {
 
     /** Back cancels the countdown, then closes the panel or Detalhes, then hides the controls on TV. */
     private fun backHandled(): Boolean {
-        if (nextEpisode.counting) {
+        if (nextEpisode.counting || nextEpisode.gapVisible) {
             nextEpisode.cancelCountdown()
             return true
         }
@@ -893,9 +911,9 @@ open class ViewingActivity : Activity() {
                 if (replacing || !player.consume(frame)) return
                 when (frame.getString("type")) {
                     "replace" -> play(frame.getString("film"), castEpisode(frame))
-                    "cancel" -> if (nextEpisode.counting) nextEpisode.cancelCountdown()
+                    "cancel" -> if (nextEpisode.counting || nextEpisode.gapVisible) nextEpisode.cancelCountdown()
                     "next" -> if (nextEpisode.offered) nextEpisode.start()
-                        else if (controls.player != null) play(titleId, successor ?: return)
+                        else if (controls.player != null) requestNext()
                 }
             }
             "left" -> { pending.remove(id)?.dismiss(); controllers.remove(id) }
@@ -1398,6 +1416,7 @@ open class ViewingActivity : Activity() {
         fun ready(current: LivePlayer) {
             tellSource(source)
             prepared = source
+            playerDownload?.successor(source.data.optJSONObject("nextEpisode"))
             listen(source)
             readFile(source)
             played = playingResolution(source.data, source.next) ?: 0

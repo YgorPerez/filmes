@@ -364,7 +364,13 @@ class EpisodeDownloadTest {
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun remoteNextAtExpiryConsumesTheOfferOnce() = playSeason(remote = true)
 
-    private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun offlineGapWaitsForAnExplicitSkip() = playSeason(gap = true)
+
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun offlineCatalogSuccessorCanCrossSeasons() = playSeason(boundary = true)
+
+    private fun playSeason(gap: Boolean = false, boundary: Boolean = false, downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
                            protectedSeason: Boolean = false, paired: Boolean = false,
                            cancel: Boolean = false, autoplay: Boolean = true, remote: Boolean = false) {
         OfflinePreferences.slots.clear()
@@ -374,10 +380,21 @@ class EpisodeDownloadTest {
         if (protectedSeason) device.unlock(token, "bruno", "9999999999999" + "a".repeat(43), "0802")
         val first = JSONObject(season.toString())
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
-        phone().enqueue(first, token)
-        tasks.removeFirst().run()
-        if (!paired) device.revoke(token)
         val store = DownloadStore(app)
+        if (gap || boundary) {
+            val episodes = listOf(
+                Download("bruno", "Bruno", "tt9050713", "Inverno", 720, "tt9050701", 2, 1, if (boundary) "T3E1" else "T2E2"),
+                Download("bruno", "Bruno", "tt9050714", "O Farol", 720, "tt9050701", if (boundary) 3 else 2, if (boundary) 1 else 4)
+            )
+            for (episode in episodes) store.Pending(episode) { true }.use {
+                it.copy("clip".byteInputStream(), 4) {}
+                it.publish()
+            }
+        } else {
+            phone().enqueue(first, token)
+            tasks.removeFirst().run()
+        }
+        if (!paired) device.revoke(token)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
         if (protectedSeason) {
@@ -414,6 +431,18 @@ class EpisodeDownloadTest {
         }
         assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
         val buttons = content.allViews.filterIsInstance<Button>()
+        if (boundary) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+            assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, player().url)
+            return
+        }
+        if (gap) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+            assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
+            buttons.single { it.text == "Pular para T2E4" }.performClick()
+            assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, player().url)
+            return
+        }
         val now = buttons.single { it.text == "Reproduzir agora T2E2" }
         val stop = buttons.single { it.text == "Cancelar" }
         assertEquals(autoplay, stop.isShown)

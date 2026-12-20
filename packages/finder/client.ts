@@ -77,6 +77,7 @@ export function updateLibrary(
 }
 
 export type Episode = {
+  successorCode?: string
   still?: string
   synopsis?: string
   episode: string
@@ -392,12 +393,15 @@ export function finderClient(request: Request) {
         show: show.id,
         quality,
         cellular,
-        episodes: episodes.map(({ episode, season, number, code, title }) => ({
-          id: episode,
-          season,
-          number,
-          title: [show.title, code, title].join(' · '),
-        })),
+        episodes: episodes.map(
+          ({ episode, season, number, code, title, successorCode }) => ({
+            ...(successorCode && { successorCode }),
+            id: episode,
+            season,
+            number,
+            title: [show.title, code, title].join(' · '),
+          }),
+        ),
       }
       return request('download', body)
     },
@@ -607,10 +611,13 @@ export function finderClient(request: Request) {
         else if (previous?.episode !== item.episode) ordinals.set(key, null)
       }
       const seasons = new Map<number, Episode[]>()
-      for (const item of ordinals.values()) {
+      const catalog = Array.from(ordinals.values())
+      for (const [index, item] of catalog.entries()) {
         if (!item) continue
+        const successorCode =
+          season === undefined ? catalog[index + 1]?.code : undefined
         const entries = seasons.get(item.season) ?? []
-        entries.push(item)
+        entries.push(successorCode ? { ...item, successorCode } : item)
         seasons.set(item.season, entries)
       }
       return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
