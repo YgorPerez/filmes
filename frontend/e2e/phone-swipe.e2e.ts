@@ -338,6 +338,17 @@ test(
     await snap(page, test.info(), 'shared-pause', dialog)
     await choose('Ver o Cartaz')
     await expect(dialog).toHaveCount(0)
+    await page.reload()
+    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
+    await expect(
+      dialog.getByRole('button', { name: /Tentar de novo com/ }),
+    ).toHaveCount(1)
+    await choose('Tentar de novo com ' + last.name)
+    await expect(
+      dialog.getByText('Filme 1 de 11', { exact: true }).first(),
+    ).toBeVisible()
+    await snap(page, test.info(), 'shared-retry', dialog)
   },
 )
 
@@ -381,14 +392,54 @@ test('large groups see the real supply and capped goal before starting', async (
   }
 })
 
+test(
+  'a retry with no eligible films stays paused without another handoff',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const guest = await ownPerson('Fim', host.person)
+    const { session } = await engineRun((engine) =>
+      engine.run(
+        recommendSession({
+          attendees: [host.person, guest.person],
+          count: 1,
+          maxDuration: 86,
+        }),
+        { owner: host.person },
+      ),
+    )
+    await page.goto('/sessoes/' + session.id)
+    await expect(sessionMenuButton(page)).toBeVisible()
+    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    const dialog = phoneSwipe(page)
+    await dialog
+      .getByRole('button', { name: 'Começar com ' + host.name })
+      .click()
+    await pastTutorial(page)
+    await vote(page, 'Não')
+    await dialog
+      .getByRole('button', { name: 'Tentar de novo com ' + guest.name })
+      .click()
+    await expect(dialog).toContainText(
+      'Não há mais filmes que atendam ao pedido',
+    )
+    await expect(
+      dialog.getByRole('button', { name: /Tentar de novo/ }),
+    ).toHaveCount(0)
+    await snap(page, test.info(), 'shared-exhausted', dialog)
+  },
+)
+
 async function threeSurvivors(page: Page) {
-  const guest = await ownPerson('Escolha')
-  await loginAsBruno(page)
+  const host = await ownOwner('Sala')
+  await loginAs(page, host.email)
+  const guest = await ownPerson('Escolha', host.person)
   await page.goto('/sessoes/nova')
   await callPresente(page, guest.name)
   await recommendWithSwipe(page, '5')
   const dialog = phoneSwipe(page)
-  await dialog.getByRole('button', { name: 'Começar com Bruno' }).click()
+  await dialog.getByRole('button', { name: 'Começar com ' + host.name }).click()
   await pastTutorial(page)
   const position = (at: number) =>
     dialog.getByText(new RegExp('^Filme ' + at + ' de ')).first()
@@ -401,14 +452,14 @@ async function threeSurvivors(page: Page) {
   await dialog
     .getByRole('button', { name: 'Sou ' + guest.name + ', começar' })
     .click()
-  return { dialog, position, guest }
+  return { dialog, position, guest, host }
 }
 
 test(
   'the only all-Topo match is confirmed after the resumed final turn',
   { tag: '@layout' },
   async ({ page }) => {
-    const { dialog, position, guest } = await threeSurvivors(page)
+    const { dialog, position, guest, host } = await threeSurvivors(page)
     await expect(position(1)).toBeVisible()
     await vote(page, 'Topo')
     await expect(position(2)).toBeVisible()
@@ -422,7 +473,9 @@ test(
     await expect(
       dialog.getByRole('heading', { name: 'Deu match!' }),
     ).toBeVisible()
-    await expect(dialog.getByText('Topo: Bruno e ' + guest.name)).toBeVisible()
+    await expect(
+      dialog.getByText('Topo: ' + host.name + ' e ' + guest.name),
+    ).toBeVisible()
     await snap(page, test.info(), 'automatic', dialog)
   },
 )
@@ -431,7 +484,7 @@ test(
   'compare all matches after the final turn and resume the choice',
   { tag: '@layout' },
   async ({ page }) => {
-    const { dialog, position, guest } = await threeSurvivors(page)
+    const { dialog, position, guest, host } = await threeSurvivors(page)
     const titles = []
     for (const at of [1, 2, 3]) {
       await expect(position(at)).toBeVisible()
@@ -452,7 +505,9 @@ test(
       titles[0]!,
     ])
     await expect(dialog.getByText('Quero: ' + guest.name)).toHaveCount(2)
-    await expect(dialog.getByText('Topo: Bruno e ' + guest.name)).toBeVisible()
+    await expect(
+      dialog.getByText('Topo: ' + host.name + ' e ' + guest.name),
+    ).toBeVisible()
     await dialog.getByRole('button', { name: 'Ver o Cartaz' }).click()
     await page.reload()
     await page.getByRole('link', { name: 'Voltar à votação' }).click()

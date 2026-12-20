@@ -4,8 +4,8 @@ import { engineError } from '../runtime/EngineError.ts'
 import { listSessions } from '../sessions/directory.ts'
 import { pyStrValue } from '../data/yaml.ts'
 import { readAnySession, sessionAttendees } from '../sessions/file.ts'
+import { castVotesNow } from '../sessions/cast.ts'
 import {
-  castVotesNow,
   latestVotes,
   sharedResponses,
   sharedTurnOf,

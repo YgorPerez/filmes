@@ -1,4 +1,4 @@
-import type { Recommendation } from '../recommendation/ranking.ts'
+import type { Recommendation, VotingRetry } from '../recommendation/ranking.ts'
 import { Effect } from 'effect'
 import { readCollection } from '../households/collection-file.ts'
 import { requestedHousehold } from '../households/households.ts'
@@ -889,6 +889,7 @@ const rankingOf = (
   household: string | undefined,
   count: number,
   session: string | undefined,
+  forVoting: VotingRetry | true = true,
 ) =>
   Effect.gen(function* () {
     const { asking, asked, regenerate, refillMoods, refillOnly } = ask
@@ -905,7 +906,7 @@ const rankingOf = (
         relax: true,
         directorCap: true,
         recordRemoved: true,
-        forVoting: true,
+        forVoting,
       },
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
@@ -926,6 +927,7 @@ const rankInSession = (
   given: RecommendSessionRequest,
   expectedVersion: number | undefined,
   dry: boolean,
+  retry?: VotingRetry,
 ) =>
   Effect.gen(function* () {
     const { household, request } = yield* householdRequest(given)
@@ -949,7 +951,7 @@ const rankInSession = (
       today,
     )
     const count = ask.asking.count ?? requested
-    const ranking = rankingOf(ask, household?.slug, count, session)
+    const ranking = rankingOf(ask, household?.slug, count, session, retry)
     const { ranked, reused } = yield* rankOnce(session, request, ranking)
     return {
       ...ask,
@@ -962,6 +964,23 @@ const rankInSession = (
       reused,
     }
   })
+
+/** Rank against the saved request without writing another billboard version. */
+export const retryDeck = Effect.fnUntraced(function* (
+  session: string,
+  version: number,
+  keep: string[],
+  retry: VotingRetry,
+) {
+  const request = yield* sessionRedoRequest(session)
+  const { ranked } = yield* rankInSession(
+    { ...request, keep },
+    version,
+    false,
+    retry,
+  )
+  return ranked.votingDeck ?? []
+})
 
 /** A new Session shares its read with an identical one in flight; a redo
  * does not, nor an open from a paired TV, whose device id goes in the new

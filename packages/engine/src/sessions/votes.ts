@@ -16,7 +16,6 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { sessionOwner } from './feedback.ts'
 import {
   currentVersion,
   sessionVersions,
@@ -33,7 +32,7 @@ import {
   isOpen,
   readSession,
 } from './file.ts'
-import { authorFor, attendingOwner } from './directory.ts'
+import { attendingOwner, toYaml } from './directory.ts'
 import { resolvePerson } from '../people/people.ts'
 import { recordNeverAgain, type NeverAgainVeto } from '../people/actions.ts'
 import {
@@ -100,7 +99,13 @@ import { num, text } from '../sqlite/row.ts'
 /** A Presente's answer to one film. */
 export type VoteValue = 'yes' | 'no'
 
-export type SharedAction = 'start' | 'begin' | 'answer' | 'undo' | 'pass'
+export type SharedAction =
+  | 'retry'
+  | 'start'
+  | 'begin'
+  | 'answer'
+  | 'undo'
+  | 'pass'
 
 const StoredTurn = Schema.Struct({
   order: Schema.Array(Schema.String),
@@ -154,11 +159,17 @@ export function sharedPlanOf(front: YamlMapping) {
   return { size: keep.length, goal: Math.max(3, Math.min(8, attendees)) }
 }
 
+function retryStarters(front: YamlMapping, turn: StoredTurn) {
+  if (!votingDeckOf(front).length) return []
+  return turn.order.length > 1 ? turn.order.slice(1) : sessionAttendees(front)
+}
+
 export function sharedTurnOf(front: YamlMapping) {
   const turn = readTurn(front)
   if (!turn || !turn.order.length || storedTonight(front)) return undefined
   return {
     ...visibleTurn(turn),
+    ...(!turn.films.length && { retry: retryStarters(front, turn) }),
     ...(turn.order.length === sessionAttendees(front).length && {
       goal: sharedPlanOf(front).goal,
     }),
@@ -240,9 +251,21 @@ function pendingVotes(request: CastVotesRequest) {
 function firstTurn(front: YamlMapping, person: string): StoredTurn | null {
   const attendees = sessionAttendees(front)
   if (attendees.length < 2 || sessionVoters(front).size) return null
+  return firstTurnFor(
+    attendees,
+    person,
+    leaving(front, votingDeckOf(front)).keep,
+  )
+}
+
+function firstTurnFor(
+  attendees: string[],
+  person: string,
+  films: string[],
+): StoredTurn {
   return {
     order: [person, ...attendees.filter((p) => p !== person)],
-    films: leaving(front, votingDeckOf(front)).keep,
+    films,
     answers: [],
     rewatch: [],
     handoff: false,
@@ -386,7 +409,9 @@ const sessionVotes = (front: YamlMapping): StoredVote[] =>
  * answer supersedes one without disclosing the new vote. */
 export function sharedResponses(front: YamlMapping) {
   const films = new Map<string, Map<string, 'want' | 'willing'>>()
+  const deck = new Set(votingDeckOf(front).map((f) => f.id))
   for (const { film, person, vote, response } of sessionVotes(front)) {
+    if (front.has('shared_turn') && !deck.has(film)) continue
     const answers = films.get(film) ?? new Map<string, 'want' | 'willing'>()
     if (vote === 'yes' && response) answers.set(person, response)
     else answers.delete(person)
@@ -900,30 +925,78 @@ function applyVotes(
   }
 }
 
+type PreparedRetry = {
+  version: number
+  deck: readonly { id: string; title: string; position: number }[]
+}
+
 function sharedBallot(
   request: CastVotesRequest,
   front: Map<string, YamlValue>,
   current: YamlMapping,
+  version: number,
+  retry: PreparedRetry | undefined,
 ) {
+  if (request.shared === 'retry') {
+    if (
+      retry?.version !== version ||
+      !sharedTurnOf(front)?.retry?.includes(request.person)
+    )
+      return { screen: [], ballot: null }
+    front.set('voting_deck', toYaml(retry.deck))
+    const screen = votingDeckOf(front)
+    const films = leaving(front, screen).keep
+    if (films.length)
+      saveTurn(
+        front,
+        firstTurnFor(sessionAttendees(front), request.person, films),
+      )
+    return { screen, ballot: pendingVotes(request) }
+  }
   const screen = request.shared ? votingDeckOf(front) : shownFilms(current)
   const ballot = request.shared ? advanceShared(front, request) : request
   return { screen, ballot }
 }
 
+// Ranking can consult sources. Keep it outside the write and recheck the
+// paused turn and billboard version before replacing the deck.
+export const retryOptions = Effect.fnUntraced(function* (
+  request: CastVotesRequest,
+) {
+  const { front, current, currentNumber } = yield* openForVotes(request)
+  if (!sharedTurnOf(front)?.retry?.includes(request.person))
+    return yield* invalid('Esta Vez já mudou.')
+  const keep = leaving(front, shownFilms(current)).keep
+  const unreviewed = leaving(front, votingDeckOf(front)).keep
+  const excluded = new Set([
+    ...sessionVotes(front).map((v) => v.film),
+    ...gesturedFilms(front).keys(),
+    ...listOf(front.get('swapped')).map(pyStrValue),
+  ])
+  return { version: currentNumber, keep, unreviewed, excluded }
+})
+
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
-const recordVotes = (
+export const recordVotes = (
   db: Connection | null,
   request: CastVotesRequest,
   today: string,
   owner: string | undefined,
+  retry: PreparedRetry | undefined,
 ) =>
   Effect.gen(function* () {
     const id = request.session
     const { session, front, current, currentNumber } =
       yield* openForVotes(request)
 
-    const { screen, ballot } = sharedBallot(request, front, current)
+    const { screen, ballot } = sharedBallot(
+      request,
+      front,
+      current,
+      currentNumber,
+      retry,
+    )
     if (!ballot)
       return yield* invalid('Esta Vez já mudou. Abra a votação novamente.')
     const { cast, seen, never, warnings } = onTheScreen(
@@ -958,27 +1031,6 @@ const recordVotes = (
       warnings,
     }
     return result
-  })
-
-/** Records a Presente's Votos on the current screen and says whether the
- * Session must be regenerated and what stays. One commit. */
-export const castVotes = (
-  request: CastVotesRequest,
-): Effect.Effect<
-  CastVotes,
-  EngineError | SqliteError | GitError,
-  EngineServices | Run
-> =>
-  Effect.gen(function* () {
-    const id = request.session
-    const { today } = yield* Run
-    const writer = yield* DataStore
-    const owner = yield* sessionOwner(id)
-    const author = yield* authorFor(owner)
-    return yield* writer.transactionFiles(
-      { author, message: `vote session ${id}` },
-      (db) => recordVotes(db, request, today, owner),
-    )
   })
 
 // Bet outcomes are derived from Session files. A film carried across versions counts once per Presente; another
@@ -1411,13 +1463,6 @@ export const sessionVotesOf = (
 > =>
   Effect.map(readSession(session), ({ frontmatter }) =>
     Object.fromEntries(latestVotes(frontmatter, person)),
-  )
-
-/** `castVotes` on the Session's current version (#2172): the phone and
- * the TV send each Voto the moment she taps it, on the list they show now. */
-export const castVotesNow = (request: Omit<CastVotesRequest, 'version'>) =>
-  Effect.flatMap(readSession(request.session), ({ frontmatter }) =>
-    castVotes({ ...request, version: sessionVersions(frontmatter).length }),
   )
 
 /** The Presentes of the Session whose frontmatter is `front` who sent no
