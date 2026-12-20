@@ -4,7 +4,7 @@ import { AppLink } from './button'
 import { MENU_ROW } from './button-class'
 import { cx } from './cx'
 import type { HomeFilm } from './finder-home'
-import { FinderCard } from './poster'
+import { FinderCard } from './finder-card'
 import { RowMenu } from './fold-row'
 import { ShelfItem, ShelfRow } from './shelf-row'
 
