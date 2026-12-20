@@ -44,6 +44,7 @@ import {
 export { delayLabel } from './subtitle-delay'
 export { subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
+import { useSpeechSync } from './speech-sync'
 import { useLocalReading, type LocalNeed } from './local-reading'
 
 type PlaybackProfile = Profile['playbackProfile']
@@ -274,6 +275,7 @@ async function listedSubtitles(
       language: props.profile.subtitleLanguage,
       subtitleFallbacks: props.profile.subtitleFallbacks,
       autosync: props.profile.subtitleAutosync,
+      liveSpeech: true,
       ...file,
       ...reading,
     })
@@ -337,6 +339,7 @@ function useSubtitleDelay(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
+  fit: ReturnType<typeof useSpeechSync>,
 ) {
   const file = shown?.subtitleFile
   const key = file && `${file.hash}-${file.size}`
@@ -348,19 +351,28 @@ function useSubtitleDelay(
   useEffect(() => {
     if (!video) return
     const tracks = video.textTracks
-    const apply = () => applyDelay(tracks, delay)
+    const apply = () => applyDelay(tracks, delay, fit)
     apply()
+    // Native captions can arrive in batches as playback advances.
+    let count = fit?.track.cues?.length
+    const added = () => {
+      const size = fit?.track.cues?.length
+      if (size !== count) apply()
+      count = size
+    }
+    if (fit) video.addEventListener('timeupdate', added)
     // A track's cues arrive when it loads: its `<track>`'s load, which does
     // not bubble, or as the browser adds and turns on tracks.
     tracks.addEventListener('addtrack', apply)
     tracks.addEventListener('change', apply)
     video.addEventListener('load', apply, true)
     return () => {
+      video.removeEventListener('timeupdate', added)
       tracks.removeEventListener('addtrack', apply)
       tracks.removeEventListener('change', apply)
       video.removeEventListener('load', apply, true)
     }
-  }, [video, delay])
+  }, [video, delay, fit])
   const saving = useRef(Promise.resolve())
   function shift(by: -1 | 1) {
     const next = steppedDelay(delay, by)
@@ -377,12 +389,15 @@ function useSubtitleDelay(
  * timing it came with after Desfazer. */
 export type SyncState = 'synced' | 'raw'
 
+const original: Record<string, boolean> = {}
+
 /** Sincronização automática of what plays (#2048): for each `<track>` the
  * server aligned, Desfazer puts back the timing it came with, and Sincronizar
  * de novo aligns it again around the second the film is at. Both swap the
  * track's file, so its cues reload and the delay moves them again; a new
  * source starts aligned. */
 function useSubtitleSync(
+  props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
 ) {
@@ -390,34 +405,54 @@ function useSubtitleSync(
     source?: Source
     raw: Record<string, boolean>
   }>({ raw: {} })
-  const raw = changed.source === shown ? changed.raw : {}
+  const raw = changed.source === shown ? changed.raw : original
+  const fit = useSpeechSync(
+    video,
+    props.profile.subtitleAutosync !== false ? shown : undefined,
+    raw,
+    async (alignment) => {
+      const response = await post(props, 'legendas', {
+        language: props.profile.subtitleLanguage,
+        ...shown?.subtitleFile,
+        autosync: true,
+        alignment,
+      })
+      if (!response.ok) return null
+      const result = (await response.json()) as {
+        alignment: { ratio: number; offset: number } | null
+      }
+      return result.alignment
+    },
+  )
   const subtitleOf = (track: string) => {
     const index = /^finder-[a-z]+-(\d+)$/.exec(track)?.[1]
     const subtitle = index && shown?.subtitles?.[Number(index)]
     return subtitle && subtitle.synced && subtitle.raw ? subtitle : undefined
   }
   function retime(track: string, url: string, undone: boolean) {
-    const element = video?.querySelector<HTMLTrackElement>(
-      `track#${CSS.escape(track)}`,
-    )
-    if (!element) return
-    element.src = url
+    if (url) {
+      const element = video?.querySelector<HTMLTrackElement>(
+        `track#${CSS.escape(track)}`,
+      )
+      if (element) element.src = url
+    }
     setChanged({ source: shown, raw: { ...raw, [track]: undone } })
   }
   return {
-    /** Undefined for a track the server did not align. */
+    fit,
     state(track: string): SyncState | undefined {
-      if (!subtitleOf(track)) return undefined
+      if (fit?.key === track) return 'synced'
+      if (!subtitleOf(track) && !raw[track]) return undefined
       return raw[track] ? 'raw' : 'synced'
     },
     undo(track: string) {
       const subtitle = subtitleOf(track)
-      if (subtitle) retime(track, subtitle.raw!, true)
+      retime(track, subtitle?.raw ?? '', true)
     },
     again(track: string, seconds: number) {
       const subtitle = subtitleOf(track)
       const from = Math.max(0, Math.floor(seconds))
-      if (subtitle) retime(track, `${subtitle.url}?desde=${from}`, false)
+      retime(track, subtitle ? `${subtitle.url}?desde=${from}` : '', false)
     },
   }
 }
@@ -1391,8 +1426,8 @@ export function usePlayer(
     }, 500)
     return () => window.clearInterval(timer)
   }, [video])
-  const subtitleDelay = useSubtitleDelay(props, shown, video)
-  const subtitleSync = useSubtitleSync(shown, video)
+  const { fit, ...subtitleSync } = useSubtitleSync(props, shown, video)
+  const subtitleDelay = useSubtitleDelay(props, shown, video, fit)
   // What the Motor reads of the file comes back as a new list (#1945).
   const file = shown?.subtitleFile
   useLocalReading(

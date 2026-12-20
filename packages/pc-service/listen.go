@@ -38,7 +38,8 @@ type Listening struct {
 	Engine func() *url.URL
 	// Speech decodes the first minutes of audio, mono 16-bit at SpeechRate;
 	// nil without ffmpeg.
-	Speech Decode
+	Speech          Decode
+	ffmpeg, ffprobe string
 	// Tracks lists the text subtitle tracks; Extract reads one as WebVTT.
 	Tracks  func(ctx context.Context, input string) ([]TextTrack, error)
 	Extract func(ctx context.Context, input string, index int) (string, error)
@@ -97,6 +98,10 @@ func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	input, identity, err := playedFile(l.Engine(), r.URL.Query().Get("src"))
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if r.URL.Query().Has("scene") {
+		l.scene(w, r, input)
 		return
 	}
 	sum := sha256.Sum256([]byte("listen|" + identity))
@@ -276,18 +281,22 @@ func speechOf(audio io.Reader) ([][2]int, error) {
 // at SpeechRate, as fast as ffmpeg reads them.
 func FFmpegSpeech(bin string) Decode {
 	return func(ctx context.Context, input string) (io.ReadCloser, error) {
-		cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
-			"-protocol_whitelist", "http,https,tcp,tls", "-i", input,
-			"-map", "0:a:0", "-vn", "-t", fmt.Sprint(speechSeconds),
-			"-ac", "1", "-ar", fmt.Sprint(SpeechRate), "-f", "s16le", "-")
-		hideChild(cmd)
-		out, err := cmd.StdoutPipe()
-		if err != nil {
-			return nil, err
-		}
-		if err := cmd.Start(); err != nil {
-			return nil, err
-		}
-		return &decoding{ReadCloser: out, cmd: cmd}, nil
+		return decodeScene(ctx, bin, input, "0:a:0", 0, speechSeconds)
 	}
+}
+
+func decodeScene(ctx context.Context, bin, input, stream string, start, duration int) (io.ReadCloser, error) {
+	cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
+		"-protocol_whitelist", "http,https,tcp,tls", "-ss", fmt.Sprint(start), "-i", input,
+		"-map", stream, "-vn", "-t", fmt.Sprint(duration),
+		"-ac", "1", "-ar", fmt.Sprint(SpeechRate), "-f", "s16le", "-")
+	hideChild(cmd)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return &decoding{ReadCloser: out, cmd: cmd}, nil
 }

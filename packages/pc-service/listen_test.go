@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -194,7 +195,7 @@ func TestFfprobesTextTracksKeepTheirLanguage(t *testing.T) {
 // served over HTTPS, as a Real-Debrid link is, with no network.
 func TestFfmpegListensToALink(t *testing.T) {
 	bin, err := exec.LookPath("ffmpeg")
-	probe, perr := exec.LookPath("ffprobe")
+	_, perr := exec.LookPath("ffprobe")
 	if err != nil || perr != nil {
 		t.Skip("no ffmpeg and ffprobe on this machine")
 	}
@@ -202,8 +203,15 @@ func TestFfmpegListensToALink(t *testing.T) {
 	srt := filepath.Join(dir, "en.srt")
 	_ = os.WriteFile(srt, []byte("1\n00:00:01,000 --> 00:00:03,000\nHello there\n"), 0o600)
 	film := filepath.Join(dir, "film.mkv")
+	dub := filepath.Join(dir, "dub.pcm")
+	if err := os.WriteFile(dub, pcm(speechSignal()), 0600); err != nil {
+		t.Fatal(err)
+	}
 	encode := exec.Command(bin, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=5:size=160x90:rate=5",
-		"-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-i", srt, "-map", "0", "-map", "1", "-map", "2",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-i", srt,
+		"-f", "s16le", "-ar", fmt.Sprint(SpeechRate), "-ac", "1", "-i", dub,
+		"-map", "0", "-map", "1", "-map", "2", "-map", "3", "-c:a:1", "pcm_s16le",
+		"-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=por",
 		"-metadata:s:s:0", "language=eng", "-shortest", film)
 	if out, err := encode.CombinedOutput(); err != nil {
 		t.Skipf("ffmpeg cannot encode a test film: %v %s", err, out)
@@ -213,9 +221,21 @@ func TestFfmpegListensToALink(t *testing.T) {
 	}))
 	defer server.Close()
 	g := gate(nil)
-	g.Listening = &Listening{Dir: dir, Engine: func() *url.URL { return nil },
-		Speech: FFmpegSpeech(bin), Tracks: FFprobeTracks(probe), Extract: FFmpegExtract(bin),
-		Start: func(job func()) { job() }}
+	l := listening(dir, dir, func() *url.URL { return nil })
+	l.Start = func(job func()) { job() }
+	g.Listening = l
+	for lang, want := range map[string]string{"pt": "pt", "": "", "fr": ""} {
+		w := request(g, "GET", listenPath+"?"+url.Values{"src": {server.URL + "/d/X/film.mkv"}, "scene": {"0"}, "language": {lang}}.Encode(), map[string]string{"Origin": site})
+		var result struct {
+			Audio  *string
+			Speech [][2]int
+		}
+		if json.Unmarshal(w.Body.Bytes(), &result) != nil ||
+			(want == "" && (result.Audio != nil || len(result.Speech) > 0)) ||
+			(want != "" && (result.Audio == nil || *result.Audio != want || len(result.Speech) == 0 || result.Speech[0][0] != 1000)) {
+			t.Fatalf("language %q: %s", lang, w.Body.String())
+		}
+	}
 	code, listened := listenedOf(t, g, server.URL+"/d/X/film.mkv")
 	if code != http.StatusOK || !listened.Done || listened.Track == nil {
 		t.Fatalf("got %d %+v", code, listened)

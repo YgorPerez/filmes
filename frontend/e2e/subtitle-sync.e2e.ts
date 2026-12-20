@@ -19,6 +19,148 @@ import {
 // first.
 
 test.describe.configure({ mode: 'default' })
+const dialogue = 'a'.repeat(32)
+const speech = Array.from({ length: 40 }, (_, i) => [
+  1000 + i * 3000,
+  2000 + i * 3000,
+])
+
+async function motorDialogue(
+  page: Page,
+  streams: number,
+  embedded = false,
+  pending?: Promise<void>,
+) {
+  await page.addInitScript(() => localStorage.setItem('finder-motor', '1'))
+  await page.route(/^http:\/\/127\.0\.0\.1:11471\//, (route) => {
+    const url = new URL(route.request().url())
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json:
+        url.pathname === '/filmes'
+          ? { service: 'filmes-motor', ready: true }
+          : { audio: 'en', streams, speech },
+    })
+  })
+  const url = '/api/legendas/' + dialogue + '.vtt'
+  await page.route('**' + url, (route) =>
+    route.fulfill({
+      contentType: 'text/vtt',
+      body: 'WEBVTT\n\n00:00:04.000 --> 00:00:05.000\nOlá\n\n00:01:44.000 --> 00:01:45.000\nFim\n',
+    }),
+  )
+  await page.route('**/api/tv/legendas', async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.alignment) {
+      if (embedded) {
+        expect(body.alignment).toEqual({
+          cues: speech.map((pair) => pair.map((t) => t + 3000)),
+          speech,
+        })
+        return route.fulfill({
+          json: { alignment: { ratio: 1, offset: -3000 } },
+        })
+      }
+      expect(body.alignment).toEqual({ subtitle: dialogue, speech })
+      await pending
+      return route.fulfill({
+        json: { alignment: { ratio: 1.04, offset: -3160 } },
+      })
+    }
+    return route.fulfill({
+      json: {
+        delay: 0,
+        subtitles: embedded
+          ? []
+          : [{ id: dialogue, url, language: 'pt-BR', match: 'hash' }],
+      },
+    })
+  })
+  await loginAsBruno(page)
+  const { video, body } = await playSal(page)
+  expect(body).toMatchObject({ liveSpeech: true })
+  return video
+}
+
+test('first playback corrects file dialogue in place and keeps one keyboard delay', async ({
+  page,
+}) => {
+  const video = await motorDialogue(page, 1)
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  expect(
+    await video.evaluate((v: HTMLVideoElement) => [
+      v.paused,
+      v.textTracks[0]?.cues?.[1]?.startTime,
+    ]),
+  ).toEqual([false, 105])
+  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await panel.getByRole('button', { name: '0,1 s depois' }).press('Enter')
+  await expect
+    .poll(async () => (await showing(video)).start)
+    .toBeCloseTo(1.1, 3)
+  await panel.getByRole('button', { name: 'Desfazer' }).press('Enter')
+  await expect
+    .poll(async () => (await showing(video)).start)
+    .toBeCloseTo(4.1, 3)
+  await panel
+    .getByRole('button', { name: 'Sincronizar de novo' })
+    .press('Enter')
+  await expect
+    .poll(async () => (await showing(video)).start)
+    .toBeCloseTo(1.1, 3)
+})
+
+test('a browser without audio selection cannot borrow timing from a dual audio file', async ({
+  page,
+}) => {
+  const heard = page.waitForResponse(/filmes\/listen\?.*scene=/)
+  const video = await motorDialogue(page, 2)
+  await heard
+  await expect.poll(async () => (await showing(video)).start).toBe(4)
+  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Desfazer' })).toHaveCount(0)
+})
+
+test('embedded dialogue uses observed intervals and retains the manual off choice', async ({
+  page,
+}) => {
+  const video = await motorDialogue(page, 1, true)
+  await video.evaluate((v: HTMLVideoElement, pairs) => {
+    const track = v.addTextTrack('subtitles', 'Diálogo', 'pt-BR')
+    track.mode = 'showing'
+    for (const [start, end] of pairs)
+      track.addCue(new VTTCue(start / 1000 + 3, end / 1000 + 3, 'Oi'))
+  }, speech)
+  await expect.poll(async () => (await showing(video)).start).toBe(1)
+  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
+  await page.getByRole('button', { name: 'Desfazer' }).press('Enter')
+  await expect.poll(async () => (await showing(video)).start).toBe(4)
+  await page.getByRole('radio', { name: 'Sem legendas' }).press('Space')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('disabled')
+})
+
+test('turning captions off rejects a pending correction', async ({ page }) => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const asked = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/tv/legendas') &&
+      Boolean(request.postDataJSON()?.alignment),
+  )
+  const video = await motorDialogue(page, 1, false, promise)
+  const request = await asked
+  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
+  await page.getByRole('radio', { name: 'Sem legendas' }).press('Space')
+  resolve()
+  await (await request.response())?.finished()
+  await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
+  await expect(
+    page.getByRole('radio', { name: /sincronizada automaticamente/ }),
+  ).toHaveCount(0)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
+})
 
 async function playSal(page: Page) {
   await page.goto('/filme/tt9000105')
@@ -50,7 +192,9 @@ async function chooseByTitle(page: Page) {
 const showing = (video: Locator) =>
   video.evaluate((v: HTMLVideoElement) => {
     const track = Array.from(v.textTracks).find((t) => t.mode === 'showing')
-    const element = track && v.querySelector<HTMLTrackElement>(`#${track.id}`)
+    const element = track?.id
+      ? v.querySelector<HTMLTrackElement>(`#${track.id}`)
+      : null
     return {
       src: element?.getAttribute('src'),
       start: track?.cues?.[0]?.startTime,
