@@ -558,6 +558,7 @@ export type Source = {
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
   nextEpisode?: { episode: string; code: string; title: string }
   url: string
+  fileId?: string
   next: number
   sources: number[]
   /** What each of `sources` is, when the server knows (#2046). */
@@ -949,7 +950,9 @@ function afterMediaError(
   tried: number,
 ): { retried: boolean } | Failure {
   if (source?.container)
-    return source.retried ? handoff(props, source, true) : { retried: true }
+    return source.retried || !tryNextSource(tried)
+      ? handoff(props, source, true)
+      : { retried: true }
   // A file that does not open gives way to the next compatible source, a few
   // times on its own, then she chooses (#2092).
   if (source && !tryNextSource(tried)) {
@@ -978,11 +981,13 @@ function useSource(
   )
   const engine = useLocalEngine(props)
   /** Sources of this play that did not open in the browser (#2092). */
+  const failedFiles = useRef(new Set<string>())
   const tried = useRef(0)
   const stalled = useRef(0)
   const revision = useRef(0)
   const [recovering, setRecovering] = useState('')
   function stopRecovery(choose: boolean) {
+    if (!choose) failedFiles.current.clear()
     revision.current++
     setPending(false)
     setRecovering('')
@@ -1028,6 +1033,7 @@ function useSource(
     from: number,
     mediaFailed = false,
     quality = maxResolution,
+    manual = false,
   ) {
     if (pending) return
     const version = ++revision.current
@@ -1035,6 +1041,10 @@ function useSource(
       stalled.current = 0
       setRecovering('')
     }
+    // Only a player failure rules out a file. A resolver error leaves the
+    // same candidates available for retry, even after the list changes.
+    if (mediaFailed && source?.fileId) failedFiles.current.add(source.fileId)
+    const excluded = manual ? [] : [...failedFiles.current]
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     const next = mediaFailed
@@ -1050,7 +1060,7 @@ function useSource(
     if (failure?.mediaFailed) setSource(undefined)
     async function resolve() {
       try {
-        return await engine.resolve(from, quality)
+        return await engine.resolve(from, quality, excluded)
       } catch (error) {
         if (
           !(error instanceof PlaybackProblem) ||
@@ -1060,7 +1070,7 @@ function useSource(
         )
           throw error
         if (version !== revision.current) throw error
-        return engine.resolve(from, quality)
+        return engine.resolve(from, quality, excluded)
       }
     }
     let chosen: Source
@@ -1141,6 +1151,7 @@ function useSource(
     pending,
     failure,
     play,
+    chooseSource: (next: number) => play(next - 1, false, maxResolution, true),
     settle,
     found,
     maxResolution,
@@ -1206,14 +1217,19 @@ function useLocalEngine(props: FilmPlayerProps) {
     maxResolution,
     successor: props.episode ? true : undefined,
   })
-  async function resolve(from: number, quality: number): Promise<Source> {
+  async function resolve(
+    from: number,
+    quality: number,
+    failedFiles: string[],
+  ): Promise<Source> {
     const device = readMaxQuality(browserStorage())
     const cap = Math.min(device, quality || device)
     const local = torrentOnly.current ? await engine.find() : null
-    if (local) return playTorrent(local, from, cap)
+    if (local) return playTorrent(local, from, cap, failedFiles)
     try {
       const response = await post(props, 'resolver', {
         ...options(cap),
+        failedFiles,
         from,
         browser: true,
         remux: remux || undefined,
@@ -1224,7 +1240,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       const found = await engine.find()
       if (!found) throw error
       torrentOnly.current = true
-      return playTorrent(found, from, cap)
+      return playTorrent(found, from, cap, failedFiles)
     }
   }
   /** A file the browser may not open plays through the remux when the
@@ -1246,11 +1262,13 @@ function useLocalEngine(props: FilmPlayerProps) {
     local: LocalService,
     from: number,
     cap: number,
+    failedFiles: string[],
   ): Promise<Source> {
     let after = from
     for (let tries = 0; tries < TORRENT_TRIES; tries++) {
       const response = await post(props, 'resolver', {
         ...options(cap),
+        failedFiles,
         from: after,
         torrents: true,
       })
@@ -1263,6 +1281,7 @@ function useLocalEngine(props: FilmPlayerProps) {
           chosen
         return {
           next,
+          fileId: chosen.fileId,
           sources,
           sourceDetails,
           nextEpisode,
@@ -1279,6 +1298,7 @@ function useLocalEngine(props: FilmPlayerProps) {
           tries + 1 >= (from ? 1 : TORRENT_TRIES)
         )
           throw error
+        if (chosen.fileId) failedFiles.push(chosen.fileId)
         after = chosen.next
       }
     }

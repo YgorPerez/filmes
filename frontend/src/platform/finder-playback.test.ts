@@ -795,6 +795,22 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     next: 1,
     audio: ['en'],
   })
+  const local = await post('resolver', {
+    ...request,
+    torrents: true,
+    failedFiles: [],
+  })
+  const { fileId } = (await local.json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  expect(
+    (
+      await post('resolver', {
+        ...request,
+        torrents: true,
+        failedFiles: [fileId],
+      })
+    ).status,
+  ).toBe(404)
   const exhausted = await post('resolver', {
     ...request,
     torrents: true,
@@ -810,6 +826,13 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     next: 1,
     audio: ['en'],
   })
+  // A fresh provider URL still names the same torrent and file.
+  expect(
+    (await post('resolver', { ...request, failedFiles: [fileId] })).status,
+  ).toBe(404)
+  expect(
+    await (await post('resolver', { ...request, failedFiles: [] })).json(),
+  ).toMatchObject({ fileId })
   expect(selected()).toBe('files=7')
   expect(addonHeaders()).toBeUndefined()
   expect(calls).toContainEqual(
@@ -1107,4 +1130,32 @@ test('Finder rejects unauthorized or malformed live speech and leaves inconclusi
       })
     ).status,
   ).toBe(401)
+})
+
+test('Finder playback: recovery skips refreshed duplicates even when the remaining file moves before the cursor', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const resolve = (failedFiles: string[], from = 0) =>
+    api('resolver', deviceToken, {
+      ...playback,
+      failedFiles,
+      from,
+      maxResolution: 720,
+    })
+  const backup = { ...direct, url: 'https://media.example/backup.mp4' }
+  sources(backup, direct)
+  const { fileId } = (await (await resolve([], 1)).json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  sources(
+    { ...direct, resolution: 1080, url: 'https://media.example/high.mp4' },
+    { ...direct, url: direct.url + '?renewed' },
+    backup,
+    direct,
+  )
+  const next = (await (await resolve([fileId], 4)).json()) as { fileId: string }
+  expect(next).toMatchObject({ url: backup.url, next: 3 })
+  expect((await resolve([fileId, next.fileId])).status).toBe(404)
+  expect(await (await resolve([], 3)).json()).toMatchObject({
+    url: direct.url,
+    fileId,
+  })
 })

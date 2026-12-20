@@ -1239,4 +1239,51 @@ class SourceTest {
         assertFalse(player.playWhenReady)
         assertEquals(13000L, player.currentPosition)
     }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneRetriesWithoutTheFailedFile() = retryAfterMediaFailure(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvRetriesWithoutTheFailedFile() = retryAfterMediaFailure(true)
+
+    private fun retryAfterMediaFailure(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        phone.answer(source(2).put("fileId", "broken"))
+        ready()
+        player.seekTo(13000)
+        error()
+        assertEquals("""["broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
+        shownButton("Tentar novamente").performClick()
+        assertEquals("""["broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        phone.answer(source(1).put("fileId", "backup"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(13000L, player.currentPosition)
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun resolverFailureLeavesEveryFileEligible() {
+        phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
+        shownButton("Tentar novamente").performClick()
+        assertEquals(0, phone.request.getJSONArray("failedFiles").length())
+        phone.answer(source(1).put("fileId", "first"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(2, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun automaticReplacementMayMoveBeforeTheFailedFileButStopsAtTheBound() {
+        phone.answer(source(2).put("fileId", "broken"))
+        ready()
+        error()
+        phone.answer(source(1).put("fileId", "backup"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        error()
+        assertEquals(2, phone.resolutions)
+    }
 }

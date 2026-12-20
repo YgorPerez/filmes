@@ -176,7 +176,12 @@ export function EpisodeAction({
   episode: NonNullable<FilmPlayerProps['episode']>
 }) {
   return playing ? (
-    <FilmPlayer {...playback} episode={episode} advance={advance} />
+    <FilmPlayer
+      key={episode.episodeId}
+      {...playback}
+      episode={episode}
+      advance={advance}
+    />
   ) : (
     <Button variant="secondary" onClick={select}>
       <InlineIcon name="play" className="size-[18px]" />
@@ -232,7 +237,7 @@ export function FilmPlayer({
           }
         >
           <FinderPlayer
-            key={props.film + ':' + (source?.next ?? 'busca')}
+            key={props.film + ':' + (source?.fileId ?? source?.next ?? 'busca')}
             film={props.film}
             source={source}
             player={player}
@@ -658,7 +663,7 @@ function SourceChoices({
             key={n}
             variant="secondary"
             disabled={pending}
-            onClick={() => void play(n - 1)}
+            onClick={() => void player.chooseSource(n)}
           >
             Fonte {n}
           </Button>

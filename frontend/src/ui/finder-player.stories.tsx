@@ -28,6 +28,7 @@ const player = {
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
+  chooseSource: () => Promise.resolve(),
   settle: () => Promise.resolve(),
   video: () => null,
   finished: false,

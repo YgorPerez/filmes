@@ -1,4 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
+import { playbackFile, untried } from './playback-file'
 import { addons as listed } from './addons/index'
 import {
   AddonFailure,
@@ -182,6 +183,7 @@ async function held(key: string, signal: AbortSignal) {
   }
 }
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
+  failedFiles?: ReadonlySet<string>
   resolution?: unknown
 }
 const numbered = (streams: Stream[]) =>
@@ -249,7 +251,7 @@ export async function resolveAddon(
     const { resolution } = options
     const compatible = choices.filter(
       (s) =>
-        s.next > media.from &&
+        untried(s.next, media.from, options.failedFiles, playbackFile(s)) &&
         (!resolution || s.resolution === resolution) &&
         (!media.quality || media.quality === s.resolution),
     )
@@ -266,6 +268,7 @@ export async function resolveAddon(
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+      fileId: options.failedFiles && playbackFile(selected),
       next: selected.next,
       /** Sources before it that did not open (#2092). */
       skipped,
