@@ -67,7 +67,7 @@ internal fun panelWidthDp(screenDp: Int, television: Boolean): Int =
  * dialog, so the D-pad moves through its rows and Back closes it. The head (Voltar ao menu in a
  * submenu, the title, Fechar) stays put while the list scrolls, as the web's `PanelFrame`.
  */
-internal class PlayerPanel(context: Context, private val closed: () -> Unit) : FrameLayout(context) {
+internal class PlayerPanel(context: Context, private val television: Boolean = false, private val closed: () -> Unit) : FrameLayout(context) {
     private val body = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(20), dp(4), dp(20), dp(28))
@@ -346,7 +346,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
             imageTintList = tint
             isDuplicateParentStateEnabled = true
         }
-        // The name wraps rather than lose words beside its value (#2189); the value stays on one line.
+        // Keep the full label and value available to TalkBack even when the visual text wraps.
         fun label(value: String, tint: ColorStateList, font: String, lines: Int) = TextView(context).apply {
             text = value
             typeface = cinemaFont(font)
@@ -357,8 +357,20 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
             isDuplicateParentStateEnabled = true
         }
         addView(icon(row.icon, colors), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
-        addView(label(row.label, colors, "archivo-strong", 2), LinearLayout.LayoutParams(0, -2, 1f))
-        row.value?.let { addView(label(it, quiet, "archivo-regular", 1), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
+        if (!television && row.value != null) {
+            // Long track and release names get the full text column on a phone.
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                isDuplicateParentStateEnabled = true
+                addView(label(row.label, colors, "archivo-strong", 2))
+                addView(label(row.value, quiet, "archivo-regular", 3).apply {
+                    textToken(R.dimen.finder_text_body_m)
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        } else {
+            addView(label(row.label, colors, "archivo-strong", 2), LinearLayout.LayoutParams(0, -2, 1f))
+            row.value?.let { addView(label(it, quiet, "archivo-regular", 1), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
+        }
         if (row.opens) addView(icon(R.drawable.player_chevron, quiet), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
         setOnClickListener {
             if (row.opens) opened(row.label)

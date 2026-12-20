@@ -50,6 +50,7 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
 internal object PlaybackSettingsLink {
     @Volatile var open: ((String) -> Unit)? = null
     @Volatile var recover: ((String) -> Unit)? = null
+    @Volatile var downloads: PhoneDownloads? = null
 }
 
 // Only these operations cross the bridge. Neither bearer is returned to JS.
@@ -95,12 +96,16 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = reconnect()
+        override fun onAvailable(network: Network) {
+            reconnect()
+            if (!worker.isShutdown) worker.execute { runCatching { downloads.resume() } }
+        }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
         context.addActivityEventListener(playback)
+        if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
@@ -110,6 +115,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
+        if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
         if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
@@ -296,6 +302,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve("{}")
                     return@execute
                 }
+                if (action == "download-options" && !reactApplicationContext.isTelevision()) {
+                    if (body != null) downloads.configure(JSONObject(body))
+                    promise.resolve(downloads.preferences().toString())
+                    return@execute
+                }
                 if (action == "downloads" && !reactApplicationContext.isTelevision()) {
                     if (body == null) store.lockProfiles()
                     if (body != null && JSONObject(body).has("pin")) {
@@ -336,10 +347,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         requests.refreshDownloads()
                         downloads.retry(data.getString("person"), data.getString("retry"), requireNotNull(token))
                         promise.resolve("{}")
-                    } else if (data.has("episodes")) {
+                    } else {
                         downloads.enqueue(data, requireNotNull(token))
                         promise.resolve("{}")
-                    } else downloads.start(data, requireNotNull(token), promise)
+                    }
                     return@execute
                 }
                 if (action == "perfis" && token == null) {

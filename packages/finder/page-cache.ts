@@ -116,13 +116,16 @@ export function savedPages(
     { page: unknown; at: number; owner: string }
   >()
   const asking = new Set<string>()
+  // A title read begun before a viewing was saved can still arrive afterwards.
+  let viewingRevision = 0
   const listeners = new Set<(event: PageEvent) => void>()
   let offline = false
   const emit = (event: PageEvent) => {
     for (const listener of listeners) listener(event)
   }
 
-  async function keep(key: string, page: unknown) {
+  async function keep(key: string, page: unknown, revision: number) {
+    if (key.startsWith('titulo:') && revision !== viewingRevision) return false
     if (
       phone &&
       key.startsWith('explorar:') &&
@@ -130,7 +133,7 @@ export function savedPages(
       'computing' in page &&
       page.computing
     )
-      return
+      return false
     const savedAt = now().toISOString()
     fetched.delete(key)
     const owner = phone ? namespace(key) : ''
@@ -144,6 +147,7 @@ export function savedPages(
       offline = false
       emit({ kind: 'online' })
     }
+    return true
   }
 
   /** Forgets the kept pages under `prefix`, here and in the store. */
@@ -164,14 +168,15 @@ export function savedPages(
     saved: SavedPage,
     action: string,
     body: Body,
+    revision: number,
   ) {
     if (asking.has(key)) return
     asking.add(key)
     try {
       const page = await request(action, body)
       const changed = JSON.stringify(page) !== JSON.stringify(saved.page)
-      await keep(key, page)
-      if (changed) emit({ kind: 'fresh', key })
+      const kept = await keep(key, page, revision)
+      if (kept && changed) emit({ kind: 'fresh', key })
     } catch (error) {
       if (phone && ['missing', 'refused'].includes(String(codeOf(error)))) {
         await forget(key)
@@ -189,7 +194,11 @@ export function savedPages(
 
   return {
     rememberProfile: (account: string, page: unknown) =>
-      keep(pageKey('conta', { op: 'ler', path: 'perfil', account })!, page),
+      keep(
+        pageKey('conta', { op: 'ler', path: 'perfil', account })!,
+        page,
+        viewingRevision,
+      ),
     invalidate: () => fetched.clear(),
     clear: () => {
       offline = false
@@ -199,7 +208,11 @@ export function savedPages(
       offline = false
       return forget('conta:')
     },
-    async request(this: void, action: string, body?: Record<string, unknown>) {
+    forgetTitle(person: string, film: string) {
+      viewingRevision++
+      return forget(pageKey('titulo', { person, film })!)
+    },
+    async request(this: void, action: string, body?: Body, fresh = false) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
         if (phone && offline)
@@ -210,8 +223,15 @@ export function savedPages(
       }
       const key = pageKey(action, body, phone)
       if (!key) return request(action, body)
+      if (fresh) {
+        const revision = viewingRevision
+        const page = await request(action, body)
+        await keep(key, page, revision)
+        return page
+      }
       const recent = fetched.get(key)
       if (recent && now().getTime() - recent.at < FRESH_MS) return recent.page
+      const revision = viewingRevision
       const saved = await store.read(key).catch((error: unknown) => {
         if (error instanceof Error && error.message === 'Profile changed')
           throw error
@@ -222,11 +242,11 @@ export function savedPages(
         (phone && !(now().getTime() - Date.parse(saved.savedAt) < 7 * 86400000))
       ) {
         const page = await request(action, body)
-        await keep(key, page)
+        await keep(key, page, revision)
         return page
       }
       if (phone) emit({ kind: 'saved', key, savedAt: saved.savedAt })
-      void refresh(key, saved, action, body)
+      void refresh(key, saved, action, body, revision)
       return saved.page
     },
     /** "Sair do perfil" (#2170): her pages go, so the next person on a
@@ -360,8 +380,20 @@ export function authorizedPages(
       unlocked.delete(person)
       await cache.forgetPerson(person)
     },
-    async request(this: void, action: string, body?: Body) {
+    async request(this: void, action: string, body?: Body, fresh = false) {
       if (action === 'conta') return personal(body)
+      if (
+        action === 'assistida' &&
+        typeof body?.film === 'string' &&
+        Array.isArray(body.viewers)
+      ) {
+        const done = await request(action, body)
+        const film = body.film
+        await Promise.all(
+          body.viewers.map(({ person }) => cache.forgetTitle(person, film)),
+        )
+        return done
+      }
       if (action === 'sair') {
         await reset()
         return request(action, body)
@@ -399,7 +431,7 @@ export function authorizedPages(
         return request(action, body)
       const version = generation
       try {
-        const result = await cache.request(action, body)
+        const result = await cache.request(action, body, fresh)
         if (version !== generation) throw new Error('Profile changed')
         return result
       } catch (error) {

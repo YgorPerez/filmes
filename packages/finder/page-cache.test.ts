@@ -510,3 +510,89 @@ void test('an unseen title keeps its card facts offline without a speculative de
   assert.equal(films[0].title, 'Lua')
   assert.equal(titleFacts(films[0]), '2010 · IMDb 7,4')
 })
+
+void test('reopening a film after a group viewing shows each viewer’s own result', async () => {
+  const film = 'tt9000102'
+  const people = ['iara', 'bruno']
+  let watched = false
+  const pages = authorizedPages(async (action, body) => {
+    if (action === 'perfis')
+      return { profiles: people.map((person) => ({ person })) }
+    if (action === 'assistida') {
+      assert.deepEqual(body, {
+        film,
+        viewers: [{ person: 'iara', rating: 8 }, { person: 'bruno' }],
+      })
+      watched = true
+      return { film, watched: '2026-11-20' }
+    }
+    assert.equal(action, 'titulo')
+    return {
+      id: film,
+      you: !watched
+        ? {}
+        : body?.person === 'iara'
+          ? { rating: 8 }
+          : { facts: ['Você já viu · 20 nov'] },
+    }
+  }, memoryStore())
+  const client = finderClient(pages.request)
+  await client.home()
+  for (const person of people)
+    assert.deepEqual((await client.title(person, film)).you, {})
+  await client.watched(film, people, { iara: 8 })
+  assert.equal((await client.title('iara', film)).you?.rating, 8)
+  assert.deepEqual((await client.title('bruno', film)).you?.facts, [
+    'Você já viu · 20 nov',
+  ])
+})
+
+void test('a late title response cannot hide a confirmed viewing', async () => {
+  const film = 'tt9000102'
+  const person = 'iara'
+  let finish!: (value: unknown) => void
+  const pending = new Promise((resolve) => {
+    finish = resolve
+  })
+  let watched = false
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (action === 'assistida') {
+      watched = true
+      return { film, watched: '2026-11-20' }
+    }
+    return watched ? { id: film, you: { rating: 8 } } : pending
+  }, memoryStore())
+  const client = finderClient(pages.request)
+  await client.home()
+  const earlier = client.title(person, film)
+  await settle()
+  await client.watched(film, [person], { iara: 8 })
+  finish({ id: film, you: {} })
+  await earlier
+  assert.equal((await client.title(person, film)).you?.rating, 8)
+})
+
+void test('returning from playback replaces even a recent shelf and keeps it offline', async () => {
+  const store = memoryStore()
+  const group = { person: 'iara', attendees: ['iara', 'bruno'] }
+  let position = 100
+  const pages = authorizedPages(
+    async (action) =>
+      action === 'perfis'
+        ? { profiles: group.attendees.map((person) => ({ person })) }
+        : { position },
+    store,
+  )
+  await pages.request('perfis')
+  await pages.request('prateleiras', group)
+  position = 900
+  assert.deepEqual(await pages.request('prateleiras', group, true), {
+    position: 900,
+  })
+  assert.deepEqual(await pages.request('prateleiras', group), { position: 900 })
+  assert.deepEqual(
+    store.pages.get('prateleiras:' + JSON.stringify(group))?.page,
+    { position: 900 },
+  )
+})
