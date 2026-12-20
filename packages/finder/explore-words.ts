@@ -60,4 +60,10 @@ export const EXPLORE_WORDS = {
   sorts: SORT_LABELS,
   /** Explorar's sheet of what the quick chips do not hold (#1478). */
   moreFilters: 'Mais filtros',
+  /** The Séries de TV (#531): the switch at the top (#2182). */
+  films: 'Filmes',
+  shows: 'Séries',
+  kinds: 'Filmes ou séries',
+  /** The editorial shelves (#658): a row of links, and their filters. */
+  shelves: 'Destaques',
 } as const

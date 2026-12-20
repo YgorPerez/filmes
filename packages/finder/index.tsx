@@ -29,6 +29,7 @@ import { Manage } from './manage'
 import {
   DiscoveryFilters,
   discoveryStatus,
+  resultCount,
   usePredictionRetry,
   type Filters,
   useDiscovery,
@@ -104,6 +105,7 @@ import {
   catalogSearch,
   titleFilters,
   searchEntry,
+  preferredHighlight,
   galleryText,
   switchGallery,
   galleryVisit,
@@ -1684,7 +1686,7 @@ function Finder() {
     filters: Filters,
     focusSearch = false,
     save = false,
-    text?: string,
+    { text, highlight }: { text?: string; highlight?: string } = {},
   ) => {
     setSelected(undefined)
     const current = device.television
@@ -1730,6 +1732,7 @@ function Finder() {
         memory: page.memory,
         otherFilters,
         focusSearch,
+        highlight,
       }
       try {
         const results = await client.explore(
@@ -2686,18 +2689,19 @@ function Finder() {
         const entry = selected
           ? 'field'
           : searchEntry(search, device.television)
+        const highlight = preferredHighlight(
+          search.results?.chrome,
+          selected ? undefined : search.highlight,
+          device.television,
+        )
         const filters = search.filters
         const suggestions = search.results?.suggestions
         const shortcut =
           suggestions && otherKind(suggestions, filters?.tipo === 'serie')
         const type = (query: string) => {
-          discoverFilms(
-            screen,
-            galleryText(applied, query),
-            false,
-            false,
-            query,
-          )
+          discoverFilms(screen, galleryText(applied, query), false, false, {
+            text: query,
+          })
         }
         const messages = (
           <>
@@ -2808,7 +2812,10 @@ function Finder() {
                     </View>
                     <Choice
                       preferred={
-                        !suggestionSelected && !films.length && !!field.value
+                        !highlight &&
+                        !suggestionSelected &&
+                        !films.length &&
+                        !!field.value
                       }
                       primary
                       onPress={() => field.search()}
@@ -2899,7 +2906,8 @@ function Finder() {
                     <ExploreChips
                       chrome={search.results.chrome}
                       filters={search.filters}
-                      apply={(next) =>
+                      highlight={highlight}
+                      apply={(next, key) =>
                         discoverFilms(
                           screen,
                           titleFilters(
@@ -2910,6 +2918,7 @@ function Finder() {
                           ),
                           false,
                           true,
+                          { highlight: key },
                         )
                       }
                       more={() =>
@@ -2922,7 +2931,9 @@ function Finder() {
                         })
                       }
                       television={device.television}
-                      preferred={!suggestionSelected && !films.length}
+                      preferred={
+                        !highlight && !suggestionSelected && !films.length
+                      }
                     />
                   </>
                 ) : (
@@ -2975,6 +2986,7 @@ function Finder() {
                   }
                   preferred={
                     device.television &&
+                    !highlight &&
                     item.id === first?.id &&
                     !unfinished.some((film) => film.id === item.id)
                   }
@@ -3467,9 +3479,7 @@ function useFilterLabel(
         : null
   return limited || total == null
     ? 'Aplicar filtros'
-    : 'Aplicar filtros · ' +
-        total +
-        (total === 1 ? ' resultado' : ' resultados')
+    : 'Aplicar filtros · ' + resultCount(total)
 }
 
 function FiltersPanel({

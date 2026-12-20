@@ -15,6 +15,7 @@ export type Search = {
   offered?: Discovery
   editing?: boolean
   focusSearch?: boolean
+  highlight?: string
   fromHome?: boolean
   query: string
   films?: readonly Film[]
@@ -69,6 +70,17 @@ export function canExpand(filters: Filters, page: Discovery) {
 /** Expanding the query never changes who is watching or the selected kind. */
 export function catalogSearch({ q, tipo, grupo }: Filters): Filters {
   return { ...(q && { q }), ...(tipo && { tipo }), ...(grupo && { grupo }) }
+}
+
+/** A Destaque survives both selection and removal, but not a change of kind. */
+export function preferredHighlight(
+  chrome: Discovery['chrome'],
+  key: string | undefined,
+  television: boolean,
+) {
+  return television && key && chrome?.shelves?.some((item) => item.key === key)
+    ? key
+    : undefined
 }
 
 /** Only the first tap from Home requests the keyboard. TV has its own Buscar in the rail. */

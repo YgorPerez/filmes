@@ -1,3 +1,4 @@
+import { awardCatalog } from '../../../packages/engine/test/titled-catalog.ts'
 import { expect, test } from 'vite-plus/test'
 import {
   computePredictions,
@@ -339,6 +340,30 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
   for (const body of [group, individual, lookup])
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
+})
+
+test('Finder and web agree after adding a second award and removing it again', async () => {
+  const fixture = useFixture()
+  await awardCatalog(fixture)
+  const { engine, explore } = await pairedDevice(fixture)
+  const compare = async (premio: string, expected: string[]) => {
+    const filters = { premio, ordem: 'titulo' } as const
+    const page = await galleryPage(engine, 'bruno', filters)
+    const result = (await (await explore(filters)).json()) as {
+      films: TitleCard[]
+      chrome: ExploreChrome
+    }
+    expect(result.films).toEqual(page!.films)
+    expect(result.films.map((film) => film.id).sort()).toEqual(expected)
+    return result.chrome.shelves.find(
+      (item) => item.label === 'Oscar de melhor filme',
+    )!.next
+  }
+  const single = ['tt9000101', 'tt9000102']
+  const both = await compare('Q179808', single)
+  expect(both.ordem).toBe('titulo')
+  const again = await compare(String(both.premio), ['tt9000102'])
+  await compare(String(again.premio), single)
 })
 
 test('TV search starts afresh with the paired child’s permitted catalog', async () => {
