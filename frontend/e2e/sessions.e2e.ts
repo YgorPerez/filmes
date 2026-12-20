@@ -1863,6 +1863,13 @@ async function dragCard(participant: Page, dy: number, stamp?: string) {
       participant.getByRole('article').getByText(stamp, { exact: true }),
     ).toBeVisible()
   await participant.mouse.up()
+  if (dy > 0 || stamp)
+    await participant
+      .getByRole('article')
+      .first()
+      .evaluate(async (card) => {
+        await Promise.all(card.getAnimations().map((a) => a.finished))
+      })
 }
 
 /** Swipes the first two films up and down (seen, liked and not), says
@@ -1890,9 +1897,13 @@ async function swipeTwoSeen(
   await participant.keyboard.press('ArrowDown')
   await button('Voltar à votação').click()
   await expect(card(first)).toBeVisible()
+  await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
   await button('Já vi').click()
   await participant.keyboard.press('ArrowUp')
   await participant.keyboard.press('ArrowRight')
+  await expect(card(second)).toBeVisible()
+  await participant.reload()
   await expect(card(second)).toBeVisible()
   await button('Desfazer').click()
   await expect(card(first)).toBeVisible()

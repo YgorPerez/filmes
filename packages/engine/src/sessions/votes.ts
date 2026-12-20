@@ -600,14 +600,16 @@ function omitRetries(
   rewatch: Map<string, StoredSeen>,
   cast: Map<string, VoteValue>,
 ) {
-  const votes = sessionVotes(front)
+  const previous = new Map(
+    sessionVotes(front)
+      .filter((v) => v.person === person)
+      .map((v) => [v.film, v.response ?? v.vote]),
+  )
   for (const g of storedGestures(front)) {
     if (g.person !== person || !g.rewatch || !rewatch.get(g.film)?.rated)
       continue
     rewatch.delete(g.film)
-    const last = votes.findLast((v) => v.person === person && v.film === g.film)
-    if (last?.vote === 'yes' && !last.response && cast.get(g.film) === 'yes')
-      cast.delete(g.film)
+    if (previous.get(g.film) === cast.get(g.film)) cast.delete(g.film)
   }
 }
 
