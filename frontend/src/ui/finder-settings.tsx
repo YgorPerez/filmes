@@ -18,13 +18,13 @@ import { FINDER_MENU_ITEM } from '#/ui/ds/finder-home'
 import { useHydrated } from '#/ui/post-form'
 import { Avatar } from '#/ui/ds/avatar'
 
-export type SettingsArea = 'perfil' | 'aparelho'
+export type SettingsArea = 'perfil' | 'aparelho' | 'casa'
 
 const panel = 'flex flex-col gap-4 rounded-lg border border-line bg-raised p-6'
 const quiet = buttonClass({ variant: 'quiet' })
 const secondary = buttonClass({ variant: 'secondary', className: 'self-start' })
 
-/** The avatar menu's two areas (#1952), the same as the app's, each a
+/** The avatar menu's three areas (#2369), the same as the app's, each a
  * link that keeps the rest of the page; they show only in the menu the
  * avatars open (#1953). */
 export function SettingsMenu({
@@ -40,6 +40,7 @@ export function SettingsMenu({
         [
           ['perfil', SETTINGS.profile.title],
           ['aparelho', SETTINGS.device.title],
+          ['casa', SETTINGS.household.title],
         ] as const
       ).map(([area, title]) => (
         <AppLink
@@ -73,6 +74,7 @@ export function ProfileSettings({
         {SETTINGS.profile.title}
         {name ? ` · ${name}` : ''}
       </h2>
+      <p className="text-body-m text-ink-2">{SETTINGS.profile.lead}</p>
       {name && avatar && (
         <div className="flex items-center gap-4">
           <Avatar
@@ -124,15 +126,36 @@ function Row({ title, value }: { title: string; value: string }) {
   )
 }
 
-/** This browser and its Casa: the maximum quality stays in this browser,
- * like each Android device keeps its own. */
-export function DeviceSettings({
+export function HouseholdSettings({
   name,
   household,
+}: {
+  name?: string
+  household?: string
+}) {
+  return (
+    <section className={panel} aria-labelledby="ajustes-casa">
+      <h2 id="ajustes-casa" className="text-title-m">
+        {SETTINGS.household.title}
+        {name ? ' · ' + name : ''}
+      </h2>
+      <p className="text-body-m text-ink-2">{SETTINGS.household.lead}</p>
+      <AppLink
+        href={household ? householdPath(household) : '/casas'}
+        data-reload
+        className={secondary}
+      >
+        {household
+          ? 'Administrar a Casa com a minha Conta'
+          : 'Ver minhas Casas'}
+      </AppLink>
+    </section>
+  )
+}
+
+export function DeviceSettings({
   signOut,
 }: {
-  name: string
-  household: string
   /** Before the form leaves: this browser forgets its last choice (#1950). */
   signOut?: () => void
 }) {
@@ -141,6 +164,7 @@ export function DeviceSettings({
       <h2 id="ajustes-aparelho" className="text-title-m">
         {SETTINGS.device.title}
       </h2>
+      <p className="text-body-m text-ink-2">{SETTINGS.device.lead}</p>
       <BrowserQuality />
       <BrowserArtwork />
       <div className="flex flex-col gap-2">
@@ -150,25 +174,13 @@ export function DeviceSettings({
           Finder no celular.
         </p>
       </div>
-      <div className="flex flex-col gap-2">
-        <h3 className="text-title-s">Casa · {name}</h3>
-        <p className="text-body-m text-ink-2">
-          Pessoas, serviços, aparelhos e o serviço de debrid. Só um Dono da Casa
-          muda, com a Conta dele.
-        </p>
-        <AppLink
-          href={householdPath(household)}
-          data-reload
-          className={secondary}
-        >
-          Administrar a Casa
-        </AppLink>
-      </div>
-      <form method="post" action="/api/casa/sair" onSubmit={signOut}>
-        <button type="submit" className={quiet}>
-          Sair da Casa neste navegador
-        </button>
-      </form>
+      {signOut && (
+        <form method="post" action="/api/casa/sair" onSubmit={signOut}>
+          <button type="submit" className={quiet}>
+            Sair da Casa neste navegador
+          </button>
+        </form>
+      )}
     </section>
   )
 }
@@ -196,8 +208,9 @@ function BrowserQuality() {
             checked={value === quality}
             disabled={value === undefined}
             onChange={() => {
-              setValue(quality)
-              setSaved(saveMaxQuality(browserStorage(), quality))
+              const ok = saveMaxQuality(browserStorage(), quality)
+              if (ok) setValue(quality)
+              setSaved(ok)
             }}
             className="size-5 accent-ink"
           />
@@ -207,7 +220,7 @@ function BrowserQuality() {
       {saved === false && (
         <p role="alert">
           Este navegador não guarda a escolha. Confira se ele permite salvar
-          dados do site.
+          dados do site e escolha a qualidade novamente.
         </p>
       )}
       {saved && <p aria-live="polite">Qualidade salva neste navegador.</p>}
@@ -232,7 +245,9 @@ function BrowserArtwork() {
             : 'Limite de até ' + limit + ' MB salvo. Cache anterior limpo.',
       )
     } catch {
-      setNotice('Este navegador não permitiu alterar o cache.')
+      setNotice(
+        'Não foi possível alterar o cache. Confira as permissões e tente novamente.',
+      )
     }
   }
   return (

@@ -13,7 +13,7 @@ data class FinderQualityPreference(
     fun limit(profile: Int) = if (profile > 0) minOf(profile, maxResolution) else maxResolution
 }
 
-/** The resolutions the Conta e aparelho settings offer (`MAX_QUALITIES` in settings.ts). */
+/** The resolutions the device settings offer (`MAX_QUALITIES` in settings.ts). */
 val MAX_RESOLUTIONS = setOf(2160, 1080, 720, 480)
 
 class FinderQualitySettings(context: Context) {
@@ -26,11 +26,12 @@ class FinderQualitySettings(context: Context) {
     )
 
     fun write(value: FinderQualityPreference) {
-        prefs.edit()
+        val saved = prefs.edit()
             .putInt(MAX_RESOLUTION, value.maxResolution)
             .putBoolean(HDR, value.hdr)
             .putFloat(MAX_SIZE_GB, value.maxSizeGb.toFloat())
-            .apply()
+            .commit()
+        check(saved) { "Device quality could not be saved" }
     }
 
     private companion object {

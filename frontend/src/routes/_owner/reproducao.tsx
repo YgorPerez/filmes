@@ -1,4 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { YOU_BACK } from '#/ui/dates'
 import { pendingShape } from '#/ui/page-pending'
 import { readAudioProfile } from '#/content/people'
@@ -13,10 +14,12 @@ import { AvatarGallery } from '#/ui/ds/avatar-gallery'
 import { Alert, PlainNotice } from '#/ui/ds/notice'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Screen } from '#/ui/ds/page-head'
-import { Section, SelectField, Submit } from '#/ui/person-parts'
-import { ValidatedForm } from '#/ui/post-form'
+import { Section, SelectField } from '#/ui/person-parts'
+import { useHydrated } from '#/ui/post-form'
+import { DeviceSettings, HouseholdSettings } from '#/ui/finder-settings'
 import { SubtitleLanguages } from '#/ui/subtitle-languages'
 import {
+  SETTINGS,
   LANGUAGES,
   PREFERRED_AUDIO,
   PLAYBACK_QUALITIES,
@@ -80,6 +83,92 @@ function Unreadable({ title, back }: ReturnType<typeof headOf>) {
   )
 }
 
+/** Capture after React has written the ordered languages and preset fields.
+ * A slow response must never overwrite a more recent choice. */
+function usePreferenceSave(avatar: boolean) {
+  const router = useRouter()
+  const form = useRef<HTMLFormElement>(null)
+  const pending = useRef<Promise<void> | null>(null)
+  const latest = useRef(0)
+  const [revision, setRevision] = useState(0)
+  const [status, setStatus] = useState<'saving' | 'saved' | 'failed'>()
+  function changed() {
+    setStatus('saving')
+    setRevision((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!revision || !form.current) return
+    latest.current = revision
+    const fields = new FormData(form.current)
+    pending.current = (pending.current ?? Promise.resolve()).then(async () => {
+      if (revision !== latest.current) return
+      try {
+        const result = avatar
+          ? await avatarSubmit(AVATAR_ACTION, fields)
+          : await audioProfileSubmit(AUDIO_PROFILE_ACTION, fields)
+        if (!result.to?.endsWith(avatar ? '?feito=avatar' : '?feito=salvo')) {
+          if (revision === latest.current) setStatus('failed')
+          return
+        }
+        router.clearCache()
+        void router.options.context.queryClient.invalidateQueries({
+          refetchType: 'none',
+        })
+        if (revision === latest.current) setStatus('saved')
+      } catch {
+        if (revision === latest.current) setStatus('failed')
+      }
+    })
+  }, [avatar, revision, router])
+  return { form, changed, status }
+}
+
+function PreferencesForm({
+  person,
+  avatar = false,
+  label,
+  children,
+}: {
+  person: string
+  avatar?: boolean
+  label: string
+  children: (changed: () => void) => ReactNode
+}) {
+  const { form, changed, status } = usePreferenceSave(avatar)
+  return (
+    <form
+      ref={form}
+      inert={!useHydrated()}
+      aria-label={label}
+      className="flex flex-col gap-xl"
+      onChange={changed}
+    >
+      <input type="hidden" name="pessoa" value={person} />
+      {children(changed)}
+      {status && (
+        <div className="sticky bottom-4 z-10 rounded-lg border border-line bg-raised p-4">
+          {status === 'failed' ? (
+            <div role="alert" className="flex flex-wrap items-center gap-2">
+              Não foi possível salvar. Confira a conexão.
+              <button type="button" onClick={changed} className={buttonClass()}>
+                Tentar novamente
+              </button>
+            </div>
+          ) : (
+            <p role="status">
+              {status === 'saving'
+                ? 'Salvando…'
+                : avatar
+                  ? 'Avatar salvo.'
+                  : 'Preferências salvas.'}
+            </p>
+          )}
+        </div>
+      )}
+    </form>
+  )
+}
+
 function PlaybackSettings({
   profile,
   other,
@@ -95,32 +184,28 @@ function PlaybackSettings({
   if (profile === null) return <Unreadable title={title} back={back} />
   const { profile: values } = profile
   return (
-    <Screen
-      title={title}
-      lead="Suas preferências valem no navegador, no celular e na TV."
-      back={back}
-    >
+    <Screen title={title} lead={SETTINGS.profile.lead} back={back}>
       {done && <PlainNotice>Preferências salvas.</PlainNotice>}
       {refusal && (
         <Alert>Não deu para salvar. Confira as opções e tente de novo.</Alert>
       )}
-      <ValidatedForm
-        submit={audioProfileSubmit}
-        values={{ pessoa: profile.person }}
-        key={JSON.stringify(values)}
-        action={AUDIO_PROFILE_ACTION}
+      <h2 className="text-title-m">
+        {SETTINGS.profile.title} · {profile.name}
+      </h2>
+      <PreferencesForm
+        key={profile.person}
+        person={profile.person}
         label={title}
-        className="flex flex-col gap-xl"
       >
-        {(busy) => (
+        {(changed) => (
           <>
             <AudioSection values={values} />
-            <SubtitleSection values={values} />
+            <SubtitleSection values={values} changed={changed} />
             <AppearanceSection values={values} />
             <Section
               id="video"
               title="Vídeo"
-              lead="Em Auto, o Finder segue o limite do aparelho. Para economizar dados, escolha 720p."
+              lead="Esta preferência acompanha o perfil. Em Auto, vale a qualidade máxima de cada aparelho."
             >
               <SelectField
                 name="qualidade"
@@ -130,14 +215,17 @@ function PlaybackSettings({
               />
             </Section>
             <EpisodeSection values={values} />
-            <Submit variant="primary" disabled={busy}>
-              Salvar preferências
-            </Submit>
           </>
         )}
-      </ValidatedForm>
+      </PreferencesForm>
       <AvatarSection profile={profile} />
       <PinSettings profile={profile} />
+      {!other && (
+        <>
+          <DeviceSettings />
+          <HouseholdSettings />
+        </>
+      )}
     </Screen>
   )
 }
@@ -153,28 +241,23 @@ function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
       lead="Aparece em “Quem está assistindo?” e no menu, no navegador, no celular e na TV."
     >
       {feito === 'avatar' && <PlainNotice>Avatar salvo.</PlainNotice>}
-      <ValidatedForm
-        submit={avatarSubmit}
-        values={{ pessoa: profile.person }}
-        key={profile.avatar ?? ''}
-        action={AVATAR_ACTION}
+      <PreferencesForm
+        key={profile.person}
+        person={profile.person}
         label="Avatar"
-        className="flex flex-col gap-4"
+        avatar
       >
-        {(busy) => (
-          <>
-            <AvatarGallery
-              person={{
-                name: profile.name,
-                initial: profile.name.slice(0, 1).toUpperCase(),
-                color: 1,
-              }}
-              {...(profile.avatar && { current: profile.avatar })}
-            />
-            <Submit disabled={busy}>Salvar avatar</Submit>
-          </>
+        {() => (
+          <AvatarGallery
+            person={{
+              name: profile.name,
+              initial: profile.name.slice(0, 1).toUpperCase(),
+              color: 1,
+            }}
+            {...(profile.avatar && { current: profile.avatar })}
+          />
         )}
-      </ValidatedForm>
+      </PreferencesForm>
     </Section>
   )
 }
@@ -233,7 +316,13 @@ function AudioSection({ values }: { values: PlaybackProfile }) {
   )
 }
 
-function SubtitleSection({ values }: { values: PlaybackProfile }) {
+function SubtitleSection({
+  values,
+  changed,
+}: {
+  values: PlaybackProfile
+  changed: () => void
+}) {
   return (
     <Section
       id="legendas"
@@ -241,6 +330,7 @@ function SubtitleSection({ values }: { values: PlaybackProfile }) {
       lead="Escolha os idiomas, quando mostrá-las e como aparecem. O primeiro idioma que o filme tiver começa sozinho, e o player lista os seus idiomas primeiro."
     >
       <SubtitleLanguages
+        onReorder={changed}
         initial={[values.subtitleLanguage, ...values.subtitleFallbacks]}
       />
       <label className="flex min-h-touch items-start gap-3 text-body text-ink">

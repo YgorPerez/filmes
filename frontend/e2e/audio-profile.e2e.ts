@@ -7,7 +7,15 @@ import {
   audioProfile,
   type PlaybackProfile,
 } from '@filmes/engine'
-import { expect, loginAsBruno, snap, test, engineRun } from './support'
+import {
+  addOwner,
+  expect,
+  loginAs,
+  loginAsBruno,
+  snap,
+  test,
+  engineRun,
+} from './support'
 
 async function setLanguages(page: Page) {
   await page
@@ -22,6 +30,7 @@ async function setLanguages(page: Page) {
 
 test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   page,
+  browser,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
   await loginAsBruno(page)
@@ -37,8 +46,6 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   ).toBeVisible()
   await chooseLanguages(page)
   await chooseAppearance(page)
-  await page.getByRole('button', { name: 'Salvar preferências' }).click()
-  await expect(page).toHaveURL(/feito=salvo/u)
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await expect(
     page.getByRole('combobox', { name: 'Idioma de áudio preferido' }),
@@ -67,6 +74,44 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     subtitlePosition: 'bottom',
   }
   expect(saved.profile).toEqual(profile)
+  await page.getByText('Raposa', { exact: true }).click()
+  await expect(page.getByText('Avatar salvo.')).toBeVisible()
+  await page.getByRole('radio', { name: 'SD (480p)' }).check()
+  await expect(page.getByText('Qualidade salva neste navegador.')).toBeVisible()
+  const other = await browser.newContext()
+  try {
+    const second = await other.newPage()
+    await loginAsBruno(second)
+    await second.goto('/reproducao')
+    await expect(second.getByLabel('Idioma de áudio preferido')).toHaveValue(
+      'ja',
+    )
+    await expect(second.getByText('1. Espanhol')).toBeVisible()
+    await expect(second.getByRole('radio', { name: 'Raposa' })).toBeChecked()
+    await expect(
+      second.getByRole('radio', { name: '4K (2160p)' }),
+    ).toBeChecked()
+  } finally {
+    await other.close()
+  }
+  await page.context().clearCookies()
+  await addOwner('Lara', 'lara-settings@example.org')
+  await loginAs(page, 'lara-settings@example.org')
+  await page.goto('/reproducao')
+  await expect(page.getByRole('radio', { name: 'SD (480p)' })).toBeChecked()
+  await expect(page.getByLabel('Idioma de áudio preferido')).not.toHaveValue(
+    'ja',
+  )
+  await page.context().setOffline(true)
+  await page.getByLabel('Idioma de áudio preferido').selectOption('it')
+  const again = page.getByRole('button', { name: 'Tentar novamente' })
+  await expect(again).toBeVisible()
+  await snap(page, info, 'settings-retry')
+  await page.context().setOffline(false)
+  await again.click()
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Idioma de áudio preferido')).toHaveValue('it')
 })
 
 async function chooseLanguages(page: Page) {
