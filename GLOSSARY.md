@@ -504,6 +504,9 @@ _Evitar_: superlike, já vi do swipe
 **Tutorial do swipe** [swipe tutorial, `swipe_tutorial`]:
 O que o swipe do Link da Sessão mostra antes do primeiro cartão, no lugar do texto que explicava os botões: um cartão de exemplo, que não é filme da Sessão, faz cada gesto (Sim, Não, Vi e gostei, Vi e não gostei) com a cor e o carimbo do lado, e o botão daquele lado acende; o último passo diz a regra. Nada é votado. Aparece uma vez por Pessoa: quem terminou ou pulou tem o dia em `swipe_tutorial:` no arquivo dela, gravado pelo link e assinado pelo Dono da Sessão, e não o vê de novo em aparelho nem Sessão nenhuma; o "?" do swipe o abre outra vez (#1341).
 
+**Votação compartilhada** [shared voting, `canShareVoting`, `starter`]:
+Todos os Presentes votam no mesmo aparelho, um de cada vez. O grupo escolhe quem começa e os demais seguem na ordem da Sessão (#2226).
+
 **Vez** [turn, `turnSize`, `nextDeck`, `turnDone`, `DealtFilm`]:
 O baralho que um Presente vota de uma vez no swipe do grupo, do tamanho da lista pedida (5 por padrão). Começa pelos filmes a que os outros deram sim e que ninguém tirou, e se completa com filmes em que ninguém votou, na ordem da lista. A Vez acaba quando ela respondeu a todos e deu pelo menos um sim; só com nãos, ela recebe mais filmes na mesma Vez. A votação passa de Vez em Vez, de Presente em Presente, até o Match; pelo Link da Sessão cada um tem as dele no próprio ritmo, sem esperar ninguém (#1529).
 _Evitar_: rodada, turno

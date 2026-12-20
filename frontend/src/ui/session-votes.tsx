@@ -1,3 +1,4 @@
+import { sharedVoting, type SessionMember } from '@filmes/finder/session-view'
 import { buttonVariants } from './session-actions'
 import { REWATCH } from './billboard-lines'
 import { ActionHint, PressedPill } from './ds/segmented'
@@ -2348,6 +2349,8 @@ const bare = (person: string, extra: Partial<PhonePost>): PhonePost => ({
 })
 
 type PhoneSwipeProps = {
+  members?: SessionMember[]
+  starter?: string
   session: string
   /** The turns kept when the flow was left: it opens on them. */
   resume: SavedTurns | null
@@ -2414,6 +2417,7 @@ function useDeal(
     void settled()
       .then(() =>
         deal({
+          starter: turns.starter,
           after: turns.ask.after,
           again: turns.ask.again,
           away: turns.away,
@@ -2454,9 +2458,15 @@ function useKeepTurns(
 }
 
 /** The turns, the films they name and her reveria (#401) per turn. */
-function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
+function usePhoneTurns({
+  session,
+  resume,
+  deal,
+  send,
+  starter,
+}: PhoneSwipeProps) {
   const [turns, setTurns] = useState<Turns<PhoneFilm>>(
-    () => resume?.turns ?? startTurns<PhoneFilm>([]),
+    () => resume?.turns ?? { ...startTurns<PhoneFilm>([]), starter },
   )
   const [meta, setMeta] = useState(() => ({
     people: resume?.people ?? [],
@@ -2499,6 +2509,46 @@ function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
 type PhoneState = ReturnType<typeof usePhoneTurns>
 
 export function PhoneSwipe(props: PhoneSwipeProps) {
+  const [starter, choose] = useState<string | null>()
+  if (!props.resume && props.members && starter === undefined)
+    return (
+      <PhoneDialog>
+        <h2 tabIndex={-1} className={HEADING}>
+          {sharedVoting.title}
+        </h2>
+        <p className="max-w-[28rem] text-body-l text-balance">
+          {sharedVoting.lead}
+        </p>
+        <div className="flex w-full max-w-[28rem] flex-col gap-sm">
+          {props.members.map((member) => (
+            <button
+              type="button"
+              key={member.person}
+              onClick={() => choose(member.person)}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              <Avatar person={member} />
+              {sharedVoting.start(member.name)}
+            </button>
+          ))}
+        </div>
+        <p className="max-w-[28rem] text-body text-balance text-fg-2">
+          {sharedVoting.mixed}
+        </p>
+        <button
+          type="button"
+          className={buttonVariants({ variant: 'option' })}
+          onClick={() => choose(null)}
+        >
+          {sharedVoting.individual}
+        </button>
+        <ToCartaz close={props.close} />
+      </PhoneDialog>
+    )
+  return <PhoneVoting {...props} starter={starter ?? undefined} />
+}
+
+function PhoneVoting(props: PhoneSwipeProps) {
   const state = usePhoneTurns(props)
   return <PhoneScreen {...props} state={state} />
 }

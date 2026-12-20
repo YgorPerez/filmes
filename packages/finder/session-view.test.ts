@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   inviteWords,
+  starterFirst,
   keepsFollowing,
   missingOf,
   missingVotes,
@@ -64,4 +65,12 @@ void test('a device stops asking once tonight is confirmed or the Sessão was to
   const tonight = { film: 'tt1', title: 'Cais', confirmed: true } as const
   assert.equal(keepsFollowing({ ...view, tonight }), false)
   assert.equal(keepsFollowing({ ...view, open: false }), false)
+})
+
+void test('choosing Teo first keeps the remaining Presentes in order and cannot add a voter', () => {
+  assert.deepEqual(
+    starterFirst(members, 'teo').map((m) => m.person),
+    ['teo', 'bruno', 'iara'],
+  )
+  assert.deepEqual(starterFirst(members, 'other'), members)
 })

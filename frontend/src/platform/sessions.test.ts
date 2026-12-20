@@ -3728,6 +3728,15 @@ describe('join-code', () => {
       const session = first.session.id
       // The link's key, which the phone signs her link with.
       await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
+      const shared = await phoneDeal(
+        session,
+        'bruno',
+        { ...START, starter: 'iara' },
+        engine,
+        database,
+      )
+      expect(shared?.person).toBe('iara')
+      expect(shared?.turns.map((p) => p.person)).toEqual(['iara', 'bruno'])
       const deal = await phoneDeal(session, 'bruno', START, engine, database)
       expect(deal?.turns.map((p) => p.person)).toEqual(['bruno', 'iara'])
       expect(deal?.person).toBe('bruno')

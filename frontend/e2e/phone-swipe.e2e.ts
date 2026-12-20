@@ -16,6 +16,7 @@ import {
   pastTutorial,
   phoneSwipe,
   recommendNew,
+  snap,
   test,
   toStep,
 } from './support'
@@ -27,7 +28,6 @@ async function recommendWithSwipe(page: Page, count: string) {
   await recommendNew(page, { swipe: true })
   await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
   await expect(phoneSwipe(page)).toBeVisible()
-  await pastTutorial(page)
 }
 
 /** Her answer on the card, once its buttons are on (they are off while
@@ -44,6 +44,13 @@ test('two Presentes pass the phone until a match', async ({ page }) => {
   await page.goto('/sessoes/nova')
   await callPresente(page, guest.name)
   await recommendWithSwipe(page, '3')
+  await expect(page.getByText('Quem começa?')).toBeVisible()
+  const start = phoneSwipe(page).getByRole('button', {
+    name: 'Começar com Bruno',
+  })
+  if (test.info().project.name === 'mobile') await start.tap()
+  else await start.press('Enter')
+  await pastTutorial(page)
   // Bruno: yes to the first film, no to the rest, then the hand-off.
   await vote(page, 'Sim')
   const handOff = page.getByRole('heading', {
@@ -80,6 +87,8 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
   await loginAs(page, dona.email)
   await page.goto('/sessoes/nova')
   await recommendWithSwipe(page, '3')
+  await pastTutorial(page)
+  await expect(page.getByText('Quem começa?')).toHaveCount(0)
   await vote(page, 'Não')
   await vote(page, 'Sim')
   await expect(
@@ -100,6 +109,9 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   await page.goto('/sessoes/nova')
   await callPresente(page, guest.name)
   await recommendWithSwipe(page, '3')
+  await expect(phoneSwipe(page).getByText(/votar pelo link/)).toBeVisible()
+  await phoneSwipe(page).getByRole('button', { name: 'Votação normal' }).click()
+  await pastTutorial(page)
   await vote(page, 'Sim')
   await expect(
     phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
@@ -124,3 +136,29 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
     page.getByRole('heading', { name: `Passe o celular para ${guest.name}` }),
   ).toBeVisible()
 })
+
+test(
+  'the second Presente starts and passes back to Bruno',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const guest = await ownPerson('Primeira')
+    await loginAsBruno(page)
+    await page.goto('/sessoes/nova')
+    await callPresente(page, guest.name)
+    await recommendWithSwipe(page, '1')
+    await expect(
+      phoneSwipe(page).getByRole('button', { name: 'Votação normal' }),
+    ).toBeInViewport()
+    await snap(page, test.info(), 'shared-entry', phoneSwipe(page))
+    const start = phoneSwipe(page).getByRole('button', {
+      name: 'Começar com ' + guest.name,
+    })
+    if (test.info().project.name === 'mobile') await start.tap()
+    else await start.click()
+    await pastTutorial(page)
+    await vote(page, 'Sim')
+    await expect(
+      page.getByRole('heading', { name: 'Passe o celular para Bruno' }),
+    ).toBeVisible()
+  },
+)

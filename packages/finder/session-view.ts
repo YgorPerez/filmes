@@ -80,6 +80,8 @@ export type SessionView = {
   /** Who votes on this screen is a Presente and the Votos are open
    * (#2172): each card takes her Sim or Não. */
   canVote?: true
+  /** All Presentes can take turns on this device. */
+  canShareVoting?: true
   /** Changes whenever anything above does: a device asks again with it and
    * gets `{same: true}` while nothing changed. */
   revision: string
@@ -144,3 +146,23 @@ export const followEvery = (television: boolean) => (television ? 3_000 : 5_000)
 /** Whether the device keeps asking: only while the Votos may still move. */
 export const keepsFollowing = (view: SessionView) =>
   view.open && !view.tonight?.confirmed
+
+/** Only a Presente can start. The rest keep the Sessão's order. */
+export function starterFirst<T extends { person: string }>(
+  members: readonly T[],
+  starter: string,
+) {
+  const first = members.find((m) => m.person === starter)
+  return first
+    ? [first, ...members.filter((m) => m.person !== starter)]
+    : [...members]
+}
+
+export const sharedVoting = {
+  title: 'Quem começa?',
+  lead: 'Se todos vão votar neste aparelho, escolham quem começa. Cada pessoa vota na sua vez. Dica: comecem por quem é mais seletivo.',
+  mixed:
+    'Se alguém votar pelo link ou em outro aparelho, sigam com a votação normal.',
+  individual: 'Votação normal',
+  start: (name: string) => 'Começar com ' + name,
+}

@@ -1042,6 +1042,7 @@ type TurnsScreen =
   | 'closed'
 
 export type Turns<F extends TurnFilm = TurnFilm> = {
+  starter?: string
   /** Who takes turns, in order. */
   people: readonly string[]
   /** Who is not here tonight: she votes by the Link. */

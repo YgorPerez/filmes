@@ -79,6 +79,7 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
   expect(after.tonight).toMatchObject({ film, confirmed: true })
   expect(after).not.toHaveProperty('invite')
   expect(after).not.toHaveProperty('canConfirm')
+  expect(after).not.toHaveProperty('canShareVoting')
 })
 
 test('Finder TV: a Sessão the web opened for the Casa is read, but not its to confirm; one outside the Casa is refused without unpairing', async () => {
@@ -93,7 +94,23 @@ test('Finder TV: a Sessão the web opened for the Casa is read, but not its to c
     owner,
   )
   if (web.exitCode !== 0 || elsewhere.exitCode !== 0) throw new Error('open')
-  const view = await read({ session: web.output.session.id })
+  const view = await read({ session: web.output.session.id, person: 'bruno' })
+  expect(view.canShareVoting).toBe(true)
+  expect(
+    (
+      await call('sessao-votar', {
+        session: view.id,
+        person: 'iara',
+        film: view.cards[0]!.id,
+        vote: 'yes',
+      })
+    ).status,
+  ).toBe(200)
+  const after = await read({ session: view.id, person: 'bruno' })
+  expect(after).not.toHaveProperty('canShareVoting')
+  expect(after).not.toHaveProperty('canConfirm')
+  expect(after.members.find((m) => m.person === 'iara')?.voted).toBe(true)
+  expect(after.members.find((m) => m.person === 'bruno')?.voted).toBe(false)
   expect(view.members.map((m) => m.person)).toEqual(['bruno', 'iara'])
   expect(view).not.toHaveProperty('canConfirm')
   const refused = await call('sessao-ler', {
@@ -108,6 +125,7 @@ test('Finder TV: votes for the chosen profile, and her não takes the film out o
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
   const { session } = (await opened.json()) as { session: string }
   const before = await read({ session, person: 'iara' })
+  expect(before.canShareVoting).toBe(true)
   expect(before.canVote).toBe(true)
   const [first, second] = before.cards.map((card) => card.id)
   const vote = (film: string, value: string) =>
@@ -135,7 +153,9 @@ test('Finder TV: does not vote for a member who is not among the Presentes (#217
     session: string
     films: { id: string }[]
   }
-  expect(await read({ session, person: 'bruno' })).not.toHaveProperty('canVote')
+  const outsider = await read({ session, person: 'bruno' })
+  expect(outsider).not.toHaveProperty('canVote')
+  expect(outsider).not.toHaveProperty('canShareVoting')
   const refused = await call('sessao-votar', {
     session,
     person: 'bruno',

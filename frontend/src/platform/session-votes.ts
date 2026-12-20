@@ -1,3 +1,4 @@
+import { starterFirst } from '@filmes/finder/session-view'
 import type {
   PairwiseDecisionCommand,
   PhoneVotesCommand,
@@ -901,6 +902,7 @@ export type PhoneFilm = DeckFilm & { yes: readonly string[] }
  * sim, #1529), who is away tonight (she votes by the Link), and whether
  * her deck is a batch of 5 (#1586). */
 export type DealAsk = {
+  starter?: string
   after: string | null
   again: boolean
   away: readonly string[]
@@ -993,10 +995,7 @@ export async function phoneDeal(
   const { people, sheets, moods } = await filmSheets(engine, session, 'all')
   const cards = new Map(link.films.map((film) => [film.id, film]))
   const asFilm = phoneFilmOf(cards, sheets)
-  const turns = [
-    ...link.attendees.filter((p) => p.person === owner),
-    ...link.attendees.filter((p) => p.person !== owner),
-  ]
+  const turns = starterFirst(link.attendees, ask.starter ?? owner)
   const base = {
     people,
     moods,

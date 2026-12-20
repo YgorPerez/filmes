@@ -45,6 +45,7 @@ export async function deviceSessionRead(
       date,
       invite: open ? await sessionInvite(engine, session) : null,
       canConfirm: mine,
+      canShareVoting: canVote,
       voter: canVote ? { votes } : null,
     },
     { kind: 'casa' },
