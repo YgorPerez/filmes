@@ -615,9 +615,23 @@ function accountReply(url: URL, valid: boolean) {
       : new Response(null, { status: 401 })
 }
 
+function torrentInfoReply(ready: boolean) {
+  return Response.json({
+    status: ready ? 'downloaded' : 'waiting_files_selection',
+    files: [
+      { id: 3, path: '/sample.mp4', selected: 0 },
+      { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+    ],
+    links: ['https://real-debrid.com/d/FILE'],
+  })
+}
+
 function stubRealDebrid(key: string, filename?: string) {
   const calls: string[] = []
-  const account = { valid: false }
+  const account = {
+    valid: false,
+    reject: undefined as (() => Response) | undefined,
+  }
   let ready = false
   let selected = ''
   let addonHeaders: HeadersInit | undefined
@@ -632,16 +646,9 @@ function stubRealDebrid(key: string, filename?: string) {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     const about = accountReply(url, account.valid)
     if (about) return about
+    if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
-    if (url.pathname.endsWith('/info/ABC'))
-      return Response.json({
-        status: ready ? 'downloaded' : 'waiting_files_selection',
-        files: [
-          { id: 3, path: '/sample.mp4', selected: 0 },
-          { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
-        ],
-        links: ['https://real-debrid.com/d/FILE'],
-      })
+    if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
     if (url.pathname.endsWith('/selectFiles/ABC')) {
       selected = (init.body as URLSearchParams).toString()
       ready = true
@@ -1159,3 +1166,39 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
     fileId,
   })
 })
+
+test.each([
+  ['rejected', () => new Response('private', { status: 503 })],
+  ['malformed', () => new Response('private')],
+  [
+    'timeout',
+    () => {
+      throw new DOMException('private', 'TimeoutError')
+    },
+  ],
+  [
+    'local',
+    () => {
+      throw new Error('private')
+    },
+  ],
+] as const)(
+  'resolver distinguishes %s without forwarding private provider details',
+  async (category, reject) => {
+    const { post, engine } = personalPlayback(useFixture())
+    const key = 'private-' + category
+    await saveDebrid(engine, 'real-debrid', key)
+    const { account } = stubRealDebrid(key)
+    account.valid = true
+    await post('verificar', { household: playback.household, enabled: true })
+    account.reject = reject
+    const reply = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+    })
+    expect(reply.status).toBe(502)
+    expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
+    expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
+  },
+)

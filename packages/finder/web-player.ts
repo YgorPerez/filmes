@@ -1,3 +1,8 @@
+import {
+  playbackTrace,
+  type ResolverAttempt,
+  type ResolverTrace,
+} from './playback-trace'
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
@@ -667,6 +672,7 @@ async function post(
     | 'impressao'
     | 'aparencia',
   data: object,
+  trace?: ResolverTrace,
 ) {
   const response = await send(
     (shared ? '/api/casa/' : '/api/tv/') + action,
@@ -690,7 +696,13 @@ async function post(
       }),
       keepalive: action === 'posicao',
     },
-  )
+  ).catch((error: unknown) => {
+    trace?.(
+      undefined,
+      error instanceof PlaybackProblem ? error.code : 'app_error',
+    )
+    throw error
+  })
   if (!response.ok && action === 'resolver') {
     const data = (await response.json().catch(() => null)) as {
       error?: string
@@ -699,10 +711,11 @@ async function post(
     } | null
     const tried = typeof data?.tried === 'number' ? data.tried : 0
     const { status } = response
-    if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
-      throw new TorrentOnly(data.torrents)
     const code =
       typeof data?.error === 'string' ? data.error : httpFailure(status)
+    trace?.(response, code, data !== null)
+    if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
+      throw new TorrentOnly(data.torrents)
     if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }
@@ -979,6 +992,7 @@ function useSource(
   const [maxResolution, setMaxResolution] = useState(
     props.profile.maxResolution,
   )
+  const [trace] = useState(playbackTrace)
   const engine = useLocalEngine(props)
   /** Sources of this play that did not open in the browser (#2092). */
   const failedFiles = useRef(new Set<string>())
@@ -1033,9 +1047,11 @@ function useSource(
     from: number,
     mediaFailed = false,
     quality = maxResolution,
+    trigger: 'silent' | 'stalled' | 'error' = 'error',
     manual = false,
   ) {
     if (pending) return
+    if (mediaFailed) trace.media(trigger)
     const version = ++revision.current
     if (!mediaFailed) {
       stalled.current = 0
@@ -1060,7 +1076,20 @@ function useSource(
     if (failure?.mediaFailed) setSource(undefined)
     async function resolve() {
       try {
-        return await engine.resolve(from, quality, excluded)
+        return await engine.resolve(
+          from,
+          quality,
+          excluded,
+          trace.begin(
+            mediaFailed
+              ? 'replacement'
+              : failure
+                ? 'retry'
+                : source
+                  ? 'selection'
+                  : 'start',
+          ),
+        )
       } catch (error) {
         if (
           !(error instanceof PlaybackProblem) ||
@@ -1070,7 +1099,7 @@ function useSource(
         )
           throw error
         if (version !== revision.current) throw error
-        return engine.resolve(from, quality, excluded)
+        return engine.resolve(from, quality, excluded, trace.begin('retry'))
       }
     }
     let chosen: Source
@@ -1136,7 +1165,7 @@ function useSource(
       video.load()
     } else if (attempt === 1 && source.sources.some((n) => n > source.next)) {
       setRecovering('Tentando outra fonte compatível.')
-      void play(source.next, true)
+      void play(source.next, true, undefined, 'stalled')
     } else {
       setFailure({
         mediaFailed: true,
@@ -1147,11 +1176,13 @@ function useSource(
     }
   }
   return {
+    diagnostics: trace.read,
     source,
     pending,
     failure,
     play,
-    chooseSource: (next: number) => play(next - 1, false, maxResolution, true),
+    chooseSource: (next: number) =>
+      play(next - 1, false, maxResolution, undefined, true),
     settle,
     found,
     maxResolution,
@@ -1217,30 +1248,46 @@ function useLocalEngine(props: FilmPlayerProps) {
     maxResolution,
     successor: props.episode ? true : undefined,
   })
+  async function request<T>(data: object, trace: ResolverAttempt) {
+    const finish = trace()
+    const response = await post(props, 'resolver', data, finish)
+    try {
+      const value = (await response.json()) as T
+      finish(response, undefined, true)
+      return value
+    } catch (error) {
+      finish(response, 'malformed')
+      throw error
+    }
+  }
   async function resolve(
     from: number,
     quality: number,
     failedFiles: string[],
+    trace: ResolverAttempt,
   ): Promise<Source> {
     const device = readMaxQuality(browserStorage())
     const cap = Math.min(device, quality || device)
     const local = torrentOnly.current ? await engine.find() : null
-    if (local) return playTorrent(local, from, cap, failedFiles)
+    if (local) return playTorrent(local, from, cap, failedFiles, trace)
     try {
-      const response = await post(props, 'resolver', {
-        ...options(cap),
-        failedFiles,
-        from,
-        browser: true,
-        remux: remux || undefined,
-      })
-      return remuxed((await response.json()) as Source & { remux?: boolean })
+      const chosen = await request<Source & { remux?: boolean }>(
+        {
+          ...options(cap),
+          failedFiles,
+          from,
+          browser: true,
+          remux: remux || undefined,
+        },
+        trace,
+      )
+      return remuxed(chosen)
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
       const found = await engine.find()
       if (!found) throw error
       torrentOnly.current = true
-      return playTorrent(found, from, cap, failedFiles)
+      return playTorrent(found, from, cap, failedFiles, trace)
     }
   }
   /** A file the browser may not open plays through the remux when the
@@ -1263,18 +1310,21 @@ function useLocalEngine(props: FilmPlayerProps) {
     from: number,
     cap: number,
     failedFiles: string[],
+    trace: ResolverAttempt,
   ): Promise<Source> {
     let after = from
     for (let tries = 0; tries < TORRENT_TRIES; tries++) {
-      const response = await post(props, 'resolver', {
-        ...options(cap),
-        failedFiles,
-        from: after,
-        torrents: true,
-      })
-      const chosen = (await response.json()) as Omit<Source, 'url'> & {
-        torrent: LocalTorrent
-      }
+      const chosen = await request<
+        Omit<Source, 'url'> & { torrent: LocalTorrent }
+      >(
+        {
+          ...options(cap),
+          failedFiles,
+          from: after,
+          torrents: true,
+        },
+        trace,
+      )
       try {
         const url = await engine.open(local, { torrent: chosen.torrent })
         const { next, sources, sourceDetails, nextEpisode, audio, markers } =
@@ -1491,7 +1541,7 @@ export function usePlayer(
       silent(video)
     ) {
       silenced.current = playing
-      void controls.play(playing.next, true)
+      void controls.play(playing.next, true, undefined, 'silent')
     }
   }
   const attach = useCallback(

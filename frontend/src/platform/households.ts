@@ -2020,7 +2020,7 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
   )
 }
 /** A resolver failure; `tried` says how many sources did not open (#2092). */
-function addonFailure(error: string, tried?: number) {
+function addonFailure(error: string, tried?: number, diagnostic?: string) {
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
   if (status === 502) {
     const known = [
@@ -2032,7 +2032,9 @@ function addonFailure(error: string, tried?: number) {
     ]
     console.warn('Finder resolver 502', known.includes(error) ? error : 'other')
   }
-  return response({ error, tried }, status)
+  const answer = response({ error, tried }, status)
+  if (diagnostic) answer.headers.set('Finder-Resolver', diagnostic)
+  return answer
 }
 async function addonTitle(
   engine: Engine,
@@ -2046,6 +2048,19 @@ async function addonTitle(
   if (!(await validEpisode(engine, request))) return null
   return title.output[0].title
 }
+function addonAuthorization(
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+  key: string,
+) {
+  return async function check() {
+    const current = await authorize()
+    if (current.exitCode !== 0) return playbackDenied(current.output.error)
+    return current.output?.torrentio && current.output.key === key
+      ? null
+      : forbidden()
+  }
+}
+
 async function addonPlayback(
   engine: Engine,
   request: PlaybackRequest,
@@ -2055,17 +2070,11 @@ async function addonPlayback(
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  async function check() {
-    const current = await authorize()
-    if (current.exitCode !== 0) return playbackDenied(current.output.error)
-    return current.output?.torrentio && current.output.key === key
-      ? null
-      : forbidden()
-  }
+  const check = addonAuthorization(authorize, key)
   const resolved = await resolveAddon(request, key, sourceOptions(body), check)
   if (resolved instanceof Response) return resolved
   if (resolved.error !== undefined)
-    return addonFailure(resolved.error, resolved.tried)
+    return addonFailure(resolved.error, resolved.tried, resolved.diagnostic)
   const url = directLink(resolved.url, key)
   if (!url) return response({ error: 'no_source' }, 404)
   const [extras, denied] = await Promise.all([
