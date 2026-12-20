@@ -1023,6 +1023,7 @@ async function personSessionView(
       waiting: waiting.output,
       date: page.session.date,
       canConfirm: attends,
+      canShareVoting: attends,
     },
     { kind: 'person', person: viewer },
   )

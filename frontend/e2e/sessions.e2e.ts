@@ -2177,6 +2177,7 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await vote.click()
   await expect(swipe).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
+  await swipe.getByRole('button', { name: 'Votação normal' }).click()
   await pastTutorial(page)
   await expect(swipe.getByRole('heading', { name: first })).toBeVisible()
   await swipe.getByRole('button', { name: 'Sim', exact: true }).click()

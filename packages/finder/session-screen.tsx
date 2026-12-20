@@ -7,6 +7,9 @@ import { PageSkeleton } from './page-skeleton'
 import type { SessionAccess } from './session-access'
 import {
   followEvery,
+  sharedVoting,
+  starterFirst,
+  type SessionMember,
   inviteWords,
   missingOf,
   missingVotes,
@@ -59,8 +62,11 @@ export function SessionScreen(props: SessionScreenProps) {
     await access.confirmTonight(id, film)
     await again()
   }
-  const vote = async (film: string, value: SessionVote) => {
-    await access.vote(id, film, value)
+  const vote = async (film: string, value: SessionVote, person?: string) => {
+    if (person) {
+      if (!access.sharedVote) throw new Error('Shared voting unavailable')
+      await access.sharedVote(id, person, film, value)
+    } else await access.vote(id, film, value)
     await again()
   }
   useEffect(() => {
@@ -83,7 +89,13 @@ export function SessionScreen(props: SessionScreenProps) {
         <Text className={link}>{backLabel}</Text>
       </Choice>
       {view ? (
-        <SessionBody {...props} confirm={confirm} vote={vote} view={view} />
+        <SessionBody
+          key={id}
+          {...props}
+          confirm={confirm}
+          vote={vote}
+          view={view}
+        />
       ) : failed ? (
         <Text className={alert}>
           Não deu para abrir a Sessão. Confira a conexão e tente de novo.
@@ -95,7 +107,7 @@ export function SessionScreen(props: SessionScreenProps) {
   )
 }
 
-type Vote = (film: string, vote: SessionVote) => Promise<void>
+type Vote = (film: string, vote: SessionVote, person?: string) => Promise<void>
 
 function SessionBody({
   view,
@@ -109,6 +121,67 @@ function SessionBody({
   confirm: (film: string) => Promise<void>
   vote: Vote
 }) {
+  const [turn, setTurn] = useState<{
+    order: SessionMember[]
+    films: string[]
+    handoff: boolean
+  } | null>()
+  const voter = turn?.order[0]
+  if (
+    turn &&
+    voter &&
+    view.canVote &&
+    view.members.some((m) => m.person === voter.person)
+  ) {
+    const remaining = turn.films.filter((id) =>
+      view.cards.some((c) => c.id === id),
+    )
+    const film = view.cards.find((c) => c.id === remaining[0])
+    if (turn.handoff)
+      return (
+        <>
+          <Text className={heading}>
+            {tv ? 'Passe o controle para ' : 'Passe o celular para '}
+            {voter.name}
+          </Text>
+          <Choice
+            preferred
+            onPress={() => setTurn({ ...turn, handoff: false })}
+          >
+            <Text className={label}>Sou {voter.name}, começar</Text>
+          </Choice>
+        </>
+      )
+    if (film)
+      return (
+        <>
+          <Text accessibilityRole="header" className={heading}>
+            Vez de {voter.name}
+          </Text>
+          <View style={{ width: posterWidth }}>
+            <TitleCard film={film} tv={tv} />
+          </View>
+          <Text className={body}>{film.title}</Text>
+          <CardVote
+            key={voter.person + film.id}
+            card={{ ...film, vote: undefined }}
+            preferred
+            vote={async (id, value) => {
+              await vote(id, value, voter.person)
+              const films = remaining.slice(1)
+              if (films.length) setTurn({ ...turn, films })
+              else
+                setTurn({
+                  order: turn.order.slice(1),
+                  films: view.cards.map((c) => c.id),
+                  handoff: true,
+                })
+            }}
+          />
+        </>
+      )
+  }
+  const choose = view.canShareVoting && turn === undefined
   const missing = missingVotes(missingOf(view.members, null))
   return (
     <>
@@ -126,13 +199,40 @@ function SessionBody({
       )}
       <Members view={view} />
       {missing !== '' && <Text className={body}>{missing}</Text>}
+      {choose && (
+        <View className="gap-2">
+          <Text accessibilityRole="header" className={heading}>
+            {sharedVoting.title}
+          </Text>
+          <Text className={body}>{sharedVoting.lead}</Text>
+          {view.members.map((m, i) => (
+            <Choice
+              key={m.person}
+              preferred={i === 0}
+              onPress={() =>
+                setTurn({
+                  order: starterFirst(view.members, m.person),
+                  films: view.cards.map((c) => c.id),
+                  handoff: false,
+                })
+              }
+            >
+              <Text className={label}>{sharedVoting.start(m.name)}</Text>
+            </Choice>
+          ))}
+          <Text className={body}>{sharedVoting.mixed}</Text>
+          <Choice onPress={() => setTurn(null)}>
+            <Text className={label}>{sharedVoting.individual}</Text>
+          </Choice>
+        </View>
+      )}
       {view.invite && <Invite invite={view.invite} tv={tv} />}
       <ScrollView horizontal contentContainerClassName="gap-2">
         {view.cards.map((card, index) => (
           <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
             <Choice
               card
-              preferred={index === 0 && !view.tonight}
+              preferred={!choose && index === 0 && !view.tonight}
               accessibilityLabel={`${card.number}. ${card.title}`}
               onPress={() => open(card)}
             >
@@ -144,7 +244,7 @@ function SessionBody({
                 Fora do pedido: {card.outsideRequest}
               </Text>
             )}
-            {view.canVote && <CardVote card={card} vote={vote} />}
+            {!choose && view.canVote && <CardVote card={card} vote={vote} />}
           </View>
         ))}
       </ScrollView>
@@ -230,7 +330,15 @@ function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
 
 /** Her Sim and Não on a card (#2172): one não takes the film out, and each
  * is saved the moment she taps it. */
-function CardVote({ card, vote }: { card: SessionCard; vote: Vote }) {
+function CardVote({
+  card,
+  vote,
+  preferred = false,
+}: {
+  card: SessionCard
+  vote: Vote
+  preferred?: boolean
+}) {
   const [saving, save] = useState<SessionVote>()
   const [failed, fail] = useState(false)
   const choose = (value: SessionVote) => {
@@ -243,6 +351,7 @@ function CardVote({ card, vote }: { card: SessionCard; vote: Vote }) {
   }
   const option = (value: SessionVote, words: string) => (
     <Choice
+      preferred={preferred && value === 'yes'}
       selected={card.vote === value}
       accessibilityLabel={`${words}: ${card.title}`}
       onPress={() => choose(value)}

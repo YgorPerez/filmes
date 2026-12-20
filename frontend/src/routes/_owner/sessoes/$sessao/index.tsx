@@ -247,6 +247,7 @@ function PhoneSwipeOver({
     <PhoneSwipe
       session={session}
       resume={open.resume}
+      members={page.view?.canShareVoting ? page.view.members : undefined}
       deal={(ask) =>
         readPhoneDeal({ data: { session, ...ask, away: [...ask.away] } })
       }

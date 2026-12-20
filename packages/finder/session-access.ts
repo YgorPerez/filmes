@@ -18,6 +18,12 @@ export type SessionAccess = {
   /** The view, or null while it is still `revision`. */
   read: (id: string, revision?: string) => Promise<SessionView | null>
   vote: (session: string, film: string, vote: SessionVote) => Promise<void>
+  sharedVote?: (
+    session: string,
+    person: string,
+    film: string,
+    vote: SessionVote,
+  ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
   /** Pedir filme: the Presentes and her words; the new Sessão's id. */
   ask: (attendees: string[], words?: string) => Promise<string>
@@ -33,6 +39,7 @@ export function casaSessions(
     sessions: client.sessions,
     read: (id, revision) => client.session(id, revision, voter),
     vote: (session, film, vote) => client.vote(session, voter, film, vote),
+    sharedVote: client.vote,
     confirmTonight: client.confirmTonight,
     async ask(attendees) {
       const { session } = await client.group(attendees)

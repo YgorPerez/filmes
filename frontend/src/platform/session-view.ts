@@ -32,6 +32,7 @@ export type SessionSource = {
   readonly invite?: SessionInvite | null
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
+  readonly canShareVoting?: boolean
   /** Who votes on this screen (#2172), her standing Votos by film, while
    * she may vote: a Presente, the Votos open. */
   readonly voter?: {
@@ -159,6 +160,13 @@ export async function sessionView(
     ...(canConfirm &&
       billboard.open &&
       !tonight?.confirmed && { canConfirm: true as const }),
+    ...(source.canShareVoting &&
+      billboard.open &&
+      !tonight?.confirmed &&
+      billboard.attendees.length >= 2 &&
+      billboard.attendees.every((p) => waitingSet.has(p.slug)) && {
+        canShareVoting: true as const,
+      }),
     ...(source.voter &&
       billboard.open &&
       !tonight?.confirmed && { canVote: true as const }),
