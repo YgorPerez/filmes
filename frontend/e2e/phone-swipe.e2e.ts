@@ -324,6 +324,33 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   ).toBeVisible()
 })
 
+async function answerRewatch(page: Page, title: string) {
+  const dialog = phoneSwipe(page)
+  const control = (name: string) =>
+    dialog.getByRole('button', { name, exact: true })
+  const mobile = test.info().project.name === 'mobile'
+  await control('Voltar à votação').click()
+  await control('Já vi').click()
+  if (mobile) await dragCard(page, 0, -180, 'Gostei muito · 9')
+  else await control('Gostei muito · 9').press('Enter')
+  const question = dialog.getByText('Veria de novo hoje?')
+  await expect(question).toBeVisible()
+  expect(await dialog.getByRole('article').innerText()).toBe(title)
+  for (const name of ['Não', 'Voltar', 'Quero', 'Topo'])
+    await expect(control(name)).toBeInViewport()
+  await snap(page, test.info(), 'rewatch', dialog)
+  if (mobile) await dragCard(page, 0, 180)
+  else await page.keyboard.press('ArrowDown')
+  await expect(dialog.getByText('O que achou?')).toBeVisible()
+  await control('Gostei muito · 9').click()
+  await control('Voltar à votação').click()
+  await control('Já vi').click()
+  await control('Gostei muito · 9').click()
+  await expect(question).toBeVisible()
+  if (mobile) await control('Topo').tap()
+  else await page.keyboard.press('ArrowUp')
+}
+
 async function reactOnSameCard(page: Page) {
   const dialog = phoneSwipe(page)
   const control = (name: string) =>
@@ -351,10 +378,7 @@ async function reactOnSameCard(page: Page) {
     )
   })
   await snap(page, test.info(), 'reaction', dialog)
-  await control('Voltar à votação').click()
-  await control('Já vi').click()
-  if (mobile) await dragCard(page, 0, -180, 'Gostei muito · 9')
-  else await control('Gostei muito · 9').press('Enter')
+  await answerRewatch(page, title)
   await expect(
     dialog.getByText('Filme 2 de 8', { exact: true }).first(),
   ).toBeVisible()
@@ -443,9 +467,16 @@ test(
     await expect(
       dialog.getByText('Filme 1 de 1', { exact: true }).first(),
     ).toBeVisible()
+    await choose('Já vi')
+    await choose('Gostei muito · 9')
+    await expect(dialog.getByText('Veria de novo hoje?')).toBeVisible()
     await page.reload()
     if (!(await dialog.isVisible()))
       await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await expect(dialog.getByText('Veria de novo hoje?')).toHaveCount(0)
+    await choose('Já vi')
+    await choose('Gostei muito · 9')
+    await expect(dialog.getByText('Veria de novo hoje?')).toBeVisible()
     await choose('Não')
     await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
     await snap(page, test.info(), 'shared-pause', dialog)

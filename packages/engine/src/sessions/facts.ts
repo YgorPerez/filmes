@@ -403,15 +403,15 @@ export interface SeenGesture {
 export type GestureReaction = SeenReaction | 'rewatch'
 
 /** A gesture or a Reveria, as the Session keeps it. */
-export interface StoredSeen {
-  readonly film: string
-  readonly reaction: GestureReaction
-  readonly rated?: boolean
-}
+export type StoredSeen = Pick<
+  StoredGesture,
+  'film' | 'reaction' | 'rated' | 'rewatch'
+>
 
 const StoredGesture = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
+  rewatch: Schema.optionalKey(Schema.Boolean),
   rated: Schema.optionalKey(Schema.Boolean),
   reaction: Schema.Literals(['love', 'like', 'dislike', 'hate', 'rewatch']),
   date: Schema.String,
@@ -436,8 +436,8 @@ export const gesturedFilms = (
   front: YamlMapping,
 ): ReadonlyMap<string, ReadonlyArray<string>> => {
   const out = new Map<string, string[]>()
-  for (const { film, person, reaction } of storedGestures(front)) {
-    if (reaction === 'rewatch') continue
+  for (const { film, person, reaction, rewatch } of storedGestures(front)) {
+    if (reaction === 'rewatch' || rewatch) continue
     const people = out.get(film) ?? []
     if (!people.includes(person)) out.set(film, [...people, person])
   }
@@ -449,14 +449,8 @@ export const gesturers = (front: YamlMapping): ReadonlySet<string> =>
   new Set(storedGestures(front).map((g) => g.person))
 
 /** The gestures that wait for the Dono's yes, with the Presente. */
-export const waitingGestures = (
-  front: YamlMapping,
-): ReadonlyArray<{
-  readonly person: string
-  readonly film: string
-  readonly reaction: GestureReaction
-  readonly rated?: boolean
-}> => gestureList.waiting(front).map(([, g]) => g)
+export const waitingGestures = (front: YamlMapping) =>
+  gestureList.waiting(front).map(([, g]) => g)
 
 /** Keeps `person`'s gestures in `front`; `recordedOn` for the ones already
  * in her file. */
@@ -470,11 +464,12 @@ export const addGestures = (
   gestureList.append(
     front,
     gestures.map(
-      ({ film, reaction, rated }) =>
+      ({ film, reaction, rewatch, rated }) =>
         new Map<string, YamlValue>([
           ['person', person],
           ['film', film],
           ['reaction', reaction],
+          ...(rewatch ? [['rewatch', true] as const] : []),
           ...(rated ? ([['rated', true]] as const) : []),
           ['date', today],
           ...(recordedOn === null
@@ -515,7 +510,7 @@ const SAID: Readonly<Record<SeenReaction, string>> = {
 
 /** The Declarado of a gesture or a Reveria about `film`. */
 const statementOf = (
-  { film, reaction, rated }: StoredSeen,
+  { film, reaction }: StoredSeen,
   label: string,
   source: string,
   today: string,
@@ -527,14 +522,10 @@ const statementOf = (
         source,
         specific: true,
         text: SAID[reaction],
-        // A love/hate Declarado generates its own 10/2. Keep the precise
-        // words but only the polarity here when the gesture carries a Nota.
+        // A love/hate Statement implies a numeric rating. Keep intensity
+        // in the gesture and its wording, never in a second rating.
         reaction:
-          rated && reaction === 'love'
-            ? 'like'
-            : rated && reaction === 'hate'
-              ? 'dislike'
-              : reaction,
+          reaction === 'love' || reaction === 'like' ? 'like' : 'dislike',
         target: film,
         label,
       }
@@ -596,6 +587,12 @@ export const recordGestures = (
         'stated',
         statementOf(gesture, label, source, today),
       )).person
+      if (gesture.rewatch)
+        person = (yield* addItem(
+          person,
+          'stated',
+          rewatchStatement(film, label, source, today),
+        )).person
     }
     yield* savePersonAndSync(db, person)
     return person

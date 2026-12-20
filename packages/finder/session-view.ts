@@ -48,6 +48,8 @@ export type SharedVote =
   | 'want'
   | 'willing'
   | 'love'
+  | 'love-want'
+  | 'love-willing'
   | 'hate'
   | 'like'
   | 'dislike'
@@ -255,6 +257,7 @@ const voteLabels = {
   no: 'Não',
   seen: 'Já vi',
   love: 'Gostei muito',
+  back: 'Voltar',
   like: 'Gostei',
   dislike: 'Não gostei',
   hate: 'Odiei',
@@ -269,6 +272,7 @@ const reactions = {
 
 export const sharedSides = {
   vote: { left: 'no', down: 'seen', up: 'want', right: 'willing' },
+  rewatch: { left: 'no', down: 'back', up: 'want', right: 'willing' },
   reaction: reactions,
   proposal: reactions,
 } as const
@@ -299,6 +303,31 @@ export const practiceSteps = [
 ] as const
 
 export const practiceRewatch = 'Gostei muito permite rever hoje'
+
+export function sharedResponse(vote?: SharedVote) {
+  if (vote === 'love-want') return 'want'
+  if (vote === 'love-willing') return 'willing'
+  return vote
+}
+
+export const sharedQuestion = {
+  reaction: 'O que achou?',
+  rewatch: 'Veria de novo hoje?',
+} as const
+
+export function sharedAnswer(
+  stage: SharedStage,
+  choice: SharedChoice | SharedVote,
+) {
+  if (choice === 'seen' || choice === 'back') return 'reaction'
+  if (choice === 'love') return 'rewatch'
+  if (stage === 'rewatch') {
+    if (choice === 'want') return 'love-want'
+    if (choice === 'willing') return 'love-willing'
+    if (choice === 'no') return 'love'
+  }
+  return choice
+}
 const proposedLabels = {
   ...voteLabels,
   love: 'Gostei muito · 9',
@@ -316,7 +345,7 @@ export const practiceCue = ({ errors }: typeof firstPractice, still: boolean) =>
 
 export function tryPractice(
   state: typeof firstPractice,
-  action: SharedVote | 'seen' | 'short',
+  action: SharedVote | SharedChoice | 'short',
   input: 'swipe' | 'remote' = 'swipe',
 ) {
   const step = practiceSteps[state.at]!

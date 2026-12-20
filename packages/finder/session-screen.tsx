@@ -20,6 +20,8 @@ import {
   practiceCue,
   practiceRewatch,
   sharedSides,
+  sharedAnswer,
+  sharedQuestion,
   type SharedStage,
   type SharedChoice,
   voteLabel,
@@ -206,7 +208,10 @@ function SessionBody({
   confirm: (film: string) => Promise<void>
   vote: Vote
 }) {
-  const [reacting, setReacting] = useState<string>()
+  const [reacting, setReacting] = useState<{
+    id: string
+    stage: 'reaction' | 'rewatch'
+  }>()
   const [training, train] = useState(!practiced)
   const replay = (
     <Choice onPress={() => train(true)}>
@@ -228,7 +233,8 @@ function SessionBody({
     }
   }
   const current = turn?.films[turn.at]
-  const seen = !!current && reacting === current
+  const stage = current && reacting?.id === current ? reacting.stage : 'vote'
+  const seen = stage !== 'vote'
   useEffect(() => {
     if (!seen || training) return
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -391,7 +397,7 @@ function SessionBody({
         </View>
         {seen ? (
           <Text accessibilityRole="header" className={heading}>
-            O que achou?
+            {sharedQuestion[stage]}
           </Text>
         ) : (
           turn.goal !== undefined && (
@@ -409,8 +415,8 @@ function SessionBody({
           shared={{
             tv,
             posterWidth,
-            stage: seen ? 'proposal' : 'vote',
-            see: () => setReacting(film.id),
+            stage: stage === 'reaction' ? 'proposal' : stage,
+            ask: (next) => setReacting({ id: film.id, stage: next }),
           }}
           vote={(id, value) => {
             setReacting(undefined)
@@ -752,21 +758,22 @@ function CardVote({
     tv: boolean
     posterWidth: number
     stage: SharedStage
-    see: () => void
+    ask: (stage: 'reaction' | 'rewatch') => void
   }
 }) {
   const [saving, save] = useState<SharedVote>()
   const [failed, fail] = useState(false)
-  const choose = (value: SharedVote | 'seen') => {
+  const choose = (choice: SharedVote | SharedChoice) => {
     if (saving) return
-    if (value === 'seen') return shared?.see()
+    const value = sharedAnswer(shared?.stage ?? 'vote', choice)
+    if (value === 'reaction' || value === 'rewatch') return shared?.ask(value)
     save(value)
     fail(false)
     void vote(card.id, value)
       .catch(() => fail(true))
       .finally(() => save(undefined))
   }
-  const option = (value: SharedVote | 'seen', words: string) => (
+  const option = (value: SharedVote | SharedChoice, words: string) => (
     <Choice
       key={value}
       preferred={!!shared && value === sharedSides[shared.stage].right}

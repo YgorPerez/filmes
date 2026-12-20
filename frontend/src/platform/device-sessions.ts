@@ -16,6 +16,7 @@ import {
   type SharedAction,
   type SessionView,
   type SessionVote,
+  sharedResponse,
   type SharedVote,
 } from '@filmes/finder/session-view'
 import { sessionInvite } from './session-link'
@@ -110,6 +111,8 @@ export function deviceVoteAsked(body: Record<string, unknown>) {
     typeof film === 'string' &&
     (vote === 'want' ||
       vote === 'willing' ||
+      (shared === 'answer' &&
+        (vote === 'love-want' || vote === 'love-willing')) ||
       isReaction(vote) ||
       vote === 'never')
   )
@@ -133,6 +136,8 @@ export async function deviceVote(
     shared,
   }: Omit<VoteAsked, 'vote'> & { vote: SharedVote },
 ) {
+  const response = sharedResponse(vote)
+  const rewatch = vote !== response
   return voted(
     await voteNow(engine, session, () =>
       engine.run(
@@ -140,16 +145,18 @@ export async function deviceVote(
           token,
           session,
           person,
-          vote === 'want' || vote === 'willing'
-            ? [{ film, vote: 'yes', response: vote }]
+          response === 'want' || response === 'willing'
+            ? [{ film, vote: 'yes', response }]
             : vote === 'yes' || vote === 'no'
               ? [{ film, vote }]
               : [],
-          isReaction(vote)
-            ? { seen: [{ film, reaction: vote }] }
-            : vote === 'never'
-              ? { never: [film] }
-              : {},
+          rewatch
+            ? { seen: [{ film, reaction: 'love' }], rewatch: [film] }
+            : isReaction(vote)
+              ? { seen: [{ film, reaction: vote }] }
+              : vote === 'never'
+                ? { never: [film] }
+                : {},
           shared,
           [film],
         ),
