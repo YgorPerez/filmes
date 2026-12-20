@@ -416,8 +416,14 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await choose('Gênero')
   await choose('Drama')
   await page.getByRole('button', { name: /^Drama\s*, incluído$/ }).click()
+  await expect(
+    page.getByRole('button', { name: 'Drama', exact: true }),
+  ).toBeVisible()
+  await choose('Excluir')
+  await choose('Drama')
   await snap(page, info, 'excluded')
   await page.getByRole('button', { name: /^Drama\s*, excluído$/ }).click()
+  await choose('Excluir')
   await choose('Drama')
   await choose('Década')
   await choose('anos 2010')
