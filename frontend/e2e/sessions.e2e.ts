@@ -1356,11 +1356,11 @@ async function firstYes(page: Page, total: number) {
 async function firstTutorial(participant: Page, info: TestInfo) {
   const tutorial = (step: string) =>
     participant.getByRole('heading', { name: step, exact: true })
-  await expect(tutorial('Sim')).toBeVisible()
+  await expect(tutorial('Topo')).toBeVisible()
   await snap(participant, info, 'sessao-votar-tutorial')
   await participant.keyboard.press('ArrowLeft')
   await expect(participant.getByText('Tente para a direita.')).toBeVisible()
-  await expect(tutorial('Sim')).toBeVisible()
+  await expect(tutorial('Topo')).toBeVisible()
   await participant.keyboard.press('ArrowRight')
   await expect(tutorial('Não')).toBeVisible()
   // Pular keeps it in her file, by the link's only POST here.
@@ -1372,8 +1372,8 @@ async function firstTutorial(participant: Page, info: TestInfo) {
   await participant.reload()
   expect(await pastTutorial(participant)).toBe(false)
   await participant.getByRole('button', { name: 'Como votar' }).click()
-  await expect(tutorial('Sim')).toBeVisible()
-  for (const name of ['Sim', 'Não', 'Vi e gostei', 'Vi e não gostei']) {
+  await expect(tutorial('Topo')).toBeVisible()
+  for (const name of ['Topo', 'Não', 'Quero', 'Já vi', 'Gostei']) {
     await expect(tutorial(name)).toBeVisible()
     await participant.getByRole('button', { name, exact: true }).click()
   }

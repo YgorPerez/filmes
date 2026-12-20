@@ -62,7 +62,7 @@ async function expectTurnHeader(page: Page) {
   expect(undo!.height).toBeGreaterThanOrEqual(44)
 }
 
-async function brunoHandsOff(page: Page, guest: string) {
+async function startPractice(page: Page) {
   await expect(page.getByText('Quem começa?')).toBeVisible()
   const start = phoneSwipe(page).getByRole('button', {
     name: 'Começar com Bruno',
@@ -72,8 +72,21 @@ async function brunoHandsOff(page: Page, guest: string) {
   await expect(
     phoneSwipe(page).getByRole('article').getByText('Filme de exemplo'),
   ).toBeVisible()
+  const example = phoneSwipe(page).getByRole('article')
+  await expect(example.getByText('Topo')).toBeVisible()
+  await example.evaluate(async (card) => {
+    if (!card.getAnimations().length)
+      throw new Error('Missing practice demonstration')
+    await Promise.all(
+      card.getAnimations().map((animation) => animation.finished),
+    )
+  })
   await snap(page, test.info(), 'practice', phoneSwipe(page))
   await practice(page)
+}
+
+async function brunoHandsOff(page: Page, guest: string) {
+  await startPractice(page)
   // Replace Topo with Quero before handing off the sole survivor.
   if (test.info().project.name === 'mobile')
     await answerButton(page, 'Topo').tap()
@@ -142,6 +155,15 @@ async function practice(page: Page) {
     ['Gostei', 'ArrowRight', 160, 0],
   ] as const) {
     await expect(heading(name)).toBeVisible()
+    await expect(
+      phoneSwipe(page).getByRole('article').getByText(name, { exact: true }),
+    ).toBeVisible()
+    if (name === 'Gostei') {
+      await expect(
+        page.getByText('Gostei muito permite rever hoje'),
+      ).toBeVisible()
+      await snap(page, test.info(), 'practice-reaction', phoneSwipe(page))
+    }
     if (mobile) await dragCard(page, x, y)
     else await page.keyboard.press(key)
   }
@@ -249,7 +271,7 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
   await loginAs(page, dona.email)
   await page.goto('/sessoes/nova')
   await recommendWithSwipe(page, '3')
-  expect(await pastTutorial(page)).toBe(false)
+  expect(await pastTutorial(page)).toBe(true)
   await expect(page.getByText('Quem começa?')).toHaveCount(0)
   await vote(page, 'Não')
   await vote(page, 'Sim')
@@ -639,6 +661,12 @@ test('replaying practice during a six-person turn leaves votes, history and metr
   const before = await state()
   expect(before.report).toMatchObject({ starts: 1, pending: 1 })
   await dialog.getByRole('button', { name: 'Como votar' }).click()
+  await expect(dialog.getByRole('article').getByText('Topo')).toBeVisible()
+  expect(
+    await dialog
+      .getByRole('article')
+      .evaluate((card) => card.getAnimations().length),
+  ).toBe(0)
   await practice(page)
   await expect(second).toBeVisible()
   expect(await state()).toEqual(before)
