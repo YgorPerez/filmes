@@ -618,7 +618,11 @@ open class ViewingActivity : Activity() {
         val playback = media
         val view = titleView
         val shown = shownMedia
-        sections += trackSections(shown, playback, ::tell) {
+        val source = prepared
+        sections += trackSections(shown, playback, ::tell, { tracks ->
+            if (source == null || offline || tracks.size > 1) null
+            else sourceAudioSection(source.data, choices, active, tracks.singleOrNull(), ::switchSource)
+        }) {
             view?.let { playback?.style(it) }
             report()
         }
@@ -680,17 +684,19 @@ open class ViewingActivity : Activity() {
         finish()
     } }
 
+    private fun switchSource(number: Int) {
+        if (ended || replacing || number == active || number !in choices) return
+        overlay.panel.close()
+        chosenSource = true
+        resolve(titleId, number - 1)
+    }
+
     /** Opções (#2053), in the order the web shares (PlayerOptions, #2098). */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
         val details = prepared?.data?.optJSONArray("sourceDetails")
-        val source = if (online && choices.isNotEmpty()) sourceSection(SourceDetail.of(details, choices), active) { n ->
-            if (!replacing && n != active) {
-                overlay.panel.close()
-                chosenSource = true
-                resolve(titleId, n - 1)
-            }
-        } else null
+        val source = if (online && choices.isNotEmpty())
+            sourceSection(SourceDetail.of(details, choices), active, ::switchSource) else null
         val quality = if (online) qualitySection(qualityLimit) { cap ->
             overlay.panel.close()
             if (cap != qualityLimit && !replacing) {

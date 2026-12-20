@@ -697,10 +697,13 @@ function panelFooter(
   { kind, player, video, source, details, episode }: PanelProps,
   tracks: PanelGroup[],
 ) {
-  if (kind === 'tracks')
+  if (kind === 'tracks') {
+    const subtitles = tracks[1]!
+    if (!subtitles.choices.length) return null
     return (
-      <TracksFooter player={player} video={video} chosen={tracks[1]!.value} />
+      <TracksFooter player={player} video={video} chosen={subtitles.value} />
     )
+  }
   if (kind === 'details')
     return (
       <DetailsBody

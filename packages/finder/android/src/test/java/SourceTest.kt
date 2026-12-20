@@ -200,6 +200,38 @@ class SourceTest {
         }
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneCanSwitchToDubbedAudioAtThePausedPosition() = dubbedSource(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvCanSwitchToDubbedAudioAtThePausedPosition() = dubbedSource(true)
+
+    private fun dubbedSource(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        val details = org.json.JSONArray("""[{"next":1,"audio":["en"]},{"next":2,"audio":["pt-BR","pt"],"resolution":720},{"next":3,"audio":["es"]}]""")
+        phone.answer(source(1).put("sourceDetails", details))
+        ready()
+        player.seekTo(17000)
+        player.pause()
+        if (tv) bar("Áudio e legendas").performClick() else {
+            bar("Áudio").performClick()
+            screen.allViews.single { it.isShown && it.tag == "menu:Faixa" }.performClick()
+        }
+        val alternative = screen.allViews.filterIsInstance<Button>().single {
+            it.isShown && it.text.startsWith("Outras fontes com áudio")
+        }
+        assertTrue(alternative.text.contains("Português"))
+        assertTrue(alternative.text.contains("720p"))
+        alternative.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, phone.request.getInt("from"))
+        phone.answer(source(2).put("sourceDetails", details))
+        ready()
+        assertEquals(17000L, player.currentPosition)
+        assertFalse(player.playWhenReady)
+    }
+
     private fun source(n: Int) = JSONObject("""{"url":"https://fixture.test/$n","next":$n,"sources":[1,2]}""")
     private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
     private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
