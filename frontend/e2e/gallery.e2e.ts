@@ -828,6 +828,38 @@ test('a poster nominates a film for her open Session', async ({
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })
 
+  test(
+    'the first 125 kB of HTML include quick filters and a film link',
+    { tag: '@layout' },
+    async ({ page }, info) => {
+      await loginAsBruno(page)
+      // One second of uncompressed HTML at 1 Mbps. Hold the rest back
+      // to exercise the controls independently of the full filter form.
+      await page.route('**/explorar', async (route) => {
+        const html = await (await route.fetch()).body()
+        await route.fulfill({
+          contentType: 'text/html',
+          body: html.subarray(0, 125_000),
+        })
+      })
+      await page.goto('/explorar')
+      await snap(page, info, 'early')
+      await expect(
+        page.locator('details[name="explorar-filtros"] > summary').first(),
+      ).toBeVisible()
+      await expect(
+        posters(page).first().locator('a[href^="/filme/"]').first(),
+      ).toBeVisible()
+      await page
+        .locator('details[name="explorar-filtros"] > summary')
+        .first()
+        .click()
+      await expect(
+        page.getByRole('link', { name: 'Drama', exact: true }),
+      ).toBeVisible()
+    },
+  )
+
   test('the filters are a form', async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/explorar')

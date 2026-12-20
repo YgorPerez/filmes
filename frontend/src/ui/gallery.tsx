@@ -53,7 +53,6 @@ import {
   type SendWatchlist,
   type WatchlistMarks,
   listGroups,
-  LIST_FILTERS,
 } from './gallery-query'
 import { AppLink, Button, IconButton } from './ds/button'
 import {
@@ -396,7 +395,6 @@ function QuickChoices<S>({
 }
 
 function GalleryQuickFilters({
-  sort,
   options,
   search,
   go,
@@ -408,7 +406,6 @@ function GalleryQuickFilters({
   /** Goes to the Galeria of `next` without loading the page again. */
   go?: (next: GallerySearch) => void
   hrefOf?: HrefOf
-  sort?: boolean
   /** Onde assistir and Já vi; off in the rating mode. */
   marks?: boolean
 }) {
@@ -454,7 +451,6 @@ function GalleryQuickFilters({
         />
       )}
       {marks && <SeenToggle search={search} go={go} hrefOf={hrefOf} />}
-      {sort && <GallerySortMenu search={search} go={go} hrefOf={hrefOf} />}
     </>
   )
 }
@@ -749,66 +745,51 @@ type PlainFiltersProps = {
   keep: Readonly<Record<string, string>>
   marks: Marks
   cleared: string
-  /** The disclosure's words: Explorar's "Mais filtros" (#1478). */
-  summary?: string
 }
 
-/** The filters before the script: a disclosure with the GET form. */
-function PlainFilters({
+// The full GET form follows the grid so quick filters and posters reach
+// the browser first. Its native popover works even without JavaScript.
+const MORE_FILTERS_ID = 'catalog-filters'
+function FilterForm({
   groups,
   search,
   path,
   keep,
   marks,
   cleared,
-  summary,
 }: PlainFiltersProps) {
   const on = filtersOn(search)
   return (
-    <details className="font-ui text-fg">
-      <summary
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'list-none rounded-t-seat-top rounded-b-seat-bottom',
-        })}
-      >
-        <Icon name="filter" size={18} />
-        {summary ?? LIST_FILTERS.summary(on)}
-      </summary>
-      <form
-        role="search"
-        aria-label={GALLERY.filters}
-        ref={controlValues({
-          ...keep,
-          lista_id: search.lista_id,
-          maior_nota: marks.shelves ? search.maior_nota : undefined,
-        })}
-        method="get"
-        action={path}
-        className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-raised p-4"
-      >
-        <Extras search={search} marks={marks} />
-        <GalleryOfferFilters search={search} services={marks.marks} />
-        <FilterFields
-          groups={groups}
-          filters={galleryListState(search)}
-          nameOf={(group) =>
-            triName(GALLERY_PARAMS, group as keyof typeof GALLERY_PARAMS)
-          }
-        />
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit">{GALLERY.apply}</Button>
-          {on > 0 && (
-            <AppLink
-              href={cleared}
-              className={buttonClass({ variant: 'quiet' })}
-            >
-              {GALLERY.clear}
-            </AppLink>
-          )}
-        </div>
-      </form>
-    </details>
+    <form
+      role="search"
+      aria-label={GALLERY.filters}
+      ref={controlValues({
+        ...keep,
+        lista_id: search.lista_id,
+        maior_nota: marks.shelves ? search.maior_nota : undefined,
+      })}
+      method="get"
+      action={path}
+      className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-raised p-4"
+    >
+      <Extras search={search} marks={marks} />
+      <GalleryOfferFilters search={search} services={marks.marks} />
+      <FilterFields
+        groups={groups}
+        filters={galleryListState(search)}
+        nameOf={(group) =>
+          triName(GALLERY_PARAMS, group as keyof typeof GALLERY_PARAMS)
+        }
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit">{GALLERY.apply}</Button>
+        {on > 0 && (
+          <AppLink href={cleared} className={buttonClass({ variant: 'quiet' })}>
+            {GALLERY.clear}
+          </AppLink>
+        )}
+      </div>
+    </form>
   )
 }
 
@@ -888,35 +869,10 @@ function MoreFilters({ on, onOpen }: { on: number; onOpen: () => void }) {
   )
 }
 
-type GalleryFilterBarProps = {
-  options: GalleryView['options']
-  search: GallerySearch
-  onSearch?: (next: GallerySearch) => void
-  /** Where the plain form goes: the rating mode's own page (#569). */
-  path?: string
-  /** Fields the form carries as they are (the kind, `pessoa`). */
-  keep?: Readonly<Record<string, string>>
-  /** Whose films the count is about, in the rating mode. */
-  person?: string
-  /** "Já vi?", "Na minha lista" and the streaming services. */
-  marks?: boolean
-  /** The shelves are on the page, "Os 250 de maior nota" with them. */
-  shelves?: boolean
-  noun?: { one: string; many: string; none?: string }
-  /** Explorar's bar (#1478): Mais filtros first (#1558), which opens the
-   * sheet in the middle with everything else, then the five quick chips. */
-  quick?: boolean
-  /** Ordenar (#1543) at the row's end: the rating mode's. Explorar puts
-   * it beside the count (#1558). */
-  sort?: boolean
-  /** The address of a quick chip's choice: the rating mode's (#1508). */
-  hrefOf?: HrefOf
-}
-
 // Já vi has its own toggle, so it alone never adds a row of chips.
 const needsFilterBand = (
   search: GallerySearch,
-  onSearch: GalleryFilterBarProps['onSearch'],
+  onSearch: CatalogFiltersProps['onSearch'],
 ) =>
   onSearch !== undefined &&
   filtersOn(search) > (search.visto === undefined ? 0 : 1)
@@ -929,74 +885,124 @@ const QUICK_SHEET = {
     Object.keys(galleryListState(draft).services ?? {}).length > 0,
 } as const
 
-function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
-  const { options, search, onSearch, noun, hrefOf, sort } = props
-  const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(props)
-  const { quick, marks } = flags
+function GalleryFilterBar({
+  gallery,
+  search,
+  onSearch,
+  rating,
+  children,
+}: CatalogFiltersProps) {
+  const { options } = gallery
+  const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(
+    options,
+    search,
+    rating?.person,
+  )
+  const { marks } = flags
   const live = useHydrated()
-  if (!live || !onSearch)
-    return (
-      <PlainGalleryBar
-        {...props}
-        flags={flags}
-        groups={namedOf(galleryListState(search))}
-      />
-    )
+  const keep = {
+    ...(searchOnly(search) as Record<string, string>),
+    ...rating?.keep,
+  }
+  const kept = new URLSearchParams(keep).toString()
+  const interactive = live && onSearch
   return (
-    <ListFilterControls
-      applied={search}
-      groups={groupsOf}
-      named={namedOf}
-      opener={
-        quick
-          ? (open) => (
+    <>
+      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+        {interactive ? (
+          <ListFilterControls
+            applied={search}
+            groups={groupsOf}
+            named={namedOf}
+            opener={(open) => (
               <QuickRow>
                 <MoreFilters on={moreOn(search)} onOpen={open} />
                 <GalleryQuickFilters
-                  sort={sort}
                   options={options}
                   search={search}
                   go={onSearch}
-                  hrefOf={hrefOf}
+                  hrefOf={rating?.hrefOf}
                   marks={marks}
                 />
               </QuickRow>
-            )
-          : undefined
-      }
-      sheet={quick ? QUICK_SHEET : undefined}
-      listOf={galleryListState}
-      withList={withListState}
-      count={count}
-      onApply={onSearch}
-      onFound={learn}
-      noun={noun}
-      on={filtersOn}
-      others={(applied) =>
-        otherChips(applied, options.topRated.size, quick && !props.person)
-      }
-      extra={(draft, set) => (
-        <>
-          <Extras search={draft} set={set} marks={flags} />
-          <GalleryOfferFilters search={draft} set={set} services={marks} />
-        </>
+            )}
+            sheet={QUICK_SHEET}
+            listOf={galleryListState}
+            withList={withListState}
+            count={count}
+            onApply={onSearch}
+            onFound={learn}
+            noun={
+              search.tipo === 'serie'
+                ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+                : undefined
+            }
+            on={filtersOn}
+            others={(applied) =>
+              otherChips(applied, options.topRated.size, !rating)
+            }
+            extra={(draft, set) => (
+              <>
+                <Extras search={draft} set={set} marks={flags} />
+                <GalleryOfferFilters
+                  search={draft}
+                  set={set}
+                  services={marks}
+                />
+              </>
+            )}
+          />
+        ) : (
+          <QuickRow wrap reserveBand={needsFilterBand(search, onSearch)}>
+            <Button
+              variant="secondary"
+              icon="filter"
+              popoverTarget={MORE_FILTERS_ID}
+            >
+              {GALLERY.moreFilters}
+            </Button>
+            <GalleryQuickFilters
+              options={options}
+              search={search}
+              hrefOf={rating?.hrefOf}
+              marks={marks}
+            />
+          </QuickRow>
+        )}
+      </div>
+      {children}
+      {!interactive && (
+        <div
+          id={MORE_FILTERS_ID}
+          popover="auto"
+          className="m-auto max-h-[90dvh] w-[min(95vw,42rem)] overflow-auto rounded-md bg-raised p-4 text-fg backdrop:bg-black/50"
+        >
+          <Button variant="secondary" popoverTarget={MORE_FILTERS_ID}>
+            Fechar
+          </Button>
+          <FilterForm
+            groups={namedOf(galleryListState(search))}
+            search={search}
+            path={GALLERY_PATH}
+            keep={keep}
+            marks={{ ...flags, quick: false }}
+            cleared={kept === '' ? GALLERY_PATH : `${GALLERY_PATH}?${kept}`}
+          />
+        </div>
       )}
-    />
+    </>
   )
 }
 
-function useGalleryFilters({
-  options,
-  search,
-  marks: asked = true,
-  shelves = false,
-  quick = false,
-  person,
-}: GalleryFilterBarProps) {
+function useGalleryFilters(
+  options: GalleryView['options'],
+  search: GallerySearch,
+  person?: string,
+) {
   const { learned, learn } = useLearned(galleryListState(search))
   // A visitor (#2061): no Já vi, Na minha lista nor Onde assistir.
   const visitor = useVisitorSignIn() !== null
-  const marks = asked && !visitor
+  const marks = !visitor
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
   const namedOf = (state: ListState) =>
     listGroups(options, state, learned, only).map((group) =>
@@ -1004,14 +1010,12 @@ function useGalleryFilters({
         ? { ...group, hint: GALLERY.servicesHint }
         : group,
     )
-  const groupsOf = quick
-    ? (state: ListState) =>
-        namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
-    : namedOf
+  const groupsOf = (state: ListState) =>
+    namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
   const flags = {
     marks,
-    quick,
-    shelves,
+    quick: true,
+    shelves: search.tipo !== 'serie',
     topRated: options.topRated.size,
   }
   const count = useCallback(
@@ -1022,50 +1026,6 @@ function useGalleryFilters({
     [person],
   )
   return { flags, groupsOf, namedOf, learn, count }
-}
-
-function PlainGalleryBar({
-  options,
-  search,
-  onSearch,
-  path = GALLERY_PATH,
-  keep = {},
-  sort,
-  hrefOf,
-  flags,
-  groups,
-}: GalleryFilterBarProps & {
-  flags: Marks
-  groups: PlainFiltersProps['groups']
-}) {
-  const { quick, marks } = flags
-  const kept = new URLSearchParams(keep).toString()
-  // The plain form sends every filter, the quick ones too: a GET form
-  // replaces the whole query.
-  const plain = (
-    <PlainFilters
-      groups={groups}
-      search={search}
-      path={path}
-      keep={keep}
-      marks={{ ...flags, quick: false }}
-      cleared={kept === '' ? path : `${path}?${kept}`}
-      summary={quick ? GALLERY.moreFilters : undefined}
-    />
-  )
-  if (!quick) return plain
-  return (
-    <QuickRow wrap reserveBand={needsFilterBand(search, onSearch)}>
-      {plain}
-      <GalleryQuickFilters
-        sort={sort}
-        options={options}
-        search={search}
-        hrefOf={hrefOf}
-        marks={marks}
-      />
-    </QuickRow>
-  )
 }
 
 // The Galeria's Indicação (#567): in a poster's "…" menu, one row per open Session where she is a Presente, which
@@ -2306,6 +2266,7 @@ function CatalogTabs({
 }
 
 type CatalogFiltersProps = {
+  children?: ReactNode
   rating?: {
     person: string
     keep: Record<string, string>
@@ -2316,37 +2277,6 @@ type CatalogFiltersProps = {
   search: GallerySearch
   onSearch: ((next: GallerySearch, replace?: boolean) => void) | undefined
   arrivals: boolean
-}
-
-/** The quick filters, stuck to the top while she scrolls the grid. */
-function StickyFilterBar({
-  rating,
-  gallery,
-  search,
-  onSearch,
-}: Omit<CatalogFiltersProps, 'arrivals'>) {
-  return (
-    <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-      <GalleryFilterBar
-        options={gallery.options}
-        search={search}
-        keep={{
-          ...(searchOnly(search) as Record<string, string>),
-          ...rating?.keep,
-        }}
-        person={rating?.person}
-        hrefOf={rating?.hrefOf}
-        onSearch={onSearch}
-        shelves={search.tipo !== 'serie'}
-        quick
-        noun={
-          search.tipo === 'serie'
-            ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-            : undefined
-        }
-      />
-    </div>
-  )
 }
 
 /** Explorar's search, kind, Destaques and filters, Dar notas' too. */
@@ -2380,7 +2310,7 @@ export function CatalogFilters(props: CatalogFiltersProps) {
           go={onSearch}
         />
       )}
-      {!rating?.lead.current && <StickyFilterBar {...props} />}
+      {!rating?.lead.current && <GalleryFilterBar {...props} />}
     </>
   )
 }
@@ -2440,24 +2370,25 @@ export function GalleryScreen({
           search={search}
           onSearch={onSearch}
           arrivals={arrivals}
-        />
-        <div className="flex flex-col gap-3 min-[560px]:gap-4">
-          {pending ? (
-            <PendingResults label={wordsOf(search).list} />
-          ) : (
-            <Results
-              gallery={gallery}
-              search={search}
-              go={onSearch}
-              more={more}
-              seen={seen}
-              lists={lists}
-              live={live}
-              sessions={sessions}
-              nominations={nominations}
-            />
-          )}
-        </div>
+        >
+          <div className="flex flex-col gap-3 min-[560px]:gap-4">
+            {pending ? (
+              <PendingResults label={wordsOf(search).list} />
+            ) : (
+              <Results
+                gallery={gallery}
+                search={search}
+                go={onSearch}
+                more={more}
+                seen={seen}
+                lists={lists}
+                live={live}
+                sessions={sessions}
+                nominations={nominations}
+              />
+            )}
+          </div>
+        </CatalogFilters>
         <Sheet seen={seen} lists={lists} nominations={nominations} />
       </Page>
     </FilmSheetHost>
