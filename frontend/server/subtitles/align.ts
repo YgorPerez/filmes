@@ -135,14 +135,19 @@ function lowerBound(sorted: number[], target: number) {
  * best: how much of the shorter file then overlaps (0 to 1, `score`), how
  * much it overlaps as it is (`before`), and at a typical shift (`typical`,
  * the median), which says how much any shift overlaps by chance. */
-export function align(reference: Span[], incoming: Span[]) {
+export function align(
+  reference: Span[],
+  incoming: Span[],
+  checkAmbiguity = false,
+) {
   const ref = reference.map(clip).sort((x, y) => x.start - y.start)
   const own = incoming.map(clip)
   const total = Math.min(length(ref), length(own))
   let best: Alignment = { ratio: 1, offset: 0, score: 0 }
+  const peaks: Alignment[] = []
   let before = 0
   let typical = 0
-  if (!total) return { ...best, before, typical }
+  if (!total) return { ...best, before, typical, ambiguous: false }
   for (const ratio of RATIOS) {
     const moved = own.map((s) => ({
       start: s.start * ratio,
@@ -158,9 +163,31 @@ export function align(reference: Span[], incoming: Span[]) {
         won = true
       }
     }
+    if (checkAmbiguity) {
+      // Compare competing offsets in the observed scene, even across frame rates.
+      for (let i = first; i <= last; i++) {
+        if (
+          values[i]! / total >= best.score - GAIN &&
+          values[i]! > values[i - 1]! &&
+          values[i]! >= values[i + 1]!
+        )
+          peaks.push({
+            ratio,
+            offset: from + i * STEP,
+            score: values[i]! / total,
+          })
+      }
+    }
     if (won) typical = median(values.subarray(first, last + 1)) / total
   }
-  return { ...best, before, typical }
+  const middle = ref[ref.length >> 1]!.start
+  const original = (fit: Alignment) => (middle - fit.offset) / fit.ratio
+  const ambiguous = peaks.some(
+    (peak) =>
+      peak.score >= best.score - GAIN &&
+      Math.abs(original(peak) - original(best)) > 1500,
+  )
+  return { ...best, before, typical, ambiguous }
 }
 
 function median(values: Float64Array) {

@@ -38,7 +38,8 @@ type Listening struct {
 	Engine func() *url.URL
 	// Speech decodes the first minutes of audio, mono 16-bit at SpeechRate;
 	// nil without ffmpeg.
-	Speech Decode
+	Speech          Decode
+	ffmpeg, ffprobe string
 	// Tracks lists the text subtitle tracks; Extract reads one as WebVTT.
 	Tracks  func(ctx context.Context, input string) ([]TextTrack, error)
 	Extract func(ctx context.Context, input string, index int) (string, error)
@@ -72,7 +73,8 @@ type Listened struct {
 }
 
 const (
-	listenPath = "/filmes/listen"
+	embeddedPath = "/filmes/embedded"
+	listenPath   = "/filmes/listen"
 	// SpeechRate is the rate the speech is read at, the fingerprint's.
 	SpeechRate = FingerprintRate
 	// speechSeconds is how much of the start is read: enough to find the
@@ -86,7 +88,8 @@ const (
 )
 
 func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet || r.URL.Path != listenPath {
+	textOnly := r.URL.Path == embeddedPath
+	if r.Method != http.MethodGet || (!textOnly && r.URL.Path != listenPath) {
 		http.NotFound(w, r)
 		return
 	}
@@ -99,13 +102,17 @@ func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	sum := sha256.Sum256([]byte("listen|" + identity))
+	if !textOnly && r.URL.Query().Has("scene") {
+		l.scene(w, r, input)
+		return
+	}
+	sum := sha256.Sum256([]byte(filepath.Base(r.URL.Path) + "|" + identity))
 	key := hex.EncodeToString(sum[:16])
 	if listened, ok := l.kept(key); ok {
 		writeJSON(w, listened)
 		return
 	}
-	l.ensure(key, input)
+	l.ensure(key, input, textOnly)
 	if listened, ok := l.kept(key); ok {
 		writeJSON(w, listened)
 		return
@@ -127,7 +134,7 @@ func (l *Listening) kept(key string) (Listened, bool) {
 	return listened, true
 }
 
-func (l *Listening) ensure(key, input string) {
+func (l *Listening) ensure(key, input string, textOnly bool) {
 	l.mu.Lock()
 	if l.running == key {
 		l.mu.Unlock()
@@ -145,7 +152,7 @@ func (l *Listening) ensure(key, input string) {
 	}
 	start(func() {
 		defer cancel()
-		err := l.read(ctx, key, input)
+		err := l.read(ctx, key, input, textOnly)
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if l.running == key {
@@ -161,19 +168,21 @@ func (l *Listening) ensure(key, input string) {
 	})
 }
 
-func (l *Listening) read(ctx context.Context, key, input string) error {
-	// Either half is worth sending without the other.
-	speech, err := l.speech(ctx, input)
-	if err != nil {
-		logf("listen: speech: %v", err)
+func (l *Listening) read(ctx context.Context, key, input string, textOnly bool) error {
+	listened := Listened{Done: true}
+	if !textOnly {
+		speech, err := l.speech(ctx, input)
+		if err != nil {
+			logf("listen: speech: %v", err)
+		}
+		listened.Speech = speech
 	}
-	listened := Listened{Done: true, Speech: speech}
 	listened.Track, listened.NoTrack = l.track(ctx, input)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if speech == nil && listened.Track == nil && !listened.NoTrack {
-		return err
+	if listened.Speech == nil && listened.Track == nil && !listened.NoTrack {
+		return errors.New("no reading available")
 	}
 	data, err := json.Marshal(listened)
 	if err != nil {
@@ -276,18 +285,29 @@ func speechOf(audio io.Reader) ([][2]int, error) {
 // at SpeechRate, as fast as ffmpeg reads them.
 func FFmpegSpeech(bin string) Decode {
 	return func(ctx context.Context, input string) (io.ReadCloser, error) {
-		cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
-			"-protocol_whitelist", "http,https,tcp,tls", "-i", input,
-			"-map", "0:a:0", "-vn", "-t", fmt.Sprint(speechSeconds),
-			"-ac", "1", "-ar", fmt.Sprint(SpeechRate), "-f", "s16le", "-")
-		hideChild(cmd)
-		out, err := cmd.StdoutPipe()
-		if err != nil {
-			return nil, err
-		}
-		if err := cmd.Start(); err != nil {
-			return nil, err
-		}
-		return &decoding{ReadCloser: out, cmd: cmd}, nil
+		return decodeScene(ctx, bin, input, "0:a:0", 0, speechSeconds)
 	}
+}
+
+func decodeScene(ctx context.Context, bin, input, stream string, start, duration int) (io.ReadCloser, error) {
+	args := []string{"-nostdin", "-loglevel", "error", "-protocol_whitelist", "http,https,tcp,tls"}
+	// Let ffmpeg decode across the seek and keep any gap before the
+	// selected stream's first sample on the media clock.
+	seek := max(0, start-10)
+	if seek > 0 {
+		args = append(args, "-ss", fmt.Sprint(seek))
+	}
+	args = append(args, "-i", input, "-ss", fmt.Sprint(start-seek), "-af", "aresample=async=1:first_pts=0",
+		"-map", stream, "-vn", "-t", fmt.Sprint(duration),
+		"-ac", "1", "-ar", fmt.Sprint(SpeechRate), "-f", "s16le", "-")
+	cmd := exec.CommandContext(ctx, bin, args...)
+	hideChild(cmd)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return &decoding{ReadCloser: out, cmd: cmd}, nil
 }

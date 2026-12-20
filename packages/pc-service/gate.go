@@ -87,7 +87,7 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.Fingerprints.ServeHTTP(w, r)
 		return
 	}
-	if r.URL.Path == listenPath {
+	if r.URL.Path == listenPath || r.URL.Path == embeddedPath {
 		if g.Listening == nil {
 			http.NotFound(w, r)
 			return

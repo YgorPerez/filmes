@@ -668,8 +668,8 @@ test('a phone can save only its own subtitle fields with a finder token', async 
   expect(await save('phone', 'bruno', look)).toBe(200)
 })
 
-test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (#2249)', async () => {
-  const { ask, bearer, engine } = await signedIn(useFixture())
+async function showWithPositionAndRating(fixture: Fixture) {
+  const { ask, bearer, engine } = await signedIn(fixture)
   const show = 'tt9050701'
   const viewer = 'bruno'
   const session = { owner: viewer }
@@ -704,6 +704,12 @@ test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (
       (await engine.run(filmPage({ id: show, viewer }), session)).output,
     ).toMatchObject({ viewer: { rating: { value: 8 } } })
   }
+  return { ask, bearer, show, viewer, target, checkIndependentActivity }
+}
+
+test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (#2249)', async () => {
+  const { ask, bearer, show, viewer, target, checkIndependentActivity } =
+    await showWithPositionAndRating(useFixture())
   const post = (body: object, token = 'phone') =>
     ask('marcar', {
       ...bearer(token),

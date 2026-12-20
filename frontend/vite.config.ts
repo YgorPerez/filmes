@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
-import { defineConfig, type PluginOption } from 'vite-plus'
+import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
 import { readFileSync } from 'node:fs'
 import { routePreloads } from './scripts/route-preloads'
 
@@ -30,6 +30,26 @@ const appPlugins = (): PluginOption[] => [
     },
   }),
   routePreloads(),
+  // JASSUB loads both subtitle worker variants by URL. Vite copies these
+  // modules as assets, bypassing the usual JS whitespace minification.
+  {
+    name: 'compact-subtitle-workers',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      for (const asset of Object.values(bundle)) {
+        if (
+          asset.type !== 'asset' ||
+          !/^assets\/jassub-worker-(?:modern-)?[\w-]+\.js$/.test(asset.fileName)
+        )
+          continue
+        asset.source = minifySync(
+          asset.fileName,
+          Buffer.from(asset.source).toString(),
+          { compress: false, mangle: false },
+        ).code
+      }
+    },
+  },
   nitro({
     features: { websocket: true },
     handlers: [{ route: '/api/tv/ao-vivo', handler: './server/live.ts' }],

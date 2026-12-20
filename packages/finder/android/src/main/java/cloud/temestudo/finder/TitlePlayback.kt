@@ -13,6 +13,9 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RendererConfiguration
+import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
+import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -35,6 +38,14 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var heard: HeardAudio? = null
     /** The speech heard of the file, when the server asked for it (#1945). */
     @Volatile internal var speech: HeardSpeech? = null
+
+    @Volatile internal var fit: SpeechFit? = null
+    internal var speechSync: SpeechSync? = null
+        set(value) {
+            speech = null
+            fit = null
+            field = value
+        }
 
     /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
     @Volatile var subtitleDelayMs = 0L
@@ -85,6 +96,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         playWhenReady = playing
     }
 
+    private var appliedPlayer: Player? = null
     private var applied: TrackSelectionParameters? = null
     private var spoken: Format? = null
     private var written: Format? = null
@@ -93,7 +105,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     fun remember(current: LivePlayer) {
         positionMs = current.currentPosition.toLong()
         playWhenReady = current.isPlaying
-        val settings = current.media3?.trackSelectionParameters ?: return
+        current.media3?.let { rememberChoices(it) }
+    }
+
+    private fun rememberChoices(player: Player) {
+        val settings = player.trackSelectionParameters
         val previous = applied ?: return
         if (previous == settings) return
         // Keep a manual preference through a fallback that lacks that language.
@@ -108,17 +124,22 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         applied = settings
     }
 
-    fun selectTracks(player: Player, tracks: Tracks) {
+    fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) {
+        if (player === appliedPlayer) rememberChoices(player)
+        appliedPlayer = player
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
         val preferred = audio.match(spoken) ?: plan?.audioIndex(audio.map { it.language })?.let { audio[it] }
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
+        val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
+            if (audio.size <= 1) audioHint.orEmpty() else ""
+        }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
                 it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0)
         }
         val chosen = if (captionsOff) null else captions.match(written)
-            ?: plan?.subtitleIndex(actual?.language.orEmpty(), listed)?.let { captions[it] }
+            ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -162,21 +183,33 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         formatId?.let { id -> subtitles.firstOrNull { id == it.id || id.endsWith(":" + it.id) } }
 
     /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
-    internal fun syncState(formatId: String?): SyncState? {
+    internal fun syncState(formatId: String?): SyncState? =
+        syncControls(formatId)?.takeUnless { it == SyncState.PENDING }
+
+    /** Undo remains available while collecting speech, including between inconclusive replies. */
+    internal fun syncControls(formatId: String?): SyncState? =
+        referenceState(formatId) ?: speechSync?.state(formatId)
+
+    /** A server-aligned track has a separate original file, even while speech checks its timing. */
+    internal fun referenceState(formatId: String?): SyncState? {
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
         return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
-    internal fun undoSync(media: Player, formatId: String?) {
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
-        retime(media, subtitle, subtitle.raw!!, true)
-    }
+    internal fun undoSync(media: Player, formatId: String?) = resetSync(media, formatId, undo = true)
 
-    /** Sincronizar de novo: aligned again on the lines around the second the film is at, not saved. */
-    internal fun syncAgain(media: Player, formatId: String?) {
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
-        retime(media, subtitle, subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000, false)
+    /** Sincronizar de novo: align around the current position without saving. */
+    internal fun syncAgain(media: Player, formatId: String?) = resetSync(media, formatId, undo = false)
+
+    private fun resetSync(media: Player, formatId: String?, undo: Boolean) {
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
+        if (subtitle == null) {
+            speechSync?.takeIf { it.state(formatId) != null }?.reset(undo)
+            return
+        }
+        val file = if (undo) subtitle.raw!! else subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000
+        retime(media, subtitle, file, undo)
     }
 
     /**
@@ -185,6 +218,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
      * and label, so the viewer's choice of it holds; the delay still moves it.
      */
     private fun retime(media: Player, subtitle: ExternalSubtitle, file: String, raw: Boolean) {
+        speechSync?.select(Tracks.EMPTY)
         loaded[subtitle.id] = file
         if (raw) undone += subtitle.id else undone -= subtitle.id
         val playing = media.playWhenReady
@@ -217,7 +251,7 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         val placed = PlacedCues(output) { playback }
         playback?.cues = placed
         super.buildTextRenderers(context, placed, outputLooper, extensionRendererMode, built)
-        built.mapTo(out) { DelayedText(it) { playback?.subtitleDelayMs ?: 0L } }
+        built.mapTo(out) { DelayedText(it, playback) { playback?.subtitleDelayMs ?: 0L } }
     }
 }
 
@@ -230,6 +264,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private var last: CueGroup = CueGroup.EMPTY_TIME_ZERO
 
     override fun onCues(cueGroup: CueGroup) {
+        playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
         last = cueGroup
         send()
     }
@@ -249,9 +284,35 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
 }
 
 /** A text renderer that reads its cues [delay] ms late (or early, when negative). */
-internal class DelayedText(renderer: Renderer, private val delay: () -> Long) : ForwardingRenderer(renderer) {
-    override fun render(positionUs: Long, elapsedRealtimeUs: Long) =
-        super.render(positionUs - delay() * 1000, elapsedRealtimeUs)
+internal class DelayedText(
+    renderer: Renderer,
+    private val playback: TitlePlayback? = null,
+    private val delay: () -> Long,
+) : ForwardingRenderer(renderer) {
+    // Media3's renderer clock includes an arbitrary stream offset. Scale only media time.
+    private var streamOffsetUs = 0L
+
+    override fun enable(configuration: RendererConfiguration, formats: Array<Format>, stream: SampleStream,
+                        positionUs: Long, joining: Boolean, mayRenderStartOfStream: Boolean, startPositionUs: Long,
+                        offsetUs: Long, mediaPeriodId: MediaPeriodId) {
+        streamOffsetUs = offsetUs
+        super.enable(configuration, formats, stream, positionUs, joining, mayRenderStartOfStream,
+            startPositionUs, offsetUs, mediaPeriodId)
+    }
+
+    override fun replaceStream(formats: Array<Format>, stream: SampleStream, startPositionUs: Long,
+                               offsetUs: Long, mediaPeriodId: MediaPeriodId) {
+        streamOffsetUs = offsetUs
+        super.replaceStream(formats, stream, startPositionUs, offsetUs, mediaPeriodId)
+    }
+
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        val delayed = positionUs - delay() * 1000
+        val fit = playback?.fit
+        val at = if (fit == null) delayed else
+            streamOffsetUs + ((delayed - streamOffsetUs - fit.offset * 1000) / fit.ratio).toLong()
+        super.render(at, elapsedRealtimeUs)
+    }
 }
 
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
@@ -281,8 +342,8 @@ fun titleView(context: Context, playback: TitlePlayback?) = PlayerView(context).
     if (playback?.plan != null) playback.style(this)
 }
 
-/** How a subtitle the server aligned shows (#2048): aligned, or with its own timing after Desfazer. */
-internal enum class SyncState { SYNCED, RAW }
+/** Timing shown in the subtitle panel, including a fit still awaiting evidence. */
+internal enum class SyncState { SYNCED, RAW, PENDING }
 
 internal data class Track(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)
@@ -301,9 +362,10 @@ private fun TrackSelectionParameters.choice(type: Int): Format? {
 
 private fun List<Track>.match(choice: Format?): Track? {
     if (choice == null) return null
+    firstOrNull { it.format == choice }?.let { return it }
     val tag = choice.language.orEmpty()
     return filter { track ->
-        if (tag.isBlank() || tag == "und") track.format == choice ||
+        if (tag.isBlank() || tag == "und")
             (choice.label != null && choice.label == track.format.label && track.language == tag)
         else language(track.language) == language(tag)
     }.maxByOrNull { track ->
