@@ -9,7 +9,7 @@ import {
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { arrivalsTab } from '#/ui/social-queries'
-import { ReleasePosters } from '#/ui/gallery'
+import { FilmSheetHost } from '#/ui/gallery'
 import { postSeen, postWatchlist } from '#/ui/gallery-query'
 import { Releases } from '#/ui/shelf-page'
 import { OpenPage, OpenPagePending } from '#/ui/open-page'
@@ -67,7 +67,7 @@ function ReleasesRoute() {
   }
   return (
     <OpenPage alert={alert}>
-      <ReleasePosters
+      <FilmSheetHost
         sendSeen={postSeen(person)}
         sendWatchlist={postWatchlist(person)}
       >
@@ -77,7 +77,7 @@ function ReleasesRoute() {
           arrivals={arrivals}
           onSearch={go}
         />
-      </ReleasePosters>
+      </FilmSheetHost>
     </OpenPage>
   )
 }

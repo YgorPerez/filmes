@@ -1277,52 +1277,43 @@ function Actions({ film, n, list, nominate }: ActionsProps) {
   )
 }
 
-type RowProps = {
+type GalleryPosterProps = {
   film: GalleryFilm
   n: number
-  mark: Mark
-  open: boolean
-  list: string | null
-  onSeen?: () => void
-  onUndo?: () => void
-  onList?: () => void
-  nominate?: NominateMenu
+  anchor?: string
+  date?: string
+  originalTitle?: string | null
 }
+
+type PosterState = GalleryPosterProps & { mark: Mark; open: boolean }
 
 /** Já vi, or Desfazer while there is something to take back, the
  * bookmark and the "…" menu, under the card. */
-function Row({
-  film,
-  n,
-  mark,
-  open,
-  list,
-  onSeen,
-  onUndo,
-  onList,
-  nominate,
-}: RowProps) {
+function Row({ film, n, mark, open }: PosterState) {
+  const { seen, lists, live, sessions, nominations } =
+    useContext(PosterActions)!
+  const list = lists.listOf(film)
   if (useVisitorSignIn() !== null) return <VisitorRow title={film.title} />
   return (
     // At the card's foot: a one-line title and a two-line one leave the
     // row's actions on one line across the grid (#1297).
     <div className="-mx-1 mt-auto flex items-center pt-1">
-      {onUndo ? (
+      {seen.undoOf(film).length > 0 ? (
         <button
           type="button"
-          onClick={onUndo}
+          onClick={() => void seen.undo(film)}
           aria-label={GALLERY.undo}
           className={cx(POSTER_SLOT, 'text-fg')}
         >
           <Icon name="undo" size={20} />
         </button>
       ) : (
-        onSeen && (
+        live.seen && (
           <button
             type="button"
             aria-expanded={open}
             aria-label={GALLERY.seenButton(film.title, mark)}
-            onClick={onSeen}
+            onClick={() => seen.setOpen(film)}
             className={cx(POSTER_SLOT, mark === null ? 'text-fg-2' : 'text-fg')}
           >
             <Icon name="eye" size={20} />
@@ -1333,77 +1324,44 @@ function Row({
         <WantToWatch
           list={list}
           rated={typeof mark === 'number'}
-          onList={onList}
+          onList={live.list ? () => void lists.toggle(film) : undefined}
         />
-        <Actions film={film} n={n} list={list} nominate={nominate} />
+        <Actions
+          film={film}
+          n={n}
+          list={list}
+          nominate={
+            sessions && {
+              sessions,
+              onNominate: live.nominate
+                ? (session) => void nominations.nominate(film, session)
+                : undefined,
+            }
+          }
+        />
       </span>
     </div>
   )
 }
 
-function GalleryPoster({
-  caption,
-  film,
-  n,
-  anchor,
-  mark,
-  open = false,
-  list,
-  onSeen,
-  onUndo,
-  onList,
-  nominate,
-}: GalleryPosterProps) {
+export function GalleryPoster(props: GalleryPosterProps) {
+  const { seen } = useContext(PosterActions)!
+  const state = {
+    ...props,
+    mark: seen.markOf(props.film),
+    open: seen.open?.id === props.film.id,
+  }
   return (
     <div
-      id={anchor}
+      id={props.anchor}
       className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
     >
-      <GalleryPosterLink
-        caption={caption}
-        film={film}
-        n={n}
-        mark={mark}
-        open={open}
-      />
-      <Row
-        film={film}
-        n={n}
-        mark={mark}
-        open={open}
-        list={list}
-        onSeen={onSeen}
-        onUndo={onUndo}
-        onList={onList}
-        nominate={nominate}
-      />
+      <GalleryPosterLink {...state} />
+      <Row {...state} />
     </div>
   )
 }
 
-type GalleryPosterProps = {
-  caption?: { date: string; originalTitle: string | null }
-  film: GalleryFilm
-  /** Its place in the grid, from 1. */
-  n: number
-  /** Its id, where the focus goes after "Mais filmes". */
-  anchor?: string
-  /** The seal: her Nota, `seen` without one, or null. */
-  mark: Mark
-  /** Its strip is open. */
-  open?: boolean
-  /** Opens its strip; none before the script. */
-  onSeen?: () => void
-  /** Takes back what she has just said of it. */
-  onUndo?: () => void
-  /** The list it is on now (#566): `filmes`, a service, or null. */
-  list: string | null
-  /** Puts it on her Lista do Finder or takes it off; none before the
-   * script. */
-  onList?: () => void
-  /** The Indicação's rows (#567); none, no rows. */
-  nominate?: NominateMenu
-}
 function posterFacts(film: GalleryFilm) {
   // Under the Nota prevista order, her previsto takes the IMDb's place
   // (#1703).
@@ -1414,14 +1372,48 @@ function posterFacts(film: GalleryFilm) {
       : GALLERY.imdb(decimalText(film.imdbRating)),
   ].filter((fact) => fact !== null)
 }
+
+function posterCaption(
+  film: GalleryFilm,
+  date?: string,
+  originalTitle?: string | null,
+) {
+  const facts = date ?? posterFacts(film).join(' · ')
+  return (
+    <>
+      <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
+        {film.title}
+      </span>
+      {originalTitle && (
+        <span className="mt-0.5 line-clamp-2 text-caption text-fg-2">
+          {originalTitle}
+        </span>
+      )}
+      {facts.length > 0 && (
+        <span
+          data-card-fact
+          className="mt-0.5 block text-caption text-fg-2 tabular-nums"
+        >
+          {facts}
+        </span>
+      )}
+      {film.predicted && (
+        <span data-card-fact className="mt-0.5 block text-caption tabular-nums">
+          <PredictedFact {...film.predicted} />
+        </span>
+      )}
+    </>
+  )
+}
+
 function GalleryPosterLink({
-  caption,
+  date,
+  originalTitle,
   film,
   n,
   mark,
   open,
-}: Pick<GalleryPosterProps, 'caption' | 'film' | 'n' | 'mark' | 'open'>) {
-  const facts = caption ? [caption.date] : posterFacts(film)
+}: PosterState) {
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
@@ -1447,30 +1439,7 @@ function GalleryPosterLink({
           <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>
         )}
       </div>
-      <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
-        {film.title}
-      </span>
-      {caption?.originalTitle && (
-        <span className="mt-0.5 line-clamp-2 text-caption text-fg-2">
-          {caption.originalTitle}
-        </span>
-      )}
-      {facts.length > 0 && (
-        <span
-          data-card-fact
-          className="mt-0.5 block text-caption text-fg-2 tabular-nums"
-        >
-          {facts.join(' · ')}
-        </span>
-      )}
-      {film.predicted && (
-        <span data-card-fact className="mt-0.5 block text-caption tabular-nums">
-          <PredictedFact
-            value={film.predicted.value}
-            confidence={film.predicted.confidence}
-          />
-        </span>
-      )}
+      {posterCaption(film, date, originalTitle)}
     </AppLink>
   )
 }
@@ -1761,18 +1730,6 @@ type GridProps = {
   films: GalleryView['films']
   /** "Filmes" or "Séries". */
   label: string
-  seen: SeenMarks
-  lists: WatchlistMarks
-  /** The script is on and can post a Já vi, a "Quero ver" and an
-   * Indicação. */
-  live: {
-    readonly seen: boolean
-    readonly list: boolean
-    readonly nominate: boolean
-  }
-  /** Her open Sessions (#567); none, no Indicação rows. */
-  sessions: ReadonlyArray<NominationSession> | undefined
-  nominations: Nominations
   /** The poster whose link takes the focus once it is on the page: the
    * first one "Mais filmes" added. */
   focusOn: number | null
@@ -1803,66 +1760,13 @@ function useFocusPoster(films: readonly unknown[], focusOn: number | null) {
   }, [films, focusOn])
 }
 
-type PosterActions = Pick<GridProps, 'seen' | 'lists' | 'live'>
+const PosterActions = createContext<
+  | (ReturnType<typeof usePosterActions> &
+      Pick<GalleryScreenProps, 'sessions'> & { openFilm: (id: string) => void })
+  | null
+>(null)
 
-function posterButtons(
-  film: GalleryFilm,
-  { seen, lists, live }: PosterActions,
-) {
-  return {
-    mark: seen.markOf(film),
-    open: seen.open?.id === film.id,
-    list: lists.listOf(film),
-    onSeen: live.seen ? () => seen.setOpen(film) : undefined,
-    onList: live.list ? () => void lists.toggle(film) : undefined,
-    onUndo:
-      seen.undoOf(film).length > 0 ? () => void seen.undo(film) : undefined,
-  }
-}
-
-const ReleaseActions = createContext<PosterActions | null>(null)
-
-export function ReleasePosters({
-  children,
-  sendSeen,
-  sendWatchlist,
-}: Pick<GalleryScreenProps, 'sendSeen' | 'sendWatchlist'> & {
-  children: ReactNode
-}) {
-  const actions = usePosterActions(sendSeen, sendWatchlist, undefined)
-  return (
-    <FilmSheetHost>
-      <ReleaseActions.Provider value={actions}>
-        {children}
-      </ReleaseActions.Provider>
-      <Sheet {...actions} />
-    </FilmSheetHost>
-  )
-}
-
-export function ReleasePoster({
-  film,
-  n,
-  caption,
-}: Pick<GalleryPosterProps, 'film' | 'n' | 'caption'>) {
-  const actions = useContext(ReleaseActions)
-  const buttons = actions
-    ? posterButtons(film, actions)
-    : { mark: film.seen ?? null, list: film.watchlist ?? null }
-  return <GalleryPoster film={film} n={n} caption={caption} {...buttons} />
-}
-
-function Grid({
-  films,
-  label,
-  focusOn,
-  onEnd,
-  seen,
-  lists,
-  live,
-  sessions,
-  nominations,
-}: GridProps) {
+function Grid({ films, label, focusOn, onEnd }: GridProps) {
   useFocusPoster(films, focusOn)
   return (
     <VirtualGrid
@@ -1874,20 +1778,7 @@ function Grid({
       label={label}
       className="relative grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film, i) => (
-        <GalleryPoster
-          film={film}
-          n={i + 1}
-          anchor={posterAnchor(i + 1)}
-          {...posterButtons(film, { seen, lists, live })}
-          nominate={
-            sessions && {
-              sessions,
-              onNominate: live.nominate
-                ? (session) => void nominations.nominate(film, session)
-                : undefined,
-            }
-          }
-        />
+        <GalleryPoster film={film} n={i + 1} anchor={posterAnchor(i + 1)} />
       )}
     />
   )
@@ -2182,28 +2073,9 @@ type ResultsProps = {
   search: GallerySearch
   go?: (next: GallerySearch) => void
   more?: MorePages
-  seen: SeenMarks
-  lists: WatchlistMarks
-  live: {
-    readonly seen: boolean
-    readonly list: boolean
-    readonly nominate: boolean
-  }
-  sessions: ReadonlyArray<NominationSession> | undefined
-  nominations: Nominations
 }
 
-function Results({
-  gallery,
-  search,
-  go,
-  more,
-  seen,
-  lists,
-  live,
-  sessions,
-  nominations,
-}: ResultsProps) {
+function Results({ gallery, search, go, more }: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
   const words = wordsOf(search)
@@ -2227,11 +2099,6 @@ function Results({
           label={words.list}
           focusOn={focusOn}
           onEnd={auto}
-          seen={seen}
-          lists={lists}
-          live={live}
-          sessions={sessions}
-          nominations={nominations}
         />
       )}
       {gallery.more && more && (
@@ -2434,44 +2301,35 @@ export function GalleryScreen({
   sendNominate,
   arrivals = false,
 }: GalleryScreenProps) {
-  const { live, seen, lists, nominations } = usePosterActions(
-    sendSeen,
-    sendWatchlist,
-    sendNominate,
-  )
   if (gallery === null) return <Unavailable arrivals={arrivals} />
   return (
     <FilmSheetHost
       sheet={sheet}
+      sendSeen={sendSeen}
+      sendWatchlist={sendWatchlist}
+      sendNominate={sendNominate}
+      sessions={sessions}
       kind={search.tipo === 'serie' ? 'show' : 'film'}
     >
-      <Page>
-        <CatalogFilters
-          gallery={gallery}
-          search={search}
-          onSearch={onSearch}
-          arrivals={arrivals}
-        >
-          <div className="flex flex-col gap-3 min-[560px]:gap-4">
-            {pending ? (
-              <PendingResults label={wordsOf(search).list} />
-            ) : (
-              <Results
-                gallery={gallery}
-                search={search}
-                go={onSearch}
-                more={more}
-                seen={seen}
-                lists={lists}
-                live={live}
-                sessions={sessions}
-                nominations={nominations}
-              />
-            )}
-          </div>
-        </CatalogFilters>
-        <Sheet seen={seen} lists={lists} nominations={nominations} />
-      </Page>
+      <CatalogFilters
+        gallery={gallery}
+        search={search}
+        onSearch={onSearch}
+        arrivals={arrivals}
+      >
+        <div className="flex flex-col gap-3 min-[560px]:gap-4">
+          {pending ? (
+            <PendingResults label={wordsOf(search).list} />
+          ) : (
+            <Results
+              gallery={gallery}
+              search={search}
+              go={onSearch}
+              more={more}
+            />
+          )}
+        </div>
+      </CatalogFilters>
     </FilmSheetHost>
   )
 }
@@ -2480,15 +2338,11 @@ const GalleryFilmSheet = lazy(async () => ({
   default: (await import('./film-view')).GalleryFilmSheet,
 }))
 
-/** Opens a film's sheet over the screen; null where no sheet is set up. */
-const OpenFilm = createContext<((id: string) => void) | null>(null)
-
 /** The `onClick` of a link to a film's page (#990): where a sheet is set
  * up, a plain click opens it in place of the page; a click that asks for
  * a new tab or window (a modifier key, the middle button) is the link's. */
 function useFilmLinkClick(id: string) {
-  const open = useContext(OpenFilm)
-  if (open === null) return undefined
+  const { openFilm } = useContext(PosterActions)!
   return (event: MouseEvent<HTMLAnchorElement>) => {
     if (
       event.button !== 0 ||
@@ -2499,21 +2353,28 @@ function useFilmLinkClick(id: string) {
     )
       return
     event.preventDefault()
-    open(id)
+    openFilm(id)
   }
 }
 
 /** The film sheet for the links under it (`useFilmLinkClick`), of the
  * `kind` the screen lists. */
-function FilmSheetHost({
+export function FilmSheetHost({
+  sendSeen,
+  sendWatchlist,
+  sendNominate,
+  sessions,
   sheet,
   kind,
   children,
-}: {
-  sheet?: GalleryScreenProps['sheet']
+}: Pick<
+  GalleryScreenProps,
+  'sendSeen' | 'sendWatchlist' | 'sendNominate' | 'sessions' | 'sheet'
+> & {
   kind?: 'film' | 'show'
   children: ReactNode
 }) {
+  const actions = usePosterActions(sendSeen, sendWatchlist, sendNominate)
   const [local, setFilm] = useState<string | null>(null)
   const film = sheet?.film ?? local
   // Back from a name in the sheet (#1534) opens it again on the film.
@@ -2526,8 +2387,13 @@ function FilmSheetHost({
     return () => cancelAnimationFrame(frame)
   }, [sheet?.film])
   return (
-    <OpenFilm.Provider value={sheet?.onOpen ?? setFilm}>
-      {children}
+    <PosterActions.Provider
+      value={{ ...actions, sessions, openFilm: sheet?.onOpen ?? setFilm }}
+    >
+      <Page>
+        {children}
+        <Sheet {...actions} />
+      </Page>
       {film !== null && (
         <Suspense fallback={null}>
           <GalleryFilmSheet
@@ -2538,6 +2404,6 @@ function FilmSheetHost({
           />
         </Suspense>
       )}
-    </OpenFilm.Provider>
+    </PosterActions.Provider>
   )
 }
