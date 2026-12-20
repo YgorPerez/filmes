@@ -179,6 +179,9 @@ _Evitar_: plataforma, assinatura, provedor
 **Quem escolhe** [chooser, `chooser`]:
 O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Perfil de reprodução. Ao receber um filme do celular, a TV mantém a escolha feita nela.
 
+**Acertar o corte** [cut game, `CutGame`]:
+Jogo opcional durante a abertura do vídeo. Um toque no celular ou OK na TV marca o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257).
+
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
 

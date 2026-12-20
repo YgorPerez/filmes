@@ -1,3 +1,4 @@
+import { finderClient } from '@filmes/finder/client'
 import { expect, test } from 'vite-plus/test'
 import { childBirthYearSet } from '@filmes/engine'
 import {
@@ -7,7 +8,7 @@ import {
 } from '@filmes/finder/title-page'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
-import { pairedDevice } from '../../test/finder'
+import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
 import { titlePage } from './title-page'
 
 // The title page on the phone and the TV (#2153): `titulo` answers the
@@ -126,4 +127,44 @@ test('Quero ver and Nunca mais from the app, and back, answer with the page agai
     acao: 'nota',
   })
   expect(refused.status).toBe(400)
+})
+
+test('rating a series on the phone edits the web rating without changing episodes or resume', async () => {
+  const fixture = useFixture()
+  const { engine, api, deviceToken, show, report, series, saveNext } =
+    await pairedEpisodes(fixture)
+  const phone = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    if (!response.ok) throw new Error(String(response.status))
+    return response.json()
+  })
+  expect((await report(['iara'])).status).toBe(200)
+  const checkPosition = await saveNext()
+  const before = await series('iara')
+  expect(before?.watched).toBe(1)
+  for (const rating of [8, 10]) {
+    expect((await phone.rateShow('iara', show, rating)).page.you?.rating).toBe(
+      rating,
+    )
+    expect((await phone.title('iara', show)).you?.rating).toBe(rating)
+    expect(
+      await titlePage(engine, show, 'iara', { log: () => {} }),
+    ).toMatchObject({ you: { rating } })
+    expect(await series('iara')).toEqual(before)
+    await checkPosition()
+  }
+})
+
+test('a series rating requires the chosen profile unlock and an integer on the scale', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const body = { person: 'iara', film: 'tt9050701', acao: 'nota', rating: 7 }
+  expect((await api('acao', partial, body)).status).toBe(400)
+  const token = await complete('0456')
+  for (const rating of [0, 7.5, 11]) {
+    expect((await api('acao', token, { ...body, rating })).status).toBe(400)
+  }
+  expect(
+    (await api('acao', token, { ...body, film: FICHA_COMPLETA })).status,
+  ).toBe(400)
+  expect((await api('acao', token, body)).status).toBe(200)
 })

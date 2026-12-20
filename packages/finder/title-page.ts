@@ -175,6 +175,7 @@ export type TitleYou = {
 
 /** The title page as she sees it. */
 export type TitlePage = {
+  readonly progress?: import('./personal').ShowProgress
   readonly id: string
   readonly kind?: 'show'
   readonly about: TitleAbout
