@@ -1716,7 +1716,7 @@ test.describe('Android fallback', () => {
     const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
     await expect(vlc).toBeVisible()
     expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
-    expect(resolved).toEqual([0, 1, 2])
+    expect(resolved).toEqual([0, 1])
     await snap(
       page,
       info,
@@ -1771,7 +1771,7 @@ for (const [device, agent] of [
         page.getByRole('link', { name: 'Abrir no VLC' }),
       ).toBeVisible()
       expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
-      expect(resolved).toEqual([0, 1, 2])
+      expect(resolved).toEqual([0, 1])
       const app = page.getByRole('link', { name: 'Abrir no Finder' })
       if (device !== 'phone') {
         await expect(app).toHaveCount(0)
@@ -2551,6 +2551,9 @@ test('disabling autoplay leaves the next episode available manually', async ({
 async function startFilm(page: Page, start: Locator) {
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
+  // Resolution can still be in flight. Measure the advancing clock only
+  // after the player has actually mounted.
+  await video.waitFor({ state: 'visible' })
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
@@ -2894,6 +2897,9 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   })
   await reactHydrated(start)
   await start.click()
+  // Each silent file must play for two seconds. Observe the automatic
+  // switch before waiting for the second file's handoff.
+  await expect.poll(() => asked.map((a) => a.from)).toEqual([0, 1])
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', 'vlc://' + files[1])

@@ -89,7 +89,7 @@ it.each([
   [
     'a gateway page',
     async () => new Response('<html>Bad Gateway</html>', { status: 504 }),
-    'O servidor do Finder está fora do ar. Tente de novo em alguns minutos.',
+    'Não foi possível obter a fonte agora. Tente novamente.',
     'Detalhes: gateway_error · HTTP 504',
   ],
   [

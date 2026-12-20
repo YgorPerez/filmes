@@ -13,6 +13,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlaybackRecoveryTest {
+    @Test fun aGrowingBufferRestartsTheStallClock() {
+        val watch = StallWatch()
+        assertFalse(watch.stalled(0, 20, 25, true))
+        assertFalse(watch.stalled(14999, 20, 25, true))
+        assertFalse(watch.stalled(15000, 20, 26, true))
+        assertTrue(watch.stalled(30000, 20, 26, true))
+        assertFalse(watch.stalled(60000, 20, 26, false))
+    }
     private val golden: JSONObject by lazy {
         val file = listOf("../playback-recovery-golden.json", "packages/finder/playback-recovery-golden.json")
             .map(::File).first { it.exists() }

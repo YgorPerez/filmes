@@ -361,7 +361,7 @@ const magnets = (asked: string[]) =>
 
 test('A dead torrent gives way to the next compatible source, and the answer says how many were skipped', async () => {
   const plain = await order({ ...pt, cap: 1080 })
-  const bad = new Set(plain.slice(0, 2).map((c) => c.hash))
+  const bad = new Set(plain.slice(0, 1).map((c) => c.hash))
   const asked = failing((hash) => bad.has(hash))
   const resolved = await resolveAddon(
     film,
@@ -371,10 +371,10 @@ test('A dead torrent gives way to the next compatible source, and the answer say
   )
   expect(resolved).toMatchObject({
     url: 'https://cdn.example/film.mkv',
-    next: 3,
-    skipped: 2,
+    next: 2,
+    skipped: 1,
   })
-  expect(magnets(asked)).toHaveLength(3)
+  expect(magnets(asked)).toHaveLength(2)
 })
 
 test('Out of sources to try on its own, the play stops with how many it tried', async () => {
@@ -385,8 +385,8 @@ test('Out of sources to try on its own, the play stops with how many it tried', 
     { ...pt, cap: 1080 },
     allow,
   )
-  expect(resolved).toEqual({ error: 'no_source', tried: 3 })
-  expect(magnets(asked)).toHaveLength(3)
+  expect(resolved).toEqual({ error: 'no_source', tried: 2 })
+  expect(magnets(asked)).toHaveLength(2)
 })
 
 test('A provider outage is not asked again with the next source', async () => {

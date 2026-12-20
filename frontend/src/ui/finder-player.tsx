@@ -1363,6 +1363,7 @@ function Media({
     onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
       player.track(event.currentTarget),
     onPlay: player.started,
+    onPlaying: player.recovered,
     onPause: (event: { currentTarget: HTMLVideoElement }) =>
       player.save(event.currentTarget),
     onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
@@ -1629,6 +1630,31 @@ function PlaybackControls({
   )
 }
 
+function RecoveryActions({ player }: { player: PlayerControls }) {
+  if (!player.recovering) return null
+  return (
+    <div className="absolute inset-x-0 bottom-4 z-30 flex flex-wrap items-center justify-center gap-3 bg-canvas p-3 text-fg">
+      <span role="status">{player.recovering}</span>
+      <button
+        className={tap + ' px-4 py-2'}
+        type="button"
+        onClick={() => player.stopRecovery(false)}
+      >
+        Cancelar
+      </button>
+      {(player.source?.sources.length ?? 0) > 1 && (
+        <button
+          type="button"
+          className={tap + ' px-4 py-2'}
+          onClick={() => player.stopRecovery(true)}
+        >
+          Escolher fonte
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Skin(props: Props) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
@@ -1675,6 +1701,7 @@ function Skin(props: Props) {
             tell={notice.tell}
           />
           <SwitchNotice text={notice.text} />
+          <RecoveryActions player={player} />
           <Shortcuts />
           <StatusAnnouncer />
         </Container>
