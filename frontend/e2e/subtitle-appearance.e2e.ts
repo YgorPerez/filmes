@@ -1,9 +1,11 @@
 import type { Locator, Page } from '@playwright/test'
-import { audioProfile } from '@filmes/engine'
+import { addHouseholdMember, audioProfile } from '@filmes/engine'
 import {
   engineRun,
   expect,
+  loginAs,
   loginAsBruno,
+  ownOwner,
   reactHydrated,
   snap,
   test,
@@ -15,7 +17,6 @@ import {
 /** Starts the film and shows a line of a Portuguese subtitle for its whole
  * length; the player picks the track by the profile. */
 async function playWithCue(page: Page, film: string) {
-  await loginAsBruno(page)
   await page.goto('/filme/' + film)
   const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
@@ -46,6 +47,17 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
+  // Saving a height changes the account across films, even while the
+  // clearance test is starting playback in another browser.
+  const { person, email } = await ownOwner('Legenda')
+  await engineRun((engine) =>
+    engine.run(addHouseholdMember({ household: 'casa-do-bruno', person }), {
+      owner: 'bruno',
+      // Seed playback access even if Bruno signed in before this owner existed.
+      account: null,
+    }),
+  )
+  await loginAs(page, email)
   const { video, cue } = await playWithCue(page, 'tt9000601')
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   // Padrão: white, outlined, no box.
@@ -75,7 +87,7 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
   await expect
     .poll(async () => {
       const { profile } = await engineRun((engine) =>
-        engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+        engine.run(audioProfile({ person }), { owner: person }),
       )
       return profile
     })
@@ -106,10 +118,9 @@ async function verifySignPlacement(
   const sign = page.getByText('Estação central', { exact: true })
   await expect(sign).toBeVisible()
   const anchor = await top(sign)
-  const original = await top(cue)
   const height = panel.getByRole('slider', { name: /Altura da legenda/ })
   await height.fill('45')
-  await expect.poll(() => top(cue)).toBeLessThan(original)
+  await expect.poll(() => heightPercent(cue)).toBeCloseTo(45, 1)
   expect(await top(sign)).toBeCloseTo(anchor, 0)
 }
 
@@ -147,6 +158,15 @@ async function customize(page: Page, panel: Locator, cue: Locator) {
   await panel.getByRole('radio', { name: 'Sem serifa' }).click()
 }
 
+const heightPercent = (cue: Locator) =>
+  cue.evaluate((line) => {
+    const frame = line.closest('[data-player]')!.getBoundingClientRect()
+    return (
+      ((frame.bottom - line.getBoundingClientRect().bottom) / frame.height) *
+      100
+    )
+  })
+
 /** Whether the cue overlaps either bar of the controls. */
 async function underControls(cue: Locator) {
   return cue.evaluate((line) => {
@@ -167,25 +187,27 @@ test(
     tag: '@layout',
   },
   async ({ page }, info) => {
-    // Each project plays its own film: they share Bruno's positions. The
-    // other test may change his Aparência da legenda meanwhile, so this one
-    // holds for any position.
+    // Each project plays its own film to keep resume positions separate.
+    await loginAsBruno(page)
     const film = info.project.name === 'desktop' ? 'tt9000602' : 'tt9000103'
     const { video, cue } = await playWithCue(page, film)
-    const bar = page.locator('[data-controls-bottom]')
+    const controls = page.locator('[data-controls-content]')
     // A mouse move brings the controls back, on the phone's frame too.
-    await bar.dispatchEvent('pointermove', {
+    await controls.dispatchEvent('pointermove', {
       pointerType: 'mouse',
       bubbles: true,
     })
-    await expect(bar.locator('..')).not.toHaveAttribute('data-idle')
+    await expect(controls).toHaveCSS('opacity', '1')
     await expect.poll(() => underControls(cue)).toBe(false)
     // A phone's play and jumps fill the picture's middle: the line waits
     // for them to fade (#2052).
     if (info.project.name === 'mobile') await expect(cue).toBeHidden()
+    else await expect(cue).toBeVisible()
     await snap(page, info, 'subtitle-over-controls', video.locator('..'))
-    const shown = await top(cue)
-    // The controls fade 5 s after the last move.
-    await expect.poll(() => top(cue), { timeout: 10_000 }).not.toBe(shown)
+    // Once idle, Padrão returns to 6% above the bottom of the picture.
+    await expect(controls).toHaveAttribute('data-idle', { timeout: 10_000 })
+    await expect(controls).toHaveCSS('opacity', '0')
+    await expect(cue).toBeVisible()
+    await expect.poll(() => heightPercent(cue)).toBeCloseTo(6, 1)
   },
 )
