@@ -209,6 +209,14 @@ const USERS_MIGRATIONS: readonly string[] = [
     added_on TEXT NOT NULL
   ) STRICT;
   `,
+  // The minimal row each Filme acrescentado joined with (ADR 0018), so a
+  // rebuild or a swapped-in database gives it back with no network.
+  `
+  ALTER TABLE catalog_additions ADD COLUMN title TEXT NOT NULL DEFAULT '';
+  ALTER TABLE catalog_additions ADD COLUMN original_title TEXT NOT NULL DEFAULT '';
+  ALTER TABLE catalog_additions ADD COLUMN year INTEGER;
+  ALTER TABLE catalog_additions ADD COLUMN poster TEXT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -1110,13 +1118,18 @@ const makeSqliteStore = Effect.gen(function* () {
     catalogAdditions: reading((db) =>
       db
         .prepare(
-          'SELECT tconst, tmdb_id, added_on FROM catalog_additions ORDER BY tconst',
+          `SELECT tconst, tmdb_id, added_on, title, original_title, year, poster
+           FROM catalog_additions ORDER BY tconst`,
         )
         .all()
         .map((row): CatalogAddition => ({
           tconst: String(row['tconst']),
           tmdbId: Number(row['tmdb_id']),
           addedOn: String(row['added_on']),
+          title: String(row['title']),
+          originalTitle: String(row['original_title']),
+          year: row['year'] === null ? null : Number(row['year']),
+          poster: row['poster'] === null ? null : String(row['poster']),
         })),
     ),
     // The list's path names the change in `changes` and in the cache scopes
@@ -1124,11 +1137,23 @@ const makeSqliteStore = Effect.gen(function* () {
     addToCatalog: (additions) =>
       changing(CATALOG_ADDITIONS_PATH, 'add', (db) => {
         const insert = db.prepare(
-          'INSERT OR IGNORE INTO catalog_additions (tconst, tmdb_id, added_on) VALUES (?, ?, ?)',
+          `INSERT OR IGNORE INTO catalog_additions
+             (tconst, tmdb_id, added_on, title, original_title, year, poster)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
         let added = 0
         for (const a of sortedAdditions(additions))
-          added += Number(insert.run(a.tconst, a.tmdbId, a.addedOn).changes)
+          added += Number(
+            insert.run(
+              a.tconst,
+              a.tmdbId,
+              a.addedOn,
+              a.title,
+              a.originalTitle,
+              a.year,
+              a.poster,
+            ).changes,
+          )
         return added > 0
       }),
     markdown: (folders) =>

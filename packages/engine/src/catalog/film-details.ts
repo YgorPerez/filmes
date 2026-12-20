@@ -13,7 +13,7 @@ import {
   Tmdb,
   TMDB_NAME,
   type Extras,
-  type MovieSheet,
+  type TmdbMovie,
   type TmdbCollection,
   type TmdbKeyword,
   TMDB_ATTRIBUTION,
@@ -971,7 +971,7 @@ const unlinked = (name: string): DetailEntity => ({ id: null, name })
 /** A rebuild can already have populated some fields from the dumps. */
 const fillDetails = (
   details: FilmDetails,
-  movie: MovieSheet | null,
+  movie: TmdbMovie | null,
 ): FilmDetails => {
   if (!movie) return details
   const { crew, countries, originalLanguages } = details
@@ -994,7 +994,10 @@ const fillDetails = (
   }
 }
 
-export const detailsWithMovies = (request: FilmDetailsRequest) =>
+/** The Ficha técnica of each film, in the order asked, with TMDB's sheet
+ * of a film under the dumps' vote floor (a Filme acrescentado, null for any
+ * other), which its page and card fill from. */
+export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
@@ -1006,10 +1009,12 @@ export const detailsWithMovies = (request: FilmDetailsRequest) =>
       Effect.gen(function* () {
         const extras =
           stored === undefined ? yield* tmdb.extras(details.id) : stored
-        const movie = belowFloor ? yield* tmdb.movieSheet(details.id) : null
+        const sheet = belowFloor
+          ? yield* tmdb.detailsByImdbId(details.id)
+          : null
         return {
-          details: fillDetails(withExtras(details, extras), movie),
-          movie,
+          details: fillDetails(withExtras(details, extras), sheet),
+          sheet,
         }
       }),
     )
@@ -1024,6 +1029,6 @@ export const filmDetails = (
   EngineError | SqliteError,
   Sqlite | Environment | Tmdb | Run
 > =>
-  Effect.map(detailsWithMovies(request), (rows) =>
+  Effect.map(detailsAndTmdbSheets(request), (rows) =>
     rows.map((row) => row.details),
   )

@@ -140,33 +140,44 @@ describe('data store git', () => {
   }
 
   describe('write', () => {
-    test('keeps the Filmes acrescentados as a CSV in filmes-dados, each once, committed by the engine', async () => {
+    test('keeps the Filmes acrescentados as JSON Lines in filmes-dados, each once, committed by the engine', async () => {
       const { fixture, vars, log } = useScratchRepo()
-      const add = (tconst: string, tmdbId: number) =>
+      const add = (tconst: string, tmdbId: number, title: string) =>
         Effect.flatMap(DataStore, (store) =>
           store.transaction(
             { author: ENGINE_AUTHOR, message: `catalog add ${tconst}` },
             () =>
-              store.addToCatalog([{ tconst, tmdbId, addedOn: '2026-11-20' }]),
+              store.addToCatalog([
+                {
+                  tconst,
+                  tmdbId,
+                  addedOn: '2026-11-20',
+                  title,
+                  originalTitle: title,
+                  year: 2026,
+                  poster: null,
+                },
+              ]),
           ),
         )
-      await fixture.ok(add('tt9200602', 64005), vars)
-      await fixture.ok(add('tt9200601', 64006), vars)
-      await fixture.ok(add('tt9200601', 1), vars)
+      await fixture.ok(add('tt9200602', 64005, 'Longe, "Demais"'), vars)
+      await fixture.ok(add('tt9200601', 64006, 'Guardiões'), vars)
+      await fixture.ok(add('tt9200601', 1, 'Outro'), vars)
 
       expect(
-        readFileSync(join(fixture.data, 'catalog/additions.csv'), 'utf8'),
+        readFileSync(join(fixture.data, 'catalog/additions.jsonl'), 'utf8'),
       ).toBe(
-        'tconst,tmdb_id,added_on\ntt9200601,64006,2026-11-20\ntt9200602,64005,2026-11-20\n',
+        '{"tconst":"tt9200601","tmdbId":64006,"addedOn":"2026-11-20","title":"Guardiões","originalTitle":"Guardiões","year":2026,"poster":null}\n' +
+          '{"tconst":"tt9200602","tmdbId":64005,"addedOn":"2026-11-20","title":"Longe, \\"Demais\\"","originalTitle":"Longe, \\"Demais\\"","year":2026,"poster":null}\n',
       )
       expect(
         await fixture.ok(
           Effect.flatMap(DataStore, (store) => store.catalogAdditions),
           vars,
         ),
-      ).toEqual([
-        { tconst: 'tt9200601', tmdbId: 64006, addedOn: '2026-11-20' },
-        { tconst: 'tt9200602', tmdbId: 64005, addedOn: '2026-11-20' },
+      ).toMatchObject([
+        { tconst: 'tt9200601', tmdbId: 64006, title: 'Guardiões' },
+        { tconst: 'tt9200602', tmdbId: 64005, title: 'Longe, "Demais"' },
       ])
       expect(log(fixture.data).slice(0, 3)).toEqual([
         'filmes <>|filmes <>|catalog add tt9200601',

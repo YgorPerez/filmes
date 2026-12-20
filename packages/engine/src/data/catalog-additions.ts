@@ -2,24 +2,34 @@ import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 // The list of the Filmes acrescentados (#2459, ADR 0018): the Lançamentos that joined the Catálogo when the list
-// was read, under the dumps' vote floor. users.sqlite keeps it in `catalog_additions`; the git store and the
-// export keep it as one CSV at `CATALOG_ADDITIONS_PATH`, one film per line in tconst order, so the export of the
-// same list is the same bytes. Once on it, a film stays.
+// was read, under the dumps' vote floor. Each entry keeps the minimal row the film joined with (TMDB's titles, the
+// year, the poster), so a rebuild or a database swapped in by a deploy gives the film back its row with no network.
+// users.sqlite keeps it in `catalog_additions`; the git store and the export keep it as JSON Lines at
+// `CATALOG_ADDITIONS_PATH`, one film per line in tconst order with the keys in one order, so the export of the same
+// list is the same bytes. Once on it, a film stays.
 
-/** One Filme acrescentado: its tconst, TMDB's id of it and the day it
- * joined. */
+/** One Filme acrescentado: its tconst, TMDB's id of it, the day it joined
+ * and the minimal row it joined with. */
 export interface CatalogAddition {
   readonly tconst: string
   readonly tmdbId: number
   /** `YYYY-MM-DD`, `Today` when it joined. */
   readonly addedOn: string
+  /** TMDB's title in pt-BR. */
+  readonly title: string
+  /** TMDB's original title; the same as `title` when TMDB gives only one. */
+  readonly originalTitle: string
+  readonly year: number | null
+  /** The URL of TMDB's poster, null when its list gave none. */
+  readonly poster: string | null
 }
 
-/** Where the list is in filmes-dados. */
-export const CATALOG_ADDITIONS_PATH = 'catalog/additions.csv'
+/** The folder of the list in filmes-dados, and the cache scope of a write
+ * to it (`Sqlite`). */
+export const CATALOG_FOLDER = 'catalog'
 
-const HEADER = 'tconst,tmdb_id,added_on'
-const LINE = /^(tt\d+),(\d+),(\d{4}-\d{2}-\d{2})$/
+/** Where the list is in filmes-dados. */
+export const CATALOG_ADDITIONS_PATH = `${CATALOG_FOLDER}/additions.jsonl`
 
 /** The list in tconst order, each tconst once (the first one kept). */
 export const sortedAdditions = (
@@ -33,42 +43,80 @@ export const sortedAdditions = (
   )
 }
 
-/** The CSV of the list. */
+/** The JSON Lines of the list. */
 export const formatAdditions = (
   additions: ReadonlyArray<CatalogAddition>,
 ): string =>
-  [
-    HEADER,
-    ...sortedAdditions(additions).map(
-      (a) => `${a.tconst},${a.tmdbId},${a.addedOn}`,
-    ),
-  ].join('\n') + '\n'
+  sortedAdditions(additions)
+    .map((a) =>
+      JSON.stringify({
+        tconst: a.tconst,
+        tmdbId: a.tmdbId,
+        addedOn: a.addedOn,
+        title: a.title,
+        originalTitle: a.originalTitle,
+        year: a.year,
+        poster: a.poster,
+      }),
+    )
+    .join('\n') + '\n'
 
-/** The list from its CSV; a line out of shape is `invalid_data`. */
+const TCONST = /^tt\d+$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+const isText = (value: unknown): value is string =>
+  typeof value === 'string' && value !== ''
+
+const additionOf = (value: unknown): CatalogAddition | undefined => {
+  if (typeof value !== 'object' || value === null) return undefined
+  const entry = value as Record<string, unknown>
+  const { tconst, tmdbId, addedOn, title, originalTitle, year, poster } = entry
+  if (
+    !isText(tconst) ||
+    !TCONST.test(tconst) ||
+    !Number.isSafeInteger(tmdbId) ||
+    !isText(addedOn) ||
+    !DAY.test(addedOn) ||
+    !isText(title) ||
+    !isText(originalTitle) ||
+    !(year === null || Number.isSafeInteger(year)) ||
+    !(poster === null || isText(poster))
+  )
+    return undefined
+  return {
+    tconst,
+    tmdbId: tmdbId as number,
+    addedOn,
+    title,
+    originalTitle,
+    year: year as number | null,
+    poster,
+  }
+}
+
+const parsed = (line: string): unknown => {
+  try {
+    return JSON.parse(line)
+  } catch {
+    return undefined
+  }
+}
+
+/** The list from its JSON Lines; a line out of shape is `invalid_data`. */
 export const parseAdditions = (
   text: string,
 ): Effect.Effect<CatalogAddition[], EngineError> =>
   Effect.gen(function* () {
-    const lines = text.split('\n').filter((line) => line.trim() !== '')
-    if (lines.length === 0) return []
-    if (lines[0]?.trim() !== HEADER)
-      return yield* engineError(
-        'invalid_data',
-        `${CATALOG_ADDITIONS_PATH}: o cabeçalho é '${HEADER}'`,
-      )
     const additions: CatalogAddition[] = []
-    for (const line of lines.slice(1)) {
-      const match = LINE.exec(line.trim())
-      if (match === null)
+    for (const line of text.split('\n')) {
+      if (line.trim() === '') continue
+      const addition = additionOf(parsed(line))
+      if (addition === undefined)
         return yield* engineError(
           'invalid_data',
           `${CATALOG_ADDITIONS_PATH}: linha fora do formato: '${line}'`,
         )
-      additions.push({
-        tconst: match[1]!,
-        tmdbId: Number(match[2]),
-        addedOn: match[3]!,
-      })
+      additions.push(addition)
     }
     return additions
   })

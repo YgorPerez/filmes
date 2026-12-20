@@ -240,7 +240,9 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   const claims = users.prepare('SELECT count(*) AS n FROM claim_links').get()
   const changes = users.prepare('SELECT count(*) AS n FROM changes').get()
   const additions = users
-    .prepare('SELECT tconst, tmdb_id, added_on FROM catalog_additions')
+    .prepare(
+      'SELECT tconst, tmdb_id, added_on, title, original_title, year FROM catalog_additions',
+    )
     .all()
   users.close()
   expect(accounts.map((a) => a['email'])).toEqual([
@@ -252,8 +254,22 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   expect(claims?.['n']).toBe(0)
   expect(changes?.['n']).toBe(1)
   expect(additions).toEqual([
-    { tconst: 'tt9200601', tmdb_id: 64006, added_on: '2026-11-20' },
-    { tconst: 'tt9200602', tmdb_id: 64005, added_on: '2026-11-20' },
+    {
+      tconst: 'tt9200601',
+      tmdb_id: 64006,
+      added_on: '2026-11-20',
+      title: 'Guardiões: Hora Final',
+      original_title: 'Guardians: Final Hour',
+      year: 2026,
+    },
+    {
+      tconst: 'tt9200602',
+      tmdb_id: 64005,
+      added_on: '2026-11-20',
+      title: 'Longe Demais',
+      original_title: 'Too Far Gone',
+      year: 2027,
+    },
   ])
 
   const engine = makeEngine({

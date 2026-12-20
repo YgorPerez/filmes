@@ -12,7 +12,7 @@ import {
   TMDB_ATTRIBUTION,
   type TmdbPerson,
   type Card,
-  type MovieSheet,
+  type TmdbMovie,
 } from '../sources/Tmdb.ts'
 import {
   Sqlite,
@@ -45,7 +45,7 @@ import {
   LINK_PREDICATE,
 } from '../sqlite/row.ts'
 import {
-  detailsWithMovies,
+  detailsAndTmdbSheets,
   filmDetails,
   type FilmDetails,
 } from './film-details.ts'
@@ -79,6 +79,7 @@ import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import { DataStore } from '../data/DataStore.ts'
+import { addedPoster } from './additions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import {
   defaultValues,
@@ -327,7 +328,7 @@ const catalogCard = (db: Connection, film: string) =>
 
 const cardFromSheet = (
   card: Pick<FilmCard, 'runtime' | 'directors'>,
-  movie: MovieSheet,
+  movie: TmdbMovie,
 ) => ({
   runtime: card.runtime ?? movie.runtime,
   directors: card.directors.length ? card.directors : movie.directors,
@@ -342,7 +343,7 @@ export const filmCard = (
 ): Effect.Effect<
   FilmCard,
   EngineError | SqliteError,
-  Sqlite | Environment | Tmdb | Run
+  Sqlite | Environment | Tmdb | Run | DataStore
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
@@ -355,13 +356,15 @@ export const filmCard = (
     const tmdb = yield* Tmdb
     const card = yield* tmdb.card(found.id)
     const { brTitle, originalTitle, belowFloor, ...rest } = found
-    const movie = belowFloor ? yield* tmdb.movieSheet(found.id) : null
+    const movie = belowFloor ? yield* tmdb.detailsByImdbId(found.id) : null
     const fromTmdb = movie !== null || hasCardData(card)
     return {
       ...rest,
       ...(movie ? cardFromSheet(rest, movie) : {}),
       ...filmTitles({ brTitle, originalTitle }, card.titlePt),
-      poster: card.poster,
+      // A Filme acrescentado TMDB does not find keeps the poster it joined
+      // with.
+      poster: card.poster ?? (belowFloor ? yield* addedPoster(found.id) : null),
       synopsis: card.overview ?? movie?.overviewPt ?? null,
       attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
     }
@@ -1026,7 +1029,7 @@ const mergeGenres = (
 
 const pageFromSheet = (
   page: Pick<FilmPage, 'runtime' | 'genres' | 'synopsisLanguage'>,
-  movie: MovieSheet,
+  movie: TmdbMovie,
 ) => ({
   runtime: page.runtime ?? movie.runtime,
   ...(movie.overviewPt && page.synopsisLanguage !== 'pt'
@@ -1041,8 +1044,8 @@ const pageFromSheet = (
 const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   Effect.gen(function* () {
     const page = yield* catalogPage(request)
-    const [entry] = yield* detailsWithMovies({ films: [page.id] })
-    const { details, movie } = entry!
+    const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
+    const { details, sheet: movie } = entry!
     const { weights } = yield* Environment
     const critics = yield* criticsLines(page.id, weights.critics.weight)
     return {

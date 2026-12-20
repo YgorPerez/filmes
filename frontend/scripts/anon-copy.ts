@@ -263,16 +263,17 @@ async function copy({
         row['account'] as never,
         row['role'] as never,
       )
-    // The list of the Filmes acrescentados names no one: it comes as it is.
-    const add = target.prepare(
-      'INSERT INTO catalog_additions (tconst, tmdb_id, added_on) VALUES (?, ?, ?)',
-    )
-    for (const row of additions)
-      add.run(
-        row['tconst'] as never,
-        row['tmdb_id'] as never,
-        row['added_on'] as never,
-      )
+    // The list of the Filmes acrescentados names no one: it comes as it is,
+    // every column the source has.
+    for (const row of additions) {
+      const columns = Object.keys(row)
+      target
+        .prepare(
+          `INSERT INTO catalog_additions (${columns.join(', ')})
+           VALUES (${columns.map(() => '?').join(', ')})`,
+        )
+        .run(...columns.map((column) => row[column] as never))
+    }
     target.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   } finally {
     target.close()

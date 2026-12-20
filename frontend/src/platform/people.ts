@@ -572,6 +572,27 @@ export async function posterMarks(
   )
 }
 
+/** The Galeria's cover of a film read outside a page of `browseCatalog` (a Lançamento, #2458): its title and poster, her
+ * Nota prevista when there is one, and the mark `posterMarks` read for it. */
+export const markedCover = (
+  film: {
+    readonly id: string
+    readonly title: string
+    readonly poster: string | null
+    readonly predicted: number | null
+    readonly confidence: number | null
+  },
+  mark: PosterMark | undefined,
+): GalleryFilm => ({
+  id: film.id,
+  title: film.title,
+  poster: film.poster ?? undefined,
+  ...mark,
+  ...(film.predicted !== null && {
+    predicted: { value: film.predicted, confidence: film.confidence ?? 0 },
+  }),
+})
+
 /** The mark of a poster for the app, as the logged-in Dono sees it. */
 export const appPosterMark = (person: string, id: string) =>
   posterMark(appEngine(), person, id)

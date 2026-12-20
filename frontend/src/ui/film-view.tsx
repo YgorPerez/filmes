@@ -1128,12 +1128,13 @@ function tapsOf(
   kind: Kind,
   viewer: FilmPageViewer,
   lead: Lead,
+  coverSheet: boolean,
 ): Tap[] {
   return [
     ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
     ...(lead === 'watch'
       ? []
-      : kind === 'film' && !viewer.seen && !viewer.rating
+      : coverSheet && kind === 'film' && !viewer.seen && !viewer.rating
         ? [SEEN_TAP]
         : [
             {
@@ -1595,10 +1596,14 @@ type FilmActionsProps = {
   notice?: FilmNotice
   /** Opened from a vote's card (#1648): its address, the first button. */
   vote?: string | null
+  /** Opened from a cover of the Galeria or the Lançamentos (#2458). */
+  coverSheet?: boolean
 }
 
 /** What she does most with film (or show) `film`, for her: the first button, the one-tap actions and her Nota, with what she
- * says of it under the Nota (#1542). An unseen film can be marked Já vi without a Nota. */
+ * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
+ * Nota, and the Veto comes with a low one; but the sheet of a cover marks an unseen film Já vi in one tap, as its seal
+ * does (#2458). */
 function FilmActions({
   title,
   film,
@@ -1607,10 +1612,11 @@ function FilmActions({
   status,
   notice,
   vote = null,
+  coverSheet = false,
 }: FilmActionsProps) {
   const action = filmActionPath(film)
   const lead = vote === null ? leadOf(viewer) : null
-  const taps = tapsOf(film, kind, viewer, lead)
+  const taps = tapsOf(film, kind, viewer, lead, coverSheet)
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
@@ -2267,6 +2273,9 @@ type FilmViewProps = {
   session?: { top?: ReactNode; people?: ReactNode }
   /** Opened from a vote's card (#1648): its address, her first button. */
   vote?: string | null
+  /** Opened from a cover of the Galeria or the Lançamentos (#2458): Já vi
+   * in one tap for an unseen film. */
+  coverSheet?: boolean
 }
 
 const factsOf = (page: FilmPage) =>
@@ -2481,9 +2490,17 @@ function OwnPart({
   undoUntil,
   visitor = false,
   vote = null,
+  coverSheet = false,
 }: Pick<
   FilmViewProps,
-  'page' | 'notice' | 'refusal' | 'undoUntil' | 'address' | 'visitor' | 'vote'
+  | 'page'
+  | 'notice'
+  | 'refusal'
+  | 'undoUntil'
+  | 'address'
+  | 'visitor'
+  | 'vote'
+  | 'coverSheet'
 >) {
   if (page.viewer)
     return (
@@ -2495,6 +2512,7 @@ function OwnPart({
         refusal={refusal}
         undoUntil={undoUntil}
         vote={vote}
+        coverSheet={coverSheet}
       />
     )
   if (visitor && address)
@@ -2517,6 +2535,7 @@ function ViewerPart({
   refusal,
   undoUntil,
   vote,
+  coverSheet,
 }: {
   address?: string
   page: FilmPage
@@ -2525,6 +2544,7 @@ function ViewerPart({
   refusal?: FilmRefusal
   undoUntil?: number
   vote: string | null
+  coverSheet: boolean
 }) {
   // On a show, her progress says what she watched, beside the seasons.
   const facts = viewerFacts(
@@ -2552,6 +2572,7 @@ function ViewerPart({
           kind={page.kind}
           notice={notice}
           vote={vote}
+          coverSheet={coverSheet}
           status={
             <FilmActionStatus
               notice={notice}
@@ -2864,6 +2885,7 @@ function SheetContent({
       view={state.data.view}
       heading="h2"
       visitor={visitor}
+      coverSheet
       {...after}
     />
   )
