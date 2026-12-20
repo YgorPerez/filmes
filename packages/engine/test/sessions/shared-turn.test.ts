@@ -6,41 +6,15 @@ import {
   billboardModel,
   personCreate,
   personVeto,
+  votingReport,
   readSession,
   sharedResponses,
   sharedTurnOf,
   recommendSession,
-  type CastVotesRequest,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 
-async function open(
-  fixture: ReturnType<typeof useFixture>,
-  attendees = ['bruno', 'iara', 'teo'],
-  count = 5,
-) {
-  const { session, films } = await fixture.ok(
-    recommendSession({ attendees, count }),
-  )
-  const send = (
-    person: string,
-    shared: CastVotesRequest['shared'],
-    film = '',
-    vote?: 'yes' | 'no',
-    response?: 'want' | 'willing',
-  ) =>
-    fixture.ok(
-      castVotesNow({
-        session: session.id,
-        person,
-        shared,
-        deck: [film],
-        votes: vote ? [{ film, vote, response }] : [],
-      }),
-    )
-  return { send, session: session.id, ids: films.map((f) => f.id) }
-}
-
+import { fiveAttendees, open } from './shared-device.ts'
 test('only the accepted prefix survivors reach the next attendee, in order', async () => {
   const { send, ids } = await open(useFixture())
   expect(
@@ -179,7 +153,7 @@ test('a short deck respects duration and a veto even beyond the requested place'
   )
   const { session } = await fixture.ok(
     recommendSession({
-      attendees: ['bruno', 'iara'],
+      attendees: await fiveAttendees(fixture),
       count: 1,
       maxDuration: 88,
     }),
@@ -203,6 +177,15 @@ test('a short deck respects duration and a veto even beyond the requested place'
       votes: [{ film, vote: 'no' }],
     }),
   )
+  const paused = await fixture.ok(votingReport)
+  expect(paused).toMatchObject({
+    starts: 1,
+    exhausted: 1,
+    exhaustionByTurn: { 1: 1 },
+    matches: 0,
+    explicitRetries: 0,
+    automaticRepeats: 0,
+  })
   const retry = {
     session: session.id,
     person: 'iara',
@@ -215,6 +198,7 @@ test('a short deck respects duration and a veto even beyond the requested place'
     retry: [],
   })
   expect((await fixture.run(castVotesNow(retry))).exitCode).not.toBe(0)
+  expect(await fixture.ok(votingReport)).toEqual(paused)
 })
 test('a truncated deck preserves the rest of a large billboard on handoff', async () => {
   const { send, ids } = await open(useFixture(), ['bruno', 'iara'], 10)

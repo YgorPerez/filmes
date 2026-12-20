@@ -1,3 +1,4 @@
+import { observeVoting } from './voting-report.ts'
 import { Effect, Schema } from 'effect'
 import { compareTuple, pyFloat } from '../compat/text.ts'
 import { DataStore, authorOf } from '../data/DataStore.ts'
@@ -135,6 +136,18 @@ function readTurn(front: YamlMapping) {
 
 const accepts = (answer: StoredTurn['answers'][number] | undefined) =>
   answer === 'yes' || answer === 'want' || answer === 'willing'
+
+function votingProgress(turn: StoredTurn | undefined) {
+  if (!turn) return undefined
+  const remaining = turn.order.length
+  const matches =
+    turn.choosing || !remaining
+      ? turn.films.length
+      : remaining === 1
+        ? turn.answers.filter(accepts).length
+        : 0
+  return { remaining, matches, paused: !turn.films.length }
+}
 
 function visibleTurn(turn: StoredTurn) {
   const accepted = turn.answers.filter(accepts).length
@@ -1013,7 +1026,15 @@ export const recordVotes = (
     const { dropped, match } = applyVotes(front, ballot, cast, screen, today)
     const changed = cast.size > 0 || seen.length > 0
     if (!request.shared && changed) front.delete('shared_turn')
-    if (request.shared || changed) yield* writeSession(id, front, session.body)
+    if (request.shared || changed) {
+      yield* observeVoting(
+        front,
+        request.shared,
+        today,
+        votingProgress(readTurn(front)),
+      )
+      yield* writeSession(id, front, session.body)
+    }
 
     const shared = sharedTurnOf(front)
     const billboard = leaving(front, shownFilms(current))
@@ -1575,6 +1596,7 @@ export const confirmOpenTonight = Effect.fnUntraced(function* (
       ['date', today],
     ]),
   )
+  yield* observeVoting(front, 'confirm', today, votingProgress(turn))
   yield* writeSession(id, front, session.body)
   return result
 })
