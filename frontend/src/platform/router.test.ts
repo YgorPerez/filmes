@@ -722,7 +722,7 @@ describe('pwa', () => {
       expect(html).toContain('Sem conexão')
       expect(html).toContain('O Finder volta quando a internet voltar.')
       expect(html).toContain('href="/fonts/fonts.css"')
-      expect(html).not.toContain('<script')
+      expect(html).not.toContain('<script src=')
     })
   })
 
@@ -837,7 +837,13 @@ describe('pwa', () => {
 
   /** Runs the worker's source; `network` answers its fetches and counts
    * them. */
-  async function startWorker(network: (url: string) => Response) {
+  async function startWorker(
+    network: (
+      url: string,
+      signal?: AbortSignal,
+    ) => Response | Promise<Response>,
+    timeout = (ms: number) => AbortSignal.timeout(ms),
+  ) {
     const source = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
     const handlers = new Map<string, Handler>()
     const fetched: string[] = []
@@ -854,11 +860,15 @@ describe('pwa', () => {
       skipWaiting: async () => undefined,
       clients: { claim: async () => undefined },
     }
-    const fetch = async (request: Request) => {
+    const fetch = async (request: Request, init?: RequestInit) => {
       fetched.push(new URL(request.url).pathname)
-      return network(request.url)
+      return network(request.url, init?.signal ?? undefined)
     }
     runInNewContext(source, {
+      AbortSignal: {
+        timeout,
+        any: (signals: AbortSignal[]) => AbortSignal.any(signals),
+      },
       self,
       caches: caches.api,
       fetch,
@@ -929,6 +939,21 @@ describe('pwa', () => {
           entry instanceof Request ? entry.cache : 'default',
         ),
       ).not.toContain('reload')
+    })
+
+    it('ends a stalled document at the recovery deadline and bounds loader reads', async () => {
+      const worker = await startWorker(
+        (_url, signal) => {
+          if (!signal) return new Response('unbounded')
+          return Promise.reject(signal.reason)
+        },
+        (ms) => AbortSignal.abort(ms),
+      )
+      await worker.lifecycle('install')
+      expect(
+        await (await worker.get('/explorar', 'navigate'))?.text(),
+      ).toContain('precached')
+      await expect(worker.get('/_serverFn/read')).rejects.toBe(10000)
     })
 
     it('serves the cached offline page when a navigation fails', async () => {

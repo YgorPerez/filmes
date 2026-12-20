@@ -4,8 +4,8 @@
 // Hashed assets (`/assets/*`) and fonts (`/fonts/*.woff2`) rely on browser
 // and Cloudflare HTTP `immutable` caching rather than SW precaching or
 // per-deploy cache wipes. Apart from public TMDB images, it caches nothing else: not `/mcp`, `/oauth/*`,
-// `/auth/*`, a POST, nor any page, so nothing private is ever kept on the
-// phone.
+// `/auth/*`, a POST, nor any page. The verified tab owns the separate
+// read-only text snapshots (saved-pages.ts).
 
 const CACHE = 'filmes-offline'
 const OFFLINE = '/sem-conexao'
@@ -57,9 +57,13 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return
   if (UNTOUCHED.test(url.pathname)) return
+  if (url.pathname.startsWith('/_serverFn/')) {
+    event.respondWith(bounded(request, 10000))
+    return
+  }
   if (request.mode !== 'navigate') return
   event.respondWith(
-    fetch(request).catch(() =>
+    bounded(request, 3000).catch(() =>
       caches.match(OFFLINE).then((page) => page ?? Response.error()),
     ),
   )
@@ -114,4 +118,13 @@ async function artwork(request) {
   } catch {
     return { response: await fetch(request) }
   }
+}
+
+// Only GET reads. Never retry or interrupt a write. An unhydrated
+// document has no controls until the fallback can replace it.
+function bounded(request, ms) {
+  if (!AbortSignal.any || !AbortSignal.timeout) return fetch(request)
+  return fetch(request, {
+    signal: AbortSignal.any([request.signal, AbortSignal.timeout(ms)]),
+  })
 }

@@ -1,3 +1,4 @@
+import { NavigationRecovery } from '#/ui/navigation-recovery'
 import type { QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
@@ -13,6 +14,7 @@ import css from '../styles.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
 import { ownerQuery } from '#/content/owner'
+import { useSavedPages } from '#/ui/saved-pages'
 import { Intro } from '#/ui/intro'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
@@ -116,6 +118,7 @@ function Root() {
     pathname === '/explorar' ||
     pathname.startsWith('/filme/') ||
     pathname.startsWith('/serie/')
+  useSavedPages(Route.useRouteContext().owner?.person ?? null)
   useServiceWorker()
   useTrackCameFrom()
   return (
@@ -125,8 +128,9 @@ function Root() {
       <body>
         <Intro />
         <Outlet />
+        <NavigationRecovery />
         {staticLogin ? (
-          <script>{`if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}
