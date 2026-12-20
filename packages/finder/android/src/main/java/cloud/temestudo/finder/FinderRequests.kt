@@ -10,7 +10,7 @@ import org.json.JSONObject
  * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
  * `no_source`, how many sources it tried (#2092).
  */
-internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false) :
+internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false) {
@@ -153,7 +153,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                     reason
                 else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
                     header else PlaybackRecovery.httpFailure(it.code)
-                throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null)
+                throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null, answer?.optJSONObject("failures"))
             }
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }

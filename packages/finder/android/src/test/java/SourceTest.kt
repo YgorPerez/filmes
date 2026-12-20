@@ -585,7 +585,7 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun startingOverAfterAFailedReadNeverOverwritesTheSavedPosition() {
         val button = positionFails()
         button(PlaybackRecovery.Position.START).performClick()
@@ -1375,9 +1375,9 @@ class SourceTest {
         player.seekTo(13000)
         error()
         assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
-        phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
+        phone.answer(JSONObject("""{"error":"provider_unavailable","status":502,"failures":{"dead":"no_source"}}"""))
         shownButton("Tentar novamente").performClick()
-        assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertEquals("""["refused","broken","dead"]""", phone.request.getJSONArray("failedFiles").toString())
         assertEquals("""["opaque"]""", phone.request.getJSONArray("links").toString())
         phone.answer(source(1).put("fileId", "backup"))
         ready()

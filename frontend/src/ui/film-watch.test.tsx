@@ -393,3 +393,33 @@ it('keeps malformed response excerpts out of diagnostics and warnings', async ()
     warn.mockRestore()
   }
 })
+
+it('keeps file failures from parallel reads through an outage and an explicit retry', async () => {
+  const history: string[][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as { failedFiles: string[] }
+    history.push(body.failedFiles)
+    if (history.length === 1)
+      return Response.json({
+        advance: { next: 1, fileId: 'bad', remaining: 3, reason: 'no_source' },
+      })
+    if (history.length === 2)
+      return Response.json(
+        { error: 'provider_unavailable', failures: { dead: 'no_source' } },
+        { status: 502 },
+      )
+    return Response.json({
+      url: 'https://fixture.test/3',
+      next: 3,
+      sources: [3, 4],
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(history).toHaveLength(2)
+  await act(() => result.current.play(0))
+  expect(history[2]).toEqual(['bad', 'dead'])
+})

@@ -638,3 +638,116 @@ test.each([429, 451])(
     expect(magnets(asked)).toEqual([])
   },
 )
+
+function heldDownloads(...letters: string[]) {
+  const hashes = letters.map((c) => c.repeat(40))
+  const addon = {
+    name: 'held',
+    streams: async () =>
+      hashes.map((hash) => ({ hash, audio: [], addons: ['held'] })),
+  }
+  const listing = () =>
+    Response.json(
+      hashes.map((hash, i) => ({ hash, id: 'held' + i, status: 'downloaded' })),
+    )
+  return { addon, listing }
+}
+
+test('recovery inspects two downloaded torrents, refills a dead backup and opens only the preferred file', async () => {
+  const { addon, listing } = heldDownloads('a', 'b', 'c')
+  const preferred = Promise.withResolvers<Response>()
+  const refill = Promise.withResolvers<void>()
+  const paths: string[] = []
+  const info = () =>
+    Response.json({
+      status: 'downloaded',
+      files: [{ id: 1, path: 'a.mp4', selected: 1 }],
+      links: ['https://real-debrid.com/d/selected'],
+    })
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname.split('/').at(-1)!
+    paths.push(path)
+    if (path === 'torrents') return listing()
+    if (path === 'held0') return preferred.promise
+    if (path === 'held1') return Response.json({ status: 'dead' })
+    if (path === 'held2') {
+      refill.resolve()
+      return info()
+    }
+    if (path === 'link')
+      return Response.json({ download: 'https://cdn.example/play' })
+    return new Response(null, { status: 500 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const play = resolveAddon(
+    film,
+    'held',
+    { ...pt, step: true, failedFiles: new Set(['previous']) },
+    allow,
+    [addon],
+  )
+  await refill.promise
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(paths).toEqual(['torrents', 'held0', 'held1', 'held2'])
+  preferred.resolve(info())
+  expect(await play).toMatchObject({
+    next: 1,
+    remaining: 1,
+    rejectedFiles: [expect.any(String)],
+  })
+  expect(paths).toEqual(['torrents', 'held0', 'held1', 'held2', 'link'])
+})
+
+test.each([0, 1])(
+  'a dead file and a restricted file preserve the restricted identity when reply %i arrives first',
+  async (first) => {
+    const { addon, listing } = heldDownloads('a', 'b')
+    const replies = [
+      Promise.withResolvers<Response>(),
+      Promise.withResolvers<Response>(),
+    ]
+    const failures = new Map<string, string>()
+    const recordedFailure = Promise.withResolvers<void>()
+    const record = failures.set.bind(failures)
+    vi.spyOn(failures, 'set').mockImplementation((id, reason) => {
+      recordedFailure.resolve()
+      return record(id, reason)
+    })
+    vi.stubGlobal('fetch', async (input: string) => {
+      const path = new URL(input).pathname.split('/').at(-1)!
+      if (path === 'torrents') return listing()
+      return replies[path === 'held0' ? 0 : 1]!.promise
+    })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const play = resolveAddon(
+      film,
+      'held',
+      { ...pt, step: true, failedFiles: new Set(['previous']), failures },
+      allow,
+      [addon],
+    )
+    const answers = [
+      Response.json({ status: 'dead' }),
+      new Response(null, { status: 451 }),
+    ]
+    replies[first]!.resolve(answers[first]!)
+    await recordedFailure.promise
+    replies[1 - first]!.resolve(answers[1 - first]!)
+    const result = await play
+    expect(result).toMatchObject({
+      advance: { next: 2, reason: 'file_restricted', remaining: 0 },
+    })
+    if (result instanceof Response || !result.advance)
+      throw new Error('missing continuation')
+    expect(failures.has(result.advance.fileId)).toBe(false)
+    expect([...failures.values()]).toEqual(['no_source'])
+  },
+)

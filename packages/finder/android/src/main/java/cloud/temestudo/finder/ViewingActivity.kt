@@ -1267,6 +1267,7 @@ open class ViewingActivity : Activity() {
         if (manual) body.put("manual", true)
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles
         body.put("failedFiles", JSONArray(excluded)).put("step", true)
+        if (failedFiles.isEmpty() && preparingFiles.isNotEmpty()) body.put("preparingOnly", true)
         body.put("blocked", JSONArray(blockedFiles))
         if (!manual) body.put("links", attemptedLinks)
         body.put("chooser", chooser).put("sources", true)
@@ -1320,6 +1321,13 @@ open class ViewingActivity : Activity() {
                     load(id, Source(response, file.absolutePath, 0, emptyList(), local = true), null)
                 }
                 return@requestSource
+            }
+            response?.optJSONObject("failures")?.let { failures ->
+                for (file in failures.keys()) {
+                    failedFiles.add(file)
+                    if (failures.optString(file) == "file_restricted") blockedFiles.add(file)
+                }
+                if (response.has("advance")) deviceTried += failures.length()
             }
             val advance = response?.optJSONObject("advance")
             if (advance != null) {
@@ -1710,7 +1718,7 @@ open class ViewingActivity : Activity() {
             is java.io.IOException -> "network_error"
             else -> "app_error"
         })
-        if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status)
+        if (failure is PlaybackFailure) answer.put("tried", failure.tried).put("status", failure.status).put("failures", failure.failures)
         return answer
     }
 
