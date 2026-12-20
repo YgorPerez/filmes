@@ -5,7 +5,6 @@ import {
   AccessibilityInfo,
   Animated,
   Image,
-  BackHandler,
   ScrollView,
   Share,
   Text,
