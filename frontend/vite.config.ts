@@ -4,6 +4,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig, type PluginOption } from 'vite-plus'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { routePreloads } from './scripts/route-preloads'
 
@@ -15,6 +16,15 @@ const appPlugins = (): PluginOption[] => [
   // Import a route once, including its loader, pending UI and 404. Leaving
   // any of those eager can pull the entire screen into the route tree.
   tanstackStart({
+    // Every client reference ships its server function ID. Keep 128 bits
+    // of the build-time identifier in a single URL-safe path segment.
+    serverFns: {
+      generateFunctionId: ({ filename, functionName }) =>
+        createHash('sha256')
+          .update(JSON.stringify([filename, functionName]))
+          .digest('base64url')
+          .slice(0, 22),
+    },
     router: {
       codeSplittingOptions: {
         defaultBehavior: [

@@ -2582,24 +2582,17 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
   return <PhoneVoting {...props} starter={starter ?? undefined} />
 }
 
-function SharedPhone({
+function useSharedDeal({
   session,
   shared: resumed,
   starter,
   send,
   deal,
-  close,
 }: PhoneSwipeProps) {
   const [current, setCurrent] = useState<PhoneDeal | null>(null)
   const [busy, setBusy] = useState(true)
   const [failed, setFailed] = useState(false)
   const [rewatch, setRewatch] = useState(false)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const tutorial = useDeviceTutorial()
-  const turn = current?.shared
-  const voter = current?.turns.find((p) => p.person === turn?.person)
-  const at = turn?.at ?? 0
-  const film = current?.films[at]
   const refresh = async (post?: PhonePost) => {
     setBusy(true)
     setFailed(false)
@@ -2626,6 +2619,24 @@ function SharedPhone({
     const frame = requestAnimationFrame(() => void load())
     return () => cancelAnimationFrame(frame)
   }, [])
+  const heading = useRef<HTMLHeadingElement>(null)
+  const tutorial = useDeviceTutorial()
+  return {
+    current,
+    busy,
+    failed,
+    refresh,
+    rewatch,
+    setRewatch,
+    heading,
+    tutorial,
+  }
+}
+
+function SharedPhone(props: PhoneSwipeProps) {
+  const state = useSharedDeal(props)
+  const { current, busy, failed } = state
+  const { close } = props
   if (busy) return <PhoneLoading close={close} />
   if (current?.tonight)
     return (
@@ -2639,7 +2650,8 @@ function SharedPhone({
         status={null}
       />
     )
-  if (!turn || !current || !voter || failed)
+  const card = current && sharedCardOf(current)
+  if (!card || failed)
     return (
       <Between
         title="Não foi possível atualizar a votação"
@@ -2648,26 +2660,73 @@ function SharedPhone({
         <ToCartaz close={close} />
       </Between>
     )
+  const { film, turn, voter } = card
   if (!film)
     return (
       <Between title={sharedVoting.lost} lead={sharedVoting.explanation}>
         <ToCartaz close={close} />
       </Between>
     )
-  const act = (shared: SharedAction, vote?: Vote) =>
+  return (
+    <SharedCard
+      session={props.session}
+      close={close}
+      state={state}
+      current={card.current}
+      film={film}
+      voter={voter}
+      turn={turn}
+    />
+  )
+}
+
+function sharedCardOf(current: PhoneDeal) {
+  const turn = current.shared
+  if (!turn) return null
+  const voter = current.turns.find((p) => p.person === turn.person)
+  return voter ? { current, voter, turn, film: current.films[turn.at] } : null
+}
+
+function sharedAction(
+  { refresh, rewatch }: ReturnType<typeof useSharedDeal>,
+  person: string,
+  id: string,
+) {
+  return (shared: SharedAction, vote?: Vote) =>
     void refresh(
-      bare(voter.person, {
+      bare(person, {
         shared,
-        deck: [film.id],
+        deck: [id],
         ...(vote === 'want' || vote === 'yes'
           ? {
-              yes: [film.id],
-              [vote === 'want' ? 'want' : 'willing']: [film.id],
+              yes: [id],
+              [vote === 'want' ? 'want' : 'willing']: [id],
             }
-          : vote && { [vote]: [film.id] }),
-        rewatch: rewatch ? [film.id] : [],
+          : vote && { [vote]: [id] }),
+        rewatch: rewatch ? [id] : [],
       }),
     )
+}
+
+function SharedCard({
+  session,
+  close,
+  state,
+  current,
+  film,
+  voter,
+  turn,
+}: Pick<PhoneSwipeProps, 'session' | 'close'> & {
+  state: ReturnType<typeof useSharedDeal>
+  current: PhoneDeal
+  film: PhoneFilm
+  voter: LinkPerson
+  turn: SharedTurn
+}) {
+  const { rewatch, setRewatch } = state
+  const { at } = turn
+  const { heading, tutorial } = state
+  const act = sharedAction(state, voter.person, film.id)
   if (turn.handoff)
     return (
       <HandOff
@@ -2699,18 +2758,20 @@ function SharedPhone({
       onRewatch={setRewatch}
       tutorial={tutorial}
       keep={(): KeptPhone => ({ phone: session })}
-      status={
-        turn.canPass ? (
-          <button
-            type="button"
-            onClick={() => act('pass')}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {sharedVoting.pass}
-          </button>
-        ) : null
-      }
+      status={turn.canPass ? <SharedPass pass={() => act('pass')} /> : null}
     />
+  )
+}
+
+function SharedPass({ pass }: { pass: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={pass}
+      className={buttonVariants({ variant: 'option' })}
+    >
+      {sharedVoting.pass}
+    </button>
   )
 }
 
@@ -2774,17 +2835,18 @@ function PhoneScreen({
   }
 }
 
+function pendingMatch(turns: Turns<PhoneFilm>) {
+  return (
+    turns.screen === 'match' &&
+    !turns.confirmed &&
+    !turns.away.length &&
+    turns.answers.length > 0
+  )
+}
+
 function resultFilm(turns: Turns<PhoneFilm>, voters: readonly LinkPerson[]) {
   const { film, person } = turns
-  if (
-    !film?.namedVotes ||
-    turns.screen !== 'match' ||
-    turns.confirmed ||
-    !person ||
-    turns.away.length ||
-    !turns.answers.length
-  )
-    return film
+  if (!film?.namedVotes || !pendingMatch(turns)) return film
   const name = nameOf(voters, person)
   const key = turns.answers.at(-1) === 'want' ? 'want' : 'willing'
   return name
