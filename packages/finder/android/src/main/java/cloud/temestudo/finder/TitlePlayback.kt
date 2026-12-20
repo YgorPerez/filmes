@@ -254,6 +254,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private var last: CueGroup = CueGroup.EMPTY_TIME_ZERO
 
     override fun onCues(cueGroup: CueGroup) {
+        playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
         last = cueGroup
         send()
     }
