@@ -178,8 +178,8 @@ class SourceTest {
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
                 if (action == "posicao" && positionDown) throw java.io.IOException()
-                if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 posts.add(action to body)
+                if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
@@ -187,7 +187,8 @@ class SourceTest {
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
                     .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
-                    .code(status).message("OK").body(output.toResponseBody()).build()
+                    .code(status).message("OK").body(output.toResponseBody())
+                    .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
@@ -432,6 +433,73 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun outagePausesEvenWithSavedQuality() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
+        val texts = failedResolution {
+            putExtra("status", 502).putExtra("source", """{"error":"provider_unavailable"}""")
+        }
+        assertEquals(1, phone.posts.size)
+        assertTrue("Detalhes: provider_unavailable · HTTP 502" in texts)
+        shownButton("Tentar novamente").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, phone.posts.size)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneWaitsForRetryAfterAnOutage() = replacementOutage(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvWaitsForRetryAfterAnOutage() = replacementOutage(true)
+
+    private fun replacementOutage(television: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", television)
+        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        fun settle() {
+            phone.worker.runAll()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        settle()
+        ready()
+        player.seekTo(13000)
+        phone.intent.putExtra("status", 502).putExtra("source", "<html>").putExtra("reason", "provider_unavailable")
+        error()
+        settle()
+        assertEquals(2, phone.posts.count { it.first == "resolver" })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any {
+            it.isShown && it.text == "Detalhes: provider_unavailable · HTTP 502"
+        })
+        val retry = shownButton("Tentar novamente")
+        if (television) assertTrue(retry.hasFocus())
+        phone.intent.putExtra("status", 200).putExtra("source", source(2).toString())
+        retry.performClick()
+        settle()
+        assertEquals(3, phone.posts.count { it.first == "resolver" })
+        assertEquals(13000L, player.currentPosition)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun preparingWaitsForTheViewer() {
+        val texts = failedResolution { putExtra("status", 409).putExtra("source", """{"error":"preparing"}""") }
+        assertTrue("Detalhes: preparing · HTTP 409" in texts)
+        assertTrue("Tentar novamente" in texts)
+        assertEquals(1, phone.posts.size)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun accountDenialDoesNotAdvance() {
+        val texts = failedResolution { putExtra("status", 502).putExtra("source", """{"error":"provider_denied"}""") }
+        assertTrue("Detalhes: provider_denied · HTTP 502" in texts)
+        assertTrue("Tentar novamente" in texts)
+        assertEquals(1, phone.posts.size)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aThrottledAddonSaysSoAndShowsItsCodeAndStatus() {
         val texts = failedResolution {
             putExtra("status", 502).putExtra("source", """{"error":"addon_throttled"}""")
@@ -456,8 +524,23 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun providerHeaderPreservesUnreadableBodyAndResolverOrigin() {
+        failedResolution {
+            putExtra("status", 502).putExtra("source", "<html>private</html>")
+                .putExtra("reason", "provider_unavailable").putExtra("diagnostic", "add/rejected")
+        }
+        val entry = phone.diagnostics().single()
+        assertEquals("provider", entry.reason)
+        assertEquals("unreadable", entry.format)
+        assertEquals("add/rejected", entry.origin)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aGatewayPageIsNamedInsteadOfTheGenericText() {
-        val gateway = failedResolution { putExtra("status", 502).putExtra("source", "<html>Bad Gateway</html>") }
+        val gateway = failedResolution { putExtra("status", 502).putExtra("source", """{"error":{}}""") }
+        assertEquals(2, phone.posts.size)
+        assertTrue("Tentar novamente" in gateway)
         assertEquals(listOf("start", "retry"), phone.diagnostics().map { it.operation })
         assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 502" in gateway)
         assertTrue(gateway.toString(), "Não foi possível obter a fonte agora. Tente novamente." in gateway)
@@ -467,6 +550,8 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aTimeoutSaysTheFinderTookTooLong() {
         val texts = failedResolution { putExtra("timeout", true) }
+        assertEquals(2, phone.posts.size)
+        assertTrue("Tentar novamente" in texts)
         assertTrue(texts.toString(), "Detalhes: network_timeout" in texts)
         assertTrue(texts.toString(), "O Finder demorou demais para responder. Confira a conexão e tente novamente." in texts)
         phone.finish()

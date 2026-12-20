@@ -105,7 +105,9 @@ const KINDS: Record<string, RecoveryKind> = {
  * transport failure the host named (`network_*`, `gateway_error`,
  * `http_error`). */
 export function recoveryKind(error: string | undefined): RecoveryKind {
-  return (error !== undefined && KINDS[error]) || 'unknown'
+  return error !== undefined && Object.hasOwn(KINDS, error)
+    ? KINDS[error]
+    : 'unknown'
 }
 
 const STATUS_CODES: Record<number, string> = {
