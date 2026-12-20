@@ -1,5 +1,6 @@
 import { playbackFile, untried } from '../../server/playback-file'
 import {
+  compatibleTorrent,
   resolveAddon,
   torrentSources,
   validateAccount,
@@ -2140,24 +2141,16 @@ async function torrentPlayback(
   if (found.error !== undefined) return addonFailure(found.error)
   if (!found.choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents) return torrentList(found.choices)
-  const { resolution } = body
-  const selected = found.choices.find(
-    (c) =>
-      untried(c.next, request.from, options.failedFiles, playbackFile(c)) &&
-      (!resolution || c.resolution === resolution) &&
-      (!request.quality || request.quality === c.resolution),
+  const selected = found.choices.find((c) =>
+    compatibleTorrent(c, request, options),
   )
   if (!selected) return response({ error: 'no_source' }, 404)
   return response({
-    fileId: options.failedFiles && playbackFile(selected),
-    torrent: {
-      infoHash: selected.hash,
-      fileIdx: selected.index,
-      trackers: selected.trackers ?? [],
-    },
-    next: selected.next,
-    audio: selected.audio,
-    title: body.title === true ? title : undefined,
+    ...torrentDetails(
+      selected,
+      options,
+      body.title === true ? title : undefined,
+    ),
     ...audioExtras(
       await episodeExtras(engine, request, body, torrentCredential),
       request,
@@ -2166,6 +2159,24 @@ async function torrentPlayback(
     ...playbackOptions(found.choices, body, selected.resolution),
   })
 }
+function torrentDetails(
+  selected: Stream & { next: number },
+  options: ReturnType<typeof sourceOptions>,
+  title?: string,
+) {
+  return {
+    fileId: options.failedFiles && playbackFile(selected),
+    torrent: {
+      infoHash: selected.hash,
+      fileIdx: selected.index,
+      trackers: selected.trackers ?? [],
+    },
+    next: selected.next,
+    audio: selected.audio,
+    title,
+  }
+}
+
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }
 
