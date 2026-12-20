@@ -27,6 +27,7 @@ import {
 type Pick = { person: string; name: string }
 
 export type SessionsScreenProps = {
+  enter: () => void
   tv: boolean
   access: SessionAccess
   /** The Casa's profiles, for Pedir filme. */
@@ -44,6 +45,9 @@ export function SessionsScreen(props: SessionsScreenProps) {
     <ScrollView contentContainerStyle={{ padding: tv ? 28 : 18, gap: 16 }}>
       {backChoice(back, 'Voltar às Prateleiras')}
       <Heading>Sessões</Heading>
+      <Choice onPress={props.enter}>
+        <Text className={label}>Entrar com código de Sessão</Text>
+      </Choice>
       {list.value === 'busy' ? (
         <Busy />
       ) : list.value === 'failed' || list.value === 'missing' ? (

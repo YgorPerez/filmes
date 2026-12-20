@@ -130,6 +130,7 @@ import {
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
 import { SessionScreen } from './session-screen'
+import { InvitationScreen, useInvitation } from './invitation-screen'
 import { SessionsScreen } from './sessions-screen'
 import {
   casaSessions,
@@ -970,6 +971,7 @@ function homeResumeState() {
 }
 
 function Finder() {
+  const invitation = useInvitation()
   const {
     screen,
     shelfShell,
@@ -1572,6 +1574,9 @@ function Finder() {
               refused={screen.refused}
               pair={() => void open(client.challenge)}
             />
+            <Choice onPress={invitation.enter}>
+              <Text className={label}>Tenho um código de Sessão</Text>
+            </Choice>
             {!device.television && (
               <Choice onPress={downloads}>
                 <Text className={label}>Downloads neste celular</Text>
@@ -1901,6 +1906,9 @@ function Finder() {
                 )
               }}
             />
+            <Choice onPress={invitation.enter}>
+              <Text className={label}>Tenho um código de Sessão</Text>
+            </Choice>
             {screen.id && (
               <Choice
                 quiet
@@ -2039,6 +2047,7 @@ function Finder() {
       case 'sessions':
         return (
           <SessionsScreen
+            enter={invitation.enter}
             tv={device.television}
             access={screen.access}
             profiles={screen.back.profiles.filter((p) => !p.locked)}
@@ -2786,6 +2795,21 @@ function Finder() {
   )
   return (
     <View style={{ flex: 1, backgroundColor: canvas }}>
+      {invitation.start !== null && (
+        <InvitationScreen
+          key={invitation.start}
+          initial={invitation.start}
+          origin={device.origin}
+          send={(data) =>
+            device
+              .call('convite', JSON.stringify(data))
+              .then((raw) => JSON.parse(raw))
+          }
+          tv={device.television}
+          posterWidth={cardWidth}
+          exit={invitation.exit}
+        />
+      )}
       {remote}
       {phone &&
         screen.kind === 'shelf' &&

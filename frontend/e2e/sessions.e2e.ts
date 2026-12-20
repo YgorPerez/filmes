@@ -6,11 +6,13 @@
 // id from the page it lands on. `E2E_SCREENSHOTS=<folder>` saves a capture
 // of each screen.
 
+import type { Invitation } from '@filmes/finder/invitation'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   billboardModel,
   sessionTonight,
+  sessionJoinCode,
   castVotes,
   createHousehold,
   listSessions,
@@ -2609,4 +2611,133 @@ test('Ajustar pedido keeps the quick request through Back and the guide (#2357)'
   await adjust.click()
   await page.getByRole('button', { name: 'Continuar', exact: true }).click()
   await expect(mood(page, 'leve')).toBeChecked()
+})
+
+async function nativeGuest(page: Page, data: object) {
+  const origin = new URL(page.url()).origin
+  const response = await page.request.post(origin + '/api/tv/convite', {
+    headers: { origin },
+    data,
+  })
+  expect(response.status()).toBe(200)
+  expect(response.headers()['cache-control']).toContain('no-store')
+  const result = (await response.json()) as {
+    view?: Invitation
+    expired?: boolean
+    error?: string
+  }
+  expect(JSON.stringify(result)).not.toMatch(
+    /keepRating|predicted|utility|@example.org|evidence|namedVotes/,
+  )
+  return result
+}
+
+async function verifyGuestScope(
+  page: Page,
+  participant: Page,
+  id: string,
+  person: string,
+  name: string,
+) {
+  const code = await engineRun((engine) => engine.run(sessionJoinCode(id)))
+  const pick = (await nativeGuest(participant, { code })).view!
+  expect(pick.names).toContainEqual({ person, name })
+  expect(pick.films).toEqual([])
+  const href = new URL(participant.url())
+  const path = href.pathname + href.search
+  expect(
+    (await nativeGuest(page, { path: pick.path + '&presente=bruno' })).expired,
+  ).toBe(true)
+  expect(
+    (
+      await nativeGuest(participant, {
+        path: path.replace(id, 'outra-sessao'),
+      })
+    ).expired,
+  ).toBe(true)
+  return { path, href }
+}
+async function guestRound(page: Page, path: string) {
+  const read = async (data: object) => nativeGuest(page, { path, ...data })
+  const deck = (await read({})).view!
+  expect(deck.step).toBe('/votar')
+  expect(deck.films.length).toBeGreaterThan(0)
+  const version = deck.version
+  const send = (answers: object[]) => read({ action: 'vote', answers, version })
+  const answers = deck.films.map(({ id }, index) => ({
+    film: id,
+    vote: index ? 'willing' : 'want',
+  }))
+  expect(
+    (await send([{ ...answers[0], vote: 'seen' }, ...answers.slice(1)])).error,
+  ).toBeTruthy()
+  expect((await read({})).view?.films).toEqual(deck.films)
+  const saved = await send(answers)
+  expect(saved.view?.step).toBe('')
+  expect(saved.view?.films[0]?.vote).toBe('yes')
+  return saved.view!.path
+}
+
+test('a guest resumes a Link on another client and cannot cross sessions (#2360)', async ({
+  page,
+  browser,
+}, info) => {
+  const { person, name } = await guestOf(info)
+  const id = (await openAsBruno({ attendees: ['dono', person], count: 3 }))
+    .session.id
+  await loginAsBruno(page)
+  await page.goto('/sessoes/' + id)
+  const link = await sessionLinkOn(page)
+  const guest = await browser.newContext({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile',
+    viewport: { width: 390, height: 844 },
+  })
+  try {
+    const participant = await guest.newPage()
+    await participant.goto(link)
+    await expect(
+      participant.getByRole('heading', { name: 'Quem é você?' }),
+    ).toBeVisible()
+    await snap(participant, info, 'guest-picker')
+    await participant.getByRole('link', { name, exact: true }).click()
+    await expect(
+      participant.getByRole('list', { name: 'Filmes da Sessão' }),
+    ).toBeVisible()
+    await snap(participant, info, 'guest-list')
+    const { path, href } = await verifyGuestScope(
+      page,
+      participant,
+      id,
+      person,
+      name,
+    )
+    href.pathname = '/participar/votar'
+    await participant.goto(href.href)
+    const handoff = participant.getByRole('link', { name: 'Abrir no app' })
+    await expect(handoff).toHaveAttribute(
+      'href',
+      /^intent:\/\/participar\/votar\?/,
+    )
+    const sent = await handoff.getAttribute('href')
+    const returned = await guestRound(
+      participant,
+      sent!.split('#')[0]!.slice('intent:/'.length),
+    )
+    await participant.goto(new URL(returned, link).href)
+    await expect(
+      participant.getByRole('heading', { name: 'Votos enviados' }),
+    ).toBeVisible()
+    await engineRun((engine) =>
+      engine.run(recordFeedback({ session: id, film: null }), {
+        owner: 'bruno',
+      }),
+    )
+    expect((await nativeGuest(participant, { path })).expired).toBe(true)
+    await participant.reload()
+    await expect(
+      participant.getByRole('link', { name: 'Sair do convite' }),
+    ).toBeVisible()
+  } finally {
+    await guest.close()
+  }
 })

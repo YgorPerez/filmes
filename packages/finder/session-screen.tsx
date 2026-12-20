@@ -894,7 +894,7 @@ function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
 
 /** Her Sim and Não on a card (#2172): one não takes the film out, and each
  * is saved the moment she taps it. */
-function CardVote({
+export function CardVote({
   card,
   vote,
   shared,
@@ -1125,7 +1125,7 @@ function PracticeCard({
   )
 }
 
-function Practice({
+export function Practice({
   tv,
   posterWidth,
   close,

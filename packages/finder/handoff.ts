@@ -45,6 +45,16 @@ const finderApp = (page: string) =>
     ? 'cloud.temestudo.finder.fixture'
     : 'cloud.temestudo.finder'
 
+export function guestIntent(page: string) {
+  const url = new URL(page)
+  return intent(
+    'finder:/' + url.pathname + url.search,
+    finderApp(page),
+    page,
+    '',
+  )
+}
+
 export function playbackLinks(
   target: Target,
   url: string,
