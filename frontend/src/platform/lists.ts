@@ -401,7 +401,7 @@ export async function editCaller(http: Request) {
   return {
     owner,
     engine: appEngine(),
-    path: serverEnv().AUTH_DATABASE_PATH + '.edits',
+    path: serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
   }
 }
 export const serveClone = serve(cloneAction)

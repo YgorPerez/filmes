@@ -114,7 +114,7 @@ export function TitleSections({
     }
   }, [client, person, film, attempt, television, listen])
   const page = shown?.page
-  async function save(input: Record<string, string>) {
+  async function save(input: import('./edits').FilmInput) {
     const version = page?.you?.version
     if (busy || !version) return
     setBusy(true)

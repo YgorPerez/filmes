@@ -11,7 +11,7 @@ const post = createServerFn({ method: 'POST' })
     const caller = await editCaller(getRequest())
     if (!caller) return { locked: true }
     const { applyEdit } = await import('#/platform/personal-edits')
-    return applyEdit(data, caller.owner, caller.engine, caller.path)
+    return applyEdit(data, caller)
   })
 function storage() {
   const store = openStorage()
@@ -42,9 +42,9 @@ const queue = editQueue(
       if (!rows.some((e) => e.id === row.id)) store.removeItem(slot(row))
   },
 )
-export function hasPendingEdits() {
+export function hasPendingEdits(person?: string) {
   try {
-    return read().length > 0
+    return read().some((row) => !person || row.person === person)
   } catch {
     return true
   }
@@ -80,7 +80,11 @@ async function changeEdits(person: string, run: () => Promise<Answer | void>) {
 export const retryEdit = (edit: Edit) =>
   changeEdits(edit.person, () => queue.retry(edit, send))
 export const discardEdit = (person: string, id?: string) =>
-  changeEdits(person, () => queue.discard(person, id))
+  changeEdits(person, async () => {
+    await queue.discard(person, id)
+    if (!hasPendingEdits(person) && storage().getItem(locked) === person)
+      storage().removeItem(locked)
+  })
 export const saveEdit = (edit: Edit) =>
   changeEdits(edit.person, async () => {
     if (!pendingEdits(edit.person)) return { locked: true }

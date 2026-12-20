@@ -131,7 +131,7 @@ export function personalClient(request: Request) {
         retry: (edit: Edit) => queue.retry(edit, send),
         async save(
           change: (
-            | { film: string; input: Record<string, string> }
+            | { film: string; input: import('./edits').FilmInput }
             | {
                 list: SocialActions['lista-salvar']
                 operation?: 'create' | 'delete'

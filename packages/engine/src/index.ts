@@ -803,6 +803,8 @@ export {
   authorOf,
   DataStore,
   ENGINE_AUTHOR,
+  editReceipt,
+  saveEditReceipt,
   pushAlertStatus,
   pushNow,
   pushStatus,

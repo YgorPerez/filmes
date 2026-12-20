@@ -1,5 +1,48 @@
 import type { ListJsonView } from './social-views'
 
+type WatchFields = {
+  title?: string
+  day?: string
+  thought?: string
+  rewatch?: string
+  onlyMe?: string
+  spoiler?: string
+  unknownDay?: string
+}
+export type FilmInput = WatchFields &
+  (
+    | { gallery?: never; action: 'nota'; rating: string }
+    | {
+        gallery?: never
+        action: 'registrar' | 'vez' | 'nao-vi' | 'quero-ver' | 'tirar-da-lista'
+        rating?: string
+      }
+    | {
+        gallery: 'list'
+        action: 'quero-ver' | 'tirar-da-lista'
+        rating?: never
+      }
+    | { gallery: 'seen'; action: 'registrar'; rating: string }
+    | { gallery: 'seen'; action: 'desfazer'; undo: string; rating?: never }
+  )
+export function personalAction(input: {
+  action?: string
+  rating?: string
+}): input is Extract<FilmInput, { gallery?: never }> {
+  switch (input.action) {
+    case 'nota':
+      return !!input.rating
+    case 'registrar':
+    case 'vez':
+    case 'nao-vi':
+    case 'quero-ver':
+    case 'tirar-da-lista':
+      return true
+    default:
+      return false
+  }
+}
+
 export type Edit = {
   id: string
   person: string
@@ -8,7 +51,7 @@ export type Edit = {
   current?: string
   operation?: 'create' | 'delete'
 } & (
-  | { film: string; input: Record<string, string | undefined> }
+  | { film: string; input: FilmInput }
   | {
       list: Pick<
         ListJsonView,
@@ -34,6 +77,7 @@ export type Answer = {
   pending?: boolean
 }
 const labels: Record<string, string> = {
+  desfazer: 'Desfazer',
   registrar: 'Já vi',
   'nao-vi': 'Não vi',
   'quero-ver': 'Quero ver',

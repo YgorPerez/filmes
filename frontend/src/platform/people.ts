@@ -814,7 +814,7 @@ export async function mark(
 }
 
 /** Takes the tokens' Fatos out of her file, one by one. */
-async function undo(
+export async function undoGalleryMark(
   engine: Engine,
   by: { person: string; author: { name: string; email: string } },
   tokens: readonly UndoToken[],
@@ -854,7 +854,7 @@ async function markSeenAction(
   const outcome =
     asked.kind === 'mark'
       ? await mark(engine, by, asked)
-      : await undo(engine, by, asked.tokens)
+      : await undoGalleryMark(engine, by, asked.tokens)
   return answer(
     outcome.exitCode === 0
       ? outcome.output

@@ -4,27 +4,39 @@ import { useRouteContext } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { formButtonClass } from './ds/button-class'
 
-type Status = 'slow' | 'expired' | null
+type Status = 'slow' | { retry: string } | null
 function observe(
   router: ReturnType<typeof useRouter>,
   setStatus: React.Dispatch<React.SetStateAction<Status>>,
 ) {
+  let returning: string | undefined
   let warn: number | undefined
   let end: number | undefined
   function clear() {
     window.clearTimeout(warn)
     window.clearTimeout(end)
   }
-  const begin = router.subscribe('onBeforeNavigate', ({ hrefChanged }) => {
-    clear()
-    setStatus(null)
-    if (!hrefChanged) return
-    warn = window.setTimeout(() => setStatus('slow'), 3000)
-    end = window.setTimeout(() => setStatus('expired'), 10000)
-  })
+  const begin = router.subscribe(
+    'onBeforeNavigate',
+    ({ hrefChanged, fromLocation, toLocation }) => {
+      clear()
+      if (returning === toLocation.href) return
+      returning = undefined
+      setStatus(null)
+      if (!hrefChanged) return
+      warn = window.setTimeout(() => setStatus('slow'), 3000)
+      end = window.setTimeout(() => {
+        // A new history transaction supersedes the stalled loader, even if it ignores abort.
+        returning = fromLocation?.href ?? '/'
+        setStatus({ retry: toLocation.href })
+        router.history.replace(returning)
+      }, 10000)
+    },
+  )
   const done = router.subscribe('onResolved', () => {
     clear()
-    setStatus((previous) => (previous === 'expired' ? previous : null))
+    if (!returning) setStatus(null)
+    returning = undefined
   })
   return () => {
     clear()
@@ -91,6 +103,7 @@ export default function NavigationRecovery() {
   useEffect(() => observe(router, setStatus), [router])
   useEffect(() => documents(setDestination), [])
   function back() {
+    if (status && status !== 'slow') return setStatus(null)
     if (!destination) return history.back()
     window.stop()
     setDestination(null)
@@ -111,12 +124,20 @@ export default function NavigationRecovery() {
         type="button"
         className={formButtonClass()}
         onClick={() =>
-          destination ? location.assign(destination) : location.reload()
+          destination
+            ? location.assign(destination)
+            : status && status !== 'slow'
+              ? location.assign(status.retry)
+              : location.reload()
         }
       >
         Tentar de novo
       </button>
-      <button type="button" className={formButtonClass()} onClick={back}>
+      <button
+        type="button"
+        className={formButtonClass({ variant: 'option' })}
+        onClick={back}
+      >
         Voltar
       </button>
     </div>

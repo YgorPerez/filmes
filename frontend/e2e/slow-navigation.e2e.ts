@@ -7,7 +7,13 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './support'
 
 const samples = Number(process.env.E2E_SLOW_SAMPLES ?? 0)
-const targets = { explore: 3000, title: 3000, back: 200, repeat: 500 }
+const targets = {
+  explore: 3000,
+  title: 3000,
+  back: 200,
+  repeat: 500,
+  login: 3000,
+}
 type Step = keyof typeof targets
 
 // The fixture serves raw assets. Mirror the production Nginx compression
@@ -101,6 +107,7 @@ async function journey(page: Page, origin: string) {
     title: Infinity,
     back: Infinity,
     repeat: Infinity,
+    login: Infinity,
   }
   async function measure(step: Step, run: () => Promise<void>) {
     const start = performance.now()
@@ -118,6 +125,10 @@ async function journey(page: Page, origin: string) {
       await grid()
     })
     await title('repeat')
+    await measure('login', async () => {
+      await page.goto(origin + '/entrar', { waitUntil: 'commit' })
+      await page.getByRole('link', { name: 'Entrar com Google' }).waitFor()
+    })
   } catch (error) {
     console.log(page.url(), String(error))
   }
@@ -136,6 +147,10 @@ test(
     for (let i = 0; i < samples; i++) {
       const page = await browser.newPage({
         viewport: info.project.use.viewport,
+        isMobile: info.project.use.isMobile,
+        hasTouch: info.project.use.hasTouch,
+        userAgent: info.project.use.userAgent,
+        deviceScaleFactor: info.project.use.deviceScaleFactor,
       })
       try {
         runs.push(await journey(page, site.origin))

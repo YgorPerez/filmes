@@ -1,19 +1,26 @@
-// The service worker at `/sw.js` (#576, #1736), served by `pwa.ts`. It handles
-// web push (`service-worker-push.js`, prepended by `pwa.ts`) and keeps
-// the minimal offline fallback page (`/sem-conexao`) in a stable cache.
-// Hashed assets (`/assets/*`) and fonts (`/fonts/*.woff2`) rely on browser
-// and Cloudflare HTTP `immutable` caching rather than SW precaching or
-// per-deploy cache wipes. Apart from public TMDB images, it caches nothing else: not `/mcp`, `/oauth/*`,
-// `/auth/*`, a POST, nor any page. The verified tab owns the separate
-// read-only text snapshots (saved-pages.ts).
-
-const CACHE = 'filmes-offline'
+// A waiting worker stages its own fallback and public bundles. The active
+// worker retains its generation until the browser permits activation.
+const CACHE = 'filmes-offline-' + BUILD
 const OFFLINE = '/sem-conexao'
 /** Never answered by the worker: the MCP, the logins and their metadata. */
 const UNTOUCHED = /^\/(?:mcp|oauth|auth|\.well-known)(?:\/|$)/u
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(OFFLINE)))
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll([
+          OFFLINE,
+          ...(self.registration.active
+            ? ASSETS.map(
+                (path) =>
+                  new Request(path, { credentials: 'omit', redirect: 'error' }),
+              )
+            : []),
+        ]),
+      ),
+  )
 })
 
 // Normally the browser activates after the last controlled tab closes.
@@ -55,6 +62,9 @@ function isPublicArtwork(request, url) {
   )
 }
 
+function staged(url) {
+  return !url.search && ASSETS.includes(url.pathname)
+}
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
@@ -67,6 +77,14 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return
   if (UNTOUCHED.test(url.pathname)) return
+  if (staged(url)) {
+    event.respondWith(
+      caches
+        .open(CACHE)
+        .then(async (cache) => (await cache.match(request)) ?? fetch(request)),
+    )
+    return
+  }
   if (url.pathname.startsWith('/_serverFn/')) {
     event.respondWith(bounded(request, 10000))
     return
@@ -74,7 +92,10 @@ self.addEventListener('fetch', (event) => {
   if (request.mode !== 'navigate' || !APP_PAGE.test(url.pathname)) return
   event.respondWith(
     navigate(event).catch(() =>
-      caches.match(OFFLINE).then((page) => page ?? Response.error()),
+      caches
+        .open(CACHE)
+        .then((cache) => cache.match(OFFLINE))
+        .then((page) => page ?? Response.error()),
     ),
   )
 })

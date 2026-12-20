@@ -1,3 +1,4 @@
+import { personalAction } from '@filmes/finder/edits'
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
 import {
@@ -399,14 +400,7 @@ export async function filmActionSubmit(address: string, form: FormData) {
   if (
     typeof person === 'string' &&
     typeof version === 'string' &&
-    [
-      'nota',
-      'registrar',
-      'vez',
-      'nao-vi',
-      'quero-ver',
-      'tirar-da-lista',
-    ].includes(input.action ?? '')
+    personalAction(input)
   ) {
     const { saveEdit } = await import('./edits')
     return saveEdit({

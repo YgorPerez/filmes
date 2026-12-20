@@ -42,7 +42,7 @@ async function signedIn(
   fixture: Fixture,
   reads = requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
   requestEngine?: Engine,
-  receipts = fixture.root + '/receipts.sqlite',
+  editLock = fixture.root + '/edits.lock',
 ) {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
@@ -75,7 +75,7 @@ async function signedIn(
         engine: requestEngine ?? engine,
         reads,
         cursorKey,
-        receipts,
+        editLock,
       },
     )
   const bearer = (token: string) => ({
@@ -1016,7 +1016,7 @@ test('a watch with the same day and privacy is already applied and conflicting t
   expect(conflict.current).toContain('Só eu')
 })
 
-test('the engine recovers the operation after losing the receipt, despite a rename and a competing title', async () => {
+test('the engine recovers the operation after restart, despite a rename and a competing title', async () => {
   const fixture = useFixture()
   const { ask, bearer } = await signedIn(fixture)
   const edit = {
@@ -1046,7 +1046,6 @@ test('the engine recovers the operation after losing the receipt, despite a rena
   expect(
     (await act(ask, 'lista-criar', { title: edit.list.title })).status,
   ).toBe(200)
-  // A fresh receipt store simulates interruption between the engine commit and reply.
   const after = await signedIn(
     fixture,
     undefined,
@@ -1056,4 +1055,69 @@ test('the engine recovers the operation after losing the receipt, despite a rena
   expect(await send(after.ask)).toEqual(first)
   expect(await send(after.ask)).toEqual(first)
   expect((await open()).title).toBe('Renomeada')
+})
+
+test('a lost Gallery reply survives a different server lock and a later rating', async () => {
+  const fixture = useFixture()
+  const { ask } = await signedIn(fixture)
+  const edit = {
+    person: 'bruno',
+    film: 'tt9000403',
+    id: crypto.randomUUID(),
+    version: 'null',
+    input: { action: 'registrar', gallery: 'seen', rating: '7' },
+  }
+  const first = await (await act(ask, 'editar', edit)).json()
+  expect(first).toMatchObject({ gallery: { mark: 7 } })
+  await act(ask, 'editar', {
+    ...edit,
+    id: crypto.randomUUID(),
+    version: '7',
+    input: { ...edit.input, rating: '9' },
+  })
+  const other = await signedIn(
+    fixture,
+    undefined,
+    undefined,
+    fixture.root + '/second.lock',
+  )
+  expect(await (await act(other.ask, 'editar', edit)).json()).toEqual(first)
+})
+
+test('Gallery undo checks the version and replays the receipt after a lost answer', async () => {
+  const { ask } = await signedIn(useFixture())
+  const send = async (
+    input: object,
+    version: string,
+    id = crypto.randomUUID(),
+  ) =>
+    (
+      await act(ask, 'editar', {
+        id,
+        person: 'bruno',
+        film: 'tt9000403',
+        input,
+        version,
+      })
+    ).json() as Promise<Answer>
+  const { gallery } = await send(
+    { action: 'registrar', gallery: 'seen', rating: '7' },
+    'null',
+  )
+  if (!gallery || !('undo' in gallery)) throw Error('missing undo')
+  const undo = {
+    action: 'desfazer',
+    gallery: 'seen',
+    undo: gallery.undo.join(','),
+  }
+  const id = crypto.randomUUID()
+  expect((await send(undo, 'null', id)).current).toBe('Nota 7')
+  const saved = await send(undo, '7', id)
+  expect(saved.gallery).toEqual({ mark: null, undo: [] })
+  expect(await send(undo, '7', id)).toEqual(saved)
+  const add = { action: 'quero-ver', gallery: 'list' }
+  await send(add, 'null')
+  expect(
+    (await send({ ...add, action: 'tirar-da-lista' }, 'null')).current,
+  ).toBe('Finder')
 })

@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { openStorage } from '#/ui/billboard-marks'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
@@ -139,11 +141,17 @@ const offlineHtml = () =>
   `</head><body>${renderToStaticMarkup(createElement(OfflinePage))}<script type="module">const openStorage = ${openStorage.toString()};
 ${reader}</script></body></html>`
 
-/** The service worker: web push handlers plus the minimal offline fallback
- * (`/sem-conexao`). Independent of CSS/asset hashes so deploys do not thrash
- * the cache (#1736). */
 import { APP_PAGE } from '#/content/offline-path'
-const SERVICE_WORKER = `// ${import.meta.env.FINDER_BUILD}\nconst APP_PAGE = ${APP_PAGE.toString()};\n${workerPush}\n${worker}`
+// Nitro's server and public directories are siblings in the image and in e2e.
+function publicAssets() {
+  if (!import.meta.env.PROD) return []
+  const dir = resolve(dirname(process.argv[1]!), '../public/assets')
+  return readdirSync(dir)
+    .filter((name) => /^[\w.-]+-[\w-]{8}\.(?:js|css|woff2)$/u.test(name))
+    .sort()
+    .map((name) => '/assets/' + name)
+}
+const SERVICE_WORKER = `const BUILD = ${JSON.stringify(import.meta.env.FINDER_BUILD)};\nconst ASSETS = ${JSON.stringify(publicAssets())};\nconst APP_PAGE = ${APP_PAGE.toString()};\n${workerPush}\n${worker}`
 
 /** A data URL's bytes (what `?inline` gives). */
 const pwaBytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> =>

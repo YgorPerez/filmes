@@ -106,13 +106,27 @@ export default defineConfig({
                 // import screens together instead of repeating their imports.
                 {
                   name: 'account-pages',
-                  test: /\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta)\.tsx\?/,
+                  test: /\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
                 {
                   name: 'transfer-pages',
                   test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The session steps and the two title list routes each
+                // repeat the same imports when split into tiny chunks.
+                {
+                  name: 'session-pages',
+                  test: /\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  name: 'title-lists',
+                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },

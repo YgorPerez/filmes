@@ -667,31 +667,43 @@ function valueOf(form: FormData, key: string) {
   return typeof value === 'string' ? value : ''
 }
 async function quick(form: FormData, person: string, gallery: string) {
-  const action =
+  const title = valueOf(form, '_title')
+  const input: import('@filmes/finder/edits').FilmInput =
     gallery === 'list'
-      ? form.get('lista') === 'sim'
-        ? 'quero-ver'
-        : 'tirar-da-lista'
-      : 'registrar'
+      ? {
+          gallery,
+          title,
+          action: form.get('lista') === 'sim' ? 'quero-ver' : 'tirar-da-lista',
+        }
+      : form.has('desfazer')
+        ? {
+            gallery: 'seen',
+            action: 'desfazer',
+            title,
+            undo: form
+              .getAll('desfazer')
+              .filter((value) => typeof value === 'string')
+              .join(','),
+          }
+        : {
+            gallery: 'seen',
+            action: 'registrar',
+            title,
+            rating: valueOf(form, 'nota'),
+          }
   const result = await saveEdit({
     id: crypto.randomUUID(),
     person,
     film: valueOf(form, 'filme'),
     version: valueOf(form, '_version'),
-    input: {
-      gallery,
-      action,
-      title: valueOf(form, '_title'),
-      rating: valueOf(form, 'nota'),
-    },
+    input,
   })
   return result.gallery
 }
 export const postSeen =
   (person?: string): SendSeen =>
   async (form) => {
-    if (!person || !form.has('nota'))
-      return galleryAnswer(markSeenSubmit(GALLERY_SEEN, form))
+    if (!person) return galleryAnswer(markSeenSubmit(GALLERY_SEEN, form))
     try {
       const result = await quick(form, person, 'seen')
       return result && 'mark' in result ? result : undefined
@@ -754,10 +766,13 @@ export function useSeenMarks(send: SendSeen | undefined) {
       ])
     },
     undo: (film: GalleryFilm) =>
-      post(
-        film,
-        (saidOf(film)?.undo ?? []).map((token) => ['desfazer', token]),
-      ),
+      post(film, [
+        ['filme', film.id],
+        ...(saidOf(film)?.undo ?? []).map((token): [string, string] => [
+          'desfazer',
+          token,
+        ]),
+      ]),
   }
 }
 

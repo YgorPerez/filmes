@@ -29,11 +29,11 @@ export function PendingEdits({ person }: { person: string }) {
       if (
         form instanceof HTMLFormElement &&
         new URL(form.action).pathname === '/auth/logout' &&
-        hasPendingEdits() &&
-        pendingEdits(person)?.length
+        hasPendingEdits(person)
       ) {
         event.preventDefault()
         event.stopImmediatePropagation()
+        refresh()
         setLogout(form)
       }
     }
@@ -71,23 +71,25 @@ export function PendingEdits({ person }: { person: string }) {
       const result = await retryEdit(row)
       if (!result.to || result.pending) return
     }
-    if (!pendingEdits(person)?.length) logout?.requestSubmit()
+    if (!hasPendingEdits(person)) logout?.requestSubmit()
   }
   const button = buttonClass({ variant: 'secondary' })
   if (error)
     return (
       <p role="alert">Não foi possível acessar as alterações neste aparelho.</p>
     )
-  if (!rows)
-    return <a href="/entrar">Entre novamente para acessar suas alterações.</a>
-  if (!rows.length) return null
+  if (rows && !rows.length) return null
   return (
     <aside
       className="sticky top-0 z-40 flex max-h-[45dvh] flex-col gap-2 overflow-auto bg-surface p-4"
       aria-label="Alterações pendentes"
     >
-      <p role="status">Salvo neste aparelho. Falta enviar.</p>
-      {rows.map((row) => (
+      {!rows ? (
+        <a href="/entrar">Entre novamente para acessar suas alterações.</a>
+      ) : (
+        <p role="status">Salvo neste aparelho. Falta enviar.</p>
+      )}
+      {rows?.map((row) => (
         <div key={row.id} className="flex flex-wrap items-center gap-2">
           <span>{editLabel(row)}</span>
           {row.conflict && (
@@ -115,7 +117,7 @@ export function PendingEdits({ person }: { person: string }) {
         <div className="flex flex-wrap gap-2">
           <button
             className={button}
-            disabled={busy || rows.some((row) => row.conflict)}
+            disabled={!rows || busy || rows.some((row) => row.conflict)}
             onClick={() => void resolve(true)}
           >
             Enviar e sair
