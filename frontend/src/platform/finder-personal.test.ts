@@ -902,6 +902,68 @@ test('a lost create response reopens the same private list and a stale delete sh
   )
 })
 
+test('automatic delivery keeps the verified author and receipt through expiry and a lost acknowledgement', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const disk = new Map<string, unknown[]>()
+  const delivered: string[] = []
+  let reader = 'bruno'
+  let token = 'expired'
+  let lose = true
+  const total = async () =>
+    (
+      (await (await ask('historico', bearer('phone'))).json()) as {
+        total: number
+      }
+    ).total
+  const before = await total()
+  const connect = () =>
+    personalClient(async (_, body) => {
+      if (body.op === 'leitor') return { person: reader }
+      if (body.op === 'edicoes') {
+        if (body.person !== reader) throw Error('Wrong account storage')
+        if (Array.isArray(body.rows)) disk.set(reader, body.rows)
+        return { rows: disk.get(reader) ?? [], id: crypto.randomUUID() }
+      }
+      expect(body.path).toBe('editar')
+      const edit = body.body as { person: string; id: string }
+      expect(edit.person).toBe('bruno')
+      const response = await ask('editar', {
+        ...bearer(token),
+        method: 'POST',
+        body: JSON.stringify(edit),
+      })
+      if (response.status === 401) throw { code: 'pair' }
+      expect(response.status).toBe(200)
+      delivered.push(edit.id)
+      if (lose) {
+        lose = false
+        throw Error('lost reply')
+      }
+      return response.json()
+    })
+  const phone = connect()
+  const saved = await phone.edits('bruno').save({
+    film: 'tt9000403',
+    input: { action: 'registrar' },
+    version: '[null,null,null]',
+  })
+  expect(saved.locked).toBe(true)
+  reader = 'vera'
+  await phone.reconnect()
+  expect(await phone.edits('vera').pending()).toEqual([])
+  expect(await total()).toBe(before)
+  reader = 'bruno'
+  token = 'phone'
+  await phone.reconnect()
+  expect(await total()).toBe(before + 1)
+  expect(await phone.edits('bruno').pending()).toHaveLength(1)
+  const restarted = connect()
+  await restarted.reconnect()
+  expect(delivered).toEqual([delivered[0], delivered[0]])
+  expect(await total()).toBe(before + 1)
+  expect(await restarted.edits('bruno').pending()).toEqual([])
+})
+
 test('a lost watch reply survives restart and another request for the same state adds no history entry', async () => {
   const fixture = useFixture()
   const edit = {

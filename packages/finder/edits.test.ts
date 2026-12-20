@@ -9,6 +9,34 @@ const edit: Edit = {
   film: 'tt9000403',
   input: { action: 'nota', rating: '7' },
 }
+await test('reconnection skips conflicts, stops on expiry and delivers unrelated changes once', async () => {
+  const blocked = { ...edit, conflict: 'v2' }
+  const next = { ...edit, id: 'next' }
+  const another = { ...edit, id: 'another' }
+  let rows: Edit[] = [blocked, next, another, { ...edit, person: 'vera' }]
+  const queue = editQueue(
+    async () => rows,
+    async (updated) => {
+      rows = updated
+    },
+  )
+  const sent: string[] = []
+  await queue.sync('bruno', async (row) => {
+    sent.push(row.id)
+    return { locked: true }
+  })
+  assert.deepEqual(sent, ['next'])
+  const resume = () =>
+    queue.sync('bruno', async (row) => {
+      sent.push(row.id)
+      return { to: '/' }
+    })
+  await Promise.all([resume(), resume()])
+  assert.deepEqual(sent, ['next', 'next', 'another'])
+  assert.deepEqual(await queue.pending('bruno'), [blocked])
+  assert.equal((await queue.pending('vera')).length, 1)
+})
+
 await test('a lost reply survives restart, scoped to the reader, until explicit retry', async () => {
   let disk: Edit[] = []
   const open = () =>

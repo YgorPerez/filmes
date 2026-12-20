@@ -166,7 +166,18 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     fun save(action: String, token: String, body: JSONObject) =
         request(action, token, body.toString()).first in 200..299
 
+    fun saveViewing(token: String, body: JSONObject): Boolean {
+        val ids = store.saveViewing(token, body)
+        try { sendViewings(token) } catch (_: java.io.IOException) { /* Retain the original IDs. */ }
+        return !store.pendingViewing(ids)
+    }
+
+    private fun sendViewings(token: String) {
+        store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()).first }
+    }
+
     private fun sync(token: String) {
+        sendViewings(token)
         store.sync(token) { entry -> request("sincronizar", token, entry.toString()).first }
     }
 

@@ -12,7 +12,7 @@ export function editResult(result: Answer) {
         : 'Salvo neste aparelho.',
     result.locked || result.to
       ? undefined
-      : 'Abra Sua Conta para enviar ou descartar a alteração.',
+      : 'O Finder envia automaticamente quando a conexão voltar.',
   )
   return false
 }

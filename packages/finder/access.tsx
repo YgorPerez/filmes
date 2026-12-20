@@ -486,10 +486,10 @@ export function Ratings({
   save,
 }: {
   viewers: Profile[]
-  save: (ratings: Record<string, number>) => Promise<void>
+  save: (ratings: Record<string, number>) => Promise<void | 'pending'>
 }) {
   const [status, setStatus] = useState<
-    'idle' | 'editing' | 'saving' | 'saved' | 'failed'
+    'idle' | 'editing' | 'saving' | 'saved' | 'failed' | 'pending'
   >('idle')
   const [ratings, setRatings] = useState<Record<string, number>>({})
   const [index, setIndex] = useState(0)
@@ -498,7 +498,14 @@ export function Ratings({
     if (rating) setRatings({ ...ratings, [viewer.person]: rating })
     setIndex(index + 1)
   }
-  if (status === 'saved') return <Text className={label}>Assistida salva.</Text>
+  if (status === 'pending')
+    return (
+      <Text className={label}>
+        Salvo neste aparelho. Envio automático quando houver conexão.
+      </Text>
+    )
+  if (status === 'saved')
+    return <Text className={label}>Assistida sincronizada.</Text>
   if (status === 'idle')
     return (
       <Choice onPress={() => setStatus('editing')}>
@@ -567,7 +574,7 @@ export function Ratings({
           onPress={() => {
             setStatus('saving')
             void save(ratings).then(
-              () => setStatus('saved'),
+              (result) => setStatus(result ?? 'saved'),
               () => setStatus('failed'),
             )
           }}

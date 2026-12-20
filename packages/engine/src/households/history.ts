@@ -1541,6 +1541,7 @@ export const castTitles = Effect.fnUntraced(function* (
 })
 
 interface PlaybackEvent extends TvViewer {
+  manual?: boolean
   membership?: string
   target?: EpisodeTarget
   id: string
@@ -1599,6 +1600,8 @@ function rate(p: Person, event: PlaybackEvent, at?: number) {
 }
 
 function reconcile(p: Person, event: PlaybackEvent, h: string, at?: number) {
+  // Recording a viewing from the title page is not a player checkpoint.
+  if (event.manual) return p
   const { film, position, completed, target } = event
   const previous = positionOf(p, film)
   if (at === undefined || (previous && (previous.at ?? Infinity) >= at))

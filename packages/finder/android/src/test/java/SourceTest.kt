@@ -208,7 +208,8 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    // Measure the restored position before the silent fixture can advance to its end.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
         intent.putExtra("post", true)

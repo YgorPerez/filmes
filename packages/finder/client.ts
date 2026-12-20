@@ -574,7 +574,12 @@ export function finderClient(request: Request) {
       const viewers = attendees.map((person) =>
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
-      await request('assistida', { film, viewers })
+      const saved = await request('assistida', { film, viewers })
+      return saved instanceof Object &&
+        'pending' in saved &&
+        saved.pending === true
+        ? ('pending' as const)
+        : undefined
     },
     /** Her title page (#2153), the view model the web's `/filme` reads. */
     async title(person: string, film: string) {

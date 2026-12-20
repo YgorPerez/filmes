@@ -27,6 +27,62 @@ class FinderRequestsTest {
     private val store get() = FinderStore(app) { key }
     private val queue get() = DeviceRecords(app) { key }
 
+    @Test fun reconnectResendsOnlyTheOriginalViewingAfterRenewalAndKeepsItsReceipt() {
+        val device = store
+        device.pair(token)
+        var house = "casa"
+        var locked = false
+        var membership = "m1"
+        var lost = true
+        val sent = mutableListOf<JSONObject>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val data = when (request.url.pathSegments.last()) {
+                "perfis" -> """{"household":"$house","profiles":[{"person":"iara","locked":$locked,"membership":"$membership"},{"person":"bruno"}]}"""
+                "sincronizar" -> {
+                    val body = okio.Buffer()
+                    request.body!!.writeTo(body)
+                    sent.add(JSONObject(body.readUtf8()))
+                    if (lost) throw java.io.IOException("Acknowledgement lost")
+                    """{"saved":true}"""
+                }
+                else -> error("Unexpected call")
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(data.toResponseBody()).build()
+        }.build()
+        val first = FinderRequests(client, device)
+        first.request("perfis", token)
+        val watch = JSONObject("""{"film":"tt9000102","viewers":[{"person":"iara","rating":8}]}""")
+        assertFalse(first.saveViewing(token, watch))
+        val id = sent.single().getString("id")
+        lost = false
+        device.signOut()
+        val other = store
+        val reopened = FinderRequests(client, other)
+        val renewed = "renewed.grant"
+        other.pair(renewed)
+        house = "elsewhere"
+        reopened.request("perfis", renewed)
+        assertEquals(1, sent.size)
+        house = "casa"
+        membership = "revoked"
+        reopened.request("perfis", renewed)
+        assertEquals(1, sent.size)
+        membership = "m1"
+        locked = true
+        reopened.request("perfis", renewed)
+        assertEquals(1, sent.size)
+        locked = false
+        reopened.refreshDownloads()
+        reopened.refreshDownloads()
+        assertEquals(2, sent.size)
+        assertEquals(id, sent.last().getString("id"))
+        assertEquals("iara", sent.last().getString("person"))
+        assertEquals(8, sent.last().getInt("rating"))
+        assertFalse(other.pendingSync())
+    }
+
     @Test fun onlyRecommendationsWaitForColdShelves() {
         store.pair(token)
         val budgets = mutableMapOf<String, Int>()
