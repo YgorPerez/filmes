@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   Keyboard,
+  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -42,25 +43,29 @@ function FinderKeyboard({
   return (
     <View className="gap-1.5" style={{ width: 306 }}>
       {editing ? (
-        <>
-          <TextInput
-            autoFocus
-            accessibilityLabel={field.label}
-            value={field.value}
-            onChangeText={field.change}
-            maxLength={120}
-            returnKeyType="search"
-            onSubmitEditing={(event) => {
-              field.search(event.nativeEvent.text)
-              setEditing(false)
-            }}
-            onBlur={() => setEditing(false)}
-            className="rounded-md border-2 border-fg p-3 text-title-s text-fg"
-          />
-          <Choice onPress={() => setEditing(false)}>
-            <Text className={label}>Teclado do Finder</Text>
-          </Choice>
-        </>
+        <Modal transparent onRequestClose={() => setEditing(false)}>
+          <View className="flex-1 items-center bg-canvas/90 pt-10">
+            <View className="gap-3" style={{ width: 480 }}>
+              <TextInput
+                autoFocus
+                accessibilityLabel={field.label}
+                value={field.value}
+                onChangeText={field.change}
+                maxLength={120}
+                returnKeyType="search"
+                onSubmitEditing={(event) => {
+                  field.search(event.nativeEvent.text)
+                  setEditing(false)
+                }}
+                onBlur={() => setEditing(false)}
+                className="rounded-md border-2 border-fg p-3 text-title-s text-fg"
+              />
+              <Choice onPress={() => setEditing(false)}>
+                <Text className={label}>Teclado do Finder</Text>
+              </Choice>
+            </View>
+          </View>
+        </Modal>
       ) : (
         <>
           <Text
