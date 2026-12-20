@@ -20,8 +20,8 @@ import java.util.concurrent.Executors
 
 /**
  * What the player shows until the first frame (#1941): the title's backdrop, dimmed, the title, a
- * spinner in the brand and one line with the real step ("Procurando fonte", "Conectando",
- * "Carregando 42%"). A failure keeps the screen with its message, no spinner, and [action].
+ * bar in the brand and one line with the real step ("Procurando fonte", "Conectando",
+ * "Carregando 42%"). A failure keeps the screen with its message, no bar, and [action].
  */
 internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayout(context) {
     // Image hosts redirect; the app's client does not follow on its own.
@@ -39,9 +39,10 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val spinner = ProgressBar(context).apply {
-        isIndeterminate = true
-        indeterminateTintList = ColorStateList.valueOf(token(R.color.finder_brand))
+    private val bar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = false
+        max = 100
+        progressTintList = ColorStateList.valueOf(token(R.color.finder_brand))
     }
     /** The step, or the failure. */
     val step = TextView(context).apply {
@@ -85,7 +86,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(32), 0, dp(32), 0)
             addView(title, LinearLayout.LayoutParams(-2, -2))
-            addView(spinner, LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(20) })
+            addView(bar, LinearLayout.LayoutParams(-1, dp(12)).apply { topMargin = dp(20) })
             addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
             addView(details, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             addView(action, (action.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(18) })
@@ -145,6 +146,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         val left = maxOf(expected - elapsed, expected / 4, elapsed / 5) +
             (phase + 1 until defaults.size).sumOf(::duration)
         val percent = (100 * done / (done + left)).coerceAtMost(99)
+        bar.progress = percent.toInt()
         val seconds = (left + 999) / 1000
         val next = "$label\nEtapa ${phase + 1} de 3 · ≈$percent% · faltam ≈$seconds s"
         if (step.text.toString() != next) step.text = next
@@ -153,7 +155,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     /** A step on the way to the first frame. */
     fun progress(text: String) {
         visibility = VISIBLE
-        spinner.visibility = VISIBLE
+        bar.visibility = VISIBLE
         label = text.replace(Regex("Carregando [0-9]+%"), "Preparando vídeo")
         advance(when {
             text.contains("Procurando fonte") -> 0
@@ -175,18 +177,18 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         alternative.visibility = VISIBLE
     }
 
-    /** A message without a spinner: a failure, with its [detail] line, or the TV waiting for a title. */
+    /** A message without a bar: a failure, with its [detail] line, or the TV waiting for a title. */
     fun message(text: String, detail: String? = null) {
         visibility = VISIBLE
         phase = -1
-        spinner.visibility = GONE
+        bar.visibility = GONE
         step.text = text
         step.setTextColor(token(R.color.finder_fg))
         details.text = detail.orEmpty()
         details.visibility = if (detail == null) GONE else VISIBLE
     }
 
-    val loading get() = visibility == VISIBLE && spinner.visibility == VISIBLE
+    val loading get() = visibility == VISIBLE && bar.visibility == VISIBLE
 
     fun done() {
         advance(defaults.size)

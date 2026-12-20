@@ -1,3 +1,4 @@
+import { EstimateBar } from './estimate-bar'
 import { useEstimate } from '@filmes/finder/progress'
 import type { ReactNode } from 'react'
 import { OPENING, type PageShape } from '@filmes/finder/page-shape'
@@ -185,9 +186,12 @@ export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
         {OPENING}
       </p>
       {estimate && (
-        <p>
-          {OPENING} · {estimate}
-        </p>
+        <div className="mb-4 flex flex-col gap-2 text-body-m tabular-nums">
+          <p>
+            {OPENING} · {estimate}
+          </p>
+          <EstimateBar estimate={estimate} />
+        </div>
       )}
       {SHAPES[shape]()}
     </main>

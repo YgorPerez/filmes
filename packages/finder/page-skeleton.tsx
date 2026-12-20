@@ -1,3 +1,4 @@
+import { EstimateBar } from './estimate-bar'
 import { useEstimate } from './progress'
 import type { ReactNode } from 'react'
 import { Text, View, type DimensionValue } from 'react-native'
@@ -192,9 +193,12 @@ export function PageSkeleton({
       className="gap-4"
     >
       {estimate !== '' && (
-        <Text className="text-body-m text-fg">
-          Abrindo a página · {estimate}
-        </Text>
+        <View className="gap-2">
+          <Text className="text-body-m text-fg">
+            Abrindo a página · {estimate}
+          </Text>
+          <EstimateBar estimate={estimate} />
+        </View>
       )}
       {SHAPES[shape](poster)}
     </View>
