@@ -207,9 +207,6 @@ open class ViewingActivity : Activity() {
         if (failed && isTelevision()) loading.action.requestFocus()
     }
 
-    /** The loading step after what the play switched on its own, or its start over (#2092). */
-    private fun noted(step: String) = sourceNote?.let { "$it · $step" } ?: step
-
     /**
      * The step before the first frame: once the source opened, how much of the buffer Media3
      * wants before it plays (its default 2.5 s) is in.
@@ -220,7 +217,9 @@ open class ViewingActivity : Activity() {
         if (player.playbackState != Player.STATE_BUFFERING) return
         val ahead = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0)
         val percent = (ahead * 100 / androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS).coerceIn(0, 99)
-        if (!recovering) loading.progress(noted(if (ahead > 0) "Carregando $percent%" else "Conectando"))
+        if (recovering) return
+        if (ahead > 0) loading.buffer(percent.toInt(), sourceNote)
+        else loading.connect(sourceNote)
     }
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
@@ -904,7 +903,7 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         if (stalls++ == 0) {
-            loading.progress("Sem progresso. Tentando a mesma fonte novamente.")
+            loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
             recoveryActions()
             tell("Sem progresso. Tentando a mesma fonte novamente.")
             player.stop()
@@ -1093,7 +1092,7 @@ open class ViewingActivity : Activity() {
         if (controls.prepared == null) {
             showTransport()
             stopSource()
-            loading.progress("Procurando fonte")
+            loading.search()
         }
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
@@ -1160,7 +1159,8 @@ open class ViewingActivity : Activity() {
             return
         }
         if (controls.prepared == null) {
-            loading.progress("Conectando")
+            loading.sourceType = "torrent"
+            loading.connect()
         }
         torrentWorker.execute {
             val url = runCatching { engine.open(torrent) }
@@ -1272,7 +1272,7 @@ open class ViewingActivity : Activity() {
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
         loading.sourceType = if (source.torrent != null) "torrent" else "direct"
-        loading.progress(noted("Conectando"))
+        loading.connect(sourceNote)
         recoveryActions()
         val version = generation
         val next = source.next
@@ -1435,7 +1435,7 @@ open class ViewingActivity : Activity() {
         } else Toast.makeText(this, PlaybackRecovery.Position.MESSAGE, Toast.LENGTH_LONG).show()
         val request = resolution
         loadingChoice = Pair({
-            loading.progress("Procurando fonte")
+            loading.search()
             requestSource(body, done)
         }, {
             unsaved = true
