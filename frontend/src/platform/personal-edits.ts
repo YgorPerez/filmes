@@ -14,7 +14,6 @@ import {
   applyListEdit,
   deletePersonalList,
   runListCreate,
-  myLists,
 } from './lists'
 import { makeUnseenSends } from './unsee'
 import { applyFilmAction } from './film-page'
@@ -59,8 +58,8 @@ async function commit(
   path: string,
 ): Promise<Answer> {
   // A transaction on a separate lock file releases automatically on process
-  // death. Persist the intent before touching the engine, then reconcile a
-  // missing receipt against the current state on the next explicit request.
+  // death. A retry without a receipt checks the current state or the
+  // durable operation key written with the new list.
   const lock = new DatabaseSync(path + '.lock')
   try {
     lock.exec('BEGIN IMMEDIATE')
@@ -105,7 +104,7 @@ async function receipt(
   const result =
     'film' in edit
       ? await filmChange(edit, caller)
-      : await listChange(edit, caller, old?.destination, save)
+      : await listChange(edit, caller, key)
   if (result.to?.includes('?erro='))
     db.prepare('DELETE FROM receipts WHERE reader=?').run(key)
   else if (result.to) save(JSON.stringify(result))
@@ -128,20 +127,9 @@ function matches(edit: Edit, current: string) {
 async function create(
   edit: ListEdit,
   { engine, owner }: Caller,
-  before: unknown,
-  save: (value: string) => void,
+  key: string,
 ): Promise<Answer> {
-  const lists = await myLists(engine, owner)
-  if (!lists) return { pending: true }
-  const title = edit.list.title.trim()
-  const previous =
-    typeof before === 'string' ? new Set(JSON.parse(before) as string[]) : null
-  const recovered =
-    previous &&
-    lists.find((list) => !previous.has(list.id) && list.title === title)
-  if (!previous) save(JSON.stringify(lists.map((list) => list.id)))
-  if (recovered) return created(recovered.id)
-  const done = await runListCreate(engine, owner, title)
+  const done = await runListCreate(engine, owner, edit.list.title, key)
   return done.exitCode === 0
     ? created(done.output.id)
     : { to: MY_LISTS + '?erro=pedido' }
@@ -152,8 +140,7 @@ function created(listId: string) {
 async function listChange(
   edit: ListEdit,
   caller: Caller,
-  before: unknown,
-  save: (value: string) => void,
+  key: string,
 ): Promise<Answer> {
   const { list, operation } = edit
   if (
@@ -163,7 +150,7 @@ async function listChange(
     !Array.isArray(list.items)
   )
     return { pending: true }
-  if (operation === 'create') return create(edit, caller, before, save)
+  if (operation === 'create') return create(edit, caller, key)
   return updateList(edit, caller)
 }
 async function updateList(edit: ListEdit, caller: Caller): Promise<Answer> {

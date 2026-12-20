@@ -42,6 +42,7 @@ async function signedIn(
   fixture: Fixture,
   reads = requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
   requestEngine?: Engine,
+  receipts = fixture.root + '/receipts.sqlite',
 ) {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
@@ -74,7 +75,7 @@ async function signedIn(
         engine: requestEngine ?? engine,
         reads,
         cursorKey,
-        receipts: fixture.root + '/receipts.sqlite',
+        receipts,
       },
     )
   const bearer = (token: string) => ({
@@ -1007,4 +1008,46 @@ test('a watch with the same day and privacy is already applied and conflicting t
   const conflict = await send({ ...watch, thought: 'Outro texto' }, 'stale')
   expect(conflict.current).toContain('Bom')
   expect(conflict.current).toContain('Só eu')
+})
+
+test('the engine recovers the operation after losing the receipt, despite a rename and a competing title', async () => {
+  const fixture = useFixture()
+  const { ask, bearer } = await signedIn(fixture)
+  const edit = {
+    id: crypto.randomUUID(),
+    person: 'bruno',
+    ...newList('Na viagem'),
+  }
+  const send = async (request: typeof ask) =>
+    (await act(request, 'editar', edit)).json() as Promise<Answer>
+  const first = await send(ask)
+  expect(first.listId).toBeTruthy()
+  const open = async () =>
+    (
+      (await (
+        await ask('lista?id=' + first.listId, bearer('phone'))
+      ).json()) as ListView
+    ).list
+  expect(
+    (
+      await act(
+        ask,
+        'lista-salvar',
+        listSaveBody(await open(), { title: 'Renomeada' }),
+      )
+    ).status,
+  ).toBe(200)
+  expect(
+    (await act(ask, 'lista-criar', { title: edit.list.title })).status,
+  ).toBe(200)
+  // A fresh receipt store simulates interruption between the engine commit and reply.
+  const after = await signedIn(
+    fixture,
+    undefined,
+    undefined,
+    fixture.root + '/restart.sqlite',
+  )
+  expect(await send(after.ask)).toEqual(first)
+  expect(await send(after.ask)).toEqual(first)
+  expect((await open()).title).toBe('Renomeada')
 })

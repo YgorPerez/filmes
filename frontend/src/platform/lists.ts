@@ -280,9 +280,14 @@ const refused = (path: string, refusal: ListRefusal, hash = '') =>
   destination(`${path}?erro=${refusal}${hash}`)
 
 /** A new Lista of `poster`, private until she makes it public: the site's "Nova Lista" and the phone's (#2155). */
-export const runListCreate = (engine: Engine, poster: Owner, title: string) =>
+export const runListCreate = (
+  engine: Engine,
+  poster: Owner,
+  title: string,
+  operationKey?: string,
+) =>
   engine.run(
-    listCreate({ title: title.trim(), visibility: 'private' }),
+    listCreate({ title: title.trim(), visibility: 'private', operationKey }),
     as(poster),
   )
 
