@@ -1,3 +1,4 @@
+import { News } from './releases'
 import { AppLink } from './ds/button'
 
 import {
@@ -1052,6 +1053,7 @@ export function Home({
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}
         {showRow}
+        <News />
         <HomeInstallInvite />
       </main>
       {toTell !== undefined && <TodayMore toTell={told ? toTell : null} />}

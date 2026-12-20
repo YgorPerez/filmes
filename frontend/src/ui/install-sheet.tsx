@@ -1,15 +1,20 @@
 import { AppLink } from './ds/button'
-import { useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { buttonClass } from './ds/button-class'
 import { Icon, type IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import {
-  browserIntent,
   type InstallPath,
   type StepsPath,
   promptInstall,
   useInstallPath,
 } from './page-pending'
+import { hasPendingEdits, editEvent } from '#/content/edits'
 import { openStorage } from './billboard-marks'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/gallery-search'
@@ -28,7 +33,6 @@ const COPY = {
   sheet: {
     title: 'Instalar o app',
     ios: 'No Safari do iPhone ou do iPad, são três toques.',
-    androidMenu: 'O navegador guarda o instalar no menu dele.',
     inApp:
       'Dentro do Instagram, do WhatsApp ou do Facebook o celular não instala apps. Abra esta página no navegador e instale de lá.',
   },
@@ -49,21 +53,6 @@ const COPY = {
       detail: 'O Finder aparece entre os seus apps.',
       picture: 'Adicionar',
     },
-    androidMenu: {
-      title: 'Abra o menu do navegador',
-      detail: 'Os três pontos no canto de cima da tela.',
-      picture: 'Menu',
-    },
-    androidInstall: {
-      title: 'Escolha Instalar app',
-      detail: 'Em alguns navegadores, Adicionar à tela inicial.',
-      picture: 'Instalar app',
-    },
-    confirmAndroid: {
-      title: 'Confirme em Instalar',
-      detail: 'O Finder aparece entre os seus apps.',
-      picture: 'Instalar',
-    },
     inAppMenu: {
       title: 'Abra o menu do app',
       detail: 'Os três pontos, no canto de cima ou de baixo da tela.',
@@ -75,15 +64,9 @@ const COPY = {
       picture: 'Abrir no navegador',
     },
   },
-  openInBrowser: 'Abrir no navegador',
   copyLink: 'Copiar o link',
   copied: 'Link copiado. Cole no Safari e instale de lá.',
 } as const
-
-// The sheet of "Instalar o app" (#1302, map #1209): the steps of each phone, each with a small drawing of what she
-// taps (the Safari's Compartilhar, the row of the menu, the confirming button), and, inside another app's browser,
-// the way out to the real one first: a link that opens the page there on Android, the copied link on the iPhone.
-// Android with the browser's prompt never opens it: the button opens the prompt.
 
 type StepKey = keyof typeof COPY.steps
 
@@ -103,15 +86,6 @@ const STEPS: Record<StepsPath, readonly Step[]> = {
     { key: 'addToHome', picture: 'row', icon: 'addToHome' },
     { key: 'confirmIos', picture: 'button' },
   ],
-  'android-menu': [
-    { key: 'androidMenu', picture: 'bar', icon: 'menuVertical' },
-    { key: 'androidInstall', picture: 'row', icon: 'install' },
-    { key: 'confirmAndroid', picture: 'button' },
-  ],
-  'in-app-android': [
-    { key: 'inAppMenu', picture: 'bar', icon: 'menuVertical' },
-    { key: 'inAppOpen', picture: 'row' },
-  ],
   'in-app-ios': [
     { key: 'inAppMenu', picture: 'bar', icon: 'more' },
     { key: 'inAppOpen', picture: 'row' },
@@ -120,8 +94,6 @@ const STEPS: Record<StepsPath, readonly Step[]> = {
 
 const LEADS: Record<StepsPath, string> = {
   ios: COPY.sheet.ios,
-  'android-menu': COPY.sheet.androidMenu,
-  'in-app-android': COPY.sheet.inApp,
   'in-app-ios': COPY.sheet.inApp,
 }
 
@@ -217,21 +189,6 @@ function CopyLink({ href }: { href: string }) {
   )
 }
 
-/** The way out of another app's browser, before the steps. */
-function OpenInBrowser({ path, href }: { path: StepsPath; href: string }) {
-  if (path === 'in-app-android')
-    return (
-      <AppLink
-        href={browserIntent(href)}
-        className={buttonClass({ variant: 'primary', size: 'lg' })}
-      >
-        {COPY.openInBrowser}
-      </AppLink>
-    )
-  if (path === 'in-app-ios') return <CopyLink href={href} />
-  return null
-}
-
 /** What the sheet holds for a path: the way out first, then the steps. */
 function InstallSteps({
   path,
@@ -243,7 +200,7 @@ function InstallSteps({
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <OpenInBrowser path={path} href={href} />
+      {path === 'in-app-ios' && <CopyLink href={href} />}
       <StepList steps={STEPS[path]} />
     </div>
   )
@@ -292,7 +249,7 @@ function useInstall(): {
     }
   }
   const sheet =
-    path === 'none' || path === 'prompt' ? null : (
+    path !== 'ios' && path !== 'in-app-ios' ? null : (
       <InstallSheet
         path={path}
         href={href}
@@ -303,9 +260,102 @@ function useInstall(): {
   return { path, start, sheet }
 }
 
-// The invite to install the app on Início (#1302, map #1209): once, on a phone's browser that can install it.
-// "Instalar o app" opens the browser's prompt or the steps (`install-sheet.tsx`); "Agora não" hides it for good on
-// this browser (localStorage). Nothing shows in the installed app, on the computer, or before the browser has said.
+const apk = '/android/estavel/Finder.apk'
+const dismissed = 'finder.android.dismissed'
+
+function subscribe(refresh: () => void) {
+  window.addEventListener(editEvent, refresh)
+  const changed = (event: StorageEvent) => {
+    if (
+      !event.key ||
+      event.key === dismissed ||
+      event.key.startsWith('finder.edits.')
+    )
+      refresh()
+  }
+  window.addEventListener('storage', changed)
+  return () => {
+    window.removeEventListener(editEvent, refresh)
+    window.removeEventListener('storage', changed)
+  }
+}
+
+function blocked() {
+  try {
+    return hasPendingEdits() || !!openStorage()?.getItem(dismissed)
+  } catch {
+    return true
+  }
+}
+
+function AndroidInstall({
+  migration,
+  row = false,
+}: {
+  migration: boolean
+  row?: boolean
+}) {
+  const hidden = useSyncExternalStore(subscribe, blocked, () => true)
+  const [ready, setReady] = useState(false)
+  const [later, setLater] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(apk, {
+      method: 'HEAD',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+    })
+      .then((response) =>
+        setReady(
+          response.status === 200 &&
+            response.headers.get('content-type')?.split(';')[0] ===
+              'application/vnd.android.package-archive' &&
+            Number(response.headers.get('content-length')) > 0,
+        ),
+      )
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+  if (!ready || later || ((migration || !row) && hidden)) return null
+  const Tag = row ? 'li' : 'aside'
+  return (
+    <Tag className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">
+      {migration && (
+        <p>
+          Você pode continuar usando esta versão ou instalar o aplicativo para
+          Android.
+        </p>
+      )}
+      <a
+        href={apk}
+        download
+        className={buttonClass({ variant: 'secondary' })}
+        onClick={(event) => {
+          if (migration && hasPendingEdits()) event.preventDefault()
+        }}
+      >
+        Baixar o Finder para Android
+      </a>
+      {(migration || !row) && (
+        <button
+          type="button"
+          className={buttonClass({ variant: 'quiet' })}
+          onClick={() => {
+            setLater(true)
+            try {
+              openStorage()?.setItem(dismissed, '1')
+            } catch {
+              /* Dismiss for this visit. */
+            }
+          }}
+        >
+          Agora não
+        </button>
+      )}
+    </Tag>
+  )
+}
 
 const LATER_KEY = 'filmes:instalar-agora-nao'
 
@@ -374,6 +424,8 @@ function InstallInvitePanel({
 export function InstallInvite() {
   const { path, start, sheet } = useInstall()
   const [later, setLater] = useState(false)
+  if (path === 'android' || path === 'migration')
+    return <AndroidInstall migration={path === 'migration'} />
   if (path === 'none' || later || saidLater()) return null
   return (
     <>
@@ -390,7 +442,7 @@ export function InstallInvite() {
 }
 
 // "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e aparelhos": the same browser's prompt or
-// steps as the invite on Início, any time. Only on a phone's browser that can install it; drawn once the browser has
+// steps as the invite on Início, any time. Drawn once the browser has
 // said, so the server's page has no row.
 
 /** The row as it shows; `InstallRow` runs it. A `<li>` of the list, with
@@ -425,6 +477,8 @@ function InstallRowButton({
 /** The row, run against the browser; nothing where it has no use. */
 export function InstallRow() {
   const { path, start, sheet } = useInstall()
+  if (path === 'android' || path === 'migration')
+    return <AndroidInstall migration={path === 'migration'} row />
   if (path === 'none') return null
   return <InstallRowButton onInstall={start}>{sheet}</InstallRowButton>
 }

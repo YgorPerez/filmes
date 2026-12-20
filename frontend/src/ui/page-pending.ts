@@ -129,25 +129,13 @@ export function usePageBody(): HTMLElement | null {
   )
 }
 
-// "Instalar o app" (#1302, map #1209): which way this browser installs the filmes, decided from what the browser says
-// about itself. The installed app and the computer get nothing; an in-app browser (Instagram, WhatsApp, Facebook...)
-// is sent to the real browser first, since none of them installs; Android takes the browser's own prompt when it gave
-// one, else the steps in its menu; the iPhone and the iPad take the Share steps. The browser prompt below supplies
-// the current state.
-
-/** The way this browser installs: none, the native prompt, the steps of
- * the Android menu or of the iPhone's Share, or "open it in the browser"
- * first, on each phone. */
+export type StepsPath = 'ios' | 'in-app-ios'
 export type InstallPath =
+  | StepsPath
   | 'none'
   | 'prompt'
-  | 'android-menu'
-  | 'ios'
-  | 'in-app-android'
-  | 'in-app-ios'
-
-/** A path that shows steps in the sheet (the prompt shows the browser's). */
-export type StepsPath = Exclude<InstallPath, 'none' | 'prompt'>
+  | 'android'
+  | 'migration'
 
 /** What the browser says about itself. */
 interface BrowserTraits {
@@ -176,30 +164,13 @@ const isApple = ({ userAgent, maxTouchPoints }: BrowserTraits) =>
 const isInAppBrowser = (userAgent: string) => IN_APP.test(userAgent)
 
 function installPath(browser: BrowserTraits): InstallPath {
+  if (ANDROID.test(browser.userAgent))
+    return browser.standalone ? 'migration' : 'android'
   if (browser.standalone) return 'none'
-  const apple = isApple(browser)
-  const android = !apple && ANDROID.test(browser.userAgent)
-  if (!apple && !android) return 'none'
-  if (isInAppBrowser(browser.userAgent))
-    return apple ? 'in-app-ios' : 'in-app-android'
-  if (apple) return 'ios'
-  return browser.prompt ? 'prompt' : 'android-menu'
+  if (isApple(browser))
+    return isInAppBrowser(browser.userAgent) ? 'in-app-ios' : 'ios'
+  return browser.prompt ? 'prompt' : 'none'
 }
-
-/** The address that opens this page in Android's own browser from an
- * in-app one: an `intent:` URL with no package, so Android picks the
- * browser she uses. */
-export function browserIntent(href: string): string {
-  const url = new URL(href)
-  const scheme = url.protocol.replace(/:$/u, '')
-  return `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=${scheme};end`
-}
-
-// The browser's side of "Instalar o app" (#1302, map #1209): the install prompt Android's browsers offer
-// (`beforeinstallprompt`), kept from the moment the root mounts (`captureInstallPrompt`, from `__root.tsx`, so the
-// event is never missed while a page loads), and whether the app was just installed. `useInstallPath` reads them with
-// what the browser says about itself; on the server, and before hydration, it is `none`, so nothing about installing
-// is drawn until the browser has said.
 
 /** The event Chrome and its kin fire when the page can be installed. */
 interface InstallPromptEvent extends Event {
@@ -225,6 +196,7 @@ function set(next: Partial<InstallState>) {
 function captureInstallPrompt(): () => void {
   const onPrompt = (event: Event) => {
     event.preventDefault()
+    if (ANDROID.test(navigator.userAgent)) return
     set({ prompt: event as InstallPromptEvent })
   }
   const onInstalled = () => set({ prompt: null, installed: true })
@@ -236,8 +208,6 @@ function captureInstallPrompt(): () => void {
   }
 }
 
-/** Opens the browser's own install prompt. A prompt is good once: after
- * it, Android's path is its menu, or nothing once installed. */
 export async function promptInstall(): Promise<void> {
   const event = state.prompt
   if (event === null) return

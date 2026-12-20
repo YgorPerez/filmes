@@ -82,6 +82,7 @@ const THEME_COLOR = /--color-case:\s*(#[0-9a-f]{6});/u.exec(
 export default defineConfig({
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
+    'import.meta.env.FINDER_BUILD': JSON.stringify(Date.now().toString(36)),
   },
   environments: {
     client: {

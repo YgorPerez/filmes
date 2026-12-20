@@ -1,3 +1,4 @@
+import { Updates } from './updates'
 import { lazy, Suspense } from 'react'
 import { HISTORY_PATH, BLOCKED_PATH } from '#/content/person-action'
 import {
@@ -138,6 +139,7 @@ export function YouLanding({
             <InstallRow />
           </Suspense>
         </LinkList>
+        <Updates />
         <Logout />
       </div>
     </Landing>
