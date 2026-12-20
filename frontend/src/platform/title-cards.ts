@@ -28,6 +28,7 @@ type Known = {
  * without a poster when the tile metadata cannot be read. */
 export type CardSource = {
   readonly id: string
+  readonly originalTitle?: string | null
   readonly predicted?: CardPrediction
   readonly known?: Known
 }
@@ -60,7 +61,7 @@ export async function titleCards(
   const tileOf = new Map(
     tiles.exitCode === 0 ? tiles.output.map((tile) => [tile.id, tile]) : [],
   )
-  return titles.flatMap(({ id, predicted, known }) => {
+  return titles.flatMap(({ id, predicted, known, originalTitle }) => {
     const tile = tiles.exitCode === 0 ? tileOf.get(id) : known
     if (!tile) return []
     const card: TitleCard = {
@@ -69,6 +70,7 @@ export async function titleCards(
       ...present({
         kind: tile.kind === 'show' ? ('show' as const) : null,
         year: tile.year,
+        originalTitle: originalTitle === tile.title ? null : originalTitle,
         poster: tileOf.get(id)?.poster,
         imdbRating: tile.imdbRating,
         seen: marks[id],

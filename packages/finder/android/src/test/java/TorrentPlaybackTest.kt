@@ -105,6 +105,20 @@ class TorrentPlaybackTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun twoDeadTorrentsGiveWayToTheThirdWithoutRepeatingEitherFile() {
+        fake.create = 504
+        for (n in 1..3) {
+            if (n == 3) fake.create = 200
+            phone.answer(torrent("abc"[n - 1], n).put("fileId", "file$n")
+                .put("sources", JSONArray("[1,2,3]")).put("remaining", 3 - n))
+            idle()
+        }
+        playing('c')
+        assertEquals(3, phone.asked.size)
+        assertEquals("""["file1","file2"]""", phone.asked.last().getJSONArray("failedFiles").toString())
+        controller.pause().stop().destroy()
+    }
+
     private fun ready() {
         idle()
         video.view!!.player!!.settle()

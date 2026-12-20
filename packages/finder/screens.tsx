@@ -181,12 +181,16 @@ export function ViewerRating({
   )
 }
 
+type EpisodeSelection = { id: string; household?: string }
+
 export function EpisodePicker<T extends { episode: string }>({
   seasons,
+  selection,
   resume,
   season,
   row,
 }: {
+  selection?: [EpisodeSelection | undefined, (value: EpisodeSelection) => void]
   resume?: string
   seasons: readonly { number: number; episodes: readonly T[] }[]
   season: (number: number, children: ReactNode) => ReactNode
@@ -198,7 +202,8 @@ export function EpisodePicker<T extends { episode: string }>({
     household?: string,
   ) => ReactNode
 }) {
-  const [selected, select] = useState<{ id: string; household?: string }>()
+  const local = useState<EpisodeSelection>()
+  const [selected, select] = selection ?? local
 
   return seasons.map(({ number, episodes }) =>
     season(
