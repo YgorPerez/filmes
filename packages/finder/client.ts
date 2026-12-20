@@ -428,11 +428,13 @@ export function finderClient(request: Request) {
           (page) => page.profile.handle,
           () => undefined,
         )
-        if (
-          !self ||
-          !screen.profiles.some((profile) => profile.person === self)
+        if (!self) return screen
+        const member = screen.profiles.find(
+          (profile) => profile.person === self,
         )
-          return screen
+        if (!member) return screen
+        // A live Conta identifies the viewer, but never unlocks the Casa profile.
+        if (member.locked) return { ...screen, pinProfile: member }
         const last = { people: [self], chooser: self }
         return { ...screen, last, start: launchViewers(screen.profiles, last) }
       } catch (error) {

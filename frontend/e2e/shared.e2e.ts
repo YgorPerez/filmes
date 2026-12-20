@@ -93,7 +93,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
@@ -233,7 +233,7 @@ async function signInDevice(
  * on the phone and the TV (#1949); the sign-in page before it is not. */
 async function expectDarkRoom(page: Page) {
   await expect(
-    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toHaveCSS('color', 'rgb(246, 239, 242)')
   await expect(page.locator('[data-theme="dark"]').first()).toHaveCSS(
     'background-color',
@@ -266,13 +266,13 @@ test(
     const enter = await openCasaLogin(page, info, identifier)
     await enter(password)
     await expect(
-      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+      page.getByRole('heading', { name: 'Quem vai assistir?' }),
     ).toBeVisible()
     await snap(page, info, 'profiles')
     await expectDarkRoom(page)
     await checkProfileShelves(page, info)
     await expect(
-      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+      page.getByRole('heading', { name: 'Quem vai assistir?' }),
     ).toBeVisible()
     await checkGroupSelection(page, info)
     for (const selection of [
@@ -283,7 +283,7 @@ test(
     ]) {
       await page.goto('/perfis?pessoa=' + selection)
       await expect(
-        page.getByRole('heading', { name: 'Quem está assistindo?' }),
+        page.getByRole('heading', { name: 'Quem vai assistir?' }),
       ).toBeVisible()
     }
     await expectManagementDenied(page, setup)
@@ -408,7 +408,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
   await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
   await snap(page, info, 'picker-restored')
   await page.getByRole('button', { name: 'Assistir sozinho' }).click()
@@ -416,7 +416,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
 }
 
 async function exploreTitles(page: Page, info: TestInfo) {
