@@ -1132,6 +1132,9 @@ test(
     await expect(input).toHaveValue('norte')
     await expect(page).not.toHaveURL(/decada=/)
     await row.getByRole('button', { name: 'Ver em Filmes' }).click()
+    await expect(
+      row.getByRole('heading', { name: 'Filmes na galeria' }),
+    ).toBeVisible()
     await expect(page).not.toHaveURL(/tipo=serie/)
     await expect(input).toHaveValue('norte')
     await input.fill('vi')
@@ -1144,3 +1147,51 @@ test(
     await expect(resultCount(page)).toHaveText('120')
   },
 )
+
+for (const [query, source, destination, kind] of [
+  ['estação', '', 'tipo=serie&', 'Séries'],
+  ['norte', 'tipo=serie&', '', 'Filmes'],
+] as const)
+  test(
+    `leading suggestion switches to ${kind} and Back restores the gallery`,
+    { tag: '@layout' },
+    async ({ page }, info) => {
+      await loginAsBruno(page)
+      await page.goto('/explorar?' + destination + 'decada=1990&ordem=titulo')
+      const unseen = page.getByRole('link', { name: 'Não vi', exact: true })
+      await reactHydrated(unseen)
+      await unseen.click()
+      await expect(page).toHaveURL(/visto=nao/)
+      await page.goto('/explorar?' + source + 'ordem=ano&q=' + query)
+      const row = page.getByRole('region', { name: 'Sugestões do Catálogo' })
+      const shortcut = row.getByRole('button', { name: 'Ver em ' + kind })
+      await reactHydrated(shortcut)
+      const grid = page
+        .getByRole('list', { name: /^(Filmes|Séries)$/ })
+        .getByRole('listitem')
+      await expect(grid).not.toHaveCount(0)
+      const origin = page.url()
+      await shortcut.click()
+      await expect(
+        row.getByRole('heading', { name: kind + ' na galeria' }),
+      ).toBeVisible()
+      await expect(page).toHaveURL(/decada=1990/)
+      await expect(page).toHaveURL(/ordem=titulo/)
+      await expect(grid).toHaveCount(0)
+      await expect(row.getByText(/Com os filtros atuais/)).toBeVisible()
+      await snap(page, info, 'destination-' + query)
+      await expect(row.getByRole('button', { name: /Ver em/ })).toHaveCount(0)
+      await page.goBack()
+      await expect(page).toHaveURL(origin)
+      await shortcut.click()
+      await expect(
+        row.getByRole('heading', { name: kind + ' na galeria' }),
+      ).toBeVisible()
+      await row.getByRole('button', { name: 'Limpar filtros' }).click()
+      await expect(grid).toHaveCount(1)
+      await expect(row.getByText(/Com os filtros atuais/)).toHaveCount(0)
+      await expect(page.getByRole('searchbox')).toHaveValue(query)
+      await expect(page).toHaveURL(/ordem=titulo/)
+      await expect(page).not.toHaveURL(/decada=|visto=/)
+    },
+  )

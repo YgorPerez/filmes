@@ -1,3 +1,4 @@
+import { clearGallery, switchGallery } from './title-search.ts'
 import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { Film } from './screens'
@@ -106,6 +107,7 @@ function pick(
 export function DiscoveryFilters({
   groups,
   filters,
+  otherFilters,
   active,
   change,
   open,
@@ -116,6 +118,7 @@ export function DiscoveryFilters({
 }: {
   groups: Group[]
   filters: Filters
+  otherFilters?: Filters
   active?: string
   change: (next: Filters) => void
   open: (key?: string) => void
@@ -135,7 +138,7 @@ export function DiscoveryFilters({
       'clear',
       'Limpar filtros',
       () => {
-        change({})
+        change(clearGallery(filters))
         open()
       },
       false,
@@ -201,7 +204,12 @@ export function DiscoveryFilters({
         button(
           key + ':' + value,
           label,
-          () => change(pick(filters, group, value, excluding)),
+          () =>
+            change(
+              key === 'tipo'
+                ? switchGallery(filters, otherFilters)
+                : pick(filters, group, value, excluding),
+            ),
           on || off,
           exclude ? (on ? 'include' : off ? 'exclude' : 'none') : undefined,
         ),

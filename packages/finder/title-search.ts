@@ -8,6 +8,7 @@ export type Search = {
   live?: ReturnType<typeof tvTitleSearch>
   filters?: Filters
   otherFilters?: Filters
+  back?: Search
   results?: Discovery
   offered?: Discovery
   editing?: boolean
@@ -65,8 +66,22 @@ export function suggestionDetail(item: Film) {
 }
 
 export function otherKind(suggestions: readonly Film[], shows: boolean) {
-  if (!suggestions.some((item) => (item.kind === 'show') !== shows)) return
+  const [best] = suggestions
+  if (!best || (best.kind === 'show') === shows) return
   return shows ? 'Ver em Filmes' : 'Ver em Séries'
+}
+
+export function galleryLimit(
+  best: Film,
+  films: readonly Film[],
+  shows: boolean,
+) {
+  if (
+    (best.kind === 'show') !== shows ||
+    films.some((item) => item.id === best.id)
+  )
+    return
+  return `Com os filtros atuais, “${best.title}” não aparece nesta página.`
 }
 
 export function galleryText(current: Filters, text: string): Filters {
@@ -77,13 +92,59 @@ export function galleryText(current: Filters, text: string): Filters {
 }
 
 export function switchGallery(current: Filters, previous?: Filters): Filters {
+  const { grupo: _, ...saved } =
+    previous ?? (current.tipo === 'serie' ? {} : { tipo: 'serie' })
   return galleryText(
     {
-      ...(previous ?? (current.tipo === 'serie' ? {} : { tipo: 'serie' })),
+      ...saved,
       ...(current.grupo && { grupo: current.grupo }),
     },
     current.q ?? '',
   )
+}
+
+export function clearGallery({ grupo, tipo, ordem, q }: Filters): Filters {
+  return {
+    ...(grupo && { grupo }),
+    ...(tipo && { tipo }),
+    ...(ordem && { ordem }),
+    ...(q && { q }),
+  }
+}
+
+export function galleryVisit(
+  search: Search | undefined,
+  filters: Filters,
+  text?: string,
+) {
+  const origin = search?.filters ? search : search?.back
+  const previous = origin?.filters
+  const sameGroup = previous?.grupo === filters.grupo
+  const switched = previous && previous.tipo !== filters.tipo
+  const back =
+    !search?.filters && search?.back
+      ? search
+      : switched && search
+        ? { ...search, editing: false, back: undefined }
+        : search?.back
+  return {
+    query: text ?? filters.q ?? '',
+    filters,
+    otherFilters: switched ? previous : origin?.otherFilters,
+    back: sameGroup ? back : undefined,
+  }
+}
+
+export function keyboardGallery(search: Search) {
+  const origin = search.back
+  if (!origin?.filters || !search.films?.length) return
+  const current = galleryText(origin.filters, search.query)
+  if (!current.q) return
+  const label = otherKind(search.films, current.tipo === 'serie')
+  return {
+    label: label ?? 'Ver na galeria',
+    filters: label ? switchGallery(current, origin.otherFilters) : current,
+  }
 }
 
 export function pressSearchKey(field: TitleSearchField, key: string) {
