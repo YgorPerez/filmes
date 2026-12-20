@@ -41,8 +41,8 @@ const appPlugins = (): PluginOption[] => [
   }),
   routePreloads(),
   // JASSUB loads both subtitle worker variants by URL. Vite copies these
-  // modules as assets, bypassing JS minification. Shorten local bindings
-  // while keeping the module boundary and function and class names intact.
+  // modules as assets, bypassing JS minification. Shorten local bindings,
+  // including internal functions, but leave the worker entry points intact.
   {
     name: 'compact-subtitle-workers',
     apply: 'build',
@@ -56,7 +56,7 @@ const appPlugins = (): PluginOption[] => [
         asset.source = minifySync(
           asset.fileName,
           Buffer.from(asset.source).toString(),
-          { compress: false, mangle: { toplevel: false, keepNames: true } },
+          { compress: false, mangle: { toplevel: false } },
         ).code
       }
     },
