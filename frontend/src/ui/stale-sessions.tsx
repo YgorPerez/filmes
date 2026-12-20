@@ -1,7 +1,7 @@
 import { confirmEpisodes, episodeCounts } from '@filmes/finder/episode-marks'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
-import { EpisodeAction } from './film-watch'
+import { EpisodeLead, EpisodeAction } from './film-watch'
 import { AppLink, BusyLabel } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
 import type {
@@ -795,6 +795,16 @@ type ShowSeasonsProps = {
   viewerProgress?: { name: string; watched: readonly string[] }
 }
 
+function showLead(page: FilmPage) {
+  const start = page.viewer?.progress?.next ?? page.seasons[0]?.episodes[0]
+  if (!start?.number || !start.season || !start.code) return
+  if (
+    !page.viewer?.episodePlayback?.households[`${start.season}:${start.number}`]
+  )
+    return
+  return { episode: start.episode, code: start.code }
+}
+
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
 export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
@@ -802,12 +812,6 @@ export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const marking = episodeMarking(page, watched)
-  const start = progress?.next ?? page.seasons[0]?.episodes[0]
-  const playable =
-    start?.number &&
-    start.season &&
-    start.code &&
-    page.viewer?.episodePlayback?.households[`${start.season}:${start.number}`]
   return (
     <section
       id={SEASONS_ANCHOR}
@@ -832,17 +836,9 @@ export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
       <FinderEpisodePicker
         key={page.id}
         resume={resume}
-        lead={(select) =>
-          playable && start ? (
-            <button
-              type="button"
-              className={buttonClass({ className: 'self-start' })}
-              onClick={() => select(start.episode)}
-            >
-              Assistir · {start.code}
-            </button>
-          ) : null
-        }
+        lead={(select) => (
+          <EpisodeLead start={showLead(page)} select={select} />
+        )}
         seasons={page.seasons}
         season={(number, children) => (
           <div key={number} className="flex flex-col gap-1">

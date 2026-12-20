@@ -1330,6 +1330,25 @@ test('Bruno returns from Casa title details to the same filtered result', async 
   )
 })
 
+async function expectTitleBeforeEpisodes(page: Page, start: Locator) {
+  const actions = page.getByRole('region', { name: 'Sobre o título' })
+  await expect(
+    actions.getByRole('button', { name: /Nunca mais|Tirar o Veto/ }),
+  ).toBeVisible()
+  await expect(
+    actions.getByText('Onde assistir', { exact: true }),
+  ).toBeVisible()
+  expect(
+    await actions.evaluate(
+      (node, play) =>
+        Boolean(
+          node.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      await start.elementHandle(),
+    ),
+  ).toBe(true)
+}
+
 test('Casa series playback resumes for each viewer and binds progress to the resolved episode', async ({
   page,
 }, info) => {
@@ -1348,22 +1367,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .click()
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
-  const actions = page.getByRole('region', { name: 'Sobre o título' })
-  await expect(
-    actions.getByRole('button', { name: /Nunca mais|Tirar o Veto/ }),
-  ).toBeVisible()
-  await expect(
-    actions.getByText('Onde assistir', { exact: true }),
-  ).toBeVisible()
-  expect(
-    await actions.evaluate(
-      (node, play) =>
-        Boolean(
-          node.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ),
-      await start.elementHandle(),
-    ),
-  ).toBe(true)
+  await expectTitleBeforeEpisodes(page, start)
   await snap(page, info, 'casa-episodes')
   const read = page.waitForResponse('**/api/casa/posicao')
   await start.click()
@@ -2103,9 +2107,7 @@ async function completeAndRewind(page: Page) {
   await expect(page.getByText('Episódio visto.')).toHaveCount(0)
 }
 
-test('a search result leads to a playable episode on the series ficha', async ({
-  page,
-}, info) => {
+async function openSeriesResult(page: Page) {
   await loginAsBruno(page)
   await page.goto('/explorar?tipo=serie')
   const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
@@ -2121,6 +2123,12 @@ test('a search result leads to a playable episode on the series ficha', async ({
     .getByRole('link', { name: 'Abrir página' })
     .click()
   await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
+}
+
+test('a search result leads to a playable episode on the series ficha', async ({
+  page,
+}, info) => {
+  await openSeriesResult(page)
   const html = await (await page.reload())!.text()
   const season = page.getByRole('list', { name: 'Temporada 2' })
   await snap(page, info, 'seasons', season.locator('../..'))

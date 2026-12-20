@@ -2058,6 +2058,17 @@ function ShareField({ url }: { url: string }) {
   )
 }
 
+function focusSection(button: HTMLButtonElement, section: FilmSection) {
+  const target = button
+    .closest('article')
+    ?.querySelector<HTMLElement>('#' + SECTION_IDS[section])
+  if (!target) return
+  target.tabIndex = -1
+  target.focus({ preventScroll: true })
+  if (target.closest('[data-sheet-body]')) scrollSheetTo(target)
+  else target.scrollIntoView()
+}
+
 /** Under the title: a shortcut to each section the page has, and Compartilhar with the page's address (the system's sheet,
  * or the copy where the browser has none). */
 function FilmShortcuts({
@@ -2090,17 +2101,9 @@ function FilmShortcuts({
                   <button
                     type="button"
                     className={SHORTCUT}
-                    onClick={(event) => {
-                      const target = event.currentTarget
-                        .closest('article')
-                        ?.querySelector<HTMLElement>('#' + SECTION_IDS[section])
-                      if (!target) return
-                      target.tabIndex = -1
-                      target.focus({ preventScroll: true })
-                      if (target.closest('[data-sheet-body]'))
-                        scrollSheetTo(target)
-                      else target.scrollIntoView()
-                    }}
+                    onClick={(event) =>
+                      focusSection(event.currentTarget, section)
+                    }
                   >
                     {FILM_PAGE.sections[section]}
                   </button>
