@@ -226,18 +226,24 @@ export function Credential({
 }
 
 export function Login({
+  editing,
   television,
   signIn,
   refused,
   pair,
 }: {
   television: boolean
+  editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
   pair: () => void
 }) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  useEffect(() => {
+    editing(Boolean(identifier || password))
+    return () => editing(false)
+  }, [editing, identifier, password])
   return (
     <>
       <Text accessibilityRole="header" className={heading}>

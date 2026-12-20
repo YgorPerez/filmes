@@ -20,6 +20,18 @@ import com.facebook.soloader.SoLoader
 class MainActivity : ReactActivity() {
     override fun getMainComponentName() = "Finder"
     private var rail: RailFocus? = null
+    private var updating = false
+
+    fun applyUpdate() {
+        if (updating) return
+        updating = true
+        recreate()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (updating) (application as FinderApplication).reactNativeHost.clear()
+    }
 
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
@@ -92,7 +104,15 @@ internal class RailFocus(private val root: View) {
 }
 
 class FinderApplication : Application(), ReactApplication {
+    internal var updates: BundleUpdates? = null
+        private set
     override val reactNativeHost = object : DefaultReactNativeHost(this) {
+        override fun getJSBundleFile(): String? {
+            val app = this@FinderApplication
+            updates = app.bundleUpdates()
+            return runCatching { updates?.launch(!FinderStore(app).pendingSync())?.path }.getOrNull()
+        }
+
         override fun getUseDeveloperSupport() = false
         override fun getPackages() = listOf(MainReactPackage(VideoCache.images(this@FinderApplication)), object : ReactPackage {
             override fun createNativeModules(reactContext: ReactApplicationContext) = listOf(DeviceModule(reactContext))
