@@ -103,9 +103,17 @@ void test('practice only advances on the requested action and clears mistakes be
   assert.deepEqual(tryPractice(short, 'willing'), { ...first, at: 1 })
   assert.deepEqual(
     steps.map((step) => step.vote),
-    ['willing', 'no', 'want', 'seen', 'like'],
+    ['willing', 'no', 'want', 'seen', 'love', 'willing'],
   )
-  assert.equal(tryPractice({ ...first, at: 4 }, 'like'), null)
+  const reaction = { ...first, at: 4 }
+  assert.equal(tryPractice(reaction, 'like')?.hint, 'Toque em Gostei muito.')
+  const rewatch = tryPractice(reaction, 'love')!
+  assert.equal(rewatch.at, 5)
+  assert.equal(
+    tryPractice(rewatch, 'want', 'remote')?.hint,
+    'Selecione Topo com o controle.',
+  )
+  assert.equal(tryPractice(rewatch, 'willing'), null)
 })
 
 void test('starter summarizes the real deck without setting an impossible goal', () => {

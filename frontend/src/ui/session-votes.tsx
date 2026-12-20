@@ -1,12 +1,12 @@
 import {
   practiceSteps,
   practiceCue,
-  practiceRewatch,
   voteLabel,
   sharedAnswer,
   sharedQuestion,
   reactionOptions,
   type SharedStage,
+  type SharedChoice,
   sharedResponse,
   type SharedVote,
   firstPractice,
@@ -2767,15 +2767,14 @@ const answerSide = {
   up: 'like',
 } as const
 
-function ReactionPrompt({
-  stage,
-  film,
-  cast,
-}: {
+type ReactionPromptProps = {
   stage: Exclude<SharedStage, 'vote'>
+  practice?: { title: string; highlight?: SharedChoice }
   film: Film
   cast: CardStepProps['cast']
-}) {
+}
+
+function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
   const question = sharedQuestion[stage === 'proposal' ? 'reaction' : stage]
   return (
     <div className="m-auto flex w-full max-w-[30rem] flex-col gap-xl px-4 py-xl">
@@ -2791,6 +2790,11 @@ function ReactionPrompt({
           >
             {question}
           </h2>
+          {practice && (
+            <p role="status" className="mt-xs text-body text-fg">
+              Toque em {practice.title}.
+            </p>
+          )}
           {stage === 'reaction' && (
             <p className="mt-xs text-caption text-fg-2">
               Sua nota será mantida
@@ -2807,11 +2811,11 @@ function ReactionPrompt({
             : 'grid grid-cols-2 gap-sm'
         }
       >
-        {reactionOptions(stage).map(({ direction, label }) => (
+        {reactionOptions(stage).map(({ direction, label, choice }) => (
           <button
             key={direction}
             type="button"
-            className="min-h-16 rounded-md border border-line bg-raised px-xs py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-sunken"
+            className={`min-h-16 rounded-md border border-line bg-raised px-xs py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-sunken ${practice?.highlight === choice ? 'outline-2 outline-fg' : ''}`}
             onClick={() => cast(answerSide[direction])}
           >
             {label}
@@ -3538,10 +3542,10 @@ function StepDots({ place, total }: { place: number; total: number }) {
 function usePractice(close: () => void) {
   const [state, setState] = useState(firstPractice)
   const step = practiceSteps[state.at]!
-  const stage: SharedStage = step.vote === 'like' ? 'reaction' : 'vote'
+  const stage: SharedStage = 'stage' in step ? step.stage : 'vote'
   const expected = (
     { '→': 'yes', '←': 'no', '↑': 'like', '↓': 'dislike' } as const
-  )[step.arrow]
+  )['arrow' in step ? step.arrow : '→']
   const attempt = (action: Vote | 'short') => {
     const next = tryPractice(
       state,
@@ -3555,12 +3559,12 @@ function usePractice(close: () => void) {
   const input = useSwipe({
     card: expected,
     answer: attempt,
-    enabled: true,
+    enabled: stage === 'vote',
     tap: () => {},
     short: () => attempt('short'),
   })
   useArrowKeys(true, attempt, () => {})
-  const demo = practiceCue(state, input.held)
+  const demo = practiceCue(state, input.held || stage !== 'vote')
   const { card, sample, reduced } = useDemonstration(demo, expected)
   const swipe = sample ? { ...input, ...sample } : input
   const cue =
@@ -3575,60 +3579,84 @@ function usePractice(close: () => void) {
     lesson: state,
     step,
     stage,
-    total: practiceSteps.length,
   }
+}
+
+function PracticeHeader({
+  place,
+  close,
+}: {
+  place: number
+  close: () => void
+}) {
+  return (
+    <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
+      <span className="text-title-s">Treino</span>
+      <StepDots place={place} total={practiceSteps.length} />
+      <button
+        type="button"
+        onClick={close}
+        className={buttonVariants({
+          variant: 'link',
+          className: 'min-h-touch px-sm text-fg',
+        })}
+      >
+        {VOTES.tutorial.skip}
+      </button>
+    </div>
+  )
 }
 
 function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
   const practice = usePractice(close)
-  const { expected, cue, lesson, step, total, swipe } = practice
+  const { expected, cue, lesson, step, swipe } = practice
+  const example = {
+    id: expected,
+    position: 1,
+    title: VOTES.tutorial.card,
+    new: false,
+    mine: null,
+    sheet: null,
+    card: film?.card ?? null,
+  }
   return (
     <>
-      <SwipeTint cue={cue} held={swipe.held} />
-      <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
-        <span className="text-title-s">Treino</span>
-        <StepDots place={lesson.at + 1} total={total} />
-        <button
-          type="button"
-          onClick={close}
-          className={buttonVariants({
-            variant: 'link',
-            className: 'min-h-touch px-sm text-fg',
-          })}
-        >
-          {VOTES.tutorial.skip}
-        </button>
-      </div>
-      <DeckStage
-        motion={practice}
-        film={{
-          id: expected,
-          position: 1,
-          title: VOTES.tutorial.card,
-          new: false,
-          mine: null,
-          sheet: null,
-          card: film?.card ?? null,
-        }}
-      />
-      <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 py-sm">
-        <h2
-          key={expected}
-          ref={focusHeading}
-          tabIndex={-1}
-          className="text-title-l font-stretch-condensed outline-none"
-        >
-          {step.title}
-          {practice.reduced && <span aria-hidden="true"> {step.arrow}</span>}
-        </h2>
-        <p role="status" className="text-body text-fg-2">
-          {lesson.hint || 'Arraste ' + step.direction + ' ou use o botão.'}
-        </p>
-        {practice.stage === 'reaction' && (
-          <p className="text-body text-fg">{practiceRewatch}</p>
-        )}
-      </div>
-      <DeckButtons motion={practice} />
+      <PracticeHeader place={lesson.at + 1} close={close} />
+      {practice.stage !== 'vote' ? (
+        <ReactionPrompt
+          stage={practice.stage}
+          film={example}
+          cast={practice.answer}
+          practice={{
+            title: step.title,
+            highlight: lesson.errors >= 2 ? step.vote : undefined,
+          }}
+        />
+      ) : (
+        <>
+          <SwipeTint cue={cue} held={swipe.held} />
+          <DeckStage motion={practice} film={example} />
+          <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 py-sm">
+            <h2
+              key={expected}
+              ref={focusHeading}
+              tabIndex={-1}
+              className="text-title-l font-stretch-condensed outline-none"
+            >
+              {step.title}
+              {practice.reduced && 'arrow' in step && (
+                <span aria-hidden="true"> {step.arrow}</span>
+              )}
+            </h2>
+            <p role="status" className="text-body text-fg-2">
+              {lesson.hint ||
+                ('direction' in step &&
+                  'Arraste ' + step.direction + ' ou use o botão.')}
+            </p>
+          </div>
+          <DeckButtons motion={practice} />
+        </>
+      )}
     </>
   )
 }

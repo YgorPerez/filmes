@@ -28,7 +28,6 @@ import {
   firstPractice,
   practiceCue,
   repeatPractice,
-  practiceRewatch,
   sharedSides,
   sharedAnswer,
   sharedQuestion,
@@ -813,42 +812,8 @@ function CardVote({
       </Text>
     </Choice>
   )
-  if (shared && shared.stage !== 'vote') {
-    const stage = shared.stage
-    const options = reactionOptions(stage)
-    const rows =
-      stage === 'rewatch' ? [options] : [options.slice(0, 2), options.slice(2)]
-    return (
-      <View className="w-full max-w-lg self-center gap-4 py-4">
-        <View className="flex-row items-center gap-4">
-          <View className="w-20">
-            <Artwork film={card} />
-          </View>
-          <View className="flex-1 gap-1">
-            <Text className={body}>{card.title}</Text>
-            <Text
-              accessibilityRole="header"
-              accessibilityLiveRegion="polite"
-              className={heading}
-            >
-              {sharedQuestion[stage === 'proposal' ? 'reaction' : stage]}
-            </Text>
-          </View>
-        </View>
-        <View key={stage} className="gap-2">
-          {rows.map((row) => (
-            <View key={row[0]?.choice} className="flex-row gap-2">
-              {row.map(({ choice, label: words }) => (
-                <View key={choice} className="flex-1">
-                  {option(choice, words)}
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
-      </View>
-    )
-  }
+  if (shared && shared.stage !== 'vote')
+    return <ReactionPrompt stage={shared.stage} card={card} option={option} />
   return (
     <View
       className={
@@ -950,6 +915,50 @@ function SwipeArea({
   )
 }
 
+function ReactionPrompt({
+  stage,
+  card,
+  option,
+}: {
+  stage: Exclude<SharedStage, 'vote'>
+  card: Pick<SessionCard, 'id' | 'title' | 'poster'>
+  option: (vote: SharedChoice, words: string) => React.ReactNode
+}) {
+  const options = reactionOptions(stage)
+  const rows =
+    stage === 'rewatch' ? [options] : [options.slice(0, 2), options.slice(2)]
+  return (
+    <View className="w-full max-w-lg self-center gap-4 py-4">
+      <View className="flex-row items-center gap-4">
+        <View className="w-20">
+          <Artwork film={card} />
+        </View>
+        <View className="flex-1 gap-1">
+          <Text className={body}>{card.title}</Text>
+          <Text
+            accessibilityRole="header"
+            accessibilityLiveRegion="polite"
+            className={heading}
+          >
+            {sharedQuestion[stage === 'proposal' ? 'reaction' : stage]}
+          </Text>
+        </View>
+      </View>
+      <View key={stage} className="gap-2">
+        {rows.map((row) => (
+          <View key={row[0]?.choice} className="flex-row gap-2">
+            {row.map(({ choice, label: words }) => (
+              <View key={choice} className="flex-1">
+                {option(choice, words)}
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}
+
 function sharedChoices(
   stage: SharedStage,
   option: (vote: SharedChoice, words: string) => React.ReactNode,
@@ -976,7 +985,7 @@ function PracticeCard({
   step,
   cue,
 }: {
-  step: (typeof practiceSteps)[number]
+  step: Extract<(typeof practiceSteps)[number], { arrow: string }>
   cue: ReturnType<typeof practiceCue>
 }) {
   const [offset] = useState(() => new Animated.Value(0))
@@ -1049,7 +1058,7 @@ function Practice({
   const [state, setState] = useState(firstPractice)
   const [held, setHeld] = useState(false)
   const step = practiceSteps[state.at]!
-  const stage = step.vote === 'like' ? 'reaction' : 'vote'
+
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       close()
@@ -1062,6 +1071,19 @@ function Practice({
     if (next) setState(next)
     else close()
   }
+  const option = (vote: SharedChoice, words: string) => (
+    <Choice
+      key={vote}
+      accessibilityLabel={
+        state.errors >= 2 && vote === step.vote ? 'Escolha ' + words : words
+      }
+      preferred={tv && vote === step.vote}
+      selected={state.errors >= 2 && vote === step.vote}
+      onPress={() => attempt(vote)}
+    >
+      <Text className={label}>{words}</Text>
+    </Choice>
+  )
   return (
     <View className="flex-1 justify-center gap-4 px-4">
       <View className="flex-row items-center justify-between">
@@ -1072,42 +1094,44 @@ function Practice({
           <Text className={link}>Pular</Text>
         </Choice>
       </View>
-      <SwipeArea
-        tv={tv}
-        posterWidth={posterWidth}
-        stage={stage}
-        choose={attempt}
-        onHold={setHeld}
-        short={() => attempt('short')}
-      >
-        <PracticeCard step={step} cue={practiceCue(state, held)} />
-      </SwipeArea>
+      {'stage' in step ? (
+        <ReactionPrompt
+          stage={step.stage}
+          card={{ id: 'practice', title: 'Filme de exemplo' }}
+          option={option}
+        />
+      ) : (
+        <>
+          <SwipeArea
+            tv={tv}
+            posterWidth={posterWidth}
+            stage="vote"
+            choose={attempt}
+            onHold={setHeld}
+            short={() => attempt('short')}
+          >
+            <PracticeCard step={step} cue={practiceCue(state, held)} />
+          </SwipeArea>
+          <View
+            key={step.vote}
+            className="flex-row flex-wrap justify-center gap-2"
+          >
+            {sharedChoices('vote', option)}
+          </View>
+        </>
+      )}
       <Text accessibilityLiveRegion="polite" className={body + ' text-center'}>
         {state.hint ||
           (tv
             ? 'Pressione Select em ' + step.title + '.'
-            : 'Arraste ' + step.direction + ' ou toque em ' + step.title + '.')}
+            : 'stage' in step
+              ? 'Toque em ' + step.title + '.'
+              : 'Arraste ' +
+                step.direction +
+                ' ou toque em ' +
+                step.title +
+                '.')}
       </Text>
-      {stage === 'reaction' && (
-        <Text className={body + ' text-center'}>{practiceRewatch}</Text>
-      )}
-      <View key={step.vote} className="flex-row flex-wrap justify-center gap-2">
-        {sharedChoices(stage, (vote, words) => (
-          <Choice
-            key={vote}
-            accessibilityLabel={
-              state.errors >= 2 && vote === step.vote
-                ? 'Escolha ' + words
-                : words
-            }
-            preferred={tv && vote === step.vote}
-            selected={state.errors >= 2 && vote === step.vote}
-            onPress={() => attempt(vote)}
-          >
-            <Text className={label}>{words}</Text>
-          </Choice>
-        ))}
-      </View>
     </View>
   )
 }
