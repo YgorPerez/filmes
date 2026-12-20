@@ -163,7 +163,7 @@ async function customize(page: Page, panel: Locator, cue: Locator) {
   await panel.getByRole('radio', { name: 'Com serifa' }).click()
   await expect(cue).toHaveCSS('font-family', /Georgia/)
   await panel.getByRole('radio', { name: 'No alto' }).click()
-  const frame = page.locator('[data-theme="dark"]').first()
+  const frame = page.locator('[data-player]')
   const middle = await frame.evaluate((e) => {
     const box = e.getBoundingClientRect()
     return box.top + box.height / 2

@@ -107,6 +107,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/account-delet|excluir-conta/, ['account-delete.e2e.ts']],
   [/arrivals|chegou/, ['arrivals.e2e.ts']],
   [/audio-profile|reproducao|meu-gosto\/audio/, ['audio-profile.e2e.ts']],
+  [/theme|audio-profile|reproducao|finder-settings|__root/, ['theme.e2e.ts']],
   [/billboard|cartaz/, ['billboard.e2e.ts']],
   [/catalog/, ['catalog-search.e2e.ts']],
   [/child|crianca|age-rating|classificacao/, ['child-age.e2e.ts']],
