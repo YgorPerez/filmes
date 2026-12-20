@@ -101,6 +101,7 @@ import type {
 } from '@filmes/finder/title-page'
 import {
   BREAKDOWN as TITLE_BREAKDOWN,
+  TITLE_PAGE,
   breakdownLines,
 } from '@filmes/finder/title-page'
 import { scoreOf, strongestLine } from '#/content/player-details'
@@ -2057,6 +2058,17 @@ function ShareField({ url }: { url: string }) {
   )
 }
 
+function focusSection(button: HTMLButtonElement, section: FilmSection) {
+  const target = button
+    .closest('article')
+    ?.querySelector<HTMLElement>('#' + SECTION_IDS[section])
+  if (!target) return
+  target.tabIndex = -1
+  target.focus({ preventScroll: true })
+  if (target.closest('[data-sheet-body]')) scrollSheetTo(target)
+  else target.scrollIntoView()
+}
+
 /** Under the title: a shortcut to each section the page has, and Compartilhar with the page's address (the system's sheet,
  * or the copy where the browser has none). */
 function FilmShortcuts({
@@ -2066,7 +2078,7 @@ function FilmShortcuts({
 }: {
   sections: readonly FilmSection[]
   /** The page's whole address. */
-  url: string
+  url?: string
   /** The film's title, which the share sheet says. */
   title: string
 }) {
@@ -2078,15 +2090,30 @@ function FilmShortcuts({
           <ul className="-ml-2 flex flex-wrap">
             {sections.map((section) => (
               <li key={section}>
-                <AppLink href={`#${SECTION_IDS[section]}`} className={SHORTCUT}>
-                  {FILM_PAGE.sections[section]}
-                </AppLink>
+                {url ? (
+                  <AppLink
+                    href={`#${SECTION_IDS[section]}`}
+                    className={SHORTCUT}
+                  >
+                    {FILM_PAGE.sections[section]}
+                  </AppLink>
+                ) : (
+                  <button
+                    type="button"
+                    className={SHORTCUT}
+                    onClick={(event) =>
+                      focusSection(event.currentTarget, section)
+                    }
+                  >
+                    {FILM_PAGE.sections[section]}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         </nav>
       )}
-      {hydrated ? (
+      {!url ? null : hydrated ? (
         <div className="ml-auto">
           <ShareButton
             url={url}
@@ -2144,7 +2171,7 @@ function FilmSignIn({ back, kind }: { back: string; kind: 'film' | 'show' }) {
 // TMDB's watch providers, JustWatch's data), the kinds of offer side by side, each service by its logo with its name
 // under it, so nobody has to know a logo; the link out to TMDB's watch page and "dados: JustWatch", which its terms
 // ask for. TMDB knows the film with no offer in Brazil: one line says so. Beside the attribution, the day TMDB gave
-// the offers (#1175), the cache's. No value (TMDB off or does not know it): nothing.
+// the offers (#1175), the cache's. Missing data differs from a confirmed empty list.
 
 function FilmViewWatch({
   providers,
@@ -2153,7 +2180,13 @@ function FilmViewWatch({
   providers: WatchProviders | null | undefined
 }) {
   const heading = useId()
-  if (providers == null) return null
+  if (providers == null)
+    return (
+      <section id={SECTION_IDS.watch} className={SECTION_SCROLL}>
+        <h2 className="text-title-m">{WATCH.title}</h2>
+        <p className="text-body-m text-fg-2">{TITLE_PAGE.unavailable}</p>
+      </section>
+    )
   const groups = providerGroups(providers)
   return (
     <section
@@ -2316,6 +2349,7 @@ const READ =
   'contents @min-[56rem]:flex @min-[56rem]:min-w-0 @min-[56rem]:flex-col @min-[56rem]:gap-8'
 
 function FilmSynopsis({ page }: { page: FilmPage }) {
+  const [expanded, expand] = useState(false)
   if (!page.synopsis) return null
   return (
     <p
@@ -2323,7 +2357,20 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
       lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
       className={`max-w-[65ch] text-body-l text-pretty ${SECTION_SCROLL}`}
     >
-      {page.synopsis}
+      {!expanded && page.synopsis.length > 300 ? (
+        <>
+          {page.synopsis.slice(0, 300).replace(/\s+\S*$/, '')}…{' '}
+          <button
+            type="button"
+            className="text-brand-ink underline"
+            onClick={() => expand(true)}
+          >
+            Ler sinopse completa
+          </button>
+        </>
+      ) : (
+        page.synopsis
+      )}
     </p>
   )
 }
@@ -2401,9 +2448,9 @@ function FilmView({
         film={headerFilm(page)}
         badge={<FactsAgeRating details={page.details} />}
       />
-      {pageAddress.show && (
+      {(pageAddress.show || !address || viewer) && (
         <FilmShortcuts
-          sections={sectionsOf(page, providers)}
+          sections={sectionsOf(page)}
           url={pageAddress.show}
           title={page.title}
         />

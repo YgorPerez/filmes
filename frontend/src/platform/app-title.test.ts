@@ -1,4 +1,6 @@
 import { finderClient } from '@filmes/finder/client'
+import * as engines from './engine'
+import { householdTitle } from './households'
 import * as sessionLink from './session-link'
 import { expect, test, vi } from 'vite-plus/test'
 import { childBirthYearSet } from '@filmes/engine'
@@ -193,4 +195,38 @@ test('a paired profile recovers a lost mark response and undoes only the new epi
   expect((await call('marcar', { undo }, 'bruno')).status).toBe(400)
   expect((await call('marcar', { undo })).status).toBe(200)
   expect(await read()).toMatchObject({ watched: ['tt9050711'], next: 'T1E2' })
+})
+
+test('Bruno sees the same Estação Norte title and actions on Casa web, personal web and paired Finder', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  using app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const film = 'tt9050703'
+  const chooser = 'bruno'
+  const selection = {
+    chooser,
+    page: { films: [{ id: film }] },
+    home: {},
+    shelves: [],
+  }
+  expect(await householdTitle(null, film)).toBeNull()
+  expect(await householdTitle(selection, FICHA_COMPLETA, 'veto')).toBeNull()
+  expect(app).not.toHaveBeenCalled()
+  const paired = async () =>
+    await (await api('titulo', deviceToken, { person: chooser, film })).json()
+  const casa = await householdTitle(selection, film)
+  expect(casa).toMatchObject({
+    id: film,
+    kind: 'show',
+    you: { actions: expect.arrayContaining([{ kind: 'veto' }]) },
+  })
+  expect(casa).toEqual(await paired())
+  expect(casa).toEqual(
+    await titlePage(engine, film, chooser, { log: () => {} }),
+  )
+  expect(await householdTitle(selection, film, 'unveto:unknown')).toBeNull()
+  const changed = await householdTitle(selection, film, 'veto')
+  expect(changed?.you?.actions).toContainEqual(
+    expect.objectContaining({ kind: 'unveto' }),
+  )
+  expect(changed).toEqual(await paired())
 })

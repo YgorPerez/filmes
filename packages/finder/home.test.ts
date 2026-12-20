@@ -15,6 +15,7 @@ import {
   cardLabel,
   homeHero,
   focusRow,
+  restoreCard,
   returnToShelf,
   homeRows,
   trailerAutoplay,
@@ -282,6 +283,11 @@ void test('Back restores the same occurrence of a repeated film even after rows 
   assert.equal(focusRow(rows.slice(1), 'a', 'mood'), rows[2])
   assert.equal(focusRow(rows, 'a', 'gone'), rows[0])
   assert.equal(focusRow([], 'a', 'gone'), undefined)
+  assert.equal(focusRow(rows, 'removed', 'mood'), rows[2])
+  const current = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.equal(restoreCard(current, 'removed', 1), current[1])
+  assert.equal(restoreCard(current, 'removed', 4), current[2])
+  assert.equal(restoreCard(current, 'c', 0), current[2])
 })
 
 void test('estimates keep time for later steps and never report completion during a delay', () => {

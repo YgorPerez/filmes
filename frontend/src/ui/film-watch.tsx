@@ -164,6 +164,27 @@ function WatchDate({ watch }: { watch?: FilmPageWatch }) {
   )
 }
 
+export function EpisodeLead({
+  start,
+  interrupted = false,
+  select,
+}: {
+  start?: { episode: string; code: string }
+  interrupted?: boolean
+  select: (id: string) => void
+}) {
+  if (!start) return null
+  return (
+    <button
+      type="button"
+      className={buttonClass({ className: 'self-start' })}
+      onClick={() => select(start.episode)}
+    >
+      {interrupted ? 'Continuar' : 'Assistir'} · {start.code}
+    </button>
+  )
+}
+
 export function EpisodeAction({
   playing,
   select,

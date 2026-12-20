@@ -1,6 +1,6 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
-import { cardInfo, returnToShelf, withProgress } from './home'
+import { cardInfo, restoreCard, returnToShelf, withProgress } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { titleFacts } from './title-facts'
@@ -364,6 +364,7 @@ type Screen =
       access: SessionAccess
       back: ShelfScreen
       list?: SessionsScreen
+      originCard?: string
     }
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
@@ -386,6 +387,7 @@ type Screen =
       >
       failedShelves?: boolean
       film?: Film
+      originSession?: Extract<Screen, { kind: 'session' }>
       target: boolean
       viewers: Profile[]
       chooser: Profile
@@ -727,8 +729,22 @@ function ShowEpisodes({
     )
   const counts = episodeCounts(seasons, new Set(progress?.watched))
   const chosen = selectedSeason
+  const start =
+    chosen.episodes.find((item) => item.code === progress?.next) ??
+    chosen.episodes[0]
   return (
     <>
+      {focusFirst && start && (
+        <Choice
+          primary
+          preferred={device.television}
+          onPress={() => play(start, attendees)}
+        >
+          <Text className="text-title-s text-on-brand">
+            Assistir · {start.code}
+          </Text>
+        </Choice>
+      )}
       {device.television && (
         <>
           <Text className={label}>Quem está assistindo?</Text>
@@ -906,10 +922,7 @@ function ShowEpisodes({
               <View className="grow basis-[200px]">
                 <Choice
                   selected={resumed}
-                  preferred={
-                    laidOut &&
-                    (resumed || (focusFirst && item === chosen.episodes[0]))
-                  }
+                  preferred={laidOut && resumed}
                   accessibilityLabel={episodePlayLabel(item, {
                     watched,
                     position: resumed ? resume?.position : undefined,
@@ -1119,6 +1132,8 @@ function Finder() {
   }, [setScreen, homeResume])
   const scroll = useRef<ScrollView>(null)
   const offset = useRef(0)
+  const [shelfOffset, saveOffset] = useState({ x: 0, y: 0, index: 0 })
+  const [column, rememberColumn] = useState(0)
   const [snapshot, setSnapshot] = useState<{
     key: string
     savedAt: string
@@ -1509,7 +1524,7 @@ function Finder() {
     }
     if (screen.kind !== 'shelf') return false
     if (screen.film) {
-      setScreen({ ...screen, film: undefined })
+      setScreen(screen.originSession ?? { ...screen, film: undefined })
     } else if (screen.search?.editing) {
       setScreen({ ...screen, search: { ...screen.search, editing: false } })
     } else if (screen.search) {
@@ -2127,7 +2142,14 @@ function Finder() {
               screen.list ? 'Voltar às Sessões' : 'Voltar às Prateleiras'
             }
             posterWidth={cardWidth}
-            open={(card) => setScreen({ ...screen.back, film: card })}
+            originCard={screen.originCard}
+            open={(card) =>
+              setScreen({
+                ...screen.back,
+                film: card,
+                originSession: { ...screen, originCard: card.id },
+              })
+            }
           />
         )
       case 'sessions':
@@ -2204,7 +2226,8 @@ function Finder() {
           explore(titleFilters(applied, query))
         }
         const unfinished = search ? [] : (shelf.unfinished ?? [])
-        const first = unfinished[0] ?? films[0]
+        const first =
+          unfinished[0] ?? restoreCard(films, selected, selected ? column : 0)
         const view = (
           id?: string,
           episode?: Episode,
@@ -2257,7 +2280,11 @@ function Finder() {
               {!device.television && (
                 <Choice quiet onPress={back}>
                   <Text className={link}>
-                    {search ? 'Voltar aos resultados' : 'Voltar ao catálogo'}
+                    {screen.originSession
+                      ? 'Voltar à Sessão'
+                      : search
+                        ? 'Voltar aos resultados'
+                        : 'Voltar ao catálogo'}
                   </Text>
                 </Choice>
               )}
@@ -2399,7 +2426,9 @@ function Finder() {
                 />
               )}
               {!device.television && film.kind !== 'show' && film.synopsis && (
-                <Text className="text-body-l text-fg">{film.synopsis}</Text>
+                <Text numberOfLines={6} className="text-body-l text-fg">
+                  {film.synopsis}
+                </Text>
               )}
               <TitleSections
                 title={film.title}
@@ -2499,6 +2528,8 @@ function Finder() {
         if (!search)
           return (
             <Catalog
+              offset={shelfOffset}
+              saveOffset={saveOffset}
               recovery={
                 screen.recovery
                   ? 'pending'
@@ -2514,7 +2545,7 @@ function Finder() {
                   recovery: shelfRecovery(next),
                 })
               }}
-              selectedRow={selectedRow}
+              selectedRow={selected ? selectedRow : undefined}
               resume={(item, row) => {
                 setSelectedRow(row)
                 homeResume.mark(item.id)
@@ -2558,7 +2589,9 @@ function Finder() {
           search.films && snapshot?.key === savedKey ? snapshot : undefined
         const retry = () =>
           search.filters ? explore(search.filters) : submit(search.query)
-        const entry = searchEntry(search, device.television)
+        const entry = selected
+          ? 'field'
+          : searchEntry(search, device.television)
         return (
           <>
             <Choice quiet onPress={back}>
@@ -2724,16 +2757,27 @@ function Finder() {
                   key={item.id}
                   card
                   width={cardWidth}
-                  // The D-pad starts on a card; a phone keeps the search
-                  // and the chips in view, and its scroll comes back alone.
+                  restore={
+                    !device.television && !!selected && item.id === first?.id
+                  }
                   preferred={
                     device.television &&
-                    item.id === (selected ?? first?.id) &&
+                    item.id === first?.id &&
                     !unfinished.some((film) => film.id === item.id)
                   }
                   onPress={() => {
+                    rememberColumn(films.indexOf(item))
                     setSelected(item.id)
-                    setScreen({ ...screen, film: item })
+                    setScreen({
+                      ...screen,
+                      film: item,
+                      search: {
+                        ...search,
+                        focusSearch: false,
+                        fromHome: false,
+                        query: search.query || applied.q || '',
+                      },
+                    })
                   }}
                 >
                   <TitleCard
@@ -2950,12 +2994,14 @@ function Finder() {
                   .map((p) => p.person)
                   .join(','),
               }
-              setScreen({
+              const next = {
                 ...screen,
                 viewers,
                 chooser,
-                search: filters && search ? { ...search, filters } : search,
-              })
+                originSession: undefined,
+              }
+              if (filters) discoverFilms(next, filters)
+              else setScreen(next)
             }}
           />
         )}
