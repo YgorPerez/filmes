@@ -63,33 +63,50 @@ export function ExploreChips({
     ...chrome.quick,
   ].map((chip, i) => (
     <Choice
+      compact={!television}
       key={chip.id}
       preferred={preferred && i === 0}
       selected={chip.on || open === chip.id}
       onPress={() => toggle(chip.id)}
       accessibilityLabel={chip.text + (open === chip.id ? ', aberto' : '')}
     >
-      <Text className={chip.on ? link : label}>
+      <Text
+        className={
+          television
+            ? chip.on
+              ? link
+              : label
+            : chip.on
+              ? 'text-body-m text-brand-ink'
+              : 'text-body-m text-fg'
+        }
+      >
         {chip.text} {open === chip.id ? '▴' : '▾'}
       </Text>
     </Choice>
   ))
-  chips.push(
-    <Choice key="more" onPress={more}>
+  const moreChip = (
+    <Choice compact={!television} key="more" onPress={more}>
       <Text className={label}>
         {chrome.more > 0
           ? EXPLORE_WORDS.moreFilters + ' · ' + chrome.more
           : EXPLORE_WORDS.moreFilters}
       </Text>
-    </Choice>,
+    </Choice>
   )
   return (
     <View className="gap-2">
       {television ? (
-        <View className="flex-row flex-wrap gap-2">{chips}</View>
+        <View className="flex-row flex-wrap gap-2">
+          {chips}
+          {moreChip}
+        </View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View className="flex-row gap-2">{chips}</View>
+          <View className="flex-row gap-2">
+            {moreChip}
+            {chips}
+          </View>
         </ScrollView>
       )}
       {menu && (

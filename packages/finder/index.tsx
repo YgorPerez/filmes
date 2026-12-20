@@ -47,6 +47,7 @@ import {
   BackHandler,
   DeviceEventEmitter,
   Image,
+  Modal,
   NativeModules,
   Platform,
   ScrollView,
@@ -895,7 +896,7 @@ function Finder() {
       ? screen.kind
       : screen.film
         ? 'film'
-        : screen.search?.editing
+        : device.television && screen.search?.editing
           ? 'filters'
           : screen.search
             ? 'search'
@@ -1782,7 +1783,12 @@ function Finder() {
               ...(shelf.series ?? []),
             ]
         const explore = (filters: Filters) => discoverFilms(screen, filters)
-        if (search?.editing && search.filters && search.results)
+        if (
+          device.television &&
+          search?.editing &&
+          search.filters &&
+          search.results
+        )
           return (
             <FiltersPanel
               profiles={profiles}
@@ -2427,6 +2433,41 @@ function Finder() {
         main
       )}
       {tabs && shellTabs(false)}
+      {!device.television &&
+        screen.kind === 'shelf' &&
+        screen.search?.editing &&
+        screen.search.filters &&
+        screen.search.results && (
+          <Modal transparent animationType="slide" onRequestClose={back}>
+            <View
+              style={{
+                flex: 1,
+                justifyContent: 'flex-end',
+                backgroundColor: 'rgba(0,0,0,0.56)',
+              }}
+            >
+              <View
+                style={{
+                  maxHeight: '84%',
+                  backgroundColor: canvas,
+                  borderTopLeftRadius: 24,
+                  borderTopRightRadius: 24,
+                  paddingHorizontal: 18,
+                  paddingBottom: 16,
+                }}
+              >
+                <FiltersPanel
+                  profiles={screen.profiles}
+                  person={screen.viewers[0].person}
+                  page={screen.search.results}
+                  applied={screen.search.filters}
+                  apply={(filters) => discoverFilms(screen, filters)}
+                  cancel={back}
+                />
+              </View>
+            </View>
+          </Modal>
+        )}
     </View>
   )
 }
@@ -2667,17 +2708,8 @@ function FiltersPanel({
         }}
       />
     )
-  return (
+  const controls = (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        Filtros
-      </Text>
-      <Choice primary preferred onPress={() => apply(filters)}>
-        <Text className={label}>{applyLabel}</Text>
-      </Choice>
-      <Choice onPress={cancel}>
-        <Text className={label}>Voltar sem aplicar</Text>
-      </Choice>
       {!filters.grupo && (
         <SearchField
           field={{
@@ -2690,7 +2722,7 @@ function FiltersPanel({
           }}
         />
       )}
-      <Text className={label}>
+      <Text className="text-body-m text-fg-2">
         {device.television ? 'Use OK' : 'Toque'} uma vez para incluir, duas para
         excluir e três para limpar.
       </Text>
@@ -2704,6 +2736,7 @@ function FiltersPanel({
         button={(key, text, action, on, state) => (
           <View key={key} style={{ gap: 8 }}>
             <Choice
+              compact={!device.television}
               onPress={action}
               selected={on}
               excluded={state === 'exclude'}
@@ -2748,9 +2781,49 @@ function FiltersPanel({
           </View>
         )}
       />
-      <Choice onPress={() => apply(filters)}>
-        <Text className={label}>{applyLabel}</Text>
+    </>
+  )
+  const confirm = (
+    <Choice
+      primary
+      preferred={device.television}
+      onPress={() => apply(filters)}
+    >
+      <Text className={label}>{applyLabel}</Text>
+    </Choice>
+  )
+  const title = (
+    <View className="flex-row items-center justify-between py-2">
+      <Text accessibilityRole="header" className={heading}>
+        Filtros
+      </Text>
+      <Choice quiet onPress={cancel}>
+        <Text className={link}>Cancelar</Text>
       </Choice>
+    </View>
+  )
+  if (device.television)
+    return (
+      <>
+        {title}
+        {confirm}
+        {controls}
+        <Choice primary onPress={() => apply(filters)}>
+          <Text className={label}>{applyLabel}</Text>
+        </Choice>
+      </>
+    )
+  return (
+    <>
+      {title}
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={{ flexShrink: 1 }}
+        contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
+      >
+        {controls}
+      </ScrollView>
+      <View className="pt-3">{confirm}</View>
     </>
   )
 }
