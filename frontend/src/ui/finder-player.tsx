@@ -1,6 +1,6 @@
-import { openStorage } from './billboard-marks'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
+import { openStorage } from './billboard-marks'
 import {
   lazy,
   Suspense,
@@ -1514,6 +1514,41 @@ const frameClass =
   fit +
   ' @container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
 
+const pictureModes = [
+  { value: 'object-contain', label: 'Ajustar' },
+  { value: 'object-cover', label: 'Preencher' },
+  { value: 'object-fill', label: 'Esticar' },
+] as const
+
+function usePicture(film: string): PanelGroup {
+  const key = 'finder.picture.' + film
+  const [value, setValue] = useState<string>(() => {
+    try {
+      const saved = openStorage()?.getItem(key)
+      return (
+        pictureModes.find((mode) => mode.value === saved)?.value ??
+        'object-contain'
+      )
+    } catch {
+      return 'object-contain'
+    }
+  })
+  return {
+    label: optionRowLabel('picture'),
+    value,
+    choices: pictureModes,
+    empty: '',
+    choose(next) {
+      setValue(next)
+      try {
+        openStorage()?.setItem(key, next)
+      } catch {
+        // Storage may be unavailable in a private browser session.
+      }
+    },
+  }
+}
+
 /** Brings the whole player into view as it starts (it may sit below the
  * ficha's header), and leaves it alone when it already is. */
 function reveal(frame: HTMLElement | null) {
@@ -1592,41 +1627,6 @@ function PlaybackControls({
       )}
     </>
   )
-}
-
-const pictureModes = [
-  { value: 'object-contain', label: 'Ajustar' },
-  { value: 'object-cover', label: 'Preencher' },
-  { value: 'object-fill', label: 'Esticar' },
-] as const
-
-function usePicture(film: string): PanelGroup {
-  const key = 'finder.picture.' + film
-  const [value, setValue] = useState<string>(() => {
-    try {
-      const saved = openStorage()?.getItem(key)
-      return (
-        pictureModes.find((mode) => mode.value === saved)?.value ??
-        'object-contain'
-      )
-    } catch {
-      return 'object-contain'
-    }
-  })
-  return {
-    label: optionRowLabel('picture'),
-    value,
-    choices: pictureModes,
-    empty: '',
-    choose(next) {
-      setValue(next)
-      try {
-        openStorage()?.setItem(key, next)
-      } catch {
-        // Storage may be unavailable in a private browser session.
-      }
-    },
-  }
 }
 
 function Skin(props: Props) {
