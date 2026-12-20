@@ -1,6 +1,7 @@
 import {
   castVotesNow,
   recommendSession,
+  personCreate,
   type CastVotesRequest,
 } from '../../src/index.ts'
 import type { useFixture } from '../fixture.ts'
@@ -29,4 +30,14 @@ export async function open(
       }),
     )
   return { send, session: session.id, ids: films.map((f) => f.id) }
+}
+
+export async function fiveAttendees(fixture: ReturnType<typeof useFixture>) {
+  return [
+    'bruno',
+    'iara',
+    'teo',
+    (await fixture.ok(personCreate({ name: 'Lia' }))).person,
+    (await fixture.ok(personCreate({ name: 'Bia' }))).person,
+  ]
 }
