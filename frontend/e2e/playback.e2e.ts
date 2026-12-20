@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { GOOGLE_PORT } from './servers'
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
   createHousehold,
@@ -2940,6 +2941,60 @@ test('with the Motor, an MKV with DTS from Real-Debrid plays through its HLS rem
       browser: true,
       remux: true,
     })
+})
+
+test('a provider outage pauses replacement of a silent file until the viewer retries', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const requests: number[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    requests.push(route.request().postDataJSON().from)
+    if (requests.length === 2)
+      return route.fulfill({
+        status: 502,
+        json: { error: 'provider_unavailable' },
+      })
+    return route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm`,
+        next: requests.length === 1 ? 1 : 2,
+        sources: [1, 2],
+        manualFallback: true,
+        remux: requests.length === 1,
+      },
+    })
+  })
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const details = page.getByText('Detalhes: provider_unavailable · HTTP 502')
+  await expect(details).toBeVisible()
+  await snap(page, info, 'outage', details.locator('..'))
+  expect(requests).toEqual([0, 1])
+  await expect(page.getByRole('button', { name: 'Fonte 1' })).toHaveCount(0)
+  await page.evaluate(() => {
+    document.addEventListener(
+      'seeking',
+      (event) => {
+        if (event.target instanceof HTMLVideoElement)
+          event.target.dataset.resumedAt = String(event.target.currentTime)
+      },
+      { capture: true, once: true },
+    )
+  })
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  const resumed = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(async () => Number(await resumed.getAttribute('data-resumed-at')))
+    .toBeGreaterThan(2)
+  expect(requests).toHaveLength(3)
 })
 
 test('without the Motor, an MKV the browser plays silent falls back once, then hands off to VLC', async ({

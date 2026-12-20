@@ -287,6 +287,22 @@ function useRemoval(props: FilmPlayerProps) {
   return { start, onRemove }
 }
 
+function recoveryControl(
+  player: ReturnType<typeof usePlayer>,
+  play: PlayRowProps,
+  retry: () => void,
+) {
+  const { failure, source, pending } = player
+  if (!failure?.actions?.length) return
+  const { actions, mediaFailed } = failure
+  if (actions.includes('settings'))
+    return <PlayRow {...play} settings play={retry} />
+  if (actions.includes('sources') || (source && !mediaFailed)) return
+  return pending ? null : (
+    <Button onClick={retry}>{RECOVERY_LABELS.retry}</Button>
+  )
+}
+
 function SourceActions({
   player,
   household,
@@ -306,11 +322,12 @@ function SourceActions({
     />
   )
   const retry = () => void player.play(0)
-  if (failure?.actions?.includes('settings'))
+  const control = recoveryControl(player, play, retry)
+  if (control !== undefined)
     return (
       <>
         {notice}
-        <PlayRow {...play} settings play={retry} />
+        {control}
       </>
     )
   return (
