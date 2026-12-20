@@ -34,8 +34,7 @@ function intent(uri: string, app: string, page: string, hash = 'player') {
     '#Intent;scheme=' +
     scheme +
     type +
-    ';package=' +
-    app +
+    (app ? ';package=' + app : '') +
     ';S.browser_fallback_url=' +
     encodeURIComponent(fallback.href) +
     ';end'
@@ -92,7 +91,16 @@ export function pairedPhoneLink(
   page = location.href,
 ) {
   if (!/Android/i.test(agent)) return null
-  return intent('finder://conectado', finderApp(page), page, '')
+  // This is only a wake-up signal. Android can resolve the installed build
+  // (including debug). The app still proves pairing to the server.
+  return intent('finder://conectado', '', page, 'voltar-ao-finder')
+}
+
+export function returnToPhone(href: string, browser: Window = window) {
+  if (browser.location.hash === '#voltar-ao-finder') return
+  // Mark this history entry before leaving, even if the launch is blocked.
+  browser.history.replaceState(browser.history.state, '', '#voltar-ao-finder')
+  browser.location.assign(href)
 }
 
 export function playbackTarget({
