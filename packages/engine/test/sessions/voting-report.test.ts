@@ -43,6 +43,36 @@ test('shared voting counts starts once, including interruptions, until they age 
   ).toMatchObject({ starts: 0, firstPassPercent: null })
 })
 
+async function handoff(
+  fixture: ReturnType<typeof useFixture>,
+  group: string[],
+  size: number,
+) {
+  const voting = await open(fixture, group)
+  const { send, ids } = voting
+  await send('bruno', 'start')
+  for (const film of ids.slice(0, size))
+    await send('bruno', 'answer', film, 'yes')
+  await send('bruno', 'pass', ids[size])
+  return voting
+}
+async function lastTurn(
+  fixture: ReturnType<typeof useFixture>,
+  group: string[],
+  size: number,
+) {
+  const voting = await handoff(fixture, group, size)
+  const { send, ids } = voting
+  for (const person of group.slice(1, -1)) {
+    await send(person, 'begin', ids[0])
+    for (const film of ids.slice(0, size))
+      await send(person, 'answer', film, 'yes')
+  }
+  await send(group[4]!, 'begin', ids[0])
+  await send(group[4]!, 'answer', ids[0], 'yes')
+  return voting
+}
+
 test('eight first-pass matches among ten starts include a pending choice', async () => {
   const fixture = useFixture()
   const group = await fiveAttendees(fixture)
@@ -56,36 +86,15 @@ test('eight first-pass matches among ten starts include a pending choice', async
     }),
     { FILMES_HOJE: '2026-11-18' },
   )
-  async function handoff(size: number) {
-    const voting = await open(fixture, group)
-    const { send, ids } = voting
-    await send('bruno', 'start')
-    for (const film of ids.slice(0, size))
-      await send('bruno', 'answer', film, 'yes')
-    await send('bruno', 'pass', ids[size])
-    return voting
-  }
-  async function lastTurn(size: number) {
-    const voting = await handoff(size)
-    const { send, ids } = voting
-    for (const person of group.slice(1, -1)) {
-      await send(person, 'begin', ids[0])
-      for (const film of ids.slice(0, size))
-        await send(person, 'answer', film, 'yes')
-    }
-    await send(group[4]!, 'begin', ids[0])
-    await send(group[4]!, 'answer', ids[0], 'yes')
-    return voting
-  }
-  for (let i = 0; i < 7; i++) await lastTurn(1)
-  const { send, session, ids } = await lastTurn(2)
+  for (let i = 0; i < 7; i++) await lastTurn(fixture, group, 1)
+  const { send, session, ids } = await lastTurn(fixture, group, 2)
   expect(await fixture.ok(votingReport)).toMatchObject({
     firstPassMatches: 8,
     matches: 8,
     pending: 1,
   })
   await send(group[4]!, 'answer', ids[1], 'yes')
-  const lost = await handoff(1)
+  const lost = await handoff(fixture, group, 1)
   await lost.send('iara', 'begin', lost.ids[0])
   await lost.send('iara', 'answer', lost.ids[0], 'no')
   expect(await fixture.ok(votingReport)).toEqual({
@@ -118,12 +127,9 @@ test('eight first-pass matches among ten starts include a pending choice', async
 test('a match only after an explicit retry completes the original start', async () => {
   const fixture = useFixture()
   const group = await fiveAttendees(fixture)
-  const { send, session, ids } = await open(fixture, group)
+  const { send, session, ids } = await handoff(fixture, group, 1)
   const resume = async () =>
     sharedTurnOf((await fixture.ok(readSession(session))).frontmatter)
-  await send('bruno', 'start')
-  await send('bruno', 'answer', ids[0], 'yes')
-  await send('bruno', 'pass', ids[1])
   await send('iara', 'begin', ids[0])
   await send('iara', 'answer', ids[0], 'no')
   expect((await resume())?.retry).toContain('teo')
