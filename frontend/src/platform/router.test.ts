@@ -722,7 +722,7 @@ describe('pwa', () => {
       expect(html).toContain('Sem conexão')
       expect(html).toContain('O Finder volta quando a internet voltar.')
       expect(html).toContain('href="/fonts/fonts.css"')
-      expect(html).not.toContain('<script')
+      expect(html).not.toContain('<script src=')
     })
   })
 
@@ -837,7 +837,13 @@ describe('pwa', () => {
 
   /** Runs the worker's source; `network` answers its fetches and counts
    * them. */
-  async function startWorker(network: (url: string) => Response) {
+  async function startWorker(
+    network: (
+      url: string,
+      signal?: AbortSignal,
+    ) => Response | Promise<Response>,
+    timeout = (ms: number) => AbortSignal.timeout(ms),
+  ) {
     const source = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
     const handlers = new Map<string, Handler>()
     const fetched: string[] = []
@@ -854,11 +860,18 @@ describe('pwa', () => {
       skipWaiting: async () => undefined,
       clients: { claim: async () => undefined },
     }
-    const fetch = async (request: Request) => {
+    const fetch = async (request: Request, init?: RequestInit) => {
       fetched.push(new URL(request.url).pathname)
-      return network(request.url)
+      return network(request.url, init?.signal ?? undefined)
     }
     runInNewContext(source, {
+      setTimeout,
+      clearTimeout,
+      AbortController,
+      AbortSignal: {
+        timeout,
+        any: (signals: AbortSignal[]) => AbortSignal.any(signals),
+      },
       self,
       caches: caches.api,
       fetch,
@@ -929,6 +942,65 @@ describe('pwa', () => {
           entry instanceof Request ? entry.cache : 'default',
         ),
       ).not.toContain('reload')
+    })
+
+    it('accepts slow headers and leaves the stream alone', async () => {
+      vi.useFakeTimers()
+      try {
+        const pending = Promise.withResolvers<Response>()
+        const body = new TransformStream<Uint8Array, Uint8Array>()
+        const worker = await startWorker((_url, signal) => {
+          signal?.addEventListener('abort', () => {
+            pending.reject(signal.reason)
+            void body.writable.abort()
+          })
+          return pending.promise
+        })
+        const result = worker.get('/explorar', 'navigate')
+        await vi.advanceTimersByTimeAsync(6000)
+        pending.resolve(new Response(body.readable))
+        const response = await result
+        await vi.advanceTimersByTimeAsync(5000)
+        const text = response!.text()
+        const writer = body.writable.getWriter()
+        await writer.write(new TextEncoder().encode('complete'))
+        await writer.close()
+        expect(await text).toBe('complete')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('expires a document at ten seconds and ignores unrelated navigations', async () => {
+      vi.useFakeTimers()
+      try {
+        const worker = await startWorker(
+          (_url, signal) =>
+            new Promise((_resolve, reject) =>
+              signal?.addEventListener('abort', () => reject(signal.reason)),
+            ),
+        )
+        await worker.lifecycle('install')
+        expect(await worker.get('/meus-dados.zip', 'navigate')).toBeNull()
+        expect(await worker.get('/api/file', 'navigate')).toBeNull()
+        const result = worker.get('/explorar', 'navigate')
+        await vi.advanceTimersByTimeAsync(9999)
+        expect(await Promise.race([result, Promise.resolve('waiting')])).toBe(
+          'waiting',
+        )
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await (await result)?.text()).toContain('precached')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('bounds loader reads', async () => {
+      const worker = await startWorker(
+        (_url, signal) => Promise.reject(signal?.reason),
+        (ms) => AbortSignal.abort(ms),
+      )
+      await expect(worker.get('/_serverFn/read')).rejects.toBe(10000)
     })
 
     it('serves the cached offline page when a navigation fails', async () => {

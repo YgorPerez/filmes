@@ -1,3 +1,4 @@
+import { openStorage } from '#/ui/billboard-marks'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { OfflinePage } from '#/ui/offline-page'
@@ -81,6 +82,7 @@ import iconMaskable from '../../public/brand/app-icon-maskable-512.png?inline'
 import appleTouchIcon from '../../public/brand/apple-touch-icon.png?inline'
 import favicon from '../../public/favicon.svg?inline'
 import tokens from '#/ui/tokens.css?raw'
+import reader from './offline-reader.js?raw'
 import workerPush from './service-worker-push.js?raw'
 import worker from './service-worker.js?raw'
 
@@ -134,12 +136,14 @@ const offlineHtml = () =>
   `<link rel="stylesheet" href="/fonts/fonts.css">` +
   `<link rel="stylesheet" href="${css}">` +
   `<link rel="icon" type="image/svg+xml" href="${favicon}">` +
-  `</head><body>${renderToStaticMarkup(createElement(OfflinePage))}</body></html>`
+  `</head><body>${renderToStaticMarkup(createElement(OfflinePage))}<script type="module">const openStorage = ${openStorage.toString()};
+${reader}</script></body></html>`
 
 /** The service worker: web push handlers plus the minimal offline fallback
  * (`/sem-conexao`). Independent of CSS/asset hashes so deploys do not thrash
  * the cache (#1736). */
-const SERVICE_WORKER = `${workerPush}\n${worker}`
+import { APP_PAGE } from '#/content/offline-path'
+const SERVICE_WORKER = `const APP_PAGE = ${APP_PAGE.toString()};\n${workerPush}\n${worker}`
 
 /** A data URL's bytes (what `?inline` gives). */
 const pwaBytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> =>

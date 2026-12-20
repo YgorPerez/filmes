@@ -1,3 +1,4 @@
+import { openPageHeaders } from '#/content/open-page'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { filmSearch } from '#/content/person-action'
 import {
@@ -47,7 +48,10 @@ export const Route = createFileRoute('/filme/$id/')({
   },
   // Its link preview (#1995), built in the loader.
   head: noindexPreviewHead,
-  headers: () => TITLE_HEADERS,
+  headers: ({ match }) => ({
+    ...TITLE_HEADERS,
+    ...openPageHeaders(match.context.owner),
+  }),
   pendingComponent: FilmPending,
   notFoundComponent: FilmNotFound,
   component: FilmRoute,
