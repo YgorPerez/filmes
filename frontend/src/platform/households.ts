@@ -1,3 +1,4 @@
+import { readShowJourney } from './title-page'
 import {
   resolveAddon,
   torrentSources,
@@ -2660,6 +2661,35 @@ function syncDetails(body: Record<string, unknown>) {
   return { at, completed, rating, membership }
 }
 
+/** Keep the whole catalog for marking history. Only the initial list
+ * needs availability, a season refresh just adds stills and synopses. */
+async function pairedEpisodes(
+  engine: Engine,
+  token: string,
+  person: string,
+  show: string,
+  season?: number,
+) {
+  const catalog = await engine.run(tvEpisodes(token, person, show, season))
+  if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
+  const profiles = await engine.run(tvProfiles(token))
+  if (profiles.exitCode !== 0) return result(profiles)
+  const { household } = profiles.output
+  const grant = await engine.run(playbackCredential(household, [person], token))
+  const available = episodeAvailability()
+  return response({
+    ...catalog.output,
+    episodes: catalog.output.episodes.map((item) => ({
+      ...item,
+      playable:
+        grant.exitCode === 0 &&
+        !!item.season &&
+        !!item.number &&
+        available(household, show, item.season, item.number, grant.output),
+    })),
+  })
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
@@ -2671,7 +2701,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof show === 'string' &&
     (season === undefined ||
       (typeof season === 'number' && Number.isSafeInteger(season)))
-      ? result(await engine.run(tvEpisodes(token, person, show, season)))
+      ? pairedEpisodes(engine, token, person, show, season)
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&
@@ -3654,7 +3684,13 @@ async function exploreView<
   S extends object,
 >(
   entry: SharedSession,
-  ask: { person: string; session: string; explore: string; chooser: string },
+  ask: {
+    person: string
+    session: string
+    explore: string
+    chooser: string
+    film?: string
+  },
   casa: C,
   { group, selection }: { group: StoredGroup | undefined; selection: S },
 ) {
@@ -3679,9 +3715,19 @@ async function exploreView<
       shelves: [],
       page,
       groupShelf,
+      journey: await browserJourney(ask.film, ask.chooser, page?.films ?? []),
       home: { unfinished },
     },
   }
+}
+
+async function browserJourney(
+  film: string | undefined,
+  person: string,
+  titles: readonly { id: string; kind?: string }[],
+) {
+  if (!film || !titles.some((t) => t.id === film && t.kind === 'show')) return
+  return readShowJourney(appEngine(), film, person)
 }
 
 export async function householdView(
@@ -3725,10 +3771,15 @@ export async function householdView(
   )
   const selection = { viewers, session, chooser, page: undefined, seasons }
   if (explore !== undefined)
-    return exploreView(entry, { person, session, explore, chooser }, casa, {
-      group,
-      selection,
-    })
+    return exploreView(
+      entry,
+      { person, session, explore, chooser, film },
+      casa,
+      {
+        group,
+        selection,
+      },
+    )
   const useSaved = mode === 'saved' && !film
   const home = { scope, chooser, enabled, group }
   const { own, cached } = await sessionHome(entry, home, useSaved)
@@ -3737,7 +3788,20 @@ export async function householdView(
   return {
     ...casa,
     ...(cached && { refreshId: crypto.randomUUID() }),
-    selected: { ...selection, shelves, home: own.home },
+    selected: {
+      ...selection,
+      shelves,
+      home: own.home,
+      journey: film
+        ? await browserJourney(film, chooser, [
+            ...shelves.flatMap<{ id: string; kind?: string }>(
+              (row) => row.films,
+            ),
+            ...own.home.unfinished,
+            ...(group?.films ?? []),
+          ])
+        : undefined,
+    },
   }
 }
 

@@ -379,7 +379,12 @@ async function showPlayback(
         households[e.season + ':' + e.number] = addon
   excludeAmbiguousEpisodes(page, households)
   const episodePlayback = Object.keys(households).length
-    ? { households, profile }
+    ? {
+        households,
+        profile,
+        ...(!saved?.dismissed &&
+          saved?.episode && { interrupted: saved.episode }),
+      }
     : undefined
   return { episodePlayback }
 }

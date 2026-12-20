@@ -1,3 +1,4 @@
+import { useShowControls } from '#/ui/show-controls'
 import {
   createWebDiscovery,
   forgetLastViewers,
@@ -273,17 +274,19 @@ function CasaPlayer({
     return (
       <>
         <p>Nenhum episódio disponível nesta Casa.</p>
+        {item.synopsis && <p>{item.synopsis}</p>}
         {remove}
       </>
     )
   return (
     <>
-      {remove}
       <CasaEpisodes
+        journey={selected.journey}
         playback={playback}
         seasons={selected.seasons}
         resume={resumeNow ? item.episode?.episode : undefined}
       />
+      {remove}
     </>
   )
 }
@@ -339,10 +342,12 @@ function RemoveFromContinue({
 
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
+  journey,
   playback,
   seasons,
   resume,
 }: {
+  journey: NonNullable<View['selected']>['journey']
   playback: Omit<
     ComponentProps<typeof EpisodeAction>,
     'playing' | 'select' | 'episode' | 'advance'
@@ -352,39 +357,63 @@ function CasaEpisodes({
   seasons: NonNullable<View['selected']>['seasons']
   resume: string | undefined
 }) {
+  const item = playback.details
+  const show = useShowControls(
+    seasons.flatMap((s) => s.episodes),
+    journey && {
+      ...journey,
+      interrupted: item.position ? item.episode?.episode : undefined,
+    },
+  )
   return (
-    <EpisodePicker
-      resume={resume}
-      seasons={seasons}
-      season={(number, children) => (
-        <section key={number} className="flex flex-col gap-3">
-          <h2 className="text-title-m">Temporada {number}</h2>
-          <ul className="flex flex-col gap-3">{children}</ul>
-        </section>
-      )}
-      row={(episode, playing, select, advance) => (
-        <li key={episode.episode} className="flex flex-col gap-2">
-          <h3 className="text-title-s">
-            {episode.code} · {episode.title}
-          </h3>
-          <div>
-            <EpisodeAction
-              {...playback}
-              details={{ ...playback.details, episodeTitle: episode.title }}
-              playing={playing}
-              select={select}
-              episode={{
-                episodeId: episode.episode,
-                season: episode.season,
-                episode: episode.number,
-                code: episode.code,
-              }}
-              advance={(id) => advance(id, playback.household)}
-            />
-          </div>
-        </li>
-      )}
-    />
+    <>
+      {show.controls}
+      {item.synopsis && <p>{item.synopsis}</p>}
+      <section
+        data-seasons={show.seasons}
+        tabIndex={-1}
+        aria-label="Temporadas"
+        className="flex flex-col gap-4"
+      >
+        <EpisodePicker
+          selection={show.selection}
+          resume={resume}
+          seasons={seasons}
+          season={(number, children) => (
+            <section key={number} className="flex flex-col gap-3">
+              <h2 className="text-title-m">Temporada {number}</h2>
+              <ul className="flex flex-col gap-3">{children}</ul>
+            </section>
+          )}
+          row={(episode, playing, select, advance) => (
+            <li
+              id={episode.episode}
+              key={episode.episode}
+              className="flex flex-col gap-2"
+            >
+              <h3 className="text-title-s">
+                {episode.code} · {episode.title}
+              </h3>
+              <div>
+                <EpisodeAction
+                  {...playback}
+                  details={{ ...playback.details, episodeTitle: episode.title }}
+                  playing={playing}
+                  select={select}
+                  episode={{
+                    episodeId: episode.episode,
+                    season: episode.season,
+                    episode: episode.number,
+                    code: episode.code,
+                  }}
+                  advance={(id) => advance(id, playback.household)}
+                />
+              </div>
+            </li>
+          )}
+        />
+      </section>
+    </>
   )
 }
 

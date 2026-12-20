@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
   createHousehold,
+  markEpisodes,
   editSessionAttendees,
   removeHouseholdMember,
   pairTv,
@@ -26,6 +27,38 @@ test.beforeEach(({ isMobile }, info) =>
     Boolean(isMobile) && !info.tags.includes('@layout'),
     'The two projects share Bruno’s saved positions and viewings',
   ),
+)
+
+test(
+  'show controls precede the fold and choosing leaves playback idle',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?tipo=serie')
+    const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
+    await snap(page, info, 'show-sheet')
+    await expect(
+      sheet.getByRole('button', { name: 'Assistir T1E2' }),
+    ).toBeInViewport()
+    await expect(
+      sheet.getByRole('button', { name: 'Escolher episódio' }),
+    ).toBeInViewport()
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
+    await snap(page, info, 'show-page')
+    const choose = page.getByRole('button', { name: 'Escolher episódio' })
+    await expect(choose).toBeInViewport()
+    await expect(
+      page.getByRole('button', { name: 'Assistir T1E2' }),
+    ).toBeInViewport()
+    await choose.press('Enter')
+    await expect(page.getByRole('region', { name: 'Temporadas' })).toBeFocused()
+    await expect(page.locator('video')).toHaveCount(0)
+  },
 )
 
 function playbackRequests(page: Page, action: 'assistida' | 'posicao') {
@@ -1311,6 +1344,9 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .click()
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
+  await expect(
+    page.getByRole('button', { name: 'Escolher episódio' }),
+  ).toBeVisible()
   await snap(page, info, 'casa-episodes')
   const read = page.waitForResponse('**/api/casa/posicao')
   await start.click()
@@ -2997,4 +3033,49 @@ test('Remover de Continuar assistindo takes a film out of the home row and the f
   await pause(600_000)
   await page.reload()
   await expect(card).toBeVisible()
+})
+
+test('a paused rewatch takes priority over a caught-up show', async ({
+  page,
+  context,
+}, info) => {
+  await loginAsBruno(page)
+  await saveEpisodePosition(page, context, 0)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: 'bruno', show: 'tt9050703', upTo: 'tt9050733' }),
+    ),
+  )
+  await page.goto('/serie/tt9050703')
+  await expect(
+    page.getByText('Você está em dia', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Escolher episódio' }),
+  ).toBeInViewport()
+  await snap(page, info, 'show-caught-up')
+  await saveEpisodePosition(page, context, 23000)
+  await page.reload()
+  const resume = page.getByRole('button', { name: 'Continuar T2E1' })
+  await reactHydrated(resume)
+  await expect(resume).toBeInViewport()
+  await expect(page.getByText('Você está em dia', { exact: true })).toHaveCount(
+    0,
+  )
+  await snap(page, info, 'show-interrupted')
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  await resume.press('Enter')
+  expect((await resolver).postDataJSON()).toMatchObject({
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+    season: 2,
+    episode: 1,
+  })
+  await expect
+    .poll(() =>
+      page
+        .getByLabel('Reprodução de T2E1')
+        .evaluate((video: HTMLVideoElement) => video.currentTime),
+    )
+    .toBeGreaterThanOrEqual(23)
 })

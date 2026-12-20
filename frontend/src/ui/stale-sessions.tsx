@@ -677,6 +677,7 @@ const markOf = (place: number, after: number) =>
   after < 0 || place < after ? null : place === after ? 'next' : 'later'
 
 type ShowSeasonsProps = {
+  show: ReturnType<typeof import('./show-controls').useShowControls>
   page: FilmPage
   done?: ShowDone
   watchedEpisodes?: readonly string[]
@@ -684,7 +685,12 @@ type ShowSeasonsProps = {
 
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
-export function ShowSeasons({ watchedEpisodes, page, done }: ShowSeasonsProps) {
+export function ShowSeasons({
+  show,
+  watchedEpisodes,
+  page,
+  done,
+}: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(watchedEpisodes ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
@@ -692,6 +698,8 @@ export function ShowSeasons({ watchedEpisodes, page, done }: ShowSeasonsProps) {
   const after = progress?.next ? order.indexOf(progress.next.episode) : -1
   return (
     <section
+      data-seasons={show.seasons}
+      tabIndex={-1}
       id={SEASONS_ANCHOR}
       aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
       className="flex scroll-mt-6 flex-col gap-4"
@@ -712,6 +720,7 @@ export function ShowSeasons({ watchedEpisodes, page, done }: ShowSeasonsProps) {
         progress && <Where progress={progress} />
       )}
       <FinderEpisodePicker
+        selection={show.selection}
         key={page.id}
         resume={resume}
         seasons={page.seasons}

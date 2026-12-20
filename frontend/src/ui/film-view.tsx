@@ -112,6 +112,7 @@ import {
   ContentNotesSection,
 } from './film-details'
 import { Skeleton, SkeletonText } from './ds/skeleton'
+import { useShowControls } from './show-controls'
 import { ShowSeasons } from './stale-sessions'
 import { useRouter } from '@tanstack/react-router'
 import { EmptyState } from './ds/notice'
@@ -2393,6 +2394,17 @@ function FilmView({
   const { viewer } = page
   const providers = view?.watch ?? null
   const pageAddress = addressOf(page, address)
+  const playback = viewer?.episodePlayback
+  const show = useShowControls(
+    playback
+      ? page.seasons.flatMap((s) =>
+          s.episodes.filter(
+            (e) => playback.households[e.season + ':' + e.number],
+          ),
+        )
+      : [],
+    view?.journey && { ...view.journey, interrupted: playback?.interrupted },
+  )
   return (
     <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
@@ -2401,6 +2413,7 @@ function FilmView({
         film={headerFilm(page)}
         badge={<FactsAgeRating details={page.details} />}
       />
+      {show.controls}
       {pageAddress.show && (
         <FilmShortcuts
           sections={sectionsOf(page, providers)}
@@ -2423,6 +2436,7 @@ function FilmView({
           {session?.people}
           {page.kind === 'show' && (
             <ShowSeasons
+              show={show}
               page={page}
               done={done}
               watchedEpisodes={view?.progress?.watched}
