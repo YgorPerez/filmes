@@ -427,6 +427,7 @@ export const FILM_PAGE = {
   sections: {
     watch: 'Onde assistir',
     synopsis: 'Sinopse',
+    cast: 'Elenco',
     details: 'Ficha',
     why: 'Por que',
   },
@@ -477,7 +478,7 @@ export const FILM_PAGE = {
 // Code, not a component.
 
 /** The anchors, in the order the shortcuts show them. */
-const FILM_SECTIONS = ['watch', 'synopsis', 'details', 'why'] as const
+const FILM_SECTIONS = ['watch', 'synopsis', 'why', 'cast', 'details'] as const
 
 export type FilmSection = (typeof FILM_SECTIONS)[number]
 
@@ -485,6 +486,7 @@ export type FilmSection = (typeof FILM_SECTIONS)[number]
 export const SECTION_IDS: Record<FilmSection, string> = {
   watch: 'onde-assistir',
   synopsis: 'sinopse',
+  cast: 'elenco',
   details: 'ficha',
   why: 'por-que',
 }
@@ -534,13 +536,11 @@ export const fichaOf = (page: FilmPage): FilmDetails =>
       }
 
 /** The sections `page` has, so no shortcut leads nowhere. */
-export const sectionsOf = (
-  page: FilmPage,
-  providers: unknown,
-): FilmSection[] => {
+export const sectionsOf = (page: FilmPage): FilmSection[] => {
   const has: Record<FilmSection, boolean> = {
-    watch: providers != null,
+    watch: true,
     synopsis: Boolean(page.synopsis),
+    cast: page.details.cast.length > 0,
     details: hasDetails(fichaOf(page)),
     why: page.viewer !== null,
   }

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import {
   TITLE_PAGE,
+  titleShortcuts,
   breakdownLines,
   offerGroups,
   type WatchOffers,
@@ -94,4 +95,21 @@ await test('the app reads the title page and runs its actions for the profile', 
     ['acao', { person: 'bruno', film: 'tt9055801', acao: 'quero-ver' }],
   ])
   await assert.rejects(client.title('bruno', 'tt0000001'))
+})
+
+await test('shortcuts keep the unavailable offer and omit absent facts and cast', () => {
+  const about = { imdbUrl: 'https://imdb' }
+  assert.deepEqual(titleShortcuts({ id: 'tt9050703', about }), ['watch'])
+  assert.deepEqual(
+    titleShortcuts({
+      id: 'tt9050703',
+      about: {
+        ...about,
+        cast: [{ name: 'Ana' }],
+        ficha: [{ label: 'Ano', value: '2015' }],
+      },
+      you: { whyTitle: 'Por que', why: [], actions: [] },
+    }),
+    ['watch', 'why', 'cast', 'ficha'],
+  )
 })

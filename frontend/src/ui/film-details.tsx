@@ -620,7 +620,10 @@ function PageCast({ cast }: { cast: ReadonlyArray<CastMember> }) {
   if (cast.length === 0) return null
   return (
     <Carousel>
-      <div className="flex flex-col gap-2">
+      <div
+        id={SECTION_IDS.cast}
+        className={`flex flex-col gap-2 ${SECTION_SCROLL}`}
+      >
         <div className="flex items-center justify-between gap-3">
           <h3 id={heading} className="text-title-s">
             {FILM_DETAILS.cast}

@@ -683,7 +683,7 @@ export function ProfileFilm({ item }: { item: Film }) {
           }}
         />
       </div>
-      {item.synopsis && <p>{item.synopsis}</p>}
+      {item.synopsis && <p className="line-clamp-5">{item.synopsis}</p>}
     </>
   )
 }

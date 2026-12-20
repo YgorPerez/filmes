@@ -14,6 +14,8 @@ import { TitleCard as Poster } from './cinema'
 import type { TitleCard } from './title-card.ts'
 import {
   TITLE_PAGE,
+  titleShortcuts,
+  actionLabel,
   BREAKDOWN,
   breakdownLines,
   offerGroups,
@@ -113,6 +115,7 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, television, listen])
+  const [section, select] = useState<string>()
   const page = shown?.page
   async function save(input: import('./edits').FilmInput) {
     const version = page?.you?.version
@@ -184,6 +187,52 @@ export function TitleSections({
             save={run}
           />
         )}
+      {page && (
+        <>
+          <About page={page} />
+          {page.you?.predicted && (
+            <Text className={quiet}>{page.you.predicted.caption}</Text>
+          )}
+          {(television || page.kind !== 'show') && page.you?.rating != null && (
+            <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
+          )}
+          {page.you && (
+            <Actions you={page.you} run={run} notice={shown.notice} />
+          )}
+          <View className="flex-row flex-wrap gap-2">
+            {titleShortcuts(page).map((key) => (
+              <Choice
+                key={key}
+                compact
+                selected={section === key}
+                onPress={() => select(section === key ? undefined : key)}
+              >
+                <Text className={label}>{TITLE_PAGE[key]}</Text>
+              </Choice>
+            ))}
+          </View>
+          {section === 'watch' &&
+            (page.watch ? (
+              <Watch page={page} television={television} />
+            ) : (
+              <Text className={quiet}>{TITLE_PAGE.unavailable}</Text>
+            ))}
+          {section === 'why' && page.you && (
+            <Why you={page.you} television={television} />
+          )}
+          {section === 'cast' && <Cast page={page} television={television} />}
+          {section === 'ficha' && page.about.ficha && (
+            <Section title={TITLE_PAGE.ficha}>
+              {page.about.ficha.map((row) => (
+                <Text key={row.label} className={text}>
+                  <Text className="font-strong text-fg-2">{row.label}: </Text>
+                  {row.value}
+                </Text>
+              ))}
+            </Section>
+          )}
+        </>
+      )}
       {children}
       {!page && failedAttempt === attempt && (
         <View className="gap-2">
@@ -207,19 +256,10 @@ export function TitleSections({
       )}
       {page && (
         <View className="gap-6">
-          {!television && page.kind !== 'show' && page.you?.rating != null && (
-            <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
-          )}
-          <About page={page} />
-          {page.you && (
-            <Actions you={page.you} run={run} notice={shown.notice} />
-          )}
-          {page.watch && <Watch page={page} television={television} />}
-          {page.you && <Why you={page.you} television={television} />}
           {page.friends && page.friends.friends.length > 0 && (
             <Friends page={page} />
           )}
-          <Cast page={page} television={television} />
+
           {page.about.related?.map((group) => (
             <Section key={group.heading} title={group.heading}>
               <ScrollView horizontal contentContainerClassName="gap-3">
@@ -239,16 +279,6 @@ export function TitleSections({
             lines={page.about.distinctions}
           />
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
-          {page.about.ficha && (
-            <Section title={TITLE_PAGE.ficha}>
-              {page.about.ficha.map((row) => (
-                <Text key={row.label} className={text}>
-                  <Text className="font-strong text-fg-2">{row.label}: </Text>
-                  {row.value}
-                </Text>
-              ))}
-            </Section>
-          )}
           {!television && <Links page={page} />}
         </View>
       )}
@@ -370,11 +400,6 @@ function Lines({ title, lines }: { title: string; lines?: readonly string[] }) {
   )
 }
 
-const actionLabel = (action: TitleAction) =>
-  action.kind === 'unveto'
-    ? TITLE_PAGE.actions.unveto(action.text)
-    : TITLE_PAGE.actions[action.kind]
-
 /** Quero ver or Tirar da lista, Nunca mais or Tirar o Veto, what the last
  * one did, and her facts on the title. */
 function Actions({
@@ -457,7 +482,9 @@ function Why({ you, television }: { you: TitleYou; television: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <Section title={you.whyTitle}>
-      {you.predicted && <Text className={quiet}>{you.predicted.caption}</Text>}
+      {!you.predicted && !you.why.length && (
+        <Text className={quiet}>{TITLE_PAGE.noReasons}</Text>
+      )}
       {you.breakdown && (
         <Choice quiet onPress={() => setOpen(!open)}>
           <Text className={label}>{BREAKDOWN.title}</Text>
