@@ -24,7 +24,16 @@ async function brunoPhone(fixture: Fixture) {
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.unstubAllEnvs()
-    rmSync(auth, { recursive: true, force: true })
+    try {
+      rmSync(auth, { recursive: true, force: true })
+    } catch (error) {
+      // The auth pool may still hold the temporary SQLite file on Windows.
+      if (
+        process.platform !== 'win32' ||
+        (error as NodeJS.ErrnoException).code !== 'EPERM'
+      )
+        throw error
+    }
   })
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
@@ -142,8 +151,9 @@ test('Pedir filme reopens with the same visible request from words or the guide 
   const guided = await ask({ guide: { climas: ['leve'] } })
   expect(guided.request).toContain('leve')
   expect(quick.request).toBe(guided.request)
+  // A repeat of the exact words within ten minutes reopens the first Session (#547).
   const refined = await ask({
-    request: 'algo leve',
+    request: 'leve',
     guide: { quantos: ['1'], duracao: ['120'] },
   })
   expect(refined.cards).toHaveLength(1)
