@@ -237,16 +237,8 @@ function blocked() {
   }
 }
 
-function AndroidInstall({
-  migration,
-  row = false,
-}: {
-  migration: boolean
-  row?: boolean
-}) {
-  const hidden = useSyncExternalStore(subscribe, blocked, () => true)
-  const [later, setLater] = useState(false)
-  const { data: ready } = useQuery({
+function useStableApk() {
+  return useQuery({
     queryKey: [apk],
     retry: false,
     staleTime: 0,
@@ -266,7 +258,20 @@ function AndroidInstall({
       )
     },
   })
-  if (!ready || later || ((migration || !row) && hidden)) return null
+}
+
+function AndroidInstall({
+  migration,
+  row = false,
+}: {
+  migration: boolean
+  row?: boolean
+}) {
+  const hidden = useSyncExternalStore(subscribe, blocked, () => true)
+  const [later, setLater] = useState(false)
+  const { data: ready } = useStableApk()
+  const dismissible = migration || !row
+  if (!ready || later || (dismissible && hidden)) return null
   const Tag = row ? 'li' : 'aside'
   return (
     <Tag className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">
@@ -286,7 +291,7 @@ function AndroidInstall({
       >
         Baixar o Finder para Android
       </a>
-      {(migration || !row) && (
+      {dismissible && (
         <button
           type="button"
           className={buttonClass({ variant: 'quiet' })}

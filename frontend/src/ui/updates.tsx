@@ -37,11 +37,9 @@ function activate(worker: ServiceWorker) {
   })
 }
 
-export function Updates() {
-  const router = useRouter()
+function useWorkerUpdate() {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null)
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
   useEffect(() => {
     const stop = new AbortController()
     const { signal } = stop
@@ -75,6 +73,13 @@ export function Updates() {
           : 'Você está na versão mais recente.',
       )
   }
+  return { waiting, message, check, setMessage }
+}
+
+export function Updates() {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const { waiting, message, check, setMessage } = useWorkerUpdate()
   async function apply(worker: ServiceWorker) {
     const path = location.href
     const safe = () =>
