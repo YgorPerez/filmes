@@ -111,3 +111,25 @@
   z-index: 20;
   outline-color: #000c;
 }
+
+/* The expanded sheet has a persistent header of its own. */
+dialog[data-size='page'] [data-player]:not(:fullscreen) {
+  --player-room: 6rem;
+  scroll-margin-block: 0;
+}
+[data-player][data-expanded] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  width: 100dvw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  z-index: 100;
+}
+body:has([data-player][data-expanded]) {
+  overflow: hidden;
+}

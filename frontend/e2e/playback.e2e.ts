@@ -4,6 +4,7 @@ import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
   addHouseholdMember,
   createHousehold,
+  listCreate,
   markEpisodes,
   editSessionAttendees,
   removeHouseholdMember,
@@ -1082,6 +1083,7 @@ test('on a phone held upright a pause leaves only the controls, and turning it s
   await page.setViewportSize({ width: 844, height: 390 })
   await page.clock.runFor(1000)
   expect(await inFullscreen(page)).toBe(false)
+  expect((await video.boundingBox())?.height).toBeLessThan(390)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
@@ -3717,3 +3719,202 @@ test('video cache reuses verified bytes only in the authorized profile', async (
   valid = false
   expect(await load('five')).toBe(false)
 })
+
+test('a playing sheet keeps its video through the title URL and Back @layout', async ({
+  page,
+}, info) => {
+  await stubAudioTracks(page)
+  await loginAsBruno(page)
+  await page.goto('/explorar?tipo=serie&q=norte')
+  const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
+  await reactHydrated(poster)
+  await poster.click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Reproduzir T1E2' }).click()
+  const video = sheet.getByLabel('Reprodução de T1E2')
+  await expect(video).toBeVisible()
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.pause()
+    v.currentTime = 12
+    v.muted = true
+    v.dataset.preserved = 'yes'
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
+  })
+  const audio = () =>
+    video.evaluate(
+      (v: HTMLVideoElement) =>
+        Array.from(
+          (
+            v as HTMLVideoElement & {
+              audioTracks: ArrayLike<{ enabled: boolean; language: string }>
+            }
+          ).audioTracks,
+        ).find((track) => track.enabled)?.language,
+    )
+  const language = await audio()
+  expect(language).toBeTruthy()
+  async function expectPausedEpisode() {
+    await expect(video).toHaveAttribute('data-preserved', 'yes')
+    await expect(video).toHaveJSProperty('paused', true)
+    await expect(video).toHaveJSProperty('currentTime', 12)
+    await expect(video).toHaveJSProperty('muted', true)
+    expect(await shownSubtitle(video)).toBe('pt-BR')
+    expect(await audio()).toBe(language)
+  }
+  await sheet.getByRole('link', { name: 'Abrir página' }).click()
+  await expect(page).toHaveURL(/\/serie\/tt9050703$/)
+  await snap(page, info, 'title-episode')
+  await expect(sheet).toHaveAttribute('data-size', 'page')
+  await expectPausedEpisode()
+  await expect(video).toBeInViewport({ ratio: 0.99 })
+  await snap(page, info, 'expanded-episode', sheet)
+  await page.goBack()
+  await expect(sheet).toHaveAttribute('data-size', 'tall')
+  await expectPausedEpisode()
+  await page.goBack()
+  await expect(video).toHaveCount(0)
+})
+
+for (const attempt of [1, 2]) {
+  const step = attempt === 1 ? 'discovering' : 'replacing'
+  test(`opening a film page from a list while ${step} a source keeps the original request @layout`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    const list = await engineRun((engine) =>
+      engine.run(
+        listCreate({
+          title: 'Faróis',
+          ranked: false,
+          visibility: 'private',
+          items: [{ film: 'tt9000101' }],
+        }),
+        { owner: 'bruno' },
+      ),
+    )
+    const origin = '/explorar?lista_id=' + list.id
+    await page.goto(origin)
+    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    if (attempt === 2) {
+      await page.route('**/fixture.webm', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'video/webm',
+          body: 'broken',
+        }),
+      )
+    }
+    const release = Promise.withResolvers<void>()
+    let requests = 0
+    await page.route('**/api/tv/resolver', async (route) => {
+      requests++
+      if (requests === attempt) await release.promise
+      await route.continue()
+    })
+    try {
+      await sheet
+        .getByRole('button', { name: /^(Assistir filme|Continuar de .*)$/ })
+        .click()
+      await expect.poll(() => requests).toBe(attempt)
+      await sheet.getByRole('link', { name: 'Abrir página' }).click()
+      await expect(page).toHaveURL(/\/filme\/tt9000101$/)
+      await expect(sheet).toHaveAttribute('data-size', 'page')
+    } finally {
+      release.resolve()
+    }
+    const video = sheet.locator('video')
+    await expect(video).toBeVisible()
+    await expect(video).toHaveJSProperty('paused', false)
+    await expect(video).toBeInViewport({ ratio: 0.99 })
+    await page.goBack()
+    await expect(sheet).toHaveAttribute('data-size', 'tall')
+    await expect(video).toHaveJSProperty('paused', false)
+    expect(requests).toBe(attempt)
+    await sheet
+      .getByRole('button', { name: 'Fechar', exact: true })
+      .first()
+      .click()
+    await expect(page.locator('video')).toHaveCount(0)
+    await expect(page).toHaveURL(origin)
+    await expect(poster).toBeVisible()
+  })
+}
+
+for (const surface of ['sheet', 'title']) {
+  test(`a refused fullscreen request fills the visible phone viewport on the ${surface} and allows a native retry @layout`, async ({
+    page,
+    isMobile,
+  }, info) => {
+    test.skip(!isMobile, 'Touch rotation')
+    await loginAsBruno(page)
+    await page.addInitScript(() => {
+      HTMLElement.prototype.requestFullscreen = () =>
+        Promise.reject(new Error('Denied'))
+    })
+    if (surface === 'sheet') {
+      await page.goto('/explorar?q=farol')
+      const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+      await reactHydrated(poster)
+      await poster.click()
+    } else {
+      await page.goto('/filme/tt9000101')
+    }
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    const video = await startFilm(page, start)
+    const frame = page.locator('[data-player]')
+    const enter = frame.getByRole('button', { name: 'Tela cheia', exact: true })
+    const back = frame.getByRole('button', { name: 'Voltar', exact: true })
+    const original = await video.elementHandle()
+    const position = await video.evaluate(
+      (v: HTMLVideoElement) => v.currentTime,
+    )
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 844, height: 390 })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(position)
+    await snap(page, info, 'fallback-landscape-' + surface, frame)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    await back.click()
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    // Restore the inherited browser API while the fallback is still visible.
+    await page.evaluate(() =>
+      Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen'),
+    )
+    await enter.click()
+    await expect.poll(() => inFullscreen(page)).toBe(true)
+    await back.click()
+    await expect.poll(() => inFullscreen(page)).toBe(false)
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    expect(
+      await original.evaluate(
+        (v: HTMLVideoElement) => v.isConnected && !v.paused,
+      ),
+    ).toBe(true)
+  })
+}
