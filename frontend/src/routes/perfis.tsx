@@ -263,31 +263,40 @@ function CasaPlayer({
     position: 0,
     profile: chooser.playbackProfile,
   }
-  if (item.kind !== 'show')
-    return (
-      <>
+  return (
+    <>
+      {item.kind === 'show' ? (
+        <CasaShow selected={selected} playback={playback} />
+      ) : (
         <FilmPlayer {...playback} />
-        {remove}
-      </>
-    )
+      )}
+      {remove}
+    </>
+  )
+}
+
+function CasaShow({
+  selected,
+  playback,
+}: {
+  selected: NonNullable<View['selected']>
+  playback: ComponentProps<typeof CasaEpisodes>['playback']
+}) {
+  const item = playback.details
   if (!selected.seasons.length)
     return (
       <>
         <p>Nenhum episódio disponível nesta Casa.</p>
         {item.synopsis && <p>{item.synopsis}</p>}
-        {remove}
       </>
     )
   return (
-    <>
-      <CasaEpisodes
-        journey={selected.journey}
-        playback={playback}
-        seasons={selected.seasons}
-        resume={resumeNow ? item.episode?.episode : undefined}
-      />
-      {remove}
-    </>
+    <CasaEpisodes
+      journey={selected.journey}
+      playback={playback}
+      seasons={selected.seasons}
+      resume={playback.resumeNow ? item.episode?.episode : undefined}
+    />
   )
 }
 
@@ -375,45 +384,63 @@ function CasaEpisodes({
         aria-label="Temporadas"
         className="flex flex-col gap-4"
       >
-        <EpisodePicker
+        <CasaEpisodePicker
           selection={show.selection}
           resume={resume}
           seasons={seasons}
-          season={(number, children) => (
-            <section key={number} className="flex flex-col gap-3">
-              <h2 className="text-title-m">Temporada {number}</h2>
-              <ul className="flex flex-col gap-3">{children}</ul>
-            </section>
-          )}
-          row={(episode, playing, select, advance) => (
-            <li
-              id={episode.episode}
-              key={episode.episode}
-              className="flex flex-col gap-2"
-            >
-              <h3 className="text-title-s">
-                {episode.code} · {episode.title}
-              </h3>
-              <div>
-                <EpisodeAction
-                  {...playback}
-                  details={{ ...playback.details, episodeTitle: episode.title }}
-                  playing={playing}
-                  select={select}
-                  episode={{
-                    episodeId: episode.episode,
-                    season: episode.season,
-                    episode: episode.number,
-                    code: episode.code,
-                  }}
-                  advance={(id) => advance(id, playback.household)}
-                />
-              </div>
-            </li>
-          )}
+          playback={playback}
         />
       </section>
     </>
+  )
+}
+
+function CasaEpisodePicker({
+  selection,
+  resume,
+  seasons,
+  playback,
+}: Omit<ComponentProps<typeof CasaEpisodes>, 'journey'> & {
+  selection: ReturnType<typeof useShowControls>['selection']
+}) {
+  return (
+    <EpisodePicker
+      selection={selection}
+      resume={resume}
+      seasons={seasons}
+      season={(number, children) => (
+        <section key={number} className="flex flex-col gap-3">
+          <h2 className="text-title-m">Temporada {number}</h2>
+          <ul className="flex flex-col gap-3">{children}</ul>
+        </section>
+      )}
+      row={(episode, playing, select, advance) => (
+        <li
+          id={episode.episode}
+          key={episode.episode}
+          className="flex flex-col gap-2"
+        >
+          <h3 className="text-title-s">
+            {episode.code} · {episode.title}
+          </h3>
+          <div>
+            <EpisodeAction
+              {...playback}
+              details={{ ...playback.details, episodeTitle: episode.title }}
+              playing={playing}
+              select={select}
+              episode={{
+                episodeId: episode.episode,
+                season: episode.season,
+                episode: episode.number,
+                code: episode.code,
+              }}
+              advance={(id) => advance(id, playback.household)}
+            />
+          </div>
+        </li>
+      )}
+    />
   )
 }
 

@@ -2382,20 +2382,9 @@ function addressOf(page: FilmPage, address: string | undefined) {
   return page.kind === 'film' ? { film: address } : { show: address }
 }
 
-function FilmView({
-  page,
-  view = null,
-  done,
-  heading = 'h1',
-  address,
-  session,
-  ...own
-}: FilmViewProps) {
-  const { viewer } = page
-  const providers = view?.watch ?? null
-  const pageAddress = addressOf(page, address)
-  const playback = viewer?.episodePlayback
-  const show = useShowControls(
+function usePageShowControls(page: FilmPage, view: TitlePage | null) {
+  const playback = page.viewer?.episodePlayback
+  return useShowControls(
     playback
       ? page.seasons.flatMap((s) =>
           s.episodes.filter(
@@ -2405,6 +2394,20 @@ function FilmView({
       : [],
     view?.journey && { ...view.journey, interrupted: playback?.interrupted },
   )
+}
+
+function FilmView({
+  page,
+  view = null,
+  done,
+  heading = 'h1',
+  address,
+  session,
+  ...own
+}: FilmViewProps) {
+  const providers = view?.watch ?? null
+  const pageAddress = addressOf(page, address)
+  const show = usePageShowControls(page, view)
   return (
     <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
@@ -2430,8 +2433,8 @@ function FilmView({
         </div>
         <div className={READ}>
           <FilmSynopsis page={page} />
-          {viewer && (
-            <WhyLines viewer={viewer} breakdown={view?.you?.breakdown} />
+          {page.viewer && (
+            <WhyLines viewer={page.viewer} breakdown={view?.you?.breakdown} />
           )}
           {session?.people}
           {page.kind === 'show' && (

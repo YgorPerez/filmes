@@ -3677,6 +3677,12 @@ async function browserSeries(
   return { rows, seasons, enabled: false }
 }
 
+function browserFilters(explore: string, group?: StoredGroup) {
+  const filters = Object.fromEntries(new URLSearchParams(explore))
+  if (!group && filters.grupo && filters.tipo !== 'serie') return
+  return filters
+}
+
 /** Explorar on a shared browser: the page of the filters, with what the
  * chooser left half watched for the cards (#1973). */
 async function exploreView<
@@ -3696,18 +3702,15 @@ async function exploreView<
 ) {
   const engine = appEngine()
   const picker = { ...casa, selected: null }
-  const filters = Object.fromEntries(new URLSearchParams(ask.explore))
-  if (!group && filters.grupo && filters.tipo !== 'serie') return picker
+  const filters = browserFilters(ask.explore, group)
+  if (!filters) return picker
   const page = await discovery(engine, ask.person, filters, casa, group)
   if (page === false) return picker
   if (page && 'locked' in page) return { ...picker, locked: page.locked }
   const ids = discoveryAttendees(group, ask.person, filters.grupo)
   entry.discovery = { attendees: ids, session: ask.session }
   const groupShelf = group !== undefined && group.explore === undefined
-  const progress = await engine.run(
-    sharedProgress(entry.access, ask.chooser, episodeAvailability()),
-  )
-  const unfinished = progress.exitCode === 0 ? progress.output : []
+  const unfinished = await unfinishedTitles(engine, entry, ask.chooser)
   return {
     ...casa,
     selected: {
@@ -3721,10 +3724,21 @@ async function exploreView<
   }
 }
 
+async function unfinishedTitles(
+  engine: Engine,
+  entry: SharedSession,
+  chooser: string,
+) {
+  const progress = await engine.run(
+    sharedProgress(entry.access, chooser, episodeAvailability()),
+  )
+  return progress.exitCode === 0 ? progress.output : []
+}
+
 async function browserJourney(
   film: string | undefined,
   person: string,
-  titles: readonly { id: string; kind?: string }[],
+  titles: readonly BrowserTitle[],
 ) {
   if (!film || !titles.some((t) => t.id === film && t.kind === 'show')) return
   return readShowJourney(appEngine(), film, person)
@@ -3780,8 +3794,30 @@ export async function householdView(
         selection,
       },
     )
-  const useSaved = mode === 'saved' && !film
-  const home = { scope, chooser, enabled, group }
+  return homeView(entry, casa, selection, {
+    home: { scope, chooser, enabled, group },
+    rows,
+    film,
+    useSaved: mode === 'saved' && !film,
+  })
+}
+
+async function homeView<C extends object, S extends object>(
+  entry: SharedSession,
+  casa: C,
+  selection: S,
+  {
+    home,
+    rows,
+    film,
+    useSaved,
+  }: {
+    home: Parameters<typeof sessionHome>[1]
+    rows: Awaited<ReturnType<typeof browserSeries>>['rows']
+    film?: string
+    useSaved: boolean
+  },
+) {
   const { own, cached } = await sessionHome(entry, home, useSaved)
   if (!own) return null
   const shelves = [...own.shelves, ...rows]
@@ -3792,17 +3828,32 @@ export async function householdView(
       ...selection,
       shelves,
       home: own.home,
-      journey: film
-        ? await browserJourney(film, chooser, [
-            ...shelves.flatMap<{ id: string; kind?: string }>(
-              (row) => row.films,
-            ),
-            ...own.home.unfinished,
-            ...(group?.films ?? []),
-          ])
-        : undefined,
+      journey: await homeJourney(
+        film,
+        home.chooser,
+        shelves,
+        own.home.unfinished,
+        home.group,
+      ),
     },
   }
+}
+
+type BrowserTitle = { id: string; kind?: string }
+
+function homeJourney(
+  film: string | undefined,
+  chooser: string,
+  shelves: readonly { films: readonly BrowserTitle[] }[],
+  unfinished: readonly BrowserTitle[],
+  group: StoredGroup | undefined,
+) {
+  if (!film) return
+  return browserJourney(film, chooser, [
+    ...shelves.flatMap((row) => row.films),
+    ...unfinished,
+    ...(group?.films ?? []),
+  ])
 }
 
 async function sessionHome(

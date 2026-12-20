@@ -331,15 +331,17 @@ async function filmPageFor(
   return null
 }
 
-function excludeAmbiguousEpisodes(
+function assignEpisodeHouseholds(
   page: FilmPage,
   households: Record<string, string>,
+  addon: string | undefined,
 ) {
   const seen = new Set<string>()
   for (const season of page.seasons) {
     for (const episode of season.episodes) {
       const key = `${episode.season}:${episode.number}`
       if (seen.has(key)) delete households[key]
+      else if (addon) households[key] = addon
       seen.add(key)
     }
   }
@@ -373,11 +375,7 @@ async function showPlayback(
     episodeHouseholds(run, viewer, page.id, members, saved?.household),
     addonHousehold(run, viewer, members, saved?.household),
   ])
-  if (addon)
-    for (const season of page.seasons)
-      for (const e of season.episodes)
-        households[e.season + ':' + e.number] = addon
-  excludeAmbiguousEpisodes(page, households)
+  assignEpisodeHouseholds(page, households, addon)
   const episodePlayback = Object.keys(households).length
     ? {
         households,

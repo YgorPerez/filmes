@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { type ReactNode, useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 import { EpisodeAction } from './film-watch'
 import { AppLink, BusyLabel } from './ds/button'
@@ -683,6 +683,15 @@ type ShowSeasonsProps = {
   watchedEpisodes?: readonly string[]
 }
 
+function seasonList(number: number, children: ReactNode) {
+  return (
+    <div key={number} className="flex flex-col gap-1">
+      <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
+      <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
+    </div>
+  )
+}
+
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
 export function ShowSeasons({
@@ -724,12 +733,7 @@ export function ShowSeasons({
         key={page.id}
         resume={resume}
         seasons={page.seasons}
-        season={(number, children) => (
-          <div key={number} className="flex flex-col gap-1">
-            <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
-            <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
-          </div>
-        )}
+        season={seasonList}
         row={(episode, playing, select, advance, household) => (
           <EpisodeRow
             key={episode.episode}

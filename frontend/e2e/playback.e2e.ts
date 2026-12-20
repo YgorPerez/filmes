@@ -1326,6 +1326,15 @@ async function startGroupFilm(
   return video
 }
 
+async function casaEpisodeControls(page: Page) {
+  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await expect(
+    page.getByRole('button', { name: 'Escolher episódio' }),
+  ).toBeVisible()
+  return start
+}
+
 test('Casa series playback resumes for each viewer and binds progress to the resolved episode', async ({
   page,
 }, info) => {
@@ -1342,11 +1351,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .locator('..')
     .getByRole('link', { name: /Estação Norte/ })
     .click()
-  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
-  await reactHydrated(start)
-  await expect(
-    page.getByRole('button', { name: 'Escolher episódio' }),
-  ).toBeVisible()
+  const start = await casaEpisodeControls(page)
   await snap(page, info, 'casa-episodes')
   const read = page.waitForResponse('**/api/casa/posicao')
   await start.click()
