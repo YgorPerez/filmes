@@ -1,12 +1,18 @@
 import { progressPercent } from '@filmes/finder/progress'
 
 export function EstimateBar({ estimate }: { estimate: string }) {
+  const percent = progressPercent(estimate)
   return (
-    <progress
+    <div
+      role="progressbar"
       aria-label={estimate}
-      value={progressPercent(estimate)}
-      max={100}
-      className="h-2 w-full max-w-sm overflow-hidden rounded-full border-0 bg-lifted accent-brand [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-lifted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-brand [&::-webkit-progress-value]:transition-[width] motion-reduce:[&::-webkit-progress-value]:transition-none"
-    />
+      aria-valuenow={percent}
+      className="h-2 w-full max-w-sm overflow-hidden rounded-full bg-lifted"
+    >
+      <div
+        className="h-full rounded-full bg-brand"
+        style={{ width: percent + '%' }}
+      />
+    </div>
   )
 }
