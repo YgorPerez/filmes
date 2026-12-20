@@ -1,10 +1,14 @@
+import { createPortal } from 'react-dom'
 import { APP_PAGE } from '#/content/offline-path'
 import { useRouter } from '@tanstack/react-router'
 import { useRouteContext } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { formButtonClass } from './ds/button-class'
 
-type Status = 'slow' | { retry: string } | null
+const playingSheet = () =>
+  document.querySelector('dialog[open]:has([data-playing], [data-player])')
+
+type Status = { slow: boolean; retry: () => void; cancel: () => void } | null
 function observe(
   router: ReturnType<typeof useRouter>,
   setStatus: React.Dispatch<React.SetStateAction<Status>>,
@@ -12,7 +16,10 @@ function observe(
   let returning: string | undefined
   let warn: number | undefined
   let end: number | undefined
+  const pendingMs = router.options.defaultPendingMs
   function clear() {
+    if (router.options.defaultPendingMs === Infinity)
+      router.options.defaultPendingMs = pendingMs
     window.clearTimeout(warn)
     window.clearTimeout(end)
   }
@@ -23,13 +30,35 @@ function observe(
       if (returning === toLocation.href) return
       returning = undefined
       setStatus(null)
-      if (!hrefChanged) return
-      warn = window.setTimeout(() => setStatus('slow'), 3000)
+      const playing = playingSheet()
+      // Revealing the destination skeleton would unmount the playing video.
+      if (playing) router.options.defaultPendingMs = Infinity
+      if (!hrefChanged && !playing) return
+      const retry = () => {
+        clear()
+        setStatus(null)
+        returning = undefined
+        if (router.latestLocation.href === toLocation.href)
+          void router.invalidate({
+            forcePending: !playing,
+            filter: (match) => match.pathname === toLocation.pathname,
+          })
+        else router.history.replace(toLocation.href, toLocation.state)
+      }
+      const cancel = () => {
+        clear()
+        setStatus(null)
+        router.history.replace(fromLocation?.href ?? '/', fromLocation?.state)
+      }
+      warn = window.setTimeout(
+        () => setStatus({ slow: true, retry, cancel }),
+        3000,
+      )
+      if (playing) return
       end = window.setTimeout(() => {
-        // A new history transaction supersedes the stalled loader, even if it ignores abort.
         returning = fromLocation?.href ?? '/'
-        setStatus({ retry: toLocation.href })
-        router.history.replace(returning)
+        setStatus({ slow: false, retry, cancel: () => setStatus(null) })
+        router.history.replace(returning, fromLocation?.state)
       }, 10000)
     },
   )
@@ -103,33 +132,32 @@ export default function NavigationRecovery() {
   useEffect(() => observe(router, setStatus), [router])
   useEffect(() => documents(setDestination), [])
   function back() {
-    if (status && status !== 'slow') return setStatus(null)
-    if (!destination) return history.back()
+    if (!destination) return status?.cancel()
     window.stop()
     setDestination(null)
   }
 
   if (!status && !destination) return null
-  return (
+  const sheet = playingSheet()
+  const alert = (
     <div
       role="alert"
-      className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-sm bg-raised p-4 text-fg"
+      className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-2 bg-raised p-4 border-b border-line text-fg"
     >
-      <p>
-        {destination || status === 'slow'
+      <p className="basis-full text-center text-body-m">
+        {destination || status?.slow
           ? 'A página está demorando.'
           : 'O tempo de espera acabou.'}
       </p>
       <button
         type="button"
         className={formButtonClass()}
-        onClick={() =>
-          destination
-            ? location.assign(destination)
-            : status && status !== 'slow'
-              ? location.assign(status.retry)
-              : location.reload()
-        }
+        onClick={() => {
+          if (!destination) return status?.retry()
+          window.stop()
+          setDestination(null)
+          location.assign(destination)
+        }}
       >
         Tentar de novo
       </button>
@@ -138,8 +166,9 @@ export default function NavigationRecovery() {
         className={formButtonClass({ variant: 'option' })}
         onClick={back}
       >
-        Voltar
+        {status?.slow || sheet ? 'Cancelar' : 'Voltar'}
       </button>
     </div>
   )
+  return sheet ? createPortal(alert, sheet) : alert
 }
