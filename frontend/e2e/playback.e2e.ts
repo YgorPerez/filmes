@@ -3441,3 +3441,120 @@ test('two media errors keep the position on the third file and exhaust without a
   ).toHaveAttribute('href', /file=c/)
   expect(requests).toEqual([[], ['a'], ['a', 'b']])
 })
+
+test('video cache reuses verified bytes only in the authorized profile', async ({
+  page,
+  context,
+}) => {
+  await enterCasa(page)
+  await page.goto('/perfis?ajustes=aparelho')
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  const clip = readFileSync(new URL('fixture.webm', import.meta.url))
+  let etag = '"fixture"'
+  let cors = true
+  let valid = true
+  let allowed = true
+  await context.route('**/test-clip.webm*', async (route) => {
+    if (!allowed) return route.fulfill({ status: 403 })
+    const body = valid ? clip : Buffer.alloc(clip.length)
+    return route.fulfill({
+      status: 206,
+      headers: {
+        'content-range': 'bytes 0-' + (clip.length - 1) + '/' + clip.length,
+        'content-length': String(clip.length),
+        'content-type': 'video/webm',
+        'access-control-allow-origin': cors ? '*' : 'https://elsewhere.example',
+        'access-control-expose-headers': 'etag,content-range',
+        etag,
+        'cache-control': 'no-cache',
+      },
+      body,
+    })
+  })
+  let ticket = 0
+  const load = (scope: string, fileId = 'a'.repeat(64)) =>
+    page.evaluate(
+      ({ scope, n, fileId }) =>
+        new Promise<boolean>((resolve) => {
+          const video = document.createElement('video')
+          const url = 'https://media.example/test-clip.webm?ticket=' + n
+          const channel = new MessageChannel()
+          navigator.serviceWorker.controller!.postMessage(
+            {
+              type: 'finder-video',
+              url,
+              scope,
+              fileId,
+            },
+            [channel.port2],
+          )
+          video.onloadeddata = () => resolve(true)
+          video.onerror = () => resolve(false)
+          channel.port1.onmessage = () => {
+            channel.port1.close()
+            video.src = url
+            video.load()
+          }
+        }),
+      { scope, n: ++ticket, fileId },
+    )
+  expect(await load('one')).toBe(true)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async () =>
+          (await (await caches.open('finder-video-v1')).keys()).length,
+      ),
+    )
+    .toBe(1)
+  valid = false
+  expect(await load('one')).toBe(true)
+  etag = '"changed"'
+  expect(await load('one')).toBe(false)
+  etag = 'W/"fixture"'
+  expect(await load('one')).toBe(false)
+  etag = '"fixture"'
+  expect(await load('two')).toBe(false)
+  expect(await load('one', 'b'.repeat(64))).toBe(false)
+  cors = false
+  expect(await load('one')).toBe(false)
+  valid = true
+  expect(await load('one')).toBe(true)
+  valid = false
+  cors = true
+  allowed = false
+  expect(await load('one')).toBe(false)
+  allowed = true
+  expect(await load('one')).toBe(true)
+  const clear = page.getByRole('button', { name: 'Limpar vídeos' })
+  await reactHydrated(clear)
+  await clear.click()
+  await expect(
+    page.getByText('Trechos removidos deste navegador.'),
+  ).toBeVisible()
+  expect(await load('one')).toBe(false)
+
+  await page.getByRole('button', { name: '256 MB' }).first().click()
+  await expect(page.getByText(/Limite de 256 MB salvo/)).toBeVisible()
+  // Exercise the persisted setting with just two small videos.
+  await page.evaluate(async () => {
+    const settings = await caches.open('finder-video-settings')
+    await settings.put('/__finder_video_limit', new Response('1'))
+  })
+  valid = true
+  expect(await load('third')).toBe(true)
+  expect(await load('fourth')).toBe(true)
+  valid = false
+  expect(await load('fourth')).toBe(true)
+  expect(await load('third')).toBe(false)
+  await page
+    .getByRole('button', { name: 'Desativar', exact: true })
+    .first()
+    .click()
+  await expect(page.getByText('Cache de vídeo desativado.')).toBeVisible()
+  valid = true
+  expect(await load('five')).toBe(true)
+  valid = false
+  expect(await load('five')).toBe(false)
+})

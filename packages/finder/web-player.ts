@@ -1729,6 +1729,13 @@ export function usePlayer(
   )
   return {
     ...shared,
+    cacheScope: JSON.stringify([
+      props.household,
+      props.person,
+      props.shared?.viewers.map(({ person }) => person),
+      props.film,
+      props.episode?.episodeId,
+    ]),
     video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {
