@@ -1738,6 +1738,23 @@ export async function serveTvAction(request: TvCommand) {
   return tvAction(request, owner, origin, appEngine(), pairing)
 }
 
+async function deviceGuide(engine: Engine) {
+  const [panel, moods] = await Promise.all([
+    panelChoices(engine),
+    engine.run(readMoods),
+  ])
+  if (panel.exitCode !== 0) return result(panel)
+  if (moods.exitCode !== 0) return result(moods)
+  const { browse, sliders, popularTags } = panel.output
+  if (!browse) return response({ error: 'unavailable' }, 503)
+  const choices = moodChoices(moods.output)
+  return response({
+    lists: listOptionsOf(browse, choices, popularTags),
+    moods: choices.moods,
+    sliders,
+  })
+}
+
 async function deviceFilmRequest(
   engine: Engine,
   token: string,
@@ -1751,22 +1768,15 @@ async function deviceFilmRequest(
     return result(await engine.run(tvSession(token, body.attendees)))
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
-  if (body.guide === true) {
-    const [panel, moods] = await Promise.all([
-      panelChoices(engine),
-      engine.run(readMoods),
-    ])
-    if (panel.exitCode !== 0) return result(panel)
-    if (moods.exitCode !== 0) return result(moods)
-    const { browse, sliders, popularTags } = panel.output
-    if (!browse) return response({ error: 'unavailable' }, 503)
-    const choices = moodChoices(moods.output)
-    return response({
-      lists: listOptionsOf(browse, choices, popularTags),
-      moods: choices.moods,
-      sliders,
-    })
-  }
+  if (body.guide === true) return deviceGuide(engine)
+  return submitDeviceRequest(engine, token, body)
+}
+
+async function submitDeviceRequest(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
   const form = deviceRequestFields(body)
   if (!form) return invalid()
   const parsed = parseSessionRequest(form)
