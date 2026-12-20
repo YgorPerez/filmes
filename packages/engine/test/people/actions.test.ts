@@ -969,6 +969,11 @@ Amiga da faculdade.
   describe('the swipe tutorial', () => {
     test('is kept once, on today, and read back', async () => {
       const fixture = useFixture()
+      const original = fixture.docs.read(file('teo'))
+      fixture.docs.write(
+        file('teo'),
+        original.replace('---', '---\nswipe_tutorial: 2026-11-19'),
+      )
       expect(await fixture.ok(swipeTutorialSeen('teo'))).toBeNull()
 
       const first = await fixture.ok(

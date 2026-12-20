@@ -244,9 +244,18 @@ async function filmAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
+  return applyFilmAction(request.data, film, poster, people, unseen)
+}
+export async function applyFilmAction(
+  data: FilmActionCommand['data'],
+  film: string,
+  poster: Owner,
+  people: People,
+  unseen: UnseenSends,
+) {
   const back = (query: string) =>
     destination(`/filme/${encodeURIComponent(film)}?${query}`)
-  const action = parseFilmAction(request.data)
+  const action = parseFilmAction(data)
   if (action === null) return back('erro=pedido')
   if (action.kind === 'unsee' || action.kind === 'restore')
     return back(await unseeAction(action, unseen, poster, film))

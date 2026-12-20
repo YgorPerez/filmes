@@ -25,7 +25,12 @@ import {
 } from '#/content/gallery-search'
 import { activeFilters, type FilterState } from './ds/filter-state'
 import { SESSIONS } from './billboard-lines'
-import type { PanelSlider, PopularTag, TagMatch } from '@filmes/engine'
+import type {
+  PanelSlider,
+  PopularTag,
+  TagMatch,
+  SeenReaction,
+} from '@filmes/engine'
 import { capitalized, DJ_PANEL } from './household-settings'
 import { WATCH } from './service-ids'
 import { ratingText } from './ds/nota'
@@ -1252,8 +1257,15 @@ export const PAIRWISE = {
     title: 'O que responderam pelo link',
     lead: 'Pelo link, cada um contou o que já viu e do que gosta. Grave para usar nas próximas listas, ou descarte.',
     prefers: (chosen: string, other: string) => `Preferiu ${chosen} a ${other}`,
-    saw: (film: string, liked: boolean) =>
-      liked ? `Viu e gostou de ${film}` : `Viu e não gostou de ${film}`,
+    saw: (film: string, reaction: SeenReaction) =>
+      'Viu e ' +
+      {
+        love: 'gostou muito de ',
+        like: 'gostou de ',
+        dislike: 'não gostou de ',
+        hate: 'odiou ',
+      }[reaction] +
+      film,
     record: (name: string) => `Gravar no gosto de ${name}`,
     discard: 'Descartar',
     sending: 'Salvando…',

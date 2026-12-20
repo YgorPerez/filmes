@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { Updates } from './updates'
+import { InstallRow } from './install-sheet'
 import { HISTORY_PATH, BLOCKED_PATH } from '#/content/person-action'
 import {
   AUDIO_PROFILE_PATH,
@@ -15,10 +16,6 @@ import { Landing } from './landing'
 
 // Você's landing (#1419), apart from `feed.tsx` so Amigos' Feed does not
 // carry it (#1976).
-
-const InstallRow = lazy(async () => ({
-  default: (await import('./install-sheet')).InstallRow,
-}))
 
 const { friends, you } = TAB_LANDINGS
 
@@ -134,10 +131,9 @@ export function YouLanding({
           title={you.settings}
           items={settingsLinks(admin, pushFailing)}
         >
-          <Suspense fallback={null}>
-            <InstallRow />
-          </Suspense>
+          <InstallRow />
         </LinkList>
+        <Updates />
         <Logout />
       </div>
     </Landing>

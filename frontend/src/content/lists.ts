@@ -273,27 +273,6 @@ export const cloneList = createServerFn({ method: 'POST' })
     return serveClone({ ...requestContext(), data })
   })
 
-export const createList = createServerFn({ method: 'POST' })
-  .validator((data: { title: string }) => ({ title: text(data.title) }))
-  .handler(async ({ data }) => {
-    const { serveCreate } = await import('#/platform/lists')
-    return serveCreate({ ...requestContext(), data })
-  })
-
-export const removeList = createServerFn({ method: 'POST' })
-  .validator(listId)
-  .handler(async ({ data }) => {
-    const { serveRemove } = await import('#/platform/lists')
-    return serveRemove({ ...requestContext(), data })
-  })
-
-export const saveList = createServerFn({ method: 'POST' })
-  .validator(listEdit)
-  .handler(async ({ data }) => {
-    const { serveSave } = await import('#/platform/lists')
-    return serveSave({ ...requestContext(), data })
-  })
-
 export const historyInput = input({
   action: 'acao',
   origin: 'origem',

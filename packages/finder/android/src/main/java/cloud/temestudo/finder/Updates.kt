@@ -7,23 +7,62 @@ import java.io.InputStream
 
 data class Update(val code: Int, val sha256: String)
 
-fun offerUpdate(activity: Activity, channel: String, body: String, manual: Boolean = false, install: (Update) -> Unit) {
+private val Activity.bundles get() = (application as? FinderApplication)?.updates
+private val Activity.running get() = bundles?.version ?: BuildConfig.VERSION_CODE
+private val Activity.preferences get() = getSharedPreferences("finder_updates", 0)
+
+private fun JSONArray.summary(from: Int, through: Int) = (0 until length()).mapNotNull {
+    val entry = optJSONObject(it) ?: return@mapNotNull null
+    val code = entry.optInt("code")
+    if (code <= from || code > through) return@mapNotNull null
+    if (!entry.has("name")) return@mapNotNull null
+    val notes = entry.optString("notes")
+    "${entry.getString("name")} · $code" + if (notes.isBlank()) "" else "\n$notes"
+}.joinToString("\n\n")
+
+internal fun showNews(activity: Activity) {
+    val prefs = activity.preferences
+    val code = activity.running
+    if (!prefs.contains("seen")) prefs.edit().putInt("seen", code).apply()
+    val from = prefs.getInt("seen", code)
+    if (from >= code || activity.isDestroyed || activity.isFinishing) return
+    val news = JSONArray(prefs.getString("history", null) ?: return).summary(from, code)
+    if (news.isBlank()) return
+    AlertDialog.Builder(activity).setTitle("Novidades do Finder").setMessage(news)
+        .setPositiveButton("Entendi", null)
+        .setOnDismissListener { prefs.edit().putInt("seen", code).apply() }
+        .show().cinemaDialog()
+}
+
+fun offerUpdate(
+    activity: Activity, channel: String, body: String, manual: Boolean = false,
+    prepared: Boolean = false, safe: () -> Boolean = { true }, install: (Update) -> Unit,
+) {
     val history = JSONArray(body)
     val latest = history.getJSONObject(0)
     val update = Update(latest.getInt("code"), latest.getString("sha256"))
-    val newer = update.code > BuildConfig.VERSION_CODE
-    if (!newer && !manual) return
-    val versions = (0 until history.length()).joinToString("\n") {
-        val entry = history.getJSONObject(it)
-        "${entry.getString("name")} · ${entry.getInt("code")}"
+    val newer = update.code > activity.running
+    if (!manual && (!newer || prepared || !safe())) return
+    val title = when {
+        !newer -> "Finder atualizado"
+        prepared -> "Atualização pronta"
+        else -> "Instalar APK ${latest.getString("name")}?"
     }
-    val title = if (newer) "Atualizar para ${latest.getString("name")}?" else "Finder atualizado"
+    val status = when {
+        !newer -> ""
+        !safe() -> "\n\nTermine a atividade em andamento antes de atualizar."
+        prepared -> "\n\nO Finder vai atualizar na próxima abertura ou agora, se preferir."
+        else -> ""
+    }
     val label = if (channel == "teste") "de teste" else "estável"
+    val versions = history.summary(0, Int.MAX_VALUE)
     val dialog = AlertDialog.Builder(activity)
         .setTitle(title)
-        .setMessage("Versão instalada: ${BuildConfig.VERSION_NAME}\nCanal $label\n\nHistórico de versões\n$versions")
+        .setMessage("APK ${BuildConfig.VERSION_NAME} · Finder ${activity.running}\nCanal $label$status\n\nHistórico de versões\n$versions")
         .setNegativeButton(if (newer) "Agora não" else "Fechar", null)
-    if (newer) dialog.setPositiveButton("Instalar") { _, _ -> install(update) }
+    if (newer && safe()) dialog.setPositiveButton(if (prepared) "Atualizar agora" else "Instalar") { _, _ ->
+        if (safe() && updateChannel(activity) == channel) install(update)
+    }
     dialog.show().cinemaDialog()
 }
 
@@ -60,18 +99,40 @@ fun checkUpdates(
     activity: Activity,
     channel: String,
     manual: Boolean,
+    safe: () -> Boolean = { true },
     fetch: (Activity, String, Boolean, (InputStream) -> () -> Unit) -> Unit = ::fetch,
 ) {
     fetch(activity, "$channel/versions.json", manual) { body ->
         val json = body.bufferedReader().readText()
         return@fetch {
             if (updateChannel(activity) == channel) {
-                offerUpdate(activity, channel, json, manual) { update ->
+                val latest = JSONArray(json).getJSONObject(0)
+                activity.preferences.edit().putString("history", json).apply()
+                val bundles = activity.bundles
+                if (bundles != null && bundles.accepts(latest, channel)) {
+                    fun offerPrepared() {
+                        if (updateChannel(activity) == channel) {
+                            offerUpdate(activity, channel, json, manual, true, safe) {
+                                (activity as MainActivity).applyUpdate()
+                            }
+                        }
+                    }
+                    if (bundles.prepared(latest, channel)) {
+                        offerPrepared()
+                        return@fetch
+                    }
+                    fetch(activity, "${latest.getInt("code")}/index.android.bundle", manual) bundle@{ input ->
+                        check(bundles.stage(latest, channel, input))
+                        return@bundle { offerPrepared() }
+                    }
+                    return@fetch
+                }
+                offerUpdate(activity, channel, json, manual, safe = safe) { update ->
                     android.widget.Toast.makeText(activity, "Baixando atualização…", android.widget.Toast.LENGTH_LONG).show()
                     fetch(activity, "${update.code}/Finder.apk", true) download@{ apk ->
                         val intent = installer(activity, update, apk)
                         return@download {
-                            if (updateChannel(activity) == channel) {
+                            if (safe() && updateChannel(activity) == channel) {
                                 activity.startActivity(intent)
                             } else {
                                 activity.contentResolver.delete(requireNotNull(intent.data), null, null)

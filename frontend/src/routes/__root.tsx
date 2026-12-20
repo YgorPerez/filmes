@@ -13,11 +13,11 @@ import css from '../styles.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
 import { ownerQuery } from '#/content/owner'
+import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
-import { useServiceWorker } from '#/ui/page-pending'
-import { titleOf } from '#/ui/page-pending'
+import { useServiceWorker, titleOf } from '#/ui/page-pending'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -98,7 +98,9 @@ function RootNotFound() {
 
 // A direct visit to Entrar only needs ordinary links. Keep the head (including
 // the manifest and CSS) and register the worker without booting the SPA.
-function LoginHead() {
+// On Explore and title pages, start scripts from the end of the document.
+// Module preloads compete with the stylesheet and the first usable links.
+function ContentFirstHead() {
   return useTags().map((tag) =>
     tag.tag === 'link' && tag.attrs?.rel === 'modulepreload' ? null : (
       <Asset {...tag} key={JSON.stringify(tag)} />
@@ -109,17 +111,23 @@ function LoginHead() {
 function Root() {
   const { pathname } = useLocation()
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
+  const contentFirst =
+    staticLogin ||
+    pathname === '/explorar' ||
+    pathname.startsWith('/filme/') ||
+    pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
     <html lang="pt-BR" suppressHydrationWarning>
-      <head>{staticLogin ? <LoginHead /> : <HeadContent />}</head>
+      <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
         <Intro />
         <Outlet />
+        <NavigationRecovery />
         {staticLogin ? (
-          <script>{`if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}

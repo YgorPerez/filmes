@@ -15,6 +15,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  youTab,
   reactHydrated,
   snap,
   test,
@@ -353,4 +354,60 @@ test('without JavaScript, a visitor has the link in a field and the shortcuts', 
   } finally {
     await context.close()
   }
+})
+
+test('a saved offline rating waits for manual retry even across reload', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Nadia', 'nadia@example.org')
+  await loginAs(page, 'nadia@example.org')
+  await page.goto('/filme/tt9000403')
+  const vi = page.getByRole('button', { name: 'Vi', exact: true })
+  await reactHydrated(vi)
+  await vi.click()
+  await context.setOffline(true)
+  await page.getByRole('button', { name: 'Nota 8', exact: true }).click()
+  const retry = page.getByRole('button', { name: 'Enviar alteração' })
+  await expect(retry).toBeVisible()
+  await snap(page, info, 'nota-pendente')
+  await context.setOffline(false)
+  await page.reload()
+  await expect(retry).toBeVisible()
+  await retry.click()
+  await expect(page.getByText(/Sua nota: 8 de 10/)).toBeVisible()
+  await expect(retry).toHaveCount(0)
+})
+
+test('logout lets her cancel or discard a pending watch', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Lucia', 'lucia@example.org')
+  await loginAs(page, 'lucia@example.org')
+  await page.goto('/filme/tt9000403')
+  const vi = page.getByRole('button', { name: 'Vi', exact: true })
+  await reactHydrated(vi)
+  await vi.click()
+  await context.setOffline(true)
+  await page.getByRole('button', { name: 'Já vi', exact: true }).click()
+  const pending = page.getByRole('complementary', {
+    name: 'Alterações pendentes',
+  })
+  await expect(pending).toBeVisible()
+  await context.setOffline(false)
+  const you = await youTab(page)
+  const leave = you.getByRole('button', { name: 'Sair', exact: true })
+  await leave.click()
+  await expect(pending.getByText('Enviar e sair')).toBeVisible()
+  await snap(page, info, 'sair-pendente')
+  await pending.getByText('Cancelar').click()
+  await expect(pending).toBeVisible()
+  await leave.click()
+  await pending.getByText('Descartar e sair').click()
+  await expect(page).toHaveURL(/\/entrar$/)
+  await loginAs(page, 'lucia@example.org')
+  await expect(pending).toHaveCount(0)
 })

@@ -4,8 +4,11 @@
 // index.tsx, the host's own. On the TV each row is focusable in D-pad
 // order: the actions, Onde assistir, Por quê, the cast, the related films.
 
+import { editResult, storageFailed } from './edit-feedback'
+import type { PersonalClient } from './personal'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Image, Linking, ScrollView, Text, View } from 'react-native'
+import { phoneRead, pageKey, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import type { TitleCard } from './title-card.ts'
@@ -43,33 +46,102 @@ type TitleClient = {
 /** The page's sections under the header, for the profile `person`;
  * episodes remain available while the page loads or if it fails. */
 export function TitleSections({
+  group,
+  title,
+  registration,
+  account,
   children,
   name,
   person,
   film,
   client,
+  listen,
   television,
   open,
 }: {
+  group: boolean
+  title: string
+  registration: ReactNode
+  account: PersonalClient
   children: ReactNode
   name: string
   person: string
   film: string
+  listen: (handler: (event: PageEvent) => void) => () => void
   client: TitleClient
   television: boolean
   /** Opens a related title's page. */
   open: (card: TitleCard) => void
 }) {
+  const [personal, setPersonal] = useState(false)
+  useEffect(() => {
+    if (!television)
+      void account.reader().then(
+        (reader) => setPersonal(reader === person),
+        () => setPersonal(false),
+      )
+  }, [account, person, television])
   const [shown, setShown] = useState<{ page: TitlePage; notice?: string }>()
   const [busy, setBusy] = useState(false)
+  const [attempt, retry] = useState(0)
+  const [failedAttempt, setFailedAttempt] = useState<number>()
+  const [savedAt, setSavedAt] = useState<string>()
   useEffect(() => {
-    void client.title(person, film).then(
-      (page) => setShown({ page }),
-      () => undefined,
-    )
-  }, [client, person, film])
+    let active = true
+    const stop = listen((event) => {
+      if (
+        television ||
+        !('key' in event) ||
+        event.key !== pageKey('titulo', { person, film })
+      )
+        return
+      if (event.kind === 'saved') setSavedAt(event.savedAt)
+      if (event.kind === 'fresh') {
+        setSavedAt(undefined)
+        retry((n) => n + 1)
+      }
+    })
+    const fail = () => {
+      if (active && !television) setFailedAttempt(attempt)
+    }
+    const read = client.title(person, film)
+    void (television ? read : phoneRead(read, fail)).then((page) => {
+      if (active) setShown({ page })
+    }, fail)
+    return () => {
+      active = false
+      stop()
+    }
+  }, [client, person, film, attempt, television, listen])
   const page = shown?.page
+  async function save(input: import('./edits').FilmInput) {
+    const version = page?.you?.version
+    if (busy || !version) return
+    setBusy(true)
+    return account
+      .edits(person)
+      .save({ film, input: { ...input, title }, version })
+      .then((result) => {
+        if (editResult(result)) {
+          retry((n) => n + 1)
+          return true
+        }
+      })
+      .catch(() => {
+        storageFailed()
+        return false
+      })
+      .finally(() => setBusy(false))
+  }
   async function run(action: TitleAction | number) {
+    if (personal && page?.you?.version) {
+      if (typeof action === 'number')
+        return save({ action: 'nota', rating: String(action) })
+      if (action.kind === 'want' || action.kind === 'unwant')
+        return save({
+          action: action.kind === 'want' ? 'quero-ver' : 'tirar-da-lista',
+        })
+    }
     if (busy || !page) return
     setBusy(true)
     const request =
@@ -92,15 +164,47 @@ export function TitleSections({
   }
   return (
     <>
-      {!television && page?.kind === 'show' && page.you && (
-        <ShowRating
-          busy={busy}
-          name={name}
-          rating={page.you.rating}
-          save={run}
-        />
+      {(group || !personal || !page?.you?.version) && registration}
+      {personal && page?.you?.version && page.kind !== 'show' && (
+        <Choice
+          onPress={() =>
+            void save({ action: page.you?.watched ? 'nao-vi' : 'registrar' })
+          }
+        >
+          <Text className={label}>{page.you.watched ? 'Não vi' : 'Já vi'}</Text>
+        </Choice>
       )}
+      {!television &&
+        page?.you &&
+        (page.kind === 'show' || (personal && page.you.version)) && (
+          <ShowRating
+            busy={busy}
+            name={name}
+            rating={page.you.rating}
+            save={run}
+          />
+        )}
       {children}
+      {!page && failedAttempt === attempt && (
+        <View className="gap-2">
+          <Text className={quiet}>
+            Só temos os dados da capa. Não foi possível carregar os detalhes
+            ainda.
+          </Text>
+          <Choice
+            onPress={() => {
+              retry((n) => n + 1)
+            }}
+          >
+            <Text className={label}>Tentar novamente</Text>
+          </Choice>
+        </View>
+      )}
+      {savedAt && (
+        <Text className={quiet}>
+          Salvo em {new Date(savedAt).toLocaleString('pt-BR')}
+        </Text>
+      )}
       {page && (
         <View className="gap-6">
           {!television && page.kind !== 'show' && page.you?.rating != null && (

@@ -247,3 +247,34 @@ test('Enter puts a film in before the answer, and asks between films of the same
   }
   await snap(page, info, 'list-editor-rows')
 })
+
+test('creating and deleting a private list offline waits for explicit send', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Clara', 'clara-edits@example.org')
+  await loginAs(page, 'clara-edits@example.org')
+  await page.goto('/listas')
+  const title = page.getByRole('textbox', { name: 'Título' })
+  const retry = page.getByRole('button', { name: 'Enviar alteração' })
+  const offline = async (button: string, shot: string) => {
+    await context.setOffline(true)
+    await page.getByRole('button', { name: button }).click()
+    await expect(retry).toBeVisible()
+    await snap(page, info, shot)
+    await context.setOffline(false)
+    await page.reload()
+    await retry.click()
+  }
+  await reactHydrated(title)
+  await title.fill('No inverno')
+  await offline('Criar Lista', 'lista-criar-pendente')
+  await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
+  await reactHydrated(title)
+  await expect(title).toHaveValue('No inverno')
+  await page.getByText('Excluir esta Lista').click()
+  await offline('Excluir de vez', 'lista-excluir-pendente')
+  await expect(page).toHaveURL(/\/listas\?feito=excluida$/)
+  await expect(page.getByRole('link', { name: 'No inverno' })).toHaveCount(0)
+})

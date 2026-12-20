@@ -19,3 +19,24 @@ Cada início real no aparelho compartilhado com pelo menos cinco Presentes conta
 - `completed` conta escolhas confirmadas. `meanChoiceMs` mede a média até a primeira confirmação, incluindo pausas, ou fica nula sem confirmação.
 - `exhausted` conta as pausas sem opções ainda sem escolha. `exhaustionByTurn` guarda a primeira Vez sem opções (a partir de 1), mesmo após nova passagem. Uma retomada com novo baralho após a pausa conta em `explicitRetries` se pedida pelo grupo. Uma tentativa sem filmes mantém a pausa e não conta como nova passagem. Uma volta automática conta em `automaticRepeats` (meta zero).
 - As demais ficam em `pending`, inclusive com vários Matches à espera de escolha. Após duas viradas de dia sem atividade na votação passam a `abandoned`. Retomar atualiza a classificação sem criar outro início.
+
+## SSH do deploy (#2397)
+
+O deploy e o rollback tentam o WireGuard antes do SSH direto. Na VPS, o serviço
+`wg-quick@wg-filmes` escuta em UDP 51820. A interface usa `10.203.197.1/32`,
+aceita um peer em `10.203.197.2/32` e permite apenas TCP para a porta SSH no
+endereço do túnel. As regras de entrada e de encaminhamento acompanham a
+interface. Mantenha a exclusão mútua do grupo `deploy` porque o peer é único.
+
+No ambiente `production`, o secret `VPS_WIREGUARD` contém, na mesma linha,
+a chave privada do runner e a chave pública da VPS separadas por um espaço.
+Ao rotacionar, cadastre na VPS a chave pública correspondente ao runner.
+Não imprima a configuração nem as chaves. Confira o serviço com
+`systemctl is-active wg-quick@wg-filmes` e o transporte no resumo do Actions.
+Na ausência do secret ou se a sondagem da porta pelo túnel falhar, o runner
+usa o SSH direto. As credenciais SSH continuam obrigatórias nos dois caminhos.
+
+O código 75 de `--publish` indica que o primeiro comando esgotou as tentativas
+por timeout antes da autenticação. Só nesse caso o Actions tenta publicar
+a mesma imagem uma vez em outro runner. Confira o provedor e a região no
+resumo de `runner-report`. O rollback nunca é repetido automaticamente.

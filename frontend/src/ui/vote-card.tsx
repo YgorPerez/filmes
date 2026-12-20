@@ -1,11 +1,17 @@
-import { type CSSProperties, type RefObject, Fragment, useId } from 'react'
+import {
+  type CSSProperties,
+  type RefObject,
+  Fragment,
+  useEffect,
+  useId,
+} from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
 import { NewSticker } from './session-frame'
 import { PosterCover } from './ds/film-cover'
 import { VOTES } from './vote-sides'
-import { GROW, type useSwipe, type Vote } from './vote-sides'
+import { GROW, type useSwipe, type Cue } from './vote-sides'
 import { SwipeStamp } from './session-frame'
 import { FilmTitle } from './ds/film-cover'
 import { useHydrated } from './post-form'
@@ -44,7 +50,7 @@ function ownReason(film: Film): string | null {
  * and the buttons, at most 460px. */
 const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
 
-/** The card's place: the top one where the drag or the throw puts it,
+/** The card's place: the top one where the drag puts it,
  * the one behind smaller, growing as the top one goes. */
 const cardStyle = (
   top: Top | undefined,
@@ -61,14 +67,12 @@ const cardStyle = (
 /** The top card's parts: its heading, the way to the sheet, its sticker
  * and the drag. */
 export type Top = {
-  heading: RefObject<HTMLHeadingElement | null>
-  open: () => void
-  /** The answer the card shows (`Cue`, #1340): from a drag, a throw or
+  heading?: RefObject<HTMLHeadingElement | null>
+  open?: () => void
+  example?: RefObject<HTMLElement | null>
+  /** The answer the card shows (`Cue`, #1340): from a drag or
    * a tutorial. */
-  stamp: Vote | null
-  /** How near the line it is, from 0 to 1: the stamp is faint when it
-   * shows and whole at the line, where the drag answers. */
-  near: number
+  cue: Cue | null
   handlers: ReturnType<typeof useSwipe>['handlers']
   style: CSSProperties
 }
@@ -82,39 +86,33 @@ export function VoteCard({
   viewer,
   top,
   behind,
-  onTransitionEnd,
 }: {
   film: Film
   /** Whoever looks, whose Nota prevista the card shows. */
   viewer: string | null
   top?: Top
   behind?: { progress: number }
-  onTransitionEnd?: () => void
 }) {
   const titleId = useId()
   const style = cardStyle(top, behind)
   return (
     <article
+      ref={top?.example}
       aria-labelledby={top ? titleId : undefined}
       aria-hidden={top ? undefined : true}
       inert={!top}
       {...top?.handlers}
       // A mouse drag on the poster would drag the image away instead.
       onDragStart={(event) => event.preventDefault()}
-      onTransitionEnd={(event) => {
-        if (event.target === event.currentTarget) onTransitionEnd?.()
-      }}
       style={style}
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
-      <CardPoster film={film} top={top !== undefined} />
-      {top?.stamp && (
-        <SwipeStamp
-          shared={!!film.namedVotes}
-          vote={top.stamp}
-          near={top.near}
-        />
+      {top?.example && !film.card?.poster ? (
+        <Icon name="film" className="size-16 text-fg-2" />
+      ) : (
+        <CardPoster film={film} top={top !== undefined} />
       )}
+      {top?.cue && <SwipeStamp {...top.cue} />}
       {/* The card behind keeps its words out of sight until it comes up:
           a drag shows its poster at the edge, not a second title and
           reason through the gap (#1298). */}
@@ -130,7 +128,7 @@ export function VoteCard({
           synopsis={film.sheet?.synopsis ?? null}
           reason={ownReason(film)}
         />
-        {top && <MoreButton open={top.open} />}
+        {top?.open && <MoreButton open={top.open} />}
       </div>
     </article>
   )
@@ -198,6 +196,10 @@ function CardText({
   synopsis,
   reason,
 }: CardTextProps) {
+  // A card gains the heading ref when it moves from behind to the front.
+  useEffect(() => {
+    heading?.current?.focus()
+  }, [heading])
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2xs">
       {/* A film that came in after her last Voto (#380), over the

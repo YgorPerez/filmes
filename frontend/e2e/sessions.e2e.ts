@@ -1343,7 +1343,7 @@ test(
  * for the script's buttons. */
 async function firstYes(page: Page, total: number) {
   const first = page.getByText(`Filme 1 de ${total}`, { exact: true })
-  const yes = page.getByRole('button', { name: 'Sim', exact: true })
+  const yes = page.getByRole('button', { name: 'Topo', exact: true })
   await pastTutorial(page)
   await expect(first).toBeVisible()
   await expect(async () => {
@@ -1356,11 +1356,11 @@ async function firstYes(page: Page, total: number) {
 async function firstTutorial(participant: Page, info: TestInfo) {
   const tutorial = (step: string) =>
     participant.getByRole('heading', { name: step, exact: true })
-  await expect(tutorial('Sim')).toBeVisible()
+  await expect(tutorial('Topo')).toBeVisible()
   await snap(participant, info, 'sessao-votar-tutorial')
   await participant.keyboard.press('ArrowLeft')
   await expect(participant.getByText('Tente para a direita.')).toBeVisible()
-  await expect(tutorial('Sim')).toBeVisible()
+  await expect(tutorial('Topo')).toBeVisible()
   await participant.keyboard.press('ArrowRight')
   await expect(tutorial('Não')).toBeVisible()
   // Pular keeps it in her file, by the link's only POST here.
@@ -1372,11 +1372,15 @@ async function firstTutorial(participant: Page, info: TestInfo) {
   await participant.reload()
   expect(await pastTutorial(participant)).toBe(false)
   await participant.getByRole('button', { name: 'Como votar' }).click()
-  await expect(tutorial('Sim')).toBeVisible()
-  for (const name of ['Sim', 'Não', 'Vi e gostei', 'Vi e não gostei']) {
+  await expect(tutorial('Topo')).toBeVisible()
+  for (const name of ['Topo', 'Não', 'Quero', 'Já vi']) {
     await expect(tutorial(name)).toBeVisible()
     await participant.getByRole('button', { name, exact: true }).click()
   }
+  await expect(tutorial('O que achou?')).toBeVisible()
+  await participant.getByRole('button', { name: 'Gostei muito · 9' }).click()
+  await expect(tutorial('Veria de novo hoje?')).toBeVisible()
+  await participant.getByRole('button', { name: 'Topo' }).click()
   await expect(participant.getByRole('article').first()).toBeVisible()
 }
 
@@ -1454,7 +1458,7 @@ async function voteYesNoYes(
   await expect(sheet).toHaveCount(0)
 
   // By button, by the keyboard, and from the sheet.
-  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await participant.getByRole('button', { name: 'Topo', exact: true }).click()
   await expect(participant.getByRole('heading', { name: second })).toBeVisible()
   await participant.keyboard.press('ArrowLeft')
   await expect(participant.getByRole('heading', { name: second })).toHaveCount(
@@ -1463,7 +1467,7 @@ async function voteYesNoYes(
   await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
   await participant
     .getByRole('dialog', { name: 'Filme' })
-    .getByRole('button', { name: 'Sim', exact: true })
+    .getByRole('button', { name: 'Topo', exact: true })
     .click()
   await expect(participant.getByText('2 sins · 1 não')).toBeVisible()
   await snap(participant, info, 'sessao-votos-resumo')
@@ -1605,7 +1609,7 @@ test('a Presente votes card by card and her no swaps the film', async ({
     info,
     async (participant, { name, titles }) => {
       const [first, second, third] = titles
-      const yes = participant.getByRole('button', { name: 'Sim', exact: true })
+      const yes = participant.getByRole('button', { name: 'Topo', exact: true })
       await expect(participant.getByText(name, { exact: true })).toBeVisible()
       await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
       await pastTutorial(participant)
@@ -1681,7 +1685,7 @@ test(
           participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
         ).toBeVisible()
         await participant
-          .getByRole('button', { name: 'Sim', exact: true })
+          .getByRole('button', { name: 'Topo', exact: true })
           .click()
       }
       const place = participant.getByText(`Filme ${position + 1} de ${total}`, {
@@ -1873,16 +1877,38 @@ async function swipeTwoSeen(
   const card = (title?: string) =>
     participant.getByRole('heading', { name: title })
   await expect(card(first)).toBeVisible()
-  // Before the deck hydrates a drag does nothing: drag again until the
-  // card answers. Up is Vi e gostei, which goes at once (#1510).
-  await expect(async () => {
-    if (await card(first).isVisible()) await dragCard(participant, -200)
-    await expect(card(second)).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  await snap(participant, info, 'link-card', phoneSwipe(participant))
+  const button = (name: string) =>
+    participant.getByRole('button', { name, exact: true })
+  await expect(button('Já vi')).toBeEnabled()
+  await dragCard(participant, 200)
+  await expect(button('Gostei muito · 9')).toBeVisible()
+  await snap(participant, info, 'link-reactions', phoneSwipe(participant))
+  await expect(participant.getByRole('article')).toHaveCount(0)
+  await button('Gostei muito · 9').click()
+  await expect(button('Voltar')).toBeVisible()
+  await snap(participant, info, 'link-rewatch', phoneSwipe(participant))
+  await button('Voltar').click()
+  await button('Voltar à votação').click()
+  await expect(card(first)).toBeVisible()
+  await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await pastTutorial(participant)
+  await button('Já vi').click()
+  await participant.keyboard.press('ArrowUp')
+  await participant.keyboard.press('ArrowRight')
+  await expect(card(second)).toBeVisible()
+  await participant.reload()
+  await expect(card(second)).toBeVisible()
+  await button('Desfazer').click()
+  await expect(card(first)).toBeVisible()
+  await participant.keyboard.press('ArrowDown')
+  await button('Gostei · 7').click()
   await expect(card(second)).toBeVisible()
   await dragCard(participant, 200)
+  await button('Não gostei · 4').click()
   await expect(card(third)).toBeVisible()
-  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await dragCard(participant, -200)
   await expect(
     participant.getByText('1 sim · nenhum não · 2 já vistos'),
   ).toBeVisible()
@@ -2172,7 +2198,7 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
 
 // The Dono's own Votar (#376): from her Cartaz, the same-phone turns open
 // (#1530), her turn first; her Votos go as hers, by the login, and leaving
-// keeps the turns as "Voltar à votação". The Link's address alone does
+// keeps the turns as "Retomar votação". The Link's address alone does
 // not vote as her.
 test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows', async ({
   page,
@@ -2197,14 +2223,14 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await vote.click()
   await expect(swipe).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
-  await swipe.getByRole('button', { name: 'Votação normal' }).click()
+  await swipe.getByRole('button', { name: 'Votar por link' }).click()
   await pastTutorial(page)
   await expect(swipe.getByRole('heading', { name: first })).toBeVisible()
-  await swipe.getByRole('button', { name: 'Sim', exact: true }).click()
+  await swipe.getByRole('button', { name: 'Topo', exact: true }).click()
   await expect(swipe.getByRole('heading', { name: second })).toBeVisible()
   await swipe.getByRole('button', { name: 'Não', exact: true }).click()
   await expect(swipe.getByRole('heading', { name: third })).toBeVisible()
-  await swipe.getByRole('button', { name: 'Sim', exact: true }).click()
+  await swipe.getByRole('button', { name: 'Topo', exact: true }).click()
   // Her turn went: the phone passes to the next Presente.
   await expect(
     page.getByRole('heading', { name: `Passe o celular para ${name}` }),
@@ -2215,12 +2241,12 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await page.reload()
   await expect(swipe).toHaveCount(0)
   await expectSwapped(page, [first, second, third])
-  // The turns wait: the head's Votar is Voltar à votação (#1530).
+  // The turns wait: the head's Votar is Retomar votação (#1530).
   await expect(
     page.getByRole('link', { name: 'Votar', exact: true }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole('link', { name: 'Voltar à votação' }),
+    page.getByRole('link', { name: 'Retomar votação' }),
   ).toBeVisible()
   await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 

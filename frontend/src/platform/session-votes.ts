@@ -43,6 +43,9 @@ import {
   castVotes,
   matchWaitsOn,
   nextDeck,
+  personRatingOf,
+  type SeenReaction,
+  personRatingsOf,
   sharedTurnOf,
   votingDeckOf,
   readRequest,
@@ -433,6 +436,7 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
  * it, so her yes ends the voting (#1511). */
 export type DeckFilm = SessionLinkView['films'][number] & {
   sheet: FilmSheet | null
+  keepRating?: true
   namedVotes?: NamedVotes
   match?: true
 }
@@ -462,6 +466,20 @@ export type VoteDeck = Pick<SessionLinkView, 'version' | 'left'> & {
   moods?: readonly string[]
 }
 
+// A signed Link selects an attendee but does not authenticate her.
+function priorRatings(
+  engine: Engine,
+  viewer: string | null,
+  person: string,
+  films: SessionLinkView['films'],
+) {
+  if (viewer !== person) return null
+  return engine.run(
+    personRatingsOf({ person, films: films.map((f) => f.id) }),
+    { owner: person },
+  )
+}
+
 export async function voteDeck(
   search: SessionLinkSearch & { fora?: string | undefined },
   engine: Engine,
@@ -471,17 +489,21 @@ export async function voteDeck(
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected) return null
   // The Dono sees everyone's, as on the Cartaz (map #375).
-  const [{ people, sheets, moods }, { waits, round }] = await Promise.all([
-    filmSheets(
-      engine,
-      link.session,
-      link.selected.owner ? 'all' : link.selected.person,
-    ),
-    turnOf(engine, link.session, link.selected.person),
-  ])
+  const [{ people, sheets, moods }, { waits, round }, ratings] =
+    await Promise.all([
+      filmSheets(
+        engine,
+        link.session,
+        link.selected.owner ? 'all' : link.selected.person,
+      ),
+      turnOf(engine, link.session, link.selected.person),
+      priorRatings(engine, viewer, link.selected.person, link.films),
+    ])
   // Her own Indicação counts as her sim (#967): it is not offered back
   // to her, and her Votos send it as one.
   const films = link.films.map((film) => ({
+    ...(ratings?.exitCode === 0 &&
+      ratings.output[film.id] !== undefined && { keepRating: true as const }),
     ...film,
     mine: film.mine ?? (film.nomination?.yours ? ('yes' as const) : null),
     sheet: sheets.get(film.id) ?? null,
@@ -801,6 +823,14 @@ export function voteBatch(
   )
 }
 
+// Only responses from the new controls propose ratings. Old drafts and
+// submissions keep the two-way reactions they originally recorded.
+const gestures = (
+  films: readonly string[],
+  reaction: SeenReaction,
+  rated = true,
+) => films.map((film) => ({ film, reaction, rated }))
+
 /** `POST /participar/votos?sessao=…&chave=…&presente=…`: records the
  * chosen Presente's Votos, redoes the Session if a film left or the order
  * changed, and returns to the deck with what happened. `viewer` is the
@@ -843,14 +873,12 @@ export async function voteAction(
       ...form.no.map((film) => ({ film, vote: 'no' as const })),
     ]
     const seen = [
-      ...form.liked.map((film) => ({
-        film,
-        reaction: 'like' as const,
-      })),
-      ...form.disliked.map((film) => ({
-        film,
-        reaction: 'dislike' as const,
-      })),
+      ...gestures(form.love, 'love'),
+      ...gestures(form.ratedLike, 'like'),
+      ...gestures(form.ratedDislike, 'dislike'),
+      ...gestures(form.hate, 'hate'),
+      ...gestures(form.liked, 'like', false),
+      ...gestures(form.disliked, 'dislike', false),
     ]
     const cast = await engine.run(
       castVotes({
@@ -1117,8 +1145,23 @@ export async function phoneDeal(
         films[0] ??
         asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
-  if (shared)
-    return { ...base, shared, person: shared.person, films, tonight: null }
+  if (shared) {
+    const film = shared.films[shared.at]
+    const rating =
+      film && shared.person === owner && !shared.handoff && !shared.choosing
+        ? await engine.run(personRatingOf({ person: owner, film }))
+        : null
+    return {
+      ...base,
+      shared:
+        rating?.exitCode === 0 && rating.output
+          ? { ...shared, keepRating: true }
+          : shared,
+      person: shared.person,
+      films,
+      tonight: null,
+    }
+  }
   const order = turnOrder(
     turns.map((p) => p.person),
     ask,
@@ -1126,13 +1169,21 @@ export async function phoneDeal(
   for (const person of order) {
     const size = ask.batch ? VOTE_BATCH_SIZE : undefined
     const deck = nextDeck(front, person, size).filter((f) => cards.has(f.id))
-    if (deck.length > 0)
+    if (deck.length > 0) {
+      const ratings = await priorRatings(engine, owner, person, link.films)
       return {
         ...base,
         tonight: null,
         person,
-        films: deck.map((f) => asFilm(f, f.yes)),
+        films: deck.map((f) => ({
+          ...asFilm(f, f.yes),
+          ...(ratings?.exitCode === 0 &&
+            ratings.output[f.id] !== undefined && {
+              keepRating: true as const,
+            }),
+        })),
       }
+    }
   }
   const away = new Set(ask.away)
   const here = turns.map((p) => p.person).filter((p) => !away.has(p))
@@ -1146,6 +1197,7 @@ export async function phoneDeal(
 function ballotOf(form: PhoneVotesCommand['data']) {
   const want = new Set(form.want)
   const willing = new Set(form.willing)
+  const rated = new Set(form.rated?.split(','))
   return {
     votes: [
       ...form.yes.map((film) => ({
@@ -1163,13 +1215,17 @@ function ballotOf(form: PhoneVotesCommand['data']) {
       })),
     ],
     seen: [
+      ...gestures(form.love, 'love'),
+      ...gestures(form.hate, 'hate'),
       ...form.like.map((film) => ({
         film,
         reaction: 'like' as const,
+        rated: rated.has(film),
       })),
       ...form.dislike.map((film) => ({
         film,
         reaction: 'dislike' as const,
+        rated: rated.has(film),
       })),
     ],
     never: form.never,

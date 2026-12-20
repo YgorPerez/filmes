@@ -62,6 +62,8 @@ class LiveSocket(
         })
     }
 
+    fun connected() = socket != null
+
     fun send(message: String) { socket?.send(message) }
     fun close() = synchronized(DownloadStore.lock) {
         registration?.close()
