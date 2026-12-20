@@ -2632,18 +2632,21 @@ function useSharedDeal(props: PhoneSwipeProps) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [rewatch, setRewatch] = useState(false)
+  const accept = (next: PhoneDeal | null) => {
+    const active = next?.shared || next?.tonight
+    if (!next || (!active && resumed)) close()
+    setCurrent(active ? next : null)
+    saveVoting(session, next?.shared ? { shared: true } : null)
+    setRewatch(false)
+    setFailed(false)
+  }
   const refresh = async (post?: PhonePost) => {
     if (busy || (post && failed)) return
     setBusy(true)
     try {
       const { read, write } = sharedRequest(props, post)
       const next = await transition.run(read, write)
-      if (next === undefined) return
-      if (!next || (!next.shared && !next.tonight && resumed)) close()
-      setCurrent(next?.shared || next?.tonight ? next : null)
-      saveVoting(session, next?.shared ? { shared: true } : null)
-      setRewatch(false)
-      setFailed(false)
+      if (next !== undefined) accept(next)
     } catch {
       setFailed(true)
     }
