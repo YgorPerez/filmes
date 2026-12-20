@@ -58,6 +58,40 @@ class EpisodeDownloadTest {
         client
     }, { tasks.add(it) })
 
+    @Test fun cancelDuringTransferThenRetryAndRemoveOneEpisodeAcrossRestarts() {
+        pair(token)
+        val profile = """{"person":"bruno"}"""
+        lateinit var first: PhoneDownloads
+        first = PhoneDownloads(app, device, { event ->
+            if (event.optString("id") == "tt9050713" && event.optString("progress").startsWith("Etapa 2")) {
+                first.discard("bruno", "tt9050713", false)
+            }
+        }, { client }, { tasks.add(it) })
+        first.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        first.close()
+        val partial = phone()
+        assertEquals(1, JSONArray(partial.list(profile)).length())
+        assertEquals("clip/2", device.localFile("bruno", "tt9050714")!!.readText())
+        status = 500
+        partial.enqueue(season, token)
+        tasks.removeFirst().run()
+        assertEquals("failed", JSONArray(partial.list(profile)).getJSONObject(0).getString("progress"))
+        status = 200
+        partial.retry("bruno", "tt9050713", token)
+        tasks.removeFirst().run()
+        partial.close()
+        val complete = phone()
+        assertEquals(2, JSONArray(complete.list(profile)).length())
+        assertEquals("clip/1", device.localFile("bruno", "tt9050713")!!.readText())
+        complete.discard("bruno", "tt9050713", true)
+        complete.close()
+        assertEquals(1, JSONArray(phone().list(profile)).length())
+        assertNull(device.localFile("bruno", "tt9050713"))
+        assertEquals("clip/2", device.localFile("bruno", "tt9050714")!!.readText())
+        device.signOut()
+    }
+
     @Test fun filmWaitsForWifiThenUsesSavedQualityAfterReopening() {
         pair(token)
         val first = PhoneDownloads(app, device, { events.add(it) }, { if (it) client else null }, { it.run() })

@@ -63,6 +63,10 @@ class DownloadStore(context: Context) {
 
     fun file(person: String, id: String) = find(person, id)?.let { File(it, "video") }
 
+    internal fun remove(person: String, id: String) = synchronized(lock) {
+        find(person, id)?.let { check(it.deleteRecursively()) }
+    }
+
     inner class Pending internal constructor(
         private val film: Download,
         private val stillPaired: () -> Boolean

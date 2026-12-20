@@ -38,6 +38,7 @@ class PhoneDownloads(
     private val ownedWorker = if (executor == null) Executors.newSingleThreadExecutor() else null
     private val worker = executor ?: requireNotNull(ownedWorker)
     private val lock = DownloadStore.lock
+    private var selected: JSONObject? = null
     private var active: OkHttpClient? = null
     private var generation = 0
     private var pausedToken: String? = null
@@ -124,6 +125,24 @@ class PhoneDownloads(
         schedule(token)
     }
 
+    fun discard(person: String, id: String, saved: Boolean) = synchronized(lock) {
+        check(!device.locked(person))
+        val jobs = store.jobs()
+        // A late cancel must never delete a copy that already finished.
+        check((store.file(person, id) != null) == saved)
+        val job = jobs.firstOrNull { it.getString("person") == person && it.getString("id") == id }
+        if (job != null) {
+            jobs.remove(job)
+            store.saveJobs(jobs)
+            if (selected?.let { same(it, job) } == true) {
+                cancel()
+                device.deviceToken()?.let { schedule(it) }
+            }
+        }
+        if (saved) store.remove(person, id)
+        current(person) { notifyDownload(JSONObject().put("person", person).put("films", it)) }
+    }
+
     fun retry(person: String, id: String, token: String) = synchronized(lock) {
         check(device.deviceToken() == token)
         check(device.member(person) && !device.locked(person))
@@ -157,7 +176,8 @@ class PhoneDownloads(
             while (true) {
                 val job = synchronized(lock) {
                     if (generation != version || device.deviceToken() != token) return@execute
-                    store.jobs().firstOrNull { it.optString("progress") == "queued" } ?: return@execute
+                    store.jobs().firstOrNull { it.optString("progress") == "queued" }
+                        ?.also { selected = it } ?: return@execute
                 }
                 val film = Download(job)
                 val failure = try {
@@ -180,6 +200,7 @@ class PhoneDownloads(
                 } catch (_: Exception) { "failed" }
                 synchronized(lock) {
                     if (generation != version) return@execute
+                    selected = null
                     active = null
                     progress = null
                     val current = device.deviceToken()
@@ -209,6 +230,7 @@ class PhoneDownloads(
     fun cancel() = synchronized(lock) {
         generation++
         pausedToken = null
+        selected = null
         active?.dispatcher?.cancelAll()
         active = null
         progress = null

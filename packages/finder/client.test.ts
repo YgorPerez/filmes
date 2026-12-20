@@ -5,6 +5,7 @@ import {
   phoneAction,
   afterViewing,
   updateLibrary,
+  libraryGroups,
   discoveryViewers,
   screenNavigation,
   pairingWatch,
@@ -284,6 +285,51 @@ await test('the film offers the last native position and quality only to its vie
     phoneAction({ ...state, position: 0 }, 'bruno', state.film),
     'Assistir neste celular',
   )
+})
+
+await test('the offline library separates seasons, series with the same title and standalone films', async () => {
+  const first = {
+    id: 'a',
+    title: 'Vila Serena · T1E1',
+    show: 'show',
+    season: 1,
+    number: 1,
+    quality: 720,
+  }
+  const second = {
+    ...first,
+    id: 'b',
+    number: 2,
+    title: 'Vila Serena · T1E2',
+    progress: 'queued',
+  }
+  const next = { ...first, id: 'c', season: 2, title: 'Vila Serena · T2E1' }
+  const other = { ...first, id: 'd', show: 'other' }
+  const film = { id: 'e', title: 'Luz', quality: 720 }
+  const groups = libraryGroups([first, second, next, other, film])
+  assert.deepEqual(
+    [...groups.values()],
+    [
+      { heading: 'Vila Serena · Temporada 1', items: [first, second] },
+      { heading: 'Vila Serena · Temporada 2', items: [next] },
+      { heading: 'Vila Serena · Temporada 1', items: [other] },
+      { items: [film] },
+    ],
+  )
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  assert.deepEqual(await client.discardDownload('bruno', second.id, false), {
+    person: 'bruno',
+    discard: 'b',
+    saved: false,
+  })
+  assert.deepEqual(await client.discardDownload('bruno', first.id, true), {
+    person: 'bruno',
+    discard: 'a',
+    saved: true,
+  })
 })
 
 await test('an online phone with downloads starts at its Casa, not at the downloads', async () => {
