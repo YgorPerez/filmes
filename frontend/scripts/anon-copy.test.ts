@@ -174,15 +174,17 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(createClaimLink({ person: 'teo' }), {}, vera)
-  // The Lançamentos that joined the Catálogo when the list was read (#2459):
-  // films, no one.
-  await fixture.ok(releases({}), {
-    FILMES_TMDB_CHAVE: 'chave-de-teste',
-    FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
-  })
   // What the Stremio add-on left in production before it was retired (#1818).
   fixture.docs.write('stremio/vera.json', '{"hash":"x","opened":[]}\n')
 }
+
+/** The Lançamentos that joined the Catálogo when the list was read (#2459):
+ * films, no one. */
+const joinReleases = (fixture: Fixture) =>
+  fixture.ok(releases({}), {
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
+  })
 
 /** Every whole-word mention of `word` in the file's bytes, read as UTF-8. */
 const mentions = (text: string, word: string) =>
@@ -207,6 +209,7 @@ const filesOf = (out: string) =>
 test('the copy names none of the Pessoas, and the engine still serves it', async () => {
   const fixture = useFixture()
   await production(fixture)
+  await joinReleases(fixture)
   const out = folder('anon-copy-')
   const counts = await makeCopy({
     raw: { database: fixture.database, usersDb: fixture.usersDb },
