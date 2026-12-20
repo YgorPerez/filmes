@@ -2416,7 +2416,7 @@ function FilmView({
             <ShowSeasons
               page={page}
               done={done}
-              watchedEpisodes={view?.progress?.watched}
+              viewerProgress={view?.progress}
             />
           )}
           {view?.friends && (

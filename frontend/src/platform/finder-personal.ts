@@ -7,17 +7,12 @@
 // token: it pairs with a Casa (ADR 0014).
 
 import {
-  createCipheriv,
-  createDecipheriv,
-  createHmac,
-  randomBytes,
-} from 'node:crypto'
-import {
-  markEpisodes,
-  unmarkEpisodes,
-  subtitleAppearanceSet,
-  type Engine,
-} from '@filmes/engine'
+  episodeKey,
+  changeEpisodes,
+  openCursor,
+  sealCursor,
+} from './episode-marks'
+import { subtitleAppearanceSet, type Engine } from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
   authFromEnvironment,
@@ -41,8 +36,6 @@ import {
   sessionAction,
   SESSION_READERS,
 } from './finder-sessions'
-import { serverEnv } from './server-env'
-import { signingKey } from './session-link'
 
 export type PersonalDeps = {
   /** The OAuth server's check: a live access token and its Conta. */
@@ -72,46 +65,6 @@ const SITE = 'site'
 
 /** A sealed `next` of Amigos: the engine's key, up to 300, encrypted, in base64url. */
 const SEALED_MAX = 512
-const NONCE_BYTES = 12
-const TAG_BYTES = 16
-
-// The engine's `next` of the Feed and of the Resenhas is its own key, which no client should forge: the phone gets it
-// encrypted with a key of this purpose, bound to the read and to her Conta, an opaque `next` that only this server
-// opens, and only for her.
-
-const cursorCipherKey = (key: Uint8Array) =>
-  createHmac('sha256', key).update('personal-cursor:v1').digest()
-
-function sealCursor(key: Uint8Array, bound: string, cursor: string | null) {
-  if (cursor === null) return null
-  const nonce = randomBytes(NONCE_BYTES)
-  const cipher = createCipheriv('aes-256-gcm', cursorCipherKey(key), nonce)
-  cipher.setAAD(Buffer.from(bound))
-  const body = Buffer.concat([cipher.update(cursor, 'utf8'), cipher.final()])
-  return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url')
-}
-
-/** The engine's key inside a sealed `next` this server gave her for this read, or null. */
-function openCursor(key: Uint8Array, bound: string, sealed: string) {
-  const bytes = Buffer.from(sealed, 'base64url')
-  if (bytes.length <= NONCE_BYTES + TAG_BYTES) return null
-  try {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      cursorCipherKey(key),
-      bytes.subarray(0, NONCE_BYTES),
-    )
-    decipher.setAAD(Buffer.from(bound))
-    decipher.setAuthTag(bytes.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES))
-    return Buffer.concat([
-      decipher.update(bytes.subarray(NONCE_BYTES + TAG_BYTES)),
-      decipher.final(),
-    ]).toString('utf8')
-  } catch {
-    return null
-  }
-}
-
 const bearerToken = (request: Request) =>
   /^Bearer ([\w.~+/-]+=*)$/i.exec(
     request.headers.get('authorization') ?? '',
@@ -176,12 +129,6 @@ async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
   return progress ? reply(progress) : reply({ error: 'unavailable' }, 404)
 }
 
-function progressAction({ show, upTo, undo }: Record<string, unknown>) {
-  if (typeof show !== 'string' || !/^tt[0-9]+$/.test(show)) return
-  if (typeof undo === 'string' && upTo === undefined) return { show, undo }
-  if (typeof upTo === 'string' && undo === undefined) return { show, upTo }
-}
-
 async function changeProgress(
   request: Request,
   engine: Engine,
@@ -191,31 +138,7 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
-  const action = progressAction(body)
-  const invalid = () => reply({ error: 'invalid_request' }, 400)
-  if (!action) return invalid()
-  const { show, upTo, undo } = action
-  const by = {
-    person: owner.person,
-    author: { name: owner.name, email: owner.email },
-  }
-  // Bind the exact additions to this account and show. An undo never accepts a caller's episode list.
-  const bound = 'mark:' + account + '\0' + owner.person + '\0' + show
-  if (undo !== undefined) {
-    const ids = openCursor(key, bound, undo)
-    if (!ids) return invalid()
-    const result = await engine.run(
-      unmarkEpisodes({ ...by, episodes: ids.split(',') }),
-    )
-    return result.exitCode === 0 ? reply({ ok: true }) : invalid()
-  }
-  const result = await engine.run(markEpisodes({ ...by, show, upTo }))
-  if (result.exitCode !== 0) return invalid()
-  const added = result.output.marked.map((item) => item.episode)
-  return reply({
-    ok: true,
-    undo: sealCursor(key, bound, added.length ? added.join(',') : null),
-  })
+  return changeEpisodes(body, engine, owner, account, key)
 }
 
 const READERS = {
@@ -340,7 +263,7 @@ export function servePersonal(
 ) {
   const auth = authFromEnvironment()
   const { oauth } = auth
-  const cursorKey = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
+  const cursorKey = episodeKey()
   if (!oauth || !cursorKey) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
     verify: (token) => oauth.verifyAccessToken(token),

@@ -2,10 +2,11 @@ import { filmPage, tvTitles, type Engine, type Outcome } from '@filmes/engine'
 import type { TitleActionDone, TitlePage } from '@filmes/finder/title-page'
 import { parseFilmAction, type FilmAction } from '#/content/person-action'
 import { FILM_ACTIONS } from '#/ui/film-declared'
+import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { peopleFromEngine, type Acting } from './people'
-import { titlePage, type Log } from './title-page'
+import { personalShowProgress, titlePage, type Log } from './title-page'
 
 // The title page on the phone and the TV (#2153): `titulo` reads the view
 // model the web's `/filme` reads, for one profile of the paired Casa, and
@@ -118,7 +119,8 @@ export async function appTitleAction(
   refused: (outcome: Outcome<never>) => Response,
 ) {
   const action = appActionOf(body)
-  if (action === null) return reply({ error: 'invalid_request' }, 400)
+  const episodes = body.acao === 'progresso' || body.acao === 'marcar'
+  if (!action && !episodes) return reply({ error: 'invalid_request' }, 400)
   // Her grant first: the action runs only for a profile the TV may show
   // this title to.
   const kept = await engine.run(tvTitles(token, asked.person, [asked.film]))
@@ -131,6 +133,7 @@ export async function appTitleAction(
     name: asked.person,
     email: '',
   }
+  if (!action) return episodeAction(engine, token, profile, asked.film, body)
   if (action.kind === 'rate') {
     // Resolve the editable fact from this profile and series, never from a device-supplied id.
     const current = await engine.run(
@@ -160,5 +163,27 @@ export async function appTitleAction(
     await pageFor(engine, token, asked, log),
     refused,
     (page): TitleActionDone => ({ notice, page }),
+  )
+}
+
+async function episodeAction(
+  engine: Engine,
+  token: string,
+  profile: Acting,
+  film: string,
+  body: Record<string, unknown>,
+) {
+  if (body.acao === 'progresso') {
+    const page = await personalShowProgress(engine, film, profile)
+    return page ? reply(page) : missing()
+  }
+  const key = episodeKey()
+  if (!key) return unavailable()
+  return changeEpisodes(
+    { ...body, show: film },
+    engine,
+    profile,
+    'tv:' + token,
+    key,
   )
 }

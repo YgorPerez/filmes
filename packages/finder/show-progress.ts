@@ -1,81 +1,113 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DeviceEventEmitter } from 'react-native'
 import type { PhonePlayback } from './client'
 import type { personalClient, ShowProgress } from './personal'
+import { saveEpisodes, type Change, type Receipt } from './episode-marks'
 
-/** Personal history belongs to the signed-in account even when the playback group changes. */
+type Account = ReturnType<typeof personalClient>
+type Failure = Change | 'refresh'
+
 export function useShowProgress(
   show: string,
-  account: ReturnType<typeof personalClient> | undefined,
+  person: string,
+  name: string,
+  account: Account | undefined,
+  paired: Account,
 ) {
   const latest = useRef(0)
+  const saving = useRef(false)
   const [progress, setProgress] = useState<ShowProgress>()
-  const [undo, setUndo] = useState<{ token: string; episode: string }>()
+  const [undo, setUndo] = useState<Receipt>()
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!account) return
-    const lifetime = new AbortController()
-    const refresh = async () => {
-      const version = ++latest.current
-      try {
-        const page = (await account.signedIn())
-          ? await account.showProgress(show)
-          : undefined
-        if (!lifetime.signal.aborted && version === latest.current) {
-          setProgress(page)
-          setFailed(false)
-        }
-      } catch {
-        if (!lifetime.signal.aborted && version === latest.current)
-          setFailed(true)
-      }
+  const [failed, setFailed] = useState<Failure>()
+  const source = useRef(paired)
+  const read = useCallback(async () => {
+    const version = ++latest.current
+    const page = await source.current.showProgress(show)
+    if (page.person !== person) throw new Error('Profile changed')
+    if (version === latest.current) setProgress({ ...page, name })
+  }, [name, person, show])
+  const load = useCallback(async () => {
+    if (account && (await account.signedIn())) {
+      const page = await account.showProgress(show)
+      if (page.person === person) return { client: account, page }
     }
-    void refresh()
+    const page = await paired.showProgress(show)
+    if (page.person !== person) throw new Error('Profile changed')
+    return { client: paired, page: { ...page, name } }
+  }, [account, paired, person, name, show])
+  const refresh = useCallback(() => {
+    const version = ++latest.current
+    void load().then(
+      ({ client, page }) => {
+        if (version !== latest.current) return
+        source.current = client
+        setProgress(page)
+        setFailed(undefined)
+      },
+      () => {
+        if (version === latest.current) setFailed('refresh')
+      },
+    )
+  }, [load])
+  useEffect(() => {
+    refresh()
     const listener = DeviceEventEmitter.addListener(
       'FinderPlayback',
       (data: string) => {
         const result = JSON.parse(data) as PhonePlayback
-        if (result.film === show) void refresh()
+        if (result.film === show && !saving.current)
+          void read().catch(() => setFailed((old) => old ?? 'refresh'))
       },
     )
     return () => {
-      lifetime.abort()
       listener.remove()
     }
-  }, [account, show])
-  async function change(episode: string) {
-    if (!account || !progress || busy) return
+  }, [show, refresh, read])
+  async function submit(action: Change) {
+    if (!progress || saving.current) return
+    saving.current = true
     setBusy(true)
-    try {
-      if (undo?.episode === episode) {
-        await account.undoMark(show, progress.person, undo.token)
-        setUndo(undefined)
-      } else {
-        const token = await account.markThrough(show, progress.person, episode)
-        if (token) setUndo({ token, episode })
-      }
-      setProgress(await account.showProgress(show))
-      setFailed(false)
-    } catch {
-      setFailed(true)
+    const client = source.current
+    const result = await saveEpisodes(
+      action,
+      async (request) => {
+        if (request.undo) {
+          await client.undoMark(show, person, request.undo)
+          return null
+        }
+        return client.markThrough(
+          show,
+          person,
+          request.episode,
+          request.requestId,
+        )
+      },
+      read,
+    )
+    if (result.failed === 'write') setFailed(action)
+    else {
+      setUndo(result.receipt)
+      setFailed(result.failed || undefined)
     }
+    saving.current = false
     setBusy(false)
   }
   return {
     progress,
     undo: undo?.episode,
-    change,
+    busy,
     failed,
+    change: (episode: string) =>
+      submit({
+        episode,
+        undo: undo?.episode === episode ? undo.token : undefined,
+        requestId:
+          Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
+      }),
     retry: () => {
-      if (!account) return
-      void account.showProgress(show).then(
-        (page) => {
-          setProgress(page)
-          setFailed(false)
-        },
-        () => setFailed(true),
-      )
+      if (failed && failed !== 'refresh') void submit(failed)
+      else refresh()
     },
   }
 }

@@ -98,12 +98,18 @@ export function personalClient(request: Request) {
           (v.next === null || typeof v.next === 'string'),
       )
     },
-    async markThrough(this: void, show: string, person: string, upTo: string) {
+    async markThrough(
+      this: void,
+      show: string,
+      person: string,
+      upTo: string,
+      requestId?: string,
+    ) {
       return shaped<{ ok: boolean; undo: string | null }>(
         await request('conta', {
           op: 'agir',
           path: 'marcar',
-          body: { show, person, upTo },
+          body: { show, person, upTo, requestId },
         }),
         'mark',
         (v) => v.ok && (v.undo === null || typeof v.undo === 'string'),

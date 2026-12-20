@@ -73,3 +73,42 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
   await expect(page.getByText('A seguir: T1E1 · Chegada')).toBeVisible()
 })
+
+test('confirming across seasons and undoing preserves earlier history', async ({
+  page,
+}, info) => {
+  const slug = 'lote-' + info.project.name
+  const email = slug + '@example.org'
+  await addOwner('Lote ' + info.project.name, email)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: slug, show: ESTACAO, upTo: 'tt9050731' }),
+    ),
+  )
+  await loginAs(page, email)
+  await page.goto('/serie/' + ESTACAO)
+  const more = page.getByLabel('Mais sobre T2E1 de Estação Norte')
+  await reactHydrated(more)
+  await more.click()
+  const mark = page.getByRole('button', {
+    name: 'Marcar até T2E1 de Estação Norte',
+  })
+  await mark.click()
+  await expect(
+    page.getByText(
+      'Marcar 2 episódios como vistos por Lote ' + info.project.name + '?',
+    ),
+  ).toBeVisible()
+  await snap(page, info, 'serie-confirmar')
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await mark.click()
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click()
+  await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+  await page.reload()
+  await page
+    .getByRole('button', { name: 'Desfazer o que marquei em Estação Norte' })
+    .click()
+  await expect(notice(page)).toContainText('Estação Norte: desfeito.')
+  await page.reload()
+  await expect(page.getByText('Você parou em T1E1.')).toBeVisible()
+})

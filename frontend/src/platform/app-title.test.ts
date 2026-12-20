@@ -1,5 +1,6 @@
 import { finderClient } from '@filmes/finder/client'
-import { expect, test } from 'vite-plus/test'
+import * as sessionLink from './session-link'
+import { expect, test, vi } from 'vite-plus/test'
 import { childBirthYearSet } from '@filmes/engine'
 import {
   breakdownLines,
@@ -167,4 +168,29 @@ test('a series rating requires the chosen profile unlock and an integer on the s
     (await api('acao', token, { ...body, film: FICHA_COMPLETA })).status,
   ).toBe(400)
   expect((await api('acao', token, body)).status).toBe(200)
+})
+
+test('a paired profile recovers a lost mark response and undoes only the new episodes', async () => {
+  const fixture = useFixture()
+  using key = vi
+    .spyOn(sessionLink, 'signingKey')
+    .mockReturnValue(new Uint8Array(32))
+  expect(key).not.toHaveBeenCalled()
+  const { api, deviceToken, show } = await pairedEpisodes(fixture)
+  const call = (acao: string, extra: object = {}, person = 'iara') =>
+    api('acao', deviceToken, { person, film: show, acao, ...extra })
+  const read = async () => (await call('progresso')).json()
+  const save = (upTo: string) =>
+    call('marcar', { upTo, requestId: 'episode-' + upTo })
+  expect((await save('tt9050711')).status).toBe(200)
+  await save('tt9050713')
+  const { undo } = (await (await save('tt9050713')).json()) as { undo: string }
+  expect(undo).toEqual(expect.any(String))
+  expect(await read()).toMatchObject({
+    watched: ['tt9050711', 'tt9050712', 'tt9050713'],
+    next: 'T2E2',
+  })
+  expect((await call('marcar', { undo }, 'bruno')).status).toBe(400)
+  expect((await call('marcar', { undo })).status).toBe(200)
+  expect(await read()).toMatchObject({ watched: ['tt9050711'], next: 'T1E2' })
 })
