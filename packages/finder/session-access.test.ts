@@ -114,6 +114,16 @@ void test('a listed Sessão says its day, and Pedir filme waits for enough Prese
 void test('passing the remote changes only the shared vote, never the profile or confirmation', async () => {
   const { calls, request } = recorder(() => ({ ok: true, match: null }))
   const access = casaSessions(finderClient(request), 'bruno')
+  for (const vote of ['love', 'like', 'dislike', 'hate'] as const) {
+    await access.sharedVote!('s1', 'iara', 'tt1', vote, 'answer')
+    assert.deepEqual(calls.pop()?.body, {
+      session: 's1',
+      person: 'iara',
+      film: 'tt1',
+      vote,
+      shared: 'answer',
+    })
+  }
   await access.sharedVote!('s1', 'iara', 'tt1', 'want')
   assert.equal(calls[0]?.body?.vote, 'want')
   await access.read('s1', undefined, true)

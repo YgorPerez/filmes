@@ -1,3 +1,4 @@
+import { sharedSides, type SharedStage } from '@filmes/finder/session-view'
 import { PARTICIPATION } from './billboard-lines'
 import {
   useEffect,
@@ -191,6 +192,21 @@ export const SIDE: Readonly<Record<Vote, Side>> = {
  * or, from the film's sheet, her Nunca mais (#400): a não, and a film
  * Veto on her, which leaves like one. A drag never gives it. */
 export type Vote = 'want' | 'yes' | 'no' | 'like' | 'dislike' | 'never'
+
+// The original Link gestures still drive the four physical directions.
+export const sharedChoice = (
+  side: Exclude<Vote, 'never'>,
+  stage: SharedStage,
+) => {
+  if (side === 'want') return side
+  const direction = {
+    yes: 'right',
+    no: 'left',
+    like: 'up',
+    dislike: 'down',
+  } as const
+  return sharedSides[stage][direction[side]]
+}
 
 type Point = { x: number; y: number }
 

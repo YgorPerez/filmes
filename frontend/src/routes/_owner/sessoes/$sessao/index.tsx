@@ -202,6 +202,8 @@ async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
       session,
       input: {
         ...post,
+        love: post.love ?? [],
+        hate: post.hate ?? [],
         want: post.want ?? [],
         willing: post.willing ?? [],
         moods: post.moods ?? [],

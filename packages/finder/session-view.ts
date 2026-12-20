@@ -47,6 +47,8 @@ export type SharedVote =
   | SessionVote
   | 'want'
   | 'willing'
+  | 'love'
+  | 'hate'
   | 'like'
   | 'dislike'
   | 'never'
@@ -250,54 +252,71 @@ export const voteLabels = {
   willing: 'Topo',
   want: 'Quero',
   no: 'Não',
-  like: 'Vi e gostei',
-  dislike: 'Vi e não gostei',
+  seen: 'Já vi',
+  love: 'Gostei muito',
+  like: 'Gostei',
+  dislike: 'Não gostei',
+  hate: 'Odiei',
 } as const
 
+export const sharedSides = {
+  vote: { left: 'no', down: 'seen', up: 'want', right: 'willing' },
+  reaction: { left: 'dislike', down: 'hate', up: 'love', right: 'like' },
+} as const
+export type SharedStage = keyof typeof sharedSides
+export type SharedChoice = keyof typeof voteLabels
+
+const decline = {
+  vote: 'no',
+  title: voteLabels.no,
+  direction: 'para a esquerda',
+  arrow: '←',
+} as const
 export const practiceSteps = (shared: boolean) =>
-  [
-    shared
-      ? {
-          vote: 'willing' as const,
+  shared
+    ? ([
+        {
+          vote: 'willing',
           title: voteLabels.willing,
           direction: 'para a direita',
           arrow: '→',
-        }
-      : {
-          vote: 'yes' as const,
-          title: 'Sim',
+        },
+        decline,
+        {
+          vote: 'want',
+          title: voteLabels.want,
+          direction: 'para cima',
+          arrow: '↑',
+        },
+        {
+          vote: 'seen',
+          title: voteLabels.seen,
+          direction: 'para baixo',
+          arrow: '↓',
+        },
+        {
+          vote: 'like',
+          title: voteLabels.like,
           direction: 'para a direita',
           arrow: '→',
         },
-    {
-      vote: 'no',
-      title: voteLabels.no,
-      direction: 'para a esquerda',
-      arrow: '←',
-    },
-    {
-      vote: 'like',
-      title: voteLabels.like,
-      direction: 'para cima',
-      arrow: '↑',
-    },
-    {
-      vote: 'dislike',
-      title: voteLabels.dislike,
-      direction: 'para baixo',
-      arrow: '↓',
-    },
-    ...(shared
-      ? [
-          {
-            vote: 'want',
-            title: voteLabels.want,
-            direction: '',
-            arrow: '',
-          } as const,
-        ]
-      : []),
-  ] as const
+      ] as const)
+    : ([
+        { vote: 'yes', title: 'Sim', direction: 'para a direita', arrow: '→' },
+        decline,
+        {
+          vote: 'like',
+          title: 'Vi e gostei',
+          direction: 'para cima',
+          arrow: '↑',
+        },
+        {
+          vote: 'dislike',
+          title: 'Vi e não gostei',
+          direction: 'para baixo',
+          arrow: '↓',
+        },
+      ] as const)
 
 export const firstPractice = { at: 0, errors: 0, hint: '' }
 
@@ -307,7 +326,7 @@ export const practiceCue = ({ errors }: typeof firstPractice, still: boolean) =>
 export function tryPractice(
   state: typeof firstPractice,
   steps: ReturnType<typeof practiceSteps>,
-  action: SharedVote | 'short',
+  action: SharedVote | 'seen' | 'short',
   input: 'swipe' | 'remote' = 'swipe',
 ) {
   const step = steps[state.at]!

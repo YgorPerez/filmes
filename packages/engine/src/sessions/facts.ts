@@ -368,14 +368,14 @@ export const sessionSeen = (
   })
 }
 
-// Vi e gostei / Vi e não gostei [seen gestures] (#378): the group swipe's up and down, for a film the Presente
+// Seen gestures (#378, #2391) record the reaction to a film the Presente
 // already saw. They go with the Votos' submission (`castVotes`) but are no Voto.
 //
 // - The film leaves the group list at once, like the Cartaz's Já vi: the
 //   Fora da Sessão Restrição and the redo's `dropped` read every gesture of
 //   the Session, waiting or not, as a Já vi of that Presente.
 // - Each becomes a Já visto with no Nota and a specific Declarado with no
-//   number (`like` or `dislike`) of that Presente about the film, from the
+//   number of that Presente about the film, from the
 //   Cartaz's Fonte (`cartaz <session>`), so deleting the Session with
 //   Apagar tudo takes them too.
 // - The Session's Dono's go into her file at once. A guest's wait in the
@@ -389,9 +389,8 @@ export const sessionSeen = (
 // The film sheet's Já vi, mas reveria (`people/rewatch.ts`, #401) waits and is recorded the same way, as `reaction:
 // rewatch`; it is no gesture of the swipe and takes no film out.
 
-/** How the Presente felt about the film she saw: up is `like`, down is
- * `dislike`. */
-export type SeenReaction = 'like' | 'dislike'
+/** How the Presente felt about the film she saw. */
+export type SeenReaction = 'love' | 'like' | 'dislike' | 'hate'
 
 /** A gesture as the swipe sends it. */
 export interface SeenGesture {
@@ -411,7 +410,7 @@ export interface StoredSeen {
 const StoredGesture = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
-  reaction: Schema.Literals(['like', 'dislike', 'rewatch']),
+  reaction: Schema.Literals(['love', 'like', 'dislike', 'hate', 'rewatch']),
   date: Schema.String,
   recorded_on: Schema.optionalKey(Schema.String),
   discarded_on: Schema.optionalKey(Schema.String),
@@ -503,6 +502,8 @@ export const settleGestures = (
 
 /** What a gesture says, as the Declarado's text. */
 const SAID: Readonly<Record<SeenReaction, string>> = {
+  love: 'vi e gostei muito',
+  hate: 'vi e odiei',
   like: 'vi e gostei',
   dislike: 'vi e não gostei',
 }

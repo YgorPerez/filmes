@@ -222,6 +222,14 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
         .status,
     ).toBe(200)
   await act('iara', 'start')
+  for (const reaction of ['love', 'like', 'dislike', 'hate']) {
+    await act('iara', 'answer', first, reaction)
+    expect((await read(profile)).shared).toMatchObject({
+      at: 1,
+      canPass: false,
+    })
+    await act('iara', 'undo', second)
+  }
   await act('iara', 'answer', first, 'want')
   await act('iara', 'undo', second)
   expect((await read(profile)).shared?.at).toBe(0)
