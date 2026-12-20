@@ -7,7 +7,9 @@ import {
 } from './filter-options.ts'
 import {
   GALLERY_SORTS,
+  galleryHref,
   galleryListState,
+  gallerySearch,
   offersOf,
   withListState,
   type GallerySearch,
@@ -19,7 +21,7 @@ import {
   filtersOn,
   type OtherFilter,
 } from './filter-query.ts'
-import { EXPLORE_WORDS } from './explore-words.ts'
+import { EXPLORE_WORDS, shelvesOf } from './explore-words.ts'
 
 export {
   EXPLORE_WORDS,
@@ -103,6 +105,10 @@ export type ExploreActiveChip = {
 }
 
 export type ExploreChrome = {
+  /** Filmes and Séries (#531, #2182): the same filters of each kind. */
+  readonly kinds: ReadonlyArray<ExploreChoice>
+  /** The Destaques (#658, #2182); none under Séries nor in a group. */
+  readonly shelves: ReadonlyArray<ExploreChoice>
   /** None in a group, whose Recomendação has its own order. */
   readonly sort?: ExploreSort
   readonly quick: ReadonlyArray<ExploreQuickChip>
@@ -399,6 +405,36 @@ function quickChips(
   ]
 }
 
+/** Filmes and Séries: the query of each kind, the page's own on. */
+export const kindChoices = (search: GallerySearch): ExploreChoice[] =>
+  (
+    [
+      [EXPLORE_WORDS.films, undefined],
+      [EXPLORE_WORDS.shows, 'serie'],
+    ] as const
+  ).map(([label, tipo]) => ({
+    key: tipo ?? 'filme',
+    label,
+    on: search.tipo === tipo,
+    next: gallerySearch({ ...search, tipo }),
+  }))
+
+/** The Destaques, each on when the query is exactly its filters. The
+ * prizes and lists are of films: none under Séries (#1043). */
+export function shelfChoices(
+  search: GallerySearch,
+  topRated: number,
+): ExploreChoice[] {
+  if (search.tipo === 'serie') return []
+  const here = galleryHref(search)
+  return shelvesOf(EXPLORE_WORDS.topRated(topRated)).map((shelf) => ({
+    key: shelf.label,
+    label: shelf.label,
+    on: galleryHref(shelf.search) === here,
+    next: shelf.search,
+  }))
+}
+
 /** Explorar's chrome for the query: what a visitor (`visitor`) reads has
  * no Nota prevista order, Onde assistir nor Já vi; a group (`group`, the
  * app's Assistir com) has no order and no Já vi. */
@@ -413,13 +449,18 @@ export function exploreChrome(
   const now = SORT_LABELS[search.ordem ?? 'votos']
   const others = otherChips(search, options.topRated.size, !visitor)
   const quick = quickChips(options, search, !visitor)
+  const kinds = kindChoices(search)
   if (group)
     return {
+      kinds,
+      shelves: [],
       quick: quick.filter((chip) => chip.id !== 'seen'),
       active: activeChips(options, search, others),
       more: moreOn(search),
     }
   return {
+    kinds,
+    shelves: shelfChoices(search, options.topRated.size),
     sort: {
       text: EXPLORE_WORDS.sortBy(now),
       short: now,

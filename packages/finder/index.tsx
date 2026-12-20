@@ -119,7 +119,7 @@ import {
   type Tab,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
-import { ExploreChips } from './explore-chips'
+import { ExploreChips, ExploreTop } from './explore-chips'
 import { SessionScreen } from './session-screen'
 import { SessionsScreen } from './sessions-screen'
 import {
@@ -2093,6 +2093,12 @@ function Finder() {
                 )}
                 {status && search.results?.chrome ? (
                   <>
+                    <ExploreTop
+                      chrome={search.results.chrome}
+                      filters={search.filters}
+                      apply={explore}
+                      television={device.television}
+                    />
                     <Text className={label}>{status.title}</Text>
                     <ExploreChips
                       chrome={search.results.chrome}
