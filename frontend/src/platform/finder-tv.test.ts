@@ -7,6 +7,7 @@ import {
   tvOwner,
   tvPairingSetup,
   pairedDevice,
+  withRecordings,
   pairedEpisodes,
   groupEpisode,
   episodeResolver,
@@ -209,4 +210,31 @@ test('Finder TV: the resolver offers only the next authorized episode across sea
     nextEpisode: { episode: 'tt9050714', code: 'T2E2' },
   })
   expect(await resolve(last)).not.toHaveProperty('nextEpisode')
+})
+
+test('Finder phone matches TMDB by season and episode and keeps untranslated catalog titles', async () => {
+  const { api, deviceToken } = await pairedDevice(withRecordings(useFixture()))
+  const list = async (season: number) =>
+    (
+      await api('episodios', deviceToken, {
+        person: 'iara',
+        show: 'tt9050701',
+        season,
+      })
+    ).json() as Promise<{ episodes: unknown[] }>
+  const { episodes } = await list(2)
+  expect(episodes).toMatchObject([
+    {
+      episode: 'tt9050713',
+      title: 'O inverno chega',
+      still: 'https://image.tmdb.org/t/p/w300/winter.jpg',
+      synopsis: 'A vila enfrenta uma tempestade.',
+    },
+    { episode: 'tt9050714', title: 'O Farol' },
+  ])
+  expect(episodes[1]).not.toHaveProperty('synopsis')
+  expect(episodes[1]).not.toHaveProperty('still')
+  expect((await list(3)).episodes).toMatchObject([
+    { episode: 'tt9050715', title: 'Despedida' },
+  ])
 })

@@ -565,7 +565,7 @@ export async function pausePassword(send: () => Promise<Response>) {
   }
 }
 
-export function withRecordings(fixture: Fixture, recordings: string) {
+export function withRecordings(fixture: Fixture, recordings = RECORDINGS) {
   return {
     ...fixture,
     vars: {

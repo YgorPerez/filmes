@@ -2642,9 +2642,12 @@ const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   transmitir: casting,
-  episodios: async (engine, token, { person, show }) =>
-    typeof person === 'string' && typeof show === 'string'
-      ? result(await engine.run(tvEpisodes(token, person, show)))
+  episodios: async (engine, token, { person, show, season }) =>
+    typeof person === 'string' &&
+    typeof show === 'string' &&
+    (season === undefined ||
+      (typeof season === 'number' && Number.isSafeInteger(season)))
+      ? result(await engine.run(tvEpisodes(token, person, show, season)))
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&

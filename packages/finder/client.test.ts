@@ -1485,6 +1485,26 @@ await test('following a Sessão asks one question at a time and stops once tonig
   assert.equal(follow.following(), false)
 })
 
+await test('phone requests details for the selected season in one call', async () => {
+  const calls: unknown[] = []
+  const show = 'tt9050701'
+  const episode = {
+    episode: 'tt9050713',
+    season: 2,
+    number: 1,
+    title: 'Inverno',
+    synopsis: 'A vila enfrenta uma tempestade.',
+  }
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return { show, episodes: [episode] }
+  })
+  assert.deepEqual(await client.seasons('iara', show, 2), [
+    { number: 2, episodes: [episode] },
+  ])
+  assert.deepEqual(calls, [['episodios', { person: 'iara', show, season: 2 }]])
+})
+
 await test('only a confirmed choice persists and every season still needs confirmation', async () => {
   let saved: unknown = null
   const reopen = () =>
