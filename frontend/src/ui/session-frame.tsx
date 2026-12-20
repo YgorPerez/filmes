@@ -533,7 +533,7 @@ export function SwipeTint({
       aria-hidden="true"
       data-swipe-tint={cue?.vote ?? ''}
       style={{ opacity: cue ? cue.near * TINT : 0 }}
-      className={`pointer-events-none absolute inset-0 -z-10 ${held ? '' : 'transition-opacity duration-(--duration-sheet) ease-house motion-reduce:transition-none'} ${cue ? SIDE[cue.vote].fill : ''}`}
+      className={`pointer-events-none absolute inset-0 -z-10 ${held ? '' : 'transition-opacity duration-(--duration-sheet) ease-(--ease-house) motion-reduce:transition-none'} ${cue ? SIDE[cue.vote].fill : ''}`}
     />
   )
 }
@@ -542,11 +542,11 @@ export function SwipeTint({
  * GOSTEI, in the side's colour. */
 const STAMP_TEXT: Readonly<Record<Vote, string>> = {
   want: 'Quero',
-  yes: VOTES.stampYes,
-  no: VOTES.stampNo,
-  never: VOTES.stampNo,
-  like: VOTES.stampLike,
-  dislike: VOTES.stampDislike,
+  yes: VOTES.yes,
+  no: VOTES.no,
+  never: VOTES.no,
+  like: VOTES.like,
+  dislike: VOTES.dislike,
 }
 
 /** Where each stamp goes on the poster: SIM on the left, as the card
@@ -567,16 +567,15 @@ const STAMP_PLACE: Readonly<Record<Vote, string>> = {
 export function SwipeStamp({
   vote,
   near,
-  shared,
-  stage = 'vote',
-}: Cue & { shared?: boolean; stage?: SharedStage }) {
+  stage,
+}: Cue & { stage?: SharedStage }) {
   const side = SIDE[vote]
   return (
     <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
       <span
         className={`inline-block rounded-sm px-3 py-1.5 text-title-l font-stretch-condensed uppercase whitespace-nowrap ${side.fill} ${side.on}`}
       >
-        {shared && vote !== 'never'
+        {stage && vote !== 'never'
           ? voteLabel(sharedChoice(vote, stage), stage)
           : STAMP_TEXT[vote]}
       </span>
