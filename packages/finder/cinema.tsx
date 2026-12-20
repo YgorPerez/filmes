@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useEffect, type ReactNode } from 'react'
+import { useColors } from './palette'
 import { theme } from './theme'
 import {
   Image,
@@ -100,6 +101,7 @@ export function Navigation({
   onEnter?: () => void
   onLeave?: () => void
 }) {
+  const color = useColors()
   const [active, setActive] = useState('')
   // The TV's rail is a column Up and Down walk through: expanded over the
   // first cards, it would otherwise lose Down to a card (#2103).
@@ -153,7 +155,7 @@ export function Navigation({
       {items.map(({ name, go, icon, image }, index) => {
         const here = current === icon
         const focus = active === icon
-        const tint = focus ? color.fg : here ? accent : color.fg2
+        const tint = focus ? color.fg : here ? color.brandInk : color.fg2
         return (
           <Pressable
             key={icon}

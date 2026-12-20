@@ -1,5 +1,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
+import { Palette } from './palette'
+import { viewerTheme, viewingScreen } from './viewer-theme'
 import { cardInfo, returnToShelf, withProgress } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
@@ -43,6 +45,7 @@ import {
 import {
   Alert,
   AppRegistry,
+  useColorScheme,
   AppState,
   Linking,
   BackHandler,
@@ -1376,6 +1379,7 @@ function Finder() {
   const [lastShelf] = useState(lastShelfMemory)
   function accountChanged() {
     lastShelf.keep(undefined)
+    setSavedThemes({})
     setPlayback(undefined)
     setScreen((current) => (current.kind === 'you' ? { kind: 'you' } : current))
   }
@@ -1814,6 +1818,9 @@ function Finder() {
             television={device.television}
             origin={device.origin}
             send={client.administer}
+            onTheme={(person, value) =>
+              setSavedThemes((saved) => ({ ...saved, [person]: value }))
+            }
             serviceStatus={client.serviceStatus}
             exit={leaveAdministration}
             signedOut={(login) => {
@@ -2648,6 +2655,13 @@ function Finder() {
         : screen.shape === 'home' || screen.shape === 'grid'
           ? 'search'
           : 'start'
+  const [savedThemes, setSavedThemes] = useState<
+    Record<string, 'light' | 'dark' | 'system'>
+  >({})
+  const system = useColorScheme()
+  const viewer = shelfShell?.chooser
+  const preference =
+    viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const compact = !['shelf', 'search', 'film', 'filters'].includes(layout)
   const phone = !!tab && !device.television
   // The phone's bar and the TV's rail stay on every page (#2170).
@@ -2758,7 +2772,7 @@ function Finder() {
           : undefined
       }
       key={device.television ? page : screen.kind}
-      style={{ backgroundColor: canvas }}
+      className="bg-canvas"
       contentContainerStyle={{
         paddingHorizontal:
           compact || layout === 'filters'
@@ -2790,7 +2804,12 @@ function Finder() {
     </ScrollView>
   )
   return (
-    <View style={{ flex: 1, backgroundColor: canvas }}>
+    <Palette
+      dark={
+        (viewerTheme(viewingScreen(device.television, screen), preference) ??
+          system) === 'dark'
+      }
+    >
       {remote}
       {phone &&
         screen.kind === 'shelf' &&
@@ -2877,7 +2896,7 @@ function Finder() {
             </View>
           </Modal>
         )}
-    </View>
+    </Palette>
   )
 }
 /** The tabs of her shell: the phone's bar, the TV's rail (#2148). */

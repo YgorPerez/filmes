@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { actionColor, body, heading, surface, alert } from './cinema'
+import { actionColor, body, heading, alert } from './cinema'
 import { theme } from './theme'
 import type { PersonalClient } from './personal'
 import {
@@ -29,7 +29,6 @@ const card = {
   gap: 6,
   padding: 12,
   borderRadius: theme.radius.md,
-  backgroundColor: surface,
 }
 
 /** Rows of a label, a bar as long as its share of the largest, and the count. */
@@ -67,7 +66,7 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={card}>
+    <View className="bg-sunken" style={card}>
       <Text accessibilityRole="header" className={label}>
         {title}
       </Text>
@@ -221,7 +220,7 @@ export function PersonalStatsArea({
       {shown.kind === 'loading' && (
         <View
           accessibilityState={{ busy: true }}
-          style={{ height: 160, backgroundColor: surface, borderRadius: 8 }}
+          className="h-[160px] rounded-sm bg-sunken"
         />
       )}
       {shown.kind === 'error' && (

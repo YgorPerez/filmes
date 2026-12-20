@@ -90,7 +90,7 @@ export function ProfileSettings({
             <Row
               key={field}
               title={title}
-              value={optionLabel(options, playback[field])}
+              value={optionLabel(options, playback[field] ?? 'system')}
             />
           ))}
           {PLAYBACK_SWITCHES.map(([field, title]) => (

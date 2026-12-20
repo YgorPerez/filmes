@@ -21,6 +21,7 @@ export const SETTINGS = {
 
 /** A Pessoa's playback preferences, as the engine's `PlaybackProfile`. */
 export type PlaybackPreferences = {
+  theme?: 'light' | 'dark' | 'system'
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
   subtitleLanguage: string
@@ -65,8 +66,15 @@ export const SUBTITLE_SIZES: Options = SIZE_OPTIONS
 
 export const SUBTITLE_STYLES: Options = COLOR_OPTIONS
 
+export const THEME_OPTIONS: Options = [
+  ['system', 'Seguir o aparelho'],
+  ['light', 'Claro'],
+  ['dark', 'Escuro'],
+]
+
 /** Each choice of Perfil: the field, its title and its options. */
 export const PLAYBACK_CHOICES = [
+  ['theme', 'Tema no celular e na web', THEME_OPTIONS],
   ['preferredAudioLanguage', 'Idioma de áudio preferido', PREFERRED_AUDIO],
   ['fallbackAudioLanguage', 'Idioma de áudio alternativo', LANGUAGES],
   ['subtitleLanguage', 'Idioma das legendas', LANGUAGES],

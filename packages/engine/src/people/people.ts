@@ -536,6 +536,7 @@ const decodeSettings = (
 
 /** Each `audio_profile:` key and its field in the profile. */
 const AUDIO_PROFILE_KEYS = [
+  ['theme', 'theme'],
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
@@ -555,7 +556,9 @@ const AUDIO_PROFILE_KEYS = [
 
 const profileOverrides = (profile: PlaybackProfile) =>
   AUDIO_PROFILE_KEYS.filter(
-    ([, key]) => profile[key] !== DEFAULT_AUDIO_PROFILE[key],
+    ([, key]) =>
+      profile[key] !== DEFAULT_AUDIO_PROFILE[key] &&
+      !(key === 'theme' && profile.theme === 'system'),
   )
 
 const decodeAudioProfile = (
@@ -583,6 +586,7 @@ const encodeAudioProfile = (
   const values = new Map<string, YamlValue>()
   for (const [key, field] of profileOverrides(profile)) {
     const value = profile[field]
+    if (value === undefined) continue
     values.set(key, typeof value === 'number' ? pyInt(value) : value)
   }
   if (values.size) front.set('audio_profile', values)

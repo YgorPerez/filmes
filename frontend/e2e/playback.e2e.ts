@@ -734,16 +734,18 @@ function contrastWithWhite(rgb: number[]) {
   return 1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05)
 }
 
-/** While the film plays, the page around the frame is dark; paused, it is
- * lit again (#2052). */
+/** Pausing removes the player scrim but keeps the title page dark. */
 async function expectLightsDown(page: Page, video: Locator) {
   const box = (await video.boundingBox())!
   const around = () => pixelAt(page, 4, box.y + box.height / 2)
+  const frame = page.locator('[data-player]')
+  await expect(frame).toHaveAttribute('data-dim')
+  await expect(frame).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0.8)')
   await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  await expect
-    .poll(async () => Math.min(...(await around())))
-    .toBeGreaterThan(200)
+  await expect(frame).not.toHaveAttribute('data-dim')
+  await expect(frame).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
+  await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
 }
 
 /** Over a white picture, the controls sit on dark bands at the top and the
@@ -751,9 +753,14 @@ async function expectLightsDown(page: Page, video: Locator) {
  * 3:1 for an icon (4.5:1 for the time) (#2052). The progress is in the
  * aisle light, not the velvet. */
 async function expectBands(page: Page, frame: Locator, video: Locator) {
-  await video.evaluate((v: HTMLVideoElement) => {
-    v.currentTime = v.duration / 2
+  // The paused video's slider still needs animation frames after the seek.
+  await page.clock.resume()
+  await video.evaluate(async (v: HTMLVideoElement) => {
     v.style.filter = 'brightness(0) invert(1)'
+    await new Promise<void>((resolve) => {
+      v.addEventListener('seeked', () => resolve(), { once: true })
+      v.currentTime = v.duration / 2
+    })
   })
   const box = (await frame.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -778,8 +785,9 @@ async function expectBands(page: Page, frame: Locator, video: Locator) {
   expect(Math.min(...middle)).toBeGreaterThan(240)
   // Half played: the fill runs past a third of the frame.
   const row = time.y + time.height / 2
-  const fill = await pixelAt(page, box.x + box.width / 3, row)
-  expect(fill).toEqual([255, 181, 71])
+  await expect
+    .poll(() => pixelAt(page, box.x + box.width / 3, row))
+    .toEqual([255, 181, 71])
 }
 
 test('while the film plays the page goes dark, and the controls keep their contrast over a white picture', async ({
