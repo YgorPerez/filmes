@@ -789,7 +789,11 @@ class FinderRequestsTest {
         }
         fixture(status, "/api/tv/resolver", "/media", "/api/tv/$action") { api ->
             store.beginDownload(token, film).use { pending ->
-                api.transfer(token, "casa", film, pending) { reject(api) }
+                // Windows cannot unlink the open staging file. Reject before publication
+                // once its stream closes there, and during the write on Android-like hosts.
+                val windows = java.io.File.separatorChar == '\\'
+                api.transfer(token, "casa", film, pending) { if (!windows) reject(api) }
+                if (windows) reject(api)
                 assertNull(store.deviceToken())
                 assertThrows(IllegalStateException::class.java) { pending.publish() }
             }
