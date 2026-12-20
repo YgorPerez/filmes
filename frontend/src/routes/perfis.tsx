@@ -1,3 +1,4 @@
+import { useShowControls } from '#/ui/show-controls'
 import {
   createWebDiscovery,
   forgetLastViewers,
@@ -311,29 +312,40 @@ function CasaPlayer(props: CasaPlayerProps) {
     position: 0,
     profile: chooser.playbackProfile,
   }
-  if (item.kind !== 'show')
-    return (
-      <>
+  return (
+    <>
+      {item.kind === 'show' ? (
+        <CasaShow selected={selected} playback={playback} />
+      ) : (
         <FilmPlayer {...playback} />
-        {personal}
-      </>
-    )
+      )}
+      {personal}
+    </>
+  )
+}
+
+function CasaShow({
+  selected,
+  playback,
+}: {
+  selected: NonNullable<View['selected']>
+  playback: ComponentProps<typeof CasaEpisodes>['playback']
+}) {
+  const item = playback.details
   if (!selected.seasons.length)
     return (
       <>
         <p>Nenhum episódio disponível nesta Casa.</p>
-        {personal}
+        {item.synopsis && <p>{item.synopsis}</p>}
       </>
     )
   return (
-    <>
-      {personal}
-      <CasaEpisodes
-        playback={playback}
-        seasons={selected.seasons}
-        resume={resumeNow ? item.episode?.episode : undefined}
-      />
-    </>
+    <CasaEpisodes
+      viewerProgress={selected.viewerProgress}
+      playback={playback}
+      seasons={selected.seasons}
+      resume={playback.resumeNow ? item.episode?.episode : undefined}
+    />
   )
 }
 
@@ -380,10 +392,12 @@ function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
 
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
+  viewerProgress,
   playback,
   seasons,
   resume,
 }: {
+  viewerProgress: NonNullable<View['selected']>['viewerProgress']
   playback: Omit<
     ComponentProps<typeof EpisodeAction>,
     'playing' | 'select' | 'episode' | 'advance'
@@ -393,8 +407,46 @@ function CasaEpisodes({
   seasons: NonNullable<View['selected']>['seasons']
   resume: string | undefined
 }) {
+  const item = playback.details
+  const show = useShowControls(
+    seasons.flatMap((s) => s.episodes),
+    viewerProgress && {
+      ...viewerProgress,
+      interrupted: item.position ? item.episode?.episode : undefined,
+    },
+  )
+  return (
+    <>
+      {show.controls}
+      {item.synopsis && <p>{item.synopsis}</p>}
+      <section
+        data-seasons={show.seasons}
+        tabIndex={-1}
+        aria-label="Temporadas"
+        className="flex flex-col gap-4"
+      >
+        <CasaEpisodePicker
+          selection={show.selection}
+          resume={resume}
+          seasons={seasons}
+          playback={playback}
+        />
+      </section>
+    </>
+  )
+}
+
+function CasaEpisodePicker({
+  selection,
+  resume,
+  seasons,
+  playback,
+}: Omit<ComponentProps<typeof CasaEpisodes>, 'viewerProgress'> & {
+  selection: ReturnType<typeof useShowControls>['selection']
+}) {
   return (
     <EpisodePicker
+      selection={selection}
       resume={resume}
       seasons={seasons}
       season={(number, children) => (
@@ -404,7 +456,11 @@ function CasaEpisodes({
         </section>
       )}
       row={(episode, playing, select, advance) => (
-        <li key={episode.episode} className="flex flex-col gap-2">
+        <li
+          id={episode.episode}
+          key={episode.episode}
+          className="flex flex-col gap-2"
+        >
           <h3 className="text-title-s">
             {episode.code} · {episode.title}
           </h3>

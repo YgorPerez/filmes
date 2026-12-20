@@ -13,7 +13,11 @@ import {
   type Row,
 } from '../sqlite/Sqlite.ts'
 import type { Link } from '../evidence/ruler.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import {
   genreInPortuguese,
   WIKIDATA_GENRE,
@@ -249,6 +253,58 @@ interface Found {
 
 const FILM_COLUMNS =
   'id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original'
+
+/** All kinds compete for the same eight slots. Within a name tier, forty
+ * release years offset a tenfold difference in IMDb votes. Missing years
+ * sort last, then the stable catalog id breaks ties. */
+export const rankedTitles = (
+  query: string,
+  restriction?: { sql: string; params: readonly (string | number)[] },
+) =>
+  Effect.gen(function* () {
+    const trimmed = query.trim()
+    const matched = WITH_YEAR.exec(trimmed)
+    const key = searchKey(matched?.[1] ?? trimmed)
+    if (key.replaceAll(' ', '').length < SEARCH_MIN_LENGTH) return []
+    const { weights } = yield* Environment
+    const sqlite = yield* Sqlite
+    const byId = FILM_ID.test(trimmed)
+    const source = byId
+      ? 'SELECT ?5 AS filme_id, ?1 AS k'
+      : keysWith('titulos_busca', key)
+    return yield* sqlite.read((db) =>
+      Effect.gen(function* () {
+        const rows = yield* db.all(
+          `SELECT f.id, f.titulo, f.titulo_original, f.ano, f.kind
+         FROM (${source}) hits JOIN filmes f ON f.id=hits.filme_id
+         WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
+         GROUP BY f.id ORDER BY min(${RANK}),
+           log(1+f.votos)+f.ano/CAST(?4 AS REAL) DESC, f.id LIMIT ?3`,
+          key,
+          matched ? Number(matched[2]) : null,
+          SEARCH_LIMIT,
+          weights.title_search.years_per_tenfold_votes,
+          byId ? trimmed : matchOf(key),
+          ...(restriction?.params ?? []),
+        )
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.gen(function* () {
+            const ref = {
+              ...filmRef(row),
+              originalTitle: textOrNull(row, 'titulo_original'),
+            }
+            return text(row, 'kind') === 'show'
+              ? {
+                  ...ref,
+                  kind: 'show' as const,
+                  seasons: yield* showSeasons(db, ref.id),
+                }
+              : { ...ref, kind: 'film' as const }
+          }),
+        )
+      }),
+    )
+  })
 
 /** The Títulos of one kind with a title that has `key`, each once, by its best-matching
  * title's rank, then votes: the rows come by title, best first, so the
