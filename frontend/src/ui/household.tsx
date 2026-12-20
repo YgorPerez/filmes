@@ -2284,9 +2284,35 @@ const approvalButton = (title: string) => (
   </Button>
 )
 
+function deviceApprovals(household: HouseholdPage, self: string, id: string) {
+  const approval = {
+    slug: household.household,
+    holder: self,
+    field: FIELD,
+    submit: approvalButton,
+  }
+  return (
+    <>
+      <ApprovalForm {...approval} id={id} />
+      <ApprovalForm {...approval} id={id} personal={self} />
+      {household.members
+        .filter((member) => !member.owner && member.person !== self)
+        .map((member) => (
+          <ApprovalForm
+            key={member.person}
+            {...approval}
+            id={id}
+            personal={member.person}
+            keeper
+          />
+        ))}
+    </>
+  )
+}
+
 function householdTvs(household: HouseholdPage, self: string) {
   const slug = household.household
-  const approval = { slug, holder: self, field: FIELD, submit: approvalButton }
+
   return (
     <Section id="tvs" title="Finder TV">
       {household.tvs === null ? (
@@ -2323,19 +2349,7 @@ function householdTvs(household: HouseholdPage, self: string) {
                   </>
                 )}
               </ValidatedForm>
-              <ApprovalForm {...approval} id={id} />
-              <ApprovalForm {...approval} id={id} personal={self} />
-              {household.members
-                .filter((member) => !member.owner && member.person !== self)
-                .map((member) => (
-                  <ApprovalForm
-                    key={member.person}
-                    {...approval}
-                    id={id}
-                    personal={member.person}
-                    keeper
-                  />
-                ))}
+              {deviceApprovals(household, self, id)}
             </div>
           )}
         />

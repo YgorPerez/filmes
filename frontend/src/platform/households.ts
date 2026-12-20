@@ -3333,14 +3333,7 @@ export async function serveTv(request: Request, action: string) {
       origin &&
       request.headers.get('origin') === origin
     ) {
-      const household = (
-        await request
-          .clone()
-          .formData()
-          .catch(() => null)
-      )?.get('household')
-      const prompt =
-        typeof household === 'string' && confirmation(request, 'tv', household)
+      const prompt = await tvConfirmation(request)
       if (prompt) return sharedRedirect(prompt)
     }
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
@@ -3348,6 +3341,16 @@ export async function serveTv(request: Request, action: string) {
   const origin =
     action === 'codigo' ? (await identity(request)).origin : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
+}
+
+async function tvConfirmation(request: Request) {
+  const household = (
+    await request
+      .clone()
+      .formData()
+      .catch(() => null)
+  )?.get('household')
+  return typeof household === 'string' && confirmation(request, 'tv', household)
 }
 
 // Shared browser sessions (#1845).

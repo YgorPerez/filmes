@@ -297,29 +297,21 @@ test('phone approval binds the verified owner to a live personal challenge and i
   expect(await approve({ ...own, proof: 'wrong' })).toBe(403)
   expect(await approve(own)).toBe(200)
   expect(await approve(own)).toBe(403)
-  expect(
-    (
-      await api('administrar', phone.deviceToken, {
-        action: 'pin',
-        person: 'bruno',
-        proof: own.proof,
-        pin: '0456',
-      })
-    ).status,
-  ).toBe(403)
+  const setPin = () =>
+    api('administrar', phone.deviceToken, {
+      action: 'pin',
+      person: 'bruno',
+      proof: own.proof,
+      pin: '0456',
+    })
+  expect((await setPin()).status).toBe(403)
   expect(
     (await confirm(own.code, phone.id, tvOwner, undefined, 'bruno')).status,
   ).toBe(303)
-  expect(
-    await (
-      await api('administrar', phone.deviceToken, {
-        action: 'pin',
-        person: 'bruno',
-        proof: own.proof,
-        pin: '0456',
-      })
-    ).json(),
-  ).toMatchObject({ saved: true, pin: true })
+  expect(await (await setPin()).json()).toMatchObject({
+    saved: true,
+    pin: true,
+  })
   expect(
     (
       await api('desbloquear', phone.deviceToken, {

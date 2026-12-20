@@ -1738,6 +1738,17 @@ function operation(action: string | null, target: string, self: string) {
         label: 'excluir sua Conta e os dados dela',
         back: '/meu-gosto/excluir-conta',
       }
+    default:
+      return personOperation(action, target, person)
+  }
+}
+
+function personOperation(
+  action: string | null,
+  target: string,
+  person: string,
+) {
+  switch (action) {
     case 'acesso':
       return { label: 'alterar o acesso de @' + target, back: person }
     case 'excluir':
