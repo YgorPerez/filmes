@@ -1706,19 +1706,11 @@ function StatsYearTabs({
   const review = reviewOf(current, reviewYears, links)
   return (
     <div className="flex flex-col items-start gap-md">
-      <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
-        {tabs.map((year) => (
-          <AppLink
-            key={year ?? 'all'}
-            href={links.stats(slug, year, kind)}
-            data-route
-            aria-current={year === current ? 'page' : undefined}
-            className={TAB}
-          >
-            {year ?? STATS.tabs.all}
-          </AppLink>
-        ))}
-      </nav>
+      <YearTabs
+        tabs={tabs}
+        current={current}
+        pathOf={(year) => links.stats(slug, year, kind)}
+      />
       {review !== null && (
         <AppLink
           href={links.review(slug, review, kind)}
@@ -1728,6 +1720,32 @@ function StatsYearTabs({
         </AppLink>
       )}
     </div>
+  )
+}
+
+function YearTabs({
+  tabs,
+  current,
+  pathOf,
+}: {
+  tabs: readonly (number | null)[]
+  current: number | null
+  pathOf: (year: number | null) => string
+}) {
+  return (
+    <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
+      {tabs.map((year) => (
+        <AppLink
+          key={year ?? 'all'}
+          href={pathOf(year)}
+          data-route
+          aria-current={year === current ? 'page' : undefined}
+          className={TAB}
+        >
+          {year ?? STATS.tabs.all}
+        </AppLink>
+      ))}
+    </nav>
   )
 }
 
@@ -3023,32 +3041,7 @@ export function GroupStatsScreen({
       back={back}
       wide
     >
-      {page && (
-        <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
-          {[
-            null,
-            ...new Set(
-              [
-                ...(year === null ? [] : [year]),
-                ...page.reviewYears,
-                ...page.stats.chosen.map((item) =>
-                  Number(item.date.slice(0, 4)),
-                ),
-              ].sort((a, b) => b - a),
-            ),
-          ].map((period) => (
-            <AppLink
-              key={period ?? 'all'}
-              href={groupStatsPath(slugs, period)}
-              data-route
-              aria-current={period === year ? 'page' : undefined}
-              className={TAB}
-            >
-              {period ?? STATS.tabs.all}
-            </AppLink>
-          ))}
-        </nav>
-      )}
+      {page && <GroupYearTabs page={page} year={year} slugs={slugs} />}
       {page && (
         <ReviewYears
           years={page.reviewYears}
@@ -3071,6 +3064,29 @@ export function GroupStatsScreen({
         />
       )}
     </Screen>
+  )
+}
+
+function GroupYearTabs({
+  page,
+  year,
+  slugs,
+}: {
+  page: GroupStatsPage
+  year: number | null
+  slugs: readonly string[]
+}) {
+  const years = new Set([
+    ...page.reviewYears,
+    ...page.stats.chosen.map((item) => Number(item.date.slice(0, 4))),
+  ])
+  if (year !== null) years.add(year)
+  return (
+    <YearTabs
+      tabs={[null, ...[...years].sort((a, b) => b - a)]}
+      current={year}
+      pathOf={(period) => groupStatsPath(slugs, period)}
+    />
   )
 }
 

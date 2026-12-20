@@ -5,6 +5,7 @@ import {
   readVisiblePeople,
   personStats,
   type Engine,
+  type GroupStats,
   type PersonStats,
 } from '@filmes/engine'
 import type { PersonalRank, PersonalStats } from '@filmes/finder/personal-stats'
@@ -115,12 +116,12 @@ export async function readPersonalStats(
   self: string,
   year: number | null,
   selection: string | null,
-  allowed?: string[],
+  allowed?: ReadonlySet<string>,
 ): Promise<PersonalStats | 'unknown' | null> {
   const visible = await engine.run(readVisiblePeople)
   if (visible.exitCode !== 0) return null
   const people = visible.output
-    .filter((p) => !allowed || allowed.includes(p.slug))
+    .filter((p) => !allowed || allowed.has(p.slug))
     .map(({ slug, name }) => ({ slug, name }))
   const selected = [
     ...new Set(selection === null ? [self] : selection.split(',')),
@@ -142,47 +143,7 @@ export async function readPersonalStats(
   if (selected.length > 1) {
     const result = await engine.run(groupStats({ people: selected, period }))
     if (result.exitCode !== 0) return null
-    const {
-      sessions,
-      withFeedback,
-      versionsPerSession,
-      chosen,
-      moods,
-      constraints,
-      mostSwapped,
-      pickedBy,
-    } = result.output
-    stats.group = {
-      sessions,
-      withFeedback,
-      versionsPerSession,
-      chosen: chosen.map((c) => c.title ?? c.film),
-      moods,
-      constraints,
-      mostSwapped: mostSwapped.map((c) => ({
-        name: c.title ?? c.film,
-        count: c.count,
-      })),
-      bets: result.output.bets.map(({ person, successes, failures }) => ({
-        name: names.get(person)!,
-        successes,
-        failures,
-      })),
-      satisfaction: result.output.satisfaction.map(
-        ({ session, date, people: participants }) => ({
-          session,
-          date,
-          people: participants.map(({ person, satisfaction }) => ({
-            name: names.get(person)!,
-            satisfaction,
-          })),
-        }),
-      ),
-      pickedBy: pickedBy.map((c) => ({
-        ...c,
-        name: names.get(c.name) ?? 'Outro Presente',
-      })),
-    }
+    stats.group = groupOf(result.output, names)
     if (year === null && selected.length === 2) {
       const pair = await engine.run(
         compareStats({ a: selected[0]!, b: selected[1]! }),
@@ -193,6 +154,53 @@ export async function readPersonalStats(
     }
   }
   return stats
+}
+
+function groupOf(
+  group: GroupStats,
+  names: ReadonlyMap<string, string>,
+): PersonalStats['group'] {
+  const {
+    sessions,
+    withFeedback,
+    versionsPerSession,
+    chosen,
+    moods,
+    constraints,
+    mostSwapped,
+    pickedBy,
+  } = group
+  return {
+    sessions,
+    withFeedback,
+    versionsPerSession,
+    chosen: chosen.map((c) => c.title ?? c.film),
+    moods,
+    constraints,
+    mostSwapped: mostSwapped.map((c) => ({
+      name: c.title ?? c.film,
+      count: c.count,
+    })),
+    bets: group.bets.map(({ person, successes, failures }) => ({
+      name: names.get(person)!,
+      successes,
+      failures,
+    })),
+    satisfaction: group.satisfaction.map(
+      ({ session, date, people: participants }) => ({
+        session,
+        date,
+        people: participants.map(({ person, satisfaction }) => ({
+          name: names.get(person)!,
+          satisfaction,
+        })),
+      }),
+    ),
+    pickedBy: pickedBy.map((c) => ({
+      ...c,
+      name: names.get(c.name) ?? 'Outro Presente',
+    })),
+  }
 }
 
 function comparedPages(
