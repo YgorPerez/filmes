@@ -693,7 +693,7 @@ function Practice({
   const steps = practiceSteps(true)
   const step = steps[state.at]!
   const attempt = (value: SharedVote | 'short') => {
-    const next = tryPractice(state, steps, value)
+    const next = tryPractice(state, steps, value, tv ? 'remote' : 'swipe')
     if (next) setState(next)
     else close()
   }
@@ -711,7 +711,7 @@ function Practice({
         <View className="rounded-md bg-sunken p-4">
           <Text className={body}>Filme de exemplo</Text>
           <Text className={heading}>
-            {step.arrow} {step.title}
+            {tv ? step.title : step.arrow + ' ' + step.title}
           </Text>
         </View>
       </SwipeArea>
