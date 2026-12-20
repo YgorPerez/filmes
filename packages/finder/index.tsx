@@ -984,6 +984,19 @@ function homeResumeState() {
 }
 
 function Finder() {
+  useEffect(() => {
+    if (device.television) return
+    const sync = () => void account.reconnect().catch(() => {})
+    const network = DeviceEventEmitter.addListener('FinderSync', sync)
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync()
+    })
+    sync()
+    return () => {
+      network.remove()
+      foreground.remove()
+    }
+  }, [])
   const {
     screen,
     shelfShell,
@@ -2348,8 +2361,13 @@ function Finder() {
                       key={JSON.stringify([film.id, ...attendees])}
                       viewers={viewers}
                       save={async (ratings) => {
-                        await client.watched(film.id, attendees, ratings)
+                        const result = await client.watched(
+                          film.id,
+                          attendees,
+                          ratings,
+                        )
                         setViewingRevision((revision) => revision + 1)
+                        return result
                       }}
                     />
                   )

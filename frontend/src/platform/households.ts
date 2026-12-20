@@ -2652,12 +2652,17 @@ type Play = (
 ) => Promise<Response>
 
 function syncDetails(body: Record<string, unknown>) {
-  const { at, completed, rating, membership } = body
+  const { at, completed, rating, membership, manual } = body
+  if (
+    manual !== undefined &&
+    (manual !== true || completed !== true || body.episodeId !== undefined)
+  )
+    return null
   if (at !== undefined && typeof at !== 'number') return null
   if (membership !== undefined && typeof membership !== 'string') return null
   if (rating !== undefined && typeof rating !== 'number') return null
   if (completed !== undefined && typeof completed !== 'boolean') return null
-  return { at, completed, rating, membership }
+  return { at, completed, rating, membership, manual }
 }
 
 /** The POST operations of a paired TV, by the last segment of the path. */

@@ -92,13 +92,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     private fun reconnect() {
         if (!worker.isShutdown) worker.execute {
-            runCatching { if (store.hasEvents()) requests.refreshDownloads() }
+            runCatching {
+                if (store.hasEvents()) requests.refreshDownloads()
+            }
+            if (!reactApplicationContext.isTelevision() && store.pendingSync()) runCatching {
+                if (account.reader() == null && account.signedIn()) account.read("perfil")
+                if (account.reader() != null) reactApplicationContext.emitDeviceEvent("FinderSync", null)
+            }
         }
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             reconnect()
-            if (!worker.isShutdown) worker.execute { runCatching { downloads.resume() } }
+            if (!reactApplicationContext.isTelevision() && !worker.isShutdown)
+                worker.execute { runCatching { downloads.resume() } }
         }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -108,7 +115,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
-        if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
+        connectivity?.registerDefaultNetworkCallback(network)
     }
 
     override fun invalidate() {
@@ -116,7 +123,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
-        if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
+        connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
         worker.shutdownNow()
@@ -223,7 +230,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val query = input.optJSONObject("query")
                     ?.let { q -> q.keys().asSequence().associateWith { q.getString(it) } }
                     .orEmpty()
+                val previous = account.reader()
                 val (status, data) = account.read(input.getString("path"), query)
+                if (previous != account.reader() && account.reader() != null)
+                    reactApplicationContext.emitDeviceEvent("FinderSync", null)
                 if (status in 200..299) promise.resolve(data)
                 else promise.reject(
                     when (status) {
@@ -235,7 +245,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 )
             }
             "agir" -> {
-                val (status, data) = account.act(input.getString("path"), input.getJSONObject("body").toString())
+                val body = input.getJSONObject("body")
+                if (input.getString("path") == "editar" && account.reader() != body.getString("person")) {
+                    promise.reject("pair", "Personal grant changed")
+                    return
+                }
+                val (status, data) = account.act(input.getString("path"), body.toString())
                 if (status in 200..299) promise.resolve(data)
                 else promise.reject(
                     when (status) {
@@ -351,6 +366,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 val token = store.deviceToken()
+                if (action == "assistida") {
+                    val synced = requests.saveViewing(requireNotNull(token), JSONObject(requireNotNull(body)))
+                    promise.resolve(JSONObject().put("pending", !synced).toString())
+                    return@execute
+                }
                 if (action == "download" && !reactApplicationContext.isTelevision()) {
                     val data = JSONObject(requireNotNull(body))
                     if (data.has("discard")) {
@@ -373,7 +393,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "hoje" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")

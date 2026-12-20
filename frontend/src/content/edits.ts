@@ -1,4 +1,5 @@
 import { openStorage } from '#/ui/billboard-marks'
+import type { QueryClient } from '@tanstack/react-query'
 import { ownerQuery } from './owner'
 import { editQueue, type Edit, type Answer } from '@filmes/finder/edits'
 import { createServerFn } from '@tanstack/react-start'
@@ -76,6 +77,34 @@ async function changeEdits(person: string, run: () => Promise<Answer | void>) {
     syncing--
     window.dispatchEvent(new CustomEvent(editEvent, { detail: person }))
   }
+}
+// The live session decides the sender independently of the page being shown.
+// A different account never gets this author's payload or delivery result.
+export async function syncEdits(displayed: string, client: QueryClient) {
+  if (!navigator.onLine || !hasPendingEdits()) return
+  // The connection can still be coming up when the browser fires online.
+  // Retry the live identity check without consulting a cached page owner.
+  const person = (
+    await client.fetchQuery({
+      queryKey: ['edit-author'],
+      queryFn: ownerQuery.queryFn,
+      staleTime: 0,
+      gcTime: 0,
+      retry: 2,
+    })
+  )?.person
+  if (person !== displayed && hasPendingEdits(displayed)) {
+    storage().setItem(locked, displayed)
+    window.dispatchEvent(new CustomEvent(editEvent, { detail: displayed }))
+  }
+  if (!person || !hasPendingEdits(person)) return
+  let sent = 0
+  await changeEdits(person, async () => {
+    const store = storage()
+    if (store.getItem(locked) === person) store.removeItem(locked)
+    sent = await queue.sync(person, send)
+  })
+  if (sent) return person
 }
 export const retryEdit = (edit: Edit) =>
   changeEdits(edit.person, () => queue.retry(edit, send))

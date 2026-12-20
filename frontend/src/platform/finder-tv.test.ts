@@ -133,6 +133,48 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
   expect(await queued.json()).toEqual({ film, watched: '2026-11-19' })
 })
 
+test('a TV viewing receipt survives another rating without changing authors', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9000403'
+  const person = 'iara'
+  const { profiles } = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; membership: string }[]
+  }
+  const membership = profiles.find(
+    (profile) => profile.person === person,
+  )!.membership
+  const event = {
+    film,
+    person,
+    membership,
+    day: '2026-11-20',
+    at: Date.parse('2026-11-20T00:00:00Z'),
+    id: crypto.randomUUID(),
+    completed: true,
+    position: 0,
+    rating: 7,
+    manual: true,
+  }
+  const send = (body: object) => api('sincronizar', deviceToken, body)
+  expect((await send({ ...event, membership: 'revoked' })).ok).toBe(false)
+  expect((await send(event)).ok).toBe(true)
+  expect(
+    (
+      await send({
+        ...event,
+        id: crypto.randomUUID(),
+        at: event.at + 1,
+        rating: 9,
+      })
+    ).ok,
+  ).toBe(true)
+  expect((await send(event)).ok).toBe(true)
+  const title = await api('titulo', deviceToken, { person, film })
+  expect(await title.json()).toMatchObject({ you: { watched: true } })
+  const resume = await api('posicao', deviceToken, { film, person })
+  expect(await resume.json()).toMatchObject(point(0, 0))
+})
+
 test('Finder TV: one client cannot keep requesting codes or guessing them', async () => {
   const { api, act, expire } = tvPairingSetup(useFixture())
   for (let i = 0; i < 5; i++) await act('INVALID')

@@ -13,9 +13,32 @@ export function PhoneEdits({
   person: string
 }) {
   const [rows, setRows] = useState<Edit[]>([])
+  const [synced, setSynced] = useState(false)
   const busy = useRef(false)
   useEffect(() => {
-    void account.edits(person).pending().then(setRows, storageFailed)
+    let active = true
+    const refresh = () =>
+      void account
+        .edits(person)
+        .pending()
+        .then(
+          (next) => {
+            if (active) setRows(next)
+          },
+          () => {
+            if (active) setRows([])
+          },
+        )
+    refresh()
+    const stop = account.onSync((author, sent) => {
+      if (author !== person) return
+      if (sent) setSynced(true)
+      refresh()
+    })
+    return () => {
+      active = false
+      stop()
+    }
   }, [account, person])
   function resolve(row: Edit, send: boolean) {
     if (busy.current) return
@@ -40,6 +63,9 @@ export function PhoneEdits({
   }
   return (
     <>
+      {synced && !rows.length && (
+        <Text className={label}>Alterações sincronizadas.</Text>
+      )}
       {rows.map((row) => (
         <View className="gap-2" key={row.id}>
           <Text className={label}>Salvo neste aparelho · {editLabel(row)}</Text>
