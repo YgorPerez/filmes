@@ -676,17 +676,17 @@ function EpisodePlayback(props: EpisodePlaybackProps) {
 const markOf = (place: number, after: number) =>
   after < 0 || place < after ? null : place === after ? 'next' : 'later'
 
-/** The seasons of `page`, a show, with the viewer's place and, with
- * `done`, what her last marking did. */
-export function ShowSeasons({
-  page,
-  done,
-}: {
+type ShowSeasonsProps = {
   page: FilmPage
   done?: ShowDone
-}) {
+  watchedEpisodes?: readonly string[]
+}
+
+/** The seasons of `page`, a show, with the viewer's place and, with
+ * `done`, what her last marking did. */
+export function ShowSeasons({ watchedEpisodes, page, done }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
-  const watched = new Set(progress?.watched ?? [])
+  const watched = new Set(watchedEpisodes ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
   const after = progress?.next ? order.indexOf(progress.next.episode) : -1

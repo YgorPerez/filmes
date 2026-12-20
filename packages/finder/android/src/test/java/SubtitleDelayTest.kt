@@ -34,7 +34,7 @@ class SubtitleDelayTest {
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
             answer = done
         }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) = FoundSubtitles(
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) = FoundSubtitles(
             emptyList(),
             SubtitleFile(JSONObject(body.toString()).put("language", language).put("hash", HASH).put("size", 300_000), 1200)
         )

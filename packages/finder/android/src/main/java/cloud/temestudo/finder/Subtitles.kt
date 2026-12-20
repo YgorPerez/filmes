@@ -99,7 +99,22 @@ fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int?
 private const val CHUNK = 65536L
 
 /** The OpenSubtitles hash of the file at [url] and its size, from its first and last 64 KiB. */
-internal fun fileHash(client: OkHttpClient, url: String): Pair<String, Long> {
+internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone? = null): Pair<String, Long> {
+    val length = video?.length?.invoke()
+    if (video != null && length != null) {
+        val count = minOf(CHUNK, length)
+        fun read(start: Long): ByteArray {
+            val source = video.createDataSource()
+            try {
+                source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), start, count))
+                return androidx.media3.datasource.DataSourceUtil.readToEnd(source).also { check(it.size.toLong() == count) }
+            } finally {
+                source.close()
+            }
+        }
+        val first = read(0)
+        return hashEnds(length, first, if (count == length) first else read(length - count))
+    }
     fun range(from: Long, to: Long): Pair<String?, ByteArray> {
         val request = Request.Builder().url(url).header("Range", "bytes=$from-$to").build()
         client.newCall(request).execute().use {
@@ -113,8 +128,12 @@ internal fun fileHash(client: OkHttpClient, url: String): Pair<String, Long> {
     // A file under 64 KiB is read whole at both ends, as OpenSubtitles' own readers do.
     val chunk = minOf(CHUNK, size)
     val (_, tail) = range(size - chunk, size - 1)
+    return hashEnds(size, head.copyOf(chunk.toInt()), tail)
+}
+
+private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String, Long> {
     var hash = size
-    for (part in listOf(head.copyOf(chunk.toInt()), tail)) {
+    for (part in listOf(head, tail)) {
         val words = java.nio.ByteBuffer.wrap(part).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         while (words.remaining() >= 8) hash += words.long
     }
@@ -139,11 +158,11 @@ internal fun subtitleRequest(body: JSONObject, profile: JSONObject?): JSONObject
  */
 internal fun findSubtitles(
     requests: FinderRequests, client: OkHttpClient, token: String, body: JSONObject, url: String,
-    language: String, budgetMs: Long = 4000
+    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null
 ): FoundSubtitles {
     val quick = client.newBuilder().callTimeout(budgetMs / 2, TimeUnit.MILLISECONDS).build()
     val query = JSONObject(body.toString()).put("language", language)
-    runCatching { fileHash(quick, url) }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
+    runCatching { fileHash(quick, url, video) }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
     val answer = runCatching { requests.subtitles(token, query) }.getOrNull()
     val needs = answer?.optJSONArray("local")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
     return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer), needs)
