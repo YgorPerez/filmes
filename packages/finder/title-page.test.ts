@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import {
   TITLE_PAGE,
+  showAction,
   breakdownLines,
   offerGroups,
   type WatchOffers,
@@ -94,4 +95,28 @@ await test('the app reads the title page and runs its actions for the profile', 
     ['acao', { person: 'bruno', film: 'tt9055801', acao: 'quero-ver' }],
   ])
   await assert.rejects(client.title('bruno', 'tt0000001'))
+})
+
+await test('show playback identifies the available episode without assuming completion', () => {
+  const first = { episode: 'a', code: 'T1E1' }
+  const next = { episode: 'b', code: 'T2E1' }
+  const both = [first, next]
+  const fresh = { watched: [], next: 'T1E1' }
+  const following = { watched: ['a'], next: 'T2E1' }
+  const done = { watched: ['a', 'b'], next: null }
+  assert.equal(showAction(both, fresh).play?.label, 'Assistir T1E1')
+  assert.equal(showAction(both, following).play?.label, 'Assistir T2E1')
+  assert.equal(
+    showAction([{ episode: 'c', code: 'T2E2' }], following).play?.label,
+    'Assistir T2E2',
+  )
+  assert.equal(
+    showAction(both, { ...done, interrupted: 'a' }).play?.label,
+    'Continuar T1E1',
+  )
+  assert.equal(showAction(both, done).caughtUp, true)
+  assert.equal(showAction([], done).caughtUp, false)
+  assert.equal(showAction(both, undefined).caughtUp, false)
+  assert.equal(showAction([first], following).caughtUp, true)
+  assert.equal(showAction(both, { next: null, watched: ['b'] }).caughtUp, false)
 })

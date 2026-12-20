@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { usePlayer } from '@filmes/finder/web-player'
+import {
+  act,
+  renderHook,
+  cleanup,
+  render,
+  screen,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmPlayer } from './film-watch'
@@ -78,6 +85,42 @@ const film = {
     subtitlePosition: 'bottom',
   },
 } as const
+
+it.each([
+  ['provider_unavailable', 502, 1],
+  ['preparing', 409, 1],
+  ['provider_denied', 502, 1],
+  ['gateway_error', 502, 2],
+  ['network_timeout', 0, 2],
+] as const)(
+  'waits for a deliberate retry after %s',
+  async (reason, status, calls) => {
+    const resolve = vi.fn<() => Promise<Response>>(async () => {
+      if (!status) throw new DOMException('Timeout', 'TimeoutError')
+      if (reason === 'gateway_error')
+        return new Response('{"error":{}}', { status })
+      if (reason === 'provider_unavailable')
+        return new Response('<html>', {
+          status,
+          headers: { 'X-Finder-Error': reason },
+        })
+      return Response.json({ error: reason }, { status })
+    })
+    vi.stubGlobal('fetch', resolve)
+    render(<FilmPlayer {...film} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
+    await screen.findByRole('alert')
+    expect(resolve).toHaveBeenCalledTimes(calls)
+    expect(
+      screen.getByText(
+        'Detalhes: ' + reason + (status ? ' · HTTP ' + status : ''),
+      ),
+    ).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(resolve).toHaveBeenCalledTimes(calls * 2)
+  },
+)
 
 it.each([
   [
@@ -161,3 +204,222 @@ it.each([
     expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(href)
   },
 )
+
+it.each([true, false])(
+  'traces a gateway reply after media failure=%s without retaining private details',
+  async (replacement) => {
+    let first = replacement
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+      if (first) {
+        first = false
+        return Response.json({
+          url: 'https://private.test/video',
+          next: 1,
+          sources: [1, 2],
+        })
+      }
+      return new Response('<html>private</html>', {
+        status: 502,
+        headers: { 'Finder-Resolver': 'private' },
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    if (replacement) await act(() => result.current.play(1, true))
+    const trace = result.current.diagnostics()
+    expect(trace.map((e) => e.operation)).toEqual(
+      replacement
+        ? ['start', 'media', 'replacement', 'retry']
+        : ['start', 'retry'],
+    )
+    expect(trace.at(-1)).toMatchObject({
+      status: 502,
+      reason: 'server',
+      format: 'unreadable',
+      duration: expect.any(Number),
+    })
+    expect(JSON.stringify(trace)).not.toMatch(
+      /private|bruno|tt9000101|home|https/,
+    )
+  },
+)
+
+it('keeps only recent, bounded categories from a structured 502', async () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100)
+  try {
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { error: 'provider_unavailable', detail: 'private' },
+        { status: 502, headers: { 'Finder-Resolver': 'add/rejected' } },
+      ),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    for (let i = 0; i < 17; i++) await act(() => result.current.play(0))
+    const trace = result.current.diagnostics()
+    expect(trace).toHaveLength(16)
+    expect(trace.at(-1)).toMatchObject({
+      status: 502,
+      reason: 'provider',
+      format: 'json',
+      origin: 'add/rejected',
+    })
+    expect(JSON.stringify(trace)).not.toContain('private')
+    clock.mockReturnValue(300100)
+    expect(result.current.diagnostics()).toEqual([])
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('preserves the unreadable format when a header identifies the provider failure', async () => {
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response('<html>private</html>', {
+        status: 502,
+        headers: {
+          'Finder-Resolver': 'add/rejected',
+          'X-Finder-Error': 'provider_unavailable',
+        },
+      }),
+  )
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.diagnostics()).toEqual([
+    expect.objectContaining({
+      reason: 'provider',
+      format: 'unreadable',
+      origin: 'add/rejected',
+    }),
+  ])
+})
+
+it.each([true, false])(
+  'returns control at the file boundary (exhausted=%s)',
+  async (exhausted) => {
+    const calls: number[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      calls.push(from)
+      return Response.json({
+        url: 'https://fixture.test/' + from,
+        next: from + 1,
+        sources: exhausted ? [1] : [1, 2, 3],
+        manualFallback: true,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(() => result.current.play(1, true))
+    if (!exhausted) {
+      await act(() => result.current.play(2, true))
+      await act(() => result.current.play(3, true))
+    }
+    const expected = exhausted ? [0] : [0, 1, 2]
+    expect(calls).toEqual(expected)
+    expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
+    expect(result.current.failure?.message).toContain('fonte')
+    await act(() => result.current.chooseSource(1))
+    await act(() => result.current.play(1, true))
+    expect(calls).toEqual([...expected, 0])
+  },
+)
+
+it('keeps a local torrent inside the Finder', async () => {
+  vi.stubGlobal('fetch', async (url: string) =>
+    url.endsWith('resolver')
+      ? Response.json({
+          url: 'http://127.0.0.1:11471/movie',
+          local: true,
+          next: 1,
+          sources: [1],
+          skipped: 1,
+        })
+      : Response.json({ position: 13 }),
+  )
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  expect(result.current.failure?.message).toContain('fonte')
+  expect(result.current.failure?.links).toBeUndefined()
+})
+
+it('excludes only links that failed and keeps a manual switch deliberate', async () => {
+  const history: string[][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { links, from } = JSON.parse(init.body) as {
+      links: string[]
+      from: number
+    }
+    history.push(links)
+    return Response.json({
+      url: 'https://fixture.test/' + from,
+      next: from + 1,
+      sources: [1, 2, 3],
+      linkId: 'opaque' + from,
+      manualFallback: true,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  await act(() => result.current.play(0))
+  await act(() => result.current.chooseSource(2))
+  await act(() => result.current.play(2, true))
+  expect(history).toEqual([[], ['opaque0'], ['opaque0'], []])
+  expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
+})
+
+it('keeps malformed response excerpts out of diagnostics and warnings', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    vi.stubGlobal('fetch', async () => new Response('private-body'))
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    expect(result.current.diagnostics()).toMatchObject([
+      { reason: 'malformed' },
+    ])
+    expect(warn.mock.calls.flat().map(String).join(' ')).not.toContain(
+      'private-body',
+    )
+  } finally {
+    warn.mockRestore()
+  }
+})
+
+it('keeps file failures from parallel reads through an outage and an explicit retry', async () => {
+  const history: string[][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as { failedFiles: string[] }
+    history.push(body.failedFiles)
+    if (history.length === 1)
+      return Response.json({
+        advance: { next: 1, fileId: 'bad', remaining: 3, reason: 'no_source' },
+      })
+    if (history.length === 2)
+      return Response.json(
+        { error: 'provider_unavailable', failures: { dead: 'no_source' } },
+        { status: 502 },
+      )
+    return Response.json({
+      url: 'https://fixture.test/3',
+      next: 3,
+      sources: [3, 4],
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(history).toHaveLength(2)
+  await act(() => result.current.play(0))
+  expect(history[2]).toEqual(['bad', 'dead'])
+})

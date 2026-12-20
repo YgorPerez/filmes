@@ -113,6 +113,7 @@ import {
   ContentNotesSection,
 } from './film-details'
 import { Skeleton, SkeletonText } from './ds/skeleton'
+import { useShowControls } from './show-controls'
 import { ShowSeasons } from './stale-sessions'
 import { useRouter } from '@tanstack/react-router'
 import { EmptyState } from './ds/notice'
@@ -568,7 +569,7 @@ export function BillboardEvidence({
 }) {
   const who = line.people.flatMap((slug) => people.get(slug) ?? [])
   return (
-    <li className="grid grid-cols-[28px_1fr] gap-xs text-body-m">
+    <li className="grid grid-cols-[max-content_minmax(0,1fr)] gap-md text-body-m wrap-anywhere">
       <span className="flex h-lh items-center">
         <StrengthMark strength={line.strength} against={line.against} />
       </span>
@@ -663,7 +664,7 @@ export function Predicted({
                 {person.label}
               </Hint>
             )}{' '}
-            <span className="font-semibold text-mark-ink">
+            <span className="font-semibold whitespace-nowrap text-mark-ink">
               {noteWithConfidence(rating.text, rating.confidence)}
             </span>
           </span>
@@ -2398,6 +2399,23 @@ function addressOf(page: FilmPage, address: string | undefined) {
   return page.kind === 'film' ? { film: address } : { show: address }
 }
 
+function usePageShowControls(page: FilmPage, view: TitlePage | null) {
+  const playback = page.viewer?.episodePlayback
+  return useShowControls(
+    playback
+      ? page.seasons.flatMap((s) =>
+          s.episodes.filter(
+            (e) => playback.households[e.season + ':' + e.number],
+          ),
+        )
+      : [],
+    view?.viewerProgress && {
+      ...view.viewerProgress,
+      interrupted: playback?.interrupted,
+    },
+  )
+}
+
 function FilmView({
   page,
   view = null,
@@ -2407,9 +2425,9 @@ function FilmView({
   session,
   ...own
 }: FilmViewProps) {
-  const { viewer } = page
   const providers = view?.watch ?? null
   const pageAddress = addressOf(page, address)
+  const show = usePageShowControls(page, view)
   return (
     <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
@@ -2418,6 +2436,7 @@ function FilmView({
         film={headerFilm(page)}
         badge={<FactsAgeRating details={page.details} />}
       />
+      {show.controls}
       {pageAddress.show && (
         <FilmShortcuts
           sections={sectionsOf(page, providers)}
@@ -2434,12 +2453,13 @@ function FilmView({
         </div>
         <div className={READ}>
           <FilmSynopsis page={page} />
-          {hasWhy(viewer) && (
-            <WhyLines viewer={viewer} breakdown={view?.you?.breakdown} />
+          {hasWhy(page.viewer) && (
+            <WhyLines viewer={page.viewer} breakdown={view?.you?.breakdown} />
           )}
           {session?.people}
           {page.kind === 'show' && (
             <ShowSeasons
+              show={show}
               page={page}
               done={done}
               watchedEpisodes={view?.progress?.watched}

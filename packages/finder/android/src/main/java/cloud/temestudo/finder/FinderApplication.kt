@@ -82,6 +82,7 @@ internal class RailFocus(private val root: View) {
     // Keep the row and film across untagged focus guides. React can remount the card
     // while the rail is open, so look it up in the current screen when she returns.
     private var posterKey: String? = null
+    private var keyboardKey = "keyboard/A"
 
     init {
         root.viewTreeObserver.addOnGlobalFocusChangeListener { previous, current ->
@@ -96,9 +97,17 @@ internal class RailFocus(private val root: View) {
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
+        val focused = root.findFocus()?.tag as? String ?: return false
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
+            keyboardKey = focused
+            return root.findViewWithTag<View>("search/first")?.requestFocus() == true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focused.startsWith("search/")) {
+            return root.findViewWithTag<View>(keyboardKey)?.requestFocus() == true
+        }
         if (event.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT && event.keyCode != KeyEvent.KEYCODE_BACK) return false
         val key = posterKey ?: return false
-        if (root.findFocus()?.tag?.toString()?.startsWith("menu/") != true) return false
+        if (!focused.startsWith("menu/")) return false
         return root.findViewWithTag<View>(key)?.requestFocus() == true
     }
 }

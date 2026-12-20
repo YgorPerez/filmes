@@ -614,6 +614,7 @@ const watchOf = (
  * her Nota prevista and the Evidence behind it. */
 export interface FilmPageViewer {
   readonly episodePlayback?: {
+    interrupted?: string
     households: Record<string, string>
     profile: PlaybackProfile
   }
