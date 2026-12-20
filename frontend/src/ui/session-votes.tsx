@@ -1,5 +1,7 @@
 import {
   practiceSteps,
+  practiceCue,
+  practiceRewatch,
   voteLabel,
   sharedAnswer,
   sharedQuestion,
@@ -630,7 +632,7 @@ function CardStep(props: CardStepProps) {
     <>
       <DeckDialog heading={heading} said={guide ? VOTES.tutorial.card : said}>
         {guide ? (
-          <SwipeTutorial shared={!!film.namedVotes} close={guide} />
+          <SwipeTutorial close={guide} />
         ) : (
           <VotingCard step={props} motion={motion} />
         )}
@@ -2482,7 +2484,7 @@ type PhoneSwipeProps = {
 
 /** The tutorial shows once on this device (#1341 asks the engine per
  * Presente; a phone that goes around asks the device). */
-const TUTORIAL_KEY = 'filmes-swipe-tutorial'
+const TUTORIAL_KEY = 'filmes-swipe-tutorial-four-gestures'
 
 function useDeviceTutorial(): TutorialProp {
   const [due, setDue] = useState(
@@ -3611,7 +3613,7 @@ function HandOff(props: HandOffProps) {
   if (training)
     return (
       <DeckDialog heading={heading} said={VOTES.tutorial.card}>
-        <SwipeTutorial shared={!!props.shared} close={() => train(false)} />
+        <SwipeTutorial close={() => train(false)} />
       </DeckDialog>
     )
   return <HandOffActions {...props} practice={() => train(true)} />
@@ -3885,20 +3887,17 @@ function useDemonstration(demo: boolean, expected: Exclude<Vote, 'never'>) {
   return card
 }
 
-function usePractice(shared: boolean, close: () => void) {
+function usePractice(close: () => void) {
   const [state, setState] = useState(firstPractice)
-  const steps = practiceSteps(shared)
-  const step = steps[state.at]!
-  const stage: SharedStage =
-    shared && step.vote === 'like' ? 'reaction' : 'vote'
+  const step = practiceSteps[state.at]!
+  const stage: SharedStage = step.vote === 'like' ? 'reaction' : 'vote'
   const expected = (
     { '→': 'yes', '←': 'no', '↑': 'like', '↓': 'dislike' } as const
   )[step.arrow]
   const attempt = (action: Vote | 'short') => {
     const next = tryPractice(
       state,
-      steps,
-      shared && action !== 'short' && action !== 'never'
+      action !== 'short' && action !== 'never'
         ? sharedChoice(action, stage)
         : action,
     )
@@ -3918,10 +3917,10 @@ function usePractice(shared: boolean, close: () => void) {
     short: () => attempt('short'),
   })
   useArrowKeys(!toss.leaving, answer, () => {})
-  const demo = state.errors >= 2 && !swipe.held && !toss.leaving
+  const demo = practiceCue(state, swipe.held || toss.leaving) === 'demonstrate'
   const card = useDemonstration(demo, expected)
   const cue: Cue | null =
-    cueOf(swipe, toss) ?? (demo ? { vote: expected, near: 1 } : null)
+    cueOf(swipe, toss) ?? (swipe.held ? null : { vote: expected, near: 1 })
   return {
     swipe,
     toss,
@@ -3932,15 +3931,13 @@ function usePractice(shared: boolean, close: () => void) {
     state,
     step,
     stage,
-    total: steps.length,
+    total: practiceSteps.length,
   }
 }
 
 function ExampleCard({
-  shared,
   practice: { card, expected, swipe, toss, cue, stage },
 }: {
-  shared: boolean
   practice: ReturnType<typeof usePractice>
 }) {
   return (
@@ -3965,26 +3962,14 @@ function ExampleCard({
         <span className="absolute inset-x-0 bottom-0 px-lg pb-lg text-title-m text-fg">
           {VOTES.tutorial.card}
         </span>
-        {cue && (
-          <SwipeStamp
-            stage={shared ? stage : undefined}
-            shared={shared}
-            {...cue}
-          />
-        )}
+        {cue && <SwipeStamp stage={stage} shared {...cue} />}
       </article>
     </div>
   )
 }
 
-function SwipeTutorial({
-  shared,
-  close,
-}: {
-  shared: boolean
-  close: () => void
-}) {
-  const practice = usePractice(shared, close)
+function SwipeTutorial({ close }: { close: () => void }) {
+  const practice = usePractice(close)
   const { expected, answer, cue, state, step, total, swipe, toss } = practice
   return (
     <>
@@ -4003,7 +3988,7 @@ function SwipeTutorial({
           {VOTES.tutorial.skip}
         </button>
       </div>
-      <ExampleCard shared={shared} practice={practice} />
+      <ExampleCard practice={practice} />
       <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 py-sm">
         <h2
           key={expected}
@@ -4015,18 +4000,15 @@ function SwipeTutorial({
         </h2>
         <p role="status" className="text-body text-fg-2">
           {state.hint ||
-            (step.direction
-              ? 'Arraste ' +
-                step.direction +
-                ' ' +
-                step.arrow +
-                ' ou use o botão.'
-              : 'Toque em Quero para mostrar entusiasmo.')}
+            'Arraste ' + step.direction + ' ' + step.arrow + ' ou use o botão.'}
         </p>
+        {practice.stage === 'reaction' && (
+          <p className="text-body text-fg">{practiceRewatch}</p>
+        )}
       </div>
       <DeckButtons
         stage={practice.stage}
-        shared={shared}
+        shared
         cast={answer}
         cue={cue}
         held={swipe.held}

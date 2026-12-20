@@ -149,11 +149,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     @ReactMethod
     fun finishPractice() {
-        practice.edit().putBoolean("completed", true).apply()
+        practice.edit().putBoolean("four-gestures", true).apply()
     }
 
     override fun getConstants() = mutableMapOf<String, Any>(
-        "practiced" to practice.getBoolean("completed", false),
+        "practiced" to practice.getBoolean("four-gestures", false),
         "television" to reactApplicationContext.isTelevision(),
         "origin" to ORIGIN
     )

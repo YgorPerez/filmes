@@ -18,6 +18,7 @@ import { readSessionScreen, type SessionAccess } from './session-access'
 import {
   firstPractice,
   practiceCue,
+  practiceRewatch,
   sharedSides,
   sharedAnswer,
   sharedQuestion,
@@ -905,17 +906,15 @@ const stamp = {
 }
 
 function PracticeCard({
-  tv,
   step,
   state,
 }: {
-  tv: boolean
-  step: ReturnType<typeof practiceSteps>[number]
+  step: (typeof practiceSteps)[number]
   state: typeof firstPractice
 }) {
   const [offset] = useState(() => new Animated.Value(0))
   const arrow = step.arrow
-  const cue = practiceCue(state, tv || !arrow)
+  const cue = practiceCue(state, false)
   useEffect(() => {
     if (cue !== 'demonstrate') return
     let active = true
@@ -948,7 +947,7 @@ function PracticeCard({
         <Text
           className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[step.vote]}`}
         >
-          {tv || !arrow ? step.title : arrow + ' ' + step.title}
+          {arrow + ' ' + step.title}
         </Text>
       </View>
     </Animated.View>
@@ -965,19 +964,30 @@ function Practice({
   close: () => void
 }) {
   const [state, setState] = useState(firstPractice)
-  const steps = practiceSteps(true)
-  const step = steps[state.at]!
+  const step = practiceSteps[state.at]!
   const stage = step.vote === 'like' ? 'reaction' : 'vote'
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      close()
+      return true
+    })
+    return () => back.remove()
+  }, [close])
   const attempt = (value: SharedChoice | 'short') => {
-    const next = tryPractice(state, steps, value, tv ? 'remote' : 'swipe')
+    const next = tryPractice(state, value, tv ? 'remote' : 'swipe')
     if (next) setState(next)
     else close()
   }
   return (
-    <>
-      <Text accessibilityRole="header" className={heading}>
-        Treino · {state.at + 1} de {steps.length}
-      </Text>
+    <View className="flex-1 justify-center gap-4 px-4">
+      <View className="flex-row items-center justify-between">
+        <Text accessibilityRole="header" className={heading}>
+          Treino · {state.at + 1} de {practiceSteps.length}
+        </Text>
+        <Choice quiet onPress={close}>
+          <Text className={link}>Pular</Text>
+        </Choice>
+      </View>
       <SwipeArea
         tv={tv}
         posterWidth={posterWidth}
@@ -985,18 +995,18 @@ function Practice({
         choose={attempt}
         short={() => attempt('short')}
       >
-        <PracticeCard tv={tv} step={step} state={state} />
+        <PracticeCard step={step} state={state} />
       </SwipeArea>
-      <Text accessibilityLiveRegion="polite" className={body}>
+      <Text accessibilityLiveRegion="polite" className={body + ' text-center'}>
         {state.hint ||
-          (tv || !step.direction
-            ? 'Selecione ' + step.title + '.'
+          (tv
+            ? 'Pressione Select em ' + step.title + '.'
             : 'Arraste ' + step.direction + ' ou toque em ' + step.title + '.')}
       </Text>
-      <Choice quiet onPress={close}>
-        <Text className={link}>Pular</Text>
-      </Choice>
-      <View className="flex-row flex-wrap justify-center gap-2">
+      {stage === 'reaction' && (
+        <Text className={body + ' text-center'}>{practiceRewatch}</Text>
+      )}
+      <View key={step.vote} className="flex-row flex-wrap justify-center gap-2">
         {sharedChoices(stage, (vote, words) => (
           <Choice
             key={vote}
@@ -1005,16 +1015,18 @@ function Practice({
                 ? 'Escolha ' + words
                 : words
             }
-            preferred={vote === sharedSides[stage].right}
+            preferred={tv && vote === step.vote}
             selected={state.errors >= 2 && vote === step.vote}
             onPress={() => attempt(vote)}
           >
             <Text className={label}>
-              {state.errors >= 2 && vote === step.vote ? '→ ' + words : words}
+              {state.errors >= 2 && vote === step.vote
+                ? step.arrow + ' ' + words
+                : words}
             </Text>
           </Choice>
         ))}
       </View>
-    </>
+    </View>
   )
 }
