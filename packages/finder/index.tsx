@@ -2906,6 +2906,7 @@ function ShellNavigation({
     : [
         home,
         explore,
+        ...actions.filter((action) => action.icon === 'people'),
         { name: 'Downloads', icon: 'download', go: go.saved },
         you,
       ]

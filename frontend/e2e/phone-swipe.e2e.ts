@@ -8,6 +8,7 @@
 import {
   history,
   personRate,
+  personRatingOf,
   readSession,
   recommendSession,
   votingReport,
@@ -883,6 +884,9 @@ test(
       await expect(choices).toHaveCount(size)
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 540 })
+        await page.evaluate((large) => {
+          document.documentElement.style.fontSize = large ? '125%' : ''
+        }, size === 9)
         await snap(page, test.info(), 'starter-' + size + '-' + width, dialog)
         const mixed = dialog.getByRole('button', { name: 'Votar por link' })
         await expect(mixed).toBeInViewport({ ratio: 1 })
@@ -957,3 +961,108 @@ for (const own of [true, false])
       if (own) await snap(page, test.info(), 'preserved', dialog)
     },
   )
+
+networkTest(
+  'four attendees choose a rewatch after practice, undo and resume',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const guests: Awaited<ReturnType<typeof ownPerson>>[] = []
+    for (const name of ['Ana', 'Bia', 'Cris'])
+      guests.push(await ownPerson(name, host.person))
+    const { session, films } = await engineRun((engine) =>
+      engine.run(
+        recommendSession({
+          attendees: [host.person, ...guests.map((guest) => guest.person)],
+          count: 5,
+        }),
+        { owner: host.person },
+      ),
+    )
+    const person = host.person
+    const rating = (film: string) =>
+      engineRun((engine) =>
+        engine.run(personRatingOf({ person, film }), { owner: person }),
+      )
+    await engineRun((engine) =>
+      engine.run(
+        personRate({
+          person,
+          ratings: [
+            { film: films[0]!.id, rating: 10 },
+            { film: films[1]!.id, rating: 8 },
+          ],
+        }),
+        { owner: person },
+      ),
+    )
+    await page.goto('/sessoes/' + session.id)
+    await expect(sessionMenuButton(page)).toBeVisible()
+    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    const dialog = phoneSwipe(page)
+    const choose = (name: string) =>
+      dialog.getByRole('button', { name, exact: true, disabled: false }).click()
+    const at = (n: number) =>
+      expect(dialog).toContainText('Filme ' + n + ' de 14')
+    await expect(dialog).toContainText('14 filmes · meta de 4 aceites')
+    await choose('Começar com ' + host.name)
+    await practice(page)
+    await choose('Já vi')
+    await choose('Gostei')
+    await at(2)
+    await choose('Já vi')
+    await choose('Gostei muito')
+    await expect(dialog).toContainText('Veria de novo hoje?')
+    await choose('Voltar')
+    await choose('Gostei muito')
+    await choose('Quero')
+    await at(3)
+    await choose('Desfazer')
+    await at(2)
+    await page.reload()
+    if (!(await dialog.isVisible()))
+      await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await at(2)
+    await choose('Já vi')
+    await expect(dialog).toContainText('Sua nota será mantida')
+    await choose('Gostei muito')
+    await choose('Quero')
+    await at(3)
+    await choose('Já vi')
+    await choose('Gostei muito · 9')
+    const network = await holdVoting(page)
+    const save = network.hold('POST')
+    await choose('Topo')
+    await save.arrived.promise
+    await page.keyboard.press('ArrowRight')
+    await at(3)
+    save.answer.resolve(false)
+    await page.getByRole('button', { name: 'Atualizar votação' }).click()
+    await at(3)
+    expect(await rating(films[2]!.id)).toBeNull()
+    await choose('Já vi')
+    await choose('Gostei muito · 9')
+    await choose('Topo')
+    await at(4)
+    expect(network.writes()).toBe(2)
+    expect(await network.flashes.jsonValue()).toEqual([])
+    expect(await rating(films[2]!.id)).toBeNull()
+    await choose('Passar a vez')
+    for (const guest of guests) {
+      await choose('Sou ' + guest.name + ', começar')
+      await expect(dialog).toContainText('Filme 1 de 2')
+      await choose('Topo')
+      await expect(dialog).toContainText('Filme 2 de 2')
+      await choose('Topo')
+    }
+    const choices = dialog.getByRole('button', { name: /Hoje é este/ })
+    await expect(choices).toHaveCount(2)
+    await expect(dialog.getByText('Quero: ' + host.name)).toBeVisible()
+    await snap(page, test.info(), 'four-matches', dialog)
+    await choices.first().click()
+    await expect(dialog).toContainText('Deu match!')
+    for (const [i, value] of [10, 8, 9].entries())
+      expect(await rating(films[i]!.id)).toMatchObject({ rating: value })
+  },
+)
