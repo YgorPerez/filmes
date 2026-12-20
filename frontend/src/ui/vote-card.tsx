@@ -111,7 +111,7 @@ export function VoteCard({
       <CardPoster film={film} top={top !== undefined} />
       {top?.stamp && (
         <SwipeStamp
-          shared={!!film.namedVotes}
+          shared={!!top.stage}
           stage={top.stage}
           vote={top.stamp}
           near={top.near}

@@ -37,6 +37,10 @@ import {
   reopenVotes,
   sessionTonight,
   personView,
+  decidePairwise,
+  personRatingOf,
+  personRate,
+  sharedResponses,
   readHouseholdList,
   comment,
   publicComments,
@@ -2587,6 +2591,57 @@ describe('session-votes', () => {
     // Cartaz's, Nota prevista included.
     for (const f of dono?.films ?? [])
       expect(f.sheet).toEqual(cartaz.sheets.get(f.id))
+  })
+
+  test('the Link only signals a prior rating to its owner and preserves it on rewatch', async () => {
+    const fixture = SessionVotesuseFixture()
+    const { ids, post, deck } = await linkedSession(fixture)
+    const film = ids[0]!
+    const person = 'bruno'
+    await fixture.ok(personRate({ person, ratings: [{ film, rating: 8 }] }))
+    const prior = await fixture.ok(personRatingOf({ person, film }))
+    expect(
+      (await deck(person))?.films.find((f) => f.id === film)?.keepRating,
+    ).toBe(true)
+    expect(
+      (await deck('iara', person))?.films.find((f) => f.id === film)
+        ?.keepRating,
+    ).toBeUndefined()
+    await post(
+      person,
+      `versao=1&sim=${film}&gosteimuito=${film}&reveria=${film}`,
+    )
+    expect(await fixture.ok(personRatingOf({ person, film }))).toEqual(prior)
+    expect((await deck('iara'))?.films.find((f) => f.id === film)?.match).toBe(
+      true,
+    )
+  })
+
+  test('a private Link rewatch counts once and only approval records the guest rating', async () => {
+    const fixture = SessionVotesuseFixture()
+    const { session, ids, post, deck, engine } = await linkedSession(fixture)
+    const film = ids[0]!
+    const person = 'iara'
+    const body = `versao=1&sim=${film}&gosteimuito=${film}&reveria=${film}`
+    await post(person, body)
+    await post(person, body)
+    expect(await fixture.ok(personRatingOf({ person, film }))).toBeNull()
+    expect((await deck('bruno'))?.films.find((f) => f.id === film)?.match).toBe(
+      true,
+    )
+    const { frontmatter } = await fixture.ok(readSession(session))
+    expect(sharedResponses(frontmatter)).toEqual({})
+    expect(frontmatter.get('votes')).toHaveLength(1)
+    expect((await pairwiseWaiting(session, engine))[0]?.seen).toHaveLength(1)
+    await fixture.ok(decidePairwise({ session, person, record: true }))
+    expect((await fixture.ok(personRatingOf({ person, film })))?.rating).toBe(9)
+    expect(
+      (await deck(person, person))?.films.find((f) => f.id === film)
+        ?.keepRating,
+    ).toBe(true)
+    expect(
+      (await deck(person))?.films.find((f) => f.id === film)?.keepRating,
+    ).toBeUndefined()
   })
 
   test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lands at once', async () => {

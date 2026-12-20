@@ -44,6 +44,8 @@ import {
   matchWaitsOn,
   nextDeck,
   personRatingOf,
+  type SeenReaction,
+  personRatingsOf,
   sharedTurnOf,
   votingDeckOf,
   readRequest,
@@ -434,6 +436,7 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
  * it, so her yes ends the voting (#1511). */
 export type DeckFilm = SessionLinkView['films'][number] & {
   sheet: FilmSheet | null
+  keepRating?: true
   namedVotes?: NamedVotes
   match?: true
 }
@@ -463,6 +466,20 @@ export type VoteDeck = Pick<SessionLinkView, 'version' | 'left'> & {
   moods?: readonly string[]
 }
 
+// A signed Link selects an attendee but does not authenticate her.
+function priorRatings(
+  engine: Engine,
+  viewer: string | null,
+  person: string,
+  films: SessionLinkView['films'],
+) {
+  if (viewer !== person) return null
+  return engine.run(
+    personRatingsOf({ person, films: films.map((f) => f.id) }),
+    { owner: person },
+  )
+}
+
 export async function voteDeck(
   search: SessionLinkSearch & { fora?: string | undefined },
   engine: Engine,
@@ -472,17 +489,21 @@ export async function voteDeck(
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected) return null
   // The Dono sees everyone's, as on the Cartaz (map #375).
-  const [{ people, sheets, moods }, { waits, round }] = await Promise.all([
-    filmSheets(
-      engine,
-      link.session,
-      link.selected.owner ? 'all' : link.selected.person,
-    ),
-    turnOf(engine, link.session, link.selected.person),
-  ])
+  const [{ people, sheets, moods }, { waits, round }, ratings] =
+    await Promise.all([
+      filmSheets(
+        engine,
+        link.session,
+        link.selected.owner ? 'all' : link.selected.person,
+      ),
+      turnOf(engine, link.session, link.selected.person),
+      priorRatings(engine, viewer, link.selected.person, link.films),
+    ])
   // Her own Indicação counts as her sim (#967): it is not offered back
   // to her, and her Votos send it as one.
   const films = link.films.map((film) => ({
+    ...(ratings?.exitCode === 0 &&
+      ratings.output[film.id] !== undefined && { keepRating: true as const }),
     ...film,
     mine: film.mine ?? (film.nomination?.yours ? ('yes' as const) : null),
     sheet: sheets.get(film.id) ?? null,
@@ -802,6 +823,14 @@ export function voteBatch(
   )
 }
 
+// Only responses from the new controls propose ratings. Old drafts and
+// submissions keep the two-way reactions they originally recorded.
+const gestures = (
+  films: readonly string[],
+  reaction: SeenReaction,
+  rated = true,
+) => films.map((film) => ({ film, reaction, rated }))
+
 /** `POST /participar/votos?sessao=…&chave=…&presente=…`: records the
  * chosen Presente's Votos, redoes the Session if a film left or the order
  * changed, and returns to the deck with what happened. `viewer` is the
@@ -844,14 +873,12 @@ export async function voteAction(
       ...form.no.map((film) => ({ film, vote: 'no' as const })),
     ]
     const seen = [
-      ...form.liked.map((film) => ({
-        film,
-        reaction: 'like' as const,
-      })),
-      ...form.disliked.map((film) => ({
-        film,
-        reaction: 'dislike' as const,
-      })),
+      ...gestures(form.love, 'love'),
+      ...gestures(form.ratedLike, 'like'),
+      ...gestures(form.ratedDislike, 'dislike'),
+      ...gestures(form.hate, 'hate'),
+      ...gestures(form.liked, 'like', false),
+      ...gestures(form.disliked, 'dislike', false),
     ]
     const cast = await engine.run(
       castVotes({
