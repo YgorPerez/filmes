@@ -18,7 +18,6 @@ import {
   Container,
   Controls,
   createPlayer,
-  FullscreenButton,
   Gesture,
   Hotkey,
   MuteButton,
@@ -921,9 +920,9 @@ function Pause({
 }
 
 /** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
-function back() {
+function back(frame: Element | null) {
   if (document.fullscreenElement) void document.exitFullscreen()
-  else history.back()
+  else if (!collapse(frame)) history.back()
 }
 
 /** What is playing: the title and, for an episode, its code and name. */
@@ -953,7 +952,7 @@ function TopBar({ details }: { details?: () => void }) {
       <button
         type="button"
         aria-label="Voltar"
-        onClick={back}
+        onClick={(event) => back(event.currentTarget.closest('[data-player]'))}
         className={control}
       >
         <Icon name="back" />
@@ -1181,16 +1180,58 @@ function BarActions({ open, next, episodes }: BarActionsProps) {
   )
 }
 
+function collapse(frame: Element | null) {
+  if (!frame?.hasAttribute('data-expanded')) return false
+  frame.removeAttribute('data-expanded')
+  frame.removeAttribute('popover')
+  return true
+}
+
+// A manual popover escapes the sheet's clipping without moving the video.
+function expand(frame: HTMLElement) {
+  if (!frame.isConnected || document.fullscreenElement) return
+  frame.dataset.expanded = 'true'
+  if (frame.showPopover) {
+    frame.popover = 'manual'
+    try {
+      frame.showPopover()
+    } catch {
+      frame.removeAttribute('popover')
+    }
+  }
+}
+
 function Fullscreen() {
+  const store = useMediaStore()
+  const fullscreen = useMediaStore((s) => s.isFullscreen)
+  async function toggle(frame: HTMLElement | null) {
+    if (!frame) return
+    if (fullscreen) {
+      await store.exitFullscreen().catch(() => undefined)
+      return
+    }
+    // A visible popover cannot enter native fullscreen.
+    collapse(frame)
+    try {
+      await store.requestFullscreen()
+    } catch {
+      expand(frame)
+      return
+    }
+    if (!document.fullscreenElement && !store.isFullscreen) expand(frame)
+  }
   return (
-    <FullscreenButton
+    <button
+      type="button"
       className={control}
-      render={(attrs, state) => (
-        <button {...attrs} aria-label="Tela cheia" data-hint="Tela cheia (f)">
-          {state.fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
-        </button>
-      )}
-    />
+      aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+      data-hint="Tela cheia (f)"
+      onClick={(event) =>
+        void toggle(event.currentTarget.closest<HTMLElement>('[data-player]'))
+      }
+    >
+      {fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
+    </button>
   )
 }
 
@@ -1249,7 +1290,7 @@ function dpad(event: KeyboardEvent) {
 /** On a phone, turning it sideways while the film plays puts it in
  * fullscreen, and turning it upright again leaves it, as a streaming app
  * does (#2052). */
-function useTurnToFullscreen() {
+function useTurnToFullscreen(frame: HTMLElement | null) {
   const store = useMediaStore()
   const playing = useMediaStore((s) => s.started && !s.paused)
   const latest = useRef(playing)
@@ -1260,29 +1301,50 @@ function useTurnToFullscreen() {
     const sideways = matchMedia(
       '(pointer: coarse) and (orientation: landscape)',
     )
-    const turned = () => {
-      // A browser may refuse fullscreen without a tap: the film plays on.
-      if (sideways.matches && latest.current && !document.fullscreenElement)
-        store.requestFullscreen().catch(() => undefined)
-      else if (document.fullscreenElement && matchMedia(UPRIGHT).matches)
-        document.exitFullscreen().catch(() => undefined)
+    if (!frame) return
+    const turn = new AbortController()
+    const fallback = () => {
+      if (
+        !turn.signal.aborted &&
+        sideways.matches &&
+        !document.fullscreenElement &&
+        !store.isFullscreen
+      )
+        expand(frame)
     }
+    const turned = () => {
+      if (sideways.matches && latest.current && !document.fullscreenElement)
+        void store.requestFullscreen().then(fallback, fallback)
+      else if (matchMedia(UPRIGHT).matches) {
+        collapse(frame)
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(() => undefined)
+      }
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && collapse(frame)) event.preventDefault()
+    }
+    document.addEventListener('keydown', escape)
     sideways.addEventListener('change', turned)
     // Fullscreen may resize the viewport before the media query changes.
     const resized = () => {
       if (
-        window.innerHeight >= window.innerWidth &&
-        document.fullscreenElement &&
-        matchMedia('(pointer: coarse)').matches
+        window.innerHeight < window.innerWidth ||
+        !matchMedia('(pointer: coarse)').matches
       )
-        document.exitFullscreen().catch(() => undefined)
+        return
+      if (document.fullscreenElement === frame)
+        void document.exitFullscreen().catch(() => undefined)
     }
     window.addEventListener('resize', resized)
     return () => {
+      turn.abort()
+      collapse(frame)
+      document.removeEventListener('keydown', escape)
       window.removeEventListener('resize', resized)
       sideways.removeEventListener('change', turned)
     }
-  }, [store])
+  }, [store, frame])
 }
 
 /** The controls over the picture: back and title on top, play in the middle,
@@ -1303,7 +1365,7 @@ function Chrome({
     src?: string
   }) {
   const idle = useFade(frame, panel)
-  useTurnToFullscreen()
+  useTurnToFullscreen(frame)
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   const keys = useCallback((element: HTMLElement | null) => {
