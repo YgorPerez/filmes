@@ -1011,15 +1011,21 @@ test('Finder TV: the home leads with a trailer where TMDB has one and lists the 
     trailer: 'https://www.youtube.com/watch?v=hOrAsPtBr01',
   })
   expect(lead(iara)).not.toHaveProperty('trailer')
+  // Guardiões: Hora Final and Longe Demais joined the Catálogo when the
+  // list was read (#2459).
   const releases = iara.find((row) => row.slug === 'lancamentos')
   expect(releases?.films.map((film) => film.id)).toEqual([
+    'tt9200601',
     'tt9000701',
     'tt9000601',
+    'tt9200602',
   ])
   // The original title the Lançamentos page shows comes along (#1971).
   expect(releases?.films.map((film) => film.originalTitle)).toEqual([
+    'Guardians: Final Hour',
     null,
     'Small Miracles',
+    'Too Far Gone',
   ])
 })
 

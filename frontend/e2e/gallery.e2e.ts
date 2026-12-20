@@ -1064,7 +1064,9 @@ test(
     const year = more.getByText('Ano passado', { exact: true })
     await year.click()
     await year.click()
-    await more.getByRole('button', { name: 'Ver 120 filmes' }).click()
+    // 120 films, and any Lançamento that joined the Catálogo when another
+    // spec read the list (#2459).
+    await more.getByRole('button', { name: /^Ver \d+ filmes$/ }).click()
     await expect(more).toBeHidden()
     await expect(page).toHaveURL(/\/explorar$/)
   },

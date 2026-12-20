@@ -33,9 +33,15 @@ import {
   type PushStatus,
 } from './git.ts'
 import type { DatabasePool } from '../sqlite/pool.ts'
+import {
+  CATALOG_ADDITIONS_PATH,
+  formatAdditions,
+  parseAdditions,
+} from './catalog-additions.ts'
 
 // `data:import` (#477): the migration of filmes-dados into users.sqlite. Every file git tracks in the work tree
-// goes into `documents` byte for byte, in one transaction whose `changes` row names the HEAD it came from. It
+// goes into `documents` byte for byte, in one transaction whose `changes` row names the HEAD it came from, but the
+// list of the Filmes acrescentados (`catalog-additions.ts`), which goes into its own table. It
 // refuses a work tree with anything uncommitted (what is not in a commit would be lost to the backup), a store that
 // already has documents, and any store but the sqlite one.
 
@@ -127,7 +133,14 @@ export const importData = (folder: string) =>
           (path) =>
             Effect.flatMap(
               Effect.sync(() => readFileSync(join(root, path))),
-              (bytes) => store.write(path, bytes),
+              (bytes) =>
+                // The list of the Filmes acrescentados is a table of its own.
+                path === CATALOG_ADDITIONS_PATH
+                  ? Effect.flatMap(
+                      parseAdditions(bytes.toString('utf8')),
+                      store.addToCatalog,
+                    )
+                  : store.write(path, bytes),
             ),
           { discard: true },
         ),
@@ -136,9 +149,10 @@ export const importData = (folder: string) =>
   })
 
 // `data:export` (#477, and the nightly export of #480): users.sqlite back to a filmes-dados tree. Each document is
-// written at its path, byte for byte; a file the store no longer has is removed, with the folders it leaves empty;
-// `.git` is never touched. The documents are read inside one transaction, so the tree is the store at one moment
-// even while the app writes (a transaction that changes nothing records no `changes` row).
+// written at its path, byte for byte, and the list of the Filmes acrescentados as its CSV; a file the store no
+// longer has is removed, with the folders it leaves empty; `.git` is never touched. The documents are read inside
+// one transaction, so the tree is the store at one moment even while the app writes (a transaction that changes
+// nothing records no `changes` row).
 //
 // The folder must be missing, empty, or a git work tree: the export removes what the store lacks, and never does
 // that to an unrelated folder.
@@ -195,6 +209,12 @@ const snapshot = Effect.gen(function* () {
           const bytes = yield* store.readBytes(path)
           if (bytes !== null) documents.set(path, bytes)
         }
+        const additions = yield* store.catalogAdditions
+        if (additions.length > 0)
+          documents.set(
+            CATALOG_ADDITIONS_PATH,
+            new TextEncoder().encode(formatAdditions(additions)),
+          )
         return documents
       }),
   )

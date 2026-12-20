@@ -34,6 +34,10 @@ import { observer } from './observer.ts'
 // #890), a write does not drop it. Only a value that reads nothing but the Catálogo and the config goes here; the
 // config does not change while the process runs.
 //
+// The one write to the Catálogo's tables in a file's life is a Filme acrescentado (#2459, ADR 0018): a transaction
+// whose paths include the list's (`catalog/...`) starts a new generation of the memo, and a value computed in an
+// older one is never read again. Only the app's engine adds one.
+//
 // One memo per `Sqlite` service, so per engine. It keeps at most `MEMO_ENTRIES` values, the least recently used
 // leaving first. A connection opened for one use (an authorizer, TEMP tables, a rebuild's own file) keeps nothing.
 
@@ -47,9 +51,14 @@ type Memo = <A, E, R>(
 ) => Effect.Effect<A, E, R>
 
 /** A memo shared by the pooled connections of one `Sqlite`; `memoFor(file)`
- * is the memo of a connection to the file of that identity. */
-function catalogMemo(): (file: string) => Memo {
+ * is the memo of a connection to the file of that identity, and `forget`
+ * starts a new generation. */
+function catalogMemo(): {
+  readonly memoFor: (file: string) => Memo
+  readonly forget: () => void
+} {
   const kept = new Map<string, unknown>()
+  let generation = 0
   const keep = (key: string, value: unknown) => {
     kept.delete(key)
     kept.set(key, value)
@@ -58,10 +67,14 @@ function catalogMemo(): (file: string) => Memo {
       kept.delete(old)
     }
   }
-  return (file) =>
+  const memoFor =
+    (file: string): Memo =>
     <A, E, R>(name: string, compute: Effect.Effect<A, E, R>) =>
       Effect.suspend(() => {
-        const key = `${file}\0${name}`
+        // The generation when the computation starts: one that a Filme
+        // acrescentado overtakes meanwhile keeps its value where no read
+        // looks.
+        const key = `${file}\0${generation}\0${name}`
         if (kept.has(key)) {
           const value = kept.get(key) as A
           keep(key, value)
@@ -71,6 +84,12 @@ function catalogMemo(): (file: string) => Memo {
           Effect.sync(() => keep(key, value)),
         )
       })
+  return {
+    memoFor,
+    forget: () => {
+      generation += 1
+    },
+  }
 }
 
 /** The memo of a connection opened for one use: nothing is kept. */
@@ -655,7 +674,7 @@ export class Sqlite extends Context.Service<
       const writeLock = yield* Semaphore.make(1)
       const mmapBytes = environment.sqliteMmapBytes
       // The memo of what the Catálogo alone gives, by the file (#888).
-      const memoFor = catalogMemo()
+      const { memoFor, forget: forgetCatalog } = catalogMemo()
 
       // The file the pool's connections opened, the idle readers and the
       // writer. `undefined` until the first lend, and again after `replace`.
@@ -681,6 +700,8 @@ export class Sqlite extends Context.Service<
       }
 
       const PERSON_HEADS = new Set(['people', 'imports'])
+      /** The folder of the list of the Filmes acrescentados (ADR 0018). */
+      const CATALOG_HEAD = 'catalog'
       const SOCIAL_HEADS = new Set([
         'diary',
         'lists',
@@ -704,6 +725,10 @@ export class Sqlite extends Context.Service<
         } else if (SOCIAL_HEADS.has(head)) {
           socialVersion += 1
           if (slug) bumpMap(personVersions, slug)
+        } else if (head === CATALOG_HEAD) {
+          catalogVersion += 1
+          globalVersion += 1
+          forgetCatalog()
         } else {
           globalVersion += 1
         }

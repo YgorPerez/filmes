@@ -100,6 +100,7 @@ const USERS_TABLES = new Set([
   'household_access',
   'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',
+  'catalog_additions', // The Filmes acrescentados: films, no one (ADR 0018).
   'schema_migrations',
 ])
 
@@ -180,6 +181,7 @@ async function copy({
   const source = new DatabaseSync(raw.usersDb, { readOnly: true })
   let accounts: Record<string, unknown>[]
   let access: Record<string, unknown>[]
+  let additions: Record<string, unknown>[]
   try {
     const tables = source
       .prepare(
@@ -195,6 +197,9 @@ async function copy({
     accounts = tables.includes('accounts') ? rowsOf(source, 'accounts') : []
     access = tables.includes('person_access')
       ? rowsOf(source, 'person_access')
+      : []
+    additions = tables.includes('catalog_additions')
+      ? rowsOf(source, 'catalog_additions')
       : []
   } finally {
     source.close()
@@ -257,6 +262,16 @@ async function copy({
         identities.replace(String(row['person'])),
         row['account'] as never,
         row['role'] as never,
+      )
+    // The list of the Filmes acrescentados names no one: it comes as it is.
+    const add = target.prepare(
+      'INSERT INTO catalog_additions (tconst, tmdb_id, added_on) VALUES (?, ?, ?)',
+    )
+    for (const row of additions)
+      add.run(
+        row['tconst'] as never,
+        row['tmdb_id'] as never,
+        row['added_on'] as never,
       )
     target.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   } finally {

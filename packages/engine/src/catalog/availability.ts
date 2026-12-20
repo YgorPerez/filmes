@@ -66,6 +66,7 @@ import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { timedPart, type EngineServices } from '../runtime/Engine.ts'
 import { passesServices, withAliases } from './list-filters.ts'
 import { searchKey } from './title.ts'
+import { type FilmToAdd, joinCatalog } from './additions.ts'
 import {
   posterUrl,
   Tmdb,
@@ -1282,24 +1283,58 @@ const listedIn = (
       ),
   )
 
-/** The Catálogo's film for each listed one, by TMDB id. */
-const releasesInCatalog = (db: Connection, films: ReadonlyArray<Listed>) =>
+/** The tconst TMDB gives each listed film, by TMDB id; one without stays
+ * out. */
+const releaseTconsts = (films: ReadonlyArray<Listed>) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
     const found = yield* Effect.forEach(
       films,
       (film) =>
-        Effect.gen(function* () {
-          const tconst = yield* tmdb.releaseImdbId(film.tmdbId)
-          const candidate =
-            tconst === undefined ? undefined : yield* catalogFilm(db, tconst)
-          return [film.tmdbId, candidate] as const
-        }),
+        Effect.map(
+          tmdb.releaseImdbId(film.tmdbId),
+          (tconst) => [film.tmdbId, tconst] as const,
+        ),
       { concurrency: ON_DEMAND_CONCURRENCY },
     )
+    const out = new Map<number, string>()
+    for (const [id, tconst] of found)
+      if (tconst !== undefined) out.set(id, tconst)
+    return out
+  })
+
+/** Each listed film with a tconst as a Filme acrescentado to be, when the
+ * Catálogo lacks it (#2459). */
+const toAdd = (
+  films: ReadonlyArray<Listed>,
+  tconsts: ReadonlyMap<number, string>,
+): FilmToAdd[] =>
+  films.flatMap((film) => {
+    const tconst = tconsts.get(film.tmdbId)
+    return tconst === undefined
+      ? []
+      : [
+          {
+            tconst,
+            tmdbId: film.tmdbId,
+            title: film.title,
+            originalTitle: film.originalTitle ?? film.title,
+            year: Number(film.date.slice(0, 4)),
+          },
+        ]
+  })
+
+/** The Catálogo's film for each listed one, by TMDB id. */
+const releasesInCatalog = (
+  db: Connection,
+  tconsts: ReadonlyMap<number, string>,
+) =>
+  Effect.gen(function* () {
     const out = new Map<number, Candidate>()
-    for (const [id, candidate] of found)
+    for (const [id, tconst] of tconsts) {
+      const candidate = yield* catalogFilm(db, tconst)
       if (candidate !== undefined) out.set(id, candidate)
+    }
     return out
   })
 
@@ -1431,12 +1466,14 @@ const computeReleases = (
   Effect.gen(function* () {
     const run = yield* Run
     const films = yield* listedIn(windowOf(request, run.today), request.sort)
+    const tconsts = yield* releaseTconsts(films)
+    yield* joinCatalog(toAdd(films, tconsts))
     // Her stored set when it is fresh (#1703), else computed here.
     const stored =
       viewer === undefined ? undefined : yield* freshPredictions(viewer)
     const { items, marks } = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
-        const catalog = yield* releasesInCatalog(db, films)
+        const catalog = yield* releasesInCatalog(db, tconsts)
         const predicted: ReadonlyMap<string, Predicted> =
           viewer === undefined
             ? new Map()

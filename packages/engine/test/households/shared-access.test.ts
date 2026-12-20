@@ -60,19 +60,22 @@ test('shared access: a login saved before the migration reads as date only, from
   await f.ok(signInHousehold('sala-azul', PASSWORD))
 })
 
-/** users.sqlite as it was before the identifier was kept: the table and
- * its migration gone. Gives the date of the change that set the login. */
+/** users.sqlite as it was before the identifier was kept: the table, its
+ * migration and the ones after it gone. Gives the date of the change that set the login. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
   try {
     const version = Number(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
-    db.exec('DROP TABLE edit_receipts; DROP TABLE household_access')
-    db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 1,
+    // The migrations after it: edit_receipts and catalog_additions (#2459).
+    db.exec(
+      'DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access',
     )
-    db.exec(`PRAGMA user_version = ${version - 2}`)
+    db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
+      version - 2,
+    )
+    db.exec(`PRAGMA user_version = ${version - 3}`)
     const change = db
       .prepare(
         "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",

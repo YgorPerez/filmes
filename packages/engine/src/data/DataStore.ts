@@ -26,6 +26,13 @@ import {
   type Repo,
   documentPath,
 } from './git.ts'
+import {
+  type CatalogAddition,
+  CATALOG_ADDITIONS_PATH,
+  formatAdditions,
+  parseAdditions,
+  sortedAdditions,
+} from './catalog-additions.ts'
 
 // The documents and the audit trail (#465). `body` holds the exact text or bytes the git store would write at
 // `path`; `changes` is one row per transaction, as `git log` was: when, who, what for, and which paths.
@@ -191,6 +198,15 @@ const USERS_MIGRATIONS: readonly string[] = [
     destination TEXT NOT NULL,
     PRIMARY KEY(person, account, operation),
     FOREIGN KEY(person, account) REFERENCES person_access(person, account) ON DELETE CASCADE
+  ) STRICT;
+  `,
+  // The Filmes acrescentados (#2459, ADR 0018): the Lançamentos that joined
+  // the Catálogo when the list was read. A film never leaves it.
+  `
+  CREATE TABLE catalog_additions (
+    tconst TEXT PRIMARY KEY,
+    tmdb_id INTEGER NOT NULL,
+    added_on TEXT NOT NULL
   ) STRICT;
   `,
 ]
@@ -619,6 +635,17 @@ export interface DataStoreShape {
   readonly locate: (path: string) => Effect.Effect<string, EngineError>
   /** Fails with `missing_data` when filmes-dados is not there. */
   readonly ready: Effect.Effect<void, EngineError>
+  /** The Filmes acrescentados (ADR 0018), in tconst order. */
+  readonly catalogAdditions: Effect.Effect<
+    ReadonlyArray<CatalogAddition>,
+    EngineError
+  >
+  /** Puts the films on the list of the Filmes acrescentados; a tconst
+   * already there keeps its entry. Inside a `transaction`, so it commits
+   * with the Catálogo rows the use writes. */
+  readonly addToCatalog: (
+    additions: ReadonlyArray<CatalogAddition>,
+  ) => Effect.Effect<void, EngineError>
   /** Runs `use` under the write lock, then commits what it changed in
    * filmes-dados, and queues the push. */
   readonly transaction: <A, E, R>(
@@ -685,8 +712,25 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
         const documents = folderDocuments(env)
         const pusher = yield* makePusher(env)
 
+        const catalogAdditions = Effect.flatMap(
+          documents.read(CATALOG_ADDITIONS_PATH),
+          (text) => (text === null ? Effect.succeed([]) : parseAdditions(text)),
+        )
         return DataStore.of({
           ...documents,
+          catalogAdditions,
+          addToCatalog: (additions) =>
+            Effect.gen(function* () {
+              const kept = yield* catalogAdditions
+              const known = new Set(kept.map((a) => a.tconst))
+              const added = additions.filter((a) => !known.has(a.tconst))
+              if (added.length === 0) return
+              yield* documents.write(
+                CATALOG_ADDITIONS_PATH,
+                formatAdditions([...kept, ...added]),
+              )
+              yield* trackGitPath(CATALOG_ADDITIONS_PATH)
+            }),
           write: (path, content) =>
             documents
               .write(path, content)
@@ -1063,6 +1107,30 @@ const makeSqliteStore = Effect.gen(function* () {
         return clean === '' ? users : clean
       }),
     ready: Effect.asVoid(usersPath),
+    catalogAdditions: reading((db) =>
+      db
+        .prepare(
+          'SELECT tconst, tmdb_id, added_on FROM catalog_additions ORDER BY tconst',
+        )
+        .all()
+        .map((row): CatalogAddition => ({
+          tconst: String(row['tconst']),
+          tmdbId: Number(row['tmdb_id']),
+          addedOn: String(row['added_on']),
+        })),
+    ),
+    // The list's path names the change in `changes` and in the cache scopes
+    // (`Sqlite`), as a document's would.
+    addToCatalog: (additions) =>
+      changing(CATALOG_ADDITIONS_PATH, 'add', (db) => {
+        const insert = db.prepare(
+          'INSERT OR IGNORE INTO catalog_additions (tconst, tmdb_id, added_on) VALUES (?, ?, ?)',
+        )
+        let added = 0
+        for (const a of sortedAdditions(additions))
+          added += Number(insert.run(a.tconst, a.tmdbId, a.addedOn).changes)
+        return added > 0
+      }),
     markdown: (folders) =>
       reading((db) => {
         const ranges = folders.map(() => '(path > ? AND path < ?)').join(' OR ')
