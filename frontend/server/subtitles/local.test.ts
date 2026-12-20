@@ -9,6 +9,7 @@ import {
   embeddedSubtitle,
   forgetLocal,
   keepReading,
+  liveAlignment,
   withLocalReading,
 } from './local'
 import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
@@ -229,4 +230,27 @@ test('the embedded track is the reference of a text sync and the source of a tra
   const translated = await translatedFile(listed.subtitles[0]!.id)
   expect(spans(translated!)[0]).toEqual(lines[0])
   expect(translated).toContain('PT Line 0')
+})
+
+test('a live fit follows noisy speech without rewriting the served file', async () => {
+  const subtitle = madeSubtitleId('late dialogue')
+  const late = lines.map(({ start, end }) => ({
+    start: Math.round((start * 23.976) / 25 + 9200),
+    end: Math.round((end * 23.976) / 25 + 9200),
+  }))
+  const raw = vtt(late)
+  keepSubtitle(subtitle, 'dialogue', raw)
+  const fit = liveAlignment({ subtitle, speech: heard() }, true)?.alignment
+  expect(fit).toBeTruthy()
+  for (const [i, cue] of late.entries())
+    expect(
+      Math.abs(cue.start * fit!.ratio + fit!.offset - lines[i]!.start),
+    ).toBeLessThan(150)
+  expect(await servedSubtitle(subtitle)).toBe(raw)
+  expect(
+    liveAlignment(
+      { subtitle, speech: late.slice(0, 80).map((l) => [l.start, l.end]) },
+      true,
+    ),
+  ).toEqual({ alignment: null })
 })

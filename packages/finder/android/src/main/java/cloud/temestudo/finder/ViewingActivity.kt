@@ -1185,7 +1185,7 @@ open class ViewingActivity : Activity() {
         val link = response.getString("url")
         val profile = session.optJSONObject("playbackProfile")
         val language = profile?.optString("subtitleLanguage").orEmpty()
-        val asking = subtitleRequest(body, profile)
+        val asking = subtitleRequest(body, profile).put("liveSpeech", true)
         val device = token
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
@@ -1194,9 +1194,12 @@ open class ViewingActivity : Activity() {
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language)
+                if (asking.optBoolean("autosync", true))
+                    opened.put("speechQuery", JSONObject(asking.toString()).put("language", language))
                 opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
                 found.file?.let { opened.put("subtitleFile", it.json()) }
-                if (found.needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(found.needs))
+                val needs = found.needs - "speech"
+                if (needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(needs))
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
@@ -1217,6 +1220,8 @@ open class ViewingActivity : Activity() {
             delaySaver.execute { runCatching { saveSubtitleDelay(device, file.saving(delay)) } }
         }
     }
+
+    internal open fun alignSpeech(device: String, body: JSONObject) = requests.subtitles(device, body)
 
     /** Saves a file's subtitle delay; one at a time, so the last step wins. */
     internal open fun saveSubtitleDelay(device: String, body: JSONObject) {
@@ -1502,6 +1507,7 @@ open class ViewingActivity : Activity() {
     private fun releaseTitle() {
         thumbnails.stop()
         val view = titleView ?: return
+        media?.speechSync = null
         titleView = null
         offlineTracks = null
         val player = view.player
@@ -1521,6 +1527,11 @@ open class ViewingActivity : Activity() {
         val media = view.createTitlePlayer(playback, source.url)
         attach(view)
         val phone = phone
+        val query = source.data.optJSONObject("speechQuery")
+        val device = token
+        playback.speechSync = if (query == null || device == null) null else
+            SpeechSync(playback, query, source.subtitles, main, torrentWorker,
+                { alignSpeech(device, it) }, { overlay.panel.refresh() })
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (!ended && titleView === view) rendered()
@@ -1528,6 +1539,7 @@ open class ViewingActivity : Activity() {
 
             override fun onTracksChanged(tracks: Tracks) {
                 if (ended || titleView !== view) return
+                playback.speechSync?.select(tracks)
                 if (tracks.groups.isNotEmpty()) {
                     playback.selectTracks(media, tracks, source.audioHint)
                 }
