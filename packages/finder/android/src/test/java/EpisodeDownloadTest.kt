@@ -19,8 +19,21 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class EpisodeDownloadTest {
+    // Android rename replaces the old queue atomically. File.renameTo on Windows
+    // otherwise leaves the previous job queued forever under Robolectric.
+    @org.robolectric.annotation.Implements(android.util.AtomicFile::class)
+    class AtomicRename {
+        companion object {
+            @JvmStatic @org.robolectric.annotation.Implementation
+            fun rename(source: java.io.File, target: java.io.File) {
+                java.nio.file.Files.move(source.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+
     private val app get() = RuntimeEnvironment.getApplication()
     private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
     private val device = FinderStore(app) { key }
@@ -57,6 +70,40 @@ class EpisodeDownloadTest {
         assertFalse(cellular)
         client
     }, { tasks.add(it) })
+
+    @Test fun cancelDuringTransferThenRetryAndRemoveOneEpisodeAcrossRestarts() {
+        pair(token)
+        val profile = """{"person":"bruno"}"""
+        lateinit var first: PhoneDownloads
+        first = PhoneDownloads(app, device, { event ->
+            if (event.optString("id") == "tt9050713" && event.optString("progress").startsWith("Etapa 2")) {
+                first.discard("bruno", "tt9050713", false)
+            }
+        }, { client }, { tasks.add(it) })
+        first.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        first.close()
+        val partial = phone()
+        assertEquals(1, JSONArray(partial.list(profile)).length())
+        assertEquals("clip/2", device.localFile("bruno", "tt9050714")!!.readText())
+        status = 500
+        partial.enqueue(season, token)
+        tasks.removeFirst().run()
+        assertEquals("failed", JSONArray(partial.list(profile)).getJSONObject(0).getString("progress"))
+        status = 200
+        partial.retry("bruno", "tt9050713", token)
+        tasks.removeFirst().run()
+        partial.close()
+        val complete = phone()
+        assertEquals(2, JSONArray(complete.list(profile)).length())
+        assertEquals("clip/1", device.localFile("bruno", "tt9050713")!!.readText())
+        complete.discard("bruno", "tt9050713", true)
+        complete.close()
+        assertEquals(1, JSONArray(phone().list(profile)).length())
+        assertNull(device.localFile("bruno", "tt9050713"))
+        assertEquals("clip/2", device.localFile("bruno", "tt9050714")!!.readText())
+        device.signOut()
+    }
 
     @Test fun filmWaitsForWifiThenUsesSavedQualityAfterReopening() {
         pair(token)

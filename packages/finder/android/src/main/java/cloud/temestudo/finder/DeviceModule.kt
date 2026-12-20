@@ -353,7 +353,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val token = store.deviceToken()
                 if (action == "download" && !reactApplicationContext.isTelevision()) {
                     val data = JSONObject(requireNotNull(body))
-                    if (data.has("retry")) {
+                    if (data.has("discard")) {
+                        downloads.discard(data.getString("person"), data.getString("discard"), data.getBoolean("saved"))
+                        promise.resolve("{}")
+                    } else if (data.has("retry")) {
                         requests.refreshDownloads()
                         downloads.retry(data.getString("person"), data.getString("retry"), requireNotNull(token))
                         promise.resolve("{}")

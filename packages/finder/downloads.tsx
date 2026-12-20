@@ -3,6 +3,7 @@ import { EstimateBar } from './estimate-bar'
 import { useState } from 'react'
 import { theme } from './theme'
 import { Modal, ScrollView, Text, View, Switch } from 'react-native'
+import { libraryGroups } from './client'
 import type {
   Download,
   DownloadMode,
@@ -48,14 +49,30 @@ export function Library({
   name,
   films,
   retry,
+  discard,
   play,
 }: {
   name: string
   films: Download[]
+  discard: (id: string, saved: boolean) => Promise<unknown>
   retry: (id: string) => Promise<void>
   play: (id: string) => void
 }) {
-  const [error, fail] = useState(false)
+  const [error, fail] = useState('')
+  function action(film: Download, text: string, run: () => Promise<unknown>) {
+    return (
+      <Action
+        title={text + ' · ' + film.title}
+        short={text}
+        run={() => {
+          fail('')
+          void run().catch(() =>
+            fail('Não foi possível concluir a ação em ' + film.title + '.'),
+          )
+        }}
+      />
+    )
+  }
   return (
     <>
       <Text accessibilityRole="header" className={heading}>
@@ -66,53 +83,60 @@ export function Library({
           ? 'Assista sem internet aos títulos já baixados.'
           : 'Você ainda não baixou nada. Abra um filme ou uma série no catálogo para baixar.'}
       </Text>
-      {films.map((film) => {
-        const title = film.title + ' · ' + qualityLabel(film.quality)
-        const { progress } = film
-        if (!progress)
-          return (
-            <Choice
-              key={film.id}
-              accessibilityLabel={'Assistir · ' + title}
-              onPress={() => play(film.id)}
-            >
-              <Text className={label}>{film.title}</Text>
-              <Text className={alert}>
-                Baixado · Assistir · {qualityLabel(film.quality)}
-              </Text>
-            </Choice>
-          )
-        const failed = progress === 'failed'
-        return (
-          <View key={film.id} style={{ gap: 8 }}>
-            <Text className={label}>{title}</Text>
-            <Text
-              accessibilityLiveRegion="polite"
-              className={body}
-              style={{
-                color: failed ? theme.color.error : theme.color.markInk,
-              }}
-            >
-              {failed
-                ? 'Download interrompido.'
-                : (waiting.get(progress) ?? progress)}
+      {Array.from(libraryGroups(films), ([key, group]) => (
+        <View key={key} className="gap-3">
+          {group.heading && (
+            <Text accessibilityRole="header" className={heading}>
+              {group.heading} · Baixados neste celular ·{' '}
+              {group.items.filter((item) => !item.progress).length}
             </Text>
-            {progress.includes('%') && <EstimateBar estimate={progress} />}
-            {failed && (
-              <Action
-                title="Tentar novamente"
-                run={() => {
-                  fail(false)
-                  void retry(film.id).catch(() => fail(true))
-                }}
-              />
-            )}
-          </View>
-        )
-      })}
+          )}
+          {group.items.map((film) => {
+            const { progress } = film
+            const failed = progress === 'failed'
+            return (
+              <View key={film.id} className="gap-2">
+                <Text className={label}>
+                  {film.title} · {qualityLabel(film.quality)}
+                </Text>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  className={body}
+                  style={{
+                    color: failed ? theme.color.error : theme.color.markInk,
+                  }}
+                >
+                  {!progress
+                    ? 'Baixado · Disponível sem internet'
+                    : failed
+                      ? 'Download interrompido.'
+                      : (waiting.get(progress) ?? progress)}
+                </Text>
+                {progress?.includes('%') && <EstimateBar estimate={progress} />}
+                <View className="flex-row flex-wrap gap-2">
+                  {!progress && (
+                    <Action
+                      title={'Assistir · ' + film.title}
+                      short="Assistir"
+                      run={() => play(film.id)}
+                    />
+                  )}
+                  {failed &&
+                    action(film, 'Tentar novamente', () => retry(film.id))}
+                  {action(
+                    film,
+                    progress ? 'Cancelar download' : 'Remover download',
+                    () => discard(film.id, !progress),
+                  )}
+                </View>
+              </View>
+            )
+          })}
+        </View>
+      ))}
       {error && (
         <Text accessibilityRole="alert" className={label}>
-          Não foi possível reiniciar o download.
+          {error}
         </Text>
       )}
     </>

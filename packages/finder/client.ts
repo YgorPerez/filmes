@@ -58,8 +58,29 @@ export type DownloadMode = 'single' | 'season' | 'edit'
 export type Download = Pick<Film, 'id' | 'title'> & {
   quality: number
   show?: string
+  season?: number
+  number?: number
   progress?: string
 }
+export function libraryGroups(films: Download[]) {
+  const groups = new Map<string, { heading?: string; items: Download[] }>()
+  for (const film of films) {
+    const season = film.show && film.season !== undefined
+    const key = season ? film.show + '/' + film.season : film.id
+    let group = groups.get(key)
+    if (!group) {
+      group = { items: [] }
+      if (season) {
+        const series = film.title.split(' · ')[0]
+        group.heading = series + ' · Temporada ' + film.season
+      }
+      groups.set(key, group)
+    }
+    group.items.push(film)
+  }
+  return groups
+}
+
 export type DownloadEvent =
   | { revoked: true }
   | { person: string; films: Download[] }
@@ -400,6 +421,9 @@ export function finderClient(request: Request) {
         })),
       }
       return request('download', body)
+    },
+    discardDownload(person: string, discard: string, saved: boolean) {
+      return request('download', { person, discard, saved })
     },
     retry(person: string, retry: string) {
       const body = { person, retry }

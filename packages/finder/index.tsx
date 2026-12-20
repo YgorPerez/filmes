@@ -1695,6 +1695,9 @@ function Finder() {
             <Library
               name={screen.name}
               films={screen.films}
+              discard={(id, saved) =>
+                client.discardDownload(screen.person, id, saved)
+              }
               retry={(id) =>
                 afterDownload(
                   () => client.retry(screen.person, id),
@@ -2356,7 +2359,11 @@ function Finder() {
                                   ? 'Baixar temporada ' + target.number
                                   : 'Baixar ' + target.code
                               }
-                              short="Baixar"
+                              short={
+                                'episodes' in target
+                                  ? 'Baixar temporada inteira'
+                                  : 'Baixar episódio'
+                              }
                               save={async ({ quality, cellular }) => {
                                 const { person, name } = viewers[0]
                                 await afterDownload(
