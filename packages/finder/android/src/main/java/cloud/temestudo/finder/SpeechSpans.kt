@@ -12,8 +12,10 @@ import org.json.JSONArray
  * a frame 9 dB over it, and over -50 dB, is voiced. Voiced frames less than 300 ms apart make one
  * span; a span under 200 ms is dropped.
  */
-internal class SpeechDetector(rate: Int, private val startMs: Long = 0) {
-    private val frame = maxOf(1, rate * FRAME_MS / 1000)
+internal class SpeechDetector(private val rate: Int, private val startMs: Long = 0, private val limit: Int = Int.MAX_VALUE) {
+    // A 20 ms frame at 11025 Hz alternates between 220 and 221 samples.
+    private fun boundary(n: Int) = n.toLong() * rate * FRAME_MS / 1000
+    private var frame = boundary(1).toInt()
     private var sum = 0.0
     private var count = 0
     private var previous = 0.0
@@ -23,7 +25,9 @@ internal class SpeechDetector(rate: Int, private val startMs: Long = 0) {
     private var start = 0
     private var last = 0
     private var inside = false
-    val spans = ArrayList<LongArray>()
+    val spans = ArrayDeque<LongArray>()
+    var completed = 0
+        private set
 
     fun feed(sample: Float) {
         val x = sample.toDouble()
@@ -50,10 +54,15 @@ internal class SpeechDetector(rate: Int, private val startMs: Long = 0) {
             last = index
         } else if (inside && index - last >= GAP) end()
         index++
+        frame = (boundary(index + 1) - boundary(index)).toInt()
     }
 
     private fun end() {
-        if (last - start + 1 >= MIN) spans += longArrayOf(startMs + start * FRAME_MS, startMs + (last + 1L) * FRAME_MS)
+        if (last - start + 1 >= MIN) {
+            if (spans.size == limit) spans.removeFirst()
+            spans.addLast(longArrayOf(startMs + start * FRAME_MS, startMs + (last + 1L) * FRAME_MS))
+            completed++
+        }
         inside = false
     }
 
@@ -82,30 +91,33 @@ internal class SpeechDetector(rate: Int, private val startMs: Long = 0) {
  */
 internal class HeardSpeech(
     val query: org.json.JSONObject,
-    private val evidence: ((HeardSpeech, List<LongArray>) -> Unit)? = null,
+    private val evidence: ((HeardSpeech, Int, List<LongArray>) -> Unit)? = null,
 ) : Heard {
     private val spans = ArrayList<LongArray>()
+    @Volatile var generation = 0
+        private set
     private var stretch: SpeechDetector? = null
     private var heardMs = 0L
 
     @Synchronized override fun start(mediaUs: Long, rate: Int) {
         stop()
-        stretch = SpeechDetector(rate, mediaUs / 1000)
+        stretch = SpeechDetector(rate, mediaUs / 1000, if (evidence == null) Int.MAX_VALUE else 300)
     }
 
     @Synchronized override fun feed(mono: Float) {
         val current = stretch ?: return
-        val before = current.spans.size
+        val before = current.completed
         current.feed(mono)
         // Snapshot only closed intervals. Keep listening while a fit is pending.
-        val count = current.spans.size
+        val count = current.completed
         if (evidence != null && count != before && count >= 20 && count % 10 == 0)
-            evidence.invoke(this, current.spans.takeLast(300))
+            evidence.invoke(this, generation, current.spans.toList())
     }
 
     @Synchronized override fun stop() {
         val done = stretch ?: return
         stretch = null
+        generation++
         heardMs += done.heardMs
         if (evidence == null) spans += done.finish()
     }

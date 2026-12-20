@@ -139,21 +139,25 @@ export function align(
   reference: Span[],
   incoming: Span[],
   checkAmbiguity = false,
+  previous?: Pick<Alignment, 'ratio' | 'offset'>,
 ) {
   const ref = reference.map(clip).sort((x, y) => x.start - y.start)
   const own = incoming.map(clip)
   const total = Math.min(length(ref), length(own))
   let best: Alignment = { ratio: 1, offset: 0, score: 0 }
   const peaks: Alignment[] = []
+  let prior = 0
   let before = 0
   let typical = 0
-  if (!total) return { ...best, before, typical, ambiguous: false }
+  if (!total) return { ...best, prior, before, typical, ambiguous: false }
   for (const ratio of RATIOS) {
     const moved = own.map((s) => ({
       start: s.start * ratio,
       end: s.end * ratio,
     }))
     const { values, first, last, from } = overlaps(ref, moved)
+    if (previous?.ratio === ratio && Math.abs(previous.offset) <= REACH)
+      prior = values[Math.round((previous.offset - from) / STEP)]! / total
     if (ratio === 1) before = values[Math.round(-from / STEP)]! / total
     let won = false
     for (let i = first; i <= last; i++) {
@@ -187,7 +191,7 @@ export function align(
       peak.score >= best.score - GAIN &&
       Math.abs(original(peak) - original(best)) > 1500,
   )
-  return { ...best, before, typical, ambiguous }
+  return { ...best, prior, before, typical, ambiguous }
 }
 
 function median(values: Float64Array) {

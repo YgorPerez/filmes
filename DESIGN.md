@@ -230,7 +230,7 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 
 Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
 
-São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, azul e âmbar valem só aqui, porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O tutorial do swipe usa as mesmas: a cor do lado, baixada pela luz baixa (scrim), com o cartão de exemplo por cima, que vai até o lado e volta; os passos são pontos ("Dica 1 de 5" para o leitor de tela), e Próximo e Começar são de tinta (fg, texto canvas) sobre a cor, nunca de veludo.
+São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, azul e âmbar valem só aqui, porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O treino usa as mesmas cores, o carimbo e os botões do swipe. Os pontos indicam o passo e Pular fica sempre à vista. Depois de dois erros o cartão demonstra o gesto uma vez, com uma indicação fixa para quem reduz o movimento.
 
 ### Named Rules
 

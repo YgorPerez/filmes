@@ -30,6 +30,7 @@ import {
   billboardModel,
   childBirthYearSet,
   castVotes,
+  castVotesNow,
   confirmTonight,
   nominateFilm,
   recordFeedback,
@@ -3715,6 +3716,57 @@ describe('join-code', () => {
 
   const START = { after: null, again: false, away: [] }
 
+  test('the shared phone keeps extra card details and limits named results to shared reads', async () => {
+    const fixture = JoinCodeuseFixture()
+    const engine = makeEngine(fixture.vars)
+    const database = join(fixture.root, 'auth.sqlite')
+    try {
+      const {
+        session: { id },
+      } = await fixture.ok(
+        recommendSession({ attendees: ['bruno', 'iara'], count: 1 }),
+        {},
+        { owner: 'bruno' },
+      )
+      await issueSessionLink(id, 'bruno', engine, database, ORIGIN)
+      const act = (
+        person: string,
+        shared: 'start' | 'answer' | 'pass' | 'begin',
+        film = '',
+      ) =>
+        fixture.ok(
+          castVotesNow({
+            session: id,
+            person,
+            shared,
+            deck: [film],
+            votes:
+              shared === 'answer'
+                ? [{ film, vote: 'yes', response: 'want' }]
+                : [],
+          }),
+        )
+      const [a, b, c] = (await act('bruno', 'start')).shared!.films
+      await act('bruno', 'answer', a)
+      await act('bruno', 'answer', b)
+      await act('bruno', 'pass', c)
+      await act('iara', 'begin', a)
+      await act('iara', 'answer', a)
+      await act('iara', 'answer', b)
+      const read = (starter?: string) =>
+        phoneDeal(id, 'bruno', { ...START, starter }, engine, database)
+      expect((await read())?.films[1]).not.toHaveProperty('namedVotes')
+      expect((await read('bruno'))?.films[1]).toMatchObject({
+        id: b,
+        card: { id: b },
+        namedVotes: { want: ['Bruno', 'Iara'] },
+        number: 2,
+      })
+    } finally {
+      await engine.dispose()
+    }
+  })
+
   test('the Dono’s phone deals turns from her, the others’ sins first; a não swaps the film; other forms are refused', async () => {
     const fixture = JoinCodeuseFixture()
     const engine = makeEngine(fixture.vars)
@@ -3728,6 +3780,15 @@ describe('join-code', () => {
       const session = first.session.id
       // The link's key, which the phone signs her link with.
       await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
+      const shared = await phoneDeal(
+        session,
+        'bruno',
+        { ...START, starter: 'iara' },
+        engine,
+        database,
+      )
+      expect(shared?.person).toBe('iara')
+      expect(shared?.turns.map((p) => p.person)).toEqual(['iara', 'bruno'])
       const deal = await phoneDeal(session, 'bruno', START, engine, database)
       expect(deal?.turns.map((p) => p.person)).toEqual(['bruno', 'iara'])
       expect(deal?.person).toBe('bruno')
@@ -3751,6 +3812,7 @@ describe('join-code', () => {
         ['presente', 'bruno'],
         ['nao', a],
         ['sim', b],
+        ['quero', b],
       ]
       expect((await post(bruno, 'https://x')).status).toBe(403)
       expect(
@@ -3773,6 +3835,18 @@ describe('join-code', () => {
       )
       expect(next?.person).toBe('iara')
       expect(next?.films[0]).toMatchObject({ id: b, yes: ['bruno'] })
+      expect(next?.films[0]).not.toHaveProperty('namedVotes')
+      const resumed = await phoneDeal(
+        session,
+        'bruno',
+        { ...START, starter: 'bruno', after: 'bruno' },
+        engine,
+        database,
+      )
+      expect(resumed?.films[0]?.namedVotes).toEqual({
+        want: ['Bruno'],
+        willing: [],
+      })
       expect(next?.films.map((f) => f.id)).not.toContain(a)
 
       // Iara away: Bruno is the one here, and his sim is the match.

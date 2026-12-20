@@ -544,6 +544,7 @@ export {
   type SeenBatchResult,
   type SeenFilm,
 } from './people/actions.ts'
+export { castVotes, castVotesNow } from './sessions/cast.ts'
 export {
   type Tonight,
   tonightOf,
@@ -551,13 +552,16 @@ export {
   sessionWaiting,
   sessionVotesOf,
   waitingOf,
-  castVotesNow,
+  sharedTurnOf,
+  sharedPlanOf,
+  votingDeckOf,
+  type SharedAction,
+  type SharedTurn,
   type ConfirmTonightRequest,
   type ConfirmTonight,
   confirmTonight,
   type ReopenVotes,
   reopenVotes,
-  castVotes,
   matchAmong,
   matchWaitsOn,
   mostYes,
@@ -567,6 +571,7 @@ export {
   votedBy,
   votingRanOut,
   latestVotes,
+  sharedResponses,
   newSinceVote,
   sessionVoters,
   type CastVotes,
@@ -1467,3 +1472,4 @@ export {
   flagQueue,
 } from './social/moderation.ts'
 export * from './social/people-search.ts'
+export { votingReport } from './sessions/voting-report.ts'

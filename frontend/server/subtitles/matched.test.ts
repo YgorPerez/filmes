@@ -36,3 +36,34 @@ test('preserves accurate, sparse and opted-out dialogue and rejects conflicting 
     liveAlignment({ speech, cues: late, subtitle: 'a'.repeat(32) }, true),
   ).toBeNull()
 })
+
+test('rechecks a plausible early frame rate against longer dialogue and retains a good fit', () => {
+  let seed = 1
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  let time = 0
+  const dialogue = Array.from({ length: 80 }, () => {
+    const start = time + 300 + 2000 * random()
+    time = start + 600 + random() * 2100
+    return [Math.round(start), Math.round(time)]
+  })
+  const scale = 25 / 24
+  const cues = dialogue.map((pair) =>
+    pair.map((ms) => Math.round(ms * scale + 1700 + random() * 400 - 200)),
+  )
+  const fit = (n: number, previous?: object) =>
+    liveAlignment(
+      {
+        speech: dialogue.slice(0, n),
+        cues: cues.slice(0, n),
+        previous,
+      },
+      true,
+    )?.alignment
+  const early = fit(20)!
+  const error = (result: typeof early) =>
+    Math.abs((3600000 * scale + 1700) * result.ratio + result.offset - 3600000)
+  expect(error(early)).toBeGreaterThan(3000)
+  const refined = fit(80, early)!
+  expect(error(refined)).toBeLessThan(150)
+  expect(fit(80, refined)).toBeNull()
+})

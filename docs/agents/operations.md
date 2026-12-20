@@ -9,3 +9,13 @@ O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; 
 Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` continua lendo o clone dele em servidor-azul, que fica até um dia atrás do `users.sqlite`, e o reload da subida do app (`reloadData`) lê o `users.sqlite` pelo store e preenche essa diferença no banco novo.
 
 Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São Paulo o backup da noite (`packages/engine/src/data/nightly.ts`, #480): uma cópia `VACUUM INTO` do users.sqlite na pasta (as 7 mais novas e, antes delas, a mais nova de 4 semanas, nenhuma com 30 dias ou mais), o export para o clone do filmes-dados num commit sem pai "nightly export <data>", que substitui o da noite anterior, com as mensagens de `changes` desde o último que o remoto recebeu, e o push com lease pela fila de sempre, com o banner do admin quando falha.
+
+## Votação compartilhada (#2232)
+
+Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.
+
+Cada início real no aparelho compartilhado com pelo menos cinco Presentes conta uma vez em `starts`, mesmo sem resposta. Treinar, votação individual, solo e Sessões com Votos independentes ficam fora. `firstPassPercent` é a porcentagem de inícios com ao menos um Match na primeira passagem (`firstPassMatches`, meta ≥ 80%). Sem início, a taxa é nula. `matches` soma filmes unânimes, inclusive em nova passagem. A resposta positiva do último Presente já conta, sujeita a desfazer. Confirmar não altera a taxa.
+
+- `completed` conta escolhas confirmadas. `meanChoiceMs` mede a média até a primeira confirmação, incluindo pausas, ou fica nula sem confirmação.
+- `exhausted` conta as pausas sem opções ainda sem escolha. `exhaustionByTurn` guarda a primeira Vez sem opções (a partir de 1), mesmo após nova passagem. Uma retomada com novo baralho após a pausa conta em `explicitRetries` se pedida pelo grupo. Uma tentativa sem filmes mantém a pausa e não conta como nova passagem. Uma volta automática conta em `automaticRepeats` (meta zero).
+- As demais ficam em `pending`, inclusive com vários Matches à espera de escolha. Após duas viradas de dia sem atividade na votação passam a `abandoned`. Retomar atualiza a classificação sem criar outro início.

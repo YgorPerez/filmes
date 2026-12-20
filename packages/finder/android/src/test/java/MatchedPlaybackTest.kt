@@ -152,6 +152,19 @@ class MatchedPlaybackTest {
             assertNotEquals("Oi", dialogue.at((time - 150) * 1000))
             assertEquals("Oi", dialogue.at((time + 150) * 1000))
         }
+        if (origin == SubtitleOrigin.HASH && late != 0) {
+            // The TV renders the original 650 s cue at 621.1 s with one manual step.
+            playback.shiftSubtitles(300)
+            val later = RecordedDialogue(playback, 650_000)
+            assertEquals("Oi", later.at(621_100_000))
+            later.at(622_060_000)
+            repeat(70_000) { ms ->
+                speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f)
+            }
+            main.idle()
+            val cues = screen.evidence.getJSONArray("cues")
+            assertEquals(650_000L, cues.getJSONArray(cues.length() - 1).getLong(0))
+        }
         assertEquals(1f, player.playbackParameters.speed)
         assertEquals(position, player.currentPosition)
         assertSame(item, player.currentMediaItem)

@@ -42,6 +42,7 @@ import {
   nightlyBackup,
   openEveryProfile,
   trimKeepers,
+  votingReport,
   type Engine,
   type SchemaMigration,
 } from '@filmes/engine'
@@ -49,6 +50,7 @@ import { REPO } from './db-build.ts'
 
 const USAGE = [
   'Usage: pnpm data:import <filmes-dados> <users.sqlite>',
+  '       FILMES_USERS_DB=… pnpm data:voting',
   '       pnpm data:export <users.sqlite> <folder>',
   '       FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly',
   '       FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]',
@@ -112,6 +114,12 @@ const parse = (
   env: Record<string, string | undefined>,
 ) => {
   const [command, first, second, ...rest] = argv
+  if (command === 'voting' && first === undefined && env.FILMES_USERS_DB)
+    return {
+      usersDb: env.FILMES_USERS_DB,
+      run: (engine: Engine) => engine.run(votingReport),
+      countsOnly: true,
+    }
   if (command === 'nightly' && first === undefined && env.FILMES_USERS_DB)
     return { usersDb: env.FILMES_USERS_DB, run: nightlySummary }
   if (command === 'social') {

@@ -2,6 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   inviteWords,
+  practiceSteps,
+  practiceCue,
+  tryPractice,
+  starterFirst,
   keepsFollowing,
   missingOf,
   missingVotes,
@@ -64,4 +68,38 @@ void test('a device stops asking once tonight is confirmed or the Sessão was to
   const tonight = { film: 'tt1', title: 'Cais', confirmed: true } as const
   assert.equal(keepsFollowing({ ...view, tonight }), false)
   assert.equal(keepsFollowing({ ...view, open: false }), false)
+})
+
+void test('choosing Teo first keeps the remaining Presentes in order and cannot add a voter', () => {
+  assert.deepEqual(
+    starterFirst(members, 'teo').map((m) => m.person),
+    ['teo', 'bruno', 'iara'],
+  )
+  assert.deepEqual(starterFirst(members, 'other'), members)
+})
+
+void test('practice only advances on the requested action and clears mistakes between steps', () => {
+  const steps = practiceSteps(true)
+  const first = { at: 0, errors: 0, hint: '' }
+  const wrong = tryPractice(first, steps, 'no')!
+  assert.equal(wrong.hint, 'Tente para a direita.')
+  assert.equal(
+    tryPractice(first, steps, 'no', 'remote')?.hint,
+    'Selecione Topo com o controle.',
+  )
+  const short = tryPractice(wrong, steps, 'short')!
+  assert.deepEqual(short, { at: 0, errors: 2, hint: 'Arraste um pouco mais' })
+  assert.equal(practiceCue(wrong, false), 'none')
+  assert.equal(practiceCue(short, false), 'demonstrate')
+  assert.equal(practiceCue(short, true), 'still')
+  assert.equal(practiceCue(tryPractice(short, steps, 'no')!, false), 'still')
+  assert.deepEqual(tryPractice(short, steps, 'willing'), { ...first, at: 1 })
+  assert.deepEqual(
+    steps.map((step) => step.vote),
+    ['willing', 'no', 'like', 'dislike', 'want'],
+  )
+  assert.equal(tryPractice({ ...first, at: 4 }, steps, 'want'), null)
+  const link = practiceSteps(false)
+  assert.equal(link[0]?.vote, 'yes')
+  assert.equal(tryPractice({ ...first, at: 3 }, link, 'dislike'), null)
 })
