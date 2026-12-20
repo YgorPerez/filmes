@@ -523,6 +523,30 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
   }
 }
 
+/** What the scan gathered besides the films: the adult titles, the genres
+ * and the episodes of a show that went in, in title.basics' order. */
+const insertScanned = (db: Connection, scan: BasicsScan) =>
+  Effect.gen(function* () {
+    yield* db.runMany(
+      'INSERT INTO adultos (fato_id, filme_id, fonte, data) VALUES (?, ?, ?, ?)',
+      scan.adults,
+    )
+    yield* db.runMany(
+      'INSERT INTO generos_imdb (filme_id, ordem, genero) VALUES (?, ?, ?)',
+      scan.genres,
+    )
+    yield* db.exec(`
+      INSERT INTO episodios (id, serie_id, temporada, numero, titulo, ano, duracao_min)
+      SELECT t.id, p.serie_id, p.temporada, p.numero, t.titulo, t.ano, t.duracao_min
+      FROM temp.episode_titles t
+      JOIN temp.episode_places p ON p.id = t.id
+      JOIN filmes f ON f.id = p.serie_id AND f.kind = 'show'
+      ORDER BY t.rowid;
+      DROP TABLE temp.episode_titles;
+      DROP TABLE temp.episode_places;
+    `)
+  })
+
 export const loadImdb = (
   db: Connection,
   catalog: string,
@@ -572,25 +596,7 @@ export const loadImdb = (
             ),
         ),
     )
-    yield* db.runMany(
-      'INSERT INTO adultos (fato_id, filme_id, fonte, data) VALUES (?, ?, ?, ?)',
-      scan.adults,
-    )
-    yield* db.runMany(
-      'INSERT INTO generos_imdb (filme_id, ordem, genero) VALUES (?, ?, ?)',
-      scan.genres,
-    )
-    // Only the episodes of a show that went in, in title.basics' order.
-    yield* db.exec(`
-      INSERT INTO episodios (id, serie_id, temporada, numero, titulo, ano, duracao_min)
-      SELECT t.id, p.serie_id, p.temporada, p.numero, t.titulo, t.ano, t.duracao_min
-      FROM temp.episode_titles t
-      JOIN temp.episode_places p ON p.id = t.id
-      JOIN filmes f ON f.id = p.serie_id AND f.kind = 'show'
-      ORDER BY t.rowid;
-      DROP TABLE temp.episode_titles;
-      DROP TABLE temp.episode_places;
-    `)
+    yield* insertScanned(db, scan)
   })
 
 // IMDb's title.akas (#467): the Brazilian titles of each film in the Catálogo, the best source of
