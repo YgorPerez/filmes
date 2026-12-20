@@ -5,7 +5,12 @@
 // the Cartaz says "Voltar à votação" (#1530). Each test opens its Session with Pessoas of its own
 // (#1054), so the engine never reuses another test's (#547).
 
-import { recommendSession } from '@filmes/engine'
+import {
+  history,
+  readSession,
+  recommendSession,
+  votingReport,
+} from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
   callPresente,
@@ -563,3 +568,46 @@ test(
     await snap(page, test.info(), 'chosen', dialog)
   },
 )
+
+test('replaying practice during a six-person turn leaves votes, history and metrics intact', async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== 'desktop',
+    'the projects share the voting report',
+  )
+  const host = await ownOwner('Treino')
+  await loginAs(page, host.email)
+  const attendees = [host.person]
+  for (let i = 1; i < 6; i++)
+    attendees.push((await ownPerson('Convidado ' + i, host.person)).person)
+  const { session } = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees, count: 5 }), {
+      owner: host.person,
+    }),
+  )
+  const state = async () => ({
+    session: await engineRun((engine) => engine.run(readSession(session.id))),
+    history: await engineRun((engine) =>
+      engine.run(history({ person: host.person, viewer: host.person })),
+    ),
+    report: await engineRun((engine) => engine.run(votingReport)),
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/sessoes/' + session.id)
+  await expect(sessionMenuButton(page)).toBeVisible()
+  await page.getByRole('link', { name: 'Votar', exact: true }).click()
+  const dialog = phoneSwipe(page)
+  await dialog.getByRole('button', { name: 'Começar com ' + host.name }).click()
+  await pastTutorial(page)
+  await vote(page, 'Topo')
+  const second = dialog.getByText('Filme 2 de 20', { exact: true }).first()
+  await expect(second).toBeVisible()
+  const before = await state()
+  expect(before.report).toMatchObject({ starts: 1, pending: 1 })
+  await dialog.getByRole('button', { name: 'Como votar' }).click()
+  await practice(page)
+  await expect(second).toBeVisible()
+  expect(await state()).toEqual(before)
+  await snap(page, test.info(), 'six-resumed', dialog)
+})

@@ -1,6 +1,8 @@
 import { expect, test } from 'vite-plus/test'
 import {
   votingReport,
+  personCreate,
+  sessionTonight,
   castVotesNow,
   confirmTonight,
   readSession,
@@ -126,13 +128,16 @@ test('eight first-pass matches among ten starts include a pending choice', async
 
 test('a match only after an explicit retry completes the original start', async () => {
   const fixture = useFixture()
-  const group = await fiveAttendees(fixture)
+  const group = [
+    ...(await fiveAttendees(fixture)),
+    (await fixture.ok(personCreate({ name: 'Rui' }))).person,
+  ]
   const { send, session, ids } = await handoff(fixture, group, 1)
   const resume = async () =>
     sharedTurnOf((await fixture.ok(readSession(session))).frontmatter)
   await send('iara', 'begin', ids[0])
   await send('iara', 'answer', ids[0], 'no')
-  expect((await resume())?.retry).toContain('teo')
+  expect(await resume()).toMatchObject({ films: [], retry: group.slice(2) })
   expect(await fixture.ok(votingReport)).toMatchObject({
     starts: 1,
     exhausted: 1,
@@ -141,7 +146,11 @@ test('a match only after an explicit retry completes the original start', async 
   })
 
   await send('teo', 'retry')
-  const [film, next] = (await resume())!.films
+  const retry = (await resume())!
+  expect(retry.person).toBe('teo')
+  expect(retry.films).not.toContain(ids[0])
+  expect(retry.films.slice(0, 4)).toEqual(ids.slice(1))
+  const [film, next] = retry.films
   await send('teo', 'answer', film, 'yes')
   await send('teo', 'pass', next)
   expect(await fixture.ok(votingReport)).toMatchObject({
@@ -156,6 +165,10 @@ test('a match only after an explicit retry completes the original start', async 
     await send(person, 'answer', film, 'yes')
   }
   expect(await resume()).toBeUndefined()
+  expect(await fixture.ok(sessionTonight(session))).toMatchObject({
+    film,
+    confirmed: true,
+  })
   expect(await fixture.ok(votingReport)).toMatchObject({
     starts: 1,
     firstPassMatches: 0,

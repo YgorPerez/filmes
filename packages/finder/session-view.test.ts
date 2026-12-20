@@ -82,6 +82,10 @@ void test('practice only advances on the requested action and clears mistakes be
   const first = { at: 0, errors: 0, hint: '' }
   const wrong = tryPractice(first, steps, 'no')!
   assert.equal(wrong.hint, 'Tente para a direita.')
+  assert.equal(
+    tryPractice(first, steps, 'no', 'remote')?.hint,
+    'Selecione Topo com o controle.',
+  )
   const short = tryPractice(wrong, steps, 'short')!
   assert.deepEqual(short, { at: 0, errors: 2, hint: 'Arraste um pouco mais' })
   assert.deepEqual(tryPractice(short, steps, 'willing'), { ...first, at: 1 })

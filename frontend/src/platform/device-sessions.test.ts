@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { recommendSession } from '@filmes/engine'
+import {
+  addHouseholdMember,
+  personCreate,
+  recommendSession,
+  votingReport,
+} from '@filmes/engine'
 import type { SessionView } from '@filmes/finder/session-view'
 import {
   useFixture,
@@ -284,38 +289,105 @@ test('the TV receives a public extra card outside its five billboard cards', asy
   expect(await read({ session })).not.toHaveProperty('sharedCard')
 })
 
-test('the paired device resumes ranked shared matches and can choose either one', async () => {
-  const { call, read } = await casaSessions(useFixture())
-  const { session } = (await (
-    await call('sessao', { attendees: ['bruno', 'iara'] })
-  ).json()) as { session: string }
-  const profile = { session, person: 'bruno', shared: true }
-  const act = async (person: string, shared: string, film = '', vote = 'yes') =>
+async function sixVoters(fixture: Fixture) {
+  const device = await casaSessions(fixture)
+  const { call, read } = device
+  const attendees = ['bruno', 'iara']
+  for (const name of ['Ana', 'Lia', 'Bia', 'Rui']) {
+    const { person } = await fixture.ok(personCreate({ name }), undefined, {
+      owner: 'bruno',
+    })
+    await fixture.ok(
+      addHouseholdMember({ household: tvCasa, person }),
+      undefined,
+      { owner: 'bruno' },
+    )
+    attendees.push(person)
+  }
+  const { session } = (await (await call('sessao', { attendees })).json()) as {
+    session: string
+  }
+  const resume = () => read({ session, person: 'bruno', shared: true })
+  const act = async (
+    person: string,
+    shared: string,
+    film = '',
+    vote = 'willing',
+  ) =>
     expect(
-      (await call('sessao-votar', { session, person, film, vote, shared }))
+      (await call('sessao-votar', { session, person, shared, film, vote }))
         .status,
     ).toBe(200)
-  await act('bruno', 'start')
-  const start = await read(profile)
-  for (const card of start.cards) await act('bruno', 'answer', card.id, 'no')
+  await act('rui', 'start')
+  const start = await resume()
+  expect(start.shared?.goal).toBe(6)
+  expect(start.cards).toHaveLength(5)
+  expect(start.shared?.films).toHaveLength(20)
+  for (const card of start.cards) await act('rui', 'answer', card.id, 'no')
   const [first, second, third] = start.shared!.films.slice(5)
-  await act('bruno', 'answer', first, 'willing')
-  await act('bruno', 'answer', second, 'want')
-  await act('bruno', 'pass', third)
-  await act('iara', 'begin', first)
-  await act('iara', 'answer', first, 'willing')
-  expect((await read(profile)).shared?.at).toBe(1)
-  await act('iara', 'answer', second, 'willing')
-  const view = await read(profile)
-  expect(view.shared).toMatchObject({ choosing: true, films: [second, first] })
-  expect(view.matches?.map((c) => c.id)).toEqual([second, first])
-  expect(view.matches?.[0]?.namedVotes).toEqual({
-    want: ['Bruno'],
-    willing: ['Iara'],
+  await act('rui', 'answer', first)
+  await act('rui', 'answer', second, 'want')
+  await act('rui', 'pass', third)
+  return {
+    ...device,
+    session,
+    resume,
+    act,
+    first: first!,
+    second: second!,
+    remaining: attendees.slice(0, -1),
+  }
+}
+
+test('six voters resume two extras and confirm the lower-ranked match', async () => {
+  const { remaining, act, resume, first, second, call, session, fixture } =
+    await sixVoters(useFixture())
+  for (const person of remaining) {
+    expect((await resume()).shared).toMatchObject({
+      person,
+      handoff: true,
+      films: [first, second],
+    })
+    await act(person, 'begin', first)
+    await act(person, 'answer', first)
+    const resumed = await resume()
+    expect(
+      resumed.sharedCard ?? resumed.cards.find((card) => card.id === second),
+    ).toMatchObject({
+      id: second,
+      namedVotes: { want: ['Rui'] },
+    })
+    expect(resumed.shared).toMatchObject({
+      person,
+      at: 1,
+      handoff: false,
+    })
+    await act(person, 'answer', second)
+  }
+  const result = await resume()
+  expect(result.shared).toMatchObject({
+    choosing: true,
+    films: [second, first],
+  })
+  expect(result.matches?.map((card) => card.id)).toEqual([second, first])
+  expect(result.matches?.[0]?.namedVotes).toEqual({
+    want: ['Rui'],
+    willing: ['Bruno', 'Iara', 'Ana', 'Lia', 'Bia'],
+  })
+  expect(await fixture.ok(votingReport)).toMatchObject({
+    starts: 1,
+    firstPassMatches: 1,
+    matches: 2,
+    pending: 1,
   })
   expect((await call('hoje', { session, film: first })).status).toBe(200)
-  expect((await read(profile)).tonight).toMatchObject({
+  expect((await resume()).tonight).toMatchObject({
     film: first,
     confirmed: true,
+  })
+  expect(await fixture.ok(votingReport)).toMatchObject({
+    starts: 1,
+    completed: 1,
+    automaticRepeats: 0,
   })
 })

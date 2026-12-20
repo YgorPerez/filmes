@@ -278,12 +278,19 @@ export function tryPractice(
   state: typeof firstPractice,
   steps: ReturnType<typeof practiceSteps>,
   action: SharedVote | 'short',
+  input: 'swipe' | 'remote' = 'swipe',
 ) {
   const step = steps[state.at]!
   if (action === step.vote)
     return state.at + 1 === steps.length
       ? null
       : { ...firstPractice, at: state.at + 1 }
+  if (input === 'remote')
+    return {
+      ...state,
+      errors: state.errors + 1,
+      hint: 'Selecione ' + step.title + ' com o controle.',
+    }
   const hint =
     action === 'short'
       ? 'Arraste um pouco mais'
