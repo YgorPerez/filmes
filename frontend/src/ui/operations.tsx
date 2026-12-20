@@ -70,7 +70,7 @@ import type {
   QuickLink,
 } from '#/platform/sessions'
 import { FEEDBACK } from './request-summary'
-import { CopyAddress } from './home'
+import { CopyAddress } from './home-guide'
 import {
   SessionFrame,
   Avatars,

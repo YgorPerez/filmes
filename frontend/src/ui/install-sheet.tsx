@@ -1,15 +1,16 @@
+import { useQuery } from '@tanstack/react-query'
 import { AppLink } from './ds/button'
-import { useState, type ReactNode } from 'react'
-import { buttonClass } from './ds/button-class'
-import { Icon, type IconName } from './ds/icons'
-import { Sheet } from './ds/sheet'
 import {
-  browserIntent,
-  type InstallPath,
-  type StepsPath,
-  promptInstall,
-  useInstallPath,
-} from './page-pending'
+  lazy,
+  Suspense,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import { buttonClass } from './ds/button-class'
+import { Icon } from './ds/icons'
+import { type InstallPath, useInstallPath } from './page-pending'
+import { hasPendingEdits, editEvent } from '#/content/edits'
 import { openStorage } from './billboard-marks'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/gallery-search'
@@ -25,287 +26,122 @@ const COPY = {
     lead: 'Instalado, ele abre como um app, com um toque, sem a barra do navegador.',
     later: 'Agora não',
   },
-  sheet: {
-    title: 'Instalar o app',
-    ios: 'No Safari do iPhone ou do iPad, são três toques.',
-    androidMenu: 'O navegador guarda o instalar no menu dele.',
-    inApp:
-      'Dentro do Instagram, do WhatsApp ou do Facebook o celular não instala apps. Abra esta página no navegador e instale de lá.',
-  },
-  /** Each step: what to tap, and where it is. */
-  steps: {
-    share: {
-      title: 'Toque em Compartilhar',
-      detail: 'O quadrado com a seta para cima, na barra do Safari.',
-      picture: 'Compartilhar',
-    },
-    addToHome: {
-      title: 'Escolha Adicionar à Tela de Início',
-      detail: 'Se não estiver na lista, role para baixo.',
-      picture: 'Adicionar à Tela de Início',
-    },
-    confirmIos: {
-      title: 'Toque em Adicionar',
-      detail: 'O Finder aparece entre os seus apps.',
-      picture: 'Adicionar',
-    },
-    androidMenu: {
-      title: 'Abra o menu do navegador',
-      detail: 'Os três pontos no canto de cima da tela.',
-      picture: 'Menu',
-    },
-    androidInstall: {
-      title: 'Escolha Instalar app',
-      detail: 'Em alguns navegadores, Adicionar à tela inicial.',
-      picture: 'Instalar app',
-    },
-    confirmAndroid: {
-      title: 'Confirme em Instalar',
-      detail: 'O Finder aparece entre os seus apps.',
-      picture: 'Instalar',
-    },
-    inAppMenu: {
-      title: 'Abra o menu do app',
-      detail: 'Os três pontos, no canto de cima ou de baixo da tela.',
-      picture: 'Menu',
-    },
-    inAppOpen: {
-      title: 'Escolha Abrir no navegador',
-      detail: 'Ou Abrir no Safari. Lá, toque de novo em Instalar o app.',
-      picture: 'Abrir no navegador',
-    },
-  },
-  openInBrowser: 'Abrir no navegador',
-  copyLink: 'Copiar o link',
-  copied: 'Link copiado. Cole no Safari e instale de lá.',
 } as const
-
-// The sheet of "Instalar o app" (#1302, map #1209): the steps of each phone, each with a small drawing of what she
-// taps (the Safari's Compartilhar, the row of the menu, the confirming button), and, inside another app's browser,
-// the way out to the real one first: a link that opens the page there on Android, the copied link on the iPhone.
-// Android with the browser's prompt never opens it: the button opens the prompt.
-
-type StepKey = keyof typeof COPY.steps
-
-/** How a step's drawing shows what she taps: in the browser's bar, as a
- * row of a menu, or as the button of the last question. */
-type Picture = 'bar' | 'row' | 'button'
-
-interface Step {
-  readonly key: StepKey
-  readonly picture: Picture
-  readonly icon?: IconName
-}
-
-const STEPS: Record<StepsPath, readonly Step[]> = {
-  ios: [
-    { key: 'share', picture: 'bar', icon: 'share' },
-    { key: 'addToHome', picture: 'row', icon: 'addToHome' },
-    { key: 'confirmIos', picture: 'button' },
-  ],
-  'android-menu': [
-    { key: 'androidMenu', picture: 'bar', icon: 'menuVertical' },
-    { key: 'androidInstall', picture: 'row', icon: 'install' },
-    { key: 'confirmAndroid', picture: 'button' },
-  ],
-  'in-app-android': [
-    { key: 'inAppMenu', picture: 'bar', icon: 'menuVertical' },
-    { key: 'inAppOpen', picture: 'row' },
-  ],
-  'in-app-ios': [
-    { key: 'inAppMenu', picture: 'bar', icon: 'more' },
-    { key: 'inAppOpen', picture: 'row' },
-  ],
-}
-
-const LEADS: Record<StepsPath, string> = {
-  ios: COPY.sheet.ios,
-  'android-menu': COPY.sheet.androidMenu,
-  'in-app-android': COPY.sheet.inApp,
-  'in-app-ios': COPY.sheet.inApp,
-}
-
-/** The drawing of a step: a strip of the phone with what she taps marked
- * in the brand's ink. Decoration: the step's words say it. */
-function StepPicture({ step }: { step: Step }) {
-  const label = COPY.steps[step.key].picture
-  const mark =
-    'rounded-sm border-(length:--border-width-stroke) border-brand-ink text-brand-ink'
-  return (
-    <div
-      aria-hidden="true"
-      className="mt-2 flex h-12 max-w-[280px] items-center gap-3 rounded-sm border border-line bg-sunken px-3 text-fg-2"
-    >
-      {step.picture === 'bar' && (
-        <>
-          <Icon name="back" size={20} />
-          <span className="h-2 flex-1 rounded-full bg-line" />
-          {step.icon && (
-            <span className={`grid size-9 place-items-center ${mark}`}>
-              <Icon name={step.icon} size={22} />
-            </span>
-          )}
-        </>
-      )}
-      {step.picture === 'row' && (
-        <span
-          className={`flex h-9 flex-1 items-center justify-between gap-2 bg-raised px-3 text-caption ${mark}`}
-        >
-          <span className="truncate">{label}</span>
-          {step.icon && <Icon name={step.icon} size={20} />}
-        </span>
-      )}
-      {step.picture === 'button' && (
-        <>
-          <span className="h-2 flex-1 rounded-full bg-line" />
-          <span className={`px-3 py-1.5 text-caption font-semibold ${mark}`}>
-            {label}
-          </span>
-        </>
-      )}
-    </div>
-  )
-}
-
-/** The steps, numbered: what to tap, where it is, and its drawing. */
-function StepList({ steps }: { steps: readonly Step[] }) {
-  return (
-    <ol className="flex flex-col gap-5">
-      {steps.map((step, index) => (
-        <li key={step.key} className="flex gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-7 shrink-0 place-items-center rounded-full border border-line-strong text-control-s tabular-nums"
-          >
-            {index + 1}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-title-s">{COPY.steps[step.key].title}</p>
-            <p className="mt-0.5 text-body-m text-pretty text-fg-2">
-              {COPY.steps[step.key].detail}
-            </p>
-            <StepPicture step={step} />
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-/** On the iPhone inside another app: the link copied, to paste in Safari. */
-function CopyLink({ href }: { href: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    navigator.clipboard?.writeText(href).then(
-      () => setCopied(true),
-      () => {},
-    )
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={copy}
-        className={buttonClass({ variant: 'secondary', size: 'lg' })}
-      >
-        {COPY.copyLink}
-      </button>
-      <p role="status" className="text-body-m text-fg-2">
-        {copied ? COPY.copied : ''}
-      </p>
-    </div>
-  )
-}
-
-/** The way out of another app's browser, before the steps. */
-function OpenInBrowser({ path, href }: { path: StepsPath; href: string }) {
-  if (path === 'in-app-android')
-    return (
-      <AppLink
-        href={browserIntent(href)}
-        className={buttonClass({ variant: 'primary', size: 'lg' })}
-      >
-        {COPY.openInBrowser}
-      </AppLink>
-    )
-  if (path === 'in-app-ios') return <CopyLink href={href} />
-  return null
-}
-
-/** What the sheet holds for a path: the way out first, then the steps. */
-function InstallSteps({
-  path,
-  href,
-}: {
-  path: StepsPath
-  /** This page's address, opened or copied from an in-app browser. */
-  href: string
-}) {
-  return (
-    <div className="flex flex-col gap-6">
-      <OpenInBrowser path={path} href={href} />
-      <StepList steps={STEPS[path]} />
-    </div>
-  )
-}
-
-/** The sheet with the steps of a path. */
-function InstallSheet({
-  path,
-  href,
-  open,
-  onClose,
-}: {
-  path: StepsPath
-  href: string
-  open: boolean
-  onClose: () => void
-}) {
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={COPY.sheet.title}
-      description={LEADS[path]}
-    >
-      <InstallSteps path={path} href={href} />
-    </Sheet>
-  )
-}
-
-/** "Instalar o app" for a piece that offers it: the path of this browser,
- * what a tap does (the browser's prompt, or the sheet) and the sheet. */
+const AppleInstall = lazy(() => import('./apple-install'))
 function useInstall(): {
   path: InstallPath
   start: () => void
   sheet: ReactNode
 } {
   const path = useInstallPath()
-  const [open, setOpen] = useState(false)
-  // The page's own address, read on the tap: the server has none.
   const [href, setHref] = useState('')
-  const start = () => {
-    if (path === 'prompt') void promptInstall()
-    else {
-      setHref(window.location.href)
-      setOpen(true)
-    }
-  }
+  const start = () => setHref(window.location.href)
   const sheet =
-    path === 'none' || path === 'prompt' ? null : (
-      <InstallSheet
-        path={path}
-        href={href}
-        open={open}
-        onClose={() => setOpen(false)}
-      />
+    !href || (path !== 'ios' && path !== 'in-app-ios') ? null : (
+      <Suspense fallback={null}>
+        <AppleInstall path={path} href={href} onClose={() => setHref('')} />
+      </Suspense>
     )
   return { path, start, sheet }
 }
 
-// The invite to install the app on Início (#1302, map #1209): once, on a phone's browser that can install it.
-// "Instalar o app" opens the browser's prompt or the steps (`install-sheet.tsx`); "Agora não" hides it for good on
-// this browser (localStorage). Nothing shows in the installed app, on the computer, or before the browser has said.
+const apk = '/android/estavel/Finder.apk'
+const dismissed = 'finder.android.dismissed'
+
+function subscribe(refresh: () => void) {
+  window.addEventListener(editEvent, refresh)
+  const changed = (event: StorageEvent) => {
+    if (
+      !event.key ||
+      event.key === dismissed ||
+      event.key.startsWith('finder.edits.')
+    )
+      refresh()
+  }
+  window.addEventListener('storage', changed)
+  return () => {
+    window.removeEventListener(editEvent, refresh)
+    window.removeEventListener('storage', changed)
+  }
+}
+
+function blocked() {
+  try {
+    return hasPendingEdits() || !!openStorage()?.getItem(dismissed)
+  } catch {
+    return true
+  }
+}
+
+function useStableApk() {
+  return useQuery({
+    queryKey: [apk],
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(apk, {
+        method: 'HEAD',
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      }).catch(() => null)
+      return (
+        response?.status === 200 &&
+        response.headers.get('content-type')?.split(';')[0] ===
+          'application/vnd.android.package-archive' &&
+        Number(response.headers.get('content-length')) > 0
+      )
+    },
+  })
+}
+
+function AndroidInstall({
+  migration,
+  row = false,
+}: {
+  migration: boolean
+  row?: boolean
+}) {
+  const hidden = useSyncExternalStore(subscribe, blocked, () => true)
+  const [later, setLater] = useState(false)
+  const { data: ready } = useStableApk()
+  const dismissible = migration || !row
+  if (!ready || later || (dismissible && hidden)) return null
+  const Tag = row ? 'li' : 'aside'
+  return (
+    <Tag className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">
+      {migration && (
+        <p>
+          Você pode continuar usando esta versão ou instalar o aplicativo para
+          Android.
+        </p>
+      )}
+      <a
+        href={apk}
+        download
+        className={buttonClass({ variant: 'secondary' })}
+        onClick={(event) => {
+          if (migration && hasPendingEdits()) event.preventDefault()
+        }}
+      >
+        Baixar o Finder para Android
+      </a>
+      {dismissible && (
+        <button
+          type="button"
+          className={buttonClass({ variant: 'quiet' })}
+          onClick={() => {
+            setLater(true)
+            sayLater(dismissed)
+          }}
+        >
+          Agora não
+        </button>
+      )}
+    </Tag>
+  )
+}
 
 const LATER_KEY = 'filmes:instalar-agora-nao'
 
@@ -318,9 +154,9 @@ function saidLater(): boolean {
   }
 }
 
-function sayLater() {
+function sayLater(key: string) {
   try {
-    openStorage()?.setItem(LATER_KEY, '1')
+    openStorage()?.setItem(key, '1')
   } catch {
     // A full storage keeps nothing either.
   }
@@ -374,13 +210,15 @@ function InstallInvitePanel({
 export function InstallInvite() {
   const { path, start, sheet } = useInstall()
   const [later, setLater] = useState(false)
+  if (path === 'android' || path === 'migration')
+    return <AndroidInstall migration={path === 'migration'} />
   if (path === 'none' || later || saidLater()) return null
   return (
     <>
       <InstallInvitePanel
         onInstall={start}
         onLater={() => {
-          sayLater()
+          sayLater(LATER_KEY)
           setLater(true)
         }}
       />
@@ -389,9 +227,7 @@ export function InstallInvite() {
   )
 }
 
-// "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e aparelhos": the same browser's prompt or
-// steps as the invite on Início, any time. Only on a phone's browser that can install it; drawn once the browser has
-// said, so the server's page has no row.
+// "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e aparelhos": the same options as on Início.
 
 /** The row as it shows; `InstallRow` runs it. A `<li>` of the list, with
  * the sheet it opens inside. */
@@ -425,6 +261,8 @@ function InstallRowButton({
 /** The row, run against the browser; nothing where it has no use. */
 export function InstallRow() {
   const { path, start, sheet } = useInstall()
+  if (path === 'android' || path === 'migration')
+    return <AndroidInstall migration={path === 'migration'} row />
   if (path === 'none') return null
   return <InstallRowButton onInstall={start}>{sheet}</InstallRowButton>
 }

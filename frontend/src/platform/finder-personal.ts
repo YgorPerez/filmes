@@ -44,7 +44,9 @@ import {
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
+import { applyEdit } from './personal-edits'
 export type PersonalDeps = {
+  editLock?: string
   /** The OAuth server's check: a live access token and its Conta. */
   verify: (token: string) => Promise<AuthInfo>
   engine: Engine
@@ -270,6 +272,7 @@ export async function personalRequest(
     !read &&
     !isSessionAction(action) &&
     !isSocialAction(action) &&
+    action !== 'editar' &&
     action !== 'marcar' &&
     action !== 'aparencia' &&
     action !== 'autorizar-perfil' &&
@@ -285,6 +288,18 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === 'editar')
+      return reply(
+        await applyEdit(
+          (await request.json()) as import('@filmes/finder/edits').Edit,
+          {
+            owner: signed.owner,
+            engine: as,
+            path:
+              deps.editLock ?? serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
+          },
+        ),
+      )
     if (action === 'marcar')
       return changeProgress(request, as, signed, cursorKey)
     if (action === 'aparencia')

@@ -21,6 +21,9 @@ import {
   importData,
   rebuild,
   type Outcome,
+  editReceipt,
+  saveEditReceipt,
+  signIn,
   nightlyBackup,
   nightlyDelay,
 } from '../../src/index.ts'
@@ -609,6 +612,27 @@ describe('nightly', () => {
   }
 
   describe('the nightly export to filmes-dados', () => {
+    test('the nightly SQLite copy restores a lost edit reply', async () => {
+      const fixture = useFixture()
+      const { vars } = await nightOn(fixture)
+      const email = 'receipt@example.org'
+      const account = await fixture.ok(
+        signIn({ email, name: 'Receipt', sub: 'receipt' }),
+        vars,
+      )
+      if (account.kind !== 'account') throw Error('missing account')
+      const key = { email, person: account.login.person, operation: 'offline' }
+      const answer = { payload: 'digest', destination: 'saved' }
+      await fixture.ok(saveEditReceipt(key, answer), vars)
+      const { backup } = await fixture.ok(nightlyBackup, vars)
+      expect(
+        await fixture.ok(editReceipt(key), {
+          ...vars,
+          FILMES_USERS_DB: backup,
+        }),
+      ).toEqual(answer)
+    })
+
     test('one commit that replaces the history, with the messages of both writes; nothing the second time', async () => {
       const fixture = useFixture()
       const { remote, backups, vars } = await nightOn(fixture)

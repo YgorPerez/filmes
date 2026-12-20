@@ -24,6 +24,7 @@ vi.hoisted(() => {
 })
 
 import {
+  saveEditReceipt,
   createClaimLink,
   follow,
   importLetterboxd,
@@ -116,6 +117,14 @@ async function signUp(
 async function production(fixture: Fixture) {
   const vera = await signUp(fixture, 'vera', 'Vera')
   await signUp(fixture, 'bruno', 'Bruno')
+  await fixture.ok(
+    saveEditReceipt(
+      { email: 'vera@example.org', person: 'vera', operation: 'private' },
+      { payload: 'digest', destination: 'private-reply' },
+    ),
+    {},
+    vera,
+  )
   await fixture.ok(follow({ handle: 'bruno' }), {}, vera)
   await fixture.ok(
     personReport({ person: 'iara', text: 'a Iara chorou no cinema' }),
@@ -201,6 +210,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
 
   for (const file of filesOf(out)) {
     const text = withoutSqlComments(readFileSync(file).toString('utf8'))
+    expect(text).not.toContain('private-reply')
     for (const original of ORIGINALS)
       expect.soft(mentions(text, original), `${original} in ${file}`).toBe(0)
   }

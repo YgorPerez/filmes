@@ -68,9 +68,11 @@ function unmigrate(path: string) {
     const version = Number(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
-    db.exec('DROP TABLE household_access')
-    db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
-    db.exec(`PRAGMA user_version = ${version - 1}`)
+    db.exec('DROP TABLE edit_receipts; DROP TABLE household_access')
+    db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
+      version - 1,
+    )
+    db.exec(`PRAGMA user_version = ${version - 2}`)
     const change = db
       .prepare(
         "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",

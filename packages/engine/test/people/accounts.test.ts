@@ -1,5 +1,7 @@
 import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
+  editReceipt,
+  saveEditReceipt,
   accountAccess,
   accountLogin,
   grantAccess,
@@ -699,6 +701,20 @@ describe('delete account', () => {
       ),
     ]
   }
+
+  test.skipIf(!onSqlite)(
+    'revoking access erases personal edit receipts with the account',
+    async () => {
+      const fixture = useFixture()
+      const { as } = await world(fixture)
+      const key = { person: 'ana', email: 'ana@example.org', operation: 'one' }
+      const receipt = { payload: 'digest', destination: 'answer' }
+      expect(await fixture.ok(saveEditReceipt(key, receipt), {}, as)).toBe(true)
+      expect(await fixture.ok(editReceipt(key), {}, as)).toEqual(receipt)
+      await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, as)
+      expect(await fixture.ok(editReceipt(key))).toBeNull()
+    },
+  )
 
   // deleteMyAccount:
   test.skipIf(!onSqlite)('says what goes before she confirms', async () => {

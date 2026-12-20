@@ -62,4 +62,21 @@ class SavedPagesTest {
         assertNotNull(pages.read("episodios:2"))
         assertNotNull(pages.read("episodios:3"))
     }
+
+    @Test fun phoneBoundsEachReaderSeparatelyAndExpiresAfterAWeek() {
+        val app = RuntimeEnvironment.getApplication()
+        var now = java.time.Instant.parse("2026-12-17T20:00:00Z").toEpochMilli()
+        val pages = SavedPages(app, phone = true, now = { now })
+        fun key(person: String, n: Int) = """titulo:{"person":"$person","film":"$n"}"""
+        for (n in 0..50) {
+            val saved = page(java.time.Instant.ofEpochMilli(now++).toString(), "{}")
+            pages.write(key("ana", n), saved)
+            if (n == 0) pages.write(key("bia", n), saved)
+        }
+        assertNull(pages.read(key("ana", 0)))
+        assertNotNull(pages.read(key("ana", 1)))
+        assertNotNull(pages.read(key("bia", 0)))
+        now += 7 * 86400000L
+        assertNull(pages.read(key("bia", 0)))
+    }
 }

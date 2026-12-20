@@ -123,6 +123,7 @@ import {
   recoveringShelves,
   shelfRecovery,
   freshScreen,
+  predictionOrder,
   type Opening,
   type Tab,
 } from './loading'
@@ -136,7 +137,13 @@ import {
   type SessionAccess,
 } from './session-access'
 import { TitleSections } from './title-sections'
-import { devicePageStore, offlineNote, authorizedPages } from './page-cache'
+import {
+  devicePageStore,
+  offlineNote,
+  authorizedPages,
+  pageKey,
+  phoneRead,
+} from './page-cache'
 
 const device: {
   origin: string
@@ -144,6 +151,8 @@ const device: {
   finishPractice(): void
   television: boolean
   updates(manual: boolean): void
+  updateScreen(safe: boolean, ready: boolean): void
+  editingForm: (active: boolean) => void
   view(body: string): void
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
@@ -162,6 +171,7 @@ async function network(action: string, body?: Record<string, unknown>) {
 const pages = authorizedPages(
   network,
   devicePageStore((action, body) => device.call(action, body)),
+  !device.television,
 )
 const request = pages.request
 const client = finderClient(request)
@@ -187,6 +197,10 @@ function DeviceName({
   const [editing, edit] = useState(false)
   const [error, fail] = useState(false)
   const [saving, save] = useState(false)
+  useEffect(() => {
+    device.editingForm(editing || saving)
+    return () => device.editingForm(false)
+  }, [editing, saving])
   async function rename() {
     if (saving || !value.trim()) return
     save(true)
@@ -1038,6 +1052,24 @@ function Finder() {
   }, [setScreen, homeResume])
   const scroll = useRef<ScrollView>(null)
   const offset = useRef(0)
+  const [snapshot, setSnapshot] = useState<{
+    key: string
+    savedAt: string
+    changed?: boolean
+  }>()
+  useEffect(
+    () =>
+      pages.listen((event) => {
+        if (event.kind === 'saved' && /^(explorar|buscar):/.test(event.key))
+          setSnapshot(event)
+        if (event.kind === 'fresh')
+          setSnapshot((last) =>
+            last?.key === event.key ? { ...last, changed: true } : last,
+          )
+        if (event.kind === 'refused') setSnapshot(undefined)
+      }),
+    [],
+  )
   const page =
     screen.kind !== 'shelf'
       ? screen.kind
@@ -1051,12 +1083,23 @@ function Finder() {
   const refresh = useCallback(async () => {
     if (screen.kind !== 'shelf' || !screen.search?.filters) return
     const { cursor: _, ...filters } = screen.search.filters
-    const results = await client.explore(screen.viewers[0].person, filters)
+    const next = await client.explore(screen.viewers[0].person, filters)
+    const { results, offered } = predictionOrder(
+      screen.search.results ?? next,
+      next,
+      device.television,
+    )
     setScreen((current) =>
       current === screen
         ? {
             ...screen,
-            search: { query: '', filters, results, films: results.films },
+            search: {
+              query: '',
+              filters,
+              results,
+              offered,
+              films: results.films,
+            },
           }
         : current,
     )
@@ -1064,7 +1107,8 @@ function Finder() {
   usePredictionRetry(
     page === 'search' &&
       screen.kind === 'shelf' &&
-      !!screen.search?.results?.computing,
+      !!screen.search?.results?.computing &&
+      !screen.search.offered,
     refresh,
   )
   const previous = useRef(page)
@@ -1150,6 +1194,12 @@ function Finder() {
     },
     [openViewers, setScreen],
   )
+  useEffect(() => {
+    device.updateScreen(
+      ['device', 'login', 'error'].includes(screen.kind),
+      screen.kind !== 'start',
+    )
+  }, [screen.kind])
   useEffect(() => {
     device.updates(false)
     if (device.television) {
@@ -1447,15 +1497,30 @@ function Finder() {
     screen: Extract<Screen, { kind: 'shelf' }>,
     input: Search,
   ) => {
+    setSnapshot(undefined)
     const pending = {
       ...screen,
       search: { ...input, status: 'pending' as const },
     }
     setScreen(pending)
-    return (result: Search) =>
+    const slow = {
+      ...pending,
+      search: { ...pending.search, status: 'slow' as const },
+    }
+    const finish = (result: Search) =>
       setScreen((current) =>
-        current === pending ? { ...screen, search: result } : current,
+        current === pending || current === slow
+          ? { ...screen, search: result }
+          : current,
       )
+    return (read: Promise<Search>) => {
+      const load = device.television
+        ? read
+        : phoneRead(read, () =>
+            setScreen((current) => (current === pending ? slow : current)),
+          )
+      void load.then(finish, () => finish({ ...input, status: 'failed' }))
+    }
   }
   const discoverFilms = (
     screen: Extract<Screen, { kind: 'shelf' }>,
@@ -1477,10 +1542,13 @@ function Finder() {
       filters,
       fromHome: !screen.search,
     })
-    void client.explore(screen.viewers[0].person, filters).then(
-      (results) =>
-        finish({ query: '', filters, films: results.films, results }),
-      () => finish({ query: '', filters, status: 'failed' }),
+    finish(
+      client.explore(screen.viewers[0].person, filters).then((results) => ({
+        query: '',
+        filters,
+        films: results.films,
+        results,
+      })),
     )
   }
   function content() {
@@ -1491,6 +1559,7 @@ function Finder() {
         return (
           <>
             <Login
+              editing={device.editingForm}
               television={device.television}
               signIn={(identifier, password) =>
                 void open(async (current) => {
@@ -1988,7 +2057,13 @@ function Finder() {
         )
       case 'shelf': {
         const { shelf, film, search, profiles } = screen
-        const status = search?.results && discoveryStatus(search.results)
+        const status =
+          search?.results &&
+          discoveryStatus(
+            search.offered
+              ? { ...search.results, computing: false }
+              : search.results,
+          )
         const [primary] = screen.viewers
         const viewers =
           device.television && search?.filters
@@ -2028,9 +2103,10 @@ function Finder() {
             return
           }
           const finish = beginSearch(screen, { query })
-          void client.search(attendees[0], query).then(
-            (films) => finish({ query, films }),
-            () => finish({ query, status: 'failed' }),
+          finish(
+            client
+              .search(attendees[0], query)
+              .then((films) => ({ query, films })),
           )
         }
         const unfinished = search ? [] : (shelf.unfinished ?? [])
@@ -2189,14 +2265,6 @@ function Finder() {
                       }
                     />
                   </View>
-                  <Ratings
-                    key={JSON.stringify([film.id, ...attendees])}
-                    viewers={viewers}
-                    save={async (ratings) => {
-                      await client.watched(film.id, attendees, ratings)
-                      setViewingRevision((revision) => revision + 1)
-                    }}
-                  />
                 </View>
               )}
               {resume && cardInfo(resume).continuing && (
@@ -2240,8 +2308,25 @@ function Finder() {
                 <Text className="text-body-l text-fg">{film.synopsis}</Text>
               )}
               <TitleSections
+                title={film.title}
+                group={viewers.length > 1}
+                registration={
+                  !device.television &&
+                  film.kind !== 'show' && (
+                    <Ratings
+                      key={JSON.stringify([film.id, ...attendees])}
+                      viewers={viewers}
+                      save={async (ratings) => {
+                        await client.watched(film.id, attendees, ratings)
+                        setViewingRevision((revision) => revision + 1)
+                      }}
+                    />
+                  )
+                }
+                account={account}
                 key={JSON.stringify([chooser.person, film.id, viewingRevision])}
                 name={chooser.name}
+                listen={pages.listen}
                 person={chooser.person}
                 film={film.id}
                 client={client}
@@ -2364,12 +2449,41 @@ function Finder() {
               ]}
             />
           )
+        const person = screen.viewers[0].person
+        const savedKey = search.filters
+          ? pageKey('explorar', { person, filters: search.filters }, true)
+          : pageKey('buscar', { person, query: search.query.trim() }, true)
+        const kept =
+          search.films && snapshot?.key === savedKey ? snapshot : undefined
+        const retry = () =>
+          search.filters ? explore(search.filters) : submit(search.query)
         const entry = searchEntry(search, device.television)
         return (
           <>
             <Choice quiet onPress={back}>
               <Text className={link}>Voltar às Prateleiras</Text>
             </Choice>
+            {kept && (
+              <Text className={label}>
+                Salvo em {new Date(kept.savedAt).toLocaleString('pt-BR')}
+              </Text>
+            )}
+            {search.offered
+              ? button('Ver nova ordem', () => {
+                  const results = search.offered
+                  if (results)
+                    setScreen({
+                      ...screen,
+                      search: {
+                        ...search,
+                        results,
+                        films: results.films,
+                        offered: undefined,
+                      },
+                    })
+                })
+              : kept?.changed && button('Ver nova ordem', retry)}
+            {search.status === 'slow' && button('Tentar novamente', retry)}
             {entry === 'shortcut' ? (
               <Choice onPress={find}>
                 <Text className={label}>Buscar filmes e séries</Text>
@@ -2823,7 +2937,12 @@ function useKeptPages(reread: () => Promise<void>, refused: () => void) {
     return pages.listen((event) => {
       if (event.kind === 'offline') setOffline(event.savedAt)
       if (event.kind === 'online') setOffline(undefined)
-      if (event.kind === 'fresh' && !event.key.startsWith('conta:'))
+      if (event.kind === 'revoked' && !event.key.startsWith('conta:')) refused()
+      if (
+        event.kind === 'fresh' &&
+        !event.key.startsWith('conta:') &&
+        (device.television || /^(prateleiras|sessao):/.test(event.key))
+      )
         void reread()
       if (event.kind === 'refused' && !event.personal) refused()
     })

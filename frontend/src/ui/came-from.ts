@@ -427,3 +427,10 @@ export function useVoteBack(): string | null {
   const path = (href: string) => href.split(/[?#]/)[0]
   return came === null || path(came.href) === path(vote) ? vote : null
 }
+
+export const plainClick = (
+  event: React.MouseEvent<HTMLAnchorElement> | MouseEvent,
+) =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)
