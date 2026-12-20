@@ -61,3 +61,9 @@ export function viewerFilters(
 }
 /** These fields apply only to individual discovery. */
 export const INDIVIDUAL_FILTERS = ['ordem', 'lista', 'ano'] as const
+
+export const HIGHLIGHTS = [
+  { label: 'Palma de Ouro', group: 'awards', value: 'Q179808' },
+  { label: 'Criterion', group: 'curatedLists', value: 'Q1204187' },
+  { label: 'Oscar de melhor filme', group: 'awards', value: 'Q102427' },
+] as const

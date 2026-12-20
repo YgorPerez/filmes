@@ -118,3 +118,39 @@ void test('each filter on is a removable chip, the query without it', () => {
   // Mais filtros counts what the quick chips do not show: Brasil and votos.
   assert.equal(chrome.more, 2)
 })
+
+void test('Destaques toggle independently and preserve search, order and ordinary alternatives', () => {
+  const base = { q: 'Mar', genero: 'Drama,Horror', ordem: 'ano' } as const
+  const shelves = (search: Parameters<typeof exploreChrome>[0]) =>
+    exploreChrome(search, options).shelves
+  const first = shelves(base)[0]!.next
+  const both = shelves(first)[2]!.next
+  assert.deepEqual(both, { ...base, premio: 'Q179808,Q102427' })
+  assert.deepEqual(
+    shelves(both).map((item) => item.on),
+    [true, false, true, false],
+  )
+  assert.deepEqual(shelves(both)[0]!.next, { ...base, premio: 'Q102427' })
+  const all = shelves(shelves(both)[1]!.next)[3]!.next
+  assert.deepEqual(all, { ...both, curadoria: 'Q1204187', maior_nota: 'sim' })
+  assert.deepEqual(shelves(shelves(all)[1]!.next)[3]!.next, both)
+})
+
+void test('Filmes and Séries switch the kind and keep the filters', () => {
+  const chrome = exploreChrome({ genero: 'Drama' }, options)
+  assert.deepEqual(
+    chrome.kinds.map((c) => [c.label, c.on, c.next]),
+    [
+      ['Filmes', true, { genero: 'Drama' }],
+      ['Séries', false, { tipo: 'serie', genero: 'Drama' }],
+    ],
+  )
+  const shows = exploreChrome({ tipo: 'serie', nota: 7 }, options)
+  assert.deepEqual(shows.kinds[0]?.next, { nota: 7 })
+  assert.equal(shows.kinds[1]?.on, true)
+})
+
+void test('the prizes and lists are of films: no Destaques under Séries nor in a group', () => {
+  assert.deepEqual(exploreChrome({ tipo: 'serie' }, options).shelves, [])
+  assert.deepEqual(exploreChrome({}, options, { group: true }).shelves, [])
+})
