@@ -149,6 +149,7 @@ export function TvSearch({
                 </Text>
                 <Text className={body}>
                   {[
+                    film.originalTitle !== film.title && film.originalTitle,
                     film.kind === 'show' ? 'Série' : 'Filme',
                     cardInfo(film).detail,
                   ]
