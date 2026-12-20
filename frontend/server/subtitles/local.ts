@@ -21,6 +21,7 @@ import {
   type Subtitle,
   type SubtitleQuery,
 } from './index'
+import { releaseRatio } from './frame-rate'
 import { defaultPath } from './store'
 
 const SCHEMA = `
@@ -396,13 +397,18 @@ export function liveAlignment(value: unknown, autosync: boolean) {
     typeof previous.offset === 'number'
       ? { ratio: previous.ratio, offset: previous.offset }
       : undefined
-  return { alignment: autosync ? dialogueFit(speech, cues, current) : null }
+  return {
+    alignment: autosync
+      ? dialogueFit(speech, cues, current, releaseRatio(value))
+      : null,
+  }
 }
 
 function dialogueFit(
   speech: Span[],
   cues: Span[],
   previous?: { ratio: number; offset: number },
+  preferred?: number,
 ) {
   // Require a run of dialogue, not isolated signs or a continuous song.
   if (
@@ -412,16 +418,21 @@ function dialogueFit(
     cues.length > MOST_SPANS
   )
     return null
-  const best = align(speech, cues, true, previous)
+  const best = align(speech, cues, true, previous, preferred)
   if (
     // Compare both absolute fits on this scene. Small rate errors become
     // visible over time, so use a smaller margin than for the first shift.
     best.score < best.prior + 0.01 ||
     best.ambiguous ||
     best.score < 0.7 ||
-    best.score < best.before + GAIN ||
     best.score - best.typical < STANDS_OUT * (1 - best.typical)
   )
     return null
+  // A null response keeps the current fit. Explicitly restore the clock
+  // when later speech strongly favors the original over the previous fit.
+  if (best.score < best.before + GAIN)
+    return previous && best.before >= 0.7 && best.before >= best.prior + GAIN
+      ? { ratio: 1, offset: 0 }
+      : null
   return { ratio: best.ratio, offset: best.offset }
 }

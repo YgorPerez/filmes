@@ -8,6 +8,7 @@ type Reading = {
   speech?: number[][]
   audio?: string
   streams?: number
+  videoFps?: number
 }
 
 export async function listenTo(

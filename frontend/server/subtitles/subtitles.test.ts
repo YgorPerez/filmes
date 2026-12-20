@@ -119,6 +119,7 @@ test('ten subtitles per language across matches keep the release and accessibili
     lang: 'pob',
     m: i > 10 ? 'h' : 'i',
     movieReleaseName: 'Film.' + i,
+    fpsMilli: i === 11 ? 25000 : 0,
     hearingImpaired: i === 11,
   }))
   vi.stubGlobal('fetch', async () => Response.json({ subtitles }))
@@ -131,6 +132,7 @@ test('ten subtitles per language across matches keep the release and accessibili
     match: 'hash',
     provider: 'OpenSubtitles',
     release: 'Film.11',
+    fps: 25,
     hearingImpaired: true,
   })
   expect(found[9]).toMatchObject({ match: 'imdb', release: 'Film.6' })

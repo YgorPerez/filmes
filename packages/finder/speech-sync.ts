@@ -35,7 +35,7 @@ async function measure(
   if (typeof result?.audio !== 'string' || !result.streams) return
   if (result.streams !== 1 && !language) return
   if (language && language !== result.audio) return
-  return result.speech?.slice(0, 300)
+  return { speech: result.speech?.slice(0, 300), videoFps: result.videoFps }
 }
 
 export function subtitleFor(source: Source | undefined, id: string) {
@@ -49,7 +49,7 @@ function reference(source: Source, track: TextTrack) {
     external &&
     !external.synced &&
     /\/([a-f0-9]{32})\.vtt$/.exec(external.url)?.[1]
-  if (subtitle) return { subtitle }
+  if (subtitle) return { subtitle, subtitleFps: external.fps }
   const cues = cueIntervals(track)
   return cues.length >= 20 ? { cues } : null
 }
@@ -126,14 +126,24 @@ export function useSpeechSync(
         spoken(audio) === language &&
         !video.seeking
       void measure(source, language, seconds, signal)
-        .then((speech) => {
+        .then((reading) => {
+          const speech = reading?.speech
           if (!active() || !speech || speech.length < 20) return
-          return request({ ...target, speech, previous })
+          const videoFps = target.subtitleFps ? reading.videoFps : undefined
+          return request({ ...target, speech, previous, videoFps })
         })
         .then((result) => {
           if (!active() || !result) return
-          previous = result
-          setFit({ ...result, track, key: trackKey(video, track), source })
+          previous =
+            result.ratio === 1 && result.offset === 0 ? undefined : result
+          setFit(
+            previous && {
+              ...previous,
+              track,
+              key: trackKey(video, track),
+              source,
+            },
+          )
         })
         .catch(() => undefined)
         .then(() => {

@@ -1,3 +1,4 @@
+import { frameRate } from './frame-rate'
 // OpenSubtitles.com's REST API (map #1932, #1956), the second subtitle
 // source: the app's API key (`FILMES_OPENSUBTITLES_CHAVE`) and, when the
 // Casa linked one, its OpenSubtitles account. Searching is free; each
@@ -147,6 +148,7 @@ type Listed = {
   attributes?: {
     language?: unknown
     moviehash_match?: unknown
+    fps?: unknown
     download_count?: unknown
     release?: unknown
     hearing_impaired?: unknown
@@ -179,6 +181,7 @@ export async function openSubtitlesCom(
 /** Who made a listed subtitle and for which release (#2047). */
 const madeBy = (a: NonNullable<Listed['attributes']>) => ({
   provider: 'OpenSubtitles',
+  fps: frameRate(a.fps),
   release: releaseName(a.release, a.files?.[0]?.file_name),
   hearingImpaired: a.hearing_impaired === true,
 })

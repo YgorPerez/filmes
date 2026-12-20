@@ -1,3 +1,4 @@
+import { frameRate } from './frame-rate'
 // Stremio's OpenSubtitles v3 addon (map #1932, the first subtitle source):
 // no key, and it matches the file by the OpenSubtitles hash the device
 // computes from the bytes it plays.
@@ -21,6 +22,7 @@ export type SubtitleQuery = {
 export type Offer = {
   provider: string
   release?: string
+  fps?: number
   hearingImpaired: boolean
   source: string
   /** The player's tag: `pt-BR`, `pt`, `en`... */
@@ -65,9 +67,14 @@ type Listed = {
   lang?: unknown
   m?: unknown
   movieReleaseName?: unknown
+  fpsMilli?: unknown
   subtitleFileName?: unknown
   hearingImpaired?: unknown
   SubHearingImpaired?: unknown
+}
+
+function milliRate(value: unknown) {
+  return typeof value === 'number' ? frameRate(value / 1000) : undefined
 }
 
 export function releaseName(...names: unknown[]) {
@@ -98,6 +105,7 @@ export async function openSubtitlesV3(
       return [
         {
           provider: 'OpenSubtitles',
+          fps: milliRate(s.fpsMilli),
           release: releaseName(s.movieReleaseName, s.subtitleFileName),
           hearingImpaired:
             s.hearingImpaired === true || s.SubHearingImpaired === '1',
