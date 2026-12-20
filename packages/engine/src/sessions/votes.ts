@@ -915,13 +915,7 @@ const recordVotes = (
       today,
     )
     yield* recordSeen(db, request, front, seen, today, owner)
-    const { dropped, match } = applyVotes(
-      front,
-      ballot,
-      cast,
-      screen,
-      today,
-    )
+    const { dropped, match } = applyVotes(front, ballot, cast, screen, today)
     const changed = cast.size > 0 || seen.length > 0
     if (!request.shared && changed) front.delete('shared_turn')
     if (request.shared || changed) yield* writeSession(id, front, session.body)

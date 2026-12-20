@@ -324,8 +324,10 @@ function Tonight({
       <Text className={label}>{tonightCaption(tonight)}</Text>
       <Text className={heading}>{tonight.title}</Text>
       {voteLines(
-        (view.sharedCard ?? view.cards.find((card) => card.id === tonight.film))
-          ?.namedVotes,
+        (view.sharedCard?.id === tonight.film
+          ? view.sharedCard
+          : view.cards.find((card) => card.id === tonight.film)
+        )?.namedVotes,
       ).map((line) => (
         <Text key={line} className={body}>
           {line}
