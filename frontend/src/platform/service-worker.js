@@ -222,8 +222,7 @@ async function videoLimit() {
 // Reserve one MiB per entry, even for the short tail. Admission is
 // serialized across tabs. Never queue a second copy of the video stream.
 async function trimVideo(cache, reserve = 0) {
-  const limit = await videoLimit()
-  const keys = await cache.keys()
+  const [limit, keys] = await Promise.all([videoLimit(), cache.keys()])
   const keep = Math.max(0, limit - reserve)
   while (keys.length > keep) await cache.delete(keys.shift())
   return limit
