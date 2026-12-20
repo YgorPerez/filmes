@@ -68,8 +68,13 @@ export function usePredictionRetry(
 
 const values = (field?: string) => (field ? field.split(',') : [])
 
-/** The gallery's comma lists. A second press excludes, a third removes. */
-function pick(filters: Filters, group: Group, value: string) {
+/** The gallery's comma lists. Press again to remove an included or excluded value. */
+function pick(
+  filters: Filters,
+  group: Group,
+  value: string,
+  excluding = false,
+) {
   const { cursor: _, ...next } = filters
   const { key, exclude } = group
   const had = values(next[key]).includes(value)
@@ -82,8 +87,9 @@ function pick(filters: Filters, group: Group, value: string) {
   }
   if (exclude || key === 'grupo' || key === 'oferta') {
     if (key === 'oferta') next[key] ??= 'assinatura,gratis'
-    write(key, !excluded && !values(next[key]).includes(value))
-    if (exclude) write(exclude, had)
+    const add = !excluded && !values(next[key]).includes(value)
+    write(key, add && !(exclude && excluding))
+    if (exclude) write(exclude, add && excluding)
   } else if (had || (key === 'ordem' && value === 'votos')) delete next[key]
   else next[key] = value
   if (!next.servico && !next['sem-servico']) delete next.oferta
@@ -104,6 +110,8 @@ export function DiscoveryFilters({
   open,
   button,
   found = [],
+  excluding = false,
+  setExcluding,
 }: {
   groups: Group[]
   filters: Filters
@@ -118,6 +126,8 @@ export function DiscoveryFilters({
     state?: 'include' | 'exclude' | 'none',
   ) => ReactNode
   found?: Option[]
+  excluding?: boolean
+  setExcluding?: (value: boolean) => void
 }) {
   const buttons = [
     button(
@@ -171,6 +181,15 @@ export function DiscoveryFilters({
       ),
     )
     if (active !== key) continue
+    if (exclude && setExcluding)
+      buttons.push(
+        button(
+          key + ':exclude',
+          'Excluir',
+          () => setExcluding(!excluding),
+          excluding,
+        ),
+      )
     for (const v of [...included, ...excluded])
       if (!options.has(v)) options.set(v, v)
     for (const [value, label] of options) {
@@ -181,7 +200,7 @@ export function DiscoveryFilters({
         button(
           key + ':' + value,
           label,
-          () => change(pick(filters, group, value)),
+          () => change(pick(filters, group, value, excluding)),
           on || off,
           exclude ? (on ? 'include' : off ? 'exclude' : 'none') : undefined,
         ),
@@ -198,6 +217,7 @@ export function useDiscovery(
   find: (field: string, query: string) => Promise<Option[]>,
 ) {
   const [filters, change] = useState(applied)
+  const [excluding, setExcluding] = useState(false)
   const [active, setActive] = useState<string>()
   const [term, setTerm] = useState('')
   const [found, setFound] = useState<Option[]>([])
@@ -208,6 +228,7 @@ export function useDiscovery(
   )
   function open(key?: string) {
     generation.current++
+    setExcluding(false)
     setActive(key)
     setTerm('')
     setFound([])
@@ -230,6 +251,8 @@ export function useDiscovery(
     )
   }
   return {
+    excluding,
+    setExcluding,
     filters,
     change,
     active,

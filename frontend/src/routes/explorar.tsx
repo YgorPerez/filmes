@@ -12,6 +12,7 @@ import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
 import {
   exploreSearch,
+  galleryHref,
   type GallerySearch,
   type RatingModeSearch,
   visitorSearch,
@@ -189,7 +190,11 @@ function CatalogRoute() {
   }, [bare, edited, navigate, person])
 
   function handleSearch(next: GallerySearch, replace = false) {
-    if (person && !replace) {
+    if (
+      person &&
+      galleryHref({ ...next, q: undefined }) !==
+        galleryHref({ ...search, q: undefined })
+    ) {
       const preferences = catalogPreferences(person)
       if (next.tipo !== search.tipo)
         next = { ...preferences.read(next.tipo), q: search.q }

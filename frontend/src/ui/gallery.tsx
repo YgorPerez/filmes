@@ -16,6 +16,7 @@ import {
   type ExploreChoice,
 } from '@filmes/finder/explore-chrome'
 import {
+  HIGHLIGHTS,
   GALLERY_OFFERS,
   GALLERY_YEARS,
   galleryListState,
@@ -80,7 +81,7 @@ import {
   TriToggle,
 } from './list-filters'
 import { ServiceLogo, ExploreTabs } from './explore-tabs'
-import { controlValues, shelvesOf } from './session-actions'
+import { controlValues } from './session-actions'
 import { readGalleryCount } from '#/content/gallery'
 import {
   buttonClass,
@@ -1503,9 +1504,8 @@ const RatingStrip = lazy(async () => ({
 export const FOOT =
   'sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-4 pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
 
-// The Galeria's editorial shelves (#658, map #461): not a page of their own, but a row of links that open the Galeria
-// Each link toggles its own filter and keeps the other shelves, search and order.
-// with the JavaScript (`go`), a tap goes there without loading the page again. On the phone the row scrolls sideways
+// Each editorial shelf toggles its own filter and keeps the others, search and order.
+// On the phone the row scrolls sideways
 // under the Filmes · Séries switch (#992); the shelf on now sits on the velvet's tint with a check, said by
 // `aria-current` too. From 900px the row wraps; below, a mouse drags it (shadcn's Carousel, #1337). The rating mode
 // (#1508) links them to its own page (`hrefOf`) and puts its Sagas shelf first (`lead`).
@@ -1535,36 +1535,31 @@ function GalleryShelves({
   lead,
 }: GalleryShelvesProps) {
   const state = galleryListState(search)
+  const link = (
+    label: string,
+    current: boolean,
+    next: GallerySearch,
+  ): LeadShelf => ({
+    label,
+    current: lead?.current !== true && current,
+    href: hrefOf(next),
+    go: go && (() => go(next)),
+  })
+  const top = search.maior_nota === 'sim'
   const shelves: LeadShelf[] = [
     ...(lead ? [lead] : []),
-    ...shelvesOf(GALLERY.topRated(topRated)).map((shelf) => {
-      const filter = shelf.search
-      const group = 'premio' in filter ? 'awards' : 'curatedLists'
-      const value =
-        'premio' in filter
-          ? filter.premio
-          : 'curadoria' in filter
-            ? filter.curadoria
-            : undefined
-      const current =
-        value === undefined
-          ? search.maior_nota === 'sim'
-          : state[group]?.[value] === 'include'
-      const next =
-        value === undefined
-          ? gallerySearch({
-              ...search,
-              maior_nota: current ? undefined : 'sim',
-            })
-          : quickToggled(search, group, value)
-      const href = hrefOf(next)
-      return {
-        label: shelf.label,
-        href,
-        current: lead?.current !== true && current,
-        go: go && (() => go(next)),
-      }
-    }),
+    ...HIGHLIGHTS.map(({ label, group, value }) =>
+      link(
+        label,
+        state[group]?.[value] === 'include',
+        quickToggled(search, group, value),
+      ),
+    ),
+    link(
+      GALLERY.topRated(topRated),
+      top,
+      gallerySearch({ ...search, maior_nota: top ? undefined : 'sim' }),
+    ),
   ]
   return (
     <nav aria-label={GALLERY.shelves} className="font-ui">

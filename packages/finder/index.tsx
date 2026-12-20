@@ -2963,6 +2963,8 @@ function FiltersPanel({
     term,
     setTerm,
     submit,
+    excluding,
+    setExcluding,
   } = useDiscovery(applied, page, (field, query) =>
     client.options(person, field, query),
   )
@@ -3003,11 +3005,13 @@ function FiltersPanel({
         />
       )}
       <Text className="text-body-m text-fg-2">
-        {device.television ? 'Use OK' : 'Toque'} uma vez para incluir, duas para
-        excluir e três para limpar.
+        {device.television ? 'Use OK' : 'Toque'} de novo para desmarcar. Ative
+        Excluir para deixar opções de fora.
       </Text>
       <DiscoveryFilters
         groups={page.groups}
+        excluding={excluding}
+        setExcluding={setExcluding}
         active={active}
         filters={filters}
         change={select}

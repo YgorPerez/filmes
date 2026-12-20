@@ -562,7 +562,8 @@ export function createWebDiscovery({
 
         {optionSearch(state)}
         <p>
-          Um toque inclui, outro exclui e o terceiro remove um item da lista.
+          Toque de novo para desmarcar. Ative Excluir para deixar opções de
+          fora.
         </p>
         {total !== null && <p role="status">{total} resultados</p>}
         <button type="submit" className={primary}>

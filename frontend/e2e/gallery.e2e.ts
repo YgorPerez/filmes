@@ -925,6 +925,10 @@ test(
     await criterion.click()
     await expect(page).toHaveURL(/curadoria=Q1204187/)
     await page.goto('/explorar?genero=Comedy')
+    await openSheet(page, 'Mais filtros')
+    const more = sheet(page, 'Mais filtros')
+    await more.getByRole('button', { name: /^Ver \d+ filmes?$/ }).click()
+    await expect(more).toBeHidden()
     await page.goto('/explorar')
     await expect(page).toHaveURL(/explorar\?curadoria=Q1204187&ordem=nota$/)
     await page.getByRole('link', { name: 'Séries', exact: true }).click()
@@ -972,3 +976,25 @@ test(
     await expect(page).toHaveURL(/\/explorar$/)
   },
 )
+
+test('catalog preferences survive a new tab and stay with their owner', async ({
+  page,
+  context,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar')
+  const criterion = page.getByRole('link', { name: 'Criterion', exact: true })
+  await reactHydrated(criterion)
+  await criterion.click()
+  await expect(page).toHaveURL(/curadoria=Q1204187$/)
+  const other = await context.newPage()
+  await other.goto('/explorar')
+  await expect(other).toHaveURL(/curadoria=Q1204187$/)
+  await other.close()
+  await context.clearCookies()
+  await loginAs(page, 'vera@example.org')
+  await tab(page, 'Explorar').click()
+  await expect(resultCount(page)).toHaveText('120')
+  await expect(criterion).toBeVisible()
+  await expect(page).toHaveURL(/\/explorar$/)
+})

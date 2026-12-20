@@ -230,16 +230,12 @@ function ValueChip({
 /** One tap on a value's chip: the seat map's next state, or, in a group
  * that only includes, on and off. */
 const tap = (group: FilterGroup, filters: FilterState, value: string) =>
-  group.includeOnly || group.selection
-    ? setState(
-        filters,
-        group.id,
-        value,
-        stateOf(filters, group.id, value) === 'none'
-          ? (group.selection ?? 'include')
-          : 'none',
-      )
-    : cycle(filters, group.id, value)
+  cycle(
+    filters,
+    group.id,
+    value,
+    group.includeOnly ? 'include' : group.selection,
+  )
 
 /** The values a group shows: all of them, or, folded, the first ones and
  * any that is on, which stays in view. */
