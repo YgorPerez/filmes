@@ -27,6 +27,11 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = {
+  rateShow(
+    person: string,
+    film: string,
+    rating: number,
+  ): Promise<TitleActionDone>
   title(person: string, film: string): Promise<TitlePage>
   titleAction(
     person: string,
@@ -36,15 +41,18 @@ type TitleClient = {
 }
 
 /** The page's sections under the header, for the profile `person`;
- * nothing until it comes, and nothing when it cannot (the header and the
- * play button still work). */
+ * episodes remain available while the page loads or if it fails. */
 export function TitleSections({
+  children,
+  name,
   person,
   film,
   client,
   television,
   open,
 }: {
+  children: ReactNode
+  name: string
   person: string
   film: string
   client: TitleClient
@@ -52,66 +60,161 @@ export function TitleSections({
   /** Opens a related title's page. */
   open: (card: TitleCard) => void
 }) {
-  // Keyed by the title it is of: a page read for another one never shows.
-  const key = person + ' ' + film
-  const [shown, setShown] = useState<{
-    key: string
-    page: TitlePage
-    notice?: string
-  }>()
+  const [shown, setShown] = useState<{ page: TitlePage; notice?: string }>()
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     void client.title(person, film).then(
-      (page) => setShown({ key: person + ' ' + film, page }),
+      (page) => setShown({ page }),
       () => undefined,
     )
   }, [client, person, film])
-  if (shown?.key !== key) return null
-  const { page, notice } = shown
-  const run = (action: TitleAction) =>
-    client.titleAction(person, film, action).then(
-      (done) => setShown({ key, page: done.page, notice: done.notice }),
-      () => setShown({ key, page, notice: TITLE_PAGE.failed }),
-    )
+  const page = shown?.page
+  async function run(action: TitleAction | number) {
+    if (busy || !page) return
+    setBusy(true)
+    const request =
+      typeof action === 'number'
+        ? client.rateShow(person, film, action)
+        : client.titleAction(person, film, action)
+    return request
+      .then(
+        (done) => {
+          setShown(typeof action === 'number' ? { page: done.page } : done)
+          return true
+        },
+        () => {
+          if (typeof action !== 'number')
+            setShown({ page, notice: TITLE_PAGE.failed })
+          return false
+        },
+      )
+      .finally(() => setBusy(false))
+  }
   return (
-    <View className="gap-6">
-      {!television && page.kind !== 'show' && page.you?.rating != null && (
-        <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
+    <>
+      {!television && page?.kind === 'show' && page.you && (
+        <ShowRating
+          busy={busy}
+          name={name}
+          rating={page.you.rating}
+          save={run}
+        />
       )}
-      <About page={page} />
-      {page.you && <Actions you={page.you} run={run} notice={notice} />}
-      {page.watch && <Watch page={page} television={television} />}
-      {page.you && <Why you={page.you} television={television} />}
-      {page.friends && page.friends.friends.length > 0 && (
-        <Friends page={page} />
+      {children}
+      {page && (
+        <View className="gap-6">
+          {!television && page.kind !== 'show' && page.you?.rating != null && (
+            <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
+          )}
+          <About page={page} />
+          {page.you && (
+            <Actions you={page.you} run={run} notice={shown.notice} />
+          )}
+          {page.watch && <Watch page={page} television={television} />}
+          {page.you && <Why you={page.you} television={television} />}
+          {page.friends && page.friends.friends.length > 0 && (
+            <Friends page={page} />
+          )}
+          <Cast page={page} television={television} />
+          {page.about.related?.map((group) => (
+            <Section key={group.heading} title={group.heading}>
+              <ScrollView horizontal contentContainerClassName="gap-3">
+                {group.films.map((card) => (
+                  <Choice key={card.id} card onPress={() => open(card)}>
+                    <View className={television ? 'w-37.5' : 'w-27.5'}>
+                      <Poster film={card} tv={television} />
+                    </View>
+                  </Choice>
+                ))}
+              </ScrollView>
+            </Section>
+          ))}
+          <Social page={page} />
+          <Lines
+            title={TITLE_PAGE.distinctions}
+            lines={page.about.distinctions}
+          />
+          <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
+          {page.about.ficha && (
+            <Section title={TITLE_PAGE.ficha}>
+              {page.about.ficha.map((row) => (
+                <Text key={row.label} className={text}>
+                  <Text className="font-strong text-fg-2">{row.label}: </Text>
+                  {row.value}
+                </Text>
+              ))}
+            </Section>
+          )}
+          {!television && <Links page={page} />}
+        </View>
       )}
-      <Cast page={page} television={television} />
-      {page.about.related?.map((group) => (
-        <Section key={group.heading} title={group.heading}>
-          <ScrollView horizontal contentContainerClassName="gap-3">
-            {group.films.map((card) => (
-              <Choice key={card.id} card onPress={() => open(card)}>
-                <View className={television ? 'w-37.5' : 'w-27.5'}>
-                  <Poster film={card} tv={television} />
-                </View>
+    </>
+  )
+}
+
+function ShowRating({
+  busy,
+  name,
+  rating,
+  save,
+}: {
+  name: string
+  rating?: number
+  busy: boolean
+  save: (rating: number) => Promise<boolean | undefined>
+}) {
+  const [editing, setEditing] = useState(false)
+  const [failed, setFailed] = useState(false)
+  function toggle() {
+    if (busy) return
+    setFailed(false)
+    setEditing(!editing)
+  }
+  return (
+    <View className="gap-2">
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Choice compact onPress={toggle}>
+          <Text className={label}>
+            {editing ? 'Cancelar' : rating == null ? 'Dar nota' : 'Editar nota'}
+          </Text>
+        </Choice>
+        <Text className={quiet}>
+          {name}
+          {rating != null && ` · ${rating}/10`}
+        </Text>
+      </View>
+      {editing && (
+        <>
+          <Text className={label}>Nota de 1 a 10</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((value) => (
+              <Choice
+                key={value}
+                compact
+                selected={rating === value}
+                accessibilityLabel={'Nota ' + value}
+                onPress={() =>
+                  void save(value).then((ok) => {
+                    if (ok) setEditing(false)
+                    if (ok !== undefined) setFailed(!ok)
+                  })
+                }
+              >
+                <Text className={rating === value ? link : label}>{value}</Text>
               </Choice>
             ))}
-          </ScrollView>
-        </Section>
-      ))}
-      <Social page={page} />
-      <Lines title={TITLE_PAGE.distinctions} lines={page.about.distinctions} />
-      <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
-      {page.about.ficha && (
-        <Section title={TITLE_PAGE.ficha}>
-          {page.about.ficha.map((row) => (
-            <Text key={row.label} className={text}>
-              <Text className="font-strong text-fg-2">{row.label}: </Text>
-              {row.value}
+          </View>
+          <View className="flex-row justify-between">
+            <Text className={quiet}>1 · não gostei</Text>
+            <Text className={quiet}>adorei · 10</Text>
+          </View>
+          {failed && (
+            <Text accessibilityLiveRegion="polite" className={quiet}>
+              {TITLE_PAGE.failed}
             </Text>
-          ))}
-        </Section>
+          )}
+        </>
       )}
-      {!television && <Links page={page} />}
     </View>
   )
 }
@@ -176,21 +279,16 @@ function Actions({
   notice,
 }: {
   you: TitleYou
-  run: (action: TitleAction) => Promise<void>
+  run: (action: TitleAction) => Promise<boolean | undefined>
   notice?: string
 }) {
-  const [busy, setBusy] = useState(false)
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap gap-2">
         {you.actions.map((action) => (
           <Choice
             key={action.kind + ('id' in action ? action.id : '')}
-            onPress={() => {
-              if (busy) return
-              setBusy(true)
-              void run(action).finally(() => setBusy(false))
-            }}
+            onPress={() => void run(action)}
           >
             <Text className={label}>{actionLabel(action)}</Text>
           </Choice>
