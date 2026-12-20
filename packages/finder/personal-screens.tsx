@@ -1,7 +1,7 @@
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, Text, View } from 'react-native'
+import { Alert, AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { body, codeStyle, heading, surface, alert } from './cinema'
 import { FriendsSection } from './friends-screens'
@@ -16,6 +16,7 @@ import {
 } from './personal'
 import type { HistoryView, ProfileView } from './social-views'
 import {
+  backChoice,
   Failed,
   Heading,
   type SocialNav,
@@ -97,10 +98,16 @@ async function signedInState(account: PersonalClient): Promise<State> {
 
 /** The screen a route opens over the tabs. */
 function RouteScreen({
+  state,
+  more,
+  nextPage,
   route,
   nav,
   back,
 }: {
+  state: Extract<State, { kind: 'in' }>
+  more: 'idle' | 'busy' | 'failed'
+  nextPage: () => void
   route: SocialRoute
   nav: SocialNav
   back: () => void
@@ -138,51 +145,73 @@ function RouteScreen({
           back={back}
         />
       )
+    case 'lists':
+      return (
+        <>
+          {backChoice(back)}
+          <ListRows nav={nav} lists={state.profile.lists} />
+          <NewList nav={nav} />
+        </>
+      )
+    case 'history':
+      return (
+        <>
+          {backChoice(back)}
+          <HistorySection
+            history={state.history}
+            more={more}
+            nextPage={nextPage}
+            nav={nav}
+          />
+        </>
+      )
     case 'stats':
       return <PersonalStatsArea account={nav.account} back={back} />
   }
 }
 
-/** Você: her Perfil, as the others see it too, her Estatísticas, the site's admin pages (#2173), her Listas (Nova Lista) and her Histórico. */
 function YouTab({
   state,
   nav,
-  more,
-  nextPage,
+  focus,
 }: {
   state: Extract<State, { kind: 'in' }>
   nav: SocialNav
-  more: 'idle' | 'busy' | 'failed'
-  nextPage: () => void
+  focus?: SocialRoute['kind']
 }) {
   const { profile } = state
   return (
     <>
-      <ProfileHeader view={profile} nav={nav} />
-      {profile.profile.public && profile.profile.showHistory === false && (
-        <Text className={body}>Só você vê o seu Histórico.</Text>
-      )}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Choice onPress={() => nav.go({ kind: 'stats' })}>
-          <Text className={label}>Estatísticas</Text>
-        </Choice>
+      <Heading>Seus atalhos</Heading>
+      {(['history', 'lists', 'stats'] as const).map((kind) => (
         <Choice
+          key={kind}
+          preferred={focus === kind}
+          onPress={() => nav.go({ kind })}
+        >
+          <Text className={label}>
+            {
+              { history: 'Histórico', lists: 'Listas', stats: 'Estatísticas' }[
+                kind
+              ]
+            }
+          </Text>
+        </Choice>
+      ))}
+      <SiteLinks open={nav.account.openSite} />
+      <ProfileHeader view={profile} nav={nav} />
+      {profile.profile.public ? (
+        <Choice
+          preferred={focus === 'profile'}
           onPress={() =>
             nav.go({ kind: 'profile', handle: nav.me, asFollower: true })
           }
         >
           <Text className={label}>Como os outros me veem</Text>
         </Choice>
-      </View>
-      <SiteLinks open={nav.account.openSite} />
-      <ListRows nav={nav} lists={profile.lists} />
-      <NewList nav={nav} />
-      <HistorySection
-        history={state.history}
-        more={more}
-        nextPage={nextPage}
-        nav={nav}
-      />
+      ) : (
+        <Text className={body}>Você não tem um Perfil público.</Text>
+      )}
     </>
   )
 }
@@ -190,12 +219,14 @@ function YouTab({
 /** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
  * Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
+  initial,
   account,
   openUrl,
   back,
   listen,
   accountChanged,
 }: {
+  initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -370,8 +401,18 @@ export function PersonalArea({
         </>
       )
     case 'in':
+      if (initial && initial.person !== state.profile.profile.handle)
+        return (
+          <>
+            {backButton}
+            <Failed>A Conta mudou. Volte e escolha o perfil de novo.</Failed>
+          </>
+        )
       return (
         <SignedIn
+          key={state.profile.profile.handle}
+          initial={initial?.kind}
+          leave={back}
           account={account}
           state={state}
           change={setState}
@@ -390,6 +431,8 @@ export function PersonalArea({
 /** Signed in: Você and Amigos as tabs, and the screens a tap opens over them (a Perfil, a Lista, the comments), each
  * closed by Voltar back to where she was. Coming back to the tabs reads Você again, so a Lista she changed shows. */
 function SignedIn({
+  initial,
+  leave,
   account,
   state,
   change,
@@ -398,11 +441,16 @@ function SignedIn({
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
+  initial?: 'history' | 'lists' | 'stats'
+  leave: () => void
   change: (state: State) => void
   signOut: () => void
   backButton: ReactNode
 }) {
-  const [stack, setStack] = useState<SocialRoute[]>([])
+  const [stack, setStack] = useState<SocialRoute[]>(
+    initial ? [{ kind: initial }] : [],
+  )
+  const [focus, setFocus] = useState<SocialRoute['kind']>()
   const [tab, setTab] = useState<'you' | 'friends'>('you')
   const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
   const nav: SocialNav = {
@@ -412,9 +460,20 @@ function SignedIn({
   }
   const top = stack.at(-1)
   function back() {
+    if (stack.length === 1 && initial) return leave()
+    if (stack.length === 1) setFocus(top?.kind)
     setStack((open) => open.slice(0, -1))
-    if (stack.length === 1) void signedInState(account).then(change)
+    if (stack.length === 1 || top?.kind === 'list')
+      void signedInState(account).then(change)
   }
+  useEffect(() => {
+    if (!top) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      back()
+      return true
+    })
+    return () => listener.remove()
+  })
   async function nextPage() {
     setMore('busy')
     try {
@@ -426,7 +485,17 @@ function SignedIn({
     }
   }
   if (top)
-    return <RouteScreen key={stack.length} route={top} nav={nav} back={back} />
+    return (
+      <RouteScreen
+        state={state}
+        more={more}
+        nextPage={() => void nextPage()}
+        key={stack.length}
+        route={top}
+        nav={nav}
+        back={back}
+      />
+    )
   return (
     <>
       {backButton}
@@ -445,12 +514,7 @@ function SignedIn({
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (
-        <YouTab
-          state={state}
-          nav={nav}
-          more={more}
-          nextPage={() => void nextPage()}
-        />
+        <YouTab state={state} nav={nav} focus={focus} />
       )}
       <Choice quiet onPress={signOut}>
         <Text className={link}>Sair da sua Conta</Text>

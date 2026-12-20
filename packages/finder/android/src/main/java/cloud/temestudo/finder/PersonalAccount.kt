@@ -33,7 +33,7 @@ private val PERSONAL_ACTS = setOf(
 private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "como", "pag", "q", "alvo", "revisao")
 
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
-internal val SITE_PATHS = setOf("/meu-gosto/importar", "/casas", "/meu-gosto/dados")
+internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/casas", "/meu-gosto/dados")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device

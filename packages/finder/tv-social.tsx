@@ -17,13 +17,16 @@ import {
 import { Favorites, WatchCard } from './social-screens'
 import type { ListJsonView, ListView } from './social-views'
 
-// Her Perfil, Listas and Histórico on the Casa's TV (#2155): the same pieces as the phone's, only what her
-// followers see, read-only. The TV is the Casa's, so nothing she alone sees, and no Seguir, Curtir or editing.
+export type SocialSection = 'history' | 'lists' | 'preview'
 
 /** The TV client's reads of a Perfil and a Lista. */
 type Reads = {
-  socialProfile: (person: string) => Promise<TvProfile>
-  socialList: (person: string, id: string) => Promise<ListView>
+  socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
+  socialList: (
+    person: string,
+    id: string,
+    personal: boolean,
+  ) => Promise<ListView>
 }
 
 /** Her Listas as a row of cards the D-pad walks; OK opens one. */
@@ -35,7 +38,7 @@ function ListCards({
   open: (id: string) => void
 }) {
   if (lists.length === 0)
-    return <Text className={body}>Nenhuma Lista pública ainda.</Text>
+    return <Text className={body}>Nenhuma Lista ainda.</Text>
   return (
     <ScrollView horizontal contentContainerClassName="gap-3">
       {lists.map((list, index) => (
@@ -58,35 +61,56 @@ function ListCards({
 }
 
 function ProfilePage({
+  section,
   page,
   open,
   back,
 }: {
+  section: SocialSection
   page: TvProfile
   open: (id: string) => void
   back: () => void
 }) {
   const { profile } = page.profile
+  if (section === 'preview' && page.profile.asFollower !== 'open')
+    return (
+      <>
+        {backChoice(back)}
+        <Text className={body}>Seu Perfil não está público.</Text>
+      </>
+    )
   return (
     <>
       {backChoice(back)}
       <Heading>{profile.name}</Heading>
-      <Text className={body}>{memberSince(profile.memberSince)}</Text>
-      <Text className={body}>{profileCounts(profile).join(' · ')}</Text>
-      <Favorites favorites={page.profile.favorites} />
-      <Text accessibilityRole="header" className={label}>
-        Listas
-      </Text>
-      <ListCards lists={page.profile.lists} open={open} />
-      <Text accessibilityRole="header" className={label}>
-        Histórico
-      </Text>
-      {page.history.items.length === 0 && (
-        <Text className={body}>Nada público no Histórico ainda.</Text>
+      {section === 'preview' && (
+        <>
+          <Text className={body}>{memberSince(profile.memberSince)}</Text>
+          <Text className={body}>{profileCounts(profile).join(' · ')}</Text>
+          <Favorites favorites={page.profile.favorites} />
+        </>
       )}
-      {page.history.items.slice(0, 12).map((watch) => (
-        <WatchCard key={watch.id} watch={watch} />
-      ))}
+      {section !== 'history' && (
+        <>
+          <Text accessibilityRole="header" className={label}>
+            Listas
+          </Text>
+          <ListCards lists={page.profile.lists} open={open} />
+        </>
+      )}
+      {section !== 'lists' && (
+        <>
+          <Text accessibilityRole="header" className={label}>
+            Histórico
+          </Text>
+          {page.history.items.length === 0 && (
+            <Text className={body}>Nenhum registro no Histórico.</Text>
+          )}
+          {page.history.items.map((watch) => (
+            <WatchCard key={watch.id} watch={watch} />
+          ))}
+        </>
+      )}
     </>
   )
 }
@@ -137,28 +161,30 @@ function OpenList({
   )
 }
 
-/** "Perfil e Listas" of the chosen profile on the TV. */
+/** One shortcut for the active Casa profile. The preview always reads as a follower. */
 export function TvSocial({
+  section,
   client,
   person,
   back,
 }: {
+  section: SocialSection
   client: Reads
   person: string
   back: () => void
 }) {
   const readProfile = useCallback(
-    () => client.socialProfile(person),
-    [client, person],
+    () => client.socialProfile(person, section !== 'preview'),
+    [client, person, section],
   )
   const { value } = useRead(readProfile)
   const [opened, setOpened] = useState<string | null>(null)
   const readList = useCallback(
     () =>
       opened
-        ? client.socialList(person, opened)
+        ? client.socialList(person, opened, section !== 'preview')
         : Promise.reject(new Error('none')),
-    [client, person, opened],
+    [client, person, opened, section],
   )
   if (opened) return <OpenList read={readList} back={() => setOpened(null)} />
   if (value === 'busy') return <Busy />
@@ -168,10 +194,12 @@ export function TvSocial({
         {backChoice(back)}
         <Failed>
           {value === 'missing'
-            ? 'Este perfil ainda não tem Perfil público no filmes.'
+            ? 'Esta Pessoa ainda não tem Perfil no Finder.'
             : 'Não deu para abrir o Perfil. Tente de novo.'}
         </Failed>
       </>
     )
-  return <ProfilePage page={value} open={setOpened} back={back} />
+  return (
+    <ProfilePage section={section} page={value} open={setOpened} back={back} />
+  )
 }

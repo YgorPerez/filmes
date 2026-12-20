@@ -214,7 +214,7 @@ export function ProfileScreen({
     () =>
       Promise.all([
         nav.account.profile(handle, asFollower),
-        nav.account.history(null, handle).catch(() => null),
+        nav.account.history(null, handle, asFollower).catch(() => null),
       ]),
     [nav.account, handle, asFollower],
   )
@@ -238,6 +238,13 @@ export function ProfileScreen({
       </>
     )
   const [view, history] = value
+  if (asFollower && view.asFollower !== 'open')
+    return (
+      <>
+        {backChoice(back)}
+        <Text className={body}>Seu Perfil não está público.</Text>
+      </>
+    )
   return (
     <>
       {backChoice(back)}

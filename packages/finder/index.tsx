@@ -111,9 +111,9 @@ import { avatarImage } from './avatars'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
-import { TvSocial } from './tv-social'
+import { TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
-import type { SitePath } from './site-pages'
+import { REVIEW_PATH, TASTE_PATH, type SitePath } from './site-pages'
 import {
   opening,
   screenTab,
@@ -341,11 +341,29 @@ type SessionsScreen = {
   back: ShelfScreen
 }
 /** The avatar menu (#1952); from the shelves it goes back to them. */
-type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
+const shortcuts = {
+  history: 'Histórico',
+  lists: 'Listas',
+  taste: 'Meu gosto',
+  stats: 'Estatísticas',
+  review: 'Retrospectiva',
+  preview: 'Como os outros me veem',
+} as const
+type Shortcut = keyof typeof shortcuts
+type Menu = {
+  focus?: Shortcut | 'device' | 'account'
+  kind: 'menu'
+  home: ProfilesHome
+  back?: ShelfScreen
+}
 type Screen =
   | Opening
   /** Sua Conta on a phone (#2102), back to where it opened. */
-  | { kind: 'you'; back?: Screen }
+  | {
+      kind: 'you'
+      initial?: { person: string; kind: 'stats' | 'history' | 'lists' }
+      back?: Screen
+    }
   /** The open Sessões and Pedir filme (#2172), back to the home. */
   | SessionsScreen
   /** A Sessão (#2156), back to the list it opened from, or the home. */
@@ -359,9 +377,9 @@ type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
-  | { kind: 'site'; menu: Menu }
+  | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
-  | { kind: 'social'; person: string; menu: Menu }
+  | { kind: 'social'; section: SocialSection; person: string; menu: Menu }
   | { kind: 'administration'; id: string; code: string; personal?: string }
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
@@ -1347,6 +1365,40 @@ function Finder() {
       ).code,
     }))
   }
+  function shortcut(from: Menu, kind: Shortcut) {
+    const person = from.back?.chooser.person
+    if (!person) return
+    const menu = { ...from, focus: kind }
+    if (kind === 'preview')
+      return setScreen({ kind: 'social', section: kind, person, menu })
+    if (kind === 'review' || kind === 'taste') {
+      const target = kind === 'review' ? REVIEW_PATH : TASTE_PATH
+      if (device.television) return setScreen({ kind: 'site', menu, target })
+      void liveAccount
+        .profile()
+        .then((view) => {
+          if (view.profile.handle !== person)
+            return Alert.alert('Entre na Conta de quem está assistindo.')
+          return account.openSite(target)
+        })
+        .catch(() => Alert.alert('Entre na sua Conta para abrir o site.'))
+      return
+    }
+    const shared: Screen =
+      kind === 'stats'
+        ? { kind: 'site', menu, target: '/estatisticas' }
+        : { kind: 'social', section: kind, person, menu }
+    if (device.television) return setScreen(shared)
+    void open(
+      async () => {
+        const profile = await liveAccount.profile().catch(() => null)
+        return profile?.profile.handle === person
+          ? { kind: 'you', back: menu, initial: { person, kind } }
+          : shared
+      },
+      { shape: 'list', tab: 'you' },
+    )
+  }
   function profileSettings(menu: Menu) {
     const { id, profiles } = menu.home
     if (!id) return
@@ -1418,7 +1470,11 @@ function Finder() {
     else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
     else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
     if (screen.kind === 'menu' || screen.kind === 'accounts') return true
-    if (screen.kind === 'device') {
+    if (
+      screen.kind === 'device' ||
+      screen.kind === 'social' ||
+      screen.kind === 'site'
+    ) {
       setScreen(screen.menu)
       return true
     }
@@ -1588,6 +1644,7 @@ function Finder() {
       case 'you':
         return (
           <PersonalArea
+            initial={screen.initial}
             account={account}
             listen={device.television ? undefined : pages.listen}
             back={back}
@@ -1929,10 +1986,18 @@ function Finder() {
         )
       }
       case 'site':
-        return <SiteQrScreen qr={siteQr} back={() => setScreen(screen.menu)} />
+        return (
+          <SiteQrScreen
+            target={screen.target}
+            qr={siteQr}
+            back={() => setScreen(screen.menu)}
+          />
+        )
       case 'social':
         return (
           <TvSocial
+            section={screen.section}
+            key={screen.person}
             client={client}
             person={screen.person}
             back={() => setScreen(screen.menu)}
@@ -1941,6 +2006,13 @@ function Finder() {
       case 'menu':
         return (
           <SettingsMenu
+            restore={
+              screen.focus === 'device' || screen.focus === 'account'
+                ? screen.focus
+                : screen.focus
+                  ? 'shortcut'
+                  : undefined
+            }
             name={screen.back?.chooser.name}
             avatar={
               screen.back && (
@@ -1954,22 +2026,39 @@ function Finder() {
             profile={() => profileSettings(screen)}
             account={
               screen.back && !device.television
-                ? () => setScreen({ kind: 'you', back: screen })
+                ? () =>
+                    setScreen({
+                      kind: 'you',
+                      back: { ...screen, focus: 'account' },
+                    })
                 : undefined
             }
             device={() =>
-              setScreen({ kind: 'device', home: screen.home, menu: screen })
+              setScreen({
+                kind: 'device',
+                home: screen.home,
+                menu: { ...screen, focus: 'device' },
+              })
             }
           >
             {screen.back &&
-              device.television &&
-              button('Perfil e Listas', () =>
-                setScreen({
-                  kind: 'social',
-                  person: screen.back?.chooser.person ?? '',
-                  menu: screen,
-                }),
-              )}
+              (Object.keys(shortcuts) as Shortcut[]).map((kind) => (
+                <Choice
+                  key={kind}
+                  preferred={screen.focus === kind}
+                  onPress={() => shortcut(screen, kind)}
+                >
+                  <Text className={label}>
+                    {shortcuts[kind]}
+                    {device.television &&
+                    ['stats', 'taste', 'review'].includes(kind)
+                      ? ' · no celular'
+                      : !device.television && ['taste', 'review'].includes(kind)
+                        ? ' · no site'
+                        : ''}
+                  </Text>
+                </Choice>
+              ))}
             {device.television &&
               button('No celular', () =>
                 setScreen({ kind: 'site', menu: screen }),

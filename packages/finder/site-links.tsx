@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { Alert, Image, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body, heading } from './cinema'
-import { SITE_PAGES, type SitePath } from './site-pages'
+import {
+  REVIEW_PATH,
+  TASTE_PATH,
+  SITE_PAGES,
+  type SitePath,
+} from './site-pages'
 
 /** "No site" in Você (#2173): Importar, the Casa's settings and Baixar meus dados open in the browser, signed in. */
 export function SiteLinks({
@@ -27,7 +32,21 @@ export function SiteLinks({
         No site
       </Text>
       <Text className={body}>Abre no navegador, já com a sua Conta.</Text>
-      {SITE_PAGES.map((page) => (
+      {(
+        [
+          {
+            label: 'Meu gosto',
+            path: TASTE_PATH,
+            hint: 'Notas, Vetos e Programas',
+          },
+          {
+            label: 'Retrospectiva',
+            path: REVIEW_PATH,
+            hint: 'Seu ano em filmes e séries',
+          },
+          ...SITE_PAGES,
+        ] as const
+      ).map((page) => (
         <Choice key={page.path} onPress={() => void press(page.path)}>
           <Text className={label}>{page.label}</Text>
           <Text className={body}>{page.hint}</Text>
@@ -42,13 +61,24 @@ type SiteQr = { url: string; qr: string }
 /** "No celular" on the TV (#2173): a QR of each admin page of the site, which the phone that reads it opens; she
  * signs in there with her own Google, since the TV holds no one's sign-in. */
 export function SiteQrScreen({
+  target,
   qr,
   back,
 }: {
+  target?: SitePath
   qr: (path: SitePath) => Promise<SiteQr>
   back: () => void
 }) {
-  const [path, setPath] = useState<SitePath>(SITE_PAGES[0]!.path)
+  const [path, setPath] = useState<SitePath>(target ?? SITE_PAGES[0]!.path)
+  if (target)
+    return (
+      <>
+        <PageQr path={target} qr={qr} />
+        <Choice quiet onPress={back}>
+          <Text className={label}>Voltar</Text>
+        </Choice>
+      </>
+    )
   return (
     <>
       <Text accessibilityRole="header" className={heading}>

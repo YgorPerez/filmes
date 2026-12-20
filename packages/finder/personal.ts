@@ -214,9 +214,18 @@ export function personalClient(request: Request) {
           typeof view.profile?.handle === 'string' && Array.isArray(view.lists),
       )
     },
-    async history(this: void, before?: string | null, of?: string | null) {
+    async history(
+      this: void,
+      before?: string | null,
+      of?: string | null,
+      asFollower = false,
+    ) {
       return shaped<HistoryView>(
-        await read('historico', { antes: before, de: of }),
+        await read('historico', {
+          antes: before,
+          de: of,
+          como: asFollower && 'seguidor',
+        }),
         'history',
         (page) => isPage(page) && typeof page.total === 'number',
       )
