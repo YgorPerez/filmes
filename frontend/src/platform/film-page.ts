@@ -93,6 +93,7 @@ import { makeUnseenSends, type UnseenSends } from './unsee'
 import {
   appPeople,
   type People,
+  type Acting,
   ownerAuthor,
   type Owner as ShowProgressOwner,
 } from './people'
@@ -280,9 +281,9 @@ function personActions(action: PersonFilmAction, film: string): PersonAction[] {
 /** Runs the actions in turn, stopping at the first refusal. A Nota that
  * replaces one out of her file (an import's) cannot edit it: it is a new
  * Nota, today's, which wins. */
-async function run(
+export async function runFilmAction(
   people: People,
-  owner: Owner,
+  owner: Acting,
   action: PersonFilmAction,
   film: string,
 ): Promise<Outcome<PersonDone>> {
@@ -294,7 +295,12 @@ async function run(
       done.output.error.code === 'unknown_seen' &&
       action.kind === 'rate'
     )
-      return run(people, owner, { ...action, replaces: undefined }, film)
+      return runFilmAction(
+        people,
+        owner,
+        { ...action, replaces: undefined },
+        film,
+      )
     if (done.exitCode !== 0) return done
   }
   return done
@@ -356,7 +362,7 @@ async function filmAction(
   if (action === null) return back('erro=pedido')
   if (action.kind === 'unsee' || action.kind === 'restore')
     return back(await unseeAction(action, unseen, poster, film))
-  const outcome = await run(people, poster, action, film)
+  const outcome = await runFilmAction(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
   const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
   return back(`feito=${notice}`)

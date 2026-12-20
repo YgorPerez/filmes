@@ -1,18 +1,15 @@
-import { tvTitles, type Engine, type Outcome } from '@filmes/engine'
+import { filmPage, tvTitles, type Engine, type Outcome } from '@filmes/engine'
 import type { TitleActionDone, TitlePage } from '@filmes/finder/title-page'
-import {
-  parseFilmAction,
-  type FilmAction,
-  type PersonAction,
-} from '#/content/person-action'
+import { parseFilmAction, type FilmAction } from '#/content/person-action'
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import { missing, reply, unavailable } from './app-reply'
+import { runFilmAction } from './film-page'
 import { peopleFromEngine, type Acting } from './people'
 import { titlePage, type Log } from './title-page'
 
 // The title page on the phone and the TV (#2153): `titulo` reads the view
 // model the web's `/filme` reads, for one profile of the paired Casa, and
-// `acao` runs Quero ver, Tirar da lista, Nunca mais and Tirar o Veto as
+// `acao` runs Dar nota, Quero ver, Tirar da lista, Nunca mais and Tirar o Veto as
 // she would on the web, answering with the page again. Only a member of
 // the Casa, unlocked; a child sees no title above her age's Classificação,
 // in the page or among its related films. Server only.
@@ -78,6 +75,7 @@ export async function appTitle(
 
 /** The actions of the page the app offers. */
 const APP_ACTIONS = new Set([
+  'nota',
   'quero-ver',
   'tirar-da-lista',
   'vetar',
@@ -86,7 +84,7 @@ const APP_ACTIONS = new Set([
 
 type AppAction = Extract<
   FilmAction,
-  { kind: 'want' | 'unwant' | 'veto' | 'unveto' }
+  { kind: 'rate' | 'want' | 'unwant' | 'veto' | 'unveto' }
 >
 
 /** The action the app asked, or null for any the page does not offer. */
@@ -95,25 +93,15 @@ function appActionOf(body: Record<string, unknown>): AppAction | null {
   if (typeof acao !== 'string' || !APP_ACTIONS.has(acao)) return null
   const action = parseFilmAction({
     action: acao,
+    rating: typeof body.rating === 'number' ? String(body.rating) : undefined,
     text: typeof texto === 'string' ? texto.slice(0, 500) : undefined,
     id: typeof id === 'string' ? id : undefined,
   })
   return action as AppAction | null
 }
 
-function personActionOf(action: AppAction, film: string): PersonAction {
-  switch (action.kind) {
-    case 'want':
-    case 'unwant':
-      return { kind: action.kind, film }
-    case 'veto':
-      return { kind: 'veto', text: action.text, target: film, group: false }
-    case 'unveto':
-      return { kind: 'remove', what: 'veto', id: action.id }
-  }
-}
-
 const NOTICE_OF = {
+  rate: 'nota',
   want: 'na-lista',
   unwant: 'fora-da-lista',
   veto: 'vetado',
@@ -143,10 +131,22 @@ export async function appTitleAction(
     name: asked.person,
     email: '',
   }
-  const done = await peopleFromEngine(engine).act(
-    asked.person,
-    personActionOf(action, asked.film),
+  if (action.kind === 'rate') {
+    // Resolve the editable fact from this profile and series, never from a device-supplied id.
+    const current = await engine.run(
+      filmPage({ id: asked.film, viewer: asked.person }),
+      { owner: asked.person },
+    )
+    if (current.exitCode !== 0) return refused(current)
+    if (current.output.kind !== 'show')
+      return reply({ error: 'invalid_request' }, 400)
+    action.replaces = current.output.viewer?.rating?.id
+  }
+  const done = await runFilmAction(
+    peopleFromEngine(engine),
     profile,
+    action,
+    asked.film,
   )
   if (done.exitCode !== 0) {
     if (!done.output.error.code.startsWith('unknown_')) log(done)

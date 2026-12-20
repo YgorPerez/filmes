@@ -1995,41 +1995,6 @@ function Finder() {
                   <Text className={label}>Remover de Continuar assistindo</Text>
                 </Choice>
               )}
-              {film.kind === 'show' && (
-                <ShowEpisodes
-                  show={film.id}
-                  download={
-                    device.television
-                      ? undefined
-                      : (title, items, short) => (
-                          <EpisodeDownload
-                            title={title}
-                            short={short}
-                            save={async (quality, cellular) => {
-                              const { person, name } = viewers[0]
-                              await afterDownload(
-                                () =>
-                                  client.downloadEpisodes(
-                                    viewers,
-                                    { ...film, household },
-                                    items,
-                                    quality,
-                                    cellular,
-                                  ),
-                                () => library(person, name),
-                              )
-                            }}
-                          />
-                        )
-                  }
-                  profiles={profiles}
-                  focusFirst={!resume?.episode}
-                  initialAttendees={attendees}
-                  play={(episode, attendees) =>
-                    view(film.id, episode, attendees)
-                  }
-                />
-              )}
               {film.kind !== 'show' && (
                 <Ratings
                   key={film.id}
@@ -2040,12 +2005,50 @@ function Finder() {
                 />
               )}
               <TitleSections
+                key={chooser.person + film.id}
+                name={chooser.name}
                 person={chooser.person}
                 film={film.id}
                 client={client}
                 television={device.television}
                 open={(card) => setScreen({ ...screen, film: card })}
-              />
+              >
+                {film.kind === 'show' && (
+                  <ShowEpisodes
+                    show={film.id}
+                    download={
+                      device.television
+                        ? undefined
+                        : (title, items, short) => (
+                            <EpisodeDownload
+                              title={title}
+                              short={short}
+                              save={async (quality, cellular) => {
+                                const { person, name } = viewers[0]
+                                await afterDownload(
+                                  () =>
+                                    client.downloadEpisodes(
+                                      viewers,
+                                      { ...film, household },
+                                      items,
+                                      quality,
+                                      cellular,
+                                    ),
+                                  () => library(person, name),
+                                )
+                              }}
+                            />
+                          )
+                    }
+                    profiles={profiles}
+                    focusFirst={!resume?.episode}
+                    initialAttendees={attendees}
+                    play={(episode, attendees) =>
+                      view(film.id, episode, attendees)
+                    }
+                  />
+                )}
+              </TitleSections>
               {film.kind !== 'show' && !device.television && (
                 <>
                   {viewers.length > 1 && (
