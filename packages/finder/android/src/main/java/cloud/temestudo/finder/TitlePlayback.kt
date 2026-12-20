@@ -13,6 +13,9 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RendererConfiguration
+import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
+import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -35,6 +38,14 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var heard: HeardAudio? = null
     /** The speech heard of the file, when the server asked for it (#1945). */
     @Volatile internal var speech: HeardSpeech? = null
+
+    @Volatile internal var fit: SpeechFit? = null
+    internal var speechSync: SpeechSync? = null
+        set(value) {
+            speech = null
+            fit = null
+            field = value
+        }
 
     /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
     @Volatile var subtitleDelayMs = 0L
@@ -163,18 +174,21 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
     internal fun syncState(formatId: String?): SyncState? {
+        speechSync?.state(formatId)?.let { return it }
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
         return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
     internal fun undoSync(media: Player, formatId: String?) {
+        speechSync?.let { if (it.state(formatId) != null) return it.reset(true) }
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
         retime(media, subtitle, subtitle.raw!!, true)
     }
 
     /** Sincronizar de novo: aligned again on the lines around the second the film is at, not saved. */
     internal fun syncAgain(media: Player, formatId: String?) {
+        speechSync?.let { if (it.state(formatId) != null) return it.reset(false) }
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
         retime(media, subtitle, subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000, false)
     }
@@ -217,7 +231,7 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         val placed = PlacedCues(output) { playback }
         playback?.cues = placed
         super.buildTextRenderers(context, placed, outputLooper, extensionRendererMode, built)
-        built.mapTo(out) { DelayedText(it) { playback?.subtitleDelayMs ?: 0L } }
+        built.mapTo(out) { DelayedText(it, playback) { playback?.subtitleDelayMs ?: 0L } }
     }
 }
 
@@ -249,9 +263,35 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
 }
 
 /** A text renderer that reads its cues [delay] ms late (or early, when negative). */
-internal class DelayedText(renderer: Renderer, private val delay: () -> Long) : ForwardingRenderer(renderer) {
-    override fun render(positionUs: Long, elapsedRealtimeUs: Long) =
-        super.render(positionUs - delay() * 1000, elapsedRealtimeUs)
+internal class DelayedText(
+    renderer: Renderer,
+    private val playback: TitlePlayback? = null,
+    private val delay: () -> Long,
+) : ForwardingRenderer(renderer) {
+    // Media3's renderer clock includes an arbitrary stream offset. Scale only media time.
+    private var streamOffsetUs = 0L
+
+    override fun enable(configuration: RendererConfiguration, formats: Array<Format>, stream: SampleStream,
+                        positionUs: Long, joining: Boolean, mayRenderStartOfStream: Boolean, startPositionUs: Long,
+                        offsetUs: Long, mediaPeriodId: MediaPeriodId) {
+        streamOffsetUs = offsetUs
+        super.enable(configuration, formats, stream, positionUs, joining, mayRenderStartOfStream,
+            startPositionUs, offsetUs, mediaPeriodId)
+    }
+
+    override fun replaceStream(formats: Array<Format>, stream: SampleStream, startPositionUs: Long,
+                               offsetUs: Long, mediaPeriodId: MediaPeriodId) {
+        streamOffsetUs = offsetUs
+        super.replaceStream(formats, stream, startPositionUs, offsetUs, mediaPeriodId)
+    }
+
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        val delayed = positionUs - delay() * 1000
+        val fit = playback?.fit
+        val at = if (fit == null) delayed else
+            streamOffsetUs + ((delayed - streamOffsetUs - fit.offset * 1000) / fit.ratio).toLong()
+        super.render(at, elapsedRealtimeUs)
+    }
 }
 
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = ""): ExoPlayer {

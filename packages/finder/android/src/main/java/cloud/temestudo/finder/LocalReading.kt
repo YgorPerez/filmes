@@ -38,6 +38,7 @@ internal class FileReading(
     /** The file stops playing: the reading stops, and the speech heard so far is sent. */
     fun stop(playback: TitlePlayback) {
         stopped = true
+        if ("speech" !in needs) return
         val speech = playback.speech ?: return
         playback.speech = null
         worker.execute { speech.upload()?.let { sendSafely(body().put("speech", it)) } }

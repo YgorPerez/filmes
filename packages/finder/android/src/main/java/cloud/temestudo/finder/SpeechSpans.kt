@@ -80,7 +80,10 @@ internal class SpeechDetector(rate: Int, private val startMs: Long = 0) {
  * The speech this device heard of one file while playing it, stretch by stretch where it was in the
  * file: a seek closes one stretch and starts another.
  */
-internal class HeardSpeech(val query: org.json.JSONObject) : Heard {
+internal class HeardSpeech(
+    val query: org.json.JSONObject,
+    private val evidence: ((HeardSpeech, List<LongArray>) -> Unit)? = null,
+) : Heard {
     private val spans = ArrayList<LongArray>()
     private var stretch: SpeechDetector? = null
     private var heardMs = 0L
@@ -91,14 +94,20 @@ internal class HeardSpeech(val query: org.json.JSONObject) : Heard {
     }
 
     @Synchronized override fun feed(mono: Float) {
-        stretch?.feed(mono)
+        val current = stretch ?: return
+        val before = current.spans.size
+        current.feed(mono)
+        // Snapshot only closed intervals. Keep listening while a fit is pending.
+        val count = current.spans.size
+        if (evidence != null && count != before && count >= 20 && count % 10 == 0)
+            evidence.invoke(this, current.spans.takeLast(300))
     }
 
     @Synchronized override fun stop() {
         val done = stretch ?: return
         stretch = null
         heardMs += done.heardMs
-        spans += done.finish()
+        if (evidence == null) spans += done.finish()
     }
 
     /**

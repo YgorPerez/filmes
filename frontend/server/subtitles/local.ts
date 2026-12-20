@@ -15,6 +15,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { align, around, GAIN, spans, shifted, type Span } from './align'
 import {
   keepSubtitle,
+  keptSubtitle,
   madeSubtitleId,
   subtitleFile,
   type Subtitle,
@@ -106,7 +107,9 @@ function spanOf(pair: unknown): Span | null {
   const [start, end] = pair as unknown[]
   if (typeof start !== 'number' || typeof end !== 'number') return null
   const whole = Number.isInteger(start) && Number.isInteger(end)
-  return whole && start < end && end <= LONGEST ? { start, end } : null
+  return whole && start >= 0 && start < end && end <= LONGEST
+    ? { start, end }
+    : null
 }
 
 /** Speech timings as a device sends them: `[start, end]` in ms, in order,
@@ -348,4 +351,46 @@ export async function audioSyncedFile(
   const vtt = alignedToSpeech(speech, incoming, from)
   if (from === undefined) store().keep(id, vtt)
   return vtt
+}
+
+/** A stateless fit to the playing track. The client owns the source/track
+ * lifetime and applies cueMs * ratio + offset before its manual delay.
+ * Never populate the legacy file-wide speech cache from a live request. */
+export function liveAlignment(value: unknown, autosync: boolean) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('subtitle' in value) ||
+    !('speech' in value)
+  )
+    return null
+  if (
+    typeof value.subtitle !== 'string' ||
+    !/^[0-9a-f]{32}$/.test(value.subtitle)
+  )
+    return null
+  if (Array.isArray(value.speech) && !value.speech.length)
+    return { alignment: null }
+  const speech = speechSpans(value.speech)
+  if (!speech) return null
+  const vtt = autosync && keptSubtitle(value.subtitle)
+  if (!vtt) return { alignment: null }
+  const cues = spans(vtt)
+  // Require a run of dialogue, not isolated signs or a continuous song.
+  if (
+    speech.length < 20 ||
+    speech.length > 300 ||
+    cues.length < 20 ||
+    cues.length > MOST_SPANS
+  )
+    return { alignment: null }
+  const best = align(speech, cues, true)
+  if (
+    best.ambiguous ||
+    best.score < 0.7 ||
+    best.score < best.before + GAIN ||
+    best.score - best.typical < STANDS_OUT * (1 - best.typical)
+  )
+    return { alignment: null }
+  return { alignment: { ratio: best.ratio, offset: best.offset } }
 }

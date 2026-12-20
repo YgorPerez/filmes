@@ -3,7 +3,11 @@ import { progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
-import { forgetSubtitles } from '../../server/subtitles/index'
+import {
+  forgetSubtitles,
+  keepSubtitle,
+  madeSubtitleId,
+} from '../../server/subtitles/index'
 import { forgetLocal } from '../../server/subtitles/local'
 import { forgetSync } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
@@ -987,4 +991,70 @@ test('Finder subtitle delay: a delay saved for the file comes back with its subt
       })
     ).status,
   ).not.toBe(200)
+})
+
+test('Finder aligns the playing subtitle to just this audio without a file hash', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const subtitle = madeSubtitleId('late')
+  const speech = Array.from({ length: 40 }, (_, i) => {
+    const start = 1000 + i * 5000 + ((i * i) % 11) * 200
+    return [start, start + 1000 + (i % 5) * 300]
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+  }
+  const ask = async (pairs: number[][], extra = {}) =>
+    (
+      await post('legendas', {
+        ...request,
+        alignment: { subtitle, speech: pairs },
+        ...extra,
+      })
+    ).json()
+  const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+  for (const ratio of [1, 25 / 24]) {
+    const cues = speech.map((pair) =>
+      pair.map((ms) => Math.round(ms * ratio + 3200)),
+    )
+    keepSubtitle(
+      subtitle,
+      'late',
+      'WEBVTT\n\n' +
+        cues.map((pair) => pair.map(stamp).join(' --> ') + '\nOi').join('\n\n'),
+    )
+    const { alignment } = (await ask(speech)) as {
+      alignment: { ratio: number; offset: number }
+    }
+    for (const [i, cue] of cues.entries())
+      expect(
+        Math.abs(cue[0]! * alignment.ratio + alignment.offset - speech[i]![0]!),
+      ).toBeLessThan(150)
+  }
+
+  for (const pairs of [
+    [],
+    speech.slice(0, 4),
+    Array.from({ length: 40 }, (_, i) => [5000 * i, 5000 * i + 2000]),
+  ])
+    expect(await ask(pairs)).toEqual({ alignment: null })
+  expect(await ask(speech, { autosync: false })).toEqual({ alignment: null })
+  expect(
+    (
+      await post('legendas', {
+        ...request,
+        attendees: ['iara'],
+        alignment: { subtitle, speech },
+      })
+    ).status,
+  ).toBe(401)
+  const shifted = speech.map((pair) => pair.map((t) => t + 2000))
+  const second = (await ask(shifted, {
+    hash: '8e245d9679d31e12',
+    size: 12909756,
+  })) as { alignment: { offset: number } }
+  expect(second.alignment.offset).toBeCloseTo(-1070, -1)
 })

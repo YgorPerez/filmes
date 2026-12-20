@@ -14,6 +14,7 @@ import {
 import {
   embeddedSubtitle,
   keepReading,
+  liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
@@ -2431,6 +2432,13 @@ async function translatedSubtitles(
     const read = await engine.run(householdDeeplKey(household))
     return read.exitCode === 0 ? read.output : null
   }
+  // Sincronização automática (#2048): on unless the player turns it off.
+  const autosync = body.autosync ?? true
+  if (typeof autosync !== 'boolean') return invalid()
+  if (body.alignment !== undefined) {
+    const result = liveAlignment(body.alignment, autosync)
+    return result ? response(result) : invalid()
+  }
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()
@@ -2443,9 +2451,6 @@ async function translatedSubtitles(
     : undefined
   const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
   if (fallbacks === null) return invalid()
-  // Sincronização automática (#2048): on unless the player turns it off.
-  const autosync = body.autosync ?? true
-  if (typeof autosync !== 'boolean') return invalid()
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
@@ -2476,7 +2481,12 @@ async function translatedSubtitles(
   )
   if (!answer) return invalid()
   return response(
-    withLocalReading(wanted.query, wanted.language, answer, autosync),
+    withLocalReading(
+      wanted.query,
+      wanted.language,
+      answer,
+      autosync && body.liveSpeech !== true,
+    ),
   )
 }
 
