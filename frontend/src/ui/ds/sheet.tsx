@@ -7,6 +7,7 @@ import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
 // rises from the bottom, never taller than 85% of the screen, with a handle on top: `auto` as tall as its content (a
 // select's options, a confirmation), `tall` at the 85% (a film), `full` over the whole screen (the filters). From
 // 900px, `auto` sits in the middle and `tall` and `full` are a panel on the right, so the results stay in view.
+// Only `page` fills every viewport: a playing title sheet expands at its canonical URL so the video stays mounted.
 // `center` (Explorar's Mais filtros, #1478) is `tall` on the phone and a wide box in the middle from 900px, with no
 // panel's scrollbar beside the page's. It is a native modal `<dialog>`: the focus stays in it and goes back to what
 // opened it, Esc closes it, and the page behind does not scroll (`ds/tokens.css`). It closes by its X, by a tap in

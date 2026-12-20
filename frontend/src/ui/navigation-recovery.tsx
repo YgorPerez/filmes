@@ -48,7 +48,14 @@ function observe(
       const cancel = () => {
         clear()
         setStatus(null)
-        router.history.replace(fromLocation?.href ?? '/', fromLocation?.state)
+        // Undo the pending push so Back still closes the playing sheet.
+        if (
+          fromLocation &&
+          toLocation.state.__TSR_index === fromLocation.state.__TSR_index + 1
+        )
+          router.history.back()
+        else
+          router.history.replace(fromLocation?.href ?? '/', fromLocation?.state)
       }
       warn = window.setTimeout(
         () => setStatus({ slow: true, retry, cancel }),
