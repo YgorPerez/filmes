@@ -73,7 +73,8 @@ type Listened struct {
 }
 
 const (
-	listenPath = "/filmes/listen"
+	embeddedPath = "/filmes/embedded"
+	listenPath   = "/filmes/listen"
 	// SpeechRate is the rate the speech is read at, the fingerprint's.
 	SpeechRate = FingerprintRate
 	// speechSeconds is how much of the start is read: enough to find the
@@ -87,7 +88,8 @@ const (
 )
 
 func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet || r.URL.Path != listenPath {
+	textOnly := r.URL.Path == embeddedPath
+	if r.Method != http.MethodGet || (!textOnly && r.URL.Path != listenPath) {
 		http.NotFound(w, r)
 		return
 	}
@@ -100,17 +102,17 @@ func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if r.URL.Query().Has("scene") {
+	if !textOnly && r.URL.Query().Has("scene") {
 		l.scene(w, r, input)
 		return
 	}
-	sum := sha256.Sum256([]byte("listen|" + identity))
+	sum := sha256.Sum256([]byte(filepath.Base(r.URL.Path) + "|" + identity))
 	key := hex.EncodeToString(sum[:16])
 	if listened, ok := l.kept(key); ok {
 		writeJSON(w, listened)
 		return
 	}
-	l.ensure(key, input)
+	l.ensure(key, input, textOnly)
 	if listened, ok := l.kept(key); ok {
 		writeJSON(w, listened)
 		return
@@ -132,7 +134,7 @@ func (l *Listening) kept(key string) (Listened, bool) {
 	return listened, true
 }
 
-func (l *Listening) ensure(key, input string) {
+func (l *Listening) ensure(key, input string, textOnly bool) {
 	l.mu.Lock()
 	if l.running == key {
 		l.mu.Unlock()
@@ -150,7 +152,7 @@ func (l *Listening) ensure(key, input string) {
 	}
 	start(func() {
 		defer cancel()
-		err := l.read(ctx, key, input)
+		err := l.read(ctx, key, input, textOnly)
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if l.running == key {
@@ -166,19 +168,21 @@ func (l *Listening) ensure(key, input string) {
 	})
 }
 
-func (l *Listening) read(ctx context.Context, key, input string) error {
-	// Either half is worth sending without the other.
-	speech, err := l.speech(ctx, input)
-	if err != nil {
-		logf("listen: speech: %v", err)
+func (l *Listening) read(ctx context.Context, key, input string, textOnly bool) error {
+	listened := Listened{Done: true}
+	if !textOnly {
+		speech, err := l.speech(ctx, input)
+		if err != nil {
+			logf("listen: speech: %v", err)
+		}
+		listened.Speech = speech
 	}
-	listened := Listened{Done: true, Speech: speech}
 	listened.Track, listened.NoTrack = l.track(ctx, input)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if speech == nil && listened.Track == nil && !listened.NoTrack {
-		return err
+	if listened.Speech == nil && listened.Track == nil && !listened.NoTrack {
+		return errors.New("no reading available")
 	}
 	data, err := json.Marshal(listened)
 	if err != nil {

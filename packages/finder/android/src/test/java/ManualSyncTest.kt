@@ -13,10 +13,6 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
-import androidx.media3.common.text.Cue
-import androidx.media3.common.text.CueGroup
-import androidx.media3.exoplayer.BaseRenderer
-import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.ui.PlayerView
 import javax.crypto.KeyGenerator
 import org.json.JSONObject
@@ -151,23 +147,9 @@ class ManualSyncTest {
 
     private fun TitlePlayback.assertLineAt(ms: Long) {
         val playback = this
-        var visible = ""
-        val output = PlacedCues({ visible = it.cues.firstOrNull()?.text.toString() }) { playback }
-        val track = object : BaseRenderer(C.TRACK_TYPE_TEXT) {
-            override fun getName() = "Late"
-            override fun isReady() = true
-            override fun isEnded() = false
-            override fun supportsFormat(format: Format) = RendererCapabilities.create(C.FORMAT_HANDLED)
-            override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
-                val cues = if (positionUs in 50_000_000L until 51_000_000L) listOf(Cue.Builder().setText("Oi").build()) else emptyList()
-                output.onCues(CueGroup(cues, positionUs))
-            }
-        }
-        val renderer = DelayedText(track, playback) { playback.subtitleDelayMs }
-        renderer.render((ms - 1) * 1000, 0)
-        assertNotEquals("Oi", visible)
-        renderer.render(ms * 1000, 0)
-        assertEquals("Oi", visible)
+        val dialogue = RecordedDialogue(playback, 50_000)
+        assertNotEquals("Oi", dialogue.at((ms - 1) * 1000))
+        assertEquals("Oi", dialogue.at(ms * 1000))
     }
 
     @Test fun resyncReplacesTheFitButOnlyTheManualStepSurvivesReopening() {

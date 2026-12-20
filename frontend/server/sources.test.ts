@@ -273,8 +273,7 @@ test('Two addons listing one torrent make one source, with the higher seed count
         next: 1,
         resolution: 1080,
         seeds: 40,
-        audio: ['en', 'pt-BR'],
-        ambiguousAudio: true,
+        audio: ['pt-BR'],
         addons: ['torrentio', 'brazuca'],
         release: 'X',
         filename: undefined,
@@ -440,4 +439,31 @@ test('Concurrent plays share only the listing and a failed lookup can be retried
   expect(streams).toHaveBeenCalledTimes(1)
   expect(await read()).toEqual({ choices: [] })
   expect(streams).toHaveBeenCalledTimes(2)
+})
+
+test('untagged duplicates count for English ranking but only named audio informs playback', async () => {
+  const pair = (titles: string[]) => () =>
+    Response.json({
+      streams: titles.map((title, i) => ({
+        title,
+        infoHash: String(i + 1).repeat(40),
+        name: i === 0 ? '1080p' : '720p',
+      })),
+    })
+  stub({
+    torrentio: pair(['Dublado', 'Dublado', 'Dublado', 'Dublado']),
+    brazuca: pair(['Dublado', 'Unknown', 'English', 'Dual']),
+  })
+  const result = await torrentSources(film, { language: 'en' }, [
+    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+  ])
+  expect(
+    result.choices?.map((s) => [s.hash[0], s.audio, s.ambiguousAudio]),
+  ).toEqual([
+    ['2', ['pt-BR'], undefined],
+    ['3', ['pt-BR', 'en'], undefined],
+    ['4', ['pt-BR'], true],
+    ['1', ['pt-BR'], undefined],
+  ])
 })

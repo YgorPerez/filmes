@@ -61,7 +61,6 @@ internal class SpeechSync(
         val text = pair?.second?.format ?: return
         if (undone || playback.referenceState(text.id) == SyncState.RAW) return
         val subtitle = subtitles.firstOrNull { text.id == it.id || text.id?.endsWith(":" + it.id) == true }
-        if (subtitle?.origin == SubtitleOrigin.TRANSLATED) return
         // Only an unaligned title match has its original timeline in the provider cache.
         val id = if (subtitle?.origin == SubtitleOrigin.IMDB && !subtitle.synced)
             subtitle.url.substringAfterLast('/').removeSuffix(".vtt") else null

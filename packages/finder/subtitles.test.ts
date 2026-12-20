@@ -278,3 +278,15 @@ void test('language priority beats match quality and only listed languages start
     null,
   )
 })
+
+void test('full fallback dialogue takes precedence over forced translations', () => {
+  const tracks = [
+    pt('embedded', true),
+    { language: 'es', origin: 'imdb' as const },
+  ]
+  for (const audio of ['en', 'und'])
+    assert.equal(
+      chooseSubtitle(tracks, { ...wish, audio, subtitleFallbacks: ['es'] }),
+      1,
+    )
+})
