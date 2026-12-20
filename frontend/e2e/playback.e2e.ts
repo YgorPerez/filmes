@@ -1030,6 +1030,7 @@ test('on a phone held upright a pause leaves only the controls, and turning it s
   await page.setViewportSize({ width: 844, height: 390 })
   await page.clock.runFor(1000)
   expect(await inFullscreen(page)).toBe(false)
+  expect((await video.boundingBox())?.height).toBeLessThan(390)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
@@ -3788,5 +3789,79 @@ for (const attempt of [1, 2]) {
     await expect(page.locator('video')).toHaveCount(0)
     await expect(page).toHaveURL(origin)
     await expect(poster).toBeVisible()
+  })
+}
+
+for (const surface of ['sheet', 'title']) {
+  test(`a refused fullscreen request fills the visible phone viewport on the ${surface} and allows a native retry @layout`, async ({
+    page,
+    isMobile,
+  }, info) => {
+    test.skip(!isMobile, 'Touch rotation')
+    await loginAsBruno(page)
+    await page.addInitScript(() => {
+      HTMLElement.prototype.requestFullscreen = () =>
+        Promise.reject(new Error('Denied'))
+    })
+    if (surface === 'sheet') {
+      await page.goto('/explorar?q=farol')
+      const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+      await reactHydrated(poster)
+      await poster.click()
+    } else {
+      await page.goto('/filme/tt9000101')
+    }
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    const video = await startFilm(page, start)
+    const frame = page.locator('[data-player]')
+    const enter = frame.getByRole('button', { name: 'Tela cheia', exact: true })
+    const back = frame.getByRole('button', { name: 'Voltar', exact: true })
+    const original = await video.elementHandle()
+    const position = await video.evaluate(
+      (v: HTMLVideoElement) => v.currentTime,
+    )
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 844, height: 390 })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(position)
+    await snap(page, info, 'fallback-landscape-' + surface, frame)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    await back.click()
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    // Restore the inherited browser API while the fallback is still visible.
+    await page.evaluate(() =>
+      Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen'),
+    )
+    await enter.click()
+    await expect.poll(() => inFullscreen(page)).toBe(true)
+    await back.click()
+    await expect.poll(() => inFullscreen(page)).toBe(false)
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    expect(
+      await original.evaluate(
+        (v: HTMLVideoElement) => v.isConnected && !v.paused,
+      ),
+    ).toBe(true)
   })
 }
