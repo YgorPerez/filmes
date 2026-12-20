@@ -445,6 +445,7 @@ function deckParts(deck: VoteDeck, revote: boolean) {
 }
 
 type CardStepProps = {
+  pass?: ReactNode
   stage: SharedStage
   cancel?: () => void
   film: Film
@@ -611,7 +612,11 @@ function VotingCard({
   return (
     <>
       <SwipeTint cue={cue} held={swipe.held} />
-      <DeckBar {...bar} cancel={toss.leaving ? undefined : cancel} />
+      <DeckBar
+        pass={step.pass}
+        {...bar}
+        cancel={toss.leaving ? undefined : cancel}
+      />
       {leave && <DeckLeave {...leave} />}
       {voteLines(film.namedVotes).map((line) => (
         <p
@@ -818,6 +823,7 @@ const BACK_ARROW = <InlineIcon name="arrow" className="size-6 rotate-180" />
  * for the tutorial again (#1341), and Desfazer, which takes back the last
  * card's answer. */
 function DeckBar({
+  pass,
   cancel,
   place,
   total,
@@ -839,6 +845,7 @@ function DeckBar({
     close?: () => void
   } | null
   help: () => void
+  pass?: ReactNode
 }) {
   // Before the JavaScript (#1038), Sair cannot ask first, so it is a plain
   // link, and the browser's back takes an answer back.
@@ -868,21 +875,22 @@ function DeckBar({
         </strong>
         {live && <HelpButton show={help} />}
       </div>
-      <DeckProgress place={place} total={total} back={back} live={live} />
+      {deckProgress({ place, total, pass, back, live })}
     </div>
   )
 }
 
-function DeckProgress({
+function deckProgress({
+  pass,
   place,
   total,
   back,
   live,
-}: Pick<Parameters<typeof DeckBar>[0], 'place' | 'total' | 'back'> & {
+}: Pick<Parameters<typeof DeckBar>[0], 'place' | 'total' | 'back' | 'pass'> & {
   live: boolean
 }) {
   return (
-    <div className="flex min-h-touch items-center gap-md">
+    <div className="flex min-h-touch flex-wrap items-center gap-x-sm">
       <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
         {VOTES.of(place, total)}
       </span>
@@ -895,6 +903,7 @@ function DeckProgress({
           style={{ width: (place / total) * 100 + '%' }}
         />
       </div>
+      {pass}
       {live && (
         <button
           type="button"
@@ -2541,6 +2550,9 @@ function useResumeVoting(
   }, [])
 }
 
+const VOTING_DIALOG =
+  'fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50'
+
 function VotingRecovery({
   retry,
   close,
@@ -2554,7 +2566,7 @@ function VotingRecovery({
       aria-label="Falha na votação"
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
+      className={VOTING_DIALOG}
     >
       <p role="alert" className="mb-md text-body">
         {sharedVoting.failure}
@@ -2877,11 +2889,9 @@ function useSharedControls(
   return {
     ...controls,
     back: !controls.cancel && turn.at ? () => act('undo') : null,
-    status:
-      controls.status ??
-      (turn.goal !== undefined ? (
-        <SharedProgress turn={turn} pass={() => act('pass')} />
-      ) : null),
+    pass: !controls.cancel && turn.canPass && (
+      <PassButton turn={turn} pass={() => act('pass')} />
+    ),
   }
 }
 
@@ -2937,22 +2947,46 @@ function SharedCard({
   )
 }
 
-function SharedProgress({
-  turn,
-  pass,
-}: {
-  turn: SharedTurn
-  pass: () => void
-}) {
+function PassButton({ turn, pass }: { turn: SharedTurn; pass: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const question = sharedVoting.passQuestion(turn)
   return (
     <>
-      <p role="status" className="text-caption text-center">
-        {sharedVoting.progress(turn)}
-      </p>
-      {turn.canPass && (
-        <button type="button" onClick={pass} className={OPTION_BUTTON}>
-          {sharedVoting.pass}
-        </button>
+      <button
+        type="button"
+        className={LINK_BUTTON}
+        onClick={() => (question ? dialog.current?.showModal() : pass())}
+      >
+        {sharedVoting.pass}
+      </button>
+      {question && (
+        <dialog
+          ref={dialog}
+          aria-label={question}
+          onCancel={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          data-theme="dark"
+          className={VOTING_DIALOG}
+        >
+          <h2 className="mb-md text-title-s">{question}</h2>
+          <button
+            type="button"
+            className={OPTION_BUTTON}
+            onClick={() => dialog.current?.close()}
+          >
+            {sharedVoting.continueVoting}
+          </button>
+          <button
+            type="button"
+            className={LINK_BUTTON}
+            onClick={() => {
+              dialog.current?.close()
+              pass()
+            }}
+          >
+            {sharedVoting.passAnyway}
+          </button>
+        </dialog>
       )}
     </>
   )

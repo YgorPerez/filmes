@@ -121,6 +121,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   }
   await expect(position(4)).toBeVisible()
   await phoneSwipe(page).getByRole('button', { name: 'Passar a vez' }).click()
+  await page.getByRole('button', { name: 'Passar mesmo assim' }).click()
   await expect(handOff).toBeVisible()
   await snap(page, test.info(), 'handoff', phoneSwipe(page))
   await expect(page.getByText('1 filme em comum')).toBeVisible()
@@ -510,10 +511,31 @@ test(
     await pastTutorial(page)
     await reactOnSameCard(page)
     await vote(page, 'Topo')
+    const dialog = phoneSwipe(page)
+    const pass = dialog.getByRole('button', { name: 'Passar a vez' })
+    if (test.info().project.name === 'mobile')
+      await page.setViewportSize({ width: 320, height: 640 })
+    await expect(pass).toBeInViewport({ ratio: 1 })
     await expect(
-      phoneSwipe(page).getByText(/1 de 3 aceites sugeridos · Passar agora/u),
-    ).toBeVisible()
-    await phoneSwipe(page).getByRole('button', { name: 'Passar a vez' }).click()
+      dialog.getByRole('button', { name: 'Desfazer' }),
+    ).toBeInViewport({ ratio: 1 })
+    await expect(dialog).not.toContainText('aceites sugeridos')
+    const card = dialog.getByRole('article')
+    const title = await card.innerText()
+    await pass.click()
+    const question = page.getByRole('dialog', {
+      name: 'Passar a vez com só 1 opção?',
+    })
+    await expect(question).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Escape')
+    await expect(question).toBeHidden()
+    expect(await card.innerText()).toBe(title)
+    await pass.click()
+    await question.getByRole('button', { name: 'Continuar votando' }).click()
+    expect(await card.innerText()).toBe(title)
+    await pass.click()
+    await question.getByRole('button', { name: 'Passar mesmo assim' }).click()
     await expect(
       page.getByRole('heading', { name: 'Passe o celular para ' + host.name }),
     ).toBeVisible()
@@ -555,6 +577,8 @@ test(
     ).toBeVisible()
     await snap(page, test.info(), 'shared-pass', dialog)
     await choose('Passar a vez')
+    await snap(page, test.info(), 'early-pass', dialog)
+    await choose('Passar mesmo assim')
     await choose('Sou ' + second.name + ', começar')
     await expect(
       dialog.getByText('Filme 1 de 1', { exact: true }).first(),
@@ -675,12 +699,24 @@ async function threeSurvivors(page: Page) {
   await pastTutorial(page)
   const position = (at: number) =>
     dialog.getByText(new RegExp('^Filme ' + at + ' de ')).first()
+  const pass = dialog.getByRole('button', { name: 'Passar a vez' })
+  await expect(position(1)).toBeVisible()
+  await expect(pass).toHaveCount(0)
   for (const at of [1, 2, 3]) {
     await expect(position(at)).toBeVisible()
     await vote(page, 'Topo')
   }
   await expect(position(4)).toBeVisible()
-  await dialog.getByRole('button', { name: 'Passar a vez' }).click()
+  await dialog.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(position(3)).toBeVisible()
+  await pass.click()
+  await expect(
+    page.getByRole('dialog', { name: 'Passar a vez com só 2 opções?' }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await vote(page, 'Topo')
+  await expect(position(4)).toBeVisible()
+  await pass.click()
   await dialog
     .getByRole('button', { name: 'Sou ' + guest.name + ', começar' })
     .click()
@@ -915,6 +951,7 @@ networkTest(
     const retry = page.getByRole('button', { name: 'Atualizar votação' })
     const pass = network.hold()
     await dialog.getByRole('button', { name: 'Passar a vez' }).click()
+    await page.getByRole('button', { name: 'Passar mesmo assim' }).click()
     await pass.arrived.promise
     await expect(dialog).toContainText('Filme 2 de 8')
     pass.answer.resolve(true)
@@ -1139,6 +1176,7 @@ networkTest(
     expect(await network.flashes.jsonValue()).toEqual([])
     expect(await rating(films[2]!.id)).toBeNull()
     await choose('Passar a vez')
+    await choose('Passar mesmo assim')
     for (const guest of guests) {
       await choose('Sou ' + guest.name + ', começar')
       await expect(dialog).toContainText('Filme 1 de 2')
