@@ -93,7 +93,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = reconnect()
+        override fun onAvailable(network: Network) {
+            reconnect()
+            if (!worker.isShutdown) worker.execute { runCatching { downloads.resume() } }
+        }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
@@ -271,6 +274,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve("{}")
                     return@execute
                 }
+                if (action == "download-options" && !reactApplicationContext.isTelevision()) {
+                    if (body != null) downloads.configure(JSONObject(body))
+                    promise.resolve(downloads.preferences().toString())
+                    return@execute
+                }
                 if (action == "downloads" && !reactApplicationContext.isTelevision()) {
                     if (body == null) store.lockProfiles()
                     if (body != null && JSONObject(body).has("pin")) {
@@ -311,10 +319,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         requests.refreshDownloads()
                         downloads.retry(data.getString("person"), data.getString("retry"), requireNotNull(token))
                         promise.resolve("{}")
-                    } else if (data.has("episodes")) {
+                    } else {
                         downloads.enqueue(data, requireNotNull(token))
                         promise.resolve("{}")
-                    } else downloads.start(data, requireNotNull(token), promise)
+                    }
                     return@execute
                 }
                 if (action == "perfis" && token == null) {

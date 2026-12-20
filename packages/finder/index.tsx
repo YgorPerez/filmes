@@ -1,7 +1,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { cardInfo, returnToShelf, withProgress } from './home'
-import { SeasonSelector, confirmSeason } from './phone-episodes'
+import { SeasonSelector } from './phone-episodes'
 import { episodePlayLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
@@ -60,7 +60,7 @@ import {
 import { EXIT_HINT, exitGuard } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
-import { Library, DownloadOptions, EpisodeDownload } from './downloads'
+import { Library, DownloadAction } from './downloads'
 import {
   Choice,
   Credential,
@@ -907,18 +907,12 @@ function Finder() {
     )
     return () => listener.remove()
   }, [])
-  const [transfer, setTransfer] = useState<{
-    person: string
-    id: string
-    progress: string
-  }>()
   useEffect(() => {
     if (device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
       (data: string) => {
         const entry: DownloadEvent = JSON.parse(data)
-        if ('id' in entry && !entry.show) return setTransfer(entry)
         setScreen((current) =>
           current.kind === 'library'
             ? {
@@ -1474,6 +1468,11 @@ function Finder() {
             <Text accessibilityRole="header" className={heading}>
               Downloads neste celular
             </Text>
+            <DownloadAction
+              client={client}
+              mode="edit"
+              title="Preferências de download"
+            />
             {!!screen.profiles.length && (
               <Text className={body}>
                 Escolha um perfil para assistir sem internet.
@@ -2057,38 +2056,32 @@ function Finder() {
                         )}
                       </Text>
                     </Choice>
-                    <DownloadOptions
-                      key={`download-${film.id}`}
-                      open={downloads}
-                      owner={viewers.length > 1 ? viewers[0].name : undefined}
-                      progress={
-                        transfer?.person === viewers[0].person &&
-                        transfer.id === film.id
-                          ? transfer.progress
-                          : undefined
+                    {viewers.length > 1 && (
+                      <Text className={label}>
+                        Baixar para {viewers[0].name}
+                      </Text>
+                    )}
+                    <DownloadAction
+                      client={client}
+                      mode="single"
+                      title="Baixar"
+                      key={film.id}
+                      save={(quality, cellular) =>
+                        afterDownload(
+                          () =>
+                            client.download(
+                              {
+                                quality,
+                                household,
+                                id: film.id,
+                                title: film.title,
+                              },
+                              viewers,
+                              cellular,
+                            ),
+                          () => library(viewers[0].person, viewers[0].name),
+                        )
                       }
-                      save={(quality, cellular) => {
-                        if (transfer)
-                          throw Object.assign(new Error(), { code: 'busy' })
-                        setTransfer({
-                          person: viewers[0].person,
-                          id: film.id,
-                          progress:
-                            'Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar',
-                        })
-                        return client
-                          .download(
-                            {
-                              quality,
-                              household,
-                              id: film.id,
-                              title: film.title,
-                            },
-                            viewers,
-                            cellular,
-                          )
-                          .finally(() => setTransfer(undefined))
-                      }}
                     />
                   </View>
                   <Ratings
@@ -2158,7 +2151,14 @@ function Finder() {
                       device.television
                         ? undefined
                         : (target) => (
-                            <EpisodeDownload
+                            <DownloadAction
+                              key={
+                                'episodes' in target
+                                  ? target.number
+                                  : target.episode
+                              }
+                              client={client}
+                              mode={'episodes' in target ? 'season' : 'single'}
                               title={
                                 'episodes' in target
                                   ? 'Baixar temporada ' + target.number
@@ -2179,12 +2179,6 @@ function Finder() {
                                       cellular,
                                     ),
                                   () => library(person, name),
-                                  'episodes' in target
-                                    ? {
-                                        season: target.number,
-                                        confirm: confirmSeason,
-                                      }
-                                    : undefined,
                                 )
                               }}
                             />

@@ -1,22 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Modal, ScrollView, Text, View } from 'react-native'
+import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import type { Season } from './client'
 import { theme } from './theme'
-
-export function confirmSeason(season: number) {
-  return new Promise<boolean>((resolve) => {
-    Alert.alert(
-      'Baixar temporada ' + season + '?',
-      'Todos os episódios desta temporada serão baixados.',
-      [
-        { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Baixar', onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    )
-  })
-}
 
 export function SeasonSelector({
   seasons,
