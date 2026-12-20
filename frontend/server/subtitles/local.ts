@@ -360,29 +360,36 @@ export async function audioSyncedFile(
   return vtt
 }
 
-/** A stateless fit to the playing track. The client owns the source/track
- * lifetime and applies cueMs * ratio + offset before its manual delay.
- * Never populate the legacy file-wide speech cache from a live request. */
-export function liveAlignment(value: unknown, autosync: boolean) {
+// For embedded or already retimed dialogue the player observes the actual
+// cue intervals. A provider id might instead resolve to the original file.
+function liveCues(value: object, autosync: boolean) {
+  if ('cues' in value)
+    return 'subtitle' in value ? null : speechSpans(value.cues)
   if (
-    !value ||
-    typeof value !== 'object' ||
     !('subtitle' in value) ||
-    !('speech' in value)
-  )
-    return null
-  if (
     typeof value.subtitle !== 'string' ||
     !/^[0-9a-f]{32}$/.test(value.subtitle)
   )
     return null
+  const vtt = autosync && keptSubtitle(value.subtitle)
+  return vtt ? spans(vtt) : []
+}
+
+/** A stateless fit to the playing track. The client owns the source/track
+ * lifetime and applies cueMs * ratio + offset before its manual delay.
+ * Never populate the legacy file-wide speech cache from a live request. */
+export function liveAlignment(value: unknown, autosync: boolean) {
+  if (!value || typeof value !== 'object' || !('speech' in value)) return null
+  const cues = liveCues(value, autosync)
+  if (!cues) return null
   if (Array.isArray(value.speech) && !value.speech.length)
     return { alignment: null }
   const speech = speechSpans(value.speech)
   if (!speech) return null
-  const vtt = autosync && keptSubtitle(value.subtitle)
-  if (!vtt) return { alignment: null }
-  const cues = spans(vtt)
+  return { alignment: autosync ? dialogueFit(speech, cues) : null }
+}
+
+function dialogueFit(speech: Span[], cues: Span[]) {
   // Require a run of dialogue, not isolated signs or a continuous song.
   if (
     speech.length < 20 ||
@@ -390,7 +397,7 @@ export function liveAlignment(value: unknown, autosync: boolean) {
     cues.length < 20 ||
     cues.length > MOST_SPANS
   )
-    return { alignment: null }
+    return null
   const best = align(speech, cues, true)
   if (
     best.ambiguous ||
@@ -398,6 +405,6 @@ export function liveAlignment(value: unknown, autosync: boolean) {
     best.score < best.before + GAIN ||
     best.score - best.typical < STANDS_OUT * (1 - best.typical)
   )
-    return { alignment: null }
-  return { alignment: { ratio: best.ratio, offset: best.offset } }
+    return null
+  return { ratio: best.ratio, offset: best.offset }
 }
