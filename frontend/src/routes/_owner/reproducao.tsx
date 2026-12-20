@@ -49,109 +49,86 @@ export const Route = createFileRoute('/_owner/reproducao')({
   pendingComponent: pendingShape('person'),
 })
 
-function AudioProfileRoute() {
-  const { pessoa, feito, erro } = Route.useSearch()
-  return (
-    <PlaybackSettings
-      profile={Route.useLoaderData()}
-      other={pessoa !== undefined}
-      done={feito === 'salvo'}
-      refusal={erro !== undefined}
-    />
-  )
-}
-
 const options = (list: typeof LANGUAGES) =>
   list.map(([value, label]) => ({ value, label }))
 const AUDIO_OPTIONS = options(PREFERRED_AUDIO)
 const LANGUAGE_OPTIONS = options(LANGUAGES)
 
-/** The page when her preferences could not be read. */
-function Unreadable({ title, back }: ReturnType<typeof headOf>) {
-  return (
-    <Screen
-      title={title}
-      lead="Preferências de reprodução do Finder."
-      back={back}
-    >
-      <Alert>
-        Não deu para ler suas preferências agora. Tente de novo daqui a pouco.
-      </Alert>
-    </Screen>
-  )
-}
-
-function PlaybackSettings({
-  profile,
-  other,
-  done,
-  refusal,
-}: {
-  profile: PlaybackProfileJson | null
-  other: boolean
-  done?: boolean
-  refusal?: boolean
-}) {
-  const { title, back } = headOf(profile, other)
-  if (profile === null) return <Unreadable title={title} back={back} />
-  const { profile: values } = profile
+function AudioProfileRoute() {
+  const { pessoa, feito, erro } = Route.useSearch()
+  const profile = Route.useLoaderData()
+  const { title, back } = headOf(profile, pessoa !== undefined)
   return (
     <Screen
       title={title}
       lead="Suas preferências valem no navegador, no celular e na TV."
       back={back}
     >
-      {done && <PlainNotice>Preferências salvas.</PlainNotice>}
-      {refusal && (
+      {feito === 'salvo' && <PlainNotice>Preferências salvas.</PlainNotice>}
+      {erro && (
         <Alert>Não deu para salvar. Confira as opções e tente de novo.</Alert>
       )}
-      <ValidatedForm
-        submit={audioProfileSubmit}
-        values={{ pessoa: profile.person }}
-        key={JSON.stringify(values)}
-        action={AUDIO_PROFILE_ACTION}
-        label={title}
-        className="flex flex-col gap-xl"
-      >
-        {(busy) => (
-          <>
-            <Section
-              id="tema"
-              title="Tema"
-              lead="O catálogo, as páginas de títulos, o player e a TV ficam sempre no tema escuro."
-            >
-              <SelectField
-                name="tema"
-                label="Tema no celular e na web"
-                options={options(THEME_OPTIONS)}
-                defaultValue={values.theme ?? 'system'}
-              />
-            </Section>
-            <AudioSection values={values} />
-            <SubtitleSection values={values} />
-            <AppearanceSection values={values} />
-            <Section
-              id="video"
-              title="Vídeo"
-              lead="Em Auto, o Finder segue o limite do aparelho. Para economizar dados, escolha 720p."
-            >
-              <SelectField
-                name="qualidade"
-                label="Qualidade"
-                options={PLAYBACK_QUALITIES}
-                defaultValue={String(values.maxResolution)}
-              />
-            </Section>
-            <EpisodeSection values={values} />
-            <Submit variant="primary" disabled={busy}>
-              Salvar preferências
-            </Submit>
-          </>
-        )}
-      </ValidatedForm>
-      <AvatarSection profile={profile} />
-      <PinSettings profile={profile} />
+      {profile ? (
+        <>
+          <Preferences profile={profile} title={title} />
+          <AvatarSection profile={profile} />
+          <PinSettings profile={profile} />
+        </>
+      ) : (
+        <Alert>Não deu para ler suas preferências. Tente de novo.</Alert>
+      )}
     </Screen>
+  )
+}
+
+function Preferences({
+  profile,
+  title,
+}: {
+  profile: PlaybackProfileJson
+  title: string
+}) {
+  const { profile: values } = profile
+  return (
+    <ValidatedForm
+      submit={audioProfileSubmit}
+      values={{ pessoa: profile.person }}
+      key={JSON.stringify(values)}
+      action={AUDIO_PROFILE_ACTION}
+      label={title}
+      className="flex flex-col gap-xl"
+    >
+      {(busy) => (
+        <>
+          <SelectField
+            name="tema"
+            label="Tema no celular e na web"
+            hint="Catálogo, títulos, player e TV ficam sempre no escuro."
+            options={options(THEME_OPTIONS)}
+            defaultValue={values.theme ?? 'system'}
+          />
+          <AudioSection values={values} />
+          <SubtitleSection values={values} />
+          <AppearanceSection values={values} />
+          <Section
+            id="video"
+            title="Vídeo"
+            lead="Auto segue o limite do aparelho. 720p economiza dados."
+          >
+            <SelectField
+              name="qualidade"
+              label="Qualidade"
+              options={PLAYBACK_QUALITIES}
+              defaultValue={String(values.maxResolution)}
+            />
+          </Section>
+          <EpisodeSection values={values} />
+          <Submit variant="primary" disabled={busy}>
+            Salvar preferências
+          </Submit>
+        </>
+      )}
+    </ValidatedForm>
   )
 }
 
@@ -228,7 +205,7 @@ function AudioSection({ values }: { values: PlaybackProfile }) {
     <Section
       id="audio"
       title="Áudio"
-      lead="Com áudio original, o Finder mantém a faixa principal. Se você escolher um idioma, o Finder tenta o alternativo quando ele faltar."
+      lead="Se faltar o idioma preferido, o Finder tenta o alternativo. Áudio original mantém a faixa principal."
     >
       <SelectField
         name="audio-preferido"
@@ -251,7 +228,7 @@ function SubtitleSection({ values }: { values: PlaybackProfile }) {
     <Section
       id="legendas"
       title="Legendas"
-      lead="Escolha os idiomas, quando mostrá-las e como aparecem. O primeiro idioma que o filme tiver começa sozinho, e o player lista os seus idiomas primeiro."
+      lead="O primeiro idioma disponível começa sozinho. Seus idiomas aparecem primeiro no player."
     >
       <SubtitleLanguages
         initial={[values.subtitleLanguage, ...values.subtitleFallbacks]}
@@ -292,7 +269,7 @@ function AppearanceSection({ values }: { values: PlaybackProfile }) {
     <Section
       id="aparencia-da-legenda"
       title="Aparência da legenda"
-      lead="Vale no navegador, no celular e na TV. Também dá para mudar no player, em Opções."
+      lead="Também dá para mudar em Opções no player."
     >
       <SubtitleAppearanceFields initial={values} />
     </Section>
