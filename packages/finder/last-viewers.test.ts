@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { personalClient } from './personal.ts'
 import { finderClient } from './client.ts'
 import {
   exitGuard,
@@ -142,4 +143,43 @@ await test('Back at Início warns once, and a second Back soon after closes', ()
   assert.equal(exit.press(13_000), 'warn')
   exit.reset()
   assert.equal(exit.press(13_500), 'warn')
+})
+
+await test('a signed-in phone launches as herself even after a group watched last', async () => {
+  const account = personalClient(async (_, body) =>
+    body.op === 'estado'
+      ? { signedIn: true }
+      : { profile: { handle: 'iara' }, lists: [] },
+  )
+  const client = finderClient(async () => {
+    return {
+      household: 'casa',
+      profiles: people,
+      last: { household: 'casa', chooser: 'bruno', people: ['bruno', 'iara'] },
+    }
+  })
+  const screen = await client.startPhone(account)
+  assert.equal(screen.kind, 'profiles')
+  assert.ok('start' in screen)
+  assert.deepEqual(screen.start?.viewers, [{ person: 'iara' }])
+})
+
+await test('a phone asks for a choice without a confirmed member and keeps her PIN', async () => {
+  const client = finderClient(async () => ({
+    household: 'casa',
+    profiles: people,
+    last: { household: 'casa', chooser: 'bruno', people: ['bruno'] },
+  }))
+  for (const handle of [null, 'vera', 'teo', 'revoked']) {
+    const account = personalClient(async (_, body) => {
+      if (body.op === 'estado') return { signedIn: handle !== null }
+      if (!handle || handle === 'revoked') throw new Error('No account')
+      return { profile: { handle }, lists: [] }
+    })
+    const screen = await client.startPhone(account)
+    assert.equal(screen.kind, 'profiles')
+    assert.ok(!('start' in screen) || !screen.start)
+    if (handle === 'teo')
+      assert.equal(pickerStart(screen.profiles, screen.last).focus, 'teo')
+  }
 })

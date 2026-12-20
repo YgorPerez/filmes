@@ -31,6 +31,45 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SourceTest {
+    /** Two languages in each stream, with the first track playing. */
+    @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class BilingualTitle {
+        @org.robolectric.annotation.Implementation fun addListener(value: Player.Listener) { PlayerEvents.listener = value }
+        @org.robolectric.annotation.Implementation fun getCurrentTracks(): Tracks {
+            fun group(mime: String): Tracks.Group {
+                val formats = listOf("en", "pt").map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }
+                return Tracks.Group(TrackGroup(*formats.toTypedArray()), false,
+                    intArrayOf(C.FORMAT_HANDLED, C.FORMAT_HANDLED), booleanArrayOf(true, false))
+            }
+            return Tracks(listOf(group("audio/mp4a-latm"), group("text/vtt")))
+        }
+    }
+
+    @Config(shadows = [SilentTitle::class, BilingualTitle::class])
+    @Test fun thePhoneShowsTheCurrentTracksBeforeOfferingAlternatives() {
+        start()
+        fun entry(prefix: String) = screen.allViews.single {
+            it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
+        }
+        bar("Áudio").performClick()
+        assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Faixa 2") == true })
+        entry("Faixa, Faixa 1 · Inglês").performClick()
+        entry("Faixa 2 · Português").performClick()
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
+        closePanel()
+        bar("Legendas").performClick()
+        entry("Atraso da legenda, 0,0 s").performClick()
+        shownButton("+0,1 s").performClick()
+        entry("Voltar ao menu").performClick()
+        entry("Atraso da legenda, +0,1 s")
+        entry("Idioma e faixa, Inglês 1").performClick()
+        entry("Português 1, embutida").performClick()
+        assertEquals(2, player.trackSelectionParameters.overrides.size)
+        shownButton("Sem legendas").performClick()
+        assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
+    }
+
     class Phone : ViewingActivity() {
         // No subtitle lookup leaves the test: the lookup is SubtitlesTest's.
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
@@ -113,12 +152,6 @@ class SourceTest {
 
     private fun shownButton(label: String) =
         screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label") }
-
-    /** A row of the side panel, which "Áudio e legendas" opens when it is closed. */
-    private fun panelRow(label: String): Button {
-        if (screen.allViews.none { it is Button && it.isShown && it.text == "Fechar" }) bar("Áudio e legendas").performClick()
-        return shownButton(label)
-    }
 
     /** Opções' [row], opened; then its choice [label]. */
     private fun option(row: String, label: String): Button {
@@ -329,16 +362,16 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun opcoesListsTheWebsRowsAndReproducaoLeavesForTheProfileSettings() {
+    @Test fun opcoesKeepsPlaybackSettingsAndReproducaoLeavesForTheProfileSettings() {
         val opened = mutableListOf<String>()
         PlaybackSettingsLink.open = { opened += it }
         try {
             intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara","details":{"title":"Farol"}}""")
             start()
             bar("Opções").performClick()
-            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Aparência da legenda", "menu:Você › Reprodução"),
+            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Você › Reprodução"),
                 screen.allViews.filter { it.isShown && (it.tag as? String)?.startsWith("menu:") == true }.map { it.tag }.toList())
-            // The bar is the web's on a touch screen: Velocidade is only in Opções, Detalhes at the top.
+            // On the phone: Velocidade is only in Opções, Detalhes at the top.
             assertTrue(screen.allViews.none { it.contentDescription == "Velocidade" })
             assertTrue(bar("Detalhes").isShown)
             screen.allViews.single { it.isShown && it.tag == "menu:Você › Reprodução" }.performClick()
@@ -383,26 +416,37 @@ class SourceTest {
         screen.allViews.filterIsInstance<PlayerControls>().single().hide()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
-        bar("Áudio e legendas").performClick()
-        assertTrue(shown().contains("Fechar"))
+        bar("Áudio").performClick()
+        assertTrue(shown().containsAll(listOf("Fechar", "Faixa")))
+        assertFalse("Aparência da legenda" in shown())
+        closePanel()
+        bar("Legendas").performClick()
+        assertTrue(shown().containsAll(listOf("Idioma e faixa", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
+        assertFalse("Faixa" in shown())
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun opcoesShowsTheChoosersAparenciaDaLegendaAndAPickChangesItForThisViewing() {
+    @Test fun legendasShowsTheChoosersAparenciaDaLegendaAndAPickChangesItForThisViewing() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white","subtitleEdge":"none",
             "subtitleBackground":75,"subtitleFont":"sans","subtitlePosition":"bottom"}}""")
         start()
-        // Set on the web as Com fundo; Opções says so, after Qualidade.
-        assertEquals("Com fundo", optionValue("Aparência da legenda"))
-        option("Aparência da legenda", "Amarelo clássico").performClick()
-        assertEquals("Amarelo clássico", optionValue("Aparência da legenda"))
-        option("Aparência da legenda", "Personalizar").performClick()
+        fun appearance(value: String) = run {
+            closePanel()
+            bar("Legendas").performClick()
+            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value" }
+        }
+        appearance("Com fundo").performClick()
+        shownButton("Amarelo clássico").performClick()
+        appearance("Amarelo clássico").performClick()
+        shownButton("Personalizar").performClick()
         shownButton("Muito grande").performClick()
-        assertEquals("Personalizada", optionValue("Aparência da legenda"))
+        appearance("Personalizada")
+        phone.worker.runAll()
+        assertEquals("x-large", phone.store.appearance("bruno")?.size)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
