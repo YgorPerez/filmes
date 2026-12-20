@@ -33,6 +33,7 @@ export type SessionSource = {
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
   readonly canShareVoting?: boolean
+  readonly shared?: SessionView['shared']
   /** Who votes on this screen (#2172), her standing Votos by film, while
    * she may vote: a Presente, the Votos open. */
   readonly voter?: {
@@ -131,7 +132,7 @@ export async function sessionView(
   source: SessionSource,
   viewer: SessionViewer,
 ): Promise<SessionView> {
-  const { billboard, waiting, date, invite, canConfirm } = source
+  const { billboard, waiting, date } = source
   const waitingSet = new Set(waiting)
   const cards = withVotes(
     await cardsOf(engine, billboard, viewer),
@@ -156,20 +157,31 @@ export async function sessionView(
     cards,
     ...(tonight && { tonight }),
     ...(allYes.length > 0 && { allYes: [...allYes] }),
-    ...(invite && billboard.open && !tonight?.confirmed && { invite }),
-    ...(canConfirm &&
-      billboard.open &&
-      !tonight?.confirmed && { canConfirm: true as const }),
-    ...(source.canShareVoting &&
-      billboard.open &&
+    ...(billboard.open &&
       !tonight?.confirmed &&
-      billboard.attendees.length >= 2 &&
-      billboard.attendees.every((p) => waitingSet.has(p.slug)) && {
-        canShareVoting: true as const,
-      }),
-    ...(source.voter &&
-      billboard.open &&
-      !tonight?.confirmed && { canVote: true as const }),
+      votingOptions(source, waitingSet)),
   }
   return { ...view, revision: revisionOf(view) }
+}
+
+function votingOptions(source: SessionSource, waiting: ReadonlySet<string>) {
+  const { invite, canConfirm, voter } = source
+  return {
+    ...(invite && { invite }),
+    ...(canConfirm && { canConfirm: true as const }),
+    ...sharedOptions(source, waiting),
+    ...(voter && { canVote: true as const }),
+  }
+}
+
+function sharedOptions(
+  { canShareVoting, shared, billboard }: SessionSource,
+  waiting: ReadonlySet<string>,
+) {
+  if (!canShareVoting) return {}
+  if (shared) return { shared }
+  const { attendees } = billboard
+  return attendees.length >= 2 && attendees.every((p) => waiting.has(p.slug))
+    ? { canShareVoting: true as const }
+    : {}
 }

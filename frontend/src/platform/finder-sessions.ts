@@ -82,7 +82,7 @@ const isText = (value: unknown, max: number): value is string =>
 /** `sessao-votar`: her Voto, as herself. */
 const vote: SessionAct = async (body, engine, poster) => {
   const asked = voteAsked(body)
-  if (!asked || !SESSION.test(asked.session)) return invalid()
+  if (!asked || asked.shared || !SESSION.test(asked.session)) return invalid()
   const { session, film } = asked
   const cast = await voteNow(engine, session, () =>
     engine.run(

@@ -7,6 +7,7 @@ import { readAnySession, sessionAttendees } from '../sessions/file.ts'
 import {
   castVotesNow,
   latestVotes,
+  sharedTurnOf,
   waitingOf,
   type CastVotesRequest,
 } from '../sessions/votes.ts'
@@ -72,6 +73,7 @@ export const tvSessionRead = Effect.fnUntraced(function* (
       attendees: model.attendees.map((p) => ({ ...p, label: p.name })),
     },
     waiting: waitingOf(front),
+    shared: votes ? sharedTurnOf(front) : undefined,
     date: pyStrValue(front.get('date') ?? ''),
     mine: front.get('tv_device') === group.id,
     votes: votes ? Object.fromEntries(latestVotes(front, voter)) : {},
@@ -87,6 +89,8 @@ export const tvVote = Effect.fnUntraced(function* (
   session: string,
   person: string,
   votes: CastVotesRequest['votes'],
+  shared?: CastVotesRequest['shared'],
+  deck?: string[],
 ) {
   const group = yield* groupMembers(token)
   const { attendees } = yield* casaSession(group, session)
@@ -95,7 +99,7 @@ export const tvVote = Effect.fnUntraced(function* (
       'invalid_usage',
       'Esta Pessoa não está entre os Presentes da Sessão.',
     )
-  return yield* castVotesNow({ session, person, votes })
+  return yield* castVotesNow({ session, person, votes, shared, deck })
 })
 
 /** How many Sessões the device lists: the latest of its Casa. */
