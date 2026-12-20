@@ -106,7 +106,9 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
   context,
 }) => {
   await loginAsBruno(page)
-  await page.goto('/voce')
+  await saved(page)
+  await tab(page, 'Você').click()
+  await expect(page).toHaveURL(/\/voce$/)
   await saved(page)
   await expect(page.locator('h1')).toContainText('Bruno')
   const response = await page.goto('/filme/tt9000601')
@@ -115,6 +117,7 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
   await context.setOffline(true)
   await tab(page, 'Você').click()
   await expect(page.getByText(/Cópia salva/)).toBeVisible()
+  await expect(page.locator('h1')).toHaveText('Você')
   const cold = await context.newPage()
   await cold.goto('/voce')
   await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()

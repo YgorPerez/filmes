@@ -61,20 +61,18 @@ function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
       action="/inicio/pular"
     >
       {(skipping) => (
-        <>
-          <button
-            type="submit"
-            aria-label={skipping ? undefined : guide.skipLabel(name)}
-            disabled={skipping}
-            className={buttonVariants({ variant: 'link', className: 'px-sm' })}
-          >
-            <BusyLabel
-              busy={skipping}
-              label={guide.skip}
-              pending={guide.skipping}
-            />
-          </button>
-        </>
+        <button
+          type="submit"
+          aria-label={skipping ? undefined : guide.skipLabel(name)}
+          disabled={skipping}
+          className={buttonVariants({ variant: 'link', className: 'px-sm' })}
+        >
+          <BusyLabel
+            busy={skipping}
+            label={guide.skip}
+            pending={guide.skipping}
+          />
+        </button>
       )}
     </ValidatedForm>
   )
@@ -303,12 +301,7 @@ function StepContent({
   fewRatings,
   lead,
   skip,
-}: Pick<
-  StepProps,
-  'step' | 'person' | 'mcpUrl' | 'ratings' | 'needed' | 'fewRatings' | 'lead'
-> & {
-  skip: boolean
-}) {
+}: Omit<StepProps, 'n'> & { skip: boolean }) {
   return step.step === 'taste' && lead ? (
     <>
       <Suspense fallback={null}>
@@ -343,16 +336,8 @@ function StepContent({
 }
 
 /** A pending step: its line, then its content. */
-function Pending({
-  step,
-  n,
-  person,
-  mcpUrl,
-  ratings,
-  needed,
-  fewRatings,
-  lead,
-}: StepProps) {
+function Pending({ n, ...content }: StepProps) {
+  const { step, lead } = content
   const { guide } = HOME
   // The first visit's Meu gosto is "Traga o seu gosto" (#1512).
   const copy =
@@ -366,31 +351,15 @@ function Pending({
         <span className="sr-only">, {guide.state.pending}</span>
       </h3>
       <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
-      <StepContent
-        step={step}
-        person={person}
-        mcpUrl={mcpUrl}
-        ratings={ratings}
-        needed={needed}
-        fewRatings={fewRatings}
-        lead={lead}
-        skip
-      />
+      <StepContent {...content} skip />
     </StepFrame>
   )
 }
 
 /** A skipped step: its title with "pulado · Retomar" on one line, the
  * whole line opening it again; open, "Retomar" reads "Fechar". */
-function Skipped({
-  step,
-  n,
-  person,
-  mcpUrl,
-  ratings,
-  needed,
-  fewRatings,
-}: StepProps) {
+function Skipped({ n, ...content }: StepProps) {
+  const { step } = content
   const { guide } = HOME
   const copy = guide.steps[step.step]
   return (
@@ -410,16 +379,7 @@ function Skipped({
         </summary>
         <div className="mt-sm flex flex-col items-start gap-sm">
           <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
-          <StepContent
-            step={step}
-            person={person}
-            mcpUrl={mcpUrl}
-            ratings={ratings}
-            needed={needed}
-            fewRatings={fewRatings}
-            lead={false}
-            skip={false}
-          />
+          <StepContent {...content} lead={false} skip={false} />
         </div>
       </details>
     </StepFrame>

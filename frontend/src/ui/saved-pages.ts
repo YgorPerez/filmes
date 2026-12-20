@@ -1,3 +1,4 @@
+import { plainClick } from './came-from'
 import { openStorage } from './billboard-marks'
 import type { useRouter } from '@tanstack/react-router'
 
@@ -16,27 +17,10 @@ type Saved = {
 }
 type Shelf = { person: string | null; pages: Saved[] }
 
-function read(storage: Storage, person: string | null): Shelf {
-  const shelf = JSON.parse(storage.getItem(key) ?? 'null') as Shelf | null
-  if (shelf?.person !== person) {
-    storage.removeItem(key)
-    return { person, pages: [] }
-  }
-  return {
-    person,
-    pages: shelf.pages.filter((page) => Date.now() - page.at < week),
-  }
-}
-
 function destinations(main: Element) {
   const links = new Map<string, string>()
-  for (const link of main.querySelectorAll('a[href]')) {
-    if (
-      !(link instanceof HTMLAnchorElement) ||
-      link.origin !== location.origin ||
-      !eligible.test(link.pathname)
-    )
-      continue
+  for (const link of main.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (!localPage(link)) continue
     const label =
       link.innerText.trim() ||
       link.getAttribute('aria-label') ||
@@ -46,7 +30,7 @@ function destinations(main: Element) {
   return [...links].slice(0, 150)
 }
 
-function capture(path: string, at: number): Saved | null {
+function capture(path: string): Saved | null {
   const main =
     document.querySelector('main') ?? document.querySelector('#conteudo')
   if (!main || !eligible.test(location.pathname)) return null
@@ -62,7 +46,7 @@ function capture(path: string, at: number): Saved | null {
     .join('\n')
   return {
     path,
-    at,
+    at: Date.now(),
     title: document.title,
     text: text.slice(0, 24000),
     links: destinations(main),
@@ -70,56 +54,39 @@ function capture(path: string, at: number): Saved | null {
 }
 
 type Router = ReturnType<typeof useRouter>
-function save(storage: Storage, shelf: Shelf, router: Router) {
-  if (!navigator.onLine) return
+function update(pages: Saved[], router: Router) {
+  const { matches } = router.state
+  if (matches.some((match) => match.status === 'notFound'))
+    return pages.filter((item) => item.path.split('?')[0] !== location.pathname)
+  if (matches.some((match) => match.status !== 'success')) return pages
   const path = location.pathname + location.search
-  if (router.state.matches.some((match) => match.status === 'notFound')) {
-    // A denied page also invalidates its filtered and paged variants.
-    shelf.pages = shelf.pages.filter(
-      (item) => item.path.split('?')[0] !== location.pathname,
-    )
-    try {
-      storage.setItem(key, JSON.stringify(shelf))
-    } catch {
-      storage.removeItem(key)
-    }
-    return
-  }
-  if (router.state.matches.some((match) => match.status !== 'success')) return
-  const page = capture(path, Date.now())
-  if (!page) return
-  shelf.pages = [
-    page,
-    ...shelf.pages.filter((item) => item.path !== path),
-  ].slice(0, 50)
-  persist(storage, shelf)
+  const page = capture(path)
+  if (!page) return pages
+  const others = pages.filter(
+    (item) => item.path !== path && Date.now() - item.at < week,
+  )
+  return [page, ...others].slice(0, 50)
 }
 function persist(storage: Storage, shelf: Shelf) {
   while (shelf.pages.length) {
     try {
-      storage.setItem(key, JSON.stringify(shelf))
-      break
+      return storage.setItem(key, JSON.stringify(shelf))
     } catch {
       shelf.pages.pop()
     }
   }
+  storage.removeItem(key)
 }
 function openOffline(event: MouseEvent, person: string | null) {
-  if (navigator.onLine || modified(event)) return
+  if (navigator.onLine || !plainClick(event)) return
   const link = event.target instanceof Element && event.target.closest('a')
   if (!link || !localPage(link)) return
   event.preventDefault()
   event.stopPropagation()
   // A single offline navigation from a verified tab. A cold start
   // cannot unlock a private shelf by reading its account identifier.
-  sessionStorage.setItem(
-    key,
-    JSON.stringify({
-      person,
-      path: link.pathname + link.search,
-      at: Date.now(),
-    }),
-  )
+  const path = link.pathname + link.search
+  sessionStorage.setItem(key, JSON.stringify({ person, path, at: Date.now() }))
   location.assign(link.href)
 }
 function localPage(link: HTMLAnchorElement) {
@@ -130,69 +97,48 @@ function localPage(link: HTMLAnchorElement) {
     eligible.test(link.pathname)
   )
 }
-function modified(event: MouseEvent) {
-  return (
-    event.button ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey ||
-    event.altKey
-  )
-}
 
 export function listen(router: Router, person: string | null) {
   const storage = openStorage()
   if (!storage) return
-  let shelf: Shelf
-  try {
-    sessionStorage.removeItem(key)
-    shelf = read(storage, person)
-  } catch {
-    return
+  const controller = new AbortController()
+  const { signal } = controller
+  const stop = () => controller.abort()
+  sessionStorage.removeItem(key)
+  const read = () => JSON.parse(storage.getItem(key) ?? 'null') as Shelf | null
+  if (read()?.person !== person) storage.removeItem(key)
+  const save = () => {
+    if (signal.aborted || !navigator.onLine) return
+    const saved = read()
+    if (saved && saved.person !== person) return stop()
+    persist(storage, { person, pages: update(saved?.pages ?? [], router) })
   }
-  let active = true
-  let frame = 0
-  function ready() {
-    cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => {
-      if (active && storage) save(storage, shelf, router)
-    })
-  }
-  function purge() {
-    active = false
-    storage?.removeItem(key)
-    sessionStorage.removeItem(key)
-  }
-  function changed(event: StorageEvent) {
-    if (event.key !== key) return
-    if (!event.newValue) {
-      active = false
-      return
-    }
-    const next = JSON.parse(event.newValue) as Shelf
-    if (next.person !== person) active = false
-    else shelf = next
-  }
-  function submit(event: SubmitEvent) {
-    if (
-      event.target instanceof HTMLFormElement &&
-      new URL(event.target.action).pathname === '/auth/logout'
-    )
-      purge()
-  }
-  function click(event: MouseEvent) {
-    if (active) openOffline(event, person)
-  }
-  save(storage, shelf, router)
-  const unsubscribe = router.subscribe('onResolved', ready)
-  window.addEventListener('storage', changed)
-  document.addEventListener('click', click, true)
-  document.addEventListener('submit', submit, true)
-  return () => {
-    unsubscribe()
-    cancelAnimationFrame(frame)
-    window.removeEventListener('storage', changed)
-    document.removeEventListener('click', click, true)
-    document.removeEventListener('submit', submit, true)
-  }
+  save()
+  const unsubscribe = router.subscribe('onRendered', save)
+  signal.addEventListener('abort', unsubscribe)
+  window.addEventListener(
+    'storage',
+    (event) => {
+      if (event.key === key && !event.newValue) stop()
+    },
+    { signal },
+  )
+  document.addEventListener('click', (event) => openOffline(event, person), {
+    signal,
+    capture: true,
+  })
+  document.addEventListener(
+    'submit',
+    (event) => {
+      if (
+        event.target instanceof HTMLFormElement &&
+        new URL(event.target.action).pathname === '/auth/logout'
+      ) {
+        stop()
+        storage.removeItem(key)
+      }
+    },
+    { signal, capture: true },
+  )
+  return stop
 }
