@@ -93,7 +93,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private fun reconnect() {
         if (!worker.isShutdown) worker.execute {
             runCatching {
-                if (store.hasEvents()) requests.refreshDownloads()
+                if (store.hasEvents()) {
+                    requests.refreshDownloads()
+                    reactApplicationContext.emitDeviceEvent("FinderViewingSync", null)
+                }
             }
             if (!reactApplicationContext.isTelevision() && store.pendingSync()) runCatching {
                 if (account.reader() == null && account.signedIn()) account.read("perfil")
@@ -366,6 +369,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 val token = store.deviceToken()
+                if (action == "notas-pendentes") {
+                    val input = JSONObject(requireNotNull(body))
+                    val access = requireNotNull(token)
+                    val author = JSONObject().put("person", input.getString("person"))
+                    if (input.has("id")) store.viewingChoices(access, input)
+                    if (input.optBoolean("mine")) runCatching { requests.sendViewings(access) }
+                    promise.resolve(store.viewingChoices(access, author).toString())
+                    return@execute
+                }
                 if (action == "assistida") {
                     val synced = requests.saveViewing(requireNotNull(token), JSONObject(requireNotNull(body)))
                     promise.resolve(JSONObject().put("pending", !synced).toString())

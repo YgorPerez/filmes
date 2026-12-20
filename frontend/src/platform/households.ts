@@ -2651,6 +2651,12 @@ type Play = (
   body: Record<string, unknown>,
 ) => Promise<Response>
 
+function viewingReply(saved: Outcome<{ saved: boolean; conflict?: number }>) {
+  // Older Finders remove a queued entry on every 2xx response.
+  if (saved.exitCode === 0 && saved.output.conflict !== undefined)
+    return response(saved.output, 409)
+  return result(saved)
+}
 function viewingDetails(body: Record<string, unknown>) {
   const details = syncDetails(body)
   if (!details || body.manual === undefined) return details
@@ -2660,7 +2666,10 @@ function viewingDetails(body: Record<string, unknown>) {
     body.episodeId !== undefined
   )
     return null
-  return { ...details, manual: true }
+  const { expectedRating } = body
+  if (expectedRating !== undefined && typeof expectedRating !== 'number')
+    return null
+  return { ...details, manual: true, expectedRating }
 }
 
 function syncDetails(body: Record<string, unknown>) {
@@ -2709,7 +2718,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     if (target === null || typeof target === 'string') return invalid()
     const data = { id, person, film, day, position }
     const event = { ...data, ...details, target }
-    return result(await engine.run(tvSync(token, event)))
+    return viewingReply(await engine.run(tvSync(token, event)))
   },
   posicao: (engine, token, body) => reportPosition(engine, token, body),
   explorar: async (engine, token, { person, filters, field, query }) => {

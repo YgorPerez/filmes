@@ -27,6 +27,34 @@ class FinderRequestsTest {
     private val store get() = FinderStore(app) { key }
     private val queue get() = DeviceRecords(app) { key }
 
+    @Test fun onlyTheOriginalViewerResolvesAndAnUnrelatedEditStillArrives() {
+        val device = store
+        device.pair(token)
+        val roster = JSONObject("""{"household":"home","profiles":[{"person":"iara","membership":"one"},{"person":"bruno","membership":"two"}]}""")
+        device.rememberLocks(token, token, roster)
+        val first = JSONObject("""{"film":"tt9000102","viewers":[{"person":"iara","rating":7}]}""")
+        val id = device.saveViewing(token, first).single()
+        val other = device.saveViewing(token, first.put("film", "tt9000103"))
+        device.sendViewings(token) {
+            if (it.getString("id") == id) 409 to """{"conflict":4}""" else 200 to """{"saved":true}"""
+        }
+        assertFalse(device.pendingViewing(other))
+        device.sendViewings(token) { error("The author has not chosen yet") }
+        fun rows(input: JSONObject) = device.viewingChoices(token, input).getJSONArray("choices")
+        val author = JSONObject().put("person", "iara")
+        val choice = JSONObject().put("person", "bruno").put("id", id).put("mine", true).put("current", 4)
+        assertEquals(0, rows(choice).length())
+        assertEquals(7, rows(author).getJSONObject(0).getInt("mine"))
+        assertEquals(0, rows(choice.put("person", "iara")).length())
+        device.sendViewings(token) {
+            assertEquals(4, it.getInt("expectedRating"))
+            409 to """{"conflict":6}"""
+        }
+        assertEquals(6, rows(choice).getJSONObject(0).getInt("current"))
+        rows(choice.put("mine", false).put("current", 6))
+        assertFalse(device.pendingViewing(setOf(id)))
+    }
+
     @Test fun reconnectResendsOnlyTheOriginalViewingAfterRenewalAndKeepsItsReceipt() {
         val device = store
         device.pair(token)

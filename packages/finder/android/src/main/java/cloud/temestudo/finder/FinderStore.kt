@@ -302,7 +302,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             val id = java.util.UUID.randomUUID().toString()
             ids.add(id)
             rows.put(id, JSONObject().put("person", person).put("household", casa)
-                .put("film", film).put("rating", viewer.opt("rating")).put("id", id)
+                .put("title", body.opt("title")).put("film", film).put("rating", viewer.opt("rating")).put("id", id)
                 .put("at", at).put("day", day).put("membership", revision)
                 .put("completed", true).put("position", 0).put("manual", true))
         }
@@ -316,21 +316,55 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         ids.any { rows.has(it) }
     }
 
-    fun sendViewings(token: String, post: (JSONObject) -> Int) {
+    private fun allowed(token: String, row: JSONObject): Boolean {
+        val person = row.getString("person")
+        return deviceToken() == token && household == row.getString("household") &&
+            membership(person) == row.getString("membership") && !locked(person)
+    }
+
+    private fun writeViewings(rows: JSONObject) =
+        preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+
+    // Compare the displayed conflict again before resolving. Never act on
+    // a different profile's row, even if a stale screen retained its ID.
+    fun viewingChoices(token: String, input: JSONObject): JSONObject = synchronized(DownloadStore.lock) {
+        val rows = viewings()
+        val person = input.getString("person")
+        val choices = org.json.JSONArray()
+        for (id in rows.keys().asSequence().toList()) {
+            val row = rows.getJSONObject(id)
+            if (row.getString("person") != person || !row.has("conflict") || !allowed(token, row)) continue
+            val current = row.getInt("conflict")
+            if (input.optString("id") == id && input.optInt("current", -1) == current) {
+                if (input.getBoolean("mine")) {
+                    row.remove("conflict")
+                    row.put("expectedRating", current)
+                } else rows.remove(id)
+                writeViewings(rows)
+                continue
+            }
+            choices.put(JSONObject().put("id", id).put("day", row.getString("day"))
+                .put("title", row.optString("title", row.getString("film")))
+                .put("mine", row.getInt("rating")).put("current", current))
+        }
+        JSONObject().put("choices", choices)
+    }
+
+    fun sendViewings(token: String, post: (JSONObject) -> Pair<Int, String>) {
         val batch = synchronized(DownloadStore.lock) { viewings() }
         for (id in batch.keys()) {
             val row = batch.getJSONObject(id)
-            val person = row.getString("person")
-            val allowed = synchronized(DownloadStore.lock) {
-                deviceToken() == token && household == row.getString("household") &&
-                    membership(person) == row.getString("membership") && !locked(person)
-            }
-            if (!allowed) continue
-            if (post(row) !in 200..299) continue
+            if (row.has("conflict") || !synchronized(DownloadStore.lock) { allowed(token, row) }) continue
+            val (status, json) = post(row)
+            if (status !in 200..299 && status != 409) continue
+            val reply = JSONObject(json)
             synchronized(DownloadStore.lock) {
                 val rows = viewings()
-                rows.remove(id)
-                preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+                val pending = rows.optJSONObject(id) ?: return@synchronized
+                if (!allowed(token, pending) || pending.toString() != row.toString()) return@synchronized
+                if (reply.has("conflict")) pending.put("conflict", reply.getInt("conflict"))
+                else if (reply.optBoolean("saved")) rows.remove(id)
+                writeViewings(rows)
             }
         }
     }

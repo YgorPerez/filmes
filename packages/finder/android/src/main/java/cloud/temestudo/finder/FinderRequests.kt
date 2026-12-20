@@ -140,8 +140,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         return transport.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)
-            if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
-            it.code to if (it.isSuccessful || action == "resolver") it.body?.string().orEmpty() else ""
+            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar")
+            if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
+            it.code to if (readable || action == "resolver") it.body?.string().orEmpty() else ""
         }
     }
 
@@ -172,8 +173,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return !store.pendingViewing(ids)
     }
 
-    private fun sendViewings(token: String) {
-        store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()).first }
+    fun sendViewings(token: String) {
+        store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()) }
     }
 
     private fun sync(token: String) {

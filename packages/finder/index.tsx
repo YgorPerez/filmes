@@ -129,6 +129,7 @@ import {
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
+import { ViewingChoices } from './viewing-choices'
 import { SessionScreen } from './session-screen'
 import { SessionsScreen } from './sessions-screen'
 import {
@@ -2344,13 +2345,24 @@ function Finder() {
                   key={[film.id, ...attendees].join('/')}
                   viewers={viewers}
                   save={(ratings) =>
-                    client.watched(film.id, attendees, ratings)
+                    client
+                      .watched(film.id, attendees, ratings, film.title)
+                      .finally(() => setViewingRevision((r) => r + 1))
                   }
                 />
               )}
               {!device.television && film.kind !== 'show' && film.synopsis && (
                 <Text className="text-body-l text-fg">{film.synopsis}</Text>
               )}
+              {screen.viewers.length === 1 &&
+                viewers.length === 1 &&
+                primary.person === chooser.person && (
+                  <ViewingChoices
+                    key={primary.person + viewingRevision}
+                    person={primary.person}
+                    request={network}
+                  />
+                )}
               <TitleSections
                 title={film.title}
                 group={viewers.length > 1}
@@ -2365,6 +2377,7 @@ function Finder() {
                           film.id,
                           attendees,
                           ratings,
+                          film.title,
                         )
                         setViewingRevision((revision) => revision + 1)
                         return result
@@ -2479,6 +2492,13 @@ function Finder() {
                     ),
                   })
                 })}
+              {screen.viewers.length === 1 && (
+                <ViewingChoices
+                  key={primary.person}
+                  person={primary.person}
+                  request={network}
+                />
+              )}
               <Catalog
                 recovery={
                   screen.recovery

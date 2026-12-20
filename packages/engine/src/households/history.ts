@@ -1542,6 +1542,7 @@ export const castTitles = Effect.fnUntraced(function* (
 
 interface PlaybackEvent extends TvViewer {
   manual?: boolean
+  expectedRating?: number
   membership?: string
   target?: EpisodeTarget
   id: string
@@ -1551,6 +1552,20 @@ interface PlaybackEvent extends TvViewer {
   completed?: boolean
   position: number
 }
+
+const manualConflict = Effect.fnUntraced(function* (
+  viewer: Person,
+  event: PlaybackEvent,
+) {
+  if (!event.manual || event.rating === undefined) return
+  const current = (yield* items(viewer, 'seen')).find(
+    (s) =>
+      s.target === event.film && s.watched === event.day && s.source === source,
+  )?.rating
+  const score = current == null ? 0 : current * 2
+  if (score !== event.rating && score !== (event.expectedRating ?? 0))
+    return score
+})
 
 export const tvSync = Effect.fnUntraced(function* (
   token: string,
@@ -1568,6 +1583,8 @@ export const tvSync = Effect.fnUntraced(function* (
       const viewer = members.find((p) => p.slug === person)!
       const events = viewer.playbackEvents ?? []
       if (events.includes(id)) return { saved: true }
+      const conflict = yield* manualConflict(viewer, event)
+      if (conflict !== undefined) return { saved: false, conflict }
       const item = yield* positionTarget(db, film, event.target)
       const at = viewingTime(event, yield* Clock.currentTimeMillis)
       const next = reconcile(viewer, event, h.slug, at)
@@ -1589,13 +1606,17 @@ export const tvSync = Effect.fnUntraced(function* (
   )
 })
 
+function acceptedRating(event: PlaybackEvent, stale: boolean) {
+  return stale && !event.manual ? undefined : event.rating
+}
 function rate(p: Person, event: PlaybackEvent, at?: number) {
   const playbackRatings = new Map(p.playbackRatings)
   const key = event.target?.episode ?? event.film + ':' + event.day
   const last = playbackRatings.get(key)
-  const stale = last !== undefined && (at === undefined || at <= last)
-  const rating = stale ? undefined : event.rating
-  if (rating !== undefined && at !== undefined) playbackRatings.set(key, at)
+  const stale = last !== undefined && (at ?? -Infinity) <= last
+  const rating = acceptedRating(event, stale)
+  if (rating !== undefined && at !== undefined)
+    playbackRatings.set(key, last === undefined ? at : Math.max(at, last))
   return { rating, playbackRatings }
 }
 

@@ -501,7 +501,8 @@ export function Ratings({
   if (status === 'pending')
     return (
       <Text className={label}>
-        Salvo neste aparelho. Envio automático quando houver conexão.
+        Salvo neste aparelho. Sem conflito, o envio é automático quando houver
+        conexão.
       </Text>
     )
   if (status === 'saved')
