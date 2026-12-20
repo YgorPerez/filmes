@@ -103,12 +103,27 @@ test('first playback corrects file dialogue in place and keeps one keyboard dela
   await expect
     .poll(async () => (await showing(video)).start)
     .toBeCloseTo(4.1, 3)
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    const sought = new Promise<void>((resolve) =>
+      v.addEventListener('seeked', () => resolve(), { once: true }),
+    )
+    v.currentTime = 31
+    await sought
+  })
+  const scene = page.waitForRequest(/filmes\/listen\?.*scene=/)
   await panel
     .getByRole('button', { name: 'Sincronizar de novo' })
     .press('Enter')
   await expect
     .poll(async () => (await showing(video)).start)
     .toBeCloseTo(1.1, 3)
+  const read = new URL((await scene).url())
+  expect(Number(read.searchParams.get('scene'))).toBeGreaterThanOrEqual(31)
+  expect(
+    await video.evaluate(
+      (v: HTMLVideoElement) => !v.paused && v.currentTime >= 31,
+    ),
+  ).toBe(true)
 })
 
 test('a browser without audio selection cannot borrow timing from a dual audio file', async ({
