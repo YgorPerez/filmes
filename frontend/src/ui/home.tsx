@@ -42,19 +42,7 @@ import { REMOVE_CONTINUE } from './social-labels'
 import { LinkList } from './ds/fold-row'
 import { TAB_LANDINGS } from './dates'
 import { useInstallPath } from './page-pending'
-
-// Keep the no-script shelf synchronous on the server. In the browser only a real row needs the carousel, never the
-// skeleton or the retry action.
-const { ShelfRow, ShelfItem } = import.meta.env.SSR
-  ? await import('./ds/shelf-row')
-  : {
-      ShelfRow: lazy(async () => ({
-        default: (await import('./ds/shelf-row')).ShelfRow,
-      })),
-      ShelfItem: lazy(async () => ({
-        default: (await import('./ds/shelf-row')).ShelfItem,
-      })),
-    }
+import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
 const ContinueRow = import.meta.env.SSR
   ? (await import('./ds/continue-row')).ContinueRow
@@ -653,6 +641,7 @@ function GrowingRow({
   const trigger = Math.max(row.films.length - 3, 0)
   return (
     <ShelfRow
+      deferDrag
       title={shelf.title}
       aside={
         hasMore && (

@@ -2335,12 +2335,14 @@ async function homeShelves(
   const options = { owner: person }
   const out = valueOf(await engine.run(shelves({ person }), options))
   if (out === null) return NONE
-  const context = await shelfContext(engine, person)
-  const draw = await drawing(
-    engine,
-    out.person,
-    out.shelves.flatMap((s) => s.films),
-  )
+  const [context, draw] = await Promise.all([
+    shelfContext(engine, person),
+    drawing(
+      engine,
+      out.person,
+      out.shelves.flatMap((s) => s.films),
+    ),
+  ])
   return {
     shelves: out.shelves.map((s) => ({
       key: s.key,
@@ -2402,8 +2404,10 @@ async function shelfPageView(
     return null
   }
   const page = outcome.output
-  const context = await shelfContext(engine, person)
-  const draw = await drawing(engine, page.person, page.films)
+  const [context, draw] = await Promise.all([
+    shelfContext(engine, person),
+    drawing(engine, page.person, page.films),
+  ])
   return {
     key: page.shelf.key,
     title: context.title(page.shelf.slug, page.shelf.title),

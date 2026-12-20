@@ -2824,12 +2824,14 @@ async function cardedRows<Row extends ShelfRow>(
   person: string,
   rows: readonly Row[],
 ): Promise<{ shelves: CardedRow<Row>[]; invite: boolean }> {
-  const context = await shelfContext(engine, person)
-  const all = await withTitleCards(
-    engine,
-    person,
-    rows.flatMap((row) => row.films),
-  )
+  const [context, all] = await Promise.all([
+    shelfContext(engine, person),
+    withTitleCards(
+      engine,
+      person,
+      rows.flatMap((row) => row.films),
+    ),
+  ])
   let at = 0
   const shelves = rows.map((row) => {
     at += row.films.length
