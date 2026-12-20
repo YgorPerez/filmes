@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import com.facebook.react.bridge.Promise
 import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -64,6 +63,22 @@ class PhoneDownloads(
     private fun same(a: JSONObject, b: JSONObject) =
         a.getString("id") == b.getString("id") && a.getString("person") == b.getString("person")
 
+    private val settings = context.getSharedPreferences("download-preferences", Context.MODE_PRIVATE)
+
+    fun preferences(): JSONObject? = settings.getString("options", null)?.let { JSONObject(it) }
+
+    fun configure(options: JSONObject) = synchronized(lock) {
+        val quality = options.getInt("quality")
+        require(quality in listOf(0, 720, 1080))
+        val cellular = options.optBoolean("cellular")
+        val restrict = !cellular && preferences()?.getBoolean("cellular") != false
+        val saved = JSONObject().put("quality", quality).put("cellular", cellular)
+        check(settings.edit().putString("options", saved.toString()).commit())
+        // Invalidate even a worker that is still choosing its network.
+        if (restrict) cancel()
+        resume()
+    }
+
     fun enqueue(data: JSONObject, token: String) = synchronized(lock) {
         check(device.deviceToken() == token)
         val jobs = store.jobs()
@@ -71,7 +86,9 @@ class PhoneDownloads(
         check(device.member(person))
         val ids = device.library(person).mapTo(mutableSetOf()) { it.id }
         val existing = jobs.filter { it.getString("person") == person }.associateBy { it.getString("id") }
-        val episodes = data.getJSONArray("episodes")
+        val options = preferences() ?: data
+        val show = if (data.has("show")) data.getString("show") else null
+        val episodes = if (show == null) JSONArray().put(data) else data.getJSONArray("episodes")
         for (i in 0 until episodes.length()) {
             val item = episodes.getJSONObject(i)
             val id = item.getString("id")
@@ -82,9 +99,9 @@ class PhoneDownloads(
                 jobs.remove(previous)
             }
             val film = Download(person, data.getString("name"), id, item.getString("title"),
-                data.getInt("quality"), data.getString("show"), item.getInt("season"), item.getInt("number"))
+                options.getInt("quality"), show, item.optInt("season"), item.optInt("number"))
             jobs.add(film.json().put("household", data.getString("household"))
-                .put("cellular", data.optBoolean("cellular")).put("progress", "queued"))
+                .put("cellular", options.optBoolean("cellular")).put("progress", "queued"))
         }
         store.saveJobs(jobs)
         schedule(token)
@@ -102,7 +119,15 @@ class PhoneDownloads(
     }
 
     fun resume() = synchronized(lock) {
-        if (store.jobs().isNotEmpty()) device.deviceToken()?.let { schedule(it) }
+        val token = device.deviceToken() ?: return@synchronized
+        val jobs = store.jobs()
+        val waiting = jobs.filter { it.optString("progress") in listOf("wifi", "offline") }
+        if (waiting.isNotEmpty()) {
+            waiting.forEach { it.put("progress", "queued") }
+            store.saveJobs(jobs)
+            refresh(jobs)
+        }
+        if (jobs.any { it.optString("progress") == "queued" }) schedule(token)
     }
 
     private fun schedule(token: String) {
@@ -122,13 +147,16 @@ class PhoneDownloads(
                     // Publication may have succeeded just before the process stopped.
                     if (store.file(film.person, film.id) != null) null
                     else {
-                        val client = connect(job.getBoolean("cellular"))
-                        if (client == null) "wifi" else {
+                        val cellular = preferences()?.getBoolean("cellular") ?: job.getBoolean("cellular")
+                        val client = connect(cellular)
+                        if (client == null) {
+                            if (cellular) "offline" else "wifi"
+                        } else {
                             synchronized(lock) {
                                 if (generation != version || device.deviceToken() != token) return@execute
                                 active = client
                             }
-                            save(client, token, job, film)
+                            save(client, token, job.put("cellular", cellular), film)
                             null
                         }
                     }
@@ -174,24 +202,6 @@ class PhoneDownloads(
         ownedWorker?.shutdownNow()
     }
 
-    fun start(data: JSONObject, token: String, promise: Promise): Unit = synchronized(lock) {
-        check(device.deviceToken() == token && device.member(data.getString("person")))
-        if (active != null || store.jobs().any { it.optString("progress") == "queued" })
-            return promise.reject("busy", "Download in progress")
-        val client = connect(data.optBoolean("cellular")) ?: return promise.reject("wifi", "Wi-Fi required")
-        active = client
-        worker.execute {
-            try {
-                save(client, token, data, Download(data))
-                promise.resolve("{}")
-            } catch (_: Exception) {
-                promise.reject("failed", "Download failed")
-            } finally {
-                synchronized(lock) { if (active === client) active = null }
-            }
-        }
-    }
-
     private fun save(client: OkHttpClient, token: String, data: JSONObject, film: Download) {
         device.beginDownload(token, film).use { pending ->
             transfer(client, token, data, film, pending)
@@ -207,7 +217,7 @@ class PhoneDownloads(
     private fun report(client: OkHttpClient, film: Download, label: String) = synchronized(lock) {
         check(active === client)
         val event = film.json().put("progress", label)
-        if (film.show != null) progress = event
+        progress = event
         if (!device.locked(film.person)) emit(event)
     }
 

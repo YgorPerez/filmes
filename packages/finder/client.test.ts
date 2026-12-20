@@ -1103,36 +1103,27 @@ await test('the Downloads PIN opens only the local library', async () => {
   await client.unlockDownloads('iara', '0042')
 })
 
-await test('each season transfer asks again and cancel leaves the picker open', async () => {
-  const navigation = screenNavigation()
-  const actions: string[] = []
-  const transfer = (season: number, accept: boolean) =>
-    navigation.afterDownload(
-      async () => {
-        actions.push('download ' + season)
-      },
-      async () => {
-        actions.push('library')
-      },
-      {
-        season,
-        confirm: async (number) => {
-          actions.push('confirm ' + number)
-          return accept
-        },
-      },
-    )
-  await transfer(2, false)
-  assert.deepEqual(actions, ['confirm 2'])
-  await transfer(2, true)
-  await transfer(3, false)
-  assert.deepEqual(actions, [
-    'confirm 2',
-    'confirm 2',
-    'download 2',
-    'library',
-    'confirm 3',
-  ])
+await test('canceling a season leaves preferences untouched and the next season still asks', async () => {
+  let saved: unknown = null
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download-options')
+    if (body) saved = body
+    return saved
+  })
+  const start = async () => {
+    assert.fail('a season cannot start before confirmation')
+  }
+  const first = await client.prepareDownload('season', start)
+  assert.deepEqual(first, {
+    options: { quality: 0, cellular: false },
+    editing: true,
+  })
+  assert.equal(saved, null)
+  const options = { quality: 720, cellular: false }
+  await client.saveDownloadOptions(options)
+  const confirmation = { options, editing: false }
+  assert.deepEqual(await client.prepareDownload('season', start), confirmation)
+  assert.deepEqual(await client.prepareDownload('season', start), confirmation)
 })
 
 await test('late download completion cannot replace a newer playback handoff', async () => {
@@ -1492,6 +1483,39 @@ await test('following a Sessão asks one question at a time and stops once tonig
   assert.deepEqual(shown, ['a', 'b'])
   assert.equal(asked, 3)
   assert.equal(follow.following(), false)
+})
+
+await test('only a confirmed choice persists and every season still needs confirmation', async () => {
+  let saved: unknown = null
+  const reopen = () =>
+    finderClient(async (action, body) => {
+      assert.equal(action, 'download-options')
+      if (body) saved = body
+      return saved
+    })
+  const transfers: unknown[] = []
+  const start = async (options: unknown) => {
+    transfers.push(options)
+  }
+  const first = await reopen().prepareDownload('single', start)
+  assert.deepEqual(first, {
+    options: { quality: 0, cellular: false },
+    editing: true,
+  })
+  assert.equal(saved, null)
+  assert.deepEqual(transfers, [])
+  const choice = { quality: 720, cellular: true }
+  await reopen().saveDownloadOptions(choice)
+  assert.equal(await reopen().prepareDownload('single', start), undefined)
+  assert.deepEqual(await reopen().prepareDownload('season', start), {
+    options: choice,
+    editing: false,
+  })
+  assert.deepEqual(await reopen().prepareDownload('edit', start), {
+    options: choice,
+    editing: true,
+  })
+  assert.deepEqual(transfers, [choice])
 })
 
 await test('phone play, continue and an episode use the current group and her settings', async () => {

@@ -1,8 +1,13 @@
 import { EstimateBar } from './estimate-bar'
 import { useState } from 'react'
 import { theme } from './theme'
-import { Text, View, Switch } from 'react-native'
-import type { Download } from './client'
+import { Modal, ScrollView, Text, View, Switch } from 'react-native'
+import type {
+  Download,
+  DownloadMode,
+  DownloadOptions,
+  finderClient,
+} from './client'
 
 import { Choice, label } from './access'
 import { heading, body, accent, alert } from './cinema'
@@ -70,11 +75,11 @@ export function Library({
             >
               <Text className={label}>{film.title}</Text>
               <Text className={alert}>
-                Assistir · {qualityLabel(film.quality)}
+                Baixado · Assistir · {qualityLabel(film.quality)}
               </Text>
             </Choice>
           )
-        const failed = progress === 'wifi' || progress === 'failed'
+        const failed = progress === 'failed'
         return (
           <View key={film.id} style={{ gap: 8 }}>
             <Text className={label}>{title}</Text>
@@ -86,13 +91,16 @@ export function Library({
               }}
             >
               {progress === 'wifi'
-                ? 'Conecte-se ao Wi-Fi.'
-                : failed
-                  ? 'Download interrompido.'
-                  : progress === 'queued'
-                    ? 'Na fila'
-                    : 'Baixando · ' + progress}
+                ? 'Aguardando Wi-Fi'
+                : progress === 'offline'
+                  ? 'Aguardando conexão'
+                  : failed
+                    ? 'Download interrompido.'
+                    : progress === 'queued'
+                      ? 'Na fila'
+                      : progress}
             </Text>
+            {progress.includes('%') && <EstimateBar estimate={progress} />}
             {failed && (
               <Action
                 title="Tentar novamente"
@@ -114,91 +122,143 @@ export function Library({
   )
 }
 
-/** `short`: a compact button beside an episode's row (#2103); its options
- * then take a line of their own under the row. */
-export function EpisodeDownload({
+type OptionsClient = Pick<
+  ReturnType<typeof finderClient>,
+  'prepareDownload' | 'saveDownloadOptions'
+>
+
+export function DownloadAction({
+  client,
   title,
-  save,
   short,
+  mode,
+  save,
 }: {
+  client: OptionsClient
   title: string
-  save: (quality: number, cellular: boolean) => Promise<void>
   short?: string
-}) {
-  const [expanded, toggle] = useState(false)
+} & (
+  | { mode: 'edit'; save?: never }
+  | {
+      mode: Exclude<DownloadMode, 'edit'>
+      save: (quality: number, cellular: boolean) => Promise<void>
+    }
+)) {
+  const [draft, setDraft] = useState<{
+    options: DownloadOptions
+    editing: boolean
+  }>()
+  const [busy, setBusy] = useState(false)
+  const [error, fail] = useState('')
+  const [saved, setSaved] = useState(false)
+  async function start({ quality, cellular }: DownloadOptions) {
+    await save?.(quality, cellular)
+  }
+  async function run() {
+    if (busy) return
+    setBusy(true)
+    fail('')
+    setSaved(false)
+    try {
+      if (!draft) setDraft(await client.prepareDownload(mode, start))
+      else {
+        if (draft.editing) await client.saveDownloadOptions(draft.options)
+        if (mode === 'edit') setSaved(true)
+        else await start(draft.options)
+        setDraft(undefined)
+      }
+    } catch {
+      fail(
+        mode === 'edit'
+          ? 'Não foi possível salvar as preferências.'
+          : 'Não foi possível iniciar o download.',
+      )
+    }
+    setBusy(false)
+  }
+  function cancel() {
+    if (busy) return
+    setDraft(undefined)
+    fail('')
+  }
+  const message = error && (
+    <Text accessibilityRole="alert" className={alert}>
+      {error}
+    </Text>
+  )
   return (
     <>
-      <Action
-        title={title}
-        short={short}
-        selected={expanded}
-        run={() => toggle(!expanded)}
-      />
-      {expanded && (
-        <View style={{ width: '100%', gap: 8 }}>
-          <DownloadOptions save={save} />
-        </View>
+      <Action title={title} short={short} run={() => void run()} />
+      {saved && (
+        <Text accessibilityLiveRegion="polite" className={body}>
+          Preferências salvas.
+        </Text>
+      )}
+      {!draft && message}
+      {draft && (
+        <Modal transparent onRequestClose={cancel}>
+          <View className="flex-1 justify-end bg-scrim">
+            <ScrollView className="max-h-[90%] grow-0 rounded-t-lg bg-raised">
+              <View className="gap-3 p-5">
+                <Text accessibilityRole="header" className={heading}>
+                  {title}
+                </Text>
+                {draft.editing ? (
+                  <Options
+                    options={draft.options}
+                    change={(options) => setDraft({ ...draft, options })}
+                  />
+                ) : (
+                  <Text className={body}>
+                    {qualityLabel(draft.options.quality)} ·{' '}
+                    {draft.options.cellular
+                      ? 'Wi-Fi ou dados móveis'
+                      : 'Só Wi-Fi'}
+                  </Text>
+                )}
+                {message}
+                <Choice primary onPress={() => void run()}>
+                  <Text className="text-title-s text-on-brand">
+                    {mode === 'edit'
+                      ? 'Salvar'
+                      : mode === 'season'
+                        ? 'Confirmar temporada'
+                        : 'Salvar e baixar'}
+                  </Text>
+                </Choice>
+                <Choice quiet onPress={cancel}>
+                  <Text className={label}>Cancelar</Text>
+                </Choice>
+              </View>
+            </ScrollView>
+          </View>
+        </Modal>
       )}
     </>
   )
 }
 
-export function DownloadOptions({
-  save,
-  progress,
-  open,
-  owner,
+function Options({
+  options,
+  change,
 }: {
-  save: (quality: number, cellular: boolean) => Promise<unknown>
-  progress?: string
-  owner?: string
-  open?: () => void
+  options: DownloadOptions
+  change: (value: DownloadOptions) => void
 }) {
-  const [expanded, expand] = useState(false)
-  const [quality, choose] = useState(0)
-  const [cellular, allow] = useState(false)
-  const [complete, finish] = useState(false)
-  const [error, fail] = useState('')
-  async function start() {
-    fail('')
-    try {
-      await save(quality, cellular)
-      finish(true)
-    } catch (e) {
-      fail(
-        e instanceof Object && 'code' in e && e.code === 'wifi'
-          ? 'Conecte-se ao Wi-Fi ou permita dados móveis.'
-          : e instanceof Object && 'code' in e && e.code === 'busy'
-            ? 'Há outro download em andamento.'
-            : 'Não foi possível baixar. Confira a conexão ou escolha outra qualidade.',
-      )
-    }
-  }
-  if (complete && open) return <Action title="Ver downloads" run={open} />
-  if (progress)
-    return (
-      <View className="gap-2">
-        <Text accessibilityLiveRegion="polite" className={label}>
-          {progress}
-        </Text>
-        <EstimateBar estimate={progress} />
-      </View>
-    )
-  if (open && !expanded)
-    return <Action title="Baixar" run={() => expand(true)} />
+  const { quality, cellular } = options
   return (
-    <View style={{ gap: 12, width: open ? '100%' : undefined }}>
-      {owner && <Text className={label}>Baixar para {owner}</Text>}
-      <Text accessibilityRole="header" className={label}>
-        Qualidade do download
+    <>
+      <Text className={body}>
+        Estas escolhas valem para os próximos downloads neste celular.
       </Text>
+      <Text className={label}>Qualidade</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {[0, 720, 1080].map((q) => (
           <Action
             key={q}
             title={qualityLabel(q)}
             selected={quality === q}
-            run={() => choose(q)}
+            run={() => change({ ...options, quality: q })}
           />
         ))}
       </View>
@@ -214,42 +274,17 @@ export function DownloadOptions({
         </Text>
         <Switch
           style={{ minWidth: 48, minHeight: 48 }}
-          trackColor={{ true: accent }}
+          trackColor={{ false: theme.color.lineStrong, true: accent }}
           accessibilityLabel="Permitir dados móveis"
           value={cellular}
-          onValueChange={allow}
+          onValueChange={(cellular) => change({ ...options, cellular })}
         />
       </View>
-      <Action
-        title={
-          open
-            ? 'Iniciar download'
-            : cellular
-              ? 'Baixar usando a rede atual'
-              : 'Baixar só por Wi-Fi'
-        }
-        run={() => void start()}
-      />
-      {open && (
-        <Action
-          title="Cancelar"
-          run={() => {
-            fail('')
-            choose(0)
-            allow(false)
-            expand(false)
-          }}
-        />
-      )}
-      {!!error && (
-        <Text
-          accessibilityRole="alert"
-          className={label}
-          style={{ color: theme.color.error }}
-        >
-          {error}
-        </Text>
-      )}
-    </View>
+      <Text className={body}>
+        {cellular
+          ? 'Os downloads podem consumir seu pacote de dados.'
+          : 'Sem Wi-Fi, o download aguarda a conexão.'}
+      </Text>
+    </>
   )
 }
