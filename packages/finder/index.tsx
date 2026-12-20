@@ -1,6 +1,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { cardInfo, returnToShelf, withProgress } from './home'
+import { SeasonSelector, confirmSeason } from './phone-episodes'
 import { episodePlayLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
@@ -555,6 +556,7 @@ function PhoneRemote({
 
 function ShowEpisodes({
   show,
+  resume,
   download,
   initialAttendees,
   profiles,
@@ -564,11 +566,8 @@ function ShowEpisodes({
   /** With no episode to continue, the TV's focus starts on the first one. */
   focusFirst?: boolean
   show: string
-  download?: (
-    title: string,
-    items: readonly Episode[],
-    short?: string,
-  ) => ReactNode
+  resume?: { episode?: Episode; position: number }
+  download?: (target: Season | Episode) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
@@ -576,7 +575,9 @@ function ShowEpisodes({
   const history = useShowProgress(show, device.television ? undefined : account)
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
-  const [current, setCurrent] = useState<number>()
+  const [current, setCurrent] = useState(
+    download ? resume?.episode?.season : undefined,
+  )
   const person = initialAttendees[0]
   const [attendees, setAttendees] = useState(initialAttendees)
   const [locked, setLocked] = useState<Profile>()
@@ -691,38 +692,45 @@ function ShowEpisodes({
         )
       )}
       <EpisodePicker
-        seasons={seasons}
+        seasons={download ? [chosen] : seasons}
+        resume={download ? resume?.episode?.episode : undefined}
         season={(number, rows) => (
           <View key={number} style={{ gap: 8 }}>
-            <Choice
-              selected={chosen.number === number}
-              onPress={() => setCurrent(number)}
-            >
-              <Text
-                className={label}
-                style={{
-                  color:
-                    chosen.number === number
-                      ? theme.color.brandInk
-                      : theme.color.fg,
-                }}
+            {download ? (
+              <SeasonSelector
+                seasons={seasons}
+                chosen={chosen}
+                select={setCurrent}
+                download={download(chosen)}
+              />
+            ) : (
+              <Choice
+                selected={chosen.number === number}
+                onPress={() => setCurrent(number)}
               >
-                {chosen.number === number ? 'Temporada atual · ' : 'Temporada '}
-                {number}
-              </Text>
-            </Choice>
-            {chosen.number === number && (
-              <>
-                {download?.('Baixar temporada ' + number, chosen.episodes)}
-                {rows}
-              </>
+                <Text
+                  className={label}
+                  style={{
+                    color:
+                      chosen.number === number
+                        ? theme.color.brandInk
+                        : theme.color.fg,
+                  }}
+                >
+                  {chosen.number === number
+                    ? 'Temporada atual · '
+                    : 'Temporada '}
+                  {number}
+                </Text>
+              </Choice>
             )}
+            {chosen.number === number && rows}
           </View>
         )}
         row={(item, resumed) => {
           const watched = progress?.watched.includes(item.episode)
           const undo = history.undo === item.episode
-          const canMark = progress && !history.failed && (undo || !watched)
+          const next = progress ? progress.next === item.code : resumed
           return (
             // One press plays the episode, as on the web and Netflix (#2103):
             // the row is the play button, and the one she stopped in has the
@@ -734,19 +742,20 @@ function ShowEpisodes({
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 gap: 8,
-                paddingLeft: 16,
+                paddingLeft: download ? 0 : 16,
               }}
             >
-              <View style={{ flexGrow: 1, flexBasis: canMark ? '100%' : 200 }}>
+              <View style={{ flexGrow: 1, flexBasis: download ? 150 : 200 }}>
                 <Choice
                   selected={resumed}
                   preferred={
                     laidOut &&
                     (resumed || (focusFirst && item === chosen.episodes[0]))
                   }
-                  accessibilityLabel={
-                    episodePlayLabel(item) + (watched ? ', visto' : '')
-                  }
+                  accessibilityLabel={episodePlayLabel(item, {
+                    watched,
+                    position: resumed ? resume?.position : undefined,
+                  })}
                   onPress={() => play(item, attendees)}
                 >
                   <Text
@@ -756,11 +765,25 @@ function ShowEpisodes({
                     }}
                   >
                     ▶ {item.code} · {item.title}
-                    {watched ? ' · Visto' : ''}
                   </Text>
+                  {((resumed && !!resume?.position) || next) && (
+                    <Text
+                      className={label}
+                      style={{ color: theme.color.brandInk }}
+                    >
+                      {resumed && resume?.position
+                        ? 'Continuar · ' + clockText(resume.position)
+                        : 'A seguir'}
+                    </Text>
+                  )}
+                  {watched && (
+                    <Text className={label} style={{ color: theme.color.ok }}>
+                      Já visto
+                    </Text>
+                  )}
                 </Choice>
               </View>
-              {canMark && (
+              {progress && !history.failed && (undo || !watched) && (
                 <Choice
                   quiet
                   compact
@@ -775,15 +798,12 @@ function ShowEpisodes({
                     void history.change(item.episode)
                   }}
                 >
-                  <Text
-                    className={label}
-                    style={{ color: theme.color.brandInk }}
-                  >
+                  <Text className={label}>
                     {undo ? 'Desfazer' : 'Vi até aqui'}
                   </Text>
                 </Choice>
               )}
-              {download?.('Baixar ' + item.code, [item], 'Baixar')}
+              {download?.(item)}
             </View>
           )
         }}
@@ -2052,13 +2072,18 @@ function Finder() {
                 <ShowEpisodes
                   key={film.id}
                   show={film.id}
+                  resume={resume}
                   download={
                     device.television
                       ? undefined
-                      : (title, items, short) => (
+                      : (target) => (
                           <EpisodeDownload
-                            title={title}
-                            short={short}
+                            title={
+                              'episodes' in target
+                                ? 'Baixar temporada ' + target.number
+                                : 'Baixar ' + target.code
+                            }
+                            short="Baixar"
                             save={async (quality, cellular) => {
                               const { person, name } = viewers[0]
                               await afterDownload(
@@ -2066,11 +2091,19 @@ function Finder() {
                                   client.downloadEpisodes(
                                     viewers,
                                     { ...film, household },
-                                    items,
+                                    'episodes' in target
+                                      ? target.episodes
+                                      : [target],
                                     quality,
                                     cellular,
                                   ),
                                 () => library(person, name),
+                                'episodes' in target
+                                  ? {
+                                      season: target.number,
+                                      confirm: confirmSeason,
+                                    }
+                                  : undefined,
                               )
                             }}
                           />

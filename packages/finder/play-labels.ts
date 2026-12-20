@@ -2,6 +2,7 @@
 // map #2090): one wording for the web player and the Android one, whose port
 // is PlayLabels.kt. play-labels-golden.json holds the examples both read.
 
+import { clockText } from './clock.ts'
 import { languageName } from './subtitles.ts'
 
 /** What a track says when the file does not name its language. */
@@ -104,8 +105,16 @@ export function switchNotice(change: Switch) {
 
 /** An episode's play button (#2103): one press plays it, on the web, the phone
  * and the TV, and each says it the same way. */
-export function episodePlayLabel(episode: { code: string; title?: string }) {
-  return ['Reproduzir ' + episode.code, episode.title]
+export function episodePlayLabel(
+  episode: { code: string; title?: string },
+  { watched, position }: { watched?: boolean; position?: number } = {},
+) {
+  return [
+    (position ? 'Continuar ' : 'Reproduzir ') + episode.code,
+    episode.title,
+    position && clockText(position),
+    watched && 'Já visto',
+  ]
     .filter(Boolean)
     .join(' · ')
 }
