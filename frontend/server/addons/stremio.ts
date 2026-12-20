@@ -19,6 +19,7 @@ export type Stream = {
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
   audio: string[]
+  ambiguousAudio?: boolean
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
@@ -80,8 +81,13 @@ function audioOf(text: string) {
     found.delete('pt-BR')
   // Torrentio flags only the languages besides English; a subtitled
   // Portuguese release keeps the original audio.
-  if (!found.size) found.add('en')
-  return [...found]
+  const ambiguousAudio =
+    !found.size ||
+    /(?:^|[^a-z])(?:dual|multi)(?:audio)?(?:[^a-z]|$)/i.test(text)
+  return {
+    audio: found.size ? [...found] : ['en'],
+    ambiguousAudio: ambiguousAudio || undefined,
+  }
 }
 function seedsOf(text: string) {
   const seeds = /👤\s*(\d+)/u.exec(text)?.[1]
@@ -148,7 +154,7 @@ function parse(stream: unknown, addon: string): Stream[] {
       filename,
       resolution: height(label) ?? height(all),
       seeds: seedsOf(all),
-      audio: audioOf(all),
+      ...audioOf(all),
       trackers: trackersOf(value.sources),
     },
   ]

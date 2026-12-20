@@ -112,6 +112,9 @@ test('A subtitled release is not Portuguese audio, and a dubbed or dual one is',
   expect(byName('Legendado')).toEqual(['en'])
   expect(byName('Dublado - AndreTPF')).toContain('pt-BR')
   expect(byName('DUAL-WWW.BLUDV')).toEqual(['pt-BR', 'en'])
+  expect(
+    found.choices.find((c) => c.filename?.includes('DUAL-WWW.BLUDV')),
+  ).toMatchObject({ ambiguousAudio: true })
 })
 
 test('Without a cap, 4K comes first; a release that names no language is English', async () => {
@@ -251,6 +254,7 @@ test('Two addons listing one torrent make one source, with the higher seed count
         resolution: 1080,
         seeds: 40,
         audio: ['en', 'pt-BR'],
+        ambiguousAudio: true,
         addons: ['torrentio', 'brazuca'],
         release: 'X',
         filename: undefined,

@@ -1109,7 +1109,7 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   const second = list.getByRole('radio', {
     name: /Português 2.*do título.*OpenSubtitles.*Sal.1080p/,
   })
-  await second.click()
+  await second.press('Space')
   await expect(second).toBeChecked()
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
@@ -1945,7 +1945,7 @@ async function verifyPlaybackPanels(
   const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
   await snap(page, info, 'tracks', video.locator('..'))
   const audio = panel.getByRole('group', { name: 'Áudio' })
-  await audio.getByRole('radio', { name: /português/i }).check()
+  await audio.getByRole('radio', { name: /português/i }).press('Space')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
     .toBe('disabled')
@@ -1963,6 +1963,10 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   page,
 }, info) => {
   await stubAudioTracks(page)
+  await describedSources(page, [
+    { next: 1, audio: ['pt-BR'] },
+    { next: 2, audio: ['pt-BR'], ambiguousAudio: true },
+  ])
   await loginAsBruno(page)
   await page.goto('/filme/tt9000102')
   const start = page.getByRole('button', {
@@ -1973,9 +1977,30 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   const video = page.getByLabel('Reprodução do filme')
   const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
   expect(await addSubtitles(true)).toBe('showing')
+  const updateAudio = (language: string, length = 2) =>
+    video.evaluate(
+      (v: HTMLVideoElement, { tag, count }) => {
+        const audio = (
+          v as HTMLVideoElement & {
+            audioTracks: EventTarget & ArrayLike<{ language: string }>
+          }
+        ).audioTracks
+        Object.assign(audio, { length: count })
+        audio[0]!.language = tag
+        audio.dispatchEvent(new Event('change'))
+        return v.textTracks[0]?.mode
+      },
+      { tag: language, count: length },
+    )
+  expect(await updateAudio('por')).toBe('disabled')
+  expect(await updateAudio('und')).toBe('showing')
+  expect(await updateAudio('und', 1)).toBe('disabled')
+  expect(await updateAudio('en')).toBe('showing')
   await verifyPlaybackPanels(page, info)
   await switchSource('Fonte 2')
   expect(await addSubtitles()).toBe('showing')
+  expect(await updateAudio('und', 1)).toBe('showing')
+  expect(await updateAudio('en')).toBe('showing')
   expect(await switchAudio('pt')).toBe('disabled')
   expect(await switchAudio('en')).toBe('showing')
   expect(await switchAudio('pt')).toBe('disabled')
