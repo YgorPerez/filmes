@@ -48,8 +48,8 @@ internal class SpeechSync(
         listen()
     }
 
-    private fun listen() {
-        playback.fit = null
+    private fun listen(keepFit: Boolean = false) {
+        if (!keepFit) playback.fit = null
         playback.speech = null
         pending = false
         val subtitle = pair?.second ?: return
@@ -86,11 +86,16 @@ internal class SpeechSync(
     fun state(formatId: String?): SyncState? {
         val id = pair?.second?.id ?: return null
         if (formatId != id && formatId?.endsWith(":" + id) != true) return null
-        return if (undone) SyncState.RAW else if (playback.fit != null) SyncState.SYNCED else null
+        return when {
+            undone -> SyncState.RAW
+            playback.fit != null -> SyncState.SYNCED
+            playback.speech != null -> SyncState.PENDING
+            else -> null
+        }
     }
 
     fun reset(undo: Boolean) {
         undone = undo
-        listen()
+        listen(keepFit = !undo)
     }
 }

@@ -183,7 +183,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         formatId?.let { id -> subtitles.firstOrNull { id == it.id || id.endsWith(":" + it.id) } }
 
     /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
-    internal fun syncState(formatId: String?): SyncState? {
+    internal fun syncState(formatId: String?): SyncState? =
+        syncControls(formatId)?.takeUnless { it == SyncState.PENDING }
+
+    /** Undo remains available while collecting speech, including between inconclusive replies. */
+    internal fun syncControls(formatId: String?): SyncState? {
         speechSync?.state(formatId)?.let { return it }
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
         return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
@@ -327,8 +331,8 @@ fun titleView(context: Context, playback: TitlePlayback?) = PlayerView(context).
     if (playback?.plan != null) playback.style(this)
 }
 
-/** How a subtitle the server aligned shows (#2048): aligned, or with its own timing after Desfazer. */
-internal enum class SyncState { SYNCED, RAW }
+/** Timing shown in the subtitle panel, including a fit still awaiting evidence. */
+internal enum class SyncState { SYNCED, RAW, PENDING }
 
 internal data class Track(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)
