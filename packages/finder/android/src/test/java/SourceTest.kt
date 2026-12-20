@@ -433,6 +433,19 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun legalDenialOffersOnlyBack() {
+        val texts = failedResolution {
+            putExtra("status", 451).putExtra("source", """{"error":"file_restricted"}""")
+        }
+        assertEquals(1, phone.posts.size)
+        assertTrue("Detalhes: file_restricted · HTTP 451" in texts)
+        assertFalse("Tentar novamente" in texts)
+        assertFalse("Trocar fonte" in texts)
+        shownButton("Voltar").performClick()
+        assertTrue(phone.isFinishing)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun outagePausesEvenWithSavedQuality() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
         val texts = failedResolution {
@@ -1353,14 +1366,14 @@ class SourceTest {
     private fun retryAfterMediaFailure(television: Boolean) {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
-        phone.answer(source(2).put("fileId", "broken"))
+        phone.answer(source(2).put("fileId", "broken").put("rejectedFiles", org.json.JSONArray("""["refused"]""")))
         ready()
         player.seekTo(13000)
         error()
-        assertEquals("""["broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
         phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
         shownButton("Tentar novamente").performClick()
-        assertEquals("""["broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
         phone.answer(source(1).put("fileId", "backup"))
         ready()
         assertEquals("https://fixture.test/1", player.url)

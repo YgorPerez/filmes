@@ -2022,13 +2022,22 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
     )
   )
 }
-function providerLog(origin?: string, status?: number) {
+type ProviderDiagnostic = {
+  diagnostic?: string
+  upstreamStatus?: number
+  upstreamCode?: number
+}
+
+function providerLog(
+  origin: string | undefined,
+  { upstreamStatus: status, upstreamCode: code }: ProviderDiagnostic,
+) {
   if (!origin) return []
   return status !== undefined &&
     Number.isInteger(status) &&
     status >= 100 &&
     status <= 599
-    ? [origin, status]
+    ? [origin, status, ...(code === undefined ? [] : [code])]
     : [origin]
 }
 
@@ -2036,9 +2045,10 @@ function providerLog(origin?: string, status?: number) {
 function addonFailure(
   error: string,
   tried?: number,
-  details?: { diagnostic?: string; upstreamStatus?: number },
+  details: ProviderDiagnostic = {},
 ) {
-  const diagnostic = resolverOrigin(details?.diagnostic)
+  const diagnostic = resolverOrigin(details.diagnostic)
+  if (error === 'file_restricted') return response({ error, tried }, 451)
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
   const answer = response({ error, tried }, status)
   if (status === 502) {
@@ -2054,7 +2064,7 @@ function addonFailure(
     console.warn(
       'Finder resolver 502',
       known.includes(error) ? error : 'other',
-      ...providerLog(diagnostic, details?.upstreamStatus),
+      ...providerLog(diagnostic, details),
     )
   }
   if (diagnostic) answer.headers.set('Finder-Resolver', diagnostic)
@@ -2113,6 +2123,7 @@ async function addonPlayback(
   return response({
     url,
     fileId: resolved.fileId,
+    rejectedFiles: resolved.rejectedFiles,
     skipped: resolved.skipped || undefined,
     ...addonSource(resolved, body),
     audio: resolved.audio,

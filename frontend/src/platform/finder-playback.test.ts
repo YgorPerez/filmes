@@ -679,7 +679,10 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   const { account } = stubRealDebrid(key)
   account.valid = true
   await post('verificar', { household, enabled: true })
-  account.reject = () => new Response(null, { status: 503 })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json({ error_code: 25, error: 'private' }, { status: 400 })
   const result = await post('resolver', {
     household,
     film: 'tt9000102',
@@ -688,6 +691,9 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   expect(result.status).toBe(502)
   expect(await result.json()).toEqual({ error: 'provider_unavailable' })
   expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
+  ])
 })
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
@@ -1265,3 +1271,35 @@ test.each([
     ])
   },
 )
+
+test('a 451 addMagnet refusal with code 35 after a successful list never hands off the file', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'restricted-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account, calls } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json(
+      { error_code: 35, error: 'private', download: 'https://private.example' },
+      { status: 451 },
+    )
+  const reply = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    sources: true,
+  })
+  expect(calls.filter((path) => path.includes('/torrents'))).toEqual([
+    '/rest/1.0/torrents',
+    '/rest/1.0/torrents/addMagnet',
+  ])
+  expect(reply.status).toBe(451)
+  expect(await reply.json()).toEqual({ error: 'file_restricted', tried: 1 })
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver no_source', 'add/rejected', 451, 35],
+  ])
+})

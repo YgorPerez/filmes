@@ -472,3 +472,91 @@ test('untagged duplicates count for English ranking but only named audio informs
     ['1', ['pt-BR'], undefined],
   ])
 })
+
+test.each([24, 28, 29, 30, 35])(
+  'file rejection %i gives way to one other authorized candidate',
+  async (code) => {
+    const asked = stub()
+    const base = globalThis.fetch
+    let rejected = false
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (!rejected && input.endsWith('/addMagnet')) {
+        rejected = true
+        return Response.json(
+          {
+            error_code: code,
+            error: 'private',
+            download: 'https://private.example',
+          },
+          { status: 400 },
+        )
+      }
+      return base(input, init)
+    })
+    const result = await resolveAddon(film, 'file-' + code, pt, allow)
+    expect(result).toMatchObject({
+      next: 2,
+      skipped: 1,
+      url: 'https://cdn.example/film.mkv',
+    })
+    expect(result).toMatchObject({
+      rejectedFiles: [expect.stringMatching(/^[a-f0-9]{64}$/)],
+    })
+    expect(magnets(asked)).toHaveLength(1)
+  },
+)
+
+test.each([
+  [400, 25, 'provider_unavailable', 25],
+  [400, -1, 'provider_unavailable', -1],
+  [400, '24', 'provider_unavailable', undefined],
+  [400, 24.1, 'provider_unavailable', undefined],
+  [400, 38, 'provider_unavailable', undefined],
+  [401, 24, 'invalid_key', 24],
+  [403, 35, 'provider_denied', 35],
+  [429, 24, 'provider_unavailable', 24],
+] as const)(
+  'HTTP %i with provider code %s stops at the first candidate',
+  async (status, error_code, error, upstreamCode) => {
+    stub()
+    const base = globalThis.fetch
+    let calls = 0
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (!input.endsWith('/addMagnet')) return base(input, init)
+      calls++
+      return Response.json({ error_code, error: 'private' }, { status })
+    })
+    expect(await resolveAddon(film, 'refusal', pt, allow)).toEqual({
+      error,
+      diagnostic: 'add/rejected',
+      upstreamStatus: status,
+      upstreamCode,
+    })
+    expect(calls).toBe(1)
+  },
+)
+
+test('two candidates pointing to a refused link exhaust the bound without sending it twice', async () => {
+  const asked = stub()
+  const base = globalThis.fetch
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  let calls = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (!input.endsWith('/unrestrict/link')) return base(input, init)
+    calls++
+    return Response.json(
+      { error_code: 35, error: 'private', download: 'https://private.example' },
+      { status: 400 },
+    )
+  })
+  expect(await resolveAddon(film, 'duplicate-link', pt, allow)).toEqual({
+    error: 'file_restricted',
+    tried: 2,
+  })
+  expect(magnets(asked)).toHaveLength(2)
+  expect(calls).toBe(1)
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver no_source', 'link/rejected', 400, 35],
+  ])
+})

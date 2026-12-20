@@ -3140,6 +3140,7 @@ async function simulateReorderedFiles(page: Page) {
         url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}&request=${requests.length}`,
         fileId,
         remux: fileId === 'silent',
+        rejectedFiles: requests.length === 1 ? ['denied'] : undefined,
         next: files.indexOf(fileId) + 1,
         sources: files.map((_, i) => i + 1),
       },
@@ -3182,7 +3183,7 @@ test('retry after a silent file and a failed replacement resumes across reordere
   expect(
     Number(await video.getAttribute('data-resumed-at')),
   ).toBeGreaterThanOrEqual(2)
-  expect(requests).toEqual([[], ['silent'], ['silent']])
+  expect(requests).toEqual([[], ['denied', 'silent'], ['denied', 'silent']])
 })
 
 test('a paused rewatch takes priority over a caught-up show', async ({
@@ -3289,3 +3290,31 @@ for (const replacement of [false, true]) {
     )
   })
 }
+
+test('a legally restricted file offers neither retry nor external playback', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  let calls = 0
+  await page.route('**/api/tv/resolver', async (route) => {
+    calls++
+    return route.fulfill({ status: 451, json: { error: 'file_restricted' } })
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const details = page.getByText(/Detalhes: .*HTTP 451/)
+  await expect(details).toBeVisible()
+  await snap(page, info, 'restricted', details.locator('..'))
+  await expect(page.getByText(/O Real-Debrid bloqueou o arquivo/)).toBeVisible()
+  await expect(
+    page.getByRole('button', {
+      name: /Tentar novamente|Assistir filme|Continuar de|Fonte [0-9]/,
+    }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /VLC/ })).toHaveCount(0)
+  expect(calls).toBe(1)
+})

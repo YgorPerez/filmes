@@ -39,6 +39,7 @@ internal object PlaybackRecovery {
         "addon_throttled" to "provider",
         "provider_denied" to "account",
         "invalid_key" to "account",
+        "file_restricted" to "rules",
         "age_rating" to "rules",
         "unauthorized" to "session",
         "locked" to "profile",
@@ -62,6 +63,7 @@ internal object PlaybackRecovery {
         "addon_throttled" to ("As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto." to listOf("retry")),
         "provider_denied" to ("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." to listOf("casa")),
         "invalid_key" to ("A chave do Real-Debrid foi recusada. Atualize a chave na Casa." to listOf("casa")),
+        "file_restricted" to ("O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." to emptyList()),
         "age_rating" to ("Este título passa da classificação do perfil infantil." to emptyList()),
         "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to listOf("signin")),
         "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
@@ -80,7 +82,7 @@ internal object PlaybackRecovery {
 
     fun kind(error: String?): String = kinds[error] ?: "unknown"
 
-    private val statusCodes = mapOf(401 to "unauthorized", 403 to "forbidden", 404 to "not_found", 429 to "busy")
+    private val statusCodes = mapOf(401 to "unauthorized", 403 to "forbidden", 404 to "not_found", 429 to "busy", 451 to "file_restricted")
 
     /** The code of an answer that carried no error of its own: the one its status stands for, a gateway's page for a 5xx. */
     fun httpFailure(status: Int) = statusCodes[status] ?: if (status >= 500) "gateway_error" else "http_error"

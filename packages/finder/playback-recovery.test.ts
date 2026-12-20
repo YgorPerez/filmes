@@ -37,6 +37,7 @@ const CASES: Case[] = [
   { error: 'addon_unavailable' },
   { error: 'provider_denied' },
   { error: 'invalid_key' },
+  { error: 'file_restricted', status: 451, others: true },
   { error: 'age_rating' },
   { error: 'something_new', status: 500 },
   { episode: true },
@@ -70,10 +71,12 @@ function current() {
       skipped: n,
       note: switchedNote(n) ?? null,
     })),
-    http: [400, 401, 403, 404, 405, 429, 499, 500, 502, 504].map((status) => ({
-      status,
-      code: httpFailure(status),
-    })),
+    http: [400, 401, 403, 404, 405, 429, 451, 499, 500, 502, 504].map(
+      (status) => ({
+        status,
+        code: httpFailure(status),
+      }),
+    ),
     cases: CASES.map(({ error, ...context }) => ({
       error: error ?? null,
       ...context,

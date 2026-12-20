@@ -565,6 +565,7 @@ export type Source = {
   nextEpisode?: { episode: string; code: string; title: string }
   url: string
   fileId?: string
+  rejectedFiles?: string[]
   next: number
   sources: number[]
   /** What each of `sources` is, when the server knows (#2046). */
@@ -1119,6 +1120,7 @@ function useSource(
       return
     }
     if (version !== revision.current) return
+    for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
     await resume(chosen, quality, version)
     if (version === revision.current) setPending(false)
   }
