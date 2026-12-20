@@ -316,8 +316,9 @@ export async function saveSubtitleAppearance(
   props: FilmPlayerProps,
   appearance: object,
 ) {
-  await post(props, 'aparencia', { person: props.person, appearance }).catch(
-    () => undefined,
+  return post(props, 'aparencia', { person: props.person, appearance }).then(
+    () => true,
+    () => false,
   )
 }
 

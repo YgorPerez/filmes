@@ -27,6 +27,11 @@ data class SubtitleAppearance(
     /** The text size against Média. */
     val scale get() = SCALES[size] ?: 1f
 
+    internal fun fields() = JSONObject().also { item ->
+        for ((field, _, _) in APPEARANCE_CHOICES)
+            item.put(field, if (field == "subtitleBackground") background else value(field))
+    }
+
     /** The value of the Personalizar [field] (`subtitleSize`...), as the profile writes it. */
     fun value(field: String) = when (field) {
         "subtitleSize" -> size
@@ -112,10 +117,24 @@ data class SubtitleAppearance(
 data class CuePlacement(val bottomFraction: Float, val topLine: Float?) {
     /** [cues] moved to the top when this placement asks for it. */
     fun place(cues: List<Cue>): List<Cue> {
-        val line = topLine ?: return cues
-        // Stacked from the top line down, in order.
-        return cues.mapIndexed { index, cue ->
-            if (cue.bitmap != null || cue.line != Cue.DIMEN_UNSET) cue else cue.buildUpon().setLine(line + index * .07f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+        var row = 0
+        return cues.map { cue ->
+            // SSA and WebVTT commonly anchor ordinary dialogue explicitly at bottom centre.
+            // A vertical, off-centre, top or bitmap cue retains the authored location.
+            val centered = cue.position == Cue.DIMEN_UNSET || kotlin.math.abs(cue.position - .5f) < .02f
+            val bottom = cue.line == Cue.DIMEN_UNSET ||
+                (cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line >= .75f) ||
+                (cue.lineType == Cue.LINE_TYPE_NUMBER && cue.line in -3f..-1f)
+            if (cue.bitmap != null || cue.verticalType != Cue.TYPE_UNSET || !centered || !bottom) cue
+            else {
+                val text = cue.buildUpon().setText(cue.text.toString())
+                    .setPosition(.5f).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE)
+                    .setSize(Cue.DIMEN_UNSET).clearWindowColor().setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+                if (topLine != null) text.setLine(topLine + row++ * .07f, Cue.LINE_TYPE_FRACTION)
+                    .setLineAnchor(Cue.ANCHOR_TYPE_START)
+                else text.setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET).setLineAnchor(Cue.ANCHOR_TYPE_END)
+                text.build()
+            }
         }
     }
 }

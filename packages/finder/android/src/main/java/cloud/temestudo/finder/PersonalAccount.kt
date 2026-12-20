@@ -23,7 +23,7 @@ private val PERSONAL_READS = setOf(
  * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
     "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
-    "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-hoje", "sessao-pedir",
+    "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-hoje", "sessao-pedir",
 )
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil

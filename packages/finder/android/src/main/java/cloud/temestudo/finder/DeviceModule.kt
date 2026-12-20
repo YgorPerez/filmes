@@ -52,6 +52,7 @@ internal object PlaybackSettingsLink {
 }
 
 // Only these operations cross the bridge. Neither bearer is returned to JS.
+@com.facebook.react.module.annotations.ReactModule(name = "FinderDevice")
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
     private val last = LastViewers(context)
@@ -68,6 +69,18 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private val requests = FinderRequests(client, store)
     private val account = PersonalAccount(client, DeviceRecords(context))
+    // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
+    internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
+        worker.execute {
+            val saved = runCatching {
+                !reactApplicationContext.isTelevision() && store.member(person) && account.signedIn() &&
+                    account.act("aparencia", JSONObject().put("person", person)
+                        .put("appearance", look.fields()).toString()).first == 200
+            }.getOrDefault(false)
+            done(saved)
+        }
+    }
+
     private var pending: String? = null
     override fun getName() = "FinderDevice"
     private val remote = LiveSocket(store) { frame ->

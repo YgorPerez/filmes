@@ -130,6 +130,16 @@ function useActiveCues(video: HTMLVideoElement | null) {
   return cues
 }
 
+function isDialogue(cue: VTTCue) {
+  if (
+    cue.vertical ||
+    (cue.position !== 'auto' && Math.abs(cue.position - 50) >= 2)
+  )
+    return false
+  if (cue.line === 'auto') return true
+  return cue.snapToLines ? cue.line >= -3 && cue.line <= -1 : cue.line >= 75
+}
+
 /** The cues of a plain subtitle over the picture; while the appearance is
  * being chosen and no line shows, a sample stands in for one. */
 export function SubtitleCues({
@@ -145,12 +155,8 @@ export function SubtitleCues({
 }) {
   const cues = useActiveCues(video)
   if (!cues.length && !sample) return null
-  const dialogue = cues.filter(
-    (cue) => cue.line === 'auto' && cue.position === 'auto',
-  )
-  const signs = cues.filter(
-    (cue) => cue.line !== 'auto' || cue.position !== 'auto',
-  )
+  const dialogue = cues.filter(isDialogue)
+  const signs = cues.filter((cue) => !isDialogue(cue))
   return (
     <>
       {signs.map((cue) => (
@@ -163,7 +169,10 @@ export function SubtitleCues({
           <CueLine appearance={appearance} cue={cue} />
         </div>
       ))}
-      <CueArea appearance={appearance} room={room}>
+      <CueArea
+        appearance={appearance}
+        room={sample ? { ...room, covered: false } : room}
+      >
         {cues.length ? (
           dialogue.map((cue) => (
             <CueLine

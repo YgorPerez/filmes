@@ -48,6 +48,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private var styled = plan != null
     /** The controls show: the cues keep clear of them. */
     internal var controlsShown = false
+    internal var captionBottom = 0f
     /** Opções › Aparência da legenda is open: a sample line stands in while no cue shows. */
     internal var sample = false
     /** Where the text renderers' cues go, to place them again after a change. */
@@ -73,7 +74,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale)
             captions.setStyle(look.captionStyle(view.context.token(look.colorToken), view.context.token(R.color.finder_subtitle_edge)))
         }
-        captions.setBottomPaddingFraction(look.placement(controlsShown).bottomFraction)
+        val placement = look.placement(controlsShown && !sample)
+        captions.setBottomPaddingFraction(if (controlsShown && !sample)
+            maxOf(placement.bottomFraction, captionBottom) else placement.bottomFraction)
         cues?.again()
     }
 
@@ -236,7 +239,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private fun send() {
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
-        val placed = current?.appearance?.placement(current.controlsShown)?.place(cues) ?: cues
+        val placed = current?.appearance?.placement(current.controlsShown && !current.sample)?.place(cues) ?: cues
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 
