@@ -264,7 +264,8 @@ export function PersonalArea({
       setState({ kind: 'error' })
     }
   }
-  function signOut() {
+  function signOut(person: string) {
+    const edits = account.edits(person)
     Alert.alert(
       'Sair da sua Conta neste celular?',
       'O acesso da Casa e os downloads continuam.',
@@ -273,13 +274,20 @@ export function PersonalArea({
         {
           text: 'Sair',
           onPress: () =>
-            void account
-              .signOut()
-              .finally(accountChanged)
-              .then(
-                () => setState({ kind: 'out' }),
-                () => setState({ kind: 'out' }),
-              ),
+            void leaveAccount(
+              {
+                ...edits,
+                pending: async () => (await edits.pending()).length > 0,
+              },
+              () =>
+                void account
+                  .signOut()
+                  .finally(accountChanged)
+                  .then(
+                    () => setState({ kind: 'out' }),
+                    () => setState({ kind: 'out' }),
+                  ),
+            ).catch(storageFailed),
         },
       ],
     )
@@ -375,12 +383,7 @@ export function PersonalArea({
           account={account}
           state={state}
           change={setState}
-          signOut={() =>
-            void leaveAccount(
-              account.edits(state.profile.profile.handle),
-              signOut,
-            ).catch(storageFailed)
-          }
+          signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
         />
       )

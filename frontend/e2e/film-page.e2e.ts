@@ -407,11 +407,25 @@ test('logout lets her cancel or discard a pending watch', async ({
   const you = await youTab(page)
   const leave = you.getByRole('button', { name: 'Sair', exact: true })
   await leave.click()
-  await expect(pending.getByText('Enviar e sair')).toBeVisible()
+  await expect(
+    pending.getByRole('button', { name: 'Enviar e sair' }),
+  ).toBeVisible()
+  await expect(pending).toContainText('conecte-se à internet')
   await snap(page, info, 'sair-pendente')
+  await context.setOffline(true)
+  page.once('dialog', (dialog) => dialog.accept())
+  await pending.getByRole('button', { name: 'Enviar e sair' }).click()
+  await expect(pending.getByText('Cancelar')).toBeEnabled()
+  await context.setOffline(false)
   await pending.getByText('Cancelar').click()
   await expect(pending).toBeVisible()
   await leave.click()
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await pending.getByText('Descartar e sair').click()
+  await expect(
+    pending.getByRole('button', { name: 'Enviar e sair' }),
+  ).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
   await pending.getByText('Descartar e sair').click()
   await page.unroute('**/*')
   await expect(page).toHaveURL(/\/entrar$/)
