@@ -1,4 +1,5 @@
 import {
+  voteLines,
   sharedVoting,
   type SharedAction,
   type SharedTurn,
@@ -229,7 +230,7 @@ const SESSION_VOTES_FIELD = {
   like: 'gostei',
   dislike: 'naogostei',
   never: 'nuncamais',
-} as const satisfies Record<Vote, string>
+} as const satisfies Record<Exclude<Vote, 'want'>, string>
 
 const isSeen = (vote: Vote | undefined) => vote === 'like' || vote === 'dislike'
 
@@ -393,7 +394,7 @@ function deckValues({
   votes.forEach((vote, i) => {
     const id = films[i]?.id
     if (!id || (vote === 'no' && saved.has(id))) return
-    values.push([SESSION_VOTES_FIELD[vote], id])
+    values.push([SESSION_VOTES_FIELD[vote === 'want' ? 'yes' : vote], id])
   })
   films.forEach((film, i) => {
     if (rewatch.has(film.id) && !isSeen(votes[i]))
@@ -634,6 +635,11 @@ function CardStep({
                 state,
               })}
             />
+            {voteLines(film.namedVotes).map((line) => (
+              <p key={line} className="text-center text-body-m">
+                {line}
+              </p>
+            ))}
             {status && <DeckStatus status={status} />}
             {/* While Sair asks, the deck waits, and looks it (round 5). */}
             <DeckStage
@@ -650,6 +656,7 @@ function CardStep({
           </>
         )}
         <DeckButtons
+          shared={!!film.namedVotes}
           cast={answer}
           cue={cue}
           held={guide !== null || swipe.held}
@@ -725,6 +732,7 @@ function CardSheet({
 
 /** The round buttons under the stage. */
 function DeckButtons({
+  shared,
   cast,
   cue,
   held,
@@ -737,6 +745,7 @@ function DeckButtons({
   held: boolean
   busy: boolean
   quitting: boolean
+  shared: boolean
   /** The tutorial shows them (#1341): they light up, and take no tap. */
   shown: boolean
 }) {
@@ -746,6 +755,7 @@ function DeckButtons({
       className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe"
     >
       <VoteButtons
+        shared={shared && !shown}
         labelled
         cast={cast}
         cue={cue}
@@ -892,7 +902,7 @@ function DeckSheet({
         <>
           <RewatchToggle on={rewatch} onChange={onRewatch} />
           <SheetWantedToggle film={film.id} />
-          <VoteButtons labelled cast={cast} />
+          <VoteButtons shared={!!film.namedVotes} labelled cast={cast} />
           <NeverAgainButton onPress={() => cast('never')} />
         </>
       }
@@ -1442,7 +1452,14 @@ const BUTTONS = [
 /** How much the button of the side grows at the line. */
 const BUTTON_GROW = 0.18
 
+const SHARED_BUTTONS = [
+  ...BUTTONS.slice(0, 3),
+  { vote: 'yes', label: 'Topo', icon: 'check', ink: 'text-fg' },
+  { vote: 'want', label: 'Quero', icon: 'heart', ink: 'text-brand-ink' },
+] as const
+
 function VoteButtons({
+  shared = false,
   cast,
   cue = null,
   held = false,
@@ -1451,6 +1468,7 @@ function VoteButtons({
   labelled = false,
 }: {
   cast: (vote: Vote) => void
+  shared?: boolean
   /** The answer a card on the deck goes toward: its button lights up. */
   cue?: Cue | null
   /** Under the finger, the button follows at once. */
@@ -1463,7 +1481,7 @@ function VoteButtons({
   const live = useHydrated()
   return (
     <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-xs">
-      {BUTTONS.map((button) => (
+      {(shared ? SHARED_BUTTONS : BUTTONS).map((button) => (
         <button
           key={button.vote}
           type="button"
@@ -1501,7 +1519,7 @@ function ButtonFace({
   held,
   off,
 }: {
-  icon: (typeof BUTTONS)[number]['icon']
+  icon: (typeof SHARED_BUTTONS)[number]['icon']
   ink: string
   side: { fill: string; on: string }
   lit: number
@@ -1511,7 +1529,7 @@ function ButtonFace({
   return (
     <span
       style={{ scale: String(1 + BUTTON_GROW * lit) }}
-      className={`relative grid size-16 place-items-center rounded-full border border-fg/15 bg-fg/8 motion-reduce:scale-none! ${held ? '' : 'transition-[scale] duration-(--duration-sheet) ease-house'} ${off ? 'opacity-60' : ''}`}
+      className={`relative grid aspect-square w-full max-w-16 place-items-center rounded-full border border-fg/15 bg-fg/8 motion-reduce:scale-none! ${held ? '' : 'transition-[scale] duration-(--duration-sheet) ease-house'} ${off ? 'opacity-60' : ''}`}
     >
       <span
         aria-hidden="true"
@@ -1946,7 +1964,12 @@ type VoteSearch = {
   erro?: VoteRefusal | undefined
   mudar?: boolean | undefined
   fora?: string | undefined
-} & Partial<Record<(typeof SESSION_VOTES_FIELD)[Vote], string[] | undefined>>
+} & Partial<
+  Record<
+    (typeof SESSION_VOTES_FIELD)[keyof typeof SESSION_VOTES_FIELD],
+    string[] | undefined
+  >
+>
 
 /** The post of the Votos: `retry` once a write failed that a new try may
  * fix; `lost`, the post that did not reach the server. A failed redo still needs a fresh deck: the server already counted
@@ -2040,7 +2063,9 @@ const votedOf = (deck: VoteDeck | null) =>
 /** Her answers so far in the deck's query, by film (#1038). */
 function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
   return new Map(
-    (Object.keys(SESSION_VOTES_FIELD) as Vote[]).flatMap((vote) =>
+    (
+      Object.keys(SESSION_VOTES_FIELD) as (keyof typeof SESSION_VOTES_FIELD)[]
+    ).flatMap((vote) =>
       (search[SESSION_VOTES_FIELD[vote]] ?? []).map(
         (film) => [film, vote] as const,
       ),
@@ -2560,7 +2585,13 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
   return <PhoneVoting {...props} starter={starter ?? undefined} />
 }
 
-function useSharedDeal({ session, starter, send, deal }: PhoneSwipeProps) {
+function useSharedDeal({
+  session,
+  shared: resumed,
+  starter,
+  send,
+  deal,
+}: PhoneSwipeProps) {
   const [current, setCurrent] = useState<PhoneDeal | null>(null)
   const [busy, setBusy] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -2570,7 +2601,12 @@ function useSharedDeal({ session, starter, send, deal }: PhoneSwipeProps) {
     setFailed(false)
     try {
       if (post && !(await send(post))) setFailed(true)
-      const next = await deal({ after: null, again: false, away: [] })
+      const next = await deal({
+        starter: starter ?? resumed?.person,
+        after: null,
+        again: false,
+        away: [],
+      })
       setCurrent(next)
       saveVoting(session, next?.shared?.films.length ? { shared: true } : null)
       setRewatch(false)
@@ -2664,7 +2700,12 @@ function sharedAction(
       bare(person, {
         shared,
         deck: [id],
-        ...(vote && { [vote]: [id] }),
+        ...(vote === 'want' || vote === 'yes'
+          ? {
+              yes: [id],
+              [vote === 'want' ? 'want' : 'willing']: [id],
+            }
+          : vote && { [vote]: [id] }),
         rewatch: rewatch ? [id] : [],
       }),
     )
@@ -2784,7 +2825,7 @@ function PhoneScreen({
     case 'most':
       return (
         <Match
-          film={turns.film}
+          film={resultFilm(turns, meta.voters)}
           most={turns.screen === 'most'}
           names={together(turns) ? hereNames(meta.voters, turns) : null}
           settled={posts.settled}
@@ -2812,6 +2853,31 @@ function PhoneScreen({
     case 'closed':
       return <Ended screen={turns.screen} close={close} />
   }
+}
+
+function pendingMatch(turns: Turns<PhoneFilm>) {
+  return (
+    turns.screen === 'match' &&
+    !turns.confirmed &&
+    !turns.away.length &&
+    turns.answers.length > 0
+  )
+}
+
+function resultFilm(turns: Turns<PhoneFilm>, voters: readonly LinkPerson[]) {
+  const { film, person } = turns
+  if (!film?.namedVotes || !pendingMatch(turns)) return film
+  const name = nameOf(voters, person)
+  const key = turns.answers.at(-1) === 'want' ? 'want' : 'willing'
+  return name
+    ? {
+        ...film,
+        namedVotes: {
+          ...film.namedVotes,
+          [key]: [...film.namedVotes[key], name],
+        },
+      }
+    : film
 }
 
 /** The name of `person` among the voters; null for nobody. */
@@ -3229,6 +3295,17 @@ function useConfirmMatch(
   return () => void done.current.then(close)
 }
 
+type MatchProps = {
+  film: PhoneFilm | null
+  most: boolean
+  /** Who said sim; null alone, the light version. */
+  names: readonly string[] | null
+  settled: () => Promise<unknown>
+  confirm: ((film: string) => Promise<unknown>) | null
+  close: () => void
+  status: ReactNode
+}
+
 /** The match: "Deu match!", the poster, who said sim (none alone), where
  * to watch it and the way to the Cartaz. `most`: no film had every sim,
  * and the one with the most is tonight's. */
@@ -3240,16 +3317,7 @@ function Match({
   confirm,
   close,
   status,
-}: {
-  film: PhoneFilm | null
-  most: boolean
-  /** Who said sim; null alone, the light version. */
-  names: readonly string[] | null
-  settled: () => Promise<unknown>
-  confirm: ((film: string) => Promise<unknown>) | null
-  close: () => void
-  status: ReactNode
-}) {
+}: MatchProps) {
   const { match } = PHONE_SWIPE
   useEffect(buzz, [film?.id])
   const leave = useConfirmMatch(film?.id, settled, confirm, close)
@@ -3274,6 +3342,9 @@ function Match({
         />
       </div>
       <p className="text-title-l text-balance">{film.title}</p>
+      {voteLines(film.namedVotes).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
       {names && !most && (
         <p className="text-body-l text-fg-2">{match.who(names)}</p>
       )}

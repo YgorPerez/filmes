@@ -572,6 +572,7 @@ export {
   votedBy,
   votingRanOut,
   latestVotes,
+  sharedResponses,
   newSinceVote,
   sessionVoters,
   type CastVotes,

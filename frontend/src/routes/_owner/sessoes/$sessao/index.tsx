@@ -198,7 +198,15 @@ function SessionRoute() {
 /** A hand-off can leave the page before the turn finishes. */
 async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
   const sent = await phoneVotesMutation({
-    data: { session, input: { ...post, moods: post.moods ?? [] } },
+    data: {
+      session,
+      input: {
+        ...post,
+        want: post.want ?? [],
+        willing: post.willing ?? [],
+        moods: post.moods ?? [],
+      },
+    },
     fetch: (input, init) => fetch(input, { ...init, keepalive: true }),
   }).catch(() => null)
   return sent !== null && 'status' in sent && sent.status === 204

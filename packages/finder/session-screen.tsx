@@ -16,7 +16,8 @@ import {
   type SessionCard,
   type SessionInvite,
   type SessionView,
-  type SessionVote,
+  type SharedVote,
+  voteLines,
 } from './session-view'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
@@ -43,6 +44,7 @@ export type SessionScreenProps = {
 
 export function SessionScreen(props: SessionScreenProps) {
   const { id, tv, access, back, backLabel, posterWidth } = props
+  const shared = useRef(false)
   const read = access.read
   const [view, setView] = useState<SessionView | null>(null)
   const [failed, fail] = useState(false)
@@ -54,7 +56,7 @@ export function SessionScreen(props: SessionScreenProps) {
   // After her Confirmar or her Voto, the screen reads the Sessão again at
   // once: a não took the film out, a sim may have made the match.
   const again = async () => {
-    const next = await read(id)
+    const next = await read(id, undefined, shared.current)
     if (next) show(next)
   }
   const confirm = async (film: string) => {
@@ -63,22 +65,36 @@ export function SessionScreen(props: SessionScreenProps) {
   }
   const vote = async (
     film: string,
-    value: SessionVote,
+    value: SharedVote,
     person?: string,
-    shared?: SharedAction,
+    action?: SharedAction,
   ) => {
     if (person) {
       if (!access.sharedVote) throw new Error('Shared voting unavailable')
-      await access.sharedVote(id, person, film, value, shared)
-    } else await access.vote(id, film, value)
+      shared.current = true
+      await access.sharedVote(id, person, film, value, action)
+    } else if (value === 'yes' || value === 'no')
+      await access.vote(id, film, value)
     await again()
   }
   useEffect(() => {
-    const follow = sessionFollow(() => read(id, revision.current), show)
-    read(id).then(
-      (first) => first && show(first),
-      () => fail(true),
+    shared.current = false
+    const follow = sessionFollow(
+      () => read(id, revision.current, shared.current),
+      show,
     )
+    read(id)
+      .then(async (first) => {
+        if (first?.shared) {
+          shared.current = true
+          return read(id, undefined, true)
+        }
+        return first
+      })
+      .then(
+        (first) => first && show(first),
+        () => fail(true),
+      )
     const timer = setInterval(() => {
       if (follow.following()) void follow.check()
     }, followEvery(tv))
@@ -113,9 +129,9 @@ export function SessionScreen(props: SessionScreenProps) {
 
 type Vote = (
   film: string,
-  vote: SessionVote,
+  vote: SharedVote,
   person?: string,
-  shared?: SharedAction,
+  action?: SharedAction,
 ) => Promise<void>
 
 function SessionBody({
@@ -139,7 +155,7 @@ function SessionBody({
     person: string,
     action: SharedAction,
     id = '',
-    value: SessionVote = 'yes',
+    value: SharedVote = 'yes',
   ) => {
     if (pending.current) return
     pending.current = true
@@ -199,14 +215,15 @@ function SessionBody({
         {turn.goal !== undefined && (
           <Text className={body}>{sharedVoting.progress(turn)}</Text>
         )}
-        <View style={{ width: posterWidth }}>
-          <TitleCard film={film} tv={tv} />
-        </View>
-        <Text className={body}>{film.title}</Text>
+        {voteLines(film.namedVotes).map((line) => (
+          <Text key={line} className={body}>
+            {line}
+          </Text>
+        ))}
         <CardVote
           key={voter.person + film.id}
           card={{ ...film, vote: undefined }}
-          preferred
+          shared={{ tv, posterWidth }}
           vote={(id, value) => act(voter.person, 'answer', id, value)}
         />
         {turn.canPass && (
@@ -306,6 +323,14 @@ function Tonight({
     <View className="gap-1.5">
       <Text className={label}>{tonightCaption(tonight)}</Text>
       <Text className={heading}>{tonight.title}</Text>
+      {voteLines(
+        (view.sharedCard ?? view.cards.find((card) => card.id === tonight.film))
+          ?.namedVotes,
+      ).map((line) => (
+        <Text key={line} className={body}>
+          {line}
+        </Text>
+      ))}
       {view.canConfirm && (
         <Choice
           primary
@@ -373,15 +398,16 @@ function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
 function CardVote({
   card,
   vote,
-  preferred = false,
+  shared,
 }: {
   card: SessionCard
   vote: Vote
-  preferred?: boolean
+  shared?: { tv: boolean; posterWidth: number }
 }) {
-  const [saving, save] = useState<SessionVote>()
+  const start = useRef({ pageX: 0, pageY: 0 })
+  const [saving, save] = useState<SharedVote>()
   const [failed, fail] = useState(false)
-  const choose = (value: SessionVote) => {
+  const choose = (value: SharedVote) => {
     if (saving) return
     save(value)
     fail(false)
@@ -389,9 +415,9 @@ function CardVote({
       .catch(() => fail(true))
       .finally(() => save(undefined))
   }
-  const option = (value: SessionVote, words: string) => (
+  const option = (value: SharedVote, words: string) => (
     <Choice
-      preferred={preferred && value === 'yes'}
+      preferred={!!shared && value === 'willing'}
       selected={card.vote === value}
       accessibilityLabel={`${words}: ${card.title}`}
       onPress={() => choose(value)}
@@ -407,8 +433,45 @@ function CardVote({
   )
   return (
     <View className="gap-1">
-      {option('yes', 'Sim')}
+      {shared && (
+        <>
+          <View
+            style={{ width: shared.posterWidth }}
+            onStartShouldSetResponder={() => !shared.tv}
+            onResponderTerminationRequest={() => false}
+            onResponderGrant={(event) => {
+              start.current = event.nativeEvent
+            }}
+            onResponderRelease={(event) => {
+              const x = event.nativeEvent.pageX - start.current.pageX
+              const y = event.nativeEvent.pageY - start.current.pageY
+              if (Math.max(Math.abs(x), Math.abs(y)) >= 48)
+                choose(
+                  Math.abs(x) > Math.abs(y)
+                    ? x > 0
+                      ? 'willing'
+                      : 'no'
+                    : y < 0
+                      ? 'like'
+                      : 'dislike',
+                )
+            }}
+          >
+            <TitleCard film={card} tv={shared.tv} />
+          </View>
+          <Text className={body}>{card.title}</Text>
+        </>
+      )}
+      {shared ? option('willing', 'Topo') : option('yes', 'Sim')}
+      {shared && option('want', 'Quero')}
       {option('no', 'Não')}
+      {shared && (
+        <>
+          {option('like', 'Vi e gostei')}
+          {option('dislike', 'Vi e não gostei')}
+          {option('never', 'Nunca mais')}
+        </>
+      )}
       {failed && (
         <Text accessibilityRole="alert" className={alert}>
           Não deu para salvar o Voto.

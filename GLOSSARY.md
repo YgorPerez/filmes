@@ -497,6 +497,9 @@ _Evitar_: aviso, erro
 O sim ou o não de um Presente a um filme da tela, dado no celular pelo Link da Sessão, um filme de cada vez (o swipe do grupo, #182). Fica na versão da Sessão com quem votou e a data. O não é um Trocado daquele Presente: o filme sai e a Sessão regera. Os Votos de um Presente se somam vez após vez na Sessão, e o Voto mais novo dela num filme vale no lugar do anterior (#1529); o `replaces` de um envio de antes não apaga mais nada. O sim não mexe na ordem. Voto não é Fato e não mexe no gosto.
 _Evitar_: curtida, like
 
+**Respostas compartilhadas** [shared responses, `sharedResponses`, `namedVotes`]
+No aparelho compartilhado, Quero (`want`) indica entusiasmo e Topo (`willing`) indica disposição para assistir. Ambos valem sim (`yes`). Um sim sem essa distinção continua valendo e não revela o nome de quem votou.
+
 **Vi e gostei / Vi e não gostei** [seen gesture, `SeenGesture`, `seen_gestures`; reação [reaction: `like`, `dislike`]]:
 Os dois gestos do swipe do grupo para um filme que o Presente já viu: para cima (★, ↑) vi e gostei, para baixo (👎, ↓) vi e não gostei. Vão no mesmo envio dos Votos, mas não são Voto: o filme sai da lista do grupo na hora, como o Já vi do Cartaz, e outro pode entrar no lugar. Viram um Já visto sem Nota e um Declarado específico sem número (gosta ou não gosta) daquele Presente sobre o filme, com a Fonte do Cartaz. Os do Dono da Sessão vão para o arquivo dele na hora; os de um convidado esperam em `seen_gestures` da Sessão o sim do Dono, no mesmo lugar das Perguntas par a par (#378).
 _Evitar_: superlike, já vi do swipe

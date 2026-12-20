@@ -34,12 +34,22 @@ export type SessionSource = {
   readonly canConfirm: boolean
   readonly canShareVoting?: boolean
   readonly sharedPlan?: SessionView['sharedPlan']
+  readonly responses?: Record<string, Record<string, 'want' | 'willing'>>
   readonly shared?: SessionView['shared']
   /** Who votes on this screen (#2172), her standing Votos by film, while
    * she may vote: a Presente, the Votos open. */
   readonly voter?: {
     readonly votes: Readonly<Record<string, SessionVote>>
   } | null
+}
+
+export const namedVotes = (
+  members: readonly { person: string; name: string }[],
+  responses?: Record<string, 'want' | 'willing'>,
+) => {
+  const names = (answer: 'want' | 'willing') =>
+    members.filter((m) => responses?.[m.person] === answer).map((m) => m.name)
+  return { want: names('want'), willing: names('willing') }
 }
 
 /** The request as the Cartaz's label says it, without the IMDb floor that
@@ -142,27 +152,43 @@ export async function sessionView(
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
   const turn = source.canShareVoting ? source.shared : undefined
-  const current = turn?.films[turn.at]
+  const current =
+    turn?.films[turn.at] ??
+    (source.responses && tonight?.confirmed ? tonight.film : undefined)
   const [extra] =
     current && !cards.some((c) => c.id === current)
       ? await titleCards(engine, null, [{ id: current }])
       : []
+  const members = billboard.attendees.map((p) => ({
+    person: p.slug,
+    name: p.name,
+    initial: p.initial,
+    color: p.color,
+    voted: !waitingSet.has(p.slug),
+  }))
   const view: Omit<SessionView, 'revision'> = {
     id: billboard.session,
     date,
     ...(billboard.kind === 'show' && { kind: 'show' as const }),
     open: billboard.open,
-    members: billboard.attendees.map((p) => ({
-      person: p.slug,
-      name: p.name,
-      initial: p.initial,
-      color: p.color,
-      voted: !waitingSet.has(p.slug),
-    })),
+    members,
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),
-    cards,
-    ...(extra && turn && { sharedCard: { ...extra, number: turn.at + 1 } }),
+    ...(extra && {
+      sharedCard: {
+        ...extra,
+        number: (turn?.at ?? 0) + 1,
+        ...(source.responses && {
+          namedVotes: namedVotes(members, source.responses[extra.id]),
+        }),
+      },
+    }),
+    cards: source.responses
+      ? cards.map((card) => ({
+          ...card,
+          namedVotes: namedVotes(members, source.responses?.[card.id]),
+        }))
+      : cards,
     ...(tonight && { tonight }),
     ...(allYes.length > 0 && { allYes: [...allYes] }),
     ...(billboard.open &&

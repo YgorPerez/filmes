@@ -106,7 +106,15 @@ const StoredTurn = Schema.Struct({
   order: Schema.Array(Schema.String),
   films: Schema.Array(Schema.String),
   answers: Schema.Array(
-    Schema.Literals(['yes', 'no', 'like', 'dislike', 'never']),
+    Schema.Literals([
+      'yes',
+      'want',
+      'willing',
+      'no',
+      'like',
+      'dislike',
+      'never',
+    ]),
   ),
   rewatch: Schema.Array(Schema.String),
   handoff: Schema.Boolean,
@@ -119,8 +127,11 @@ function readTurn(front: YamlMapping) {
   return isTurn(turn) ? turn : undefined
 }
 
+const accepts = (answer: StoredTurn['answers'][number] | undefined) =>
+  answer === 'yes' || answer === 'want' || answer === 'willing'
+
 function visibleTurn(turn: StoredTurn) {
-  const accepted = turn.answers.filter((a) => a === 'yes').length
+  const accepted = turn.answers.filter(accepts).length
   return {
     person: turn.order[0]!,
     films: [...turn.films],
@@ -152,7 +163,7 @@ export function sharedTurnOf(front: YamlMapping) {
     }),
     canPass:
       turn.order.length === sessionAttendees(front).length &&
-      turn.answers.includes('yes'),
+      turn.answers.some(accepts),
   }
 }
 export type SharedTurn = NonNullable<ReturnType<typeof sharedTurnOf>>
@@ -252,11 +263,14 @@ function resumeTurn(
 }
 
 function answerFor(request: CastVotesRequest, film: string) {
+  const vote = request.votes.find((v) => v.film === film)
   return (
     request.seen?.find((g) => g.film === film)?.reaction ??
     (request.never?.includes(film)
       ? 'never'
-      : request.votes.find((v) => v.film === film)?.vote)
+      : vote?.vote === 'yes'
+        ? (vote.response ?? 'yes')
+        : vote?.vote)
   )
 }
 
@@ -265,7 +279,7 @@ function finishTurn(
   request: CastVotesRequest,
   { films, order, answers, rewatch }: StoredTurn,
 ) {
-  const survivors = films.filter((_, i) => answers[i] === 'yes')
+  const survivors = films.filter((_, i) => accepts(answers[i]))
   saveTurn(front, {
     order: survivors.length ? order.slice(1) : order,
     films: survivors,
@@ -281,6 +295,8 @@ function finishTurn(
     if (answer === 'never') never.push(id)
     else if (answer === 'like' || answer === 'dislike')
       seen.push({ film: id, reaction: answer })
+    else if (answer === 'want' || answer === 'willing')
+      votes.push({ film: id, vote: 'yes', response: answer })
     else votes.push({ film: id, vote: answer })
   })
   return { ...request, votes, seen, never, rewatch, deck: films }
@@ -297,6 +313,7 @@ export interface CastVotesRequest {
   readonly votes: ReadonlyArray<{
     readonly film: string
     readonly vote: VoteValue
+    readonly response?: 'want' | 'willing'
   }>
   /** Her Vi e gostei / Vi e não gostei on films of the screen (#378). */
   readonly seen?: ReadonlyArray<SeenGesture>
@@ -344,6 +361,7 @@ const StoredVote = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
   vote: Schema.Literals(['yes', 'no']),
+  response: Schema.optionalKey(Schema.Literals(['want', 'willing'])),
   date: Schema.optionalKey(Schema.String),
   /** A submission of before #1529 opened with it. */
   replaces: Schema.optionalKey(Schema.Boolean),
@@ -359,6 +377,24 @@ export const storedVotes = (version: YamlMapping): StoredVote[] =>
 /** The Votos of every version of the Session, oldest first. */
 const sessionVotes = (front: YamlMapping): StoredVote[] =>
   sessionVersions(front).flatMap(storedVotes)
+
+/** Only explicit shared answers may name a voter. A later independent
+ * answer supersedes one without disclosing the new vote. */
+export function sharedResponses(front: YamlMapping) {
+  const films = new Map<string, Map<string, 'want' | 'willing'>>()
+  for (const { film, person, vote, response } of sessionVotes(front)) {
+    const answers = films.get(film) ?? new Map<string, 'want' | 'willing'>()
+    if (vote === 'yes' && response) answers.set(person, response)
+    else answers.delete(person)
+    if (answers.size) films.set(film, answers)
+    else films.delete(film)
+  }
+  return Object.fromEntries(
+    [...films].map(
+      ([film, answers]) => [film, Object.fromEntries(answers)] as const,
+    ),
+  )
+}
 
 /** The Presentes who have voted: who sent her Votos form in the Session,
  * in any version, even with only a Vi e gostei, a Vi e não gostei or a
@@ -484,10 +520,11 @@ const openForVotes = (request: CastVotesRequest) =>
 /** Adds the Votos cast to `front`, a no as a Trocado. */
 const addVotes = (
   front: Map<string, YamlValue>,
-  person: string,
+  { person, votes }: CastVotesRequest,
   cast: ReadonlyMap<string, VoteValue>,
   today: string,
 ): void => {
+  const responses = new Map(votes.map((v) => [v.film, v.response]))
   front.set('votes', [
     ...listOf(front.get('votes')),
     ...[...cast].map(
@@ -496,6 +533,9 @@ const addVotes = (
           ['person', person],
           ['film', film],
           ['vote', vote],
+          ...(vote === 'yes' && responses.get(film)
+            ? [['response', responses.get(film)!] as const]
+            : []),
           ['date', today],
         ]),
     ),
@@ -818,16 +858,16 @@ function submissionDone(
 
 function applyVotes(
   front: Map<string, YamlValue>,
-  person: string,
+  ballot: CastVotesRequest,
   cast: ReadonlyMap<string, VoteValue>,
   screen: ReadonlyArray<ShownFilm>,
   today: string,
 ) {
-  if (cast.size > 0) addVotes(front, person, cast, today)
+  if (cast.size > 0) addVotes(front, ballot, cast, today)
   const { dropped, keep } = leaving(front, screen)
   const match = cast.size ? matchOf(front, keep) : undefined
   const matched = screen.find((film) => film.id === match)
-  if (matched !== undefined) recordMatch(front, matched, person, today)
+  if (matched !== undefined) recordMatch(front, matched, ballot.person, today)
   return {
     dropped,
     keep,
@@ -877,7 +917,7 @@ const recordVotes = (
     yield* recordSeen(db, request, front, seen, today, owner)
     const { dropped, match } = applyVotes(
       front,
-      request.person,
+      ballot,
       cast,
       screen,
       today,

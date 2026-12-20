@@ -33,10 +33,27 @@ export type SessionCard = TitleCard & {
   /** The standing Voto on it of who votes on this screen (#2172): her
    * Conta on a signed-in phone, the chosen profile on the TV. */
   vote?: SessionVote
+  /** Only in an authorized shared turn or its result. */
+  namedVotes?: NamedVotes
 }
 
 /** A Voto (#182): one no takes the film out. */
 export type SessionVote = 'yes' | 'no'
+export type SharedVote =
+  | SessionVote
+  | 'want'
+  | 'willing'
+  | 'like'
+  | 'dislike'
+  | 'never'
+export type NamedVotes = { want: string[]; willing: string[] }
+export const voteLines = (votes?: NamedVotes) =>
+  votes
+    ? [
+        ...(votes.want.length ? ['Quero: ' + joinNames(votes.want)] : []),
+        ...(votes.willing.length ? ['Topo: ' + joinNames(votes.willing)] : []),
+      ]
+    : []
 
 /** Hoje é este (#398): the confirmed film, or the suggestion while the
  * Votos are open. */

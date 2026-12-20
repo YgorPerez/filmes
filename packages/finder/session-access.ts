@@ -1,6 +1,11 @@
 import type { finderClient } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
-import type { SharedAction, SessionView, SessionVote } from './session-view.ts'
+import type {
+  SharedAction,
+  SessionView,
+  SessionVote,
+  SharedVote,
+} from './session-view.ts'
 
 // Who acts in a Sessão on this device (#2172, map #2146): a phone signed in
 // with her own Conta acts as herself, through the Entrada pessoal (the web's
@@ -16,13 +21,17 @@ export type SessionAccess = {
   /** The open Sessões, the latest first. */
   sessions: () => Promise<SessionListed[]>
   /** The view, or null while it is still `revision`. */
-  read: (id: string, revision?: string) => Promise<SessionView | null>
+  read: (
+    id: string,
+    revision?: string,
+    shared?: boolean,
+  ) => Promise<SessionView | null>
   vote: (session: string, film: string, vote: SessionVote) => Promise<void>
   sharedVote?: (
     session: string,
     person: string,
     film: string,
-    vote: SessionVote,
+    vote: SharedVote,
     shared?: SharedAction,
   ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
@@ -38,7 +47,7 @@ export function casaSessions(
   return {
     personal: false,
     sessions: client.sessions,
-    read: (id, revision) => client.session(id, revision, voter),
+    read: (id, revision, shared) => client.session(id, revision, voter, shared),
     vote: (session, film, vote) => client.vote(session, voter, film, vote),
     sharedVote: client.vote,
     confirmTonight: client.confirmTonight,
