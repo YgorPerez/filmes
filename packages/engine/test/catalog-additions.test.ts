@@ -2,6 +2,10 @@ import { describe, expect, test } from 'vite-plus/test'
 import { Effect } from 'effect'
 import {
   browseCatalog,
+  childBirthYearSet,
+  pairTv,
+  tvShelves,
+  tvTitles,
   DataStore,
   consult,
   contentNotes,
@@ -260,5 +264,79 @@ describe('a rebuild keeps the Filmes acrescentados (#2460)', () => {
     expect([page.id, page.title]).toEqual([LONGE_DEMAIS, 'Longe Demais'])
     const gallery = await fixture.ok(browseCatalog({ q: 'guardioes' }), later)
     expect(gallery.films.map((film) => film.id)).toEqual([GUARDIOES])
+  })
+})
+
+// A child profile sees a Filme acrescentado once TMDB gives its BR rating
+// (#2496), as for any film: Guardiões is ClassInd 12 in TMDB's recorded
+// release dates, Longe Demais has no certification. Teo is 12 on the
+// fixture's day, Iara 9 (L).
+const CASA = 'casa-do-bruno'
+const AS_BRUNO = { owner: 'bruno' }
+
+/** A TV of Bruno's Casa, with Teo at 12 and Iara at 9. */
+const childTv = async (fixture: Fixture) => {
+  const { deviceToken } = await fixture.ok(pairTv(CASA), undefined, AS_BRUNO)
+  for (const [person, birthYear] of [
+    ['teo', 2013],
+    ['iara', 2016],
+  ] as const)
+    await fixture.ok(
+      childBirthYearSet({ person, birthYear }),
+      undefined,
+      AS_BRUNO,
+    )
+  return deviceToken
+}
+
+/** Her home `lancamentos` row and the titles she may open. */
+const seenBy = async (fixture: Fixture, token: string, person: string) => {
+  const { shelves } = await fixture.ok(tvShelves(token, person), RECORDED)
+  const row = shelves.find((shelf) => shelf.slug === 'lancamentos')
+  return {
+    row: (row?.films ?? []).map((film) => film.id),
+    titles: await fixture.ok(
+      tvTitles(token, person, [GUARDIOES, LONGE_DEMAIS]),
+    ),
+  }
+}
+
+describe('a child profile and the Filmes acrescentados (#2496)', () => {
+  test('her rows and titles keep an added film her age allows, and only that', async () => {
+    const fixture = useFixture()
+    const token = await childTv(fixture)
+
+    const teo = await seenBy(fixture, token, 'teo')
+    expect(teo.row).toContain(GUARDIOES)
+    expect(teo.row).not.toContain(LONGE_DEMAIS)
+    expect(teo.titles).toEqual([GUARDIOES])
+    const iara = await seenBy(fixture, token, 'iara')
+    expect(iara.row).not.toContain(GUARDIOES)
+    expect(iara.titles).toEqual([])
+  })
+
+  test('a rebuild from the same DataStore keeps the rating', async () => {
+    const fixture = useFixture()
+    const token = await childTv(fixture)
+    await filmIds(fixture)
+    const ratings = async () =>
+      (
+        await fixture.ok(
+          consult(
+            `SELECT fato_id, filme_id, idade, data FROM faixas_etarias
+             WHERE filme_id IN ('${GUARDIOES}', '${LONGE_DEMAIS}')`,
+          ),
+        )
+      ).rows
+    const joined = await ratings()
+
+    await fixture.ok(rebuild, RECORDED)
+
+    expect(joined).toEqual([[expect.any(String), GUARDIOES, 12, '2026-11-20']])
+    expect(await ratings()).toEqual(joined)
+    expect(
+      await fixture.ok(tvTitles(token, 'teo', [GUARDIOES, LONGE_DEMAIS])),
+    ).toEqual([GUARDIOES])
+    expect(await fixture.ok(tvTitles(token, 'iara', [GUARDIOES]))).toEqual([])
   })
 })

@@ -332,6 +332,41 @@ export const classIndBadge = (label: string): ClassIndRating | null => {
   return converted[1] === '6' ? '10' : converted[1]
 }
 
+/** A row of `classificacoes`, by the Fato it is. */
+export interface RatingFact {
+  readonly factId: string
+  readonly film: string
+  readonly property: string
+  readonly label: string
+  readonly source: string
+  readonly day: string
+}
+
+/** The row of `faixas_etarias` of `rating`, converted to the scale L, 6,
+ * 10, 12, 14, 16, 18 with the `fato_id` of its `classificacoes` row; a
+ * label the table does not take leaves no row. */
+export const insertAgeRating = (db: Connection, rating: RatingFact) => {
+  const converted = convertRating(rating.property, rating.label)
+  if (converted === undefined) return Effect.void
+  const [system, age] = converted
+  return Effect.asVoid(
+    db.run(
+      `INSERT INTO faixas_etarias (fato_id, filme_id, faixa, idade, sistema, propriedade, rotulo,
+                                   convertida, fonte, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      rating.factId,
+      rating.film,
+      age,
+      ratingAge(age),
+      system,
+      rating.property,
+      rating.label,
+      CLASSIND_PROPERTIES.has(rating.property) ? 0 : 1,
+      rating.source,
+      rating.day,
+    ),
+  )
+}
+
 /** The film's age by the stored `child` chain is at most `?`: the ClassInd
  * rows' when it has any, else every row's highest; none is NULL, so out. */
 export const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)

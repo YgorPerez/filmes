@@ -36,6 +36,7 @@ import {
 import { text, num, numOrNull } from '../sqlite/row.ts'
 import {
   belowFilmFloor,
+  type RatingFact,
   CLASSIND,
   TMDB_CLASSIND,
   CLASSIND_BADGES,
@@ -428,30 +429,40 @@ const readLines = (catalog: string, dump: Dump) =>
       ),
   })
 
-/** The BR certification of a film of the Catálogo with no Wikidata
- * ClassInd, as a `TMDB-BR` row. */
-const loadCertification = (db: Connection, line: ExtrasLine) =>
+/** TMDB's BR certification of `film` as a `TMDB-BR` Fato of
+ * `classificacoes`, written only for a film with no ClassInd row (Wikidata's
+ * or TMDB's); the Fato, or null when none was written. */
+export const tmdbCertification = (
+  db: Connection,
+  film: string,
+  certification: string | null,
+  day: string,
+): Effect.Effect<RatingFact | null, SqliteError> =>
   Effect.gen(function* () {
-    if (line.certification_br === null) return
-    const classInd = yield* db.get(
-      'SELECT 1 FROM classificacoes WHERE filme_id = ? AND propriedade = ?',
-      line.tconst,
+    if (certification === null) return null
+    const rated = yield* db.get(
+      'SELECT 1 FROM classificacoes WHERE filme_id = ? AND propriedade IN (?, ?)',
+      film,
       CLASSIND,
-    )
-    if (classInd !== undefined) return
-    const values = [
-      line.tconst,
       TMDB_CLASSIND,
-      line.certification_br,
-      TMDB_NAME,
-      line.fetched_on,
-    ]
+    )
+    if (rated !== undefined) return null
+    const values = [film, TMDB_CLASSIND, certification, TMDB_NAME, day]
+    const fact = factId('classificacoes', ...values)
     yield* db.run(
       `INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-      factId('classificacoes', ...values),
+      fact,
       ...values,
     )
+    return {
+      factId: fact,
+      film,
+      property: TMDB_CLASSIND,
+      label: certification,
+      source: TMDB_NAME,
+      day,
+    }
   })
 
 /** A row of `table` with its Fonte and its day, and a `fato_id` from all
@@ -535,7 +546,12 @@ export const loadTmdbExtras = (
         line.tconst,
         JSON.stringify(extrasOf(line)),
       )
-      yield* loadCertification(db, line)
+      yield* tmdbCertification(
+        db,
+        line.tconst,
+        line.certification_br,
+        line.fetched_on,
+      )
       yield* loadSimilarity(db, films, line)
       for (const title of line.alternative_titles_br)
         yield* db.run(
