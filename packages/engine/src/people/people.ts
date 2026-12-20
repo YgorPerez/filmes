@@ -669,6 +669,7 @@ const decodeParts = (
     const name = frontmatter.get('name')
     if (name === undefined) return yield* invalid(`${file}: falta o campo nome`)
     const email = frontmatter.get('email')
+    const swipeTutorialVersion = frontmatter.get('swipe_tutorial_version')
     const list = (key: string) => listOf(frontmatter, key)
     const vetoes: Veto[] = []
     for (const item of list('vetoes'))
@@ -690,6 +691,7 @@ const decodeParts = (
       ...(yield* decodeSettings(file, frontmatter.get('settings'))),
       ...(yield* decodeAudioProfile(file, frontmatter.get('audio_profile'))),
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
+      ...(typeof swipeTutorialVersion === 'string' && { swipeTutorialVersion }),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
       ...(yield* decodeAvatar(file, frontmatter.get('avatar'))),
       ...(yield* decodeTraktEditsOf(file, list('trakt_edits'))),
@@ -848,6 +850,8 @@ export const encodePerson = (person: Person): YamlMapping => {
   encodePlayback(front, person)
   if (person.birthYear !== undefined)
     front.set('birth_year', pyInt(person.birthYear))
+  if (person.swipeTutorialVersion !== undefined)
+    front.set('swipe_tutorial_version', person.swipeTutorialVersion)
   if (person.swipeTutorial !== undefined)
     front.set('swipe_tutorial', person.swipeTutorial)
   if (person.avatar !== undefined) front.set('avatar', person.avatar)

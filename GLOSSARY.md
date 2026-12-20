@@ -497,18 +497,18 @@ O que a versão da Sessão guarda quando passaram menos filmes do que o pedido: 
 _Evitar_: aviso, erro
 
 **Voto** [vote, `votes`; `yes`, `no`]:
-O sim ou o não de um Presente a um filme da tela, dado no celular pelo Link da Sessão, um filme de cada vez (o swipe do grupo, #182). Fica na versão da Sessão com quem votou e a data. O não é um Trocado daquele Presente: o filme sai e a Sessão regera. Os Votos de um Presente se somam vez após vez na Sessão, e o Voto mais novo dela num filme vale no lugar do anterior (#1529); o `replaces` de um envio de antes não apaga mais nada. O sim não mexe na ordem. Voto não é Fato e não mexe no gosto.
+O sim ou o não de um Presente a um filme da tela, dado no celular pelo Link da Sessão, um filme de cada vez (o swipe do grupo, #182). Fica na versão da Sessão com quem votou e a data. O não é um Trocado daquele Presente: o filme sai e a Sessão regera. Os Votos de um Presente se somam vez após vez na Sessão, e o Voto mais novo dela num filme vale no lugar do anterior (#1529); o `replaces` de um envio de antes não apaga mais nada. No Link, Quero e Topo valem o mesmo sim privado, inclusive para rever hoje. O sim não mexe na ordem. Voto não é Fato e não mexe no gosto.
 _Evitar_: curtida, like
 
 **Respostas compartilhadas** [shared responses, `sharedResponses`, `namedVotes`]
 No aparelho compartilhado, Quero (`want`) indica entusiasmo e Topo (`willing`) indica disposição para assistir. Ambos valem sim (`yes`). Um sim sem essa distinção continua valendo e não revela o nome de quem votou.
 
-**Vi e gostei / Vi e não gostei** [seen gesture, `SeenGesture`, `seen_gestures`; reação [reaction: `like`, `dislike`]]:
-Os dois gestos do swipe do grupo para um filme que o Presente já viu: para cima (★, ↑) vi e gostei, para baixo (👎, ↓) vi e não gostei. Vão no mesmo envio dos Votos, mas não são Voto: o filme sai da lista do grupo na hora, como o Já vi do Cartaz, e outro pode entrar no lugar. Viram um Já visto sem Nota e um Declarado específico sem número (gosta ou não gosta) daquele Presente sobre o filme, com a Fonte do Cartaz. Os do Dono da Sessão vão para o arquivo dele na hora; os de um convidado esperam em `seen_gestures` da Sessão o sim do Dono, no mesmo lugar das Perguntas par a par (#378).
+**Já vi na votação** [seen gesture, `SeenGesture`, `seen_gestures`; reação [reaction: `love`, `like`, `dislike`, `hate`]]:
+No aparelho compartilhado, Já vi abre a pergunta “O que achou?”. As reações são Gostei muito (`love`), Gostei (`like`), Não gostei (`dislike`) e Odiei (`hate`). Vi e gostei e Vi e não gostei de antes mantêm os valores `like` e `dislike`. A reação sozinha tira o filme da rodada. Só Gostei muito abre “Veria de novo hoje?”. Topo e Quero nessa pergunta juntam a reação, o Já vi, mas reveria e o Voto numa única resposta que dá para desfazer (#2393). Viram um Já visto e um Declarado específico com a Fonte do Cartaz. Só as novas reações com proposta de Nota (`rated`) dão 9, 7, 4 ou 2, respectivamente, se a Pessoa ainda não deu Nota. Os do Dono da Sessão vão para o arquivo dele na hora; os de um convidado esperam em `seen_gestures` da Sessão o sim do Dono, no mesmo lugar das Perguntas par a par (#378).
 _Evitar_: superlike, já vi do swipe
 
 **Tutorial do swipe** [swipe tutorial, `swipe_tutorial`]:
-O treino antes do primeiro cartão. Cada Presente experimenta os quatro gestos ou os botões no filme de exemplo. À direita vale Sim no Link da Sessão e Topo na Votação compartilhada, que tem ainda o botão Quero. Terminar ou pular dispensa a próxima apresentação automática por aparelho, ou por Pessoa no Link (`swipe_tutorial:`). Treinar abre de novo sem mudar a Vez nem gravar Votos (#2235).
+O treino antes do primeiro cartão. No filme de exemplo, cada Presente pratica Topo, Não, Quero, Já vi e Gostei por gesto ou botão. Terminar ou pular dispensa a apresentação automática dessa versão por aparelho, ou por Pessoa no Link da Sessão (`swipe_tutorial:`, `swipe_tutorial_version:`). Treinar abre de novo sem mudar a Vez nem gravar Votos ou Notas (#2395).
 
 **Votação compartilhada** [shared voting, `SharedTurn`, `shared_turn`, `canShareVoting`, `starter`]:
 Todos os Presentes votam no mesmo aparelho, um de cada vez. O grupo escolhe quem começa e os demais seguem na ordem da Sessão (#2226). Cada Presente tem no máximo uma Vez. Só passam os filmes aceitos por todos até ali (#2228).

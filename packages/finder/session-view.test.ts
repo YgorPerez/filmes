@@ -2,10 +2,14 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   inviteWords,
+  sharedAnswer,
+  voteLabel,
+  sharedSides,
   practiceSteps,
   practiceCue,
   tryPractice,
   starterFirst,
+  sharedVoting,
   keepsFollowing,
   missingOf,
   missingVotes,
@@ -79,27 +83,61 @@ void test('choosing Teo first keeps the remaining Presentes in order and cannot 
 })
 
 void test('practice only advances on the requested action and clears mistakes between steps', () => {
-  const steps = practiceSteps(true)
+  const steps = practiceSteps
   const first = { at: 0, errors: 0, hint: '' }
-  const wrong = tryPractice(first, steps, 'no')!
+  assert.equal(practiceCue(first, false), 'demonstrate')
+  assert.equal(practiceCue(first, true), 'still')
+  const wrong = tryPractice(first, 'no')!
   assert.equal(wrong.hint, 'Tente para a direita.')
   assert.equal(
-    tryPractice(first, steps, 'no', 'remote')?.hint,
+    tryPractice(first, 'no', 'remote')?.hint,
     'Selecione Topo com o controle.',
   )
-  const short = tryPractice(wrong, steps, 'short')!
+  const short = tryPractice(wrong, 'short')!
   assert.deepEqual(short, { at: 0, errors: 2, hint: 'Arraste um pouco mais' })
-  assert.equal(practiceCue(wrong, false), 'none')
+  assert.equal(practiceCue(wrong, false), 'still')
   assert.equal(practiceCue(short, false), 'demonstrate')
   assert.equal(practiceCue(short, true), 'still')
-  assert.equal(practiceCue(tryPractice(short, steps, 'no')!, false), 'still')
-  assert.deepEqual(tryPractice(short, steps, 'willing'), { ...first, at: 1 })
+  assert.equal(practiceCue(tryPractice(short, 'no')!, false), 'still')
+  assert.deepEqual(tryPractice(short, 'willing'), { ...first, at: 1 })
   assert.deepEqual(
     steps.map((step) => step.vote),
-    ['willing', 'no', 'like', 'dislike', 'want'],
+    ['willing', 'no', 'want', 'seen', 'like'],
   )
-  assert.equal(tryPractice({ ...first, at: 4 }, steps, 'want'), null)
-  const link = practiceSteps(false)
-  assert.equal(link[0]?.vote, 'yes')
-  assert.equal(tryPractice({ ...first, at: 3 }, link, 'dislike'), null)
+  assert.equal(tryPractice({ ...first, at: 4 }, 'like'), null)
+})
+
+void test('starter summarizes the real deck without setting an impossible goal', () => {
+  assert.equal(
+    sharedVoting.plan({ size: 14, goal: 4 }),
+    '14 filmes · meta de 4 aceites',
+  )
+  assert.equal(
+    sharedVoting.plan({ size: 1, goal: 3 }),
+    '1 filme · aceite se quiser',
+  )
+})
+
+void test('a remote can back out of rewatch or complete one combined answer', () => {
+  assert.equal(sharedAnswer('vote', sharedSides.vote.down), 'reaction')
+  assert.equal(sharedAnswer('reaction', sharedSides.reaction.up), 'rewatch')
+  assert.equal(sharedAnswer('reaction', sharedSides.reaction.right), 'like')
+  assert.equal(sharedAnswer('rewatch', sharedSides.rewatch.down), 'reaction')
+  assert.equal(sharedAnswer('rewatch', sharedSides.rewatch.left), 'love')
+  assert.equal(sharedAnswer('rewatch', sharedSides.rewatch.up), 'love-want')
+  assert.equal(
+    sharedAnswer('rewatch', sharedSides.rewatch.right),
+    'love-willing',
+  )
+})
+
+void test('the phone and remote preview the proposed rating in each direction', () => {
+  const sides = sharedSides.proposal
+  assert.deepEqual(
+    [sides.up, sides.right, sides.left, sides.down].map((vote) =>
+      voteLabel(vote, 'proposal'),
+    ),
+    ['Gostei muito · 9', 'Gostei · 7', 'Não gostei · 4', 'Odiei · 2'],
+  )
+  assert.equal(voteLabel('love', 'reaction'), 'Gostei muito')
 })

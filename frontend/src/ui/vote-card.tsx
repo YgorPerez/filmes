@@ -5,7 +5,7 @@ import { InlineIcon as Icon } from './ds/icons'
 import { NewSticker } from './session-frame'
 import { PosterCover } from './ds/film-cover'
 import { VOTES } from './vote-sides'
-import { GROW, type useSwipe, type Vote } from './vote-sides'
+import { GROW, type useSwipe, type Cue } from './vote-sides'
 import { SwipeStamp } from './session-frame'
 import { FilmTitle } from './ds/film-cover'
 import { useHydrated } from './post-form'
@@ -42,7 +42,7 @@ function ownReason(film: Film): string | null {
 
 /** The card's width: the whole poster (2:3) in the space between the bar
  * and the buttons, at most 460px. */
-const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
+export const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
 
 /** The card's place: the top one where the drag or the throw puts it,
  * the one behind smaller, growing as the top one goes. */
@@ -65,10 +65,8 @@ export type Top = {
   open: () => void
   /** The answer the card shows (`Cue`, #1340): from a drag, a throw or
    * a tutorial. */
-  stamp: Vote | null
-  /** How near the line it is, from 0 to 1: the stamp is faint when it
-   * shows and whole at the line, where the drag answers. */
-  near: number
+  stage?: import('@filmes/finder/session-view').SharedStage
+  cue: Cue | null
   handlers: ReturnType<typeof useSwipe>['handlers']
   style: CSSProperties
 }
@@ -108,13 +106,7 @@ export function VoteCard({
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
       <CardPoster film={film} top={top !== undefined} />
-      {top?.stamp && (
-        <SwipeStamp
-          shared={!!film.namedVotes}
-          vote={top.stamp}
-          near={top.near}
-        />
-      )}
+      {top?.cue && <SwipeStamp stage={top.stage} {...top.cue} />}
       {/* The card behind keeps its words out of sight until it comes up:
           a drag shows its poster at the edge, not a second title and
           reason through the gap (#1298). */}

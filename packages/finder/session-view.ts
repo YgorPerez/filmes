@@ -47,6 +47,10 @@ export type SharedVote =
   | SessionVote
   | 'want'
   | 'willing'
+  | 'love'
+  | 'love-want'
+  | 'love-willing'
+  | 'hate'
   | 'like'
   | 'dislike'
   | 'never'
@@ -91,6 +95,7 @@ export const isSharedAction = (action: unknown): action is SharedAction =>
   action === 'pass'
 export type SharedPlan = { size: number; goal: number }
 export type SharedTurn = {
+  keepRating?: true
   retry?: string[]
   goal?: number
   choosing?: true
@@ -210,16 +215,19 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  failure:
+    'Não deu para atualizar a votação. Confira onde parou antes de votar de novo.',
+  refresh: 'Atualizar votação',
   results: 'Todos toparam',
   choose: 'Hoje é este',
   discuss: 'Escolham juntos qual filme ver hoje.',
   title: 'Quem começa?',
   plan: ({ size, goal }: SharedPlan) =>
-    size < goal
-      ? size === 0
-        ? 'Nenhum filme atende ao pedido para a votação.'
-        : `Só ${size === 1 ? '1 filme atende' : size + ' filmes atendem'} ao pedido. Aceite os que quiser.`
-      : `A primeira pessoa recebe ${size} filmes. A votação pode incluir extras sem mudar o Cartaz. Sugestão: aceite ${goal}.`,
+    size === 0
+      ? 'Nenhum filme atende ao pedido para a votação.'
+      : size < goal
+        ? `${size === 1 ? '1 filme' : size + ' filmes'} · aceite se quiser`
+        : `${size} filmes · meta de ${goal} aceites`,
   progress: ({ accepted, goal }: SharedTurn) =>
     `${accepted} de ${goal} aceites sugeridos` +
     (accepted > 0 && goal && accepted < goal
@@ -241,80 +249,112 @@ export const sharedVoting = {
   },
   retry: (name: string) => 'Tentar de novo com ' + name,
   count: (n: number) => (n === 1 ? '1 filme em comum' : n + ' filmes em comum'),
-  lead: 'Se todos vão votar neste aparelho, escolham quem começa. Cada pessoa vota na sua vez. Dica: comecem por quem é mais seletivo.',
-  mixed:
-    'Se alguém votar pelo link ou em outro aparelho, sigam com a votação normal.',
-  individual: 'Votação normal',
+  help: 'Neste aparelho, cada pessoa vota na sua vez. Comecem por quem é mais seletivo. A votação pode incluir filmes extras sem mudar o Cartaz. Se alguém for votar em outro aparelho, escolham “Votar por link”.',
+  individual: 'Votar por link',
   start: (name: string) => 'Começar com ' + name,
 }
 
-export const voteLabels = {
+const voteLabels = {
   willing: 'Topo',
   want: 'Quero',
   no: 'Não',
-  like: 'Vi e gostei',
-  dislike: 'Vi e não gostei',
+  seen: 'Já vi',
+  love: 'Gostei muito',
+  back: 'Voltar',
+  like: 'Gostei',
+  dislike: 'Não gostei',
+  hate: 'Odiei',
 } as const
 
-export const practiceSteps = (shared: boolean) =>
-  [
-    shared
-      ? {
-          vote: 'willing' as const,
-          title: voteLabels.willing,
-          direction: 'para a direita',
-          arrow: '→',
-        }
-      : {
-          vote: 'yes' as const,
-          title: 'Sim',
-          direction: 'para a direita',
-          arrow: '→',
-        },
-    {
-      vote: 'no',
-      title: voteLabels.no,
-      direction: 'para a esquerda',
-      arrow: '←',
-    },
-    {
-      vote: 'like',
-      title: voteLabels.like,
-      direction: 'para cima',
-      arrow: '↑',
-    },
-    {
-      vote: 'dislike',
-      title: voteLabels.dislike,
-      direction: 'para baixo',
-      arrow: '↓',
-    },
-    ...(shared
-      ? [
-          {
-            vote: 'want',
-            title: voteLabels.want,
-            direction: '',
-            arrow: '',
-          } as const,
-        ]
-      : []),
-  ] as const
+const reactions = {
+  left: 'dislike',
+  down: 'hate',
+  up: 'love',
+  right: 'like',
+} as const
+
+export const sharedSides = {
+  vote: { left: 'no', down: 'seen', up: 'want', right: 'willing' },
+  rewatch: { left: 'no', down: 'back', up: 'want', right: 'willing' },
+  reaction: reactions,
+  proposal: reactions,
+} as const
+export type SharedStage = keyof typeof sharedSides
+export type SharedChoice = keyof typeof voteLabels
+
+export const practiceSteps = [
+  {
+    vote: 'willing',
+    title: voteLabels.willing,
+    direction: 'para a direita',
+    arrow: '→',
+  },
+  {
+    vote: 'no',
+    title: voteLabels.no,
+    direction: 'para a esquerda',
+    arrow: '←',
+  },
+  { vote: 'want', title: voteLabels.want, direction: 'para cima', arrow: '↑' },
+  { vote: 'seen', title: voteLabels.seen, direction: 'para baixo', arrow: '↓' },
+  {
+    vote: 'like',
+    title: voteLabels.like,
+    direction: 'para a direita',
+    arrow: '→',
+  },
+] as const
+
+export const practiceRewatch = 'Gostei muito permite rever hoje'
+
+export function sharedResponse(vote: SharedVote) {
+  if (vote === 'love-want') return { response: 'want', rewatch: true } as const
+  if (vote === 'love-willing')
+    return { response: 'willing', rewatch: true } as const
+  return { response: vote, rewatch: false } as const
+}
+
+export const sharedQuestion = {
+  reaction: 'O que achou?',
+  rewatch: 'Veria de novo hoje?',
+} as const
+
+export function sharedAnswer(
+  stage: SharedStage,
+  choice: SharedChoice | SharedVote,
+) {
+  if (choice === 'seen' || choice === 'back') return 'reaction'
+  if (choice === 'love') return 'rewatch'
+  if (stage === 'rewatch') {
+    if (choice === 'want') return 'love-want'
+    if (choice === 'willing') return 'love-willing'
+    if (choice === 'no') return 'love'
+  }
+  return choice
+}
+const proposedLabels = {
+  ...voteLabels,
+  love: 'Gostei muito · 9',
+  like: 'Gostei · 7',
+  dislike: 'Não gostei · 4',
+  hate: 'Odiei · 2',
+}
+export const voteLabel = (vote: SharedChoice, stage: SharedStage) =>
+  (stage === 'proposal' ? proposedLabels : voteLabels)[vote]
 
 export const firstPractice = { at: 0, errors: 0, hint: '' }
 
 export const practiceCue = ({ errors }: typeof firstPractice, still: boolean) =>
-  errors < 2 ? 'none' : errors === 2 && !still ? 'demonstrate' : 'still'
+  still || errors % 2 !== 0 ? 'still' : 'demonstrate'
 
 export function tryPractice(
   state: typeof firstPractice,
-  steps: ReturnType<typeof practiceSteps>,
-  action: SharedVote | 'short',
+  action: SharedVote | SharedChoice | 'short',
   input: 'swipe' | 'remote' = 'swipe',
 ) {
-  const step = steps[state.at]!
+  const step = practiceSteps[state.at]!
   if (action === step.vote)
-    return state.at + 1 === steps.length
+    return state.at + 1 === practiceSteps.length
       ? null
       : { ...firstPractice, at: state.at + 1 }
   if (input === 'remote')
@@ -326,8 +366,28 @@ export function tryPractice(
   const hint =
     action === 'short'
       ? 'Arraste um pouco mais'
-      : step.direction
-        ? 'Tente ' + step.direction + '.'
-        : 'Use o botão Quero.'
+      : 'Tente ' + step.direction + '.'
   return { ...state, errors: state.errors + 1, hint }
+}
+
+/** A missing acknowledgement may hide a committed vote. Reconcile with
+ * the server before accepting any further input, including undo. */
+export function votingTransition() {
+  let pending = false
+  let uncertain = false
+  return {
+    async run<T>(read: () => Promise<T>, write?: () => Promise<unknown>) {
+      if (pending || (uncertain && write)) return undefined
+      pending = true
+      uncertain = true
+      try {
+        if (write) await write()
+        const next = await read()
+        uncertain = false
+        return next
+      } finally {
+        pending = false
+      }
+    },
+  }
 }

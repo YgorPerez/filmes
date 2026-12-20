@@ -1,3 +1,4 @@
+import { sharedSides, type SharedStage } from '@filmes/finder/session-view'
 import { PARTICIPATION } from './billboard-lines'
 import {
   useEffect,
@@ -63,14 +64,6 @@ export const VOTES = {
   /** The "vi" gestures (#378): up and down. */
   like: 'Vi e gostei',
   dislike: 'Vi e não gostei',
-  /** On a recap row and on the stickers, the same words as the buttons
-   * (round 4 of #420). */
-  recapLiked: 'Vi e gostei',
-  recapDisliked: 'Vi e não gostei',
-  stampNo: 'Não',
-  stampYes: 'Sim',
-  stampLike: 'Vi e gostei',
-  stampDislike: 'Vi e não gostei',
   /** Undoes the last card's Voto and shows that card again. */
   back: 'Desfazer',
   /** The way out of the deck, to the link's list; her Votos not sent are
@@ -191,6 +184,21 @@ export const SIDE: Readonly<Record<Vote, Side>> = {
  * or, from the film's sheet, her Nunca mais (#400): a não, and a film
  * Veto on her, which leaves like one. A drag never gives it. */
 export type Vote = 'want' | 'yes' | 'no' | 'like' | 'dislike' | 'never'
+
+// The original Link gestures still drive the four physical directions.
+export const sharedChoice = (
+  side: Exclude<Vote, 'never'>,
+  stage: SharedStage,
+) => {
+  if (side === 'want') return side
+  const direction = {
+    yes: 'right',
+    no: 'left',
+    like: 'up',
+    dislike: 'down',
+  } as const
+  return sharedSides[stage][direction[side]]
+}
 
 type Point = { x: number; y: number }
 
@@ -566,8 +574,23 @@ export function refillDeck<F extends Pick<DeckFilm, 'id' | 'mine' | 'match'>>(
 // that throws or is missing keeps nothing, and the deck works as before.
 // Code, not a piece.
 
+export type LinkVote =
+  | Vote
+  | 'ratedLike'
+  | 'ratedDislike'
+  | 'love'
+  | 'hate'
+  | 'again'
+export const linkYes = (vote: LinkVote | undefined) =>
+  vote === 'yes' || vote === 'again'
+
 const VALID_VOTES: ReadonlySet<string> = new Set([
   'yes',
+  'ratedLike',
+  'ratedDislike',
+  'love',
+  'hate',
+  'again',
   'no',
   'like',
   'dislike',
@@ -580,15 +603,15 @@ export const draftKey = (session: string, person: string, revote: boolean) =>
 
 /** What a draft gives back: the Votos, as the deck's answers, and the
  * films she said she would rewatch (#401). */
-type Draft = { votes: Vote[]; rewatch: string[] }
+type Draft = { votes: LinkVote[]; rewatch: string[] }
 
 const NO_DRAFT: Draft = { votes: [], rewatch: [] }
 
-/** One film's entry: the Vote alone, or `{ vote, rewatch: true }` when she
+/** One film's entry: the LinkVote alone, or `{ vote, rewatch: true }` when she
  * marked the reveria (the vote may be missing: marked on the card she is
  * on, before she answers it). */
-function entryOf(kept: unknown): { vote?: Vote; rewatch: boolean } {
-  const isVote = (v: unknown): v is Vote =>
+function entryOf(kept: unknown): { vote?: LinkVote; rewatch: boolean } {
+  const isVote = (v: unknown): v is LinkVote =>
     typeof v === 'string' && VALID_VOTES.has(v)
   if (isVote(kept)) return { vote: kept, rewatch: false }
   if (typeof kept !== 'object' || kept === null) return { rewatch: false }
@@ -603,7 +626,7 @@ export function readDraft(key: string, films: readonly string[]): Draft {
     const kept: unknown = JSON.parse(openStorage()?.getItem(key) ?? '{}')
     if (typeof kept !== 'object' || kept === null) return NO_DRAFT
     const byFilm = kept as Record<string, unknown>
-    const votes: Vote[] = []
+    const votes: LinkVote[] = []
     let running = true
     const rewatch: string[] = []
     for (const film of films) {
@@ -623,7 +646,7 @@ export function readDraft(key: string, films: readonly string[]): Draft {
 export function writeDraft(
   key: string,
   films: readonly string[],
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   rewatch: ReadonlySet<string> = new Set(),
 ): void {
   try {
@@ -654,7 +677,7 @@ export function writeDraft(
 export function useDraft(
   key: string | null,
   films: readonly string[],
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   rewatch: ReadonlySet<string>,
   /** Sets the deck's Votos and reveria: the state setters of the component
    * that calls this hook. */
@@ -689,10 +712,10 @@ export const BATCH_SIZE = VOTE_BATCH_SIZE
  * a batch (her first deck had none), or Nada agradou? (her batch had
  * none either). Without saving each não (no `live`), always send. */
 export function afterDeck(
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   batched: boolean,
 ): 'send' | 'batch' | 'ask' {
-  if (votes.includes('yes')) return 'send'
+  if (votes.some(linkYes)) return 'send'
   return batched ? 'ask' : 'batch'
 }
 
@@ -710,7 +733,7 @@ export function batchOf<F extends { id: string }>(
  * already saved. A Nunca mais is no não here: it goes when she sends. */
 export function noChanges(
   films: readonly { id: string }[],
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   saved: ReadonlySet<string>,
 ): { save: string[]; undo: string[] } {
   const now = new Set(
@@ -760,7 +783,7 @@ export type LiveVotes<F extends { id: string } = { id: string }> = {
 type LiveState<F extends { id: string }> = {
   films: readonly F[]
   setFilms: (update: (films: readonly F[]) => readonly F[]) => void
-  votes: readonly Vote[]
+  votes: readonly LinkVote[]
 }
 
 /** A promise already settled: nothing waits yet. */
@@ -796,7 +819,7 @@ export function useLiveVotes<F extends { id: string }>(
     }
   })
   const sync = useEffectEvent(
-    (deck: readonly F[], answers: readonly Vote[]) => {
+    (deck: readonly F[], answers: readonly LinkVote[]) => {
       if (!live) return
       const { save, undo } = noChanges(deck, answers, wanted.current)
       if (save.length === 0 && undo.length === 0) return
@@ -1022,7 +1045,7 @@ export type Turns<F extends TurnFilm = TurnFilm> = {
   person: string | null
   /** The films of her turn, in order, and her answers so far. */
   deck: readonly F[]
-  answers: readonly Vote[]
+  answers: readonly LinkVote[]
   /** Her turn goes on on more films: her deck before had no sim. */
   again: boolean
   /** What the next deal asks, while `waiting` (or on the `deal`
@@ -1041,6 +1064,10 @@ export type Turns<F extends TurnFilm = TurnFilm> = {
 /** What a turn that ends sends: her answers, as the link's deck does, and
  * the films she was dealt. */
 export type TurnPost = {
+  rated?: string
+  love?: string[]
+  hate?: string[]
+  rewatch?: string[]
   person: string
   deck: string[]
   want?: string[]
@@ -1154,23 +1181,30 @@ export function dealt<F extends TurnFilm>(
 
 /** Her answers so far, to send: her nãos went as she tapped them. */
 function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
-  const of = (vote: Vote) =>
+  const of = (vote: LinkVote) =>
     t.deck.filter((_, i) => t.answers[i] === vote).map((f) => f.id)
   return {
     person: t.person ?? '',
     deck: t.deck.map((f) => f.id),
-    yes: [...of('yes'), ...of('want')],
+    yes: [...of('yes'), ...of('want'), ...of('again')],
+    love: [...of('love'), ...of('again')],
+    hate: of('hate'),
+    rewatch: of('again'),
+    rated: [...of('ratedLike'), ...of('ratedDislike')].join(','),
     ...(t.starter &&
       !t.away.length && { want: of('want'), willing: of('yes') }),
     no: [],
-    like: of('like'),
-    dislike: of('dislike'),
+    like: [...of('like'), ...of('ratedLike')],
+    dislike: [...of('dislike'), ...of('ratedDislike')],
     never: of('never'),
   }
 }
 
 /** Her answer to the card she is on. */
-export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
+export function answer<F extends TurnFilm>(
+  t: Turns<F>,
+  vote: LinkVote,
+): Step<F> {
   const film = t.deck[t.answers.length]
   if (t.screen !== 'cards' || film === undefined || t.person === null)
     return { turns: t, post: null, no: null }
@@ -1179,7 +1213,7 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   const no = vote === 'no' ? film.id : null
   const others = here(t).filter((p) => p !== person)
   const yes = new Set(film.yes)
-  if ((vote === 'yes' || vote === 'want') && others.every((p) => yes.has(p)))
+  if ((linkYes(vote) || vote === 'want') && others.every((p) => yes.has(p)))
     return {
       turns: { ...turns, screen: 'match', film },
       post: postOf(turns),
@@ -1190,7 +1224,7 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   // the phone does not wait for it (#1584). With no sim she goes again,
   // her cards loading, on a batch of 5 (#1586); else the hand-off to the
   // next one here. A batch with no sim either asks what she wants.
-  const again = !turns.answers.some((v) => v === 'yes' || v === 'want')
+  const again = !turns.answers.some((v) => linkYes(v) || v === 'want')
   if (again && t.again)
     return { turns: { ...turns, screen: 'ask' }, post: postOf(turns), no }
   return {

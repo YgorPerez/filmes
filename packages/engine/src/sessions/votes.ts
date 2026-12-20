@@ -40,6 +40,7 @@ import { recordNeverAgain, type NeverAgainVeto } from '../people/actions.ts'
 import {
   addGestures,
   gesturedFilms,
+  storedGestures,
   gesturers,
   recordGestures,
   type SeenGesture,
@@ -56,47 +57,16 @@ import {
 import { scaleOf, type Round } from '../recommendation/preferences.ts'
 import { num, text } from '../sqlite/row.ts'
 
-// The Votos of the group swipe (#182): each Presente says yes or no to the films of the screen, one at a time, on
-// the Link da Sessão.
-//
-// - The Votos go in `votes` of the current version. They add up over the
-//   Session (#1529): each Presente votes turn after turn, and her later
-//   Voto on a film replaces her earlier one on it. A submission of before
-//   2026-12-11 that opened with `replaces` no longer wipes her earlier ones.
-// - A no is a Trocar from that Presente: the film goes in `swapped` of the
-//   current version and never comes back in the Session (#66).
-// - The voting loops until a match (#1529): each Presente is dealt a turn
-//   of the list's size (`turnSize`), and her deck (`nextDeck`) starts with
-//   the films others said yes to and nobody turned down, filled with the
-//   films nobody voted on yet, in the screen's (the Regra's) order. Her
-//   turn ends once she answered every film of it and gave a yes; with only
-//   nãos she is dealt more (`turnDone`). There is no Ordem any more: a
-//   submission of before keeps its `ranking`, which only the Estatísticas
-//   read (`latestRanking`). With no match when the films run out, the film
-//   with the most yes wins (`mostYes`), a tie by the screen's order.
-// - A film no longer on the current screen is skipped, with a warning: the
-//   deck was of an older version and another Presente's no redid it.
-// - Votos are no Fato: no Nota, no Declarado, nothing about taste. The
-//   exception is her Nunca mais (`never`, #400): a no that also records a
-//   film Veto on her at once (`never-again.ts`), since she speaks for
-//   herself.
-// - Once a Dono confirms tonight's film (Hoje é este, #398), the Votos are
-//   closed: a submission is refused with `votes_closed`.
-// - The first film of the screen every Presente's standing Votos say yes
-//   to is the match (#1511): the submission that makes it records it as
-//   tonight's film at once (`tonight` with `match: true`), which closes
-//   the Votos. A film whose match a Dono undid (`reopenVotes`, kept in
-//   `match_undone`) is never a match again.
-// - The same submission carries the Presente's Vi e gostei / Vi e não
-//   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
-//   as a Já vi, and her taste is written now (the Session's Dono) or after
-//   the Dono's yes (a guest). A gesture wins over a Voto on the same film.
-// - And her Já vi, mas reveria (`rewatch`, `people/rewatch.ts`, #401) from
-//   the film sheet: written or waiting like a gesture, but the film stays
-//   and her Voto on it counts. A gesture on the same film wins over it.
-//
-// It regenerates nothing. Like the Cartaz's reply (`answerBillboard`), it returns `regenerate`, `keep` and
-// `dropped`, and whoever asked redoes the Session with `recommendSession({ session, keep })`.
+// Independent Link ballots (#182, #1529) accumulate across versions. The
+// latest vote per person and film wins. Ignore stale films and legacy
+// replaces. Only Estatísticas reads old rankings. A no swaps the film out
+// permanently for this Session. Nunca mais also records a Veto immediately.
+// nextDeck offers others' yeses first. A turn needs a yes and an answer
+// for every card. Unanimity closes voting unless that match was undone.
+// When films run out, mostYes breaks ties by screen order.
+// A seen reaction leaves the deck unless an explicit rewatch keeps the
+// film eligible. Only the opener's own gestures go straight to her profile.
+// The caller regenerates the Session with keep after a drop.
 
 /** A Presente's answer to one film. */
 export type VoteValue = 'yes' | 'no'
@@ -120,9 +90,14 @@ const StoredTurn = Schema.Struct({
       'no',
       'like',
       'dislike',
+      'love',
+      'love-want',
+      'love-willing',
+      'hate',
       'never',
     ]),
   ),
+  rated: Schema.optionalKey(Schema.Array(Schema.String)),
   rewatch: Schema.Array(Schema.String),
   handoff: Schema.Boolean,
   choosing: Schema.optionalKey(Schema.Boolean),
@@ -135,8 +110,13 @@ function readTurn(front: YamlMapping) {
   return isTurn(turn) ? turn : undefined
 }
 
+const named = (answer?: string) => answer === 'want' || answer === 'willing'
+
+const ratedRewatch = (answer?: string) =>
+  answer === 'love-want' || answer === 'love-willing'
+
 const accepts = (answer: StoredTurn['answers'][number] | undefined) =>
-  answer === 'yes' || answer === 'want' || answer === 'willing'
+  answer === 'yes' || named(answer) || ratedRewatch(answer)
 
 function votingProgress(turn: StoredTurn | undefined) {
   if (!turn) return undefined
@@ -252,7 +232,11 @@ function answerTurn(
     accepts(answer) && request.rewatch?.includes(film)
       ? [...turn.rewatch, film]
       : turn.rewatch
-  const next = { ...turn, answers, rewatch }
+  // Older saved turns may contain two-way reactions with no rating intent.
+  const rated = request.seen?.some((g) => g.film === film && g.rated)
+    ? [...(turn.rated ?? []), film]
+    : (turn.rated ?? [])
+  const next = { ...turn, answers, rewatch, rated }
   if (answers.length === turn.films.length)
     return finishTurn(front, request, next)
   saveTurn(front, next)
@@ -298,26 +282,28 @@ function resumeTurn(
   return {
     ...turn,
     answers,
+    rated: turn.rated?.filter((id) => id !== turn.films[answers.length]) ?? [],
     rewatch: turn.rewatch.filter((id) => id !== turn.films[answers.length]),
   }
 }
 
-function answerFor(request: CastVotesRequest, film: string) {
+function voteFor(request: CastVotesRequest, film: string) {
   const vote = request.votes.find((v) => v.film === film)
-  return (
-    request.seen?.find((g) => g.film === film)?.reaction ??
-    (request.never?.includes(film)
-      ? 'never'
-      : vote?.vote === 'yes'
-        ? (vote.response ?? 'yes')
-        : vote?.vote)
-  )
+  return vote?.vote === 'yes' ? (vote.response ?? 'yes') : vote?.vote
+}
+
+function answerFor(request: CastVotesRequest, film: string) {
+  const vote = voteFor(request, film)
+  const reaction = request.seen?.find((g) => g.film === film)?.reaction
+  if (reaction === 'love' && named(vote) && request.rewatch?.includes(film))
+    return `love-${vote}` as const
+  return reaction ?? (request.never?.includes(film) ? 'never' : vote)
 }
 
 function finishTurn(
   front: Map<string, YamlValue>,
   request: CastVotesRequest,
-  { films, order, answers, rewatch }: StoredTurn,
+  { films, order, answers, rewatch, rated }: StoredTurn,
 ) {
   const survivors = films.filter((_, i) => accepts(answers[i]))
   const choosing = order.length === 1 && survivors.length > 1
@@ -333,13 +319,17 @@ function finishTurn(
   const seen: SeenGesture[] = []
   const never: string[] = []
   answers.forEach((answer, i) => {
-    const id = films[i]!
-    if (answer === 'never') never.push(id)
-    else if (answer === 'like' || answer === 'dislike')
-      seen.push({ film: id, reaction: answer })
-    else if (answer === 'want' || answer === 'willing')
-      votes.push({ film: id, vote: 'yes', response: answer })
-    else votes.push({ film: id, vote: answer })
+    const film = films[i]!
+    const gesture = { film, rated: rated?.includes(film) ?? false }
+    if (ratedRewatch(answer)) {
+      const response = answer === 'love-want' ? 'want' : 'willing'
+      seen.push({ ...gesture, reaction: 'love' })
+      votes.push({ film, vote: 'yes', response })
+    } else if (answer === 'never') never.push(film)
+    else if (named(answer)) votes.push({ film, vote: 'yes', response: answer })
+    else if (answer === 'yes' || answer === 'no')
+      votes.push({ film, vote: answer })
+    else seen.push({ ...gesture, reaction: answer })
   })
   return {
     ...request,
@@ -602,12 +592,34 @@ const addVotes = (
   }
 }
 
+/** A rated rewatch remains on screen. Ignore a retry of both parts,
+ * unless a later shared response must be replaced by a private yes. */
+function omitRetries(
+  front: YamlMapping,
+  person: string,
+  rewatch: Map<string, StoredSeen>,
+  cast: Map<string, VoteValue>,
+) {
+  const previous = new Map(
+    sessionVotes(front)
+      .filter((v) => v.person === person)
+      .map((v) => [v.film, v.response ?? v.vote]),
+  )
+  for (const g of storedGestures(front)) {
+    if (g.person !== person || !g.rewatch || !rewatch.get(g.film)?.rated)
+      continue
+    rewatch.delete(g.film)
+    if (previous.get(g.film) === cast.get(g.film)) cast.delete(g.film)
+  }
+}
+
 /** The Votos and gestures of the request on the current screen; the
  * others are warned about. A gesture wins over a Voto on the same film. */
 const onTheScreen = (
   request: CastVotesRequest,
   screen: ReadonlyArray<ShownFilm>,
   currentNumber: number,
+  front: YamlMapping,
 ) => {
   const onScreen = new Set(screen.map((f) => f.id))
   const warnings: string[] = []
@@ -620,9 +632,19 @@ const onTheScreen = (
     if (onScreen.has(gesture.film)) seen.set(gesture.film, gesture)
     else off('vi', gesture.film)
   const rewatch = new Map<string, StoredSeen>()
-  for (const film of request.rewatch ?? [])
+  for (const film of new Set(request.rewatch)) {
+    const gesture = seen.get(film)
     if (!onScreen.has(film)) off('reveria', film)
-    else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
+    else if (
+      gesture?.reaction === 'love' &&
+      (request.shared ||
+        (gesture.rated &&
+          request.votes.some((v) => v.film === film && v.vote === 'yes')))
+    ) {
+      rewatch.set(film, { ...gesture, rewatch: true })
+      seen.delete(film)
+    } else if (!gesture) rewatch.set(film, { film, reaction: 'rewatch' })
+  }
   const never = new Set<string>()
   for (const film of request.never ?? [])
     if (!onScreen.has(film)) off('nunca mais em', film)
@@ -632,6 +654,8 @@ const onTheScreen = (
     if (!onScreen.has(film)) off('voto em', film)
     else if (!seen.has(film) && !never.has(film)) cast.set(film, vote)
   for (const film of never) cast.set(film, 'no')
+  if (!request.shared && rewatch.size)
+    omitRetries(front, request.person, rewatch, cast)
   return {
     cast,
     seen: [...seen.values(), ...rewatch.values()],
@@ -1026,6 +1050,7 @@ export const recordVotes = (
       ballot,
       screen,
       currentNumber,
+      front,
     )
     const vetoes = yield* recordNeverAgain(
       db,
