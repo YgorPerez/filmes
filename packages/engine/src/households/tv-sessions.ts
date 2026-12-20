@@ -8,6 +8,7 @@ import {
   castVotesNow,
   latestVotes,
   sharedTurnOf,
+  sharedPlanOf,
   waitingOf,
   type CastVotesRequest,
 } from '../sessions/votes.ts'
@@ -73,6 +74,7 @@ export const tvSessionRead = Effect.fnUntraced(function* (
       attendees: model.attendees.map((p) => ({ ...p, label: p.name })),
     },
     waiting: waitingOf(front),
+    sharedPlan: votes ? sharedPlanOf(front) : undefined,
     shared: votes ? sharedTurnOf(front) : undefined,
     date: pyStrValue(front.get('date') ?? ''),
     mine: front.get('tv_device') === group.id,

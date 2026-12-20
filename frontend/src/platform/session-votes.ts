@@ -41,6 +41,8 @@ import {
   matchWaitsOn,
   nextDeck,
   sharedTurnOf,
+  votingDeckOf,
+  type YamlMapping,
   readRequest,
   readSession,
   recommendSession,
@@ -983,6 +985,41 @@ const phoneFilmOf =
     yes,
   })
 
+async function sharedFilms(
+  engine: Engine,
+  front: YamlMapping,
+  shared: SharedTurn,
+  cards: Map<string, SessionLinkView['films'][number]>,
+  sheets: ReadonlyMap<string, FilmSheet>,
+) {
+  const ids = new Set(shared.films)
+  const missing = votingDeckOf(front).filter(
+    (f) => ids.has(f.id) && !cards.has(f.id),
+  )
+  const extra = await cardsById(
+    engine,
+    missing.map((f) => f.id),
+  )
+  for (const f of missing) {
+    const card = extra.get(f.id) ?? null
+    cards.set(f.id, {
+      ...f,
+      title: card?.title ?? f.title ?? f.id,
+      card,
+      new: false,
+      mine: null,
+    })
+  }
+  const byId = new Map(
+    nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((f) => [
+      f.id,
+      f,
+    ]),
+  )
+  const asFilm = phoneFilmOf(cards, sheets)
+  return shared.films.map((id) => asFilm({ id }, byId.get(id)?.yes))
+}
+
 /** The next turn of the open `session` on the phone of `owner`, a Dono
  * among its Presentes; null when the Session does not open for her. */
 export async function phoneDeal(
@@ -1018,18 +1055,12 @@ export async function phoneDeal(
     }
   const shared = sharedTurnOf(front)
   if (shared) {
-    const byId = new Map(
-      nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((f) => [
-        f.id,
-        f,
-      ]),
-    )
     return {
       ...base,
       shared,
       person: shared.person,
       tonight: null,
-      films: shared.films.map((id) => asFilm({ id }, byId.get(id)?.yes)),
+      films: await sharedFilms(engine, front, shared, cards, sheets),
     }
   }
   const order = turnOrder(

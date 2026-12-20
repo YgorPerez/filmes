@@ -5,9 +5,12 @@
 // the Cartaz says "Voltar à votação" (#1530). Each test opens its Session with Pessoas of its own
 // (#1054), so the engine never reuses another test's (#547).
 
+import { personCreate, recommendSession } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
   callPresente,
+  engineRun,
+  ownName,
   expect,
   loginAs,
   loginAsBruno,
@@ -125,28 +128,57 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   ).toBeVisible()
 })
 
+// Give each layout run its own account and write allowance.
+async function sharedGroup(page: Page, ...guests: string[]) {
+  const host = await ownOwner('Dora')
+  await loginAs(page, host.email)
+  for (const name of guests)
+    await engineRun((engine) =>
+      engine.run(personCreate({ name }), { owner: host.person }),
+    )
+  await page.goto('/sessoes/nova')
+  for (const name of guests) await callPresente(page, name)
+  return host.name
+}
+
 test(
-  'the second Presente starts and passes back to Bruno',
+  'the second Presente starts and passes back to the host',
   { tag: '@layout' },
   async ({ page }) => {
-    const guest = await ownPerson('Primeira')
-    await loginAsBruno(page)
-    await page.goto('/sessoes/nova')
-    await callPresente(page, guest.name)
+    const guest = ownName('Primeira')
+    const host = await sharedGroup(page, guest)
     await recommendWithSwipe(page, '1')
+    await expect(
+      page.getByText(/A primeira pessoa recebe 8 filmes/u),
+    ).toBeVisible()
     await expect(
       phoneSwipe(page).getByRole('button', { name: 'Votação normal' }),
     ).toBeInViewport()
     await snap(page, test.info(), 'shared-entry', phoneSwipe(page))
     const start = phoneSwipe(page).getByRole('button', {
-      name: 'Começar com ' + guest.name,
+      name: 'Começar com ' + guest,
     })
     if (test.info().project.name === 'mobile') await start.tap()
     else await start.click()
     await pastTutorial(page)
+    await vote(page, 'Não')
+    await expect(
+      phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
+    ).toBeVisible()
     await vote(page, 'Sim')
     await expect(
-      page.getByRole('heading', { name: 'Passe o celular para Bruno' }),
+      phoneSwipe(page).getByText(/1 de 3 aceites sugeridos · Passar agora/u),
+    ).toBeVisible()
+    await phoneSwipe(page).getByRole('button', { name: 'Passar a vez' }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Passe o celular para ' + host }),
+    ).toBeVisible()
+    await page
+      .getByRole('button', { name: 'Sou ' + host + ', começar' })
+      .click()
+    await vote(page, 'Sim')
+    await expect(
+      page.getByRole('heading', { name: 'Deu match!' }),
     ).toBeVisible()
   },
 )
@@ -154,31 +186,27 @@ test(
   'an intermediate refusal pauses the shared vote after a reload',
   { tag: '@layout' },
   async ({ page }) => {
-    const second = await ownPerson('Meio')
-    const last = await ownPerson('Fim')
-    await loginAsBruno(page)
-    await page.goto('/sessoes/nova')
-    await callPresente(page, second.name)
-    await callPresente(page, last.name)
+    const second = ownName('Meio')
+    const host = await sharedGroup(page, second, ownName('Fim'))
     await recommendWithSwipe(page, '3')
     const dialog = phoneSwipe(page)
     const choose = async (name: string) => {
       const button = dialog.getByRole('button', {
         name,
-        exact: name !== 'Começar com Bruno',
+        exact: !name.startsWith('Começar com '),
       })
       if (test.info().project.name === 'mobile') await button.tap()
       else await button.press('Enter')
     }
-    await choose('Começar com Bruno')
+    await choose('Começar com ' + host)
     await pastTutorial(page)
     await choose('Sim')
     await expect(
-      dialog.getByText('Filme 2 de 3', { exact: true }).first(),
+      dialog.getByText('Filme 2 de 11', { exact: true }).first(),
     ).toBeVisible()
     await snap(page, test.info(), 'shared-pass', dialog)
     await choose('Passar a vez')
-    await choose('Sou ' + second.name + ', começar')
+    await choose('Sou ' + second + ', começar')
     await expect(
       dialog.getByText('Filme 1 de 1', { exact: true }).first(),
     ).toBeVisible()
@@ -192,3 +220,45 @@ test(
     await expect(dialog).toHaveCount(0)
   },
 )
+
+test('large groups see the real supply and capped goal before starting', async ({
+  page,
+}) => {
+  const host = await ownOwner('Sala')
+  await loginAs(page, host.email)
+  const owner = { owner: host.person }
+  const attendees = [host.person]
+  for (let i = 1; i < 9; i++) {
+    const guest = await engineRun((engine) =>
+      engine.run(personCreate({ name: ownName('Convidado ' + i) }), owner),
+    )
+    attendees.push(guest.person)
+  }
+  for (const [size, goal] of [
+    [6, 6],
+    [9, 8],
+    [2, 3],
+  ] as const) {
+    const { session } = await engineRun((engine) =>
+      engine.run(
+        recommendSession({
+          attendees: attendees.slice(0, size),
+          count: 5,
+          ...(size === 2 && { maxDuration: 86 }),
+        }),
+        owner,
+      ),
+    )
+    await page.goto('/sessoes/' + session.id)
+    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    await expect(phoneSwipe(page)).toContainText(
+      size === 2
+        ? 'Só 1 filme atende ao pedido'
+        : 'A primeira pessoa recebe 20 filmes.',
+    )
+    if (size > 2)
+      await expect(phoneSwipe(page)).toContainText(
+        'Sugestão: aceite ' + goal + '.',
+      )
+  }
+})

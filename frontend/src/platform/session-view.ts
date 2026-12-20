@@ -33,6 +33,7 @@ export type SessionSource = {
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
   readonly canShareVoting?: boolean
+  readonly sharedPlan?: SessionView['sharedPlan']
   readonly shared?: SessionView['shared']
   /** Who votes on this screen (#2172), her standing Votos by film, while
    * she may vote: a Presente, the Votos open. */
@@ -140,6 +141,12 @@ export async function sessionView(
   )
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
+  const turn = source.canShareVoting ? source.shared : undefined
+  const current = turn?.films[turn.at]
+  const [extra] =
+    current && !cards.some((c) => c.id === current)
+      ? await titleCards(engine, null, [{ id: current }])
+      : []
   const view: Omit<SessionView, 'revision'> = {
     id: billboard.session,
     date,
@@ -155,6 +162,7 @@ export async function sessionView(
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),
     cards,
+    ...(extra && turn && { sharedCard: { ...extra, number: turn.at + 1 } }),
     ...(tonight && { tonight }),
     ...(allYes.length > 0 && { allYes: [...allYes] }),
     ...(billboard.open &&
@@ -175,13 +183,13 @@ function votingOptions(source: SessionSource, waiting: ReadonlySet<string>) {
 }
 
 function sharedOptions(
-  { canShareVoting, shared, billboard }: SessionSource,
+  { canShareVoting, shared, sharedPlan, billboard }: SessionSource,
   waiting: ReadonlySet<string>,
 ) {
   if (!canShareVoting) return {}
   if (shared) return { shared }
   const { attendees } = billboard
   return attendees.length >= 2 && attendees.every((p) => waiting.has(p.slug))
-    ? { canShareVoting: true as const }
+    ? { canShareVoting: true as const, sharedPlan }
     : {}
 }

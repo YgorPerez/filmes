@@ -553,6 +553,8 @@ export {
   waitingOf,
   castVotesNow,
   sharedTurnOf,
+  sharedPlanOf,
+  votingDeckOf,
   type SharedAction,
   type SharedTurn,
   type ConfirmTonightRequest,

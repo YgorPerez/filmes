@@ -36,6 +36,7 @@ import {
   sessionDeletion,
   readSession,
   sharedTurnOf,
+  sharedPlanOf,
   waitingOf,
   type WaitingAnswers,
   readVisiblePeople,
@@ -1023,6 +1024,7 @@ async function personSessionView(
     {
       billboard: page.billboard,
       waiting: waitingOf(read.output.frontmatter),
+      sharedPlan: sharedPlanOf(read.output.frontmatter),
       shared: sharedTurnOf(read.output.frontmatter),
       date: page.session.date,
       canConfirm: attends,
