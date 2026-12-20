@@ -173,6 +173,7 @@ type ListFilterProps<T> = {
   named?: (state: ListState) => readonly FilterGroup[]
   /** The sheet's title and size: Explorar's sits in the middle. */
   sheet?: {
+    toggle?: boolean
     title: string
     size: 'full' | 'center'
     /** An uncounted filter of the draft is on outside the sheet. */
@@ -275,6 +276,7 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
         }}
         onFound={props.onFound}
         extra={extra?.(sheet.draft, sheet.setDraft)}
+        toggle={props.sheet?.toggle}
         title={props.sheet?.title}
         size={props.sheet?.size}
         upTo={props.sheet?.upTo?.(sheet.draft)}

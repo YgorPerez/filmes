@@ -1,6 +1,10 @@
 import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
 import { cx } from './ds/cx'
-import type { ImportSource, GallerySearch } from '#/content/gallery-search'
+import {
+  HIGHLIGHT_AWARDS,
+  type ImportSource,
+  type GallerySearch,
+} from '#/content/gallery-search'
 import type { BillboardReaction } from '@filmes/engine'
 import { ratingText } from './ds/nota'
 
@@ -388,10 +392,10 @@ export const STALE_SESSIONS = {
  * (`top`). Explorar's landing lists them too (#992). */
 export const shelvesOf = (top: string) =>
   [
-    { label: 'Palma de Ouro', search: { premio: 'Q179808' } },
+    { label: 'Palma de Ouro', search: { premio: HIGHLIGHT_AWARDS[0] } },
     { label: 'Criterion', search: { curadoria: 'Q1204187' } },
-    { label: 'Oscar de melhor filme', search: { premio: 'Q102427' } },
-    { label: top, search: { maior_nota: 'sim', ordem: 'nota' } },
+    { label: 'Oscar de melhor filme', search: { premio: HIGHLIGHT_AWARDS[1] } },
+    { label: top, search: { maior_nota: 'sim' } },
   ] as const satisfies ReadonlyArray<{
     label: string
     search: GallerySearch

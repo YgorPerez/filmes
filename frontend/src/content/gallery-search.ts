@@ -924,6 +924,8 @@ export function visitorSearch(search: GallerySearch): GallerySearch {
   return ordem === undefined || ordem === 'prevista' ? rest : { ...rest, ordem }
 }
 
+export const HIGHLIGHT_AWARDS = ['Q179808', 'Q102427'] as const
+
 /** `browseCatalog`'s request for the query, about the Pessoa `person`
  * (whoever looks; null for a visitor, who gets `visitorSearch`), with no
  * page: the platform walks the pages. */
@@ -934,7 +936,11 @@ export function browseRequestOf(
   const search = person === null ? visitorSearch(asked) : asked
   const state = galleryListState(search)
   const lists = listFiltersOf(state)
+  const requiredAwards = HIGHLIGHT_AWARDS.filter(
+    (id) => state.awards?.[id] === 'include',
+  )
   return {
+    ...(requiredAwards.length > 0 && { requiredAwards }),
     ...(search.tipo === 'serie' && { kind: 'show' as const }),
     ...(search.q !== undefined && { q: search.q }),
     ...lists,

@@ -936,7 +936,10 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
     )
     const { where, params } = filtersOf(request, person, [
       ...lists.clauses,
-      ...(yield* shelfClauses({ topRated: request.topRated })),
+      ...(yield* shelfClauses({
+        topRated: request.topRated,
+        requiredAwards: request.requiredAwards,
+      })),
       ...(yield* releaseYearClauses(request.releaseYear)),
       ...titleClauses(request.q),
       ...durationClauses(request),
