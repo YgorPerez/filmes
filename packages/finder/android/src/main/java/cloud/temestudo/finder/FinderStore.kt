@@ -15,6 +15,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private val preferences = DeviceRecords(context, key)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
+    private var household: String? = null
 
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
     private companion object {
@@ -109,6 +110,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     // Never turn that temporary access into a persistent offline permission.
     fun rememberLocks(token: String, sent: String, response: JSONObject) = synchronized(DownloadStore.lock) {
         check(deviceToken() == token && bearer(token) == sent)
+        household = response.optString("household").takeIf { it.isNotEmpty() }
         val profiles = response.getJSONArray("profiles")
         val members = JSONObject()
         val playback = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
@@ -248,6 +250,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         preferences.write(LOCAL_APPEARANCE, null)
         preferences.write(3, null)
         preferences.write(4, null)
+        household = null
         preferences.write(0, token)
     }
 
@@ -278,7 +281,61 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         return roster.opt(person) as? String ?: ""
     }
 
-    fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null
+    // A manual Já vi is separate from player checkpoints and cached pages.
+    // Never store the pairing secret with a pending edit.
+    private fun viewings() = preferences.read(VIEWING_EDITS)?.let(::JSONObject) ?: JSONObject()
+
+    fun saveViewing(token: String, body: JSONObject): Set<String> = synchronized(DownloadStore.lock) {
+        check(deviceToken() == token)
+        val casa = requireNotNull(household)
+        val viewers = body.getJSONArray("viewers")
+        val film = body.getString("film")
+        val at = now()
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(at))
+        val rows = viewings()
+        val ids = mutableSetOf<String>()
+        for (i in 0 until viewers.length()) {
+            val viewer = viewers.getJSONObject(i)
+            val person = viewer.getString("person")
+            check(!locked(person))
+            val revision = requireNotNull(membership(person))
+            val id = java.util.UUID.randomUUID().toString()
+            ids.add(id)
+            rows.put(id, JSONObject().put("person", person).put("household", casa)
+                .put("film", film).put("rating", viewer.opt("rating")).put("id", id)
+                .put("at", at).put("day", day).put("membership", revision)
+                .put("completed", true).put("position", 0).put("manual", true))
+        }
+        check(ids.isNotEmpty())
+        preferences.write(VIEWING_EDITS, rows.toString())
+        ids
+    }
+
+    fun pendingViewing(ids: Set<String>): Boolean = synchronized(DownloadStore.lock) {
+        val rows = viewings()
+        ids.any { rows.has(it) }
+    }
+
+    fun sendViewings(token: String, post: (JSONObject) -> Int) {
+        val batch = synchronized(DownloadStore.lock) { viewings() }
+        for (id in batch.keys()) {
+            val row = batch.getJSONObject(id)
+            val person = row.getString("person")
+            val allowed = synchronized(DownloadStore.lock) {
+                deviceToken() == token && household == row.getString("household") &&
+                    membership(person) == row.getString("membership") && !locked(person)
+            }
+            if (!allowed) continue
+            if (post(row) !in 200..299) continue
+            synchronized(DownloadStore.lock) {
+                val rows = viewings()
+                rows.remove(id)
+                preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+            }
+        }
+    }
+
+    fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null || preferences.read(VIEWING_EDITS) != null
     fun pendingSync() = preferences.read(EDIT_SLOT) != null || hasEvents() || preferences.read(1) != null
 
     private fun events() = preferences.read(PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()

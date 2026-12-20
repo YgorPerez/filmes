@@ -2651,6 +2651,18 @@ type Play = (
   body: Record<string, unknown>,
 ) => Promise<Response>
 
+function viewingDetails(body: Record<string, unknown>) {
+  const details = syncDetails(body)
+  if (!details || body.manual === undefined) return details
+  if (
+    body.manual !== true ||
+    !details.completed ||
+    body.episodeId !== undefined
+  )
+    return null
+  return { ...details, manual: true }
+}
+
 function syncDetails(body: Record<string, unknown>) {
   const { at, completed, rating, membership } = body
   if (at !== undefined && typeof at !== 'number') return null
@@ -2683,7 +2695,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       : invalid(),
   sincronizar: async (engine, token, body) => {
     const { id, person, film, day, position } = body
-    const details = syncDetails(body)
+    const details = viewingDetails(body)
     if (
       typeof id !== 'string' ||
       typeof person !== 'string' ||

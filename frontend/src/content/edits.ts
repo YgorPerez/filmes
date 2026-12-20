@@ -1,4 +1,5 @@
 import { openStorage } from '#/ui/billboard-marks'
+import type { QueryClient } from '@tanstack/react-query'
 import { ownerQuery } from './owner'
 import { editQueue, type Edit, type Answer } from '@filmes/finder/edits'
 import { createServerFn } from '@tanstack/react-start'
@@ -49,7 +50,21 @@ export function hasPendingEdits(person?: string) {
     return true
   }
 }
-export const editEvent = 'finder-edits'
+const editEvent = 'finder-edits'
+const notify = () => window.dispatchEvent(new Event(editEvent))
+
+export function subscribeEdits(refresh: () => void, extraKey?: string) {
+  window.addEventListener(editEvent, refresh)
+  const changed = (event: StorageEvent) => {
+    if (!event.key || event.key === extraKey || event.key.startsWith(key + '.'))
+      refresh()
+  }
+  window.addEventListener('storage', changed)
+  return () => {
+    window.removeEventListener(editEvent, refresh)
+    window.removeEventListener('storage', changed)
+  }
+}
 export function pendingEdits(person: string) {
   return storage().getItem(locked) === person
     ? null
@@ -63,35 +78,52 @@ const send = async (edit: Edit): Promise<Answer> => {
 }
 let syncing = 0
 export const syncingEdits = () => syncing > 0
-async function changeEdits(person: string, run: () => Promise<Answer | void>) {
+async function changeEdits<T>(run: () => Promise<T>) {
   try {
     syncing++
-    const work = () => run()
-    return (
-      (await (navigator.locks
-        ? navigator.locks.request(key, work)
-        : work())) ?? { pending: true }
-    )
+    return await (navigator.locks ? navigator.locks.request(key, run) : run())
   } finally {
     syncing--
-    window.dispatchEvent(new CustomEvent(editEvent, { detail: person }))
+    notify()
   }
 }
+// The live session decides the sender independently of the page being shown.
+// A different account never gets this author's payload or delivery result.
+export async function syncEdits(displayed: string, client: QueryClient) {
+  if (!navigator.onLine || !hasPendingEdits()) return
+  // The connection can still be coming up when the browser fires online.
+  // Retry the live identity check without consulting a cached page owner.
+  const person = (
+    await client.fetchQuery({
+      queryKey: ['edit-author'],
+      queryFn: ownerQuery.queryFn,
+      staleTime: 0,
+      gcTime: 0,
+      retry: 2,
+    })
+  )?.person
+  if (person !== displayed && hasPendingEdits(displayed)) {
+    storage().setItem(locked, displayed)
+    notify()
+  }
+  if (!person) return
+  const sent = await changeEdits(async () => {
+    const store = storage()
+    if (store.getItem(locked) === person) store.removeItem(locked)
+    return queue.sync(person, send)
+  })
+  if (sent) return person
+}
 export const retryEdit = (edit: Edit) =>
-  changeEdits(edit.person, () => queue.retry(edit, send))
+  changeEdits(() => queue.retry(edit, send))
 export const discardEdit = (person: string, id?: string) =>
-  changeEdits(person, async () => {
+  changeEdits(async () => {
     await queue.discard(person, id)
     if (!hasPendingEdits(person) && storage().getItem(locked) === person)
       storage().removeItem(locked)
   })
 export const saveEdit = (edit: Edit) =>
-  changeEdits(edit.person, async () => {
+  changeEdits<Answer>(async () => {
     if (!pendingEdits(edit.person)) return { locked: true }
     return queue.submit(edit, send)
   })
-export async function unlockEdits(person: string) {
-  if (storage().getItem(locked) !== person) return
-  if ((await ownerQuery.queryFn())?.person !== person) return
-  if (storage().getItem(locked) === person) storage().removeItem(locked)
-}

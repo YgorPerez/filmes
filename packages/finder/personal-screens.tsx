@@ -430,7 +430,7 @@ function SignedIn({
   return (
     <>
       {backButton}
-      <PhoneEdits account={account} person={nav.me} />
+      <PhoneEdits key={nav.me} account={account} person={nav.me} />
       <View
         accessibilityRole="tablist"
         style={{ flexDirection: 'row', gap: 8 }}
