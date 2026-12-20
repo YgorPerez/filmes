@@ -1572,7 +1572,9 @@ function Finder() {
     const input = {
       query,
       live,
-      back: screen.search?.filters ? screen.search : screen.search?.back,
+      back: screen.search?.filters
+        ? { ...screen.search, back: undefined }
+        : screen.search?.back,
     }
     const finish = beginSearch(screen, input)
     finish(live(query).then((films) => ({ ...input, films })))

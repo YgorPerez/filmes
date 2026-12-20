@@ -122,9 +122,11 @@ export function galleryVisit(
   const sameGroup = previous?.grupo === filters.grupo
   const switched = previous && previous.tipo !== filters.tipo
   const back =
-    switched && search?.filters
-      ? { ...search, editing: false, back: undefined }
-      : search?.back
+    !search?.filters && search?.back
+      ? search
+      : switched && search
+        ? { ...search, editing: false, back: undefined }
+        : search?.back
   return {
     query: text ?? filters.q ?? '',
     filters,

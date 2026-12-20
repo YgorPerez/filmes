@@ -351,7 +351,9 @@ void test('TV keyboard in Explore uses its authorized leader and keeps the galle
     ordem: 'ano',
     q: 'estação',
   })
-  assert.deepEqual(galleryVisit(search, action!.filters).back, back)
+  const destination = galleryVisit(search, action!.filters)
+  assert.equal(destination.back?.query, 'estação')
+  assert.deepEqual(destination.back?.back, back)
   assert.equal(keyboardGallery({ ...search, query: 'e' }), undefined)
   assert.equal(keyboardGallery({ ...search, films: [] }), undefined)
 })
