@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  AUTOMATIC_SOURCES,
+  attemptNote,
   stallWatch,
   httpFailure,
   RESOLVER_TIMEOUT_MS,
@@ -10,7 +10,6 @@ import {
   RECOVERY_LABELS,
   resolverRecovery,
   switchedNote,
-  tryNextSource,
 } from './playback-recovery.ts'
 
 // The cases the Android player reads too (PlaybackRecoveryTest.kt): what each
@@ -37,6 +36,7 @@ const CASES: Case[] = [
   { error: 'addon_unavailable' },
   { error: 'provider_denied' },
   { error: 'invalid_key' },
+  { error: 'file_restricted', status: 451, others: true },
   { error: 'age_rating' },
   { error: 'something_new', status: 500 },
   { episode: true },
@@ -62,7 +62,7 @@ function current() {
   return {
     about:
       'What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).',
-    automaticSources: AUTOMATIC_SOURCES,
+    attempt: attemptNote(3),
     resolverTimeoutMs: RESOLVER_TIMEOUT_MS,
     labels: RECOVERY_LABELS,
     position: POSITION_FAILURE,
@@ -70,10 +70,12 @@ function current() {
       skipped: n,
       note: switchedNote(n) ?? null,
     })),
-    http: [400, 401, 403, 404, 405, 429, 499, 500, 502, 504].map((status) => ({
-      status,
-      code: httpFailure(status),
-    })),
+    http: [400, 401, 403, 404, 405, 429, 451, 499, 500, 502, 504].map(
+      (status) => ({
+        status,
+        code: httpFailure(status),
+      }),
+    ),
     cases: CASES.map(({ error, ...context }) => ({
       error: error ?? null,
       ...context,
@@ -96,8 +98,6 @@ void test('A bad file gives way to the next source; an outage or a refused accou
     ['retry'],
   )
   assert.deepEqual(resolverRecovery('invalid_key').actions, ['casa'])
-  assert.equal(tryNextSource(AUTOMATIC_SOURCES - 1), true)
-  assert.equal(tryNextSource(AUTOMATIC_SOURCES), false)
 })
 
 void test('The switch is said only when a source was skipped', () => {

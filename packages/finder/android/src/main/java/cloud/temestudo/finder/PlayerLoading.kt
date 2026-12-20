@@ -202,7 +202,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         if (remaining.text.toString() != next) remaining.text = next
     }
 
-    fun search() = progress(0, "Procurando fonte")
+    fun search(note: String? = null) = progress(0, "Procurando fonte", note)
     fun connect(note: String? = null) = progress(1, "Conectando", note)
     fun buffer(percent: Int, note: String? = null) = progress(2, "Preparando vídeo", note, percent)
 

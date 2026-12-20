@@ -178,15 +178,17 @@ class SourceTest {
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
                 if (action == "posicao" && positionDown) throw java.io.IOException()
-                if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 posts.add(action to body)
+                if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(status).message("OK").body(output.toResponseBody()).build()
+                    .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
+                    .code(status).message("OK").body(output.toResponseBody())
+                    .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
@@ -431,6 +433,89 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun legalDenialOffersOnlyBack() {
+        val texts = failedResolution {
+            putExtra("status", 451).putExtra("source", """{"error":"file_restricted"}""")
+        }
+        assertEquals(1, phone.posts.size)
+        assertTrue("Detalhes: file_restricted · HTTP 451" in texts)
+        assertFalse("Tentar novamente" in texts)
+        assertFalse("Trocar fonte" in texts)
+        shownButton("Voltar").performClick()
+        assertTrue(phone.isFinishing)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun outagePausesEvenWithSavedQuality() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
+        val texts = failedResolution {
+            putExtra("status", 502).putExtra("source", """{"error":"provider_unavailable"}""")
+        }
+        assertEquals(1, phone.posts.size)
+        assertTrue("Detalhes: provider_unavailable · HTTP 502" in texts)
+        shownButton("Tentar novamente").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, phone.posts.size)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneWaitsForRetryAfterAnOutage() = replacementOutage(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvWaitsForRetryAfterAnOutage() = replacementOutage(true)
+
+    private fun replacementOutage(television: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", television)
+        intent.putExtra("post", true).putExtra("source", source(1).put("fileId", "broken").toString())
+        fun settle() {
+            phone.worker.runAll()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        settle()
+        ready()
+        player.seekTo(13000)
+        phone.intent.putExtra("status", 502).putExtra("source", "<html>").putExtra("reason", "provider_unavailable")
+        error()
+        settle()
+        assertEquals(2, phone.posts.count { it.first == "resolver" })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any {
+            it.isShown && it.text == "Detalhes: provider_unavailable · HTTP 502"
+        })
+        val retry = shownButton("Tentar novamente")
+        if (television) assertTrue(retry.hasFocus())
+        phone.intent.putExtra("status", 200).putExtra("source", source(2).put("fileId", "backup").toString())
+        retry.performClick()
+        settle()
+        val requests = phone.posts.filter { it.first == "resolver" }.map { it.second }
+        assertEquals(3, requests.size)
+        for (body in requests.drop(1)) assertEquals("""["broken"]""", body.getJSONArray("failedFiles").toString())
+        assertEquals("https://fixture.test/2", player.url)
+        assertEquals(13000L, player.currentPosition)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun preparingWaitsForTheViewer() {
+        val texts = failedResolution { putExtra("status", 409).putExtra("source", """{"error":"preparing"}""") }
+        assertTrue("Detalhes: preparing · HTTP 409" in texts)
+        assertTrue("Tentar novamente" in texts)
+        assertEquals(1, phone.posts.size)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun accountDenialDoesNotAdvance() {
+        val texts = failedResolution { putExtra("status", 502).putExtra("source", """{"error":"provider_denied"}""") }
+        assertTrue("Detalhes: provider_denied · HTTP 502" in texts)
+        assertTrue("Tentar novamente" in texts)
+        assertEquals(1, phone.posts.size)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aThrottledAddonSaysSoAndShowsItsCodeAndStatus() {
         val texts = failedResolution {
             putExtra("status", 502).putExtra("source", """{"error":"addon_throttled"}""")
@@ -441,9 +526,39 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun structuredResolverFailureCarriesOnlyTheOperationAndCategory() {
+        failedResolution {
+            putExtra("status", 502).putExtra("diagnostic", "add/rejected")
+                .putExtra("source", """{"error":"provider_unavailable","detail":"private"}""")
+        }
+        val entry = phone.diagnostics().single()
+        assertEquals("provider", entry.reason)
+        assertEquals("json", entry.format)
+        assertEquals("add/rejected", entry.origin)
+        assertFalse(entry.toString().contains("private"))
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun providerHeaderPreservesUnreadableBodyAndResolverOrigin() {
+        failedResolution {
+            putExtra("status", 502).putExtra("source", "<html>private</html>")
+                .putExtra("reason", "provider_unavailable").putExtra("diagnostic", "add/rejected")
+        }
+        val entry = phone.diagnostics().single()
+        assertEquals("provider", entry.reason)
+        assertEquals("unreadable", entry.format)
+        assertEquals("add/rejected", entry.origin)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aGatewayPageIsNamedInsteadOfTheGenericText() {
-        val gateway = failedResolution { putExtra("status", 504).putExtra("source", "<html>Gateway Timeout</html>") }
-        assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 504" in gateway)
+        val gateway = failedResolution { putExtra("status", 502).putExtra("source", """{"error":{}}""") }
+        assertEquals(2, phone.posts.size)
+        assertTrue("Tentar novamente" in gateway)
+        assertEquals(listOf("start", "retry"), phone.diagnostics().map { it.operation })
+        assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 502" in gateway)
         assertTrue(gateway.toString(), "Não foi possível obter a fonte agora. Tente novamente." in gateway)
         phone.finish()
     }
@@ -451,6 +566,8 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aTimeoutSaysTheFinderTookTooLong() {
         val texts = failedResolution { putExtra("timeout", true) }
+        assertEquals(2, phone.posts.size)
+        assertTrue("Tentar novamente" in texts)
         assertTrue(texts.toString(), "Detalhes: network_timeout" in texts)
         assertTrue(texts.toString(), "O Finder demorou demais para responder. Confira a conexão e tente novamente." in texts)
         phone.finish()
@@ -468,7 +585,7 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun startingOverAfterAFailedReadNeverOverwritesTheSavedPosition() {
         val button = positionFails()
         button(PlaybackRecovery.Position.START).performClick()
@@ -483,19 +600,19 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilTheLimitThenAsks() {
+    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilExhaustedThenAsks() {
         // #2092: a few files that do not open are switched on their own, then she chooses.
-        for (n in 1..PlaybackRecovery.AUTOMATIC_SOURCES) {
+        for (n in 1..3) {
             phone.answer(source(n).put("manualFallback", true).put("sources", org.json.JSONArray(listOf(1, 2, 3))))
             if (n > 1) assertTrue(screen.allViews.filterIsInstance<TextView>().any {
                 it.text.startsWith(PlaybackRecovery.switchedNote(n - 1)!!)
             })
             error()
-            assertEquals(minOf(n + 1, PlaybackRecovery.AUTOMATIC_SOURCES), phone.resolutions)
+            assertEquals(minOf(n + 1, 3), phone.resolutions)
         }
         assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.text == "Tentamos ${PlaybackRecovery.AUTOMATIC_SOURCES} fontes deste filme e nenhuma abriu."
+            it.text == "Tentamos 3 fontes deste filme e nenhuma abriu."
         })
         controller.destroy()
     }
@@ -1202,18 +1319,22 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun renderedReplacementUsesNormalFallbackInsteadOfReopeningTheOldSource() {
+    @Test fun phoneKeepsTheRenderedManualChoice() = manualChoice(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvKeepsTheRenderedManualChoice() = manualChoice(true)
+
+    private fun manualChoice(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         start()
         switch()
-        phone.answer(source(2))
+        assertTrue(phone.request.getBoolean("manual"))
+        phone.answer(source(2).put("sources", org.json.JSONArray("[1,2,3]")))
         ready()
         PlayerEvents.listener.onRenderedFirstFrame()
         error()
-        phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")))
-        assertEquals("https://fixture.test/3", player.url)
-        ready()
-        // The player says which source took over, and why (#2097).
-        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3", ShadowToast.getTextOfLatestToast())
+        assertEquals(2, phone.resolutions)
+        shownButton("Trocar fonte")
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -1238,5 +1359,173 @@ class SourceTest {
         phone.answer(source(2))
         assertFalse(player.playWhenReady)
         assertEquals(13000L, player.currentPosition)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneRetriesWithoutTheFailedFile() = retryAfterMediaFailure(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvRetriesWithoutTheFailedFile() = retryAfterMediaFailure(true)
+
+    private fun retryAfterMediaFailure(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        phone.answer(source(2).put("fileId", "broken").put("linkId", "opaque").put("rejectedFiles", org.json.JSONArray("""["refused"]""")))
+        ready()
+        player.seekTo(13000)
+        error()
+        assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        phone.answer(JSONObject("""{"error":"provider_unavailable","status":502,"failures":{"dead":"no_source"}}"""))
+        shownButton("Tentar novamente").performClick()
+        assertEquals("""["refused","broken","dead"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertEquals("""["opaque"]""", phone.request.getJSONArray("links").toString())
+        phone.answer(source(1).put("fileId", "backup"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(13000L, player.currentPosition)
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneExhaustion() = boundary(false, true)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvExhaustion() = boundary(true, true)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneAttemptLimit() = boundary(false, false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvAttemptLimit() = boundary(true, false)
+
+    private fun boundary(tv: Boolean, exhausted: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val packages = shadowOf(app.packageManager)
+        packages.setSystemFeature("amazon.hardware.fire_tv", tv)
+        if (!exhausted) {
+            val component = android.content.ComponentName("org.videolan.vlc", "Player")
+            packages.addActivityIfNotPresent(component)
+            packages.addIntentFilterForActivity(component, android.content.IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("https")
+                addDataType("video/*")
+            })
+        }
+        start()
+        error()
+        if (exhausted) phone.answer(JSONObject("""{"error":"no_source"}"""))
+        else {
+            phone.answer(source(2))
+            ready()
+            error()
+            shownButton("Abrir no VLC").performClick()
+            assertEquals("https://fixture.test/2", shadowOf(app).nextStartedActivity.dataString)
+        }
+        if (exhausted) assertFalse(shownButtons().contains("Abrir no VLC"))
+        assertEquals(2, phone.resolutions)
+        shownButton("Trocar fonte").performClick()
+        val n = if (exhausted) 1 else 2
+        screen.allViews.filterIsInstance<Button>().single {
+            it.isShown && it.text.lines().first() == "Fonte $n"
+        }.performClick()
+        assertTrue(phone.request.getBoolean("manual"))
+        assertEquals(n - 1, phone.request.getInt("from"))
+        phone.answer(source(n))
+        ready()
+        assertEquals(13000L, player.currentPosition)
+        error()
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun resolverFailureLeavesEveryFileEligible() {
+        phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
+        shownButton("Tentar novamente").performClick()
+        assertEquals(0, phone.request.getJSONArray("failedFiles").length())
+        phone.answer(source(1).put("fileId", "first"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(2, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun automaticReplacementMayMoveBeforeTheFailedFileAndReachAThirdFile() {
+        phone.answer(source(2).put("fileId", "broken").put("remaining", 2))
+        ready()
+        error()
+        phone.answer(source(1).put("fileId", "backup").put("remaining", 1))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        error()
+        assertEquals(3, phone.resolutions)
+        phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")).put("fileId", "third").put("remaining", 0))
+        ready()
+        assertEquals("https://fixture.test/3", player.url)
+        error()
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Test fun phoneCancelDuringResolutionIgnoresTheLateAnswer() = cancelDuringResolution(false)
+
+    @Test fun tvCancelDuringResolutionIgnoresTheLateAnswer() = cancelDuringResolution(true)
+
+    private fun cancelDuringResolution(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        phone.answer(JSONObject("""{"advance":{"next":1,"fileId":"blocked","reason":"file_restricted","remaining":2}}"""))
+        assertEquals("""["blocked"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativa 2") })
+        val cancel = shownButton("Cancelar")
+        if (tv) {
+            assertTrue(cancel.hasFocus())
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                phone.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+        } else cancel.performClick()
+        phone.answer(source(2))
+        assertTrue(phone.isFinishing)
+        assertEquals(2, phone.resolutions)
+    }
+
+    @org.robolectric.annotation.Implements(StallWatch::class)
+    class Stalled {
+        @org.robolectric.annotation.Implementation
+        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean) = true
+    }
+
+    @org.robolectric.annotation.Implements(FinderRequests::class)
+    class PendingResolver {
+        companion object { var cancelled = false }
+        @org.robolectric.annotation.Implementation fun cancelResolution() { cancelled = true }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class, Stalled::class, PendingResolver::class])
+    @Test fun choosingDuringStallRecoveryCancelsTheReplacementAndIgnoresItsReply() {
+        PendingResolver.cancelled = false
+        start()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals(2, phone.resolutions)
+        shownButton("Escolher fonte").performClick()
+        assertTrue(PendingResolver.cancelled)
+        phone.answer(source(2))
+        assertTrue(views.isEmpty())
+        assertEquals(2, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun replacementGatewayAfterMediaFailureIsDistinctFromStart() {
+        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        ready()
+        phone.intent.putExtra("status", 502).putExtra("source", "<html>private</html>")
+        error()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        val trace = phone.diagnostics()
+        assertEquals(listOf("start", "media", "replacement", "retry"), trace.map { it.operation })
+        assertEquals(502, trace.last().status)
+        assertEquals("unreadable", trace.last().format)
+        assertFalse(Regex("private|fixture|bruno|https|tt9000101").containsMatchIn(trace.toString()))
+        phone.finish()
     }
 }
