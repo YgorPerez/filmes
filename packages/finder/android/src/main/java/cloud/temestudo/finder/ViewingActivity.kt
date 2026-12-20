@@ -751,6 +751,7 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
+        if (loading.startupKey(event, overlay.locked || overlay.panel.isOpen || nextEpisode.offered)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
             if (skip.shown && !overlay.shown &&
@@ -1505,6 +1506,7 @@ open class ViewingActivity : Activity() {
 
     override fun finish() {
         if (isFinishing) return
+        if (::loading.isInitialized) loading.cancel()
         resultPosition()?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", chooser)
