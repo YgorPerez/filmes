@@ -21,7 +21,7 @@ import {
   sharedSides,
   type SharedStage,
   type SharedChoice,
-  voteLabels,
+  voteLabel,
   practiceSteps,
   tryPractice,
   followEvery,
@@ -408,7 +408,7 @@ function SessionBody({
           shared={{
             tv,
             posterWidth,
-            stage: seen ? 'reaction' : 'vote',
+            stage: seen ? 'proposal' : 'vote',
             see: () => setReacting(film.id),
           }}
           vote={(id, value) => {
@@ -818,6 +818,12 @@ function CardVote({
   )
 }
 
+function dragSide(x: number, y: number) {
+  if (Math.max(Math.abs(x), Math.abs(y)) < 48) return
+  if (Math.abs(x) > Math.abs(y)) return x > 0 ? 'right' : 'left'
+  return y < 0 ? 'up' : 'down'
+}
+
 function SwipeArea({
   stage,
   tv,
@@ -834,6 +840,9 @@ function SwipeArea({
   children: React.ReactNode
 }) {
   const start = useRef({ pageX: 0, pageY: 0 })
+  const [preview, setPreview] = useState<SharedChoice>()
+  const direction = ({ pageX, pageY }: typeof start.current) =>
+    dragSide(pageX - start.current.pageX, pageY - start.current.pageY)
   return (
     <View
       className="self-center"
@@ -843,25 +852,28 @@ function SwipeArea({
       onResponderGrant={(event) => {
         start.current = event.nativeEvent
       }}
+      onResponderMove={(event) => {
+        if (stage !== 'proposal') return
+        const side = direction(event.nativeEvent)
+        setPreview(side && sharedSides[stage][side])
+      }}
+      onResponderTerminate={() => setPreview(undefined)}
       onResponderRelease={(event) => {
-        const x = event.nativeEvent.pageX - start.current.pageX
-        const y = event.nativeEvent.pageY - start.current.pageY
-        if (Math.max(Math.abs(x), Math.abs(y)) >= 48)
-          choose(
-            sharedSides[stage][
-              Math.abs(x) > Math.abs(y)
-                ? x > 0
-                  ? 'right'
-                  : 'left'
-                : y < 0
-                  ? 'up'
-                  : 'down'
-            ],
-          )
+        setPreview(undefined)
+        const side = direction(event.nativeEvent)
+        if (side) choose(sharedSides[stage][side])
         else short?.()
       }}
     >
       {children}
+      {preview && (
+        <Text
+          pointerEvents="none"
+          className="absolute top-6 self-center rounded-md bg-swipe-like px-3 py-2 font-strong text-lg text-on-swipe-like"
+        >
+          {voteLabel(preview, stage)}
+        </Text>
+      )}
     </View>
   )
 }
@@ -871,7 +883,7 @@ function sharedChoices(
   option: (vote: SharedChoice, words: string) => React.ReactNode,
 ) {
   return Object.values(sharedSides[stage]).map((vote) =>
-    option(vote, voteLabels[vote]),
+    option(vote, voteLabel(vote, stage)),
   )
 }
 

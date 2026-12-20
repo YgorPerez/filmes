@@ -93,6 +93,7 @@ export const isSharedAction = (action: unknown): action is SharedAction =>
   action === 'pass'
 export type SharedPlan = { size: number; goal: number }
 export type SharedTurn = {
+  keepRating?: true
   retry?: string[]
   goal?: number
   choosing?: true
@@ -259,12 +260,30 @@ export const voteLabels = {
   hate: 'Odiei',
 } as const
 
+const reactions = {
+  left: 'dislike',
+  down: 'hate',
+  up: 'love',
+  right: 'like',
+} as const
+
 export const sharedSides = {
   vote: { left: 'no', down: 'seen', up: 'want', right: 'willing' },
-  reaction: { left: 'dislike', down: 'hate', up: 'love', right: 'like' },
+  reaction: reactions,
+  proposal: reactions,
 } as const
 export type SharedStage = keyof typeof sharedSides
 export type SharedChoice = keyof typeof voteLabels
+
+const proposedLabels = {
+  ...voteLabels,
+  love: 'Gostei muito · 9',
+  like: 'Gostei · 7',
+  dislike: 'Não gostei · 4',
+  hate: 'Odiei · 2',
+}
+export const voteLabel = (vote: SharedChoice, stage: SharedStage) =>
+  (stage === 'proposal' ? proposedLabels : voteLabels)[vote]
 
 const decline = {
   vote: 'no',
