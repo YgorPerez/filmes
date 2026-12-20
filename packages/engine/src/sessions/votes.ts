@@ -93,7 +93,7 @@ import { num, text } from '../sqlite/row.ts'
 //   the Dono's yes (a guest). A gesture wins over a Voto on the same film.
 // - And her Já vi, mas reveria (`rewatch`, `people/rewatch.ts`, #401) from
 //   the film sheet: written or waiting like a gesture, but the film stays
-//   and her Voto on it counts. A gesture on the same film wins over it.
+//   and her Voto on it counts. Only a shared love with an explicit rewatch response keeps both.
 //
 // It regenerates nothing. Like the Cartaz's reply (`answerBillboard`), it returns `regenerate`, `keep` and
 // `dropped`, and whoever asked redoes the Session with `recommendSession({ session, keep })`.
@@ -121,6 +121,8 @@ const StoredTurn = Schema.Struct({
       'like',
       'dislike',
       'love',
+      'love-want',
+      'love-willing',
       'hate',
       'never',
     ]),
@@ -138,8 +140,13 @@ function readTurn(front: YamlMapping) {
   return isTurn(turn) ? turn : undefined
 }
 
+const named = (answer?: string) => answer === 'want' || answer === 'willing'
+
 const accepts = (answer: StoredTurn['answers'][number] | undefined) =>
-  answer === 'yes' || answer === 'want' || answer === 'willing'
+  answer === 'yes' ||
+  named(answer) ||
+  answer === 'love-want' ||
+  answer === 'love-willing'
 
 function votingProgress(turn: StoredTurn | undefined) {
   if (!turn) return undefined
@@ -310,16 +317,17 @@ function resumeTurn(
   }
 }
 
-function answerFor(request: CastVotesRequest, film: string) {
+function voteFor(request: CastVotesRequest, film: string) {
   const vote = request.votes.find((v) => v.film === film)
-  return (
-    request.seen?.find((g) => g.film === film)?.reaction ??
-    (request.never?.includes(film)
-      ? 'never'
-      : vote?.vote === 'yes'
-        ? (vote.response ?? 'yes')
-        : vote?.vote)
-  )
+  return vote?.vote === 'yes' ? (vote.response ?? 'yes') : vote?.vote
+}
+
+function answerFor(request: CastVotesRequest, film: string) {
+  const vote = voteFor(request, film)
+  const reaction = request.seen?.find((g) => g.film === film)?.reaction
+  if (reaction === 'love' && named(vote) && request.rewatch?.includes(film))
+    return `love-${vote}` as const
+  return reaction ?? (request.never?.includes(film) ? 'never' : vote)
 }
 
 function finishTurn(
@@ -341,22 +349,17 @@ function finishTurn(
   const seen: SeenGesture[] = []
   const never: string[] = []
   answers.forEach((answer, i) => {
-    const id = films[i]!
-    if (answer === 'never') never.push(id)
-    else if (
-      answer === 'love' ||
-      answer === 'hate' ||
-      answer === 'like' ||
-      answer === 'dislike'
-    )
-      seen.push({
-        film: id,
-        reaction: answer,
-        rated: rated?.includes(id) ?? false,
-      })
-    else if (answer === 'want' || answer === 'willing')
-      votes.push({ film: id, vote: 'yes', response: answer })
-    else votes.push({ film: id, vote: answer })
+    const film = films[i]!
+    const gesture = { film, rated: rated?.includes(film) ?? false }
+    if (answer === 'love-want' || answer === 'love-willing') {
+      seen.push({ ...gesture, reaction: 'love' })
+      const response = answer === 'love-want' ? 'want' : 'willing'
+      votes.push({ film, vote: 'yes', response })
+    } else if (answer === 'never') never.push(film)
+    else if (named(answer)) votes.push({ film, vote: 'yes', response: answer })
+    else if (answer === 'yes' || answer === 'no')
+      votes.push({ film, vote: answer })
+    else seen.push({ ...gesture, reaction: answer })
   })
   return {
     ...request,
@@ -637,9 +640,14 @@ const onTheScreen = (
     if (onScreen.has(gesture.film)) seen.set(gesture.film, gesture)
     else off('vi', gesture.film)
   const rewatch = new Map<string, StoredSeen>()
-  for (const film of request.rewatch ?? [])
+  for (const film of new Set(request.rewatch)) {
+    const gesture = seen.get(film)
     if (!onScreen.has(film)) off('reveria', film)
-    else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
+    else if (request.shared && gesture?.reaction === 'love') {
+      rewatch.set(film, { ...gesture, rewatch: true })
+      seen.delete(film)
+    } else if (!gesture) rewatch.set(film, { film, reaction: 'rewatch' })
+  }
   const never = new Set<string>()
   for (const film of request.never ?? [])
     if (!onScreen.has(film)) off('nunca mais em', film)

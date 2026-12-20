@@ -240,10 +240,10 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
     })
     await act('iara', 'undo', second)
   }
-  await act('iara', 'answer', first, 'want')
+  await act('iara', 'answer', first, 'love-want')
   await act('iara', 'undo', second)
   expect((await read(profile)).shared?.at).toBe(0)
-  await act('iara', 'answer', first, 'willing')
+  await act('iara', 'answer', first, 'love-willing')
   expect((await read(profile)).shared).toMatchObject({
     person: 'iara',
     at: 1,

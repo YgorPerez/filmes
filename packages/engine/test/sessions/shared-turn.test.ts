@@ -6,6 +6,11 @@ import {
   sessionTonight,
   billboardModel,
   personCreate,
+  personView,
+  decidePairwise,
+  REWATCH_TEXT,
+  personRate,
+  personRatingOf,
   personVeto,
   votingReport,
   readSession,
@@ -389,4 +394,95 @@ test('a stale rewatch selection cannot cancel Nunca mais', async () => {
   expect((await send('bruno', 'pass', ids[2])).vetoes).toContainEqual(
     expect.objectContaining({ person: 'bruno', film }),
   )
+})
+
+test.each([
+  ['want', 8],
+  ['willing', 8],
+  ['want', null],
+] as const)(
+  'a loved film can match with %s after undo (prior rating %s)',
+  async (response, prior) => {
+    const fixture = useFixture()
+    const { send, session, ids } = await open(fixture, ['bruno', 'iara'])
+    const film = ids[0]!
+    if (prior)
+      await fixture.ok(
+        personRate({ person: 'iara', ratings: [{ film, rating: prior }] }),
+      )
+    const rating = async () =>
+      (await fixture.ok(personRatingOf({ person: 'iara', film })))?.rating ??
+      null
+    expect(await rating()).toBe(prior)
+    await send('iara', 'start')
+    const answer = () =>
+      fixture.ok(
+        castVotesNow({
+          session,
+          person: 'iara',
+          shared: 'answer',
+          deck: [film],
+          votes: [{ film, vote: 'yes', response }],
+          seen: [{ film, reaction: 'love' }],
+          rewatch: [film],
+        }),
+      )
+    expect((await answer()).shared?.accepted).toBe(1)
+    expect((await send('iara', 'undo', ids[1])).shared).toMatchObject({
+      at: 0,
+      accepted: 0,
+    })
+    expect(await fixture.ok(pairwiseAnswers(session))).toEqual([])
+    await answer()
+    expect((await send('iara', 'pass', ids[1])).shared?.films).toEqual([film])
+    expect(await fixture.ok(pairwiseAnswers(session))).toMatchObject([
+      { person: 'iara', seen: [{ film: { id: film }, reaction: 'love' }] },
+    ])
+    await send('bruno', 'begin', film)
+    expect(
+      (await send('bruno', 'answer', film, 'yes', 'want')).match?.film,
+    ).toBe(film)
+    expect(
+      sharedResponses((await fixture.ok(readSession(session))).frontmatter)[
+        film
+      ],
+    ).toEqual({ iara: response, bruno: 'want' })
+    expect(await rating()).toBe(prior)
+    await fixture.ok(decidePairwise({ session, person: 'iara', record: true }))
+    const statements = (await fixture.ok(personView('iara'))).stated.filter(
+      (s) => s.target === film,
+    )
+    expect(statements.map((s) => s.text)).toEqual(
+      expect.arrayContaining([REWATCH_TEXT, 'vi e gostei muito']),
+    )
+    expect(await rating()).toBe(prior ?? 9)
+    expect(statements.map((s) => s.reaction)).not.toContain('love')
+  },
+)
+
+test('a previous 10 does not turn like into a rewatch', async () => {
+  const fixture = useFixture()
+  const { send, session, ids } = await open(fixture, ['bruno', 'iara'])
+  const film = ids[0]!
+  await fixture.ok(
+    personRate({ person: 'iara', ratings: [{ film, rating: 10 }] }),
+  )
+  await send('iara', 'start')
+  await fixture.ok(
+    castVotesNow({
+      session,
+      person: 'iara',
+      shared: 'answer',
+      deck: [film],
+      votes: [{ film, vote: 'yes', response: 'want' }],
+      seen: [{ film, reaction: 'like' }],
+      rewatch: [film],
+    }),
+  )
+  await send('iara', 'answer', ids[1], 'yes')
+  expect((await send('iara', 'pass', ids[2])).shared?.films).toEqual([ids[1]])
+  await fixture.ok(decidePairwise({ session, person: 'iara', record: true }))
+  expect(
+    await fixture.ok(personRatingOf({ person: 'iara', film })),
+  ).toMatchObject({ rating: 10 })
 })

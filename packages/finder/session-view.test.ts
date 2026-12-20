@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   inviteWords,
+  sharedAnswer,
   voteLabel,
   sharedSides,
   practiceSteps,
@@ -115,6 +116,19 @@ void test('starter summarizes the real deck without setting an impossible goal',
   assert.equal(
     sharedVoting.plan({ size: 1, goal: 3 }),
     '1 filme · aceite se quiser',
+  )
+})
+
+void test('a remote can back out of rewatch or complete one combined answer', () => {
+  assert.equal(sharedAnswer('vote', sharedSides.vote.down), 'reaction')
+  assert.equal(sharedAnswer('reaction', sharedSides.reaction.up), 'rewatch')
+  assert.equal(sharedAnswer('reaction', sharedSides.reaction.right), 'like')
+  assert.equal(sharedAnswer('rewatch', sharedSides.rewatch.down), 'reaction')
+  assert.equal(sharedAnswer('rewatch', sharedSides.rewatch.left), 'love')
+  assert.equal(sharedAnswer('rewatch', sharedSides.rewatch.up), 'love-want')
+  assert.equal(
+    sharedAnswer('rewatch', sharedSides.rewatch.right),
+    'love-willing',
   )
 })
 

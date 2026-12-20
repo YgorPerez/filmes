@@ -1,7 +1,10 @@
 import {
   practiceSteps,
   voteLabel,
+  sharedAnswer,
+  sharedQuestion,
   type SharedStage,
+  sharedResponse,
   type SharedVote,
   firstPractice,
   tryPractice,
@@ -431,7 +434,6 @@ function deckParts(deck: VoteDeck, revote: boolean) {
 
 type CardStepProps = {
   stage?: SharedStage
-  see?: () => void
   cancel?: () => void
   film: Film
   /** The film behind it, if any. */
@@ -545,11 +547,9 @@ function useDeckMotion({
   open,
   sheet,
   quitting,
-  shared,
-  see,
+  stage,
 }: {
-  shared: boolean
-  see?: () => void
+  stage?: SharedStage
   film: string
   cast: (vote: Vote) => void
   open: () => void
@@ -557,13 +557,8 @@ function useDeckMotion({
   quitting: boolean
 }) {
   const toss = useThrow(cast)
-  // Down opens reactions in place. Only a completed answer leaves the deck.
   const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
-    see && vote !== 'never' && sharedChoice(vote, 'vote') === 'seen'
-      ? see()
-      : shared
-        ? cast(vote)
-        : toss.fling(vote, from)
+    stage ? cast(vote) : toss.fling(vote, from)
   const swipe = useSwipe({
     card: film,
     answer,
@@ -581,7 +576,7 @@ function useCardStep(
   cast: (vote: Vote) => void,
   tutorial: TutorialProp,
   heading: RefObject<HTMLHeadingElement | null>,
-  see?: () => void,
+  stage?: SharedStage,
 ) {
   const state = useDeckState({
     due: tutorial.due,
@@ -601,9 +596,8 @@ function useCardStep(
   }, [film.id, setSheet])
   const motion = useDeckMotion({
     film: film.id,
-    shared: !!film.namedVotes,
     cast,
-    see,
+    stage,
     open: () => setSheet(true),
     sheet,
     quitting: quitting || guide !== null,
@@ -623,7 +617,6 @@ function CardStep(props: CardStepProps) {
     cast,
     tutorial,
     heading,
-    see,
     said,
     people,
     stage,
@@ -631,7 +624,7 @@ function CardStep(props: CardStepProps) {
     onRewatch,
     keep,
   } = props
-  const motion = useCardStep(film, cast, tutorial, heading, see)
+  const motion = useCardStep(film, cast, tutorial, heading, stage)
   const { sheet, setSheet, guide } = motion.state
   return (
     <>
@@ -1533,9 +1526,11 @@ function buttonsFor(shared: boolean, stage: SharedStage) {
   return SHARED_BUTTONS.map((button) => ({
     ...button,
     icon:
-      stage !== 'vote' && button.vote === 'dislike'
-        ? ('thumbsDown' as const)
-        : button.icon,
+      stage === 'rewatch' && button.vote === 'dislike'
+        ? ('undo' as const)
+        : stage !== 'vote' && button.vote === 'dislike'
+          ? ('thumbsDown' as const)
+          : button.icon,
     label: voteLabel(sharedChoice(button.vote, stage), stage),
   }))
 }
@@ -1612,7 +1607,7 @@ function ButtonFace({
   held,
   off,
 }: {
-  icon: 'thumbsDown' | (typeof SHARED_BUTTONS)[number]['icon']
+  icon: 'undo' | 'thumbsDown' | (typeof SHARED_BUTTONS)[number]['icon']
   ink: string
   side: { fill: string; on: string }
   lit: number
@@ -3072,27 +3067,30 @@ function sharedAction(
   person: string,
   id: string,
 ) {
-  return (shared: SharedAction, vote?: SharedVote) =>
+  return (shared: SharedAction, vote?: SharedVote) => {
+    const response = sharedResponse(vote)
+    const again = vote !== response
     void refresh(
       bare(person, {
         shared,
         deck: [id],
-        ...(vote === 'want' || vote === 'willing'
-          ? {
-              yes: [id],
-              [vote === 'want' ? 'want' : 'willing']: [id],
-            }
-          : vote && { [vote]: [id] }),
-        rewatch: rewatch && (vote === 'want' || vote === 'willing') ? [id] : [],
+        ...(response === 'want' || response === 'willing'
+          ? { yes: [id], [response]: [id], ...(again && { love: [id] }) }
+          : response && { [response]: [id] }),
+        rewatch:
+          (again || rewatch) && (response === 'want' || response === 'willing')
+            ? [id]
+            : [],
       }),
     )
+  }
 }
 
-function ReactionPrompt({ keepRating }: { keepRating?: boolean }) {
+function ReactionPrompt({ stage }: { stage: Exclude<SharedStage, 'vote'> }) {
   return (
     <strong role="status" className="text-center text-title-s">
-      <span>O que achou?</span>
-      {keepRating && (
+      <span>{sharedQuestion[stage === 'proposal' ? 'reaction' : stage]}</span>
+      {stage === 'reaction' && (
         <span className="block text-caption text-fg-2">
           Sua nota será mantida
         </span>
@@ -3101,33 +3099,45 @@ function ReactionPrompt({ keepRating }: { keepRating?: boolean }) {
   )
 }
 
+type PendingReaction = { id: string; stage: 'reaction' | 'rewatch' }
+
+function currentStage(
+  pending: PendingReaction | undefined,
+  id: string,
+  keepRating?: boolean,
+): SharedStage {
+  if (pending?.id !== id) return 'vote'
+  return pending.stage === 'reaction' && !keepRating
+    ? 'proposal'
+    : pending.stage
+}
+
 function useSharedControls(
   id: string,
   turn: SharedTurn,
   act: ReturnType<typeof sharedAction>,
 ) {
-  const [reacting, setReacting] = useState<string>()
-  const seen = reacting === id
-  const stage: SharedStage = seen
-    ? turn.keepRating
-      ? 'reaction'
-      : 'proposal'
-    : 'vote'
-  const cancel = () => setReacting(undefined)
+  const [pending, setPending] = useState<PendingReaction>()
+  const stage = currentStage(pending, id, turn.keepRating)
+  const seen = stage !== 'vote'
+  const cancel = () => setPending(undefined)
   const cast = (side: Vote) => {
-    const vote = side === 'never' ? side : sharedChoice(side, stage)
-    if (vote === 'seen') return
+    const vote = sharedAnswer(
+      stage,
+      side === 'never' ? side : sharedChoice(side, stage),
+    )
+    if (vote === 'reaction' || vote === 'rewatch')
+      return setPending({ id, stage: vote })
     cancel()
     act('answer', vote)
   }
   return {
     stage,
     cast,
-    see: seen ? undefined : () => setReacting(id),
     cancel: seen ? cancel : undefined,
     back: !seen && turn.at ? () => act('undo') : null,
     status: seen ? (
-      <ReactionPrompt keepRating={turn.keepRating} />
+      <ReactionPrompt stage={stage} />
     ) : turn.goal !== undefined ? (
       <SharedProgress turn={turn} pass={() => act('pass')} />
     ) : null,
