@@ -15,14 +15,14 @@ import org.json.JSONObject
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
-    "perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas",
+    "progresso", "perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas",
     "seguidores", "seguindo", "pessoas", "reacoes", "sessoes", "sessao",
 )
 
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and Pedir
  * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
-    "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
+    "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
     "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-hoje", "sessao-pedir",
 )
 

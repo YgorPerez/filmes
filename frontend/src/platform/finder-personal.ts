@@ -12,7 +12,13 @@ import {
   createHmac,
   randomBytes,
 } from 'node:crypto'
-import { subtitleAppearanceSet, type Engine } from '@filmes/engine'
+import {
+  filmPage,
+  markEpisodes,
+  unmarkEpisodes,
+  subtitleAppearanceSet,
+  type Engine,
+} from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
   authFromEnvironment,
@@ -163,7 +169,58 @@ async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
   return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }
 
+async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
+  const id = url.searchParams.get('id')
+  if (!id) return reply({ error: 'invalid_request' }, 400)
+  const page = await engine.run(filmPage({ id, viewer: owner.person }))
+  const progress = page.exitCode === 0 && page.output.viewer?.progress
+  if (!progress) return reply({ error: 'unavailable' }, 404)
+  return reply({
+    person: owner.person,
+    name: owner.name,
+    watched: progress.watched,
+    next: progress.next?.code ?? null,
+  })
+}
+
+async function changeProgress(
+  request: Request,
+  engine: Engine,
+  { owner, account }: { owner: Owner; account: string },
+  key: Uint8Array,
+) {
+  const body: unknown = await request.json().catch(() => null)
+  if (!record(body) || body.person !== owner.person)
+    return reply({ error: 'forbidden' }, 403)
+  const { show, upTo, undo } = body
+  const invalid = () => reply({ error: 'invalid_request' }, 400)
+  if (typeof show !== 'string' || !/^tt[0-9]+$/.test(show)) return invalid()
+  const by = {
+    person: owner.person,
+    author: { name: owner.name, email: owner.email },
+  }
+  // Bind the exact additions to this account and show. An undo never accepts a caller's episode list.
+  const bound = 'mark:' + account + '\0' + owner.person + '\0' + show
+  if (typeof undo === 'string' && upTo === undefined) {
+    const ids = openCursor(key, bound, undo)
+    if (!ids) return invalid()
+    const result = await engine.run(
+      unmarkEpisodes({ ...by, episodes: ids.split(',') }),
+    )
+    return result.exitCode === 0 ? reply({ ok: true }) : invalid()
+  }
+  if (typeof upTo !== 'string' || undo !== undefined) return invalid()
+  const result = await engine.run(markEpisodes({ ...by, show, upTo }))
+  if (result.exitCode !== 0) return invalid()
+  const added = result.output.marked.map((item) => item.episode)
+  return reply({
+    ok: true,
+    undo: sealCursor(key, bound, added.length ? added.join(',') : null),
+  })
+}
+
 const READERS = {
+  progresso: readProgress,
   ...SOCIAL_READERS,
   ...SESSION_READERS,
   estatisticas: readStats,
@@ -214,6 +271,7 @@ export async function personalRequest(
     !read &&
     !isSessionAction(action) &&
     !isSocialAction(action) &&
+    action !== 'marcar' &&
     action !== 'aparencia' &&
     action !== 'autorizar-perfil' &&
     action !== SITE
@@ -228,6 +286,8 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === 'marcar')
+      return changeProgress(request, as, signed, cursorKey)
     if (action === 'aparencia')
       return saveAppearance(request, as, signed.owner.person)
     if (action === 'autorizar-perfil')

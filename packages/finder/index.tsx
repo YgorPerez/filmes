@@ -104,6 +104,7 @@ import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { TvSocial } from './tv-social'
@@ -572,6 +573,8 @@ function ShowEpisodes({
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
 }) {
+  const history = useShowProgress(show, device.television ? undefined : account)
+  const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number>()
   const person = initialAttendees[0]
@@ -627,7 +630,11 @@ function ShowEpisodes({
         }}
       />
     )
-  const chosen = seasons.find((row) => row.number === current) ?? seasons[0]
+  const nextSeason = seasons.find((row) =>
+    row.episodes.some((item) => item.code === progress?.next),
+  )
+  const chosen =
+    seasons.find((row) => row.number === current) ?? nextSeason ?? seasons[0]
   return (
     <>
       <Text className={label}>Quem está assistindo?</Text>
@@ -668,6 +675,21 @@ function ShowEpisodes({
           )
         })}
       </View>
+      {history.failed ? (
+        <Choice quiet onPress={history.retry}>
+          <Text className={label}>
+            Falha ao atualizar o progresso. Tentar de novo
+          </Text>
+        </Choice>
+      ) : (
+        progress && (
+          <Text accessibilityLiveRegion="polite" className={label}>
+            {progress.name} · {progress.watched.length} de{' '}
+            {seasons.reduce((sum, row) => sum + row.episodes.length, 0)} vistos
+            · {progress.next ? 'Próximo: ' + progress.next : 'Série concluída'}
+          </Text>
+        )
+      )}
       <EpisodePicker
         seasons={seasons}
         season={(number, rows) => (
@@ -697,43 +719,74 @@ function ShowEpisodes({
             )}
           </View>
         )}
-        row={(item, resumed) => (
-          // One press plays the episode, as on the web and Netflix (#2103):
-          // the row is the play button, and the one she stopped in has the
-          // TV's focus.
-          <View
-            key={item.episode}
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 8,
-              paddingLeft: 16,
-            }}
-          >
-            <View style={{ flexGrow: 1, flexBasis: 200 }}>
-              <Choice
-                selected={resumed}
-                preferred={
-                  laidOut &&
-                  (resumed || (focusFirst && item === chosen.episodes[0]))
-                }
-                accessibilityLabel={episodePlayLabel(item)}
-                onPress={() => play(item, attendees)}
-              >
-                <Text
-                  className={label}
-                  style={{
-                    color: resumed ? theme.color.brandInk : theme.color.fg,
+        row={(item, resumed) => {
+          const watched = progress?.watched.includes(item.episode)
+          const undo = history.undo === item.episode
+          const canMark = progress && !history.failed && (undo || !watched)
+          return (
+            // One press plays the episode, as on the web and Netflix (#2103):
+            // the row is the play button, and the one she stopped in has the
+            // TV's focus.
+            <View
+              key={item.episode}
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 8,
+                paddingLeft: 16,
+              }}
+            >
+              <View style={{ flexGrow: 1, flexBasis: canMark ? '100%' : 200 }}>
+                <Choice
+                  selected={resumed}
+                  preferred={
+                    laidOut &&
+                    (resumed || (focusFirst && item === chosen.episodes[0]))
+                  }
+                  accessibilityLabel={
+                    episodePlayLabel(item) + (watched ? ', visto' : '')
+                  }
+                  onPress={() => play(item, attendees)}
+                >
+                  <Text
+                    className={label}
+                    style={{
+                      color: resumed ? theme.color.brandInk : theme.color.fg,
+                    }}
+                  >
+                    ▶ {item.code} · {item.title}
+                    {watched ? ' · Visto' : ''}
+                  </Text>
+                </Choice>
+              </View>
+              {canMark && (
+                <Choice
+                  quiet
+                  compact
+                  accessibilityLabel={
+                    (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
+                    item.code +
+                    ', ' +
+                    progress.name
+                  }
+                  onPress={() => {
+                    setCurrent(item.season)
+                    void history.change(item.episode)
                   }}
                 >
-                  ▶ {item.code} · {item.title}
-                </Text>
-              </Choice>
+                  <Text
+                    className={label}
+                    style={{ color: theme.color.brandInk }}
+                  >
+                    {undo ? 'Desfazer' : 'Vi até aqui'}
+                  </Text>
+                </Choice>
+              )}
+              {download?.('Baixar ' + item.code, [item], 'Baixar')}
             </View>
-            {download?.('Baixar ' + item.code, [item], 'Baixar')}
-          </View>
-        )}
+          )
+        }}
       />
     </>
   )
@@ -1997,6 +2050,7 @@ function Finder() {
               )}
               {film.kind === 'show' && (
                 <ShowEpisodes
+                  key={film.id}
                   show={film.id}
                   download={
                     device.television
