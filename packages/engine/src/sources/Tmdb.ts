@@ -344,6 +344,10 @@ export interface TmdbMovie {
   readonly overviewPt: string | null
 }
 
+export interface MovieSheet extends TmdbMovie {
+  readonly genres: ReadonlyArray<string>
+}
+
 const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
   const body = answer?.body
   if (!truthy(body)) return null
@@ -777,6 +781,10 @@ export class Tmdb extends Context.Service<
     readonly details: (
       tmdbId: string | number,
     ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
+    /** The same sheet, by IMDb id, including the pt-BR genres. */
+    readonly movieSheet: (
+      tconst: string,
+    ) => Effect.Effect<MovieSheet | null, SourceError, Run>
     /** A film's titles, year and runtime, from the same answer as
      * `details`; null with no answer or no title. */
     readonly film: (
@@ -942,6 +950,19 @@ export class Tmdb extends Context.Service<
           )
         },
         details: (tmdbId) => Effect.map(sheet(tmdbId), detailsOf),
+        movieSheet: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return null
+            const answer = yield* sheet(id)
+            const movie = detailsOf(answer)
+            if (!movie) return null
+            const genres = list(field(answer?.body, 'genres'))
+              .map((genre) => jsonText(field(genre, 'name')))
+              .filter(Boolean)
+            return { ...movie, genres }
+          }),
         film: (tmdbId) => Effect.map(sheet(tmdbId), filmOf),
         searchDisabled,
         card: (tconst) => Effect.map(find(tconst), cardOf),

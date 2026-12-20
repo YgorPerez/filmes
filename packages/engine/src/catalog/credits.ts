@@ -349,6 +349,11 @@ export const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)
 // ADR 0018) goes in under the floor, with whatever votes the dump gives it, none when title.ratings lacks it.
 
 const MIN_VOTES = 100
+
+/** Only Filmes acrescentados can be below the IMDb dump's vote floor. */
+export const belowFilmFloor = (kind: string, votes: number) =>
+  kind === 'film' && votes < MIN_VOTES
+
 /** A kept film title.ratings lacks: no rating, no votes. */
 const UNRATED: readonly [number, number] = [0, 0]
 const NULL = '\\N'

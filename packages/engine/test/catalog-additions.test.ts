@@ -4,7 +4,11 @@ import {
   browseCatalog,
   DataStore,
   consult,
+  contentNotes,
   filmPage,
+  filmCard,
+  filmDetails,
+  watchProviders,
   history,
   rebuild,
   recommend,
@@ -48,6 +52,68 @@ describe('a Lançamento joins the Catálogo', () => {
       64005: LONGE_DEMAIS,
       64002: null,
     })
+  })
+
+  test('the page, card and Ficha fill the minimal row from TMDB', async () => {
+    const fixture = useFixture()
+    await filmIds(fixture)
+    const film = GUARDIOES
+    const synopsis =
+      'Os últimos guardiões de uma cidade em ruínas têm uma hora para salvá-la.'
+    const card = await fixture.ok(filmCard({ film }), RECORDED)
+    expect(card).toMatchObject({
+      title: 'Guardiões: Hora Final',
+      synopsis,
+      runtime: 131,
+      directors: ['Dana Whitfield'],
+      poster: expect.stringContaining('/gUaRdIoEs64006.jpg'),
+    })
+    const [details] = await fixture.ok(filmDetails({ films: [film] }), RECORDED)
+    expect(details).toMatchObject({
+      runtime: '2h11',
+      countries: [{ name: 'Estados Unidos' }],
+      originalLanguages: [{ name: 'inglês' }],
+      crew: { director: [{ id: null, name: 'Dana Whitfield' }], writer: [] },
+      cast: [{ name: 'Lia Cruz', photo: expect.stringContaining('/lia.jpg') }],
+      ageRating: '12',
+      backdrop: expect.stringContaining('/final.jpg'),
+      tags: [],
+      studios: [],
+    })
+    const page = await fixture.ok(
+      filmPage({ id: film, viewer: 'bruno' }),
+      RECORDED,
+    )
+    expect(page).toMatchObject({
+      details,
+      synopsis,
+      runtime: 131,
+      duration: '2h11',
+      genres: ['Ficção científica'],
+      trailer: expect.stringContaining('Final64006x'),
+      imdbRating: null,
+      votes: 0,
+      writers: [],
+      viewer: { lines: [] },
+    })
+    expect(await fixture.ok(watchProviders({ film }), RECORDED)).toMatchObject({
+      watchProviders: { flatrate: [{ name: 'Netflix' }] },
+    })
+    expect(await fixture.ok(filmPage({ id: film }), RECORDED)).toMatchObject({
+      viewer: null,
+      synopsis,
+    })
+  })
+
+  test('OMDb and Does the Dog Die know the new film by its tconst', async () => {
+    const fixture = useFixture()
+    await filmIds(fixture)
+    const page = await fixture.ok(filmPage({ id: GUARDIOES }), RECORDED)
+    expect(page.critics).toContain('93% no Rotten Tomatoes')
+    const notes = await fixture.ok(contentNotes({ film: GUARDIOES }), RECORDED)
+    expect(notes.notes).toContainEqual(
+      expect.objectContaining({ label: 'sustos', no: 4 }),
+    )
   })
 
   test('the films go on the durable list once, with the day they joined', async () => {

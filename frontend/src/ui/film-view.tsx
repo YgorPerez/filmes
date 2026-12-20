@@ -50,6 +50,7 @@ import {
   type FilmSection,
   SECTION_SCROLL,
   fichaOf,
+  hasWhy,
   sectionsOf,
   NAME_PAGE,
   FILM_LIST,
@@ -2420,7 +2421,7 @@ function FilmView({
         </div>
         <div className={READ}>
           <FilmSynopsis page={page} />
-          {viewer && (
+          {hasWhy(viewer) && (
             <WhyLines viewer={viewer} breakdown={view?.you?.breakdown} />
           )}
           {session?.people}
@@ -2619,7 +2620,7 @@ function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
 const lineKey = (line: FilmPageViewer['lines'][number]) =>
   `${line.text}:${line.source ?? ''}`
 
-/** "Por que": her Nota prevista with how many back it, and every Evidência line, or "sem fato", grouped by elo (#1591): the
+/** "Por que": her Nota prevista with how many back it, and every Evidência line, grouped by elo (#1591): the
  * lines through no elo first, then "Elenco · 2" and the others, each folding its rest in a `<details>` that opens without
  * JavaScript (#1086): every line is still there, as "Página do filme" (#472) asks. */
 function WhyLines({
@@ -2657,9 +2658,7 @@ function WhyLines({
         )}
       </div>
       {breakdown && !explained && <TitleBreakdown breakdown={breakdown} />}
-      {lines.length === 0 ? (
-        <p className="text-body-m text-fg-2">{FILM_PAGE.withoutFact}</p>
-      ) : (
+      {lines.length > 0 && (
         <>
           <EvidenceKey />
           <EloGroups
