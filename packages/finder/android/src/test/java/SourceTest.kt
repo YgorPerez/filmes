@@ -89,6 +89,24 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
+        intent.putExtra("post", true)
+        phone.savedPosition = 17000
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        val film = Download("bruno", "Bruno", "tt9000101", "Farol", 720)
+        phone.store.beginDownload("fixture", film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        VideoCache.clear(phone)
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("posicao"), phone.posts.map { it.first })
+        assertEquals(phone.store.localFile("bruno", film.id)!!.absolutePath, player.url)
+        assertEquals(17000L, player.currentPosition)
+    }
+
     private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
 
     private fun start() {

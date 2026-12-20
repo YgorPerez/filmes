@@ -258,6 +258,18 @@ open class ViewingActivity : Activity() {
     }
 
     private var download: Download? = null
+    // Only this activity can produce this marker. Never accept a file path from the resolver.
+    private val localSource = JSONObject()
+    private var localFailed = false
+
+    private fun availableCopy(body: JSONObject): java.io.File? {
+        if (phone == null || localFailed || chosenSource || body.optInt("from") != 0 || body.has("resolution") ||
+            body.getJSONArray("attendees").length() != 1 || body.getJSONArray("attendees").getString(0) != chooser)
+            return null
+        val id = body.optString("episodeId", body.getString("film"))
+        return store.localFile(chooser, id)?.takeIf { it.length() > 0 }
+    }
+
     private var completion: Long? = null
     private var lastPosition: Int? = null
     private var ratePrevious: Button? = null
@@ -1025,6 +1037,7 @@ open class ViewingActivity : Activity() {
         }
         overlay.panel.close()
         titleId = id
+        localFailed = false
         overlay.reset()
         filmTitle = if (item == null && isTelevision()) {
             (0 until films.length()).asSequence().map { films.getJSONObject(it) }
@@ -1131,6 +1144,16 @@ open class ViewingActivity : Activity() {
         fun current() = !ended && request == resolution
         requestSource(body) { response ->
             if (!current()) return@requestSource
+            if (response === localSource) {
+                val file = availableCopy(body)
+                if (file == null) {
+                    localFailed = true
+                    resolve(id, 0)
+                } else {
+                    load(id, Source(localSource, file.absolutePath, 0, emptyList()), null)
+                }
+                return@requestSource
+            }
             val torrent = response?.optJSONObject("torrent")
             if (response == null || !response.has("url") && torrent == null) return@requestSource accept(response)
             if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
@@ -1289,6 +1312,12 @@ open class ViewingActivity : Activity() {
             report()
             main.post {
                 if (version != generation || ended) return@post
+                if (source.data === localSource) {
+                    localFailed = true
+                    stopSource()
+                    resolve(id, 0)
+                    return@post
+                }
                 val direct = source.direct
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
@@ -1387,10 +1416,10 @@ open class ViewingActivity : Activity() {
         worker.execute {
             if (revoked) return@execute
             fun attempt() = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
-            val first = attempt()
+            val first = if (availableCopy(body) != null) localSource else attempt()
             val source = if (!revoked && !ended && request == resolution &&
                 first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt() else first
-            val found = source != null && (source.has("url") || source.has("torrent"))
+            val found = source === localSource || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
                 retryPositions()
@@ -1515,7 +1544,13 @@ open class ViewingActivity : Activity() {
         stallWatch = StallWatch()
         playingSource = source
         val view = titleView(this, playback)
-        val media = view.createTitlePlayer(playback, source.url)
+        val direct = if (phone != null && !source.data.has("torrent") && source.url.toHttpUrlOrNull() != null) {
+            val scope = JSONArray().put(token).put(session.getString("household")).put(session.getJSONArray("attendees"))
+                .put(id).put(episode?.resolve(0)?.getString("episodeId")).put(playingResolution(source.data, source.next))
+                .put(source.data.optJSONObject("file")).toString()
+            VideoCache.direct(this, source.url, scope, link = source.direct ?: source.url)
+        } else null
+        val media = view.createTitlePlayer(playback, source.url, direct)
         attach(view)
         val phone = phone
         var initialized = false

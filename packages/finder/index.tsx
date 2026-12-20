@@ -218,8 +218,8 @@ function DeviceName({
     </>
   )
 }
-/** This device's maximum quality, kept by Android (#1952). */
-function StorageSettings() {
+function StorageSettings({ television }: { television: boolean }) {
+  const limits = television ? [4096, 2048, 1024, 512, 0] : [1024, 512, 0]
   const [status, show] = useState<{ limit: number; available: number }>()
   const [notice, tell] = useState('')
   async function configure(input: { limit?: number; clear?: boolean } = {}) {
@@ -246,9 +246,10 @@ function StorageSettings() {
             Páginas e vídeos compatíveis · até {status.available} MB agora.
             Alterar o limite limpa o cache. Os downloads ficam separados.
           </Text>
-          {[4096, 2048, 1024, 512, 0].map((limit) => (
+          {limits.map((limit) => (
             <Choice
               key={limit}
+              selected={!television && limit === status.limit}
               quiet
               onPress={() => {
                 if (limit !== status.limit) void configure({ limit })
@@ -258,8 +259,10 @@ function StorageSettings() {
                 {limit === status.limit ? '✓ ' : ''}
                 {limit === 0
                   ? 'Não guardar vídeos'
-                  : limit === 4096
-                    ? 'Automático · até 4 GB'
+                  : limit === limits[0]
+                    ? television
+                      ? 'Automático · até 4 GB'
+                      : 'Automático · até 1 GB'
                     : 'Até ' + limit + ' MB'}
               </Text>
             </Choice>
@@ -1738,7 +1741,7 @@ function Finder() {
               />
             )}
             <DeviceQuality />
-            <StorageSettings />
+            <StorageSettings television={device.television} />
             {!device.television && button('Downloads', downloads)}
             {id && (
               <>
