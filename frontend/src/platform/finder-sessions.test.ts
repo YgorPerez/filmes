@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { makeEngine, recommendSession, signIn } from '@filmes/engine'
+import { history, makeEngine, recommendSession, signIn } from '@filmes/engine'
 import type { SessionView } from '@filmes/finder/session-view'
 import {
   useFixture,
@@ -177,4 +177,69 @@ test('Pedir filme reopens with the same visible request from words or the guide 
     (await post('sessao-pedir', { attendees, guide: { casa: ['outra'] } }))
       .status,
   ).toBe(400)
+})
+
+test('Cartaz retries an interrupted edit, keeps positions and records only the named Já vi (#2359)', async () => {
+  const { engine, post, read } = await brunoPhone(useFixture())
+  const { id: session } = (await (
+    await post('sessao-pedir', { attendees: ['bruno', 'iara'] })
+  ).json()) as { id: string }
+  const view = await read(session)
+  expect(view.editor?.person).toBe('bruno')
+  const [first, second, third] = view.cards
+  const change = {
+    session,
+    version: view.editor!.version,
+    moods: [],
+    marks: {
+      [first!.id]: { swap: false, ratings: { iara: 8 } },
+      [second!.id]: { swap: true, ratings: {} },
+    },
+  }
+  const edit = (fields: object) => post('sessao-editar', fields)
+  expect(
+    (
+      await edit({
+        ...change,
+        marks: { [first!.id]: { swap: true, ratings: { iara: 11 } } },
+      })
+    ).status,
+  ).toBe(400)
+  expect((await read(session)).revision).toBe(view.revision)
+  expect((await edit(change)).status).toBe(200)
+  const after = await read(session)
+  expect(after.cards[2]?.id).toBe(third!.id)
+  expect(after.cards.map((c) => c.id)).not.toContain(first!.id)
+  expect(after.cards.map((c) => c.id)).not.toContain(second!.id)
+  expect(after.cards[0]?.new).toBe(true)
+  expect((await edit(change)).status).toBe(400)
+  const page = await engine.run(history({ person: 'iara', viewer: 'iara' }))
+  if (page.exitCode !== 0) throw Error('history')
+  expect(page.output.items.filter((i) => i.film === first!.id)).toMatchObject([
+    { rating: 8 },
+  ])
+  expect(
+    (
+      await edit({
+        session,
+        version: after.editor!.version,
+        marks: {},
+        moods: ['leve'],
+      })
+    ).status,
+  ).toBe(200)
+  const changed = await read(session)
+  expect(changed.request).toContain('leve')
+  expect(
+    (
+      await edit({
+        session,
+        version: changed.editor!.version,
+        guide: { duracao: ['120'] },
+      })
+    ).status,
+  ).toBe(200)
+  const reopened = await read(session)
+  expect(reopened.request).toContain('leve')
+  expect(reopened.request).toContain('2h')
 })

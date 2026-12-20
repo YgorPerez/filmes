@@ -9,7 +9,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { billboard, recommend, recommendSession } from '@filmes/engine'
+import { history, billboard, recommend, recommendSession } from '@filmes/engine'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
   addPerson,
@@ -17,6 +17,8 @@ import {
   engineRun,
   expect,
   loginAsBruno,
+  openSessionMenu,
+  toStep,
   notice,
   snap,
   test,
@@ -533,4 +535,54 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
     ),
   ).toBeVisible()
   await snap(page, info, 'cartaz-como-chegamos-nisso', sheet)
+})
+
+test('Cartaz keeps the draft through details and Back, then reopens with the changed request and history (#2359)', async ({
+  page,
+}, info) => {
+  const name = info.project.name === 'desktop' ? 'Jana' : 'Mara'
+  const person = name.toLowerCase()
+  await addPerson(name)
+  const id = await openSession(person, 4)
+  const path = '/sessoes/' + id
+  await loginAsBruno(page)
+  await page.goto(path)
+  await hydrated(page)
+  const model = async () =>
+    (await engineRun((engine) => engine.run(billboard({ session: id }))))
+      .billboard
+  const first = (await model()).films[0]!.id
+  await markSeen(page, 1, name, '8')
+  const swap = card(page, 2).getByRole('button', { name: 'Trocar' })
+  await swap.click()
+  await openSheet(page, 3)
+  await closeSheet(page)
+  const edit = async () => {
+    await openSessionMenu(page)
+    await page.getByRole('link', { name: 'Editar pedido' }).click()
+    await expect(page).toHaveURL(path + '/pedido')
+  }
+  await edit()
+  await page.goBack()
+  await hydrated(page)
+  // Browser Back can restore the menu that led to Editar pedido.
+  await page.keyboard.press('Escape')
+  await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Enviar' }).click()
+  await expect(page).toHaveURL(/feito=regerada/)
+  await edit()
+  await toStep(page, 'resumo')
+  const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
+  await form.getByRole('textbox', { name: /^O pedido/u }).fill('algo leve')
+  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
+  await expect(page).toHaveURL(/feito=regerada/)
+  await page.goto(path)
+  await hydrated(page)
+  expect((await model()).request.speech).toBe('algo leve')
+  const saved = await engineRun((engine) =>
+    engine.run(history({ person, viewer: person })),
+  )
+  expect(saved.items.filter((item) => item.film === first)).toMatchObject([
+    { rating: 8 },
+  ])
 })

@@ -1,3 +1,4 @@
+import { redoBillboard } from './billboard-redo'
 import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
 import { titlePageOf } from './title-page'
@@ -30,9 +31,6 @@ import {
   answerBillboard,
   billboard,
   readRequest,
-  recommendSession,
-  sessionRedoRequest,
-  withAddition,
   type Billboard,
   sessionDeletion,
   readSession,
@@ -663,8 +661,7 @@ function billboardsFromEngine(
         run(answerBillboard({ session: id, text }), { owner })
       const reply = await replyMarks()
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, panel, dropped, warnings, addition, comments } =
-        reply.output
+      const { moods, panel, dropped, warnings, addition } = reply.output
       const { bringBack } = reply.output
       // "Tirar animação e refazer" applies the list filters too (#1411).
       const fields = options.filters ? UNREAD_FIELDS : ADDITION_FIELDS
@@ -690,23 +687,7 @@ function billboardsFromEngine(
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
-      const redoRequest = () => run(sessionRedoRequest(id))
-      const asked = await redoRequest()
-      if (asked.exitCode !== 0) return { ...asked, stage: 'redo' }
-      const chosen = {
-        ...asked.output,
-        ...(moods !== null && { moods: [...moods] }),
-        ...(panel !== null && { panel }),
-      }
-      const redoList = (request: Parameters<typeof recommendSession>[0]) =>
-        run(recommendSession(request), { owner })
-      const redone = await redoList({
-        ...(reading ? withAddition(chosen, reading.request) : chosen),
-        keep: [keep.join(',')],
-        // Trazer de volta (#538): the films come in at the end.
-        ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
-        refillComments: comments.flatMap(({ comment }) => comment ?? []),
-      })
+      const redone = await redoBillboard(engine, owner, reply.output, reading)
       if (redone.exitCode !== 0) return { ...redone, stage: 'redo' }
       return {
         exitCode: 0,

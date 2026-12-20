@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { BillboardEditor } from './billboard-editor'
 import { Choice, label, link } from './access'
 import { GroupDetails } from './title-sections'
 import { surface, alert, body, codeStyle, heading, TitleCard } from './cinema'
@@ -191,6 +192,7 @@ type Vote = (
 ) => Promise<void>
 
 function SessionBody({
+  access,
   again,
   individual,
   mixed,
@@ -478,6 +480,24 @@ function SessionBody({
           <Text className="text-title-s text-on-brand">Votar</Text>
         </Choice>
       )}
+      {view.editor && (
+        <BillboardEditor
+          key={view.editor.person + ':' + view.editor.version}
+          editor={view.editor}
+          view={view}
+          access={access}
+          again={again}
+          details={(card) => (
+            <CartazTitle
+              card={card}
+              tv={tv}
+              preferred={false}
+              open={open}
+              group
+            />
+          )}
+        />
+      )}
       {view.invite && <Invite invite={view.invite} tv={tv} />}
       <ScrollView horizontal contentContainerClassName="gap-2">
         {view.cards.map((card, index) => (
@@ -491,6 +511,7 @@ function SessionBody({
               open={open}
               group={view.members.length > 1}
             />
+            {card.new && <Text className={label}>Novo</Text>}
             {card.nomination && <Text className={body}>{card.nomination}</Text>}
             {card.outsideRequest && (
               <Text className={body}>

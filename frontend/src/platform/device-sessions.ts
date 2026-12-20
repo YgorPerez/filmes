@@ -2,6 +2,7 @@ import {
   billboard,
   pyStrValue,
   readSession,
+  sharedTurnOf,
   sessionVotesOf,
   waitingOf,
   tvSessionRead,
@@ -19,6 +20,7 @@ import {
   sharedResponse,
   type SharedVote,
 } from '@filmes/finder/session-view'
+import { billboardEditor } from './billboard-actions'
 import { sessionInvite } from './session-link'
 import { sessionView, type SessionSource } from './session-view'
 import { voteNow } from './session-votes'
@@ -53,6 +55,10 @@ export async function deviceSessionRead(
       date,
       invite: open ? await sessionInvite(engine, session) : null,
       canConfirm: mine,
+      editor:
+        mine && canVote && !read.output.shared
+          ? billboardEditor(billboard, voter)
+          : undefined,
       canShareVoting: canVote,
       ...(read.output.responses && { responses: read.output.responses }),
       shared: read.output.shared,
@@ -217,6 +223,10 @@ async function personSource(
     date: pyStrValue(front.get('date') ?? ''),
     invite: open && attends ? await sessionInvite(engine, model.session) : null,
     canConfirm: attends,
+    editor:
+      front.get('owner') === person && !sharedTurnOf(front)
+        ? billboardEditor(model, person)
+        : undefined,
     voter: attends ? { votes } : null,
   }
 }
