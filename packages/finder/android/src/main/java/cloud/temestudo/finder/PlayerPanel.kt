@@ -85,7 +85,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         typeface = cinemaFont("archivo-strong")
         textToken(R.dimen.finder_text_title_s)
         setTextColor(token(R.color.finder_fg))
-        setSingleLine()
+        maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(dp(6), 0, dp(8), 0)
     }

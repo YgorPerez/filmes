@@ -116,18 +116,35 @@ class SubtitleAppearanceTest {
     }
 
     /** The pixels of "Inverno" drawn in [look] on a 600 px square, the controls hidden. */
-    private fun rendered(look: SubtitleAppearance): IntArray {
+    private fun rendered(look: SubtitleAppearance, cue: Cue = Cue.Builder().setText("Inverno").build()): IntArray {
         val playback = TitlePlayback(FinderPlaybackPlan("en", "en", "pt", false, look))
         val player = titleView(RuntimeEnvironment.getApplication(), playback)
         playback.style(player)
         val view = requireNotNull(player.subtitleView)
-        view.setCues(look.placement(false).place(listOf(Cue.Builder().setText("Inverno").build())))
+        view.setCues(look.placement(false).place(listOf(cue)))
         val size = MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY)
         view.measure(size, size)
         view.layout(0, 0, 600, 600)
         val bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
         return IntArray(600 * 600).also { bitmap.getPixels(it, 0, 600, 0, 0, 600, 600) }
+    }
+
+    @Test fun bottomDialogueUsesTheSelectedHeightEvenWithExplicitFileStyling() {
+        val text = android.text.SpannableString("Inverno")
+        text.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.RED), 0, 7, 33)
+        val original = Cue.Builder().setText(text).setPosition(.5f).setLine(.98f, Cue.LINE_TYPE_FRACTION).build()
+        val look = SubtitleAppearance(position = "23%", color = "cyan")
+        val moved = look.placement(false).place(listOf(original)).single()
+        assertEquals(Cue.DIMEN_UNSET, moved.line)
+        assertTrue(moved.text !is android.text.Spanned)
+        val sign = original.buildUpon().setPosition(.15f).build()
+        assertEquals(sign, look.placement(false).place(listOf(sign)).single())
+        val pixels = rendered(look, original)
+        val ink = pixels.indices.filter { pixels[it] != 0 }
+        assertTrue(ink.isNotEmpty())
+        assertTrue(ink.max() / 600 in 440..467)
+        assertTrue(pixels.any { it == 0xFF4DD0E1.toInt() })
     }
 
     @Test fun eachPresetSetOnTheWebRendersOnTheDevice() {

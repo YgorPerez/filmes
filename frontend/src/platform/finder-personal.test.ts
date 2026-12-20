@@ -642,3 +642,24 @@ test('Entrada pessoal: the next page of Amigos comes from a sealed cursor she ca
     expect((await ask(forged, bearer('phone'))).status).toBe(400)
   }
 })
+
+test('a phone can save only its own subtitle fields with a finder token', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const save = async (token: string, person: string, appearance: object) =>
+    (
+      await ask('aparencia', {
+        ...bearer(token),
+        method: 'POST',
+        body: JSON.stringify({ person, appearance }),
+      })
+    ).status
+  const look = {
+    subtitleStyle: 'cyan',
+    subtitlePosition: '23%',
+    subtitleFont: 'mono',
+  }
+  expect(await save('mcp', 'bruno', look)).toBe(403)
+  expect(await save('phone', 'iara', look)).toBe(403)
+  expect(await save('phone', 'bruno', { autoplay: false })).toBe(400)
+  expect(await save('phone', 'bruno', look)).toBe(200)
+})

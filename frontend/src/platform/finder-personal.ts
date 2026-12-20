@@ -12,7 +12,7 @@ import {
   createHmac,
   randomBytes,
 } from 'node:crypto'
-import type { Engine } from '@filmes/engine'
+import { subtitleAppearanceSet, type Engine } from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
   authFromEnvironment,
@@ -214,6 +214,7 @@ export async function personalRequest(
     !read &&
     !isSessionAction(action) &&
     !isSocialAction(action) &&
+    action !== 'aparencia' &&
     action !== 'autorizar-perfil' &&
     action !== SITE
   )
@@ -227,6 +228,8 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === 'aparencia')
+      return saveAppearance(request, as, signed.owner.person)
     if (action === 'autorizar-perfil')
       return approveOwnProfile(
         engine,
@@ -243,6 +246,27 @@ export async function personalRequest(
     ...signed,
     ...cursorsOf(cursorKey, signed.account),
   })
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+async function saveAppearance(
+  request: Request,
+  engine: Engine,
+  person: string,
+) {
+  const body: unknown = await request.json().catch(() => null)
+  if (!record(body) || body.person !== person)
+    return reply({ error: 'forbidden' }, 403)
+  if (!record(body.appearance)) return reply({ error: 'invalid_request' }, 400)
+  const saved = await engine.run(
+    subtitleAppearanceSet({ person, appearance: { ...body.appearance } }),
+  )
+  return saved.exitCode === 0
+    ? reply({ ok: true })
+    : reply({ error: 'invalid_request' }, 400)
 }
 
 const appReads = requestLimit(READS)

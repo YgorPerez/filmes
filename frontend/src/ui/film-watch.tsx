@@ -190,16 +190,26 @@ const FinderPlayer = lazy(() => import('./finder-player'))
 
 /** Saves each Aparência da legenda Opções picks, in the order picked. */
 function useAppearanceSave(props: FilmPlayerProps) {
+  const [unsaved, setUnsaved] = useState(false)
   const saving = useRef<Promise<void>>(undefined)
   const latest = useRef(props)
   useEffect(() => {
     latest.current = props
   })
-  return useCallback((appearance: object) => {
-    saving.current = (saving.current ?? Promise.resolve()).then(() =>
-      saveSubtitleAppearance(latest.current, appearance),
-    )
+  const save = useCallback((appearance: object) => {
+    const target = latest.current
+    saving.current = (saving.current ?? Promise.resolve()).then(async () => {
+      const ok = await saveSubtitleAppearance(target, appearance)
+      if (target.person === latest.current.person) setUnsaved(!ok)
+    })
   }, [])
+  const notice = unsaved && (
+    <p role="status">
+      A aparência da legenda vale só para esta reprodução. Não foi possível
+      salvar no perfil.
+    </p>
+  )
+  return { save, notice }
 }
 
 export function FilmPlayer({
@@ -211,7 +221,7 @@ export function FilmPlayer({
   const removal = useRemoval(props)
   const { source } = player
   const markers = useAudioMarkers(props, source)
-  const saveAppearance = useAppearanceSave(props)
+  const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
@@ -246,6 +256,7 @@ export function FilmPlayer({
           />
         </Suspense>
       )}
+      {notice}
       <SourceActions
         fullWidth={fullWidth}
         player={player}

@@ -117,7 +117,14 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             val profile = profiles.getJSONObject(i)
             val person = profile.getString("person")
             members.put(person, profile.optString("membership"))
-            profile.optJSONObject("playbackProfile")?.let { playback.put(person, it) }
+            profile.optJSONObject("playbackProfile")?.let { fresh ->
+                val before = playback.optJSONObject(person)
+                if (before != null && SubtitleAppearance.of(before) != SubtitleAppearance.of(fresh)) {
+                    val local = preferences.read(LOCAL_APPEARANCE)?.let(::JSONObject)
+                    if (local?.remove(person) != null) preferences.write(LOCAL_APPEARANCE, local.toString())
+                }
+                playback.put(person, fresh)
+            }
             val key = profile.opt("recovery") as? String
             if (profile.optBoolean("locked")) proofs.remove(person)
             if (!profile.optBoolean("locked") && person !in proofs) flags.put(person, false)
@@ -148,10 +155,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     internal fun saveAppearance(person: String, look: SubtitleAppearance) = synchronized(DownloadStore.lock) {
         if (!member(person) || deviceToken() == null) return@synchronized
         val all = preferences.read(LOCAL_APPEARANCE)?.let(::JSONObject) ?: JSONObject()
-        val item = JSONObject()
-        for ((field, _, _) in APPEARANCE_CHOICES)
-            item.put(field, if (field == "subtitleBackground") look.background else look.value(field))
-        preferences.write(LOCAL_APPEARANCE, all.put(person, item).toString())
+        preferences.write(LOCAL_APPEARANCE, all.put(person, look.fields()).toString())
     }
 
     fun localPlan(person: String) = if (locked(person)) null

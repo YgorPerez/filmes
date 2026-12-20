@@ -26,7 +26,11 @@ async function playWithCue(page: Page, film: string) {
     .toBeGreaterThan(0)
   await video.evaluate((v: HTMLVideoElement) => {
     const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
-    track.addCue(new VTTCue(0, 3600, 'Uma fala da cena'))
+    const dialogue = new VTTCue(0, 3600, 'Uma fala da cena')
+    dialogue.snapToLines = false
+    dialogue.line = 98
+    dialogue.position = 50
+    track.addCue(dialogue)
   })
   const cue = page.locator('[data-cue]').filter({ hasText: 'Uma fala da cena' })
   await expect(cue).toHaveText('Uma fala da cena')
