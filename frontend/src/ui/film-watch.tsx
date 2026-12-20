@@ -313,6 +313,17 @@ function SourceActions({
         <PlayRow {...play} settings play={retry} />
       </>
     )
+  if (
+    failure?.actions?.length &&
+    !failure.actions.includes('sources') &&
+    (failure.mediaFailed || !source)
+  )
+    return (
+      <>
+        {notice}
+        {!pending && <Button onClick={retry}>{RECOVERY_LABELS.retry}</Button>}
+      </>
+    )
   return (
     <>
       {!source

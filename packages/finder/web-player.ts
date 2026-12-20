@@ -6,6 +6,7 @@ import type { SourceDetail } from './source-details'
 import {
   POSITION_FAILURE,
   httpFailure,
+  recoveryKind,
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
   switchedNote,
@@ -700,8 +701,17 @@ async function post(
     const { status } = response
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
       throw new TorrentOnly(data.torrents)
+    const header = response.headers.get('X-Finder-Error')
+    const fallback =
+      status === 502 &&
+      header &&
+      ['provider', 'account'].includes(recoveryKind(header))
+        ? header
+        : httpFailure(status)
     const code =
-      typeof data?.error === 'string' ? data.error : httpFailure(status)
+      typeof data?.error === 'string' && recoveryKind(data.error) !== 'unknown'
+        ? data.error
+        : fallback
     if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }

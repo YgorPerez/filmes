@@ -617,7 +617,7 @@ function accountReply(url: URL, valid: boolean) {
 
 function stubRealDebrid(key: string, filename?: string) {
   const calls: string[] = []
-  const account = { valid: false }
+  const account = { valid: false, outage: false }
   let ready = false
   let selected = ''
   let addonHeaders: HeadersInit | undefined
@@ -632,6 +632,7 @@ function stubRealDebrid(key: string, filename?: string) {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     const about = accountReply(url, account.valid)
     if (about) return about
+    if (account.outage) return new Response(null, { status: 503 })
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
     if (url.pathname.endsWith('/info/ABC'))
       return Response.json({
@@ -663,6 +664,25 @@ function stubRealDebrid(key: string, filename?: string) {
     addonHeaders: () => addonHeaders,
   }
 }
+
+test('a resolver outage carries the reason outside the legacy JSON as well', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'outage-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  account.outage = true
+  const result = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+  })
+  expect(result.status).toBe(502)
+  expect(await result.json()).toEqual({ error: 'provider_unavailable' })
+  expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+})
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
   const { post, engine } = personalPlayback(useFixture())

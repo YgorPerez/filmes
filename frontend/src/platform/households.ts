@@ -2020,6 +2020,7 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
 /** A resolver failure; `tried` says how many sources did not open (#2092). */
 function addonFailure(error: string, tried?: number) {
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
+  const answer = response({ error, tried }, status)
   if (status === 502) {
     const known = [
       'provider_unavailable',
@@ -2028,9 +2029,11 @@ function addonFailure(error: string, tried?: number) {
       'addon_unavailable',
       'addon_throttled',
     ]
+    // Keep the legacy body and status. A gateway may replace a 502 body.
+    if (known.includes(error)) answer.headers.set('X-Finder-Error', error)
     console.warn('Finder resolver 502', known.includes(error) ? error : 'other')
   }
-  return response({ error, tried }, status)
+  return answer
 }
 async function addonTitle(
   engine: Engine,

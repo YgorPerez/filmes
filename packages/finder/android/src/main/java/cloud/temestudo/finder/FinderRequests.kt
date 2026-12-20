@@ -141,7 +141,18 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return transport.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)
             if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
-            it.code to if (it.isSuccessful || action == "resolver") it.body?.string().orEmpty() else ""
+            if (action == "resolver" && !it.isSuccessful) {
+                val header = it.header("X-Finder-Error")
+                val raw = try { it.body?.string().orEmpty() } catch (_: java.io.IOException) { "" }
+                val answer = runCatching { JSONObject(raw) }.getOrNull()
+                val reason = answer?.opt("error") as? String
+                if (PlaybackRecovery.kind(reason) != "unknown" || reason == "torrent_only") return it.code to raw
+                // A gateway may replace the body. Only accept known provider or account codes here.
+                val fallback = if (it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
+                    header else PlaybackRecovery.httpFailure(it.code)
+                return it.code to JSONObject().put("error", fallback).toString()
+            }
+            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }
     }
 

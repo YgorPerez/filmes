@@ -80,6 +80,42 @@ const film = {
 } as const
 
 it.each([
+  ['provider_unavailable', 502, 1],
+  ['preparing', 409, 1],
+  ['provider_denied', 502, 1],
+  ['gateway_error', 502, 2],
+  ['network_timeout', 0, 2],
+] as const)(
+  'waits for a deliberate retry after %s',
+  async (reason, status, calls) => {
+    const resolve = vi.fn<() => Promise<Response>>(async () => {
+      if (!status) throw new DOMException('Timeout', 'TimeoutError')
+      if (reason === 'gateway_error')
+        return new Response('{"error":{}}', { status })
+      if (reason === 'provider_unavailable')
+        return new Response('<html>', {
+          status,
+          headers: { 'X-Finder-Error': reason },
+        })
+      return Response.json({ error: reason }, { status })
+    })
+    vi.stubGlobal('fetch', resolve)
+    render(<FilmPlayer {...film} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
+    await screen.findByRole('alert')
+    expect(resolve).toHaveBeenCalledTimes(calls)
+    expect(
+      screen.getByText(
+        'Detalhes: ' + reason + (status ? ' · HTTP ' + status : ''),
+      ),
+    ).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(resolve).toHaveBeenCalledTimes(calls * 2)
+  },
+)
+
+it.each([
   [
     'a throttled addon',
     async () => Response.json({ error: 'addon_throttled' }, { status: 502 }),
