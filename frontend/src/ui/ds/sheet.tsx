@@ -19,7 +19,7 @@ import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
 // too, in Chrome's `overflow: auto`, and take the header off the top (#1590). `scrollSheetTo` scrolls the body alone.
 // The footer stays at the foot, above the phone's safe area.
 
-type SheetSize = 'auto' | 'tall' | 'full' | 'center'
+type SheetSize = 'page' | 'auto' | 'tall' | 'full' | 'center'
 
 type SheetProps = {
   open: boolean
@@ -48,6 +48,7 @@ type SheetProps = {
 
 /** The dialog's own place and size, by `size`. */
 const PLACE: Record<SheetSize, string> = {
+  page: 'm-0 h-dvh max-h-none w-full max-w-none',
   auto: 'mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
   tall: 'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:m-0 min-[900px]:ml-auto min-[900px]:h-dvh min-[900px]:w-[440px] min-[900px]:rounded-none min-[900px]:border-l min-[900px]:border-line',
   full: 'm-0 h-dvh max-h-none w-full max-w-none min-[900px]:ml-auto min-[900px]:w-[440px] min-[900px]:border-l min-[900px]:border-line',
@@ -57,6 +58,7 @@ const PLACE: Record<SheetSize, string> = {
 
 /** The panel's height, under the dialog's. */
 const HEIGHT: Record<SheetSize, string> = {
+  page: 'h-dvh',
   auto: 'max-h-[85dvh]',
   tall: 'h-[85dvh] min-[900px]:h-dvh',
   full: 'h-dvh',
