@@ -8,7 +8,15 @@ const releases = [
   'Páginas salvas para consultar sem conexão.',
   'Alterações pendentes ficam guardadas até você enviar ou descartar. O Finder prepara atualizações em segundo plano.',
 ]
-export const current = releases.length
+const current = releases.length
+
+export function WebVersion() {
+  return (
+    <h2 className="text-title-s">
+      Finder Web · Versão {current} ({import.meta.env.FINDER_BUILD})
+    </h2>
+  )
+}
 
 function seen() {
   try {

@@ -3,7 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import { syncingEdits, hasPendingEdits } from '#/content/edits'
 import { submitting } from './mutation-submit'
 import { buttonClass } from './ds/button-class'
-import { current, History, News } from './releases'
+import { WebVersion, History, News } from './releases'
 
 const failed = 'Não foi possível verificar. Tente de novo com conexão.'
 const blocked =
@@ -99,9 +99,7 @@ export function Updates() {
   return (
     <section aria-label="Atualizações" className="grid gap-sm text-body-m">
       <News />
-      <h2 className="text-title-s">
-        Finder Web · Versão {current} ({import.meta.env.FINDER_BUILD})
-      </h2>
+      <WebVersion />
       <details>
         <summary className="cursor-pointer py-2">Histórico de versões</summary>
         <History />

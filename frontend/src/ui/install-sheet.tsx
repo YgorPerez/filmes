@@ -1,10 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
 import { AppLink } from './ds/button'
-import {
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { Icon, type IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
@@ -285,28 +281,29 @@ function AndroidInstall({
   row?: boolean
 }) {
   const hidden = useSyncExternalStore(subscribe, blocked, () => true)
-  const [ready, setReady] = useState(false)
   const [later, setLater] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    void fetch(apk, {
-      method: 'HEAD',
-      redirect: 'error',
-      cache: 'no-store',
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-    })
-      .then((response) =>
-        setReady(
-          response.status === 200 &&
-            response.headers.get('content-type')?.split(';')[0] ===
-              'application/vnd.android.package-archive' &&
-            Number(response.headers.get('content-length')) > 0,
-        ),
+  const { data: ready, isSuccess } = useQuery({
+    queryKey: [apk],
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(apk, {
+        method: 'HEAD',
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      })
+      return (
+        response.status === 200 &&
+        response.headers.get('content-type')?.split(';')[0] ===
+          'application/vnd.android.package-archive' &&
+        Number(response.headers.get('content-length')) > 0
       )
-      .catch(() => {})
-    return () => controller.abort()
-  }, [])
-  if (!ready || later || ((migration || !row) && hidden)) return null
+    },
+  })
+  if (!isSuccess || !ready || later || ((migration || !row) && hidden))
+    return null
   const Tag = row ? 'li' : 'aside'
   return (
     <Tag className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">
