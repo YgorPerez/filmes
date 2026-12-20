@@ -83,3 +83,12 @@ export function switchGallery(current: Filters, previous?: Filters): Filters {
     current.q ?? '',
   )
 }
+
+export function pressSearchKey(field: TitleSearchField, key: string) {
+  if (key === 'Buscar') return field.search()
+  if (key === 'Limpar') return field.change('')
+  if (key === 'Apagar')
+    return field.change(Array.from(field.value).slice(0, -1).join(''))
+  if (field.value.length < 120)
+    field.change(field.value + (key === 'Espaço' ? ' ' : key))
+}

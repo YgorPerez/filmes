@@ -1,5 +1,6 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
+import { TvSearch } from './tv-search'
 import { cardInfo, returnToShelf, withProgress } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
@@ -2469,20 +2470,72 @@ function Finder() {
         const shortcut =
           suggestions && otherKind(suggestions, filters?.tipo === 'serie')
         const type = (query: string) => {
-          if (device.television) setScreen({ ...screen, search: { query } })
-          else
-            discoverFilms(
-              screen,
-              galleryText(
-                filters ??
-                  (attendees.length > 1
-                    ? { grupo: attendees.slice(1).join(',') }
-                    : {}),
-                query,
-              ),
+          discoverFilms(
+            screen,
+            galleryText(
+              filters ??
+                (attendees.length > 1
+                  ? { grupo: attendees.slice(1).join(',') }
+                  : {}),
               query,
-            )
+            ),
+            query,
+          )
         }
+        const messages = (
+          <>
+            {search.status === 'pending' && (
+              <ResultsSkeleton poster={cardWidth} />
+            )}
+            {search.status === 'short' && (
+              <Text className={label}>
+                Digite pelo menos duas letras ou números.
+              </Text>
+            )}
+            {search.status === 'failed' && (
+              <Text className={label}>Não foi possível buscar agora.</Text>
+            )}
+            {!status && search.films?.length === 0 && (
+              <Text className={label}>Nenhum filme ou série encontrado.</Text>
+            )}
+          </>
+        )
+        const openResult = (item: Film) => {
+          setSelected(item.id)
+          setScreen({ ...screen, film: item })
+        }
+        const change = (query: string) =>
+          setScreen({ ...screen, search: { query } })
+        if (device.television && !search.filters)
+          return (
+            <TitleSearch value={search.query} change={change} submit={submit}>
+              {(field) => (
+                <TvSearch
+                  field={field}
+                  selected={selected}
+                  films={films.map((item) =>
+                    withProgress(item, shelf.unfinished ?? []),
+                  )}
+                  open={openResult}
+                >
+                  {kept && (
+                    <Text className={label}>
+                      Salvo em {new Date(kept.savedAt).toLocaleString('pt-BR')}
+                    </Text>
+                  )}
+                  {kept?.changed && button('Ver nova ordem', retry)}
+                  {search.status === 'slow' &&
+                    button('Tentar novamente', retry)}
+                  {messages}
+                  {!!films.length && (
+                    <Text accessibilityRole="header" className={heading}>
+                      {suggestionHeading}
+                    </Text>
+                  )}
+                </TvSearch>
+              )}
+            </TitleSearch>
+          )
         return (
           <>
             <Choice quiet onPress={back}>
@@ -2514,11 +2567,7 @@ function Finder() {
                 <Text className={label}>Buscar filmes e séries</Text>
               </Choice>
             ) : (
-              <TitleSearch
-                value={search.query}
-                change={type}
-                submit={device.television ? submit : type}
-              >
+              <TitleSearch value={search.query} change={type} submit={type}>
                 {(field) => (
                   <View
                     style={{
@@ -2647,20 +2696,7 @@ function Finder() {
                 )}
               </>
             )}
-            {search.status === 'pending' && (
-              <ResultsSkeleton poster={cardWidth} />
-            )}
-            {search.status === 'short' && (
-              <Text className={label}>
-                Digite pelo menos duas letras ou números.
-              </Text>
-            )}
-            {search.status === 'failed' && (
-              <Text className={label}>Não foi possível buscar agora.</Text>
-            )}
-            {!status && search.films?.length === 0 && (
-              <Text className={label}>Nenhum filme ou série encontrado.</Text>
-            )}
+            {messages}
             <Shelf
               films={films}
               grid={(items, render) => items.map(render)}
@@ -2676,10 +2712,7 @@ function Finder() {
                     item.id === (selected ?? first?.id) &&
                     !unfinished.some((film) => film.id === item.id)
                   }
-                  onPress={() => {
-                    setSelected(item.id)
-                    setScreen({ ...screen, film: item })
-                  }}
+                  onPress={() => openResult(item)}
                 >
                   <TitleCard
                     film={withProgress(item, shelf.unfinished ?? [])}
@@ -2775,17 +2808,23 @@ function Finder() {
       },
     ]
   }
+  const tvSearch =
+    device.television &&
+    page === 'search' &&
+    screen.kind === 'shelf' &&
+    !screen.search?.filters
   const shellTabs = (vertical: boolean) =>
     tab &&
     shelfShell && (
       <ShellNavigation
         shell={shelfShell}
         actions={tvActions(shelfShell)}
-        current={tab}
+        current={tvSearch ? 'search' : tab}
         vertical={vertical}
         home={goHome}
         find={() => {
           interrupt()
+          setSelected(undefined)
           setScreen({ ...returnToShelf(shelfShell), search: { query: '' } })
         }}
         explore={() => {
@@ -2817,7 +2856,8 @@ function Finder() {
       person={shelfShell.viewers[0].person}
     />
   )
-  const main = catalog ? (
+  const standalone = catalog || tvSearch
+  const main = standalone ? (
     content()
   ) : (
     <ScrollView
