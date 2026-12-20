@@ -3,7 +3,7 @@ import type { TitleActionDone, TitlePage } from '@filmes/finder/title-page'
 import { parseFilmAction, type FilmAction } from '#/content/person-action'
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import { missing, reply, unavailable } from './app-reply'
-import { runFilmAction } from './film-page'
+import { runFilmAction } from './film-action'
 import { peopleFromEngine, type Acting } from './people'
 import { titlePage, type Log } from './title-page'
 
