@@ -33,6 +33,7 @@ export type SessionSource = {
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
   readonly canShareVoting?: boolean
+  readonly shared?: SessionView['shared']
   /** Who votes on this screen (#2172), her standing Votos by film, while
    * she may vote: a Presente, the Votos open. */
   readonly voter?: {
@@ -139,6 +140,8 @@ export async function sessionView(
   )
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
+  const active = source.canShareVoting && billboard.open && !tonight?.confirmed
+  const shared = active ? source.shared : undefined
   const view: Omit<SessionView, 'revision'> = {
     id: billboard.session,
     date,
@@ -160,9 +163,9 @@ export async function sessionView(
     ...(canConfirm &&
       billboard.open &&
       !tonight?.confirmed && { canConfirm: true as const }),
-    ...(source.canShareVoting &&
-      billboard.open &&
-      !tonight?.confirmed &&
+    ...(shared && { shared }),
+    ...(!shared &&
+      active &&
       billboard.attendees.length >= 2 &&
       billboard.attendees.every((p) => waitingSet.has(p.slug)) && {
         canShareVoting: true as const,

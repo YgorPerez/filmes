@@ -11,7 +11,12 @@ import {
   type Engine,
   type Outcome,
 } from '@filmes/engine'
-import type { SessionView, SessionVote } from '@filmes/finder/session-view'
+import {
+  isSharedAction,
+  type SharedAction,
+  type SessionView,
+  type SessionVote,
+} from '@filmes/finder/session-view'
 import { sessionInvite } from './session-link'
 import { sessionView, type SessionSource } from './session-view'
 import { voteNow } from './session-votes'
@@ -46,6 +51,7 @@ export async function deviceSessionRead(
       invite: open ? await sessionInvite(engine, session) : null,
       canConfirm: mine,
       canShareVoting: canVote,
+      shared: read.output.shared,
       voter: canVote ? { votes } : null,
     },
     { kind: 'casa' },
@@ -61,15 +67,21 @@ export const deviceSessions = (engine: Engine, token: string) =>
   engine.run(tvSessions(token))
 
 /** A Voto as the phone and the TV send it (#2172). */
-export type VoteAsked = { session: string; film: string; vote: SessionVote }
+export type VoteAsked = {
+  session: string
+  film: string
+  vote: SessionVote
+  shared?: SharedAction
+}
 
 /** The Voto of a device's body, or null when it cannot be one. */
 export function voteAsked(body: Record<string, unknown>): VoteAsked | null {
-  const { session, film, vote } = body
+  const { session, film, vote, shared } = body
+  if (shared !== undefined && !isSharedAction(shared)) return null
   return typeof session === 'string' &&
     typeof film === 'string' &&
     (vote === 'yes' || vote === 'no')
-    ? { session, film, vote }
+    ? { session, film, vote, ...(shared && { shared }) }
     : null
 }
 
@@ -87,11 +99,13 @@ export async function deviceVote(
   engine: Engine,
   token: string,
   person: string,
-  { session, film, vote }: VoteAsked,
+  { session, film, vote, shared }: VoteAsked,
 ) {
   return voted(
     await voteNow(engine, session, () =>
-      engine.run(tvVote(token, session, person, [{ film, vote }])),
+      engine.run(
+        tvVote(token, session, person, [{ film, vote }], shared, [film]),
+      ),
     ),
   )
 }
