@@ -875,35 +875,49 @@ function DeckBar({
         </strong>
         {live && <HelpButton show={help} />}
       </div>
-      <div className="flex min-h-touch flex-wrap items-center gap-x-sm">
-        <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
-          {VOTES.of(place, total)}
-        </span>
+      {deckProgress({ place, total, pass, back, live })}
+    </div>
+  )
+}
+
+function deckProgress({
+  pass,
+  place,
+  total,
+  back,
+  live,
+}: Pick<Parameters<typeof DeckBar>[0], 'place' | 'total' | 'back' | 'pass'> & {
+  live: boolean
+}) {
+  return (
+    <div className="flex min-h-touch flex-wrap items-center gap-x-sm">
+      <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
+        {VOTES.of(place, total)}
+      </span>
+      <div
+        aria-hidden="true"
+        className="h-1 flex-1 overflow-hidden rounded-full bg-sunken"
+      >
         <div
-          aria-hidden="true"
-          className="h-1 flex-1 overflow-hidden rounded-full bg-sunken"
-        >
-          <div
-            className="h-full rounded-full bg-brand"
-            style={{ width: (place / total) * 100 + '%' }}
-          />
-        </div>
-        {pass}
-        {live && (
-          <button
-            type="button"
-            onClick={back?.undo}
-            disabled={!back || back.busy}
-            className={buttonVariants({
-              variant: 'link',
-              className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
-            })}
-          >
-            <InlineIcon name="undo" className="size-5" />
-            {VOTES.back}
-          </button>
-        )}
+          className="h-full rounded-full bg-brand"
+          style={{ width: (place / total) * 100 + '%' }}
+        />
       </div>
+      {pass}
+      {live && (
+        <button
+          type="button"
+          onClick={back?.undo}
+          disabled={!back || back.busy}
+          className={buttonVariants({
+            variant: 'link',
+            className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
+          })}
+        >
+          <InlineIcon name="undo" className="size-5" />
+          {VOTES.back}
+        </button>
+      )}
     </div>
   )
 }
