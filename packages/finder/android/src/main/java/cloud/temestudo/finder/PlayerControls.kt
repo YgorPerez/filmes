@@ -163,7 +163,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER_VERTICAL }
     lateinit var toggle: Button
         private set
-    val panel = PlayerPanel(context) {
+    val panel = PlayerPanel(context, television) {
         show()
         opener?.takeIf { it.isShown }?.requestFocus() ?: focusToggle()
         opener = null

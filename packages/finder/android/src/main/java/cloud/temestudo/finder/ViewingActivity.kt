@@ -505,7 +505,14 @@ open class ViewingActivity : Activity() {
         episodesButton = overlay.action(episodes, R.drawable.player_list) {
             openEpisodes(episodes)
         }.apply { visibility = View.GONE }
-        overlay.action(tracks, R.drawable.player_tracks) { openPanel("audio") }
+        if (phone == null) {
+            overlay.action(tracks, R.drawable.player_tracks) {
+                if (!ended && !replacing) overlay.openPanel(tracks, ::panelSections, "audio")
+            }
+        } else {
+            trackAction("Áudio", R.drawable.player_audio, "audio")
+            trackAction("Legendas", R.drawable.player_tracks, "subtitles")
+        }
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
         }
@@ -547,10 +554,25 @@ open class ViewingActivity : Activity() {
             }
     }
 
-    /** Opens the side panel on [section]: audio, subtitles, source, quality, remote controls. */
-    private fun openPanel(section: String) {
-        if (ended || replacing) return
-        overlay.openPanel("Áudio e legendas", ::panelSections, section)
+    private fun trackAction(title: String, icon: Int, key: String) = overlay.action(title, icon) {
+        if (ended || replacing) return@action
+        overlay.openMenu(title) {
+            val sections = panelSections()
+            val tracks = sections.firstOrNull { it.key == key }
+                ?: PanelSection(key, title, note = "O vídeo ainda está abrindo.")
+            val audio = key == "audio"
+            buildList {
+                add(MenuRow(if (audio) "Faixa" else "Idioma e faixa", icon,
+                    tracks.chosen() ?: tracks.note, list = tracks))
+                if (!audio) {
+                    appearanceMenu()?.let { add(it) }
+                    for (section in sections) when (section.key) {
+                        "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
+                        "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
+                    }
+                }
+            }
+        }
     }
 
     /** What plays now: the online title's Media3, or the download's. */
@@ -595,7 +617,7 @@ open class ViewingActivity : Activity() {
     /** Personalizar was opened in Aparência da legenda. */
     private var customizing = false
 
-    /** Opções › Aparência da legenda (#2057): the profile's look, changed for this viewing. */
+    /** Aparência da legenda (#2057): the profile's look, changed for this viewing. */
     private fun appearanceMenu(): MenuRow? {
         val playback = media ?: return null
         return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
@@ -649,7 +671,7 @@ open class ViewingActivity : Activity() {
         }) else null
         val settings = if (online) playbackSettings() else null
         return optionRows(source, sourceSummary(details, active),
-            speedPanel(), quality, appearanceMenu(), float, settings,
+            speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
             receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
             picture = titleView?.let { picture().section(it) })
     }
