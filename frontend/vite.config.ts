@@ -125,6 +125,14 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
+                  // Film, series and credit pages share the same title UI
+                  // and route shell. Compress their thin wrappers together.
+                  name: 'title-pages',
+                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id|nome\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
                   name: 'title-lists',
                   test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
                   minSize: 0,

@@ -1864,26 +1864,32 @@ function GroupExplanation({ film }: { film: BillboardFilm }) {
                 {line}
               </p>
             ))}
-            <details>
-              <summary className="min-h-touch cursor-pointer text-control-m text-brand-ink">
-                Ver detalhes
-              </summary>
-              <div className="flex flex-col gap-lg">
-                <Synopsis film={film} />
-                <BillboardCardChips film={film} />
-                <FilmDetails details={film.details} />
-                {film.watchProviders && (
-                  <WatchProvidersBlock providers={film.watchProviders} />
-                )}
-                {film.trailer && (
-                  <TrailerPlayer trailer={film.trailer} title={film.title} />
-                )}
-              </div>
-            </details>
+            <GroupDetails film={film} />
           </div>
         </dialog>
       )}
     </>
+  )
+}
+
+function GroupDetails({ film }: { film: BillboardFilm }) {
+  return (
+    <details>
+      <summary className="min-h-touch cursor-pointer text-control-m text-brand-ink">
+        Ver detalhes
+      </summary>
+      <div className="flex flex-col gap-lg">
+        <Synopsis film={film} />
+        <BillboardCardChips film={film} />
+        <FilmDetails details={film.details} />
+        {film.watchProviders && (
+          <WatchProvidersBlock providers={film.watchProviders} />
+        )}
+        {film.trailer && (
+          <TrailerPlayer trailer={film.trailer} title={film.title} />
+        )}
+      </div>
+    </details>
   )
 }
 
