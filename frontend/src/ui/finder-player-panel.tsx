@@ -1,3 +1,4 @@
+import { useEstimate } from '@filmes/finder/progress'
 import {
   useId,
   useLayoutEffect,
@@ -31,7 +32,7 @@ export type PanelChoice = {
   note?: string
   /** The heading it sits under, such as a subtitle's language (#2047). */
   section?: string
-  /** Its section is under "Outros idiomas", closed until opened. */
+  /** Its section is under "Mostrar mais", closed until opened. */
   folded?: boolean
 }
 
@@ -100,7 +101,7 @@ function Rows({
 }
 
 /** A group's choices, one radio each; the legend names them unless the
- * panel's heading already does. Folded sections go under "Outros idiomas",
+ * panel's heading already does. Folded sections go under "Mostrar mais",
  * open when the choice in use is there. */
 export function Choices({
   group,
@@ -131,7 +132,7 @@ export function Choices({
           className="group flex flex-col gap-1"
         >
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm px-2 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
-            Outros idiomas
+            Mostrar mais
             <InlineIcon
               name="chevron"
               className="size-5 transition-transform group-open:rotate-180"
@@ -565,6 +566,7 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
  * spinner in the accent and the real step, "Procurando fonte", "Conectando"
  * or "Carregando 42%". */
 export function LoadingScreen({
+  local = false,
   title,
   backdrop,
   step,
@@ -572,7 +574,12 @@ export function LoadingScreen({
   title?: string
   backdrop?: string | null
   step: string
+  local?: boolean
 }) {
+  const estimate = useEstimate(
+    local ? 'play.motor' : 'play.direct',
+    step.includes('Procurando fonte') ? 0 : step.includes('Conectando') ? 1 : 2,
+  )
   return (
     <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-canvas text-fg">
       {backdrop && (
@@ -588,7 +595,9 @@ export function LoadingScreen({
         )}
         <SpinnerIcon className="size-12 animate-spin text-brand" />
         <p role="status" className="text-body-m text-fg-2 tabular-nums">
-          {step}
+          {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
+          <br />
+          {estimate}
         </p>
       </div>
     </div>

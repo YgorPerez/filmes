@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
+import { openStorage } from './billboard-marks'
 import {
   lazy,
   Suspense,
@@ -133,6 +135,7 @@ const control = tap + ' size-11 [&_svg]:size-6'
 type PlayerControls = ReturnType<typeof usePlayer>
 
 export type FinderPlayerProps = {
+  film: string
   /** None yet: the server is still looking for one. */
   source?: Source
   player: PlayerControls
@@ -157,16 +160,28 @@ type PanelKind = 'episodes' | 'tracks' | 'details' | 'options' | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
-async function styledRenderer(
-  video: HTMLVideoElement,
-  canvas: HTMLCanvasElement,
-  subUrl: string,
-) {
-  const { default: JASSUB } = await import('jassub')
-  return canvas.isConnected ? new JASSUB({ video, canvas, subUrl }) : undefined
+async function loadScript(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error('Subtitle unavailable')
+  return response.text()
 }
 
-type Renderer = Awaited<ReturnType<typeof styledRenderer>>
+type Renderer = import('jassub').default
+function styledRenderer(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  subContent: string,
+) {
+  return import('jassub').then(({ default: JASSUB }) => {
+    if (!canvas.isConnected) return undefined
+    const renderer = new JASSUB({ video, canvas, subContent })
+    const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
+    scriptHeights.set(renderer, height || 288)
+    return renderer
+  })
+}
+
+const scriptHeights = new WeakMap<object, number>()
 
 /** The Aparência da legenda over the file's first style; Padrão gives the
  * file its own styles back. */
@@ -176,7 +191,8 @@ async function restyle(
 ) {
   try {
     const [style] = await renderer.renderer.getStyles()
-    const look = style && assStyle(appearance, style)
+    const look =
+      style && assStyle(appearance, style, scriptHeights.get(renderer))
     if (look) await renderer.renderer.styleOverride(look)
     else await renderer.renderer.disableStyleOverride()
   } catch {
@@ -206,6 +222,16 @@ function useRestyle(
   return look
 }
 
+function useSubtitleScript(url: string) {
+  return useQuery({
+    queryKey: ['subtitle-script', url],
+    queryFn: ({ signal }) => loadScript(url, signal),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+  }).data
+}
+
 function StyledSubtitles({
   video,
   subtitle,
@@ -220,6 +246,7 @@ function StyledSubtitles({
   appearance: SubtitleAppearance
   room: CueRoom
 }) {
+  const script = useSubtitleScript(subtitle.url)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
   const look = useRestyle(renderer, appearance)
@@ -231,11 +258,9 @@ function StyledSubtitles({
     if (renderer.current) renderer.current.timeOffset = offset
   }, [offset])
   useEffect(() => {
-    if (!canvas) return
+    if (!canvas || !script) return
     // A JASSUB that fails to load draws nothing: the player plays on.
-    const made = styledRenderer(video, canvas, subtitle.url).catch(
-      () => undefined,
-    )
+    const made = styledRenderer(video, canvas, script).catch(() => undefined)
     const stop = new AbortController()
     const attach = async () => {
       const r = await made
@@ -251,7 +276,7 @@ function StyledSubtitles({
       renderer.current = undefined
       void made.then((r) => r?.destroy())
     }
-  }, [video, canvas, subtitle.url, look])
+  }, [video, canvas, script, look])
   return (
     <canvas
       ref={setCanvas}
@@ -399,18 +424,28 @@ function useSubtitleGroup(
       description: ['com estilo', track.label].filter(Boolean).join(' · '),
     })),
   ]
-  const choices = subtitleSections(listed, styled.languages).flatMap(
+  const selected =
+    styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen
+  const tracksByPreference = subtitleSections(listed, styled.languages).flatMap(
     (section) =>
       section.entries.map((entry) => ({
         ...entry,
         section: section.name,
-        folded: section.folded,
+        folded: styled.languages.length > 0 && section.folded,
       })),
   )
+  const preferred = new Set(
+    tracksByPreference
+      .filter((entry) => !entry.folded && entry.value !== selected)
+      .slice(0, 3),
+  )
+  const choices = tracksByPreference.map((entry) => ({
+    ...entry,
+    folded: entry.value !== selected && !preferred.has(entry),
+  }))
   return {
     label: 'Legendas',
-    value:
-      styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen,
+    value: selected,
     choices: choices.length
       ? [{ value: off, label: 'Sem legendas' }, ...choices]
       : [],
@@ -484,6 +519,7 @@ function optionRows(
   source: MenuRow,
   speed: PanelGroup,
   quality: PanelGroup,
+  picture: PanelGroup,
   appearance: MenuRow,
 ): MenuRow[] {
   const rows: Record<Exclude<PlayerOptionKey, 'remote'>, MenuRow> = {
@@ -499,6 +535,12 @@ function optionRows(
       value: chosen(quality),
       icon: <Icon name="film" size={20} />,
       list: quality,
+    },
+    picture: {
+      label: picture.label,
+      value: chosen(picture),
+      icon: <Icon name="film" size={20} />,
+      list: picture,
     },
     appearance,
     ...ACTION_ROWS,
@@ -580,6 +622,7 @@ type PanelProps = Pick<
   Props,
   'source' | 'player' | 'details' | 'episode' | 'advance'
 > & {
+  picture: PanelGroup
   kind: PanelKind
   video: HTMLVideoElement | null
   styled: ReturnType<typeof useStyledChoice>
@@ -610,6 +653,7 @@ function Panel(props: PanelProps) {
             sourceRow(props.source, player),
             speed,
             qualityGroup(player),
+            props.picture,
             appearanceRow(look.appearance, look.change, look.preview),
           )
     return (
@@ -1203,7 +1247,20 @@ function useTurnToFullscreen() {
         document.exitFullscreen().catch(() => undefined)
     }
     sideways.addEventListener('change', turned)
-    return () => sideways.removeEventListener('change', turned)
+    // Fullscreen may resize the viewport before the media query changes.
+    const resized = () => {
+      if (
+        window.innerHeight >= window.innerWidth &&
+        document.fullscreenElement &&
+        matchMedia('(pointer: coarse)').matches
+      )
+        document.exitFullscreen().catch(() => undefined)
+    }
+    window.addEventListener('resize', resized)
+    return () => {
+      window.removeEventListener('resize', resized)
+      sideways.removeEventListener('change', turned)
+    }
   }, [store])
 }
 
@@ -1311,8 +1368,10 @@ function Media({
   source,
   player,
   episode,
+  picture,
   attach,
 }: Pick<Props, 'source' | 'player' | 'episode'> & {
+  picture: string
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined
 }) {
   const label = episode
@@ -1321,7 +1380,7 @@ function Media({
   const hls = HLS.test(source.url)
   const committed = useCommittedSource(source.url, attach)
   const media = {
-    className: 'absolute inset-0 size-full bg-canvas object-contain',
+    className: 'absolute inset-0 size-full bg-subtitle-edge ' + picture,
     'aria-label': label,
     // The cues are drawn by `SubtitleCues`, in the Aparência da legenda.
     'data-own-cues': '',
@@ -1337,6 +1396,7 @@ function Media({
     onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
       player.track(event.currentTarget),
     onPlay: player.started,
+    onPlaying: player.recovered,
     onPause: (event: { currentTarget: HTMLVideoElement }) =>
       player.save(event.currentTarget),
     onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
@@ -1488,6 +1548,41 @@ const frameClass =
   fit +
   ' @container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
 
+const pictureModes = [
+  { value: 'object-contain', label: 'Ajustar' },
+  { value: 'object-cover', label: 'Preencher' },
+  { value: 'object-fill', label: 'Esticar' },
+] as const
+
+function usePicture(film: string): PanelGroup {
+  const key = 'finder.picture.' + film
+  const [value, setValue] = useState<string>(() => {
+    try {
+      const saved = openStorage()?.getItem(key)
+      return (
+        pictureModes.find((mode) => mode.value === saved)?.value ??
+        'object-contain'
+      )
+    } catch {
+      return 'object-contain'
+    }
+  })
+  return {
+    label: optionRowLabel('picture'),
+    value,
+    choices: pictureModes,
+    empty: '',
+    choose(next) {
+      setValue(next)
+      try {
+        openStorage()?.setItem(key, next)
+      } catch {
+        // Storage may be unavailable in a private browser session.
+      }
+    },
+  }
+}
+
 /** Brings the whole player into view as it starts (it may sit below the
  * ficha's header), and leaves it alone when it already is. */
 function reveal(frame: HTMLElement | null) {
@@ -1498,15 +1593,18 @@ function reveal(frame: HTMLElement | null) {
 
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
+  local,
   step,
   details,
 }: {
+  local?: boolean
   step: string | null
   details: Props['details']
 }) {
   if (step)
     return (
       <LoadingScreen
+        local={local}
         title={details?.title}
         backdrop={details?.backdrop ?? details?.poster}
         step={step}
@@ -1523,7 +1621,7 @@ function PlaybackControls({
   frame,
   ...props
 }: Props &
-  Pick<PanelProps, 'video' | 'styled' | 'look' | 'tell'> & {
+  Pick<PanelProps, 'picture' | 'video' | 'styled' | 'look' | 'tell'> & {
     frame: HTMLElement | null
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
@@ -1568,7 +1666,33 @@ function PlaybackControls({
   )
 }
 
+function RecoveryActions({ player }: { player: PlayerControls }) {
+  if (!player.recovering) return null
+  return (
+    <div className="absolute inset-x-0 bottom-4 z-30 flex flex-wrap items-center justify-center gap-3 bg-canvas p-3 text-fg">
+      <span role="status">{player.recovering}</span>
+      <button
+        className={tap + ' px-4 py-2'}
+        type="button"
+        onClick={() => player.stopRecovery(false)}
+      >
+        Cancelar
+      </button>
+      {(player.source?.sources.length ?? 0) > 1 && (
+        <button
+          type="button"
+          className={tap + ' px-4 py-2'}
+          onClick={() => player.stopRecovery(true)}
+        >
+          Escolher fonte
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Skin(props: Props) {
+  const picture = usePicture(props.film)
   const { source, player, details } = props
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
@@ -1588,7 +1712,7 @@ function Skin(props: Props) {
           data-theme="dark"
           className={frameClass}
         >
-          <Media {...props} attach={ref} />
+          <Media {...props} picture={picture.value} attach={ref} />
           <Subtitles
             video={video}
             frame={frame}
@@ -1598,12 +1722,14 @@ function Skin(props: Props) {
           />
           <GoogleCast />
           <Loading
+            local={Boolean(source.local)}
             // A source swapped on its own, or a start over that saves
             // nothing, is said before the step (#2092).
             step={step && (source.note ? source.note + ' · ' + step : step)}
             details={details}
           />
           <PlaybackControls
+            picture={picture}
             {...props}
             frame={frame}
             video={video}
@@ -1612,6 +1738,7 @@ function Skin(props: Props) {
             tell={notice.tell}
           />
           <SwitchNotice text={notice.text} />
+          <RecoveryActions player={player} />
           <Shortcuts />
           <StatusAnnouncer />
         </Container>

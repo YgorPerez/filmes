@@ -22,6 +22,22 @@ class PlayerMenuTest {
         JSONObject(listOf("../player-options-golden.json", "packages/finder/player-options-golden.json").map(::File).first { it.exists() }.readText())
     }
 
+    @Test fun pictureSurvivesSourceChangesAndIsLocalToTheTitle() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val view = titleView(context, null)
+        val picture = Picture(context, "series")
+        picture.applyTo(view)
+        assertEquals("Ajustar", picture.section(view).chosen())
+        for (name in listOf("Preencher", "Esticar", "Ajustar")) {
+            picture.section(view).choices.single { it.label == name }.pick()
+            val next = titleView(context, null)
+            Picture(context, "series").applyTo(next)
+            assertEquals(name, picture.section(next).chosen())
+            Picture(context, "other").applyTo(next)
+            assertEquals("Ajustar", picture.section(next).chosen())
+        }
+    }
+
     @Test fun opcoesAndTheBarFollowTheOrderAndLabelsTheWebShares() {
         val rows = golden.getJSONArray("rows")
         assertEquals((0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("key") to row.getString("label") } },

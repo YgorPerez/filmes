@@ -9,7 +9,7 @@ import org.json.JSONObject
  * The pages she has seen (#2152), kept as the server sent them so the next launch shows them at once and offline:
  * one file per page, named by its key's hash, in storage that backups skip. Only the latest [limit] stay.
  */
-internal class SavedPages(context: Context, private val limit: Int = 120) {
+internal class SavedPages(private val context: Context, private val limit: Int = 120) {
     private val folder = File(context.noBackupFilesDir, "pages")
 
     private fun file(key: String): File {
@@ -28,10 +28,22 @@ internal class SavedPages(context: Context, private val limit: Int = 120) {
     }.getOrNull()
 
     @Synchronized fun write(key: String, body: String) {
+        if (VideoCache.pageBudget(context) <= 0) return
         val saved = JSONObject(body)
         folder.mkdirs()
-        file(key).writeText(JSONObject().put("key", key).put("savedAt", saved.getString("savedAt")).put("page", saved.get("page")).toString())
-        entries().sortedByDescending { (_, entry) -> entry.optString("savedAt") }.drop(limit).forEach { (file, _) -> file.delete() }
+        val target = file(key)
+        target.writeText(JSONObject().put("key", key).put("savedAt", saved.getString("savedAt")).put("page", saved.get("page")).toString())
+        // Only inspect file metadata on the hot path. Reading every title
+        // and parsing all 120 JSON documents blocked subsequent cache hits.
+        val timestamp = runCatching { java.time.Instant.parse(saved.getString("savedAt")).toEpochMilli() }.getOrNull()
+        if (timestamp != null) target.setLastModified(timestamp)
+        val budget = VideoCache.pageBudget(context)
+        var used = 0L
+        folder.listFiles().orEmpty().sortedWith(compareByDescending<File> { it == target }
+            .thenByDescending { it.lastModified() }).forEachIndexed { index, entry ->
+            val bytes = entry.length()
+            if (index >= limit || used + bytes > budget) entry.delete() else used += bytes
+        }
     }
 
     /** "Sair do perfil" (#2170): forgets every page read for [person], alone (`person`) or in a group (`attendees`). */

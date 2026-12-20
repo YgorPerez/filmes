@@ -142,6 +142,7 @@ export function DeviceSettings({
         {SETTINGS.device.title}
       </h2>
       <BrowserQuality />
+      <BrowserArtwork />
       <div className="flex flex-col gap-2">
         <h3 className="text-title-s">Downloads</h3>
         <p className="text-body-m text-ink-2">
@@ -211,5 +212,52 @@ function BrowserQuality() {
       )}
       {saved && <p aria-live="polite">Qualidade salva neste navegador.</p>}
     </fieldset>
+  )
+}
+
+function BrowserArtwork() {
+  const [notice, setNotice] = useState('')
+  async function update(limit?: number) {
+    try {
+      if (limit !== undefined) {
+        const settings = await caches.open('finder-art-settings')
+        await settings.put('/__finder_art_limit', new Response(String(limit)))
+      }
+      await caches.delete('finder-art-v1')
+      setNotice(
+        limit === undefined
+          ? 'Cache de capas limpo.'
+          : limit === 0
+            ? 'Cache de capas desativado.'
+            : 'Limite de até ' + limit + ' MB salvo. Cache anterior limpo.',
+      )
+    } catch {
+      setNotice('Este navegador não permitiu alterar o cache.')
+    }
+  }
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-title-s">Cache de capas</h3>
+      <p className="text-body-m text-ink-2">
+        Até 10% do espaço livre neste navegador. Mudar o limite limpa as capas
+        salvas.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {[0, 256, 1024, 4096].map((limit) => (
+          <button
+            key={limit}
+            className={quiet}
+            type="button"
+            onClick={() => void update(limit)}
+          >
+            {limit ? limit + ' MB' : 'Desativar'}
+          </button>
+        ))}
+        <button type="button" className={quiet} onClick={() => void update()}>
+          Limpar capas
+        </button>
+      </div>
+      <p role="status">{notice}</p>
+    </section>
   )
 }

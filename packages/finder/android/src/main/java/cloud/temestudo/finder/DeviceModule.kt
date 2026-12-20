@@ -243,6 +243,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     downloads.cancel()
                     last.clear()
                     pages.clear("")
+                    runCatching { VideoCache.clear(reactApplicationContext) }
                     store.logout { requests.request("sair", it) }
                     promise.resolve("{}")
                     return@execute
@@ -257,6 +258,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     requests.refreshDownloads()
                     promise.resolve(downloads.list(body))
+                    return@execute
+                }
+                if (action == "cache") {
+                    promise.resolve(VideoCache.configure(reactApplicationContext, JSONObject(body ?: "{}")).toString())
                     return@execute
                 }
                 if (action == "qualidade") {
@@ -307,6 +312,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         reactApplicationContext.runOnUiQueueThread { remote.close() }
                         downloads.cancel()
                         pages.clear("")
+                        runCatching { VideoCache.clear(reactApplicationContext) }
                     }
                     promise.reject(if (rejected) "pair" else "offline", "Device request failed")
                     return@execute
@@ -320,6 +326,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     downloads.cancel()
                     pages.clear("")
+                    runCatching { VideoCache.clear(reactApplicationContext) }
                 }
                 when (action) {
                     "sessao-ler" -> {

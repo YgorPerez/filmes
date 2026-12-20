@@ -86,7 +86,7 @@ export function savedPages(
   store: PageStore,
   now: () => Date = () => new Date(),
 ) {
-  const fetched = new Map<string, { page: unknown; at: number; text: string }>()
+  const fetched = new Map<string, { page: unknown; at: number }>()
   const asking = new Set<string>()
   const listeners = new Set<(event: PageEvent) => void>()
   let offline = false
@@ -96,8 +96,10 @@ export function savedPages(
 
   async function keep(key: string, page: unknown) {
     const savedAt = now().toISOString()
-    fetched.set(key, { page, at: now().getTime(), text: JSON.stringify(page) })
-    await store.write(key, { page, savedAt }).catch(() => undefined)
+    fetched.delete(key)
+    if (fetched.size >= 120) fetched.delete(fetched.keys().next().value!)
+    fetched.set(key, { page, at: now().getTime() })
+    void store.write(key, { page, savedAt }).catch(() => undefined)
     if (offline) {
       offline = false
       emit({ kind: 'online' })
@@ -132,6 +134,7 @@ export function savedPages(
       if (changed) emit({ kind: 'fresh', key })
     } catch (error) {
       if (codeOf(error) === 'pair') return await refused(key)
+      if (error instanceof Error && error.message === 'Profile changed') return
       offline = true
       emit({ kind: 'offline', savedAt: saved.savedAt })
     } finally {
@@ -140,6 +143,9 @@ export function savedPages(
   }
 
   return {
+    invalidate: () => fetched.clear(),
+    clear: () => forget(''),
+    clearAccount: () => forget('conta:'),
     async request(this: void, action: string, body?: Record<string, unknown>) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
@@ -151,7 +157,11 @@ export function savedPages(
       if (!key) return request(action, body)
       const recent = fetched.get(key)
       if (recent && now().getTime() - recent.at < FRESH_MS) return recent.page
-      const saved = await store.read(key).catch(() => null)
+      const saved = await store.read(key).catch((error: unknown) => {
+        if (error instanceof Error && error.message === 'Profile changed')
+          throw error
+        return null
+      })
       if (!saved) {
         const page = await request(action, body)
         await keep(key, page)
@@ -199,5 +209,135 @@ export function devicePageStore(
     clear: async (prefix) => void (await send({ op: 'esquecer', prefix })),
     forgetPerson: async (person) =>
       void (await send({ op: 'esquecer', person })),
+  }
+}
+
+/** A disk hit cannot establish access. Verify the Casa first and do not reuse
+ * a PIN proof or the personal account across launches. */
+export function authorizedPages(request: Request, store: PageStore) {
+  let unlocked = new Set<string>()
+  let generation = 0
+  let account: string | undefined
+  const cache = savedPages(
+    async (action, body) => {
+      const version = generation
+      const payload = action === 'conta' && body ? { ...body } : body
+      if (action === 'conta' && payload) delete payload.account
+      const result = await request(action, payload)
+      if (version !== generation) throw new Error('Profile changed')
+      return result
+    },
+    {
+      ...store,
+      async read(key) {
+        const version = generation
+        const result = await store.read(key).catch(() => null)
+        if (version !== generation) throw new Error('Profile changed')
+        return result
+      },
+    },
+  )
+  function reset() {
+    generation++
+    account = undefined
+    unlocked.clear()
+    return cache.clear()
+  }
+  cache.listen((event) => {
+    if (event.kind === 'refused' && event.personal) account = undefined
+    if (event.kind === 'refused' && !event.personal) {
+      generation++
+      unlocked.clear()
+    }
+  })
+  // A local OAuth record only proves a previous login. An authenticated
+  // read of her own profile establishes the namespace for this launch.
+  async function personal(body: Body) {
+    if (body?.op === 'entrar' || body?.op === 'sair') {
+      generation++
+      account = undefined
+      await cache.clearAccount()
+    }
+    const version = generation
+    const query = body?.query as Record<string, unknown> | undefined
+    try {
+      const result =
+        account && !query?.de
+          ? await cache.request('conta', { ...body, account })
+          : await request('conta', body)
+      if (version !== generation) throw new Error('Profile changed')
+      if (body?.op === 'ler' && body.path === 'perfil' && !query) {
+        const handle = (result as { profile?: { handle?: unknown } })?.profile
+          ?.handle
+        if (typeof handle === 'string' && handle) account = handle
+      }
+      return result
+    } catch (error) {
+      if (codeOf(error) === 'pair') {
+        generation++
+        account = undefined
+        await cache.clearAccount()
+      }
+      throw error
+    }
+  }
+  return {
+    ...cache,
+    reset,
+    async forgetPerson(this: void, person: string) {
+      generation++
+      unlocked.delete(person)
+      await cache.forgetPerson(person)
+    },
+    async request(this: void, action: string, body?: Body) {
+      if (action === 'conta') return personal(body)
+      if (action === 'sair') {
+        await reset()
+        return request(action, body)
+      }
+      if (action === 'perfis') {
+        const version = ++generation
+        const previous = unlocked
+        unlocked = new Set()
+        cache.invalidate()
+        try {
+          const result = (await request(action, body)) as {
+            profiles?: { locked?: boolean; person: string }[]
+          }
+          if (version !== generation) throw new Error('Profile changed')
+          unlocked = new Set(
+            result.profiles?.filter((p) => !p.locked).map((p) => p.person),
+          )
+          await Promise.all(
+            [...previous]
+              .filter((person) => !unlocked.has(person))
+              .map((person) => cache.forgetPerson(person)),
+          )
+          if (version !== generation) throw new Error('Profile changed')
+          return result
+        } catch (error) {
+          if (codeOf(error) === 'pair') await reset()
+          throw error
+        }
+      }
+      const people: unknown[] = [
+        ...(body?.person ? [body.person] : []),
+        ...(Array.isArray(body?.attendees) ? body.attendees : []),
+      ]
+      if (
+        !people.length ||
+        !people.every((p) => typeof p === 'string' && unlocked.has(p))
+      )
+        return request(action, body)
+      const version = generation
+      try {
+        const result = await cache.request(action, body)
+        if (version !== generation) throw new Error('Profile changed')
+        return result
+      } catch (error) {
+        if (codeOf(error) === 'pair') await reset()
+        throw error
+      }
+    },
   }
 }

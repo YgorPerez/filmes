@@ -1,3 +1,4 @@
+import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -868,6 +869,23 @@ const homeSections = Effect.fnUntraced(function* (
   ]
 })
 
+const suggestedShows = Effect.fnUntraced(function* (
+  person: string,
+  maxRating?: ClassIndRating,
+) {
+  const options = {
+    attendees: [person],
+    unseen: true,
+    count: 12,
+    ...(maxRating !== undefined && { filters: { maxAgeRating: maxRating } }),
+  }
+  const shows = yield* timedPart(
+    'finderShows',
+    recommend({ ...options, kind: 'show' }),
+  )
+  return shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
+})
+
 /** Her rows, or in a group's home the chooser's (`person`) with the
  * group's `attendees`: the youngest child among them sets the limit, so a
  * row never shows what the group may not play (#1957). */
@@ -888,11 +906,12 @@ const memberShelves = Effect.fnUntraced(function* (
     attendees.length > 1
       ? yield* groupLimit(attendees)
       : profileLimit(viewer, yield* requestToday)
-  const result = limit
-    ? yield* allowedShelves({ person }, (ids) =>
-        allowedTitles(ids, limit.maxRating),
-      )
-    : yield* shelves({ person })
+  const result = yield* timedPart(
+    'finderFilms',
+    limit
+      ? allowedShelves({ person }, (ids) => allowedTitles(ids, limit.maxRating))
+      : shelves({ person }),
+  )
   const rows = result.shelves.map(({ slug, title, films }) => ({
     slug,
     title,
@@ -901,20 +920,19 @@ const memberShelves = Effect.fnUntraced(function* (
       ...predictionOf(f, person),
     })),
   }))
-  const options = {
-    attendees: [person],
-    unseen: true,
-    count: 12,
-    ...(limit && { filters: { maxAgeRating: limit.maxRating } }),
-  }
-  const shows = yield* recommend({ ...options, kind: 'show' })
-  const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
-  const sections = yield* homeSections(rows, films, limit?.maxRating)
-  const progress = yield* finderProgress(viewer, h.slug, available, attendees)
+  const films = yield* suggestedShows(person, limit?.maxRating)
+  const sections = yield* timedPart(
+    'finderSections',
+    homeSections(rows, films, limit?.maxRating),
+  )
+  const progress = yield* timedPart(
+    'finderProgress',
+    finderProgress(viewer, h.slug, available, attendees),
+  )
   const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
     (item) => item.id,
   )
-  const illustrated = yield* backdrops(ids)
+  const illustrated = yield* timedPart('finderArtwork', backdrops(ids))
   return {
     person,
     unfinished: progress.map(illustrated),

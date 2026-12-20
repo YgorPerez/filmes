@@ -220,7 +220,7 @@ open class ViewingActivity : Activity() {
         if (player.playbackState != Player.STATE_BUFFERING) return
         val ahead = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0)
         val percent = (ahead * 100 / androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS).coerceIn(0, 99)
-        loading.progress(noted(if (ahead > 0) "Carregando $percent%" else "Conectando"))
+        if (!recovering) loading.progress(noted(if (ahead > 0) "Carregando $percent%" else "Conectando"))
     }
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
@@ -246,6 +246,8 @@ open class ViewingActivity : Activity() {
         if (replacing) return
         // Her own choice starts the count of files that did not open again.
         deviceTried = 0
+        stalls = 0
+        recovering = false
         if (choices.none { it != active }) return resolve(titleId, 0)
         overlay.openMenu("Opções", "Fonte", ::optionMenu)
     }
@@ -303,6 +305,7 @@ open class ViewingActivity : Activity() {
         completion = null
         releaseTitle()
         val playback = TitlePlayback(runCatching { store.localPlan(person) }.getOrNull())
+        store.appearance(person)?.let { playback.appearance = it }
         media = playback
         val view = titleView(this, playback)
         val player = view.createTitlePlayer(playback)
@@ -386,7 +389,10 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    private fun picture() = Picture(this, download?.show ?: download?.id ?: titleId)
+
     private fun attach(view: PlayerView) {
+        picture().applyTo(view)
         titleView = view
         placeCues(view)
         val phone = phone
@@ -461,7 +467,9 @@ open class ViewingActivity : Activity() {
                 refreshControls()
                 followMarkers()
                 loadingStep()
+                loading.estimate()
                 main.postDelayed(this, 500)
+                checkStall()
             }
         })
         if (phone != null) {
@@ -573,6 +581,8 @@ open class ViewingActivity : Activity() {
         val playback = media ?: return null
         return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
             playback.appearance = look
+            val person = download?.person ?: chooser
+            worker.execute { runCatching { store.saveAppearance(person, look) } }
             titleView?.let(::placeCues)
         }
     }
@@ -620,7 +630,8 @@ open class ViewingActivity : Activity() {
         val settings = if (online) playbackSettings() else null
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, appearanceMenu(), float, settings,
-            receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } })
+            receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
+            picture = titleView?.let { picture().section(it) })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
@@ -840,6 +851,59 @@ open class ViewingActivity : Activity() {
     private var unsaved = false
     /** Sources of this play that did not open on the device (#2092). */
     private var deviceTried = 0
+    private var stalls = 0
+    private var stallWatch = StallWatch()
+    private var playingSource: Source? = null
+
+    private var recovering = false
+
+    private fun recoveryActions() {
+        if (!recovering) return
+        loadingChoice = Pair({
+            ++resolution
+            recovering = false
+            stopSource()
+            loading.done()
+            chooseSource()
+        }, {
+            ++resolution
+            recovering = false
+            finish()
+        })
+        loading.offer(if (choices.size > 1) "Escolher fonte" else "Tentar novamente", "Cancelar")
+        if (isTelevision() && !loading.alternative.hasFocus()) loading.action.requestFocus()
+    }
+
+    private fun checkStall() {
+        val source = playingSource ?: return
+        val player = titleView?.player ?: return
+        if (!stallWatch.stalled(android.os.SystemClock.elapsedRealtime(), player.currentPosition, player.bufferedPosition,
+            !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) return
+        remember()
+        val at = player.currentPosition
+        recovering = true
+        active = source.next
+        if (stalls++ == 0) {
+            loading.progress("Sem progresso. Tentando a mesma fonte novamente.")
+            recoveryActions()
+            tell("Sem progresso. Tentando a mesma fonte novamente.")
+            player.stop()
+            player.seekTo(at)
+            player.prepare()
+            return
+        }
+        stopSource()
+        if (stalls == 2 && deviceTried == 0 && choices.any { it > source.next }) {
+            fellBack = true
+            deviceTried++
+            resolve(titleId, source.next)
+            recoveryActions()
+        } else {
+            active = source.next
+            loading.message("A reprodução parou de avançar.")
+            recoveryActions()
+        }
+    }
     /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
     /** The callbacks for a pair of choices on the loading screen. */
@@ -950,6 +1014,8 @@ open class ViewingActivity : Activity() {
         checkpoint = null
         unsaved = false
         deviceTried = 0
+        stalls = 0
+        recovering = false
         sourceNote = null
         loadingChoice = null
         played = null
@@ -960,12 +1026,15 @@ open class ViewingActivity : Activity() {
         episode = item?.let {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
         }
-        media = TitlePlayback(plan)
+        media = TitlePlayback(plan).also { playback ->
+            store.appearance(chooser)?.let { playback.appearance = it }
+        }
         describeTitle()
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
     }
 
     private fun sourceFailure(response: JSONObject?, from: Int) {
+        recovering = false
         val error = response?.optString("error")?.takeIf { it.isNotEmpty() }
         val status = response?.optInt("status") ?: 0
         val recovery = PlaybackRecovery.resolver(
@@ -1022,8 +1091,9 @@ open class ViewingActivity : Activity() {
             if (source != null) {
                 remember()
                 // The play says what it switched on its own (#2092).
+                deviceTried += response?.optInt("skipped") ?: 0
                 if (sourceNote != PlaybackRecovery.Position.FROM_START)
-                    sourceNote = PlaybackRecovery.switchedNote(deviceTried + (response?.optInt("skipped") ?: 0))
+                    sourceNote = PlaybackRecovery.switchedNote(deviceTried)
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
@@ -1050,7 +1120,8 @@ open class ViewingActivity : Activity() {
                     is JSONObject -> prepare(opened, body, ::current, ::accept)
                     is EngineUnavailable -> accept(JSONObject().put("error", "engine_unavailable"))
                     // A dead torrent: the next source may have peers.
-                    else -> resolve(id, response.getInt("next"))
+                    else -> if (PlaybackRecovery.tryNextSource(++deviceTried)) resolve(id, response.getInt("next"))
+                        else accept(JSONObject().put("error", "no_source"))
                 }
                 opened is JSONObject
             }
@@ -1168,6 +1239,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun stopSource() {
+        playingSource = null
         exhausted = false
         ++generation
         replacing = false
@@ -1179,7 +1251,9 @@ open class ViewingActivity : Activity() {
 
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
+        loading.sourceType = if (source.torrent != null) "torrent" else "direct"
         loading.progress(noted("Conectando"))
+        recoveryActions()
         val version = generation
         val next = source.next
         choices = source.choices
@@ -1203,7 +1277,7 @@ open class ViewingActivity : Activity() {
                     plain.remove("relay")
                     stopSource()
                     load(id, source.copy(data = plain, url = direct), restore)
-                } else if (restore == null && source.data.optBoolean("manualFallback") &&
+                } else if (restore == null &&
                     !PlaybackRecovery.tryNextSource(++deviceTried)
                 ) {
                     // A few files that did not open are switched on their own; then she chooses (#2092).
@@ -1292,7 +1366,10 @@ open class ViewingActivity : Activity() {
         val restore = checkpoint == null && !unsaved
         worker.execute {
             if (revoked) return@execute
-            val source = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
+            fun attempt() = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
+            val first = attempt()
+            val source = if (!revoked && !ended && request == resolution &&
+                first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt() else first
             val found = source != null && (source.has("url") || source.has("torrent"))
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
@@ -1415,8 +1492,10 @@ open class ViewingActivity : Activity() {
         playback: TitlePlayback, id: String, version: Int, source: Source, ready: (LivePlayer) -> Unit,
         fallback: () -> Unit, rendered: () -> Unit
     ) {
+        stallWatch = StallWatch()
+        playingSource = source
         val view = titleView(this, playback)
-        val media = view.createTitlePlayer(playback)
+        val media = view.createTitlePlayer(playback, source.url)
         attach(view)
         val phone = phone
         var initialized = false
@@ -1467,6 +1546,11 @@ open class ViewingActivity : Activity() {
                     // The credits may already have offered it (#1946): the countdown goes on as it was.
                     if (!nextEpisode.offered) offerNext(id, source, view)
                 } else if (state == Player.STATE_READY) {
+                    if (recovering) {
+                        recovering = false
+                        sourceAction(false)
+                        loading.done()
+                    }
                     nextEpisode.clear()
                     val current = controls.titleReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)

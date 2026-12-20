@@ -257,7 +257,7 @@ export async function resolveAddon(
     const denied = await authorize()
     if (denied) return denied
     const { selected, url, skipped } = await firstOpening(
-      compatible.slice(0, AUTOMATIC_SOURCES),
+      compatible.slice(0, media.from > 0 ? 1 : AUTOMATIC_SOURCES),
       key,
       signal,
     )

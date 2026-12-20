@@ -47,6 +47,7 @@ internal object PlayerOptions {
         "source" to "Fonte",
         "speed" to "Velocidade",
         "quality" to "Qualidade",
+        "picture" to "Imagem",
         "appearance" to APPEARANCE,
         "float" to "Janela flutuante",
         "cast" to "Transmitir",
@@ -74,12 +75,14 @@ internal fun optionRows(
     appearance: MenuRow? = null,
     float: (() -> Unit)? = null,
     settings: (() -> Unit)? = null,
-    remote: MenuRow? = null
+    remote: MenuRow? = null,
+    picture: PanelSection? = null
 ): List<MenuRow> {
     val rows = mapOf(
         "source" to source?.let { MenuRow(PlayerOptions.label("source"), R.drawable.player_list, sourceValue ?: it.chosen(), list = it) },
         "speed" to MenuRow(PlayerOptions.label("speed"), R.drawable.player_speed, speed.chosen(), list = speed),
         "quality" to quality?.let { MenuRow(PlayerOptions.label("quality"), R.drawable.player_quality, it.chosen(), list = it) },
+        "picture" to picture?.let { MenuRow(it.title, R.drawable.player_quality, it.chosen(), list = it) },
         "appearance" to appearance,
         "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
         "remote" to remote,

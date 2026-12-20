@@ -219,3 +219,17 @@ export function trailerEmbed(trailer: string | null | undefined) {
   })
   return `https://www.youtube-nocookie.com/embed/${id}?${params}`
 }
+
+/** The same movie can occur in Continuar, Para você and a mood row. */
+export function focusRow<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  selected?: string,
+  key?: string,
+) {
+  const contains = (row: HomeRow<F>) => row.films.some((f) => f.id === selected)
+  return (
+    rows.find((row) => row.key === key && contains(row)) ??
+    rows.find(contains) ??
+    rows[0]
+  )
+}

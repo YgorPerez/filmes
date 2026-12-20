@@ -22,7 +22,7 @@ import android.widget.TextView
  * One row of the side panel: a choice that is on or off, as the web's `PanelChoice`. [note] and
  * [flags] are lines under the label (a source's release; `recomendada`, drawn in the mark ink when
  * it is [lit]). A [section] heads the run of choices that share it (a language, a resolution); a
- * [folded] choice waits under "Outros idiomas" until opened or chosen.
+ * [folded] choice waits under "Mostrar mais" until opened or chosen.
  */
 internal class PanelChoice(
     val label: String,
@@ -46,6 +46,8 @@ internal class PanelSection(
     val stepper: PanelStepper? = null,
     val note: String? = null,
     /** Lines that only tell, such as Detalhes'. */
+    val height: Int? = null,
+    val move: ((Int) -> Unit)? = null,
     val facts: List<PanelFact> = emptyList()
 )
 
@@ -92,7 +94,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
     private var menu: (() -> List<MenuRow>)? = null
     private var submenu: String? = null
     private var heading = ""
-    /** The sections whose "Outros idiomas" the viewer opened. */
+    /** The sections whose "Mostrar mais" the viewer opened. */
     private val unfolded = mutableSetOf<String>()
     val isOpen get() = visibility == VISIBLE
     /** Told the submenu on screen, or null when none is. */
@@ -258,6 +260,29 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
                     onChosen = true
                 }
             }
+            group.height?.let { level ->
+                val label = heading("Altura da legenda · $level%", caps = false)
+                body.addView(label)
+                val slider = android.widget.SeekBar(context).apply {
+                    tag = "subtitle-height"
+                    contentDescription = "Altura da legenda"
+                    max = 75
+                    progress = level - 5
+                    setKeyProgressIncrement(1)
+                    setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                        override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
+                        override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
+                        override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, user: Boolean) {
+                            if (user) {
+                                label.text = "Altura da legenda · ${value + 5}%"
+                                group.move?.invoke(value + 5)
+                            }
+                        }
+                    })
+                }
+                body.addView(slider)
+                if (row == slider.tag) target = slider
+            }
             group.stepper?.let { stepper ->
                 val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
                 fun step(label: String, id: String, action: () -> Unit) = Button(context).apply {
@@ -415,11 +440,11 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
 
-    /** "Outros idiomas", the web's `<details>`: opens or folds the languages that are not hers. */
-    private fun foldRow(key: String, folded: Boolean) = row(PanelChoice((if (folded) "▸  " else "▾  ") + "Outros idiomas", false) {
+    /** "Mostrar mais", the web's `<details>`: opens or folds the languages that are not hers. */
+    private fun foldRow(key: String, folded: Boolean) = row(PanelChoice((if (folded) "▸  " else "▾  ") + "Mostrar mais", false) {
         if (!unfolded.remove(key)) unfolded += key
     }, "$key:folded").apply {
-        contentDescription = "Outros idiomas, " + if (folded) "fechado" else "aberto"
+        contentDescription = "Mostrar mais, " + if (folded) "fechado" else "aberto"
         // Its arrow sits where the check would.
         setPadding(dp(16), dp(8), dp(16), dp(8))
     }

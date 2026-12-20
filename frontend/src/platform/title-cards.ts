@@ -46,7 +46,7 @@ export async function titleCards(
   titles: readonly CardSource[],
   log?: Log,
 ): Promise<TitleCard[]> {
-  const ids = titles.map((title) => title.id)
+  const ids = [...new Set(titles.map((title) => title.id))]
   const owner = person === null ? {} : { owner: person }
   const [tiles, seen, fractions] = await Promise.all([
     engine.run(filmTileMeta(ids), owner),

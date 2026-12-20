@@ -79,7 +79,7 @@ data class SubtitleAppearance(
      */
     fun placement(controls: Boolean): CuePlacement {
         if (position == "top") return CuePlacement(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION, if (controls) CONTROLS_TOP else 0.06f)
-        val base = if (position == "higher") 0.22f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+        val base = if (position == "higher") 0.22f else position.removeSuffix("%").toIntOrNull()?.coerceIn(5, 80)?.div(100f) ?: SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
         return CuePlacement(if (controls) maxOf(base, CONTROLS_BOTTOM) else base, null)
     }
 
@@ -115,7 +115,7 @@ data class CuePlacement(val bottomFraction: Float, val topLine: Float?) {
         val line = topLine ?: return cues
         // Stacked from the top line down, in order.
         return cues.mapIndexed { index, cue ->
-            cue.buildUpon().setLine(line + index * .07f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+            if (cue.bitmap != null || cue.line != Cue.DIMEN_UNSET) cue else cue.buildUpon().setLine(line + index * .07f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
         }
     }
 }
@@ -163,5 +163,7 @@ internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize
     } else emptyList()
     return MenuRow(APPEARANCE, R.drawable.player_tracks, preset?.label ?: "Personalizada",
         lists = listOf(PanelSection("appearance", APPEARANCE, styles,
-            note = "Vale só para este vídeo. Para salvar na conta, use Você › Reprodução.")) + fields)
+            height = current.placement(false).let { if (it.topLine != null) 80 else Math.round(it.bottomFraction * 100) },
+            move = { change(current.copy(position = "$it%")) },
+            note = "Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.")) + fields)
 }

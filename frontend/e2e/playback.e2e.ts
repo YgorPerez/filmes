@@ -389,6 +389,8 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   await audio
     .getByRole('radio', { name: /^Outras fontes com áudio em Português.*720p/ })
     .click()
+  // Both sources are paused at 56 s. Wait for the new one before adding its tracks.
+  await choosePlaying(page)
   await expect
     .poll(() =>
       video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
@@ -638,6 +640,12 @@ test('Qualidade switches to the best source under the cap at the paused time for
     v.currentTime = 18
   })
   await page.getByRole('button', { name: 'Opções' }).click()
+  await expect(video).toHaveCSS('object-fit', 'contain')
+  await expect(video).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await page.getByRole('button', { name: /^Imagem.*Ajustar/ }).click()
+  await page.getByRole('radio', { name: 'Preencher' }).click()
+  await expect(video).toHaveCSS('object-fit', 'cover')
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
   await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
   const request = page.waitForRequest('**/api/tv/resolver')
   // A cap, and it reads as one (#2052).
@@ -647,6 +655,7 @@ test('Qualidade switches to the best source under the cap at the paused time for
     from: 0,
   })
   await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
   await page.getByRole('button', { name: 'Opções' }).click()
@@ -1105,10 +1114,10 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })
-  await expect(list.getByText('Outros idiomas')).toBeVisible()
+  await expect(list.getByText('Mostrar mais')).toBeVisible()
   const english = list.getByRole('radio', { name: /Inglês 1.*embutida/ })
   await expect(english).toBeHidden()
-  await list.getByText('Outros idiomas').click()
+  await list.getByText('Mostrar mais').click()
   await expect(english).toBeVisible()
   await expect(second).toBeChecked()
 }
@@ -1709,7 +1718,7 @@ test.describe('Android fallback', () => {
     const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
     await expect(vlc).toBeVisible()
     expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
-    expect(resolved).toEqual([0, 1, 2])
+    expect(resolved).toEqual([0, 1])
     await snap(
       page,
       info,
@@ -1764,7 +1773,7 @@ for (const [device, agent] of [
         page.getByRole('link', { name: 'Abrir no VLC' }),
       ).toBeVisible()
       expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
-      expect(resolved).toEqual([0, 1, 2])
+      expect(resolved).toEqual([0, 1])
       const app = page.getByRole('link', { name: 'Abrir no Finder' })
       if (device !== 'phone') {
         await expect(app).toHaveCount(0)
@@ -2544,6 +2553,9 @@ test('disabling autoplay leaves the next episode available manually', async ({
 async function startFilm(page: Page, start: Locator) {
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
+  // Resolution can still be in flight. Measure the advancing clock only
+  // after the player has actually mounted.
+  await video.waitFor({ state: 'visible' })
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
@@ -2887,6 +2899,9 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   })
   await reactHydrated(start)
   await start.click()
+  // Each silent file must play for two seconds. Observe the automatic
+  // switch before waiting for the second file's handoff.
+  await expect.poll(() => asked.map((a) => a.from)).toEqual([0, 1])
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', 'vlc://' + files[1])

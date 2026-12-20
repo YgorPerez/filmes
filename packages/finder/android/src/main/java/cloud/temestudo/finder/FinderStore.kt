@@ -19,6 +19,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
     private companion object {
         const val PLAYBACK_EVENTS = 5
+        const val LOCAL_APPEARANCE = 7
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
         var localProfile: String? = null
@@ -140,6 +141,19 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         else -> true
     }
 
+    internal fun appearance(person: String): SubtitleAppearance? = synchronized(DownloadStore.lock) {
+        preferences.read(LOCAL_APPEARANCE)?.let(::JSONObject)?.optJSONObject(person)?.let { SubtitleAppearance.of(it) }
+    }
+
+    internal fun saveAppearance(person: String, look: SubtitleAppearance) = synchronized(DownloadStore.lock) {
+        if (!member(person) || deviceToken() == null) return@synchronized
+        val all = preferences.read(LOCAL_APPEARANCE)?.let(::JSONObject) ?: JSONObject()
+        val item = JSONObject()
+        for ((field, _, _) in APPEARANCE_CHOICES)
+            item.put(field, if (field == "subtitleBackground") look.background else look.value(field))
+        preferences.write(LOCAL_APPEARANCE, all.put(person, item).toString())
+    }
+
     fun localPlan(person: String) = if (locked(person)) null
         else (playback(person) as? JSONObject)?.let(FinderPlaybackPlan::of)
 
@@ -198,6 +212,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             proofs.clear()
             pairing = null
             preferences.write(PLAYBACK_EVENTS, null)
+        preferences.write(LOCAL_APPEARANCE, null)
             preferences.write(0, null)
             stopRevoked()
             downloads.saveJobs(emptyList())
@@ -226,6 +241,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         lockProfiles()
         preferences.write(2, null)
         preferences.write(PLAYBACK_EVENTS, null)
+        preferences.write(LOCAL_APPEARANCE, null)
         preferences.write(3, null)
         preferences.write(4, null)
         preferences.write(0, token)

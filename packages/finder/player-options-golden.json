@@ -13,6 +13,10 @@
       "label": "Qualidade"
     },
     {
+      "key": "picture",
+      "label": "Imagem"
+    },
+    {
       "key": "appearance",
       "label": "Aparência da legenda"
     },

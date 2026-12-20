@@ -59,6 +59,14 @@ export const FONT_OPTIONS: Options = [
   ['mono', 'Monoespaçada'],
 ]
 
+export function subtitleHeight(position: string) {
+  if (position === 'top') return 80
+  if (position === 'higher') return 22
+  return /^(?:[5-9]|[1-7]\d|80)%$/.test(position)
+    ? Number.parseInt(position, 10)
+    : 6
+}
+
 export const POSITION_OPTIONS: Options = [
   ['bottom', 'Embaixo'],
   ['higher', 'Um pouco acima'],
@@ -182,6 +190,7 @@ const opaque = (percent: number) => Math.round(255 * (1 - percent / 100))
 export function assStyle<T extends AssLook>(
   appearance: SubtitleAppearance,
   file: T,
+  scriptHeight = 288,
 ): T | undefined {
   if (presetOf(appearance)?.id === 'padrao') return undefined
   const size = file.FontSize * (SCALES[appearance.subtitleSize] ?? 1)
@@ -199,8 +208,11 @@ export function assStyle<T extends AssLook>(
     Outline: box > 0 ? size / 8 : edge === 'outline' ? size / 16 : 0,
     Shadow: edge === 'shadow' || edge === 'raised' ? size / 20 : 0,
     Alignment: appearance.subtitlePosition === 'top' ? 8 : 2,
-    MarginV:
-      appearance.subtitlePosition === 'higher'
+    MarginV: appearance.subtitlePosition.endsWith('%')
+      ? Math.round(
+          (scriptHeight * subtitleHeight(appearance.subtitlePosition)) / 100,
+        )
+      : appearance.subtitlePosition === 'higher'
         ? file.MarginV + size * 3
         : file.MarginV,
   }

@@ -22,3 +22,28 @@ export type PageShape =
 
 /** The hidden line that says the page is opening. */
 export const OPENING = 'Abrindo a página'
+
+/** Estimated total, including the work after the active step. A late step
+ * keeps some work ahead of it until an actual completion arrives. */
+export function estimateProgress(
+  index: number,
+  durations: readonly number[],
+  elapsed: number,
+  fraction?: number,
+) {
+  const expected = durations[index]!
+  const done = durations.slice(0, index).reduce((a, b) => a + b, 0)
+  const later = durations.slice(index + 1).reduce((a, b) => a + b, 0)
+  const left =
+    fraction && fraction > 0
+      ? (elapsed * (1 - fraction)) / fraction
+      : Math.max(expected - elapsed, expected / 4, elapsed / 5)
+  const remaining = Math.max(0, left) + later
+  const percent = Math.min(
+    99,
+    Math.round(
+      (100 * (done + elapsed)) / Math.max(1, done + elapsed + remaining),
+    ),
+  )
+  return `Etapa ${index + 1} de ${durations.length} · ≈${percent}% · faltam ≈${Math.max(1, Math.ceil(remaining / 1000))} s`
+}

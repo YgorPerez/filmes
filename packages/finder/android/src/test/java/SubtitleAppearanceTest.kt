@@ -72,12 +72,20 @@ class SubtitleAppearanceTest {
         assertEquals(Cue.ANCHOR_TYPE_START, placed.single().lineAnchor)
     }
 
+    @Test fun heightChangesDialogueAndLeavesAPositionedSignAlone() {
+        var look = SubtitleAppearance()
+        appearanceRow(look, false, {}) { look = it }.lists.first().move!!.invoke(38)
+        assertEquals(.38f, look.placement(false).bottomFraction)
+        val sign = Cue.Builder().setText("Saída").setLine(.1f, Cue.LINE_TYPE_FRACTION).build()
+        assertEquals(sign, look.copy(position = "top").placement(false).place(listOf(sign)).single())
+    }
+
     @Test fun aparenciaDaLegendaOffersThePresetsThenPersonalizarWithEachOption() {
         var look = SubtitleAppearance()
         var open = false
         fun row() = appearanceRow(look, open, { open = true }) { look = it }
         assertEquals("Padrão", row().value)
-        assertEquals("Vale só para este vídeo. Para salvar na conta, use Você › Reprodução.", row().lists.single().note)
+        assertEquals("Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.", row().lists.single().note)
         assertEquals(listOf("Padrão", "Grande e legível", "Amarelo clássico", "Com fundo", "Personalizar"),
             row().lists.single().choices.map { it.label })
         row().lists.single().choices.last().pick()

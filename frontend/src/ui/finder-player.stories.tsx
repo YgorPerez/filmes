@@ -22,6 +22,9 @@ const idle = () => undefined
 const player = {
   source: undefined,
   pending: false,
+  recovering: '',
+  recovered: idle,
+  stopRecovery: idle,
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
@@ -44,6 +47,7 @@ const meta = {
   title: 'Finder/Web player',
   component: FinderPlayer,
   args: {
+    film: 'story',
     player,
     source: { url: '/sem-video.mp4', next: 1, sources: [1, 2, 3] },
     profile: {

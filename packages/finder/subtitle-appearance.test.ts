@@ -60,6 +60,12 @@ const fileStyle = {
 
 void test('an ASS subtitle keeps its own style with Padrão, and takes any other look over it', () => {
   assert.equal(assStyle(padrao, fileStyle), undefined)
+  const lifted = assStyle(
+    { ...padrao, subtitlePosition: '25%' },
+    fileStyle,
+    720,
+  )
+  assert.equal(lifted?.MarginV, 180)
   const yellow = assStyle(
     { ...padrao, subtitleStyle: 'yellow', subtitleEdge: 'shadow' },
     fileStyle,
