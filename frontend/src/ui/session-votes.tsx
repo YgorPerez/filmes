@@ -2701,14 +2701,16 @@ function VotingRecovery({
         Não deu para atualizar a votação. Confira onde parou antes de votar de
         novo.
       </p>
-      <button
-        type="button"
-        className={buttonVariants({ variant: 'option' })}
-        onClick={retry}
-      >
-        Atualizar votação
-      </button>
-      <ToCartaz close={close} />
+      <div className="flex flex-col gap-sm">
+        <button
+          type="button"
+          className={buttonVariants({ variant: 'option' })}
+          onClick={retry}
+        >
+          Atualizar votação
+        </button>
+        <ToCartaz close={close} />
+      </div>
     </dialog>
   )
 }
