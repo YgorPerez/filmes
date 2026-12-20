@@ -43,6 +43,8 @@ import {
   matchWaitsOn,
   nextDeck,
   sharedTurnOf,
+  votingDeckOf,
+  type YamlMapping,
   readRequest,
   readSession,
   recommendSession,
@@ -989,6 +991,32 @@ const phoneFilmOf =
     yes,
   })
 
+async function addExtraCards(
+  engine: Engine,
+  front: YamlMapping,
+  shared: SharedTurn,
+  cards: Map<string, SessionLinkView['films'][number]>,
+) {
+  const ids = new Set(shared.films)
+  const missing = votingDeckOf(front).filter(
+    (f) => ids.has(f.id) && !cards.has(f.id),
+  )
+  const extra = await cardsById(
+    engine,
+    missing.map((f) => f.id),
+  )
+  for (const f of missing) {
+    const card = extra.get(f.id) ?? null
+    cards.set(f.id, {
+      ...f,
+      title: card?.title ?? f.title ?? f.id,
+      card,
+      new: false,
+      mine: null,
+    })
+  }
+}
+
 function phoneGroups(
   link: SessionLinkView,
   ask: DealAsk,
@@ -1004,12 +1032,15 @@ function phoneGroups(
   return (id: string) => namedVotes(link.attendees, responses[id])
 }
 
-function sharedDeck(
+async function sharedDeck(
+  engine: Engine,
+  cards: Map<string, SessionLinkView['films'][number]>,
   front: Parameters<typeof nextDeck>[0],
   asFilm: ReturnType<typeof phoneFilmOf>,
 ) {
   const shared = sharedTurnOf(front)
   if (!shared) return null
+  await addExtraCards(engine, front, shared, cards)
   const byId = new Map(
     nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((film) => [
       film.id,
@@ -1058,7 +1089,7 @@ export async function phoneDeal(
       turns: link.attendees,
       tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
-  const shared = sharedDeck(front, asFilm)
+  const shared = await sharedDeck(engine, cards, front, asFilm)
   if (shared) return { ...base, ...shared }
   const order = turnOrder(
     turns.map((p) => p.person),

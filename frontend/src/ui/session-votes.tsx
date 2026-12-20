@@ -6,6 +6,7 @@ import {
   sharedVoting,
   type SharedAction,
   type SharedTurn,
+  type SharedPlan,
   type SessionMember,
 } from '@filmes/finder/session-view'
 import { buttonVariants } from './session-actions'
@@ -2382,6 +2383,7 @@ const bare = (person: string, extra: Partial<PhonePost>): PhonePost => ({
 })
 
 type PhoneSwipeProps = {
+  sharedPlan?: SharedPlan
   shared?: SharedTurn
   members?: SessionMember[]
   starter?: string
@@ -2553,7 +2555,8 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
           {sharedVoting.title}
         </h2>
         <p className="max-w-[28rem] text-body-l text-balance">
-          {sharedVoting.lead}
+          {sharedVoting.lead}{' '}
+          {props.sharedPlan && sharedVoting.plan(props.sharedPlan)}
         </p>
         <div className="flex w-full max-w-[28rem] flex-col gap-sm">
           {props.members.map((member) => (
@@ -2760,20 +2763,37 @@ function SharedCard({
       onRewatch={setRewatch}
       tutorial={tutorial}
       keep={(): KeptPhone => ({ phone: session })}
-      status={turn.canPass ? <SharedPass pass={() => act('pass')} /> : null}
+      status={
+        turn.goal !== undefined ? (
+          <SharedProgress turn={turn} pass={() => act('pass')} />
+        ) : null
+      }
     />
   )
 }
 
-function SharedPass({ pass }: { pass: () => void }) {
+function SharedProgress({
+  turn,
+  pass,
+}: {
+  turn: SharedTurn
+  pass: () => void
+}) {
   return (
-    <button
-      type="button"
-      onClick={pass}
-      className={buttonVariants({ variant: 'option' })}
-    >
-      {sharedVoting.pass}
-    </button>
+    <>
+      <p role="status" className="text-caption text-center">
+        {sharedVoting.progress(turn)}
+      </p>
+      {turn.canPass && (
+        <button
+          type="button"
+          onClick={pass}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {sharedVoting.pass}
+        </button>
+      )}
+    </>
   )
 }
 

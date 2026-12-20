@@ -186,7 +186,8 @@ function SessionBody({
     </Text>
   )
   if (turn && voter && view.canVote) {
-    const film = view.cards.find((c) => c.id === turn.films[turn.at])
+    const film =
+      view.sharedCard ?? view.cards.find((c) => c.id === turn.films[turn.at])
     if (!film)
       return (
         <>
@@ -236,6 +237,9 @@ function SessionBody({
         <Text className={body}>
           Filme {turn.at + 1} de {turn.films.length}
         </Text>
+        {turn.goal !== undefined && (
+          <Text className={body}>{sharedVoting.progress(turn)}</Text>
+        )}
         {voteLines(film.namedVotes).map((line) => (
           <Text key={line} className={body}>
             {line}
@@ -286,6 +290,9 @@ function SessionBody({
             {sharedVoting.title}
           </Text>
           <Text className={body}>{sharedVoting.lead}</Text>
+          {view.sharedPlan && (
+            <Text className={body}>{sharedVoting.plan(view.sharedPlan)}</Text>
+          )}
           {view.members.map((m, i) => (
             <Choice
               key={m.person}
@@ -343,7 +350,10 @@ function Tonight({
       <Text className={label}>{tonightCaption(tonight)}</Text>
       <Text className={heading}>{tonight.title}</Text>
       {voteLines(
-        view.cards.find((card) => card.id === tonight.film)?.namedVotes,
+        (view.sharedCard?.id === tonight.film
+          ? view.sharedCard
+          : view.cards.find((card) => card.id === tonight.film)
+        )?.namedVotes,
       ).map((line) => (
         <Text key={line} className={body}>
           {line}
