@@ -44,7 +44,7 @@ import {
 export { delayLabel } from './subtitle-delay'
 export { subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
-import { useSpeechSync } from './speech-sync'
+import { subtitleFor, useSpeechSync } from './speech-sync'
 import { pause, readLocally } from './local-reading'
 
 type PlaybackProfile = Profile['playbackProfile']
@@ -360,18 +360,13 @@ function useSubtitleDelay(
       if (size !== count) apply()
       count = size
     }
-    if (fit) video.addEventListener('timeupdate', added)
-    // A track's cues arrive when it loads: its `<track>`'s load, which does
-    // not bubble, or as the browser adds and turns on tracks.
-    tracks.addEventListener('addtrack', apply)
-    tracks.addEventListener('change', apply)
-    video.addEventListener('load', apply, true)
-    return () => {
-      video.removeEventListener('timeupdate', added)
-      tracks.removeEventListener('addtrack', apply)
-      tracks.removeEventListener('change', apply)
-      video.removeEventListener('load', apply, true)
-    }
+    const stop = new AbortController()
+    const { signal } = stop
+    if (fit) video.addEventListener('timeupdate', added, { signal })
+    tracks.addEventListener('addtrack', apply, { signal })
+    tracks.addEventListener('change', apply, { signal })
+    video.addEventListener('load', apply, { signal, capture: true })
+    return () => stop.abort()
   }, [video, delay, fit])
   const saving = useRef(Promise.resolve())
   function shift(by: -1 | 1) {
@@ -424,9 +419,21 @@ function useSubtitleSync(
       return result.alignment
     },
   )
+  return syncControls(shown, video, fit, raw, setChanged)
+}
+
+function syncControls(
+  shown: Source | undefined,
+  video: HTMLVideoElement | null,
+  fit: ReturnType<typeof useSpeechSync>,
+  raw: Record<string, boolean>,
+  setChanged: (change: {
+    source?: Source
+    raw: Record<string, boolean>
+  }) => void,
+) {
   const subtitleOf = (track: string) => {
-    const index = /^finder-[a-z]+-(\d+)$/.exec(track)?.[1]
-    const subtitle = index && shown?.subtitles?.[Number(index)]
+    const subtitle = subtitleFor(shown, track)
     return subtitle && subtitle.synced && subtitle.raw ? subtitle : undefined
   }
   function retime(track: string, url: string, undone: boolean) {

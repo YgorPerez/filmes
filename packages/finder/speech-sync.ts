@@ -38,9 +38,13 @@ async function measure(
   return result.speech?.slice(0, 300)
 }
 
+export function subtitleFor(source: Source | undefined, id: string) {
+  const index = /^finder-[a-z]+-(\d+)$/.exec(id)?.[1]
+  return index ? source?.subtitles?.[Number(index)] : undefined
+}
+
 function reference(source: Source, track: TextTrack) {
-  const index = /^finder-[a-z]+-(\d+)$/.exec(track.id)?.[1]
-  const external = index ? source.subtitles?.[Number(index)] : undefined
+  const external = subtitleFor(source, track.id)
   const subtitle =
     external &&
     !external.synced &&
