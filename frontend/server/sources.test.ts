@@ -117,6 +117,26 @@ test('A subtitled release is not Portuguese audio, and a dubbed or dual one is',
   ).toMatchObject({ ambiguousAudio: true })
 })
 
+test('a single ranked language can still be ambiguous for subtitle selection', async () => {
+  const streams = ['Dublado', 'Dual Audio PT-BR', 'Unknown', 'English'].map(
+    (title, i) => ({ title, infoHash: String(i + 1).repeat(40) }),
+  )
+  stub({ torrentio: () => Response.json({ streams }) })
+  const result = await torrentSources(film, pt, [
+    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+  ])
+  const languages = streams.map(({ infoHash }) => {
+    const source = result.choices?.find((choice) => choice.hash === infoHash)
+    return [source?.audio, source?.ambiguousAudio]
+  })
+  expect(languages).toEqual([
+    [['pt-BR'], undefined],
+    [['pt-BR'], true],
+    [['en'], true],
+    [['en'], undefined],
+  ])
+})
+
 test('Without a cap, 4K comes first; a release that names no language is English', async () => {
   const ranked = await order({ language: 'en' })
   expect(ranked.slice(0, 4).map((c) => [c.resolution, c.seeds])).toEqual([

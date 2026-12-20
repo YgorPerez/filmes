@@ -72,20 +72,25 @@ const words: [RegExp, string][] = [
 /** The audio languages a stream's text names. A Portuguese release marked
  * "legendado" only has Portuguese subtitles, unless it is also
  * dubbed or dual audio. */
-function audioOf(text: string) {
+function namedLanguages(text: string) {
   const found = new Set<string>()
   for (const [flag, code] of Object.entries(flags))
     if (text.includes(flag)) found.add(code)
   for (const [pattern, code] of words) if (pattern.test(text)) found.add(code)
   if (/legendad[oa]/i.test(text) && !/\bdublad[oa]\b|\bdual\b/i.test(text))
     found.delete('pt-BR')
-  // Torrentio flags only the languages besides English; a subtitled
-  // Portuguese release keeps the original audio.
+  return [...found]
+}
+
+/** Ranking assumes English for untagged releases. Subtitle selection needs
+ * evidence of the active language, even when only one language is listed. */
+function audioOf(text: string) {
+  const languages = namedLanguages(text)
   const ambiguousAudio =
-    !found.size ||
+    !languages.length ||
     /(?:^|[^a-z])(?:dual|multi)(?:audio)?(?:[^a-z]|$)/i.test(text)
   return {
-    audio: found.size ? [...found] : ['en'],
+    audio: languages.length ? languages : ['en'],
     ambiguousAudio: ambiguousAudio || undefined,
   }
 }

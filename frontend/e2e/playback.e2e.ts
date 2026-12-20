@@ -1934,6 +1934,23 @@ function playbackTracks(page: Page) {
   return { switchSource, switchAudio, addSubtitles }
 }
 
+function updateAudio(video: Locator, language: string, length = 2) {
+  return video.evaluate(
+    (v: HTMLVideoElement, { tag, count }) => {
+      const audio = (
+        v as HTMLVideoElement & {
+          audioTracks: EventTarget & ArrayLike<{ language: string }>
+        }
+      ).audioTracks
+      Object.assign(audio, { length: count })
+      audio[0]!.language = tag
+      audio.dispatchEvent(new Event('change'))
+      return v.textTracks[0]?.mode
+    },
+    { tag: language, count: length },
+  )
+}
+
 async function verifyPlaybackPanels(
   page: Page,
   info: import('@playwright/test').TestInfo,
@@ -1977,30 +1994,15 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   const video = page.getByLabel('Reprodução do filme')
   const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
   expect(await addSubtitles(true)).toBe('showing')
-  const updateAudio = (language: string, length = 2) =>
-    video.evaluate(
-      (v: HTMLVideoElement, { tag, count }) => {
-        const audio = (
-          v as HTMLVideoElement & {
-            audioTracks: EventTarget & ArrayLike<{ language: string }>
-          }
-        ).audioTracks
-        Object.assign(audio, { length: count })
-        audio[0]!.language = tag
-        audio.dispatchEvent(new Event('change'))
-        return v.textTracks[0]?.mode
-      },
-      { tag: language, count: length },
-    )
-  expect(await updateAudio('por')).toBe('disabled')
-  expect(await updateAudio('und')).toBe('showing')
-  expect(await updateAudio('und', 1)).toBe('disabled')
-  expect(await updateAudio('en')).toBe('showing')
+  expect(await updateAudio(video, 'por')).toBe('disabled')
+  expect(await updateAudio(video, 'und')).toBe('showing')
+  expect(await updateAudio(video, 'und', 1)).toBe('disabled')
+  expect(await updateAudio(video, 'en')).toBe('showing')
   await verifyPlaybackPanels(page, info)
   await switchSource('Fonte 2')
   expect(await addSubtitles()).toBe('showing')
-  expect(await updateAudio('und', 1)).toBe('showing')
-  expect(await updateAudio('en')).toBe('showing')
+  expect(await updateAudio(video, 'und', 1)).toBe('showing')
+  expect(await updateAudio(video, 'en')).toBe('showing')
   expect(await switchAudio('pt')).toBe('disabled')
   expect(await switchAudio('en')).toBe('showing')
   expect(await switchAudio('pt')).toBe('disabled')
