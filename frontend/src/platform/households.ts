@@ -1,3 +1,4 @@
+import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
   playbackFile,
@@ -2137,6 +2138,7 @@ async function addonPlayback(
   body: Record<string, unknown>,
   key: string,
   authorize: () => Promise<Outcome<PlaybackCredential>>,
+  failures: Map<string, string>,
   signal?: AbortSignal,
 ) {
   const title = await addonTitle(engine, request, body)
@@ -2145,7 +2147,7 @@ async function addonPlayback(
   const resolved = await resolveAddon(
     request,
     key,
-    { ...sourceOptions(body), signal },
+    { ...sourceOptions(body), failures, signal },
     check,
   )
   if (resolved instanceof Response) return resolved
@@ -2201,6 +2203,7 @@ function addonSource(
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
+    preparingOnly: body.preparingOnly === true,
     step:
       body.step === true && strings(body.failedFiles) && body.manual !== true,
     links: strings(body.links)
@@ -2410,7 +2413,17 @@ async function resolvePlayback(
   owner?: Owner,
   signal?: AbortSignal,
 ) {
-  const answer = await sourceAnswer(engine, token, body, owner, signal)
+  const failures = new Map<string, string>()
+  let answer = await sourceAnswer(engine, token, body, failures, owner, signal)
+  // A concurrent read may have ruled out a file even when its peer
+  // ends the request with a service error. Keep it out of explicit retries.
+  if (failures.size) {
+    const data = (await answer.json()) as Record<string, unknown>
+    answer = Response.json(
+      { ...data, failures: Object.fromEntries(failures) },
+      { status: answer.status, headers: answer.headers },
+    )
+  }
   return body.details === true && answer.status === 200
     ? withFilm(engine, body, answer, owner)
     : answer
@@ -2445,6 +2458,7 @@ async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
+  failures: Map<string, string>,
   owner?: Owner,
   signal?: AbortSignal,
 ) {
@@ -2469,6 +2483,7 @@ async function sourceAnswer(
           body,
           access.output.key,
           authorizePlayback,
+          failures,
           signal,
         )
       : torrentPlayback(engine, request, body)
@@ -2482,6 +2497,7 @@ async function sourceAnswer(
     options,
     access.output,
     authorizePlayback,
+    failures,
     signal,
   )
 }
@@ -2643,10 +2659,11 @@ async function curatedPlayback(
   options: PlaybackSource[],
   credential: PlaybackCredential,
   authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
+  failures: Map<string, string>,
   signal?: AbortSignal,
 ) {
   const { from } = request
-  const { cap, failedFiles, step } = sourceOptions(body)
+  const { cap, failedFiles, step, preparingOnly } = sourceOptions(body)
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
       cap === undefined ||
@@ -2659,11 +2676,19 @@ async function curatedPlayback(
       body.manual === true
         ? choices.filter((c) => c.next === from + 1)
         : choices,
-      { from, failedFiles, step, signal, resolution: body.resolution },
+      failures,
+      {
+        from,
+        failedFiles,
+        step,
+        preparingOnly,
+        signal,
+        resolution: body.resolution,
+      },
       async (key) => {
         const current = await authorizePlayback()
         if (current.exitCode !== 0) return playbackDenied(current.output.error)
-        return sameService(current.output, key)
+        return key === undefined || sameService(current.output, key)
           ? null
           : response({ error: 'unauthorized' }, 401)
       },
@@ -2682,6 +2707,8 @@ async function curatedPlayback(
     url,
     next,
     remaining: selected.remaining,
+    rejectedFiles: selected.rejectedFiles,
+    skipped: selected.rejectedFiles?.length,
     fileId: failedFiles && selected.fileId,
     title,
     ...audio,
@@ -2757,11 +2784,12 @@ function playbackChoices(
 async function authorizedLink(
   authorized: ReturnType<typeof playbackChoices>[number]['authorized'],
   signal: AbortSignal,
-  revalidate: (key: string) => Promise<Response | null>,
+  revalidate: (key?: string) => Promise<Response | null>,
 ) {
   if (!('key' in authorized)) return authorized.url
   if (signal.aborted) return addonFailure('provider_unavailable')
   const result = await premiumize(authorized, signal)
+  if (signal.aborted) return addonFailure('provider_unavailable')
   // A provider round trip can outlive the grant or a service change.
   return (await revalidate(authorized.key)) ?? result
 }
@@ -2784,31 +2812,95 @@ function eligibleSources(
   )
 }
 
-function playbackDeadline(cancel?: AbortSignal) {
-  const deadline = AbortSignal.timeout(8000)
+function playbackDeadline(cancel?: AbortSignal, ms = 8000) {
+  const deadline = AbortSignal.timeout(ms)
   return cancel ? AbortSignal.any([cancel, deadline]) : deadline
+}
+
+async function recoverCurated(
+  choices: ReturnType<typeof playbackChoices>,
+  failures: Map<string, string>,
+  cancel: AbortSignal | undefined,
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
+  const seen = new Set<string>()
+  const candidates = choices.filter(({ authorized }) => {
+    const id = playbackFile(authorized)
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+  // Leave the host time for the final access check and episode extras.
+  const signal = playbackDeadline(cancel, 45000)
+  try {
+    const { candidate, result, failed } = await rankedRecovery(
+      candidates,
+      signal,
+      async ({ authorized }, work) => {
+        const url = await authorizedLink(authorized, work, revalidate)
+        work.throwIfAborted()
+        if (url instanceof Response) throw url
+        if (!url) failures.set(playbackFile(authorized), 'no_source')
+        return url
+      },
+      'link',
+    )
+    if (!candidate) {
+      const fileId = playbackFile(candidates[0]!.authorized)
+      failures.delete(fileId)
+      return unavailableFile({
+        fileId,
+        next: candidates[0]!.next,
+        remaining: 0,
+      })
+    }
+    const denied = await revalidate(
+      'key' in candidate.authorized ? candidate.authorized.key : undefined,
+    )
+    if (denied) return denied
+    signal.throwIfAborted()
+    return {
+      url: result,
+      next: candidate.next,
+      fileId: playbackFile(candidate.authorized),
+      resolution: candidate.resolution,
+      remaining: candidates.length - failed.length - 1,
+      rejectedFiles: failed.length
+        ? failed.map((c) => playbackFile(c.authorized))
+        : undefined,
+    }
+  } catch (error) {
+    return error instanceof Response
+      ? error
+      : addonFailure('provider_unavailable')
+  }
 }
 
 async function nextSource(
   choices: ReturnType<typeof playbackChoices>,
+  failures: Map<string, string>,
   {
     from,
     failedFiles,
     step,
+    preparingOnly,
     signal: cancel,
     resolution,
   }: {
     from: number
     failedFiles: ReadonlySet<string> | undefined
     step: boolean
+    preparingOnly: boolean
     signal: AbortSignal | undefined
     resolution: unknown
   },
-  revalidate: (key: string) => Promise<Response | null>,
+  revalidate: (key?: string) => Promise<Response | null>,
 ) {
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
-  const signal = playbackDeadline(cancel)
   const candidates = eligibleSources(choices, from, failedFiles, resolution)
+  if (step && !preparingOnly && failedFiles?.size && candidates.length > 1)
+    return recoverCurated(candidates, failures, cancel, revalidate)
+  const signal = playbackDeadline(cancel)
   const remaining = step
     ? remainingFiles(candidates.map((c) => c.authorized))
     : undefined
@@ -2825,6 +2917,7 @@ async function nextSource(
     if (url)
       return {
         url,
+        rejectedFiles: undefined,
         remaining,
         fileId: playbackFile(authorized),
         next: source.next,

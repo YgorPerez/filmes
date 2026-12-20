@@ -638,3 +638,66 @@ test.each([429, 451])(
     expect(magnets(asked)).toEqual([])
   },
 )
+
+test('recovery inspects two downloaded torrents, refills a dead backup and opens only the preferred file', async () => {
+  const hashes = ['a', 'b', 'c'].map((c) => c.repeat(40))
+  const addon = {
+    name: 'held',
+    streams: async () =>
+      hashes.map((hash) => ({ hash, audio: [], addons: ['held'] })),
+  }
+  const preferred = Promise.withResolvers<Response>()
+  const refill = Promise.withResolvers<void>()
+  const paths: string[] = []
+  const info = () =>
+    Response.json({
+      status: 'downloaded',
+      files: [{ id: 1, path: 'a.mp4', selected: 1 }],
+      links: ['https://real-debrid.com/d/selected'],
+    })
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname.split('/').at(-1)!
+    paths.push(path)
+    if (path === 'torrents')
+      return Response.json(
+        hashes.map((hash, i) => ({
+          hash,
+          id: 'held' + i,
+          status: 'downloaded',
+        })),
+      )
+    if (path === 'held0') return preferred.promise
+    if (path === 'held1') return Response.json({ status: 'dead' })
+    if (path === 'held2') {
+      refill.resolve()
+      return info()
+    }
+    if (path === 'link')
+      return Response.json({ download: 'https://cdn.example/play' })
+    return new Response(null, { status: 500 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const play = resolveAddon(
+    film,
+    'held',
+    { ...pt, step: true, failedFiles: new Set(['previous']) },
+    allow,
+    [addon],
+  )
+  await refill.promise
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(paths).toEqual(['torrents', 'held0', 'held1', 'held2'])
+  preferred.resolve(info())
+  expect(await play).toMatchObject({
+    next: 1,
+    remaining: 1,
+    rejectedFiles: [expect.any(String)],
+  })
+  expect(paths).toEqual(['torrents', 'held0', 'held1', 'held2', 'link'])
+})

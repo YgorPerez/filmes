@@ -1,4 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
+import { rankedRecovery } from './ranked-recovery'
 import { playbackFile, remainingFiles, untried } from './playback-file'
 import { addons as listed } from './addons/index'
 import {
@@ -261,23 +262,29 @@ async function held(key: string, signal: AbortSignal) {
         reply.status,
       )
     const rows: unknown = reply.ok ? await reply.json() : []
-    if (!Array.isArray(rows)) return new Set<string>()
-    return new Set(
-      rows.flatMap((row) =>
-        record(row) &&
-        row.status === 'downloaded' &&
-        typeof row.hash === 'string'
-          ? [row.hash.toLowerCase()]
-          : [],
-      ),
-    )
+    const downloaded = new Map<string, string>()
+    if (Array.isArray(rows))
+      for (const row of rows) {
+        if (
+          record(row) &&
+          row.status === 'downloaded' &&
+          typeof row.hash === 'string'
+        )
+          downloaded.set(
+            row.hash.toLowerCase(),
+            typeof row.id === 'string' && /^\w+$/.test(row.id) ? row.id : '',
+          )
+      }
+    return downloaded
   } catch (error) {
     if (error instanceof ProviderFailure) throw error
-    return new Set<string>()
+    return new Map<string, string>()
   }
 }
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   signal?: AbortSignal
+  failures?: Map<string, string>
+  preparingOnly?: boolean
   step?: boolean
   links?: string[]
   blocked?: ReadonlySet<string>
@@ -363,6 +370,90 @@ function candidateFailure(
   return previous
 }
 
+type Candidate = Stream & { next: number }
+
+/** The account listing is just a hint. Inspect existing downloads without
+ * touching their selection. Only the chosen file can request a new link. */
+async function inspectHeld(
+  source: Candidate,
+  id: string | undefined,
+  key: string,
+  signal: AbortSignal,
+) {
+  if (!id) return {}
+  const { data } = await call(key, signal, 'info', 'torrents/info/' + id)
+  if (['error', 'virus', 'dead', 'magnet_error'].includes(String(data.status)))
+    fail('no_source')
+  if (typeof data.hash === 'string' && data.hash.toLowerCase() !== source.hash)
+    fail('no_source')
+  const files = availableFiles(data)
+  if (!files || data.status !== 'downloaded' || !Array.isArray(data.links))
+    return {}
+  const file = chooseFile(files, source)
+  if (file.selected !== 1) return {}
+  return { files, file, links: data.links as unknown[] }
+}
+
+async function recoveryOpening(
+  candidates: Candidate[],
+  key: string,
+  signal: AbortSignal,
+  options: SourceOptions,
+  cached: Map<string, string>,
+) {
+  const rejected = new Set<string>()
+  const attempted = new Set(options.links)
+  let failure = 'no_source'
+  const { candidate, result } = await rankedRecovery(
+    candidates,
+    signal,
+    async (source, work) => {
+      try {
+        return await inspectHeld(source, cached.get(source.hash), key, work)
+      } catch (error) {
+        work.throwIfAborted()
+        failure = candidateFailure(error, source, rejected, 'no_source')
+        options.failures?.set(playbackFile(source), failure)
+        rejected.add(playbackFile(source))
+        return null
+      }
+    },
+    'metadata',
+  )
+  const selected = candidate ?? candidates[0]!
+  if (result) {
+    try {
+      signal.throwIfAborted()
+      const opened = result.files
+        ? await unrestricted(
+            key,
+            signal,
+            result.files,
+            result.links,
+            result.file,
+            attempted,
+          )
+        : await readLink(selected, key, signal, attempted)
+      return { ...opened, selected, skipped: rejected.size, rejected }
+    } catch (error) {
+      failure = candidateFailure(error, selected, rejected, 'no_source')
+    }
+  }
+  const fileId = playbackFile(selected)
+  failure = options.failures?.get(fileId) ?? failure
+  options.failures?.delete(fileId)
+  rejected.delete(fileId)
+  return {
+    advance: {
+      fileId,
+      next: selected.next,
+      reason: failure,
+      links: [...attempted],
+      remaining: remainingFiles(candidates) - rejected.size,
+    },
+  }
+}
+
 /** The first of `candidates` whose file Real-Debrid opens (#2092): a dead
  * torrent or one without the file gives way to the next, a file still being
  * prepared too; an outage or a refused key ends the attempt at once. Out of
@@ -413,12 +504,14 @@ async function rankedCandidates(
     discover(media, deadline, from),
     held(key, signal),
   ])
-  const choices = numbered(rank(streams, { ...options, debrid: true, cached }))
+  const choices = numbered(
+    rank(streams, { ...options, debrid: true, cached: new Set(cached.keys()) }),
+  )
   const allowed = options.blocked?.size
     ? choices.filter((c) => !options.blocked?.has(playbackFile(c)))
     : choices
   const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
-  return { allowed, compatible, signal }
+  return { allowed, compatible, signal, cached }
 }
 
 export async function resolveAddon(
@@ -429,7 +522,7 @@ export async function resolveAddon(
   from: readonly Addon[] = listed,
 ) {
   try {
-    const { allowed, compatible, signal } = await rankedCandidates(
+    const { allowed, compatible, signal, cached } = await rankedCandidates(
       media,
       key,
       options,
@@ -439,14 +532,20 @@ export async function resolveAddon(
     const denied = await authorize()
     if (denied) return denied
     signal.throwIfAborted()
-    const opened = await firstOpening(
-      options.step
-        ? compatible
-        : compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH),
-      key,
-      signal,
-      options,
-    )
+    const opened =
+      options.step &&
+      !options.preparingOnly &&
+      options.failedFiles?.size &&
+      compatible.some((c) => cached.get(c.hash))
+        ? await recoveryOpening(compatible, key, signal, options, cached)
+        : await firstOpening(
+            options.step
+              ? compatible
+              : compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH),
+            key,
+            signal,
+            options,
+          )
     if (opened.advance) return { advance: opened.advance }
     const { selected, url, skipped, rejected } = opened
     return {
@@ -455,7 +554,9 @@ export async function resolveAddon(
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
       linkId: options.step ? opened.linkId : undefined,
-      remaining: options.step ? remainingFiles(compatible) : undefined,
+      remaining: options.step
+        ? remainingFiles(compatible) - rejected.size
+        : undefined,
       fileId: options.failedFiles && playbackFile(selected),
       next: selected.next,
       /** Sources before it that did not open (#2092). */

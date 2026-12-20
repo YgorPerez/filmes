@@ -1319,3 +1319,131 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
     ['Finder resolver no_source', 'add/rejected', 451, 35],
   ])
 })
+
+test('Finder playback gives the preferred file five seconds from an authorized backup link', async () => {
+  const { api, deviceToken, provider, link } =
+    await premiumizePlayback(useFixture())
+  const preferred = Promise.withResolvers<Response>()
+  const backup = Promise.withResolvers<Response>()
+  const started = Promise.withResolvers<void>()
+  provider
+    .mockImplementationOnce(() => preferred.promise)
+    .mockImplementationOnce(() => {
+      started.resolve()
+      return backup.promise
+    })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const done = vi.fn<(answer: Response) => void>()
+  const playing = api('resolver', deviceToken, {
+    ...playback,
+    step: true,
+    failedFiles: ['previous'],
+  }).then(done)
+  await started.promise
+  await vi.advanceTimersByTimeAsync(4000)
+  backup.resolve(
+    Response.json({
+      status: 'success',
+      content: [{ type: 'file', id: 'approved', link }],
+    }),
+  )
+  await vi.advanceTimersByTimeAsync(4999)
+  expect(done).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await playing
+  expect(await done.mock.calls[0]![0].json()).toMatchObject({
+    url: link,
+    next: 5,
+    remaining: 1,
+  })
+  expect(provider.mock.calls[0]![1].signal?.aborted).toBe(true)
+  preferred.resolve(new Response(null, { status: 429 }))
+  expect(done).toHaveBeenCalledTimes(1)
+})
+
+test.each(['preferred', 'missing', 'throttled', 'cancelled'] as const)(
+  'Finder playback after an initial rejection with a ready backup and a %s first choice',
+  async (outcome) => {
+    const { provider, engine, deviceToken, link, api } =
+      await premiumizePlayback(useFixture())
+    const file = {
+      ...playback,
+      service: 'premiumize',
+      folder: 'library',
+      verifiedCrossNetwork: true,
+    }
+    sources(
+      ...['bad', 'first', 'first', 'second', 'third'].map((id) => ({
+        ...file,
+        file: id,
+      })),
+    )
+    const missing = () => Response.json({ status: 'success', content: [] })
+    const ready = (id: string) =>
+      Response.json({
+        status: 'success',
+        content: [{ id, type: 'file', link: link + '?' + id }],
+      })
+    const preferred = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<void>()
+    provider
+      .mockResolvedValueOnce(missing())
+      .mockImplementationOnce(() => preferred.promise)
+      .mockImplementationOnce(async () => {
+        started.resolve()
+        return ready('second')
+      })
+    const first = await api('resolver', deviceToken, {
+      ...playback,
+      step: true,
+      failedFiles: [],
+    })
+    const { advance } = (await first.json()) as { advance: { fileId: string } }
+    expect(provider).toHaveBeenCalledTimes(1)
+    const controller = new AbortController()
+    const playing = tvRequest(
+      new Request(tvOrigin + '/api/tv/resolver', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + deviceToken,
+        },
+        body: JSON.stringify({
+          ...playback,
+          step: true,
+          failedFiles: [advance.fileId],
+          from: 1,
+        }),
+      }),
+      'resolver',
+      engine,
+      tvPairing(() => 0),
+      tvOrigin,
+    )
+    await started.promise
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    if (outcome === 'cancelled') controller.abort()
+    else
+      preferred.resolve(
+        outcome === 'preferred'
+          ? ready('first')
+          : outcome === 'missing'
+            ? missing()
+            : new Response(null, { status: 429 }),
+      )
+    const result = await (await playing).json()
+    const expected = {
+      preferred: { url: link + '?first', next: 2, remaining: 2 },
+      missing: { url: link + '?second', next: 4, remaining: 1, skipped: 1 },
+      cancelled: { error: 'provider_unavailable' },
+      throttled: { error: 'provider_unavailable' },
+    }
+    expect(result).toMatchObject(expected[outcome])
+    expect(provider).toHaveBeenCalledTimes(3)
+    expect(provider.mock.calls[1]![1].signal?.aborted).toBe(true)
+  },
+)

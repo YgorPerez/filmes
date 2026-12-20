@@ -679,6 +679,7 @@ async function post(
   data: object,
   trace?: ResolverTrace,
   signal?: AbortSignal,
+  remember?: (failures?: Record<string, string>) => void,
 ) {
   const response = await send(
     (shared ? '/api/casa/' : '/api/tv/') + action,
@@ -714,8 +715,10 @@ async function post(
     const data = (await response.json().catch(() => null)) as {
       error?: string
       tried?: number
+      failures?: Record<string, string>
       torrents?: Torrent[]
     } | null
+    if (!signal?.aborted) remember?.(data?.failures)
     const tried = typeof data?.tried === 'number' ? data.tried : 0
     const { status } = response
     const header = response.headers.get('X-Finder-Error')
@@ -1081,6 +1084,8 @@ function useSource(
     controller.current = work
     const recovery = {
       failedFiles: manual ? [] : [...failedFiles.current, ...preparing.current],
+      preparingOnly: () =>
+        !failedFiles.current.size && preparing.current.size > 0,
       blocked: blocked.current,
       manual: manual || undefined,
       remaining: mediaFailed ? source?.remaining : undefined,
@@ -1303,6 +1308,7 @@ type RecoveryOptions = {
   remaining?: number
   signal: AbortSignal
   links: string[]
+  preparingOnly: () => boolean
   progress: () => void
   blocked: Set<string>
   exclude: (id: string, reason: string) => void
@@ -1328,9 +1334,26 @@ function useLocalEngine(props: FilmPlayerProps) {
   })
   async function request<T>(
     data: object,
-    { trace, manual, failedFiles, links, signal, blocked }: RecoveryOptions,
+    {
+      trace,
+      manual,
+      failedFiles,
+      links,
+      signal,
+      blocked,
+      preparingOnly,
+      exclude,
+      skipped,
+    }: RecoveryOptions,
   ) {
     signal.throwIfAborted()
+    function remember(failures?: Record<string, string>) {
+      for (const [id, reason] of Object.entries(failures ?? {})) {
+        if (failedFiles.includes(id)) continue
+        failedFiles.push(id)
+        exclude(id, reason)
+      }
+    }
     const finish = trace()
     const response = await post(
       props,
@@ -1340,17 +1363,26 @@ function useLocalEngine(props: FilmPlayerProps) {
         manual,
         failedFiles,
         step: true,
+        preparingOnly: preparingOnly() || undefined,
         links,
         blocked: [...blocked],
       },
       finish,
       signal,
+      remember,
     )
     const value = (await response.json().catch(() => {
       finish(response, 'malformed')
       throw new PlaybackProblem('app_error')
-    })) as T & { advance?: Advance; fileId?: string }
+    })) as T & {
+      advance?: Advance
+      fileId?: string
+      failures?: Record<string, string>
+    }
     signal.throwIfAborted()
+    remember(value.failures)
+    if (value.advance)
+      for (const _ of Object.keys(value.failures ?? {})) skipped()
     finish(response, value.advance?.reason, true)
     if (value.advance) throw new AdvanceSource(value.advance)
     if (
