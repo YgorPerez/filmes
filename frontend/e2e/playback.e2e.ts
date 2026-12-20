@@ -3046,10 +3046,7 @@ test('Remover de Continuar assistindo takes a film out of the home row and the f
   await expect(card).toBeVisible()
 })
 
-test('retry after a silent file and a failed replacement resumes across reordered files', async ({
-  page,
-}) => {
-  await loginAsBruno(page)
+async function simulateReorderedFiles(page: Page) {
   const requests: string[][] = []
   await page.route('**/api/tv/resolver', async (route) => {
     const { failedFiles = [] } = route.request().postDataJSON() as {
@@ -3084,6 +3081,14 @@ test('retry after a silent file and a failed replacement resumes across reordere
   await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
     route.abort('connectionrefused'),
   )
+  return requests
+}
+
+test('retry after a silent file and a failed replacement resumes across reordered files', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const requests = await simulateReorderedFiles(page)
   await page.goto('/filme/tt9000303')
   const start = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,
