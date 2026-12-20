@@ -454,6 +454,13 @@ void test('first verified profile stays available and shared snapshots refuse wr
   await settle()
   await assert.rejects(pages.request('conta', { op: 'agir', path: 'seguir' }))
   assert.equal(writes, 0)
+  online = true
+  await pages.request('conta', {
+    op: 'agir',
+    path: 'editar',
+    body: { person: 'ana' },
+  })
+  assert.equal(writes, 1)
 })
 
 void test('a group in Explore needs every profile unlocked and is forgotten with any member', async () => {

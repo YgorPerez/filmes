@@ -331,7 +331,14 @@ export async function saveAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const { query, ...list } = request.data
+  return applyListEdit(request.data, poster, engine)
+}
+export async function applyListEdit(
+  data: ListEdit,
+  poster: Owner,
+  engine: Engine,
+) {
+  const { query, ...list } = data
   const editor = listEditorPath(list.id)
   const outcome = await runListSave(engine, poster, list)
   if (outcome.exitCode !== 0) return refused(editor, refusalOf(outcome))
@@ -388,7 +395,7 @@ const serve =
   }
 
 export const serveCreate = serve(createAction)
-export const serveSave = serve(saveAction)
+
 export const serveRemove = serve(removeAction)
 export const serveClone = serve(cloneAction)
 

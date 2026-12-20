@@ -1,3 +1,5 @@
+import { editResult, storageFailed } from './edit-feedback'
+import { listVersion } from './edits'
 import { useCallback, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -99,7 +101,14 @@ function useListControls({
   const act = useAct(nav.account)
   const { list } = view
   const save = async (change: Parameters<typeof listSaveBody>[1]) => {
-    if (await act.run('lista-salvar', listSaveBody(list, change))) saved()
+    try {
+      const result = await nav.account
+        .edits(nav.me)
+        .save({ version: listVersion(list), list: listSaveBody(list, change) })
+      if (editResult(result)) saved()
+    } catch {
+      storageFailed()
+    }
   }
   const remove = () =>
     Alert.alert(`Excluir "${list.title}"?`, 'A Lista sai para sempre.', [

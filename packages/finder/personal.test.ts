@@ -328,3 +328,30 @@ await test('she opens a page of the site signed in: the native side asks for the
     ],
   )
 })
+
+await test('phone persists before sending and leaves edits pending on refused authentication', async () => {
+  let rows: unknown[] = []
+  let online = false
+  const account = personalClient(async (_, body) => {
+    if (body.op === 'edicoes') {
+      if (body.rows) rows = body.rows as unknown[]
+      return { rows, id: '12345678-1234-1234-1234-123456789012' }
+    }
+    if (online) return { to: '/filme/tt9000403' }
+    throw Object.assign(Error('expired'), { code: 'pair' })
+  })
+  const edits = account.edits('bruno')
+  assert.deepEqual(
+    await edits.save({
+      film: 'tt9000403',
+      input: { action: 'registrar' },
+      version: 'v',
+    }),
+    { locked: true },
+  )
+  const [edit] = await edits.pending()
+  assert.ok(edit)
+  online = true
+  await edits.retry(edit)
+  assert.deepEqual(await edits.pending(), [])
+})

@@ -51,6 +51,30 @@ class PersonalAccountTest {
         "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
     ))
 
+    @Test fun pendingEditsRequireFreshVerificationAndSurviveLeavingTheHousehold() {
+        val site = site()
+        val phone = PersonalAccount(site.client, records)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        site.routes["/api/pessoal/perfil"] = mutableListOf(
+            200 to """{"profile":{"handle":"bruno"}}""", 200 to """{"profile":{"handle":"bruno"}}""",
+        )
+        val ask = JSONObject().put("person", "bruno")
+        assertThrows(IllegalArgumentException::class.java) { phone.edits(ask) }
+        phone.read("perfil")
+        phone.edits(JSONObject("""{"person":"bruno","rows":[{"id":"one"}]}"""))
+        val restarted = PersonalAccount(site.client, records)
+        assertThrows(IllegalArgumentException::class.java) { restarted.edits(ask) }
+        restarted.read("perfil")
+        val store = FinderStore(app, key = { key })
+        assertTrue(store.pendingSync())
+        store.signOut()
+        assertEquals(1, restarted.edits(ask).getJSONArray("rows").length())
+        restarted.signOut()
+        assertFalse(store.pendingSync())
+    }
+
     @Test fun personalProgressRequiresThePhoneGrant() {
         val site = site()
         val account = PersonalAccount(site.client, records)

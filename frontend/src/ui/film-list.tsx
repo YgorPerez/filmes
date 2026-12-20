@@ -1,10 +1,6 @@
-import {
-  removeList,
-  saveList,
-  editOf,
-  cloneList,
-  createList,
-} from '#/content/lists'
+import { saveEdit } from '#/content/edits'
+import { listVersion } from '@filmes/finder/edits'
+import { removeList, editOf, cloneList, createList } from '#/content/lists'
 import { MutationForm } from '#/ui/post-form'
 import type {
   FilmListJson,
@@ -373,7 +369,14 @@ function Editor({
         done && <Notice tone="ok">{MY_LISTS_COPY.done[done]}</Notice>
       )}
       <MutationForm
-        submit={(_, form) => saveList({ data: editOf(list.id, items, form) })}
+        submit={(_, form) =>
+          saveEdit({
+            id: crypto.randomUUID(),
+            person: list.owner,
+            version: listVersion(list),
+            list: editOf(list.id, items, form),
+          })
+        }
         className="flex flex-col gap-6"
         onSubmit={() => {
           sent.current = true

@@ -386,11 +386,39 @@ const filmActionMutation = createServerFn({ method: 'POST' })
       parameter(data.film),
     )
   })
-export const filmActionSubmit = submit(filmActionMutation, (form, url) => ({
+const directFilmAction = submit(filmActionMutation, (form, url) => ({
   film: segment(url, 2),
   input: filmActionInput.read(form),
 }))
 
+export async function filmActionSubmit(address: string, form: FormData) {
+  const person = form.get('_reader')
+  const title = form.get('_title')
+  const version = form.get('_version')
+  const input = filmActionInput.read(form)
+  if (
+    typeof person === 'string' &&
+    typeof version === 'string' &&
+    [
+      'nota',
+      'registrar',
+      'vez',
+      'nao-vi',
+      'quero-ver',
+      'tirar-da-lista',
+    ].includes(input.action ?? '')
+  ) {
+    const { saveEdit } = await import('./edits')
+    return saveEdit({
+      id: crypto.randomUUID(),
+      person,
+      version,
+      film: segment(new URL(address, 'https://app.invalid')),
+      input: { ...input, title: typeof title === 'string' ? title : '' },
+    })
+  }
+  return directFilmAction(address, form)
+}
 const nominateFromGalleryMutation = createServerFn({ method: 'POST' })
   .validator(nominateFromGalleryInput.decode)
   .handler(async ({ data }) => {

@@ -1,4 +1,5 @@
-import { personalClient } from '@filmes/finder/personal'
+import { listVersion } from '@filmes/finder/edits'
+import { listSaveBody, personalClient } from '@filmes/finder/personal'
 import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
@@ -67,7 +68,13 @@ async function signedIn(
     personalRequest(
       new Request(tvOrigin + '/api/pessoal/' + path, init),
       path.split('?')[0]!,
-      { verify, engine, reads, cursorKey },
+      {
+        verify,
+        engine,
+        reads,
+        cursorKey,
+        receipts: fixture.root + '/receipts.sqlite',
+      },
     )
   const bearer = (token: string) => ({
     headers: { authorization: 'Bearer ' + token },
@@ -757,4 +764,93 @@ test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (
     next: 'T1E2',
   })
   await checkIndependentActivity()
+})
+
+test('manual personal edits replay one receipt and compare the current watch before a new write', async () => {
+  const fixture = useFixture()
+  const { ask, bearer } = await signedIn(fixture)
+  const edit = {
+    id: crypto.randomUUID(),
+    person: 'bruno',
+    film: 'tt9000403',
+    input: { action: 'nota', rating: '7' },
+    version: '[null,null,null]',
+  }
+  const send = (body: typeof edit) =>
+    ask('editar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: JSON.stringify(body),
+    }).then((r) => r.json() as Promise<{ to: string; conflict: string }>)
+  expect(await send({ ...edit, person: 'vera' })).toEqual({ locked: true })
+  const saved = await send(edit)
+  expect(saved.to).toContain('feito=nota')
+  expect(await send(edit)).toEqual(saved)
+  const next = {
+    ...edit,
+    id: crypto.randomUUID(),
+    input: { action: 'nota', rating: '9' },
+  }
+  const conflict = await send(next)
+  expect(conflict.conflict).toBeTruthy()
+  expect((await send({ ...next, version: conflict.conflict })).to).toContain(
+    'feito=nota',
+  )
+  expect(await send(edit)).toEqual(saved)
+})
+
+test('two simultaneous offline ratings cannot overwrite each other without confirmation', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const send = (rating: string) =>
+    ask('editar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        person: 'bruno',
+        film: 'tt9000403',
+        input: { action: 'nota', rating },
+        version: '[null,null,null]',
+      }),
+    }).then((r) => r.json())
+  const results = await Promise.all([send('7'), send('9')])
+  expect(results).toContainEqual({ conflict: expect.any(String) })
+  expect(results).toContainEqual({ to: expect.stringContaining('feito=nota') })
+})
+
+test('the phone compares the whole personal Lista even after same-day edits and remembers a confirmed replacement', async () => {
+  const { ask, bearer, ranked } = await withLists(useFixture())
+  const read = async () =>
+    (
+      (await (
+        await ask('lista?id=' + ranked, bearer('phone'))
+      ).json()) as ListView
+    ).list
+  const original = await read()
+  const first = {
+    person: 'bruno',
+    id: crypto.randomUUID(),
+    version: listVersion(original),
+    list: listSaveBody(original, { title: 'Outra edição' }),
+  }
+  const send = async (edit: typeof first) =>
+    (await (await act(ask, 'editar', edit)).json()) as {
+      to?: string
+      conflict?: string
+    }
+  const saved = await send(first)
+  expect(saved.to).toContain('feito=salva')
+  const second = {
+    ...first,
+    id: crypto.randomUUID(),
+    list: listSaveBody(original, { title: 'Minha edição' }),
+  }
+  const { conflict } = await send(second)
+  expect((await read()).title).toBe('Outra edição')
+  expect(conflict).toBeTruthy()
+  expect((await send({ ...second, version: conflict! })).to).toContain(
+    'feito=salva',
+  )
+  expect(await send(first)).toEqual(saved)
+  expect((await read()).title).toBe('Minha edição')
 })

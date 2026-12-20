@@ -2256,14 +2256,6 @@ function Finder() {
                       }
                     />
                   </View>
-                  <Ratings
-                    key={JSON.stringify([film.id, ...attendees])}
-                    viewers={viewers}
-                    save={async (ratings) => {
-                      await client.watched(film.id, attendees, ratings)
-                      setViewingRevision((revision) => revision + 1)
-                    }}
-                  />
                 </View>
               )}
               {resume && cardInfo(resume).continuing && (
@@ -2307,6 +2299,22 @@ function Finder() {
                 <Text className="text-body-l text-fg">{film.synopsis}</Text>
               )}
               <TitleSections
+                title={film.title}
+                group={viewers.length > 1}
+                registration={
+                  !device.television &&
+                  film.kind !== 'show' && (
+                    <Ratings
+                      key={JSON.stringify([film.id, ...attendees])}
+                      viewers={viewers}
+                      save={async (ratings) => {
+                        await client.watched(film.id, attendees, ratings)
+                        setViewingRevision((revision) => revision + 1)
+                      }}
+                    />
+                  )
+                }
+                account={account}
                 key={JSON.stringify([chooser.person, film.id, viewingRevision])}
                 name={chooser.name}
                 listen={pages.listen}

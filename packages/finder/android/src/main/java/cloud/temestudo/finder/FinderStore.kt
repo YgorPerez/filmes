@@ -279,7 +279,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     }
 
     fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null
-    fun pendingSync() = hasEvents() || preferences.read(1) != null
+    fun pendingSync() = preferences.read(EDIT_SLOT) != null || hasEvents() || preferences.read(1) != null
 
     private fun events() = preferences.read(PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()
 

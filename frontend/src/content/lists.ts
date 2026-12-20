@@ -287,13 +287,6 @@ export const removeList = createServerFn({ method: 'POST' })
     return serveRemove({ ...requestContext(), data })
   })
 
-export const saveList = createServerFn({ method: 'POST' })
-  .validator(listEdit)
-  .handler(async ({ data }) => {
-    const { serveSave } = await import('#/platform/lists')
-    return serveSave({ ...requestContext(), data })
-  })
-
 export const historyInput = input({
   action: 'acao',
   origin: 'origem',
