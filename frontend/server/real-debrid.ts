@@ -19,6 +19,7 @@ class ProviderFailure extends Failure {
   constructor(
     message: string,
     readonly diagnostic: string,
+    readonly upstreamStatus?: number,
   ) {
     super(message)
   }
@@ -56,6 +57,7 @@ async function call(
   path: string,
   fields?: Record<string, string>,
 ) {
+  let status: number | undefined
   try {
     const reply = await fetch(api + path, {
       signal,
@@ -64,15 +66,16 @@ async function call(
       method: fields ? 'POST' : 'GET',
       body: fields ? new URLSearchParams(fields) : undefined,
     })
-    return await providerReply(reply)
+    status = reply.status
+    return { data: await providerReply(reply), status }
   } catch (error) {
     const category = providerCategory(error, signal)
-    throw new ProviderFailure(reason(error), operation + '/' + category)
+    throw new ProviderFailure(reason(error), operation + '/' + category, status)
   }
 }
 export async function validateAccount(key: string) {
   try {
-    const account = await call(
+    const { data: account } = await call(
       key,
       AbortSignal.timeout(5000),
       'account',
@@ -103,11 +106,17 @@ function chooseFile(files: FileRow[], source: Link) {
 }
 const jobs = new Map<string, { expires: number; id: Promise<string> }>()
 async function add(key: string, signal: AbortSignal, hash: string) {
-  const result = await call(key, signal, 'add', 'torrents/addMagnet', {
-    magnet: 'magnet:?xt=urn:btih:' + hash,
-  })
+  const { data: result, status } = await call(
+    key,
+    signal,
+    'add',
+    'torrents/addMagnet',
+    {
+      magnet: 'magnet:?xt=urn:btih:' + hash,
+    },
+  )
   if (typeof result.id !== 'string' || !/^\w+$/.test(result.id))
-    throw new ProviderFailure('provider_unavailable', 'add/malformed')
+    throw new ProviderFailure('provider_unavailable', 'add/malformed', status)
   return result.id
 }
 async function job(key: string, source: Link, signal: AbortSignal) {
@@ -158,7 +167,7 @@ async function unrestricted(
     !/^https:\/\/real-debrid\.com\/d\/[a-z0-9_-]+$/i.test(link)
   )
     fail('no_source')
-  const result = await call(key, signal, 'link', 'unrestrict/link', {
+  const { data: result } = await call(key, signal, 'link', 'unrestrict/link', {
     link,
     remote: '0',
   })
@@ -173,7 +182,7 @@ async function readLink(source: Link, key: string, signal: AbortSignal) {
   const id = await job(key, source, signal)
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
-    const data = await call(key, signal, 'info', 'torrents/info/' + id)
+    const { data } = await call(key, signal, 'info', 'torrents/info/' + id)
     if (
       ['error', 'virus', 'dead', 'magnet_error'].includes(String(data.status))
     )
@@ -327,6 +336,8 @@ export async function resolveAddon(
       error: reason(error),
       diagnostic:
         error instanceof ProviderFailure ? error.diagnostic : undefined,
+      upstreamStatus:
+        error instanceof ProviderFailure ? error.upstreamStatus : undefined,
       tried: error instanceof Tried ? error.tried : undefined,
     }
   }

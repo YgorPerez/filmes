@@ -4,7 +4,7 @@ import {
   showAction,
   chooseEpisode,
   caughtUpLabel,
-  type ShowJourney,
+  type ShowProgressView,
 } from './title-page'
 import { TvSearch } from './tv-search'
 import { cardInfo, returnToShelf, withProgress } from './home'
@@ -107,6 +107,7 @@ import {
   clearGallery,
   otherKind,
   suggestionHeading,
+  galleryHeading,
   suggestionDetail,
   TitleSearch,
   type Search,
@@ -612,11 +613,11 @@ function ShowEpisodes({
   initialAttendees,
   profiles,
   play,
-  journey,
+  viewerProgress,
   chooser,
 }: {
   chooser: string
-  journey?: ShowJourney
+  viewerProgress?: ShowProgressView
   show: string
   seriesImage?: string | null
   resume?: { episode?: Episode; position: number }
@@ -636,7 +637,7 @@ function ShowEpisodes({
   const [choosing, setChoosing] = useState(false)
   // Android scrolls to a new focus target only after the rows have a layout.
   const [laidOut, setLaidOut] = useState<number>()
-  const viewer = progress?.person === chooser ? progress : journey
+  const viewer = progress?.person === chooser ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined
   const { play: primary, caughtUp } = showAction(
     seasons?.flatMap((s) => s.episodes.filter((e) => e.playable)) ?? [],
@@ -2366,7 +2367,7 @@ function Finder() {
                 television={device.television}
                 open={(card) => setScreen({ ...screen, film: card })}
               >
-                {(journey) => (
+                {(viewerProgress) => (
                   <>
                     {film.kind === 'show' && (
                       <ShowEpisodes
@@ -2414,7 +2415,7 @@ function Finder() {
                               )
                         }
                         profiles={profiles}
-                        journey={journey}
+                        viewerProgress={viewerProgress}
                         chooser={chooser.person}
                         initialAttendees={attendees}
                         play={(episode, attendees) =>
@@ -2705,9 +2706,7 @@ function Finder() {
                   button(shortcut, () =>
                     explore(switchGallery(filters, search.otherFilters)),
                   )}
-                <Text className={heading}>
-                  {filters.tipo === 'serie' ? 'Séries' : 'Filmes'} na galeria
-                </Text>
+                <Text className={heading}>{galleryHeading(filters.tipo)}</Text>
                 {filtersOn(gallerySearch(filters)) > 0 && (
                   <>
                     <Text className={body}>

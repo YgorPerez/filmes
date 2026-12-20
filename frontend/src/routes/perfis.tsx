@@ -292,7 +292,7 @@ function CasaShow({
     )
   return (
     <CasaEpisodes
-      journey={selected.journey}
+      viewerProgress={selected.viewerProgress}
       playback={playback}
       seasons={selected.seasons}
       resume={playback.resumeNow ? item.episode?.episode : undefined}
@@ -351,12 +351,12 @@ function RemoveFromContinue({
 
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
-  journey,
+  viewerProgress,
   playback,
   seasons,
   resume,
 }: {
-  journey: NonNullable<View['selected']>['journey']
+  viewerProgress: NonNullable<View['selected']>['viewerProgress']
   playback: Omit<
     ComponentProps<typeof EpisodeAction>,
     'playing' | 'select' | 'episode' | 'advance'
@@ -369,8 +369,8 @@ function CasaEpisodes({
   const item = playback.details
   const show = useShowControls(
     seasons.flatMap((s) => s.episodes),
-    journey && {
-      ...journey,
+    viewerProgress && {
+      ...viewerProgress,
       interrupted: item.position ? item.episode?.episode : undefined,
     },
   )
@@ -400,7 +400,7 @@ function CasaEpisodePicker({
   resume,
   seasons,
   playback,
-}: Omit<ComponentProps<typeof CasaEpisodes>, 'journey'> & {
+}: Omit<ComponentProps<typeof CasaEpisodes>, 'viewerProgress'> & {
   selection: ReturnType<typeof useShowControls>['selection']
 }) {
   return (

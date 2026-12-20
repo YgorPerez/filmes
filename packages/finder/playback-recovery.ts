@@ -6,6 +6,13 @@
 // overwrites what was saved. The Android player follows the same table, held
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
+const origin =
+  /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
+
+export function resolverOrigin(value?: string | null) {
+  return value && origin.test(value) ? value : undefined
+}
+
 /** Sources one play tries on its own, the first included, before it asks. */
 export const AUTOMATIC_SOURCES = 2
 

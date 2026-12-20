@@ -3229,3 +3229,63 @@ test('a paused rewatch takes priority over a caught-up show', async ({
     )
     .toBeGreaterThanOrEqual(23)
 })
+
+for (const replacement of [false, true]) {
+  test(`retry after a terminal stall excludes the ${replacement ? 'replacement' : 'only source'} after reordering`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await page.clock.install()
+    const requests: string[][] = []
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { failedFiles } = route.request().postDataJSON() as {
+        failedFiles: string[]
+      }
+      requests.push(failedFiles)
+      const files =
+        requests.length > (replacement ? 2 : 1)
+          ? ['b', 'a', 'c']
+          : replacement
+            ? ['a', 'b']
+            : ['a']
+      const fileId = files.find((id) => !failedFiles.includes(id))!
+      await route.fulfill({
+        json: {
+          fileId,
+          url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+          next: files.indexOf(fileId) + 1,
+          sources: files.map((_, i) => i + 1),
+        },
+      })
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=a/)
+    if (replacement) {
+      await video.dispatchEvent('error')
+      await expect(video).toHaveAttribute('src', /file=b/)
+    }
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.pause()
+      Object.defineProperties(element, {
+        paused: { value: false },
+        readyState: { value: 2 },
+        buffered: { value: { length: 0 } },
+        load: { value: () => {} },
+      })
+    })
+    await page.clock.runFor(replacement ? 16000 : 32000)
+    await page.getByRole('button', { name: 'Tentar novamente' }).click()
+    await expect.poll(() => requests.length).toBe(replacement ? 3 : 2)
+    expect(requests.at(-1)).toEqual(replacement ? ['a', 'b'] : ['a'])
+    await expect(video).toHaveAttribute(
+      'src',
+      replacement ? /file=c/ : /file=b/,
+    )
+  })
+}

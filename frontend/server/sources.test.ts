@@ -423,6 +423,7 @@ test('A provider outage is not asked again with the next source', async () => {
   expect(resolved).toEqual({
     error: 'provider_unavailable',
     diagnostic: 'add/rejected',
+    upstreamStatus: 503,
     tried: undefined,
   })
   expect(magnets(asked)).toHaveLength(0)

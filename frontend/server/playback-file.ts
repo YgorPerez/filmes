@@ -13,7 +13,7 @@ export function playbackFile(
       ? ['torrent', file.hash.toLowerCase(), file.index ?? 0]
       : 'folder' in file
         ? ['premiumize', file.folder, file.file]
-        : ['link', new URL(file.url).pathname]
+        : directKey(new URL(file.url))
   return createHash('sha256').update(JSON.stringify(key)).digest('hex')
 }
 
@@ -25,4 +25,8 @@ export function untried(
   fileId: string,
 ) {
   return failedFiles?.size ? !failedFiles.has(fileId) : next > from
+}
+
+function directKey({ origin, pathname }: URL) {
+  return ['link', origin, pathname]
 }

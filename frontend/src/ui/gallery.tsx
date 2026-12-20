@@ -3,6 +3,7 @@ import { decimalText } from '@filmes/finder/home'
 import {
   TitleSearch,
   suggestionHeading,
+  galleryHeading,
   suggestionDetail,
   otherKind,
   galleryLimit,
@@ -2367,9 +2368,7 @@ function CatalogSuggestions({
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-title-s">
-          {search.tipo === 'serie' ? 'Séries' : 'Filmes'} na galeria
-        </h2>
+        <h2 className="text-title-s">{galleryHeading(search.tipo)}</h2>
         {filtersOn(search) > 0 && (
           <>
             <span className="text-body-m text-fg-2">

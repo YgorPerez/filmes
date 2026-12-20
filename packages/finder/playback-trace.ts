@@ -1,4 +1,4 @@
-import { recoveryKind } from './playback-recovery'
+import { recoveryKind, resolverOrigin } from './playback-recovery'
 
 type Operation = 'start' | 'replacement' | 'retry' | 'selection'
 type Entry = {
@@ -9,9 +9,6 @@ type Entry = {
   format: 'json' | 'unreadable' | 'none'
   origin?: string
 }
-
-const origin =
-  /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
 
 function category(reason?: string) {
   if (reason === undefined) return 'success'
@@ -53,7 +50,7 @@ export function playbackTrace() {
           status: response?.status ?? 0,
           reason: category(reason),
           format: parsed ? 'json' : response ? 'unreadable' : 'none',
-          origin: header && origin.test(header) ? header : undefined,
+          origin: resolverOrigin(header),
         })
       }
     }
