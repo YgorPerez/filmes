@@ -798,3 +798,5 @@ O identificador e a senha que um Dono membro define para entrar na Casa sem entr
 Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No acesso compartilhado, cada Pessoa protegida precisa desbloquear o próprio perfil antes de assistir, inclusive em grupo.
 
 **Baralho da votação compartilhada [votingDeck]** — Filmes oferecidos a quem começa, na ordem do Cartaz e depois com opções extras. A **meta de aceites [goal]** sugere quantos filmes deixar para os próximos Presentes.
+
+**Relatório da votação compartilhada [votingReport, voting_metrics]** — Contagem operacional das Sessões iniciadas com cinco ou mais Presentes no mesmo aparelho. A primeira passagem termina com os Matches ou quando acabam as opções. O abandono é inferido pela inatividade (#2232).

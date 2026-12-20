@@ -238,7 +238,7 @@ export interface SessionRecommendation extends Recommendation {
 
 /** A value of the result as YAML: an integer is an int (positions,
  * counts); the fields copied here hold no float that is a whole number. */
-const toYaml = (value: unknown): YamlValue => {
+export const toYaml = (value: unknown): YamlValue => {
   if (value === undefined || value === null) return null
   if (typeof value === 'number')
     return Number.isInteger(value) ? pyInt(value) : pyFloat(value)
