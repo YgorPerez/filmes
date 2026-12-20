@@ -169,7 +169,7 @@ void test('film thresholds, dismissal and episode progress apply across poster r
   )
   assert.equal(
     cardInfo({ year: 2010, predicted: { value: 8.7, confidence: 0.6 } }).detail,
-    '2010 · previsto 8,7',
+    '2010 · previsto 8,7 · 60%',
   )
 })
 
@@ -184,7 +184,35 @@ void test('a title card says the previsto and the IMDb rating, and her Já vi', 
       imdbRating: 7.4,
       predicted: { value: 8.2, confidence: 0.5 },
     }).detail,
-    '2010 · previsto 8,2 · IMDb 7,4',
+    '2010 · previsto 8,2 · 50% · IMDb 7,4',
+  )
+  const film = {
+    title: 'A longa viagem de volta para casa',
+    year: 2010,
+    runtimeMinutes: 112,
+    predicted: { value: 8.2, confidence: 0.5 },
+    imdbRating: 7.4,
+    seen: 8,
+    progress: 0.4,
+  }
+  assert.equal(
+    cardInfo(film).detail,
+    '2010 · 1h52 · previsto 8,2 · 50% · IMDb 7,4',
+  )
+  assert.equal(cardInfo(film, 1.25).detail, 'previsto 8,2 · 50% · IMDb 7,4')
+  assert.equal(cardInfo(film, 1.5).detail, 'previsto 8,2 · IMDb 7,4')
+  assert.equal(cardInfo(film, 2).detail, 'previsto 8,2')
+  assert.equal(
+    cardInfo({ seasonCount: 3, imdbRating: 8.4 }).detail,
+    '3 temporadas · IMDb 8,4',
+  )
+  assert.equal(
+    cardInfo({ seasonCount: 3, imdbRating: 8.4 }, 2).detail,
+    'IMDb 8,4',
+  )
+  assert.equal(
+    cardLabel(film),
+    'A longa viagem de volta para casa (2010), 1h52, previsto 8,2, confiança 50%, IMDb 7,4, Já vi · 8 de 10, visto 40%',
   )
   // Explorar's cards carry how much she played as a fraction.
   assert.equal(cardInfo({ progress: 0.4 }).percent, 40)

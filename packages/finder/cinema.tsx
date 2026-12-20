@@ -3,6 +3,7 @@ import { useColors } from './palette'
 import { theme } from './theme'
 import {
   Image,
+  useWindowDimensions,
   Pressable,
   ScrollView,
   Text,
@@ -18,13 +19,14 @@ import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
 import {
   cardInfo,
+  cardLabel,
   homeLink,
   heroRow,
   homeRows,
   focusRow,
   START_TASTE,
 } from './home'
-import { seenStamp, type SeenMark } from './title-card'
+import { seenRating, type SeenMark } from './title-card'
 import { heroAction, titleFacts } from './title-facts'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
@@ -244,10 +246,12 @@ export function Navigation({
 export function Artwork({
   film,
   wide = false,
+  lettering = false,
   children,
 }: {
   film: Film
   wide?: boolean
+  lettering?: boolean
   children?: ReactNode
 }) {
   const url = wide ? film.backdrop || film.poster : film.poster
@@ -272,23 +276,42 @@ export function Artwork({
             style={{ width: '100%', height: '100%' }}
           />
         )}
-        // Without art, only the mark: the caption or the heading beside it
-        // already names the title (#2101).
-        lettering={() => (
-          <Image
-            accessible={false}
-            source={asset('cover')}
-            style={{
-              position: 'absolute',
-              right: 0,
-              bottom: 0,
-              width: '80%',
-              height: '55%',
-              opacity: 0.5,
-              tintColor: color.brand,
-            }}
-          />
-        )}
+        // Leave the corners free for the menu, episode and seen mark.
+        lettering={(title) =>
+          lettering ? (
+            <View
+              style={{
+                flex: 1,
+                justifyContent: 'center',
+                paddingHorizontal: 10,
+              }}
+            >
+              <Text
+                accessible={false}
+                className={ink}
+                numberOfLines={3}
+                maxFontSizeMultiplier={1.2}
+                style={{ fontSize: 15, fontWeight: '700' }}
+              >
+                {title}
+              </Text>
+            </View>
+          ) : (
+            <Image
+              accessible={false}
+              source={asset('cover')}
+              style={{
+                position: 'absolute',
+                right: 0,
+                bottom: 0,
+                width: '80%',
+                height: '55%',
+                opacity: 0.5,
+                tintColor: color.brand,
+              }}
+            />
+          )
+        }
       />
       {children}
     </View>
@@ -357,9 +380,10 @@ function SeenSeal({ mark }: { mark: SeenMark }) {
     <Text
       importantForAccessibility="no"
       accessibilityElementsHidden
-      className={`${ink} absolute top-[6px] right-[6px] overflow-hidden rounded-xs bg-canvas px-[6px] text-[13px] tabular-nums`}
+      maxFontSizeMultiplier={1.2}
+      className={`${ink} absolute top-[6px] left-[6px] overflow-hidden rounded-xs bg-canvas px-[6px] text-[13px] tabular-nums`}
     >
-      {mark === 'seen' ? '✓' : '✓ ' + String(mark).replace('.', ',')}
+      {mark === 'seen' ? '✓' : '✓ ' + seenRating(mark)}
     </Text>
   )
 }
@@ -376,10 +400,11 @@ export function TitleCard({
   tv?: boolean
   caption?: boolean
 }) {
-  const { detail, percent } = cardInfo(film)
+  const { fontScale } = useWindowDimensions()
+  const { detail, percent } = cardInfo(film, fontScale)
   return (
     <>
-      <Artwork film={film}>
+      <Artwork film={film} lettering={caption}>
         {film.episode && (
           <Text
             className={ink}
@@ -402,21 +427,16 @@ export function TitleCard({
       </Artwork>
       {caption && (
         <Text
-          numberOfLines={tv ? 1 : 2}
+          numberOfLines={fontScale >= 1.2 ? undefined : 2}
           ellipsizeMode="tail"
           className={ink}
-          style={{ fontSize: tv ? 17 : 15 }}
+          style={{ fontSize: tv ? 17 : 16 }}
         >
           {film.title}
         </Text>
       )}
       {caption && !!detail && (
-        <Text
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          className={muted}
-          style={{ fontSize: 14 }}
-        >
+        <Text className={muted} style={{ fontSize: tv ? 14 : 12.5 }}>
           {detail}
         </Text>
       )}
@@ -742,7 +762,6 @@ export function Catalog({
                 )}
               >
                 {row.films.map((item) => {
-                  const { detail } = cardInfo(item)
                   return (
                     <View key={item.id}>
                       <Pressable
@@ -752,13 +771,7 @@ export function Catalog({
                             last.current = node
                         }}
                         accessibilityRole="button"
-                        accessibilityLabel={[
-                          item.title,
-                          detail,
-                          item.seen != null && seenStamp(item.seen),
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
+                        accessibilityLabel={cardLabel(item)}
                         focusable
                         hasTVPreferredFocus={
                           tv && row === initial && item === start && !preview
@@ -779,7 +792,7 @@ export function Catalog({
                         style={({ focused, pressed }) => ({
                           width: tv
                             ? Math.min(width * 0.125, 180)
-                            : Math.max(132, Math.min(width * 0.31, 152)),
+                            : (width < 640 ? 112 : 144) + 12,
                           padding: 3,
                           borderRadius: 11,
                           borderWidth: 3,

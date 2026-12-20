@@ -1,3 +1,4 @@
+import { seenRating } from '@filmes/finder/title-card'
 import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
   heroRow,
@@ -14,6 +15,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { Poster } from './poster'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
@@ -247,7 +249,7 @@ function FinderHero({
 
 /** The Finder's one title card (#1973): the poster with her Já vi (#2151),
  * a thin bar along its bottom edge for what she saw and the episode tag of
- * a series, then the title and the year with the previsto or the IMDb
+ * a series, then the title and the year with the previsto and the IMDb
  * rating. The link around it carries the
  * words (`cardLabel`). A page whose heading already names the title
  * draws it without the caption. */
@@ -255,48 +257,84 @@ export function FinderCard({
   film,
   priority = false,
   caption = true,
+  sizes,
+  open,
 }: {
   film: HomeFilm
   priority?: boolean
   caption?: boolean
+  sizes?: string
+  open?: boolean
 }) {
-  const { percent, detail } = cardInfo(film)
+  const { percent, when, prediction, confidence, imdb } = cardInfo(film)
   return (
-    <span aria-hidden="true" className="flex flex-col gap-1.5">
-      <span className="relative block aspect-[2/3] overflow-hidden rounded-md bg-sunken">
-        <Still
+    <div
+      aria-hidden="true"
+      className="@container title-card flex min-w-0 flex-col gap-1.5"
+    >
+      <div className="relative">
+        <Poster
           src={film.poster}
-          kind="poster"
-          sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
-          load={priority ? 'eager' : 'lazy'}
+          title={film.title}
+          sizes={
+            sizes ??
+            '(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px'
+          }
+          priority={priority}
+          fraction={percent > 0 ? percent / 100 : undefined}
+          className={cx(
+            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+            open && 'outline-2 outline-offset-2 outline-brand-ink',
+          )}
         />
-        {film.episode && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-            {film.episode.code}
-          </span>
-        )}
-        {film.seen != null && (
-          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
-            <Icon name="check" size={12} />
-            {film.seen !== 'seen' && String(film.seen).replace('.', ',')}
-          </span>
-        )}
-        {(percent > 0 || film.episode) && (
-          <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
-            <span
-              className="block h-full bg-brand"
-              style={{ width: percent + '%' }}
-            />
-          </span>
-        )}
-      </span>
+        <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+          {film.episode && (
+            <span className="rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
+              {film.episode.code}
+            </span>
+          )}
+          {film.seen != null && (
+            <span className="inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
+              <Icon name="check" size={12} />
+              {seenRating(film.seen)}
+            </span>
+          )}
+        </span>
+      </div>
       {caption && (
-        <span className="line-clamp-2 text-body-m text-fg">{film.title}</span>
+        <>
+          <span className="@min-[6.9rem]:line-clamp-2 text-title-s font-semibold leading-tight text-fg wrap-anywhere">
+            {film.title}
+          </span>
+          <span
+            data-card-fact
+            className="flex flex-wrap gap-x-1.5 text-caption leading-snug text-fg-2 tabular-nums wrap-anywhere"
+          >
+            {when && (
+              <span className="hidden @min-[6.9rem]:inline">{when}</span>
+            )}
+            {prediction && (
+              <span className="font-semibold text-mark-ink">
+                {prediction}
+                <span className="hidden @min-[5.8rem]:inline">
+                  {' '}
+                  · {confidence}
+                </span>
+              </span>
+            )}
+            {imdb && (
+              <span
+                className={
+                  prediction ? 'hidden @min-[4.9rem]:inline' : undefined
+                }
+              >
+                {imdb}
+              </span>
+            )}
+          </span>
+        </>
       )}
-      {caption && detail && (
-        <span className="text-caption text-fg-2">{detail}</span>
-      )}
-    </span>
+    </div>
   )
 }
 
@@ -307,13 +345,13 @@ function MoreButton({ href, title }: { href: string; title: string }) {
     <a
       data-reload
       className={cx(
-        'absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
+        'absolute top-0 right-0 grid size-[44px] place-items-center rounded-round text-fg no-underline',
         FOCUS,
       )}
       href={href}
       aria-label={'Detalhes e remover: ' + title}
     >
-      <span className="grid size-8 place-items-center rounded-round bg-canvas hover:bg-sunken">
+      <span className="grid size-8 max-h-full max-w-full place-items-center rounded-round bg-canvas hover:bg-sunken">
         <Icon name="more" size={20} />
       </span>
     </a>
@@ -339,7 +377,7 @@ function FinderRow({
         {row.films.map((film, column) => (
           <li
             key={film.id}
-            className="relative w-28 shrink-0 snap-start sm:w-36 lg:w-40"
+            className="relative w-[112px] shrink-0 snap-start sm:w-[144px] lg:w-[160px]"
           >
             <a
               data-reload

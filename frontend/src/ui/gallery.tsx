@@ -1,5 +1,5 @@
 import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
-import { decimalText } from '@filmes/finder/home'
+import { cardLabel } from '@filmes/finder/home'
 import { TitleSearch } from '@filmes/finder/title-search'
 import {
   chipWords,
@@ -94,7 +94,8 @@ import { FilterFields } from './ds/filter-fields'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
-import { Poster, PredictedFact, PosterCardSkeleton } from './ds/poster'
+import { FinderCard } from './ds/finder-home'
+import { PosterCardSkeleton } from './ds/poster'
 import { takeSheet } from './came-from'
 import { Carousel, CarouselContent, CarouselItem } from './shadcn/carousel'
 import Embla from './shadcn/embla'
@@ -1097,7 +1098,7 @@ function NominateRows({
 // the poster opens the film's sheet over the grid (#990, `FilmSheetHost`);
 // without it, the page. Since #1368 every card has the same three slots,
 // icons whatever its state, so a row of the grid lines its actions up on
-// one line, 38px wide each to fit a phone's third: Já vi (the eye in every
+// one line, 38px wide each to fit a narrow card: Já vi (the eye in every
 // view since #1651; her Nota is the seal's), which "Desfazer" takes the
 // place of while there is something to take back; the bookmark, filled
 // while the film is on a list and the only mark of it (#1651: no seal on
@@ -1106,38 +1107,15 @@ function NominateRows({
 // prevista order, a line under the facts says it and how sure it is,
 // "previsto 8,5 · 80%" (#1702).
 
-/** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
+/** A poster's width on the Galeria's grid (2 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
 export const GALLERY_SIZES =
-  '(min-width: 1040px) 160px, (min-width: 560px) 22vw, 31vw'
+  '(min-width: 1040px) 160px, (min-width: 560px) 22vw, 46vw'
 
 /** The address of a film's page. */
 const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
 
 type Mark = number | 'seen' | null
-
-/** Her own mark over the poster's foot: neutral, not the app's light
- * (amber) nor a choice to act on (red). At the foot, never the top, where
- * a poster without art sets its title (#1297). A phone tile holds only
- * "✓ 6" on one line (#1426): the check and her Nota; the whole "Já vi ·
- * 6 de 10" is for a screen reader, and the sheet says it in full. */
-export function SeenSeal({
-  mark,
-  children,
-}: {
-  mark: number | 'seen'
-  children: string
-}) {
-  return (
-    <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
-      <Icon name="check" size={12} />
-      {mark !== 'seen' && (
-        <span aria-hidden="true">{String(mark).replace('.', ',')}</span>
-      )}
-      <span className="sr-only">{children}</span>
-    </span>
-  )
-}
 
 /** A film only an imported list has (#566): the menu says the service to
  * remove it at. */
@@ -1397,67 +1375,28 @@ type GalleryPosterProps = {
   /** The Indicação's rows (#567); none, no rows. */
   nominate?: NominateMenu
 }
-function posterFacts(film: GalleryFilm) {
-  // Under the Nota prevista order, her previsto takes the IMDb's place
-  // (#1703).
-  return [
-    film.year === undefined ? null : String(film.year),
-    film.imdbRating === undefined || film.predicted !== undefined
-      ? null
-      : GALLERY.imdb(decimalText(film.imdbRating)),
-  ].filter((fact) => fact !== null)
-}
 function GalleryPosterLink({
   film,
   n,
   mark,
   open,
 }: Pick<GalleryPosterProps, 'film' | 'n' | 'mark' | 'open'>) {
-  const facts = posterFacts(film)
+  const card = { ...film, seen: mark }
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
       href={filmPath(film.id)}
       onClick={onOpen}
       data-card-title={film.title}
-      aria-label={GALLERY.poster(film.title, film.year ?? null)}
+      aria-label={cardLabel(card)}
       className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
     >
-      <div className="relative">
-        <Poster
-          fraction={film.progress}
-          src={film.poster}
-          title={film.title}
-          sizes={GALLERY_SIZES}
-          priority={n === 1}
-          className={cx(
-            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
-            open && 'outline-2 outline-offset-2 outline-brand-ink',
-          )}
-        />
-        {mark !== null && (
-          <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>
-        )}
-      </div>
-      <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
-        {film.title}
-      </span>
-      {facts.length > 0 && (
-        <span
-          data-card-fact
-          className="mt-0.5 block text-caption text-fg-2 tabular-nums"
-        >
-          {facts.join(' · ')}
-        </span>
-      )}
-      {film.predicted && (
-        <span data-card-fact className="mt-0.5 block text-caption tabular-nums">
-          <PredictedFact
-            value={film.predicted.value}
-            confidence={film.predicted.confidence}
-          />
-        </span>
-      )}
+      <FinderCard
+        film={card}
+        priority={n === 1}
+        sizes={GALLERY_SIZES}
+        open={open}
+      />
     </AppLink>
   )
 }
@@ -1726,7 +1665,7 @@ const posterAnchor = (n: number) => `filme-${n}`
 
 /** The grid's columns, as its classes lay them out. */
 const COLUMNS: GridColumns = [
-  { from: 0, count: 3 },
+  { from: 0, count: 2 },
   { from: 560, count: 4 },
   { from: 1040, count: 5 },
 ]
@@ -1810,7 +1749,7 @@ function Grid({
       estimateRow={POSTER_ROW}
       onEnd={onEnd}
       label={label}
-      className="relative grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="relative grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film, i) => (
         <GalleryPoster
           film={film}
@@ -2115,7 +2054,7 @@ function PendingResults({ label }: { label: string }) {
         <span className="sr-only">{GALLERY.counting}</span>
         <SkeletonText width="40%" />
       </p>
-      <div className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
         {Array.from({ length: 9 }, (_, i) => (
           <PosterCardSkeleton key={i} />
         ))}

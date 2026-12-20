@@ -39,7 +39,7 @@ import { useVisitorSignIn } from './visitor-sign-in'
 
 /** The grid's columns, as its classes lay them out. */
 const COLUMNS: GridColumns = [
-  { from: 0, count: 3 },
+  { from: 0, count: 2 },
   { from: 560, count: 4 },
 ]
 
@@ -83,7 +83,7 @@ export function ShelfScreen({
             onEnd={auto}
             label={SHELF_PAGE.grid(page.title)}
             ordered
-            className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
+            className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
             renderItem={render}
           />
         )}
@@ -105,7 +105,7 @@ export function ShelfScreen({
 export function ShelfSkeleton() {
   return (
     <SocialPage title={<SkeletonText width="45%" />} back={BACK} busy>
-      <div className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
         {[0, 1, 2, 3, 4, 5].map((n) => (
           <PosterCardSkeleton key={n} />
         ))}
@@ -425,7 +425,7 @@ type Section = 'now' | 'coming'
 
 /** The same width as the Galeria's cards, for the `srcset`. */
 const GRID =
-  'grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
+  'grid grid-cols-2 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
 
 function ReleaseItem({
   item,
@@ -699,7 +699,7 @@ export function ProfileShelf({
     <Shelf
       films={films}
       grid={(films, render) => (
-        <ol className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {films.map((f, i) => (
             <li key={f.id}>{render(f, i)}</li>
           ))}
@@ -716,6 +716,9 @@ export function ProfileShelf({
               id: f.id,
               title: f.title,
               ...(f.kind === 'show' && { kind: 'show' }),
+              ...(f.runtimeMinutes && { runtimeMinutes: f.runtimeMinutes }),
+              ...(f.seasonCount && { seasonCount: f.seasonCount }),
+              ...(f.progress && { progress: f.progress }),
               ...(f.poster && { poster: f.poster }),
               ...(f.year != null && { year: f.year }),
               ...(f.imdbRating != null && { imdbRating: f.imdbRating }),

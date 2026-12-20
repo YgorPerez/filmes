@@ -237,3 +237,17 @@
     margin-inline-start: max(0px, calc((100% - var(--container-wide)) / 2));
   }
 }
+
+/* Scale the card's type with the reader's default size, keeping the
+ * poster columns fixed. At 16px these match title-s and caption. */
+@utility title-card {
+  --text-title-s: 1rem;
+  --text-caption: 0.78125rem;
+
+  /* Leave the corners free for the menu and the playback indicators. */
+  & .cover-title {
+    position: relative;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}

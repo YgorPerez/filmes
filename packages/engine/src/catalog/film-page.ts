@@ -110,6 +110,8 @@ export interface PublicFilmCard extends TitleSpan {
  * the title card's view model (#2151): the display title, the w342 poster
  * and the Catálogo's facts a card shows, skipping `filmDetails`. */
 export interface FilmTileMeta {
+  readonly runtimeMinutes: number | null
+  readonly seasonCount: number | null
   readonly id: string
   /** The Brazilian title, else TMDB's pt-BR one, else the original. */
   readonly title: string
@@ -137,7 +139,11 @@ export const filmTileMeta = (
     const sqlite = yield* Sqlite
     const rows = yield* sqlite.read((db) =>
       db.all(
-        `SELECT f.id, f.ano, f.kind, f.nota_imdb, ${titleColumnsSql('f')}
+        `SELECT f.id, f.ano, f.kind, f.nota_imdb, f.duracao_min,
+                CASE WHEN f.kind = 'show' THEN
+                  (SELECT nullif(count(DISTINCT temporada), 0) FROM episodios
+                   WHERE serie_id = f.id AND temporada > 0)
+                END AS season_count, ${titleColumnsSql('f')}
            FROM filmes f
           WHERE f.id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(unique),
@@ -147,6 +153,8 @@ export const filmTileMeta = (
       rows.map((row) => [
         text(row, 'id'),
         {
+          runtimeMinutes: numOrNull(row, 'duracao_min'),
+          seasonCount: numOrNull(row, 'season_count'),
           brTitle: textOrNull(row, 'titulo_br'),
           originalTitle: textOrNull(row, 'titulo_original') ?? '',
           year: numOrNull(row, 'ano'),
@@ -172,6 +180,8 @@ export const filmTileMeta = (
         title,
         poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
         year: names.year,
+        runtimeMinutes: names.kind === 'film' ? names.runtimeMinutes : null,
+        seasonCount: names.seasonCount,
         kind: names.kind,
         imdbRating: names.imdbRating,
       })

@@ -2,7 +2,8 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
-import { seenStamp, type CardPrediction, type SeenMark } from './title-card.ts'
+import { cardInfo, type CardProgress } from './title-card.ts'
+export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
 
 export { homeLink } from './home-link.ts'
 
@@ -50,63 +51,6 @@ export const START_TASTE = {
 
 export const GROUP_TITLE = 'Para você'
 export const CONTINUE_TITLE = 'Continuar assistindo'
-
-/** Where the viewing profile stopped a title (#1973): the position and the
- * length of what she played, in ms, and whether she took it out of
- * Continuar assistindo. A series carries the episode to watch. */
-export type CardProgress = {
-  position?: number
-  lengthMs?: number
-  dismissed?: boolean
-  episode?: { code: string; episode?: string } | null
-  runtimeMinutes?: number | null
-  /** The card view model's facts (`TitleCard`, #2151). */
-  predicted?: CardPrediction | null
-  imdbRating?: number | null
-  seen?: SeenMark | null
-  /** How much of it she played, 0 to 1, where no position came. */
-  progress?: number
-  year?: number | null
-}
-
-/** What a title card says: the year, the previsto and the IMDb rating
- * (#2170), how much of it she saw (0 to 100) and whether it belongs in Continuar assistindo, between 3%
- * and 95% for a film (past 95% are the credits) and any episode to watch. */
-export function cardInfo(film: CardProgress) {
-  const duration = film.lengthMs || (film.runtimeMinutes ?? 0) * 60000
-  const percent =
-    film.position === undefined || !duration
-      ? (film.progress ?? 0) * 100
-      : Math.min(100, (film.position * 100) / duration)
-  const detail = [
-    film.year,
-    film.predicted != null && 'previsto ' + decimalText(film.predicted.value),
-    film.imdbRating != null && 'IMDb ' + decimalText(film.imdbRating),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const continuing =
-    !film.dismissed && (!!film.episode || (percent >= 3 && percent <= 95))
-  return { detail, percent, continuing }
-}
-
-/** "7,4": one decimal with a comma, as pt-BR writes it (#2101). */
-export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
-
-/** What a title card says to a screen reader: "Título (ano)", as the rest
- * of the app names a film, then her Já vi, the episode to watch and how
- * much of it she saw. */
-export function cardLabel(film: CardProgress & { title: string }) {
-  const { percent } = cardInfo(film)
-  return [
-    film.year ? `${film.title} (${film.year})` : film.title,
-    film.seen != null && seenStamp(film.seen),
-    film.episode?.code,
-    percent > 0 && 'visto ' + Math.round(percent) + '%',
-  ]
-    .filter(Boolean)
-    .join(', ')
-}
 
 export function withProgress<F extends { id: string }>(
   film: F,

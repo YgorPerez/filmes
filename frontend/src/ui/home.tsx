@@ -31,13 +31,14 @@ import { TmdbImage } from './ds/tmdb-image'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import { PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
+import { FinderCard } from './ds/finder-home'
+import { PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
 import type { HomeFilm } from './ds/finder-home'
-import { cardInfo, homeRows } from '@filmes/finder/home'
-import { seenStamp } from '@filmes/finder/title-card'
+import { cardLabel, homeRows } from '@filmes/finder/home'
+
 import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from './social-labels'
 import { useInstallPath } from './page-pending'
@@ -692,23 +693,18 @@ export function FilmCard({
   film: ShelfFilm
   priority: boolean
 }) {
+  const card = {
+    ...film,
+    progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
+  }
   return (
-    <PosterCard
+    <a
       href={filmPath(film.id)}
-      film={{
-        fraction: useContext(PlaybackFractions)[film.id] ?? film.progress,
-        title: film.title,
-        year: film.year,
-        posterUrl: film.poster,
-        predicted: film.predicted?.value,
-        confidence: film.predicted?.confidence,
-      }}
-      // The card view model's IMDb and Já vi, as Explorar and the app
-      // show them (#2151); her previsto takes the IMDb's place.
-      facts={film.predicted ? undefined : cardInfo(film).detail || undefined}
-      seal={film.seen == null ? undefined : seenStamp(film.seen)}
-      priority={priority}
-    />
+      aria-label={cardLabel(card)}
+      className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+    >
+      <FinderCard film={card} priority={priority} />
+    </a>
   )
 }
 
