@@ -766,7 +766,7 @@ function DeckBar({
   step: CardStepProps
   state: ReturnType<typeof useDeckState>
 }) {
-  const { cancel, stage, voter, exit, close, voted, heading } = step
+  const { voter, exit, close, voted, heading } = step
   const { quitting, setQuitting, showGuide } = state
   // Before the JavaScript (#1038), Sair cannot ask first, so it is a plain
   // link, and the browser's back takes an answer back.
@@ -775,25 +775,7 @@ function DeckBar({
     <>
       <div className="mx-auto w-full max-w-[30rem] px-4 pt-top-safe">
         <div className="flex items-center gap-sm">
-          {cancel ? (
-            <button
-              type="button"
-              aria-label={stage === 'rewatch' ? 'Voltar' : 'Voltar à votação'}
-              className="-ml-sm grid size-touch shrink-0 place-items-center"
-              onClick={cancel}
-            >
-              {BACK_ARROW}
-            </button>
-          ) : (
-            exit && (
-              <DeckExit
-                href={exit}
-                close={close}
-                voted={voted > 0 && live}
-                ask={() => setQuitting(true)}
-              />
-            )
-          )}
+          {deckNavigation(step, live, () => setQuitting(true))}
           {voter && (
             <span aria-hidden="true">
               <Avatar person={voter} named />
@@ -818,6 +800,34 @@ function DeckBar({
         />
       )}
     </>
+  )
+}
+
+function deckNavigation(
+  { cancel, stage, exit, close, voted }: CardStepProps,
+  live: boolean,
+  ask: () => void,
+) {
+  if (!cancel)
+    return (
+      exit && (
+        <DeckExit
+          href={exit}
+          close={close}
+          voted={voted > 0 && live}
+          ask={ask}
+        />
+      )
+    )
+  return (
+    <button
+      type="button"
+      aria-label={stage === 'rewatch' ? 'Voltar' : 'Voltar à votação'}
+      className="-ml-sm grid size-touch shrink-0 place-items-center"
+      onClick={cancel}
+    >
+      {BACK_ARROW}
+    </button>
   )
 }
 
