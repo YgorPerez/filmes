@@ -78,16 +78,11 @@ test(
       await vote(page, 'Não')
     }
     await expect(handOff).toBeVisible()
-    await expect(
-      page.getByText('Vote em 3 filmes e dê pelo menos um sim.'),
-    ).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: `${guest.name} não está aqui` }),
-    ).toBeVisible()
+    await expect(page.getByText('1 filme em comum')).toBeVisible()
     await page
       .getByRole('button', { name: `Sou ${guest.name}, começar` })
       .click()
-    // The same films, Bruno's yes first: hers on it is the match.
+    // Only Bruno's accepted film reaches her.
     await expect(phoneSwipe(page).getByText('Quero: Bruno')).toBeVisible()
     await phoneSwipe(page)
       .getByRole('link', { name: 'Sair e ver a lista' })
@@ -212,5 +207,47 @@ test(
     await expect(
       page.getByRole('heading', { name: 'Passe o celular para Bruno' }),
     ).toBeVisible()
+  },
+)
+test(
+  'an intermediate refusal pauses the shared vote after a reload',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const second = await ownPerson('Meio')
+    const last = await ownPerson('Fim')
+    await loginAsBruno(page)
+    await page.goto('/sessoes/nova')
+    await callPresente(page, second.name)
+    await callPresente(page, last.name)
+    await recommendWithSwipe(page, '3')
+    const dialog = phoneSwipe(page)
+    const choose = async (name: string) => {
+      const button = dialog.getByRole('button', {
+        name,
+        exact: name !== 'Começar com Bruno',
+      })
+      if (test.info().project.name === 'mobile') await button.tap()
+      else await button.press('Enter')
+    }
+    await choose('Começar com Bruno')
+    await pastTutorial(page)
+    await choose('Topo')
+    await expect(
+      dialog.getByText('Filme 2 de 3', { exact: true }).first(),
+    ).toBeVisible()
+    await snap(page, test.info(), 'shared-pass', dialog)
+    await choose('Passar a vez')
+    await choose('Sou ' + second.name + ', começar')
+    await expect(
+      dialog.getByText('Filme 1 de 1', { exact: true }).first(),
+    ).toBeVisible()
+    await page.reload()
+    if (!(await dialog.isVisible()))
+      await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await choose('Não')
+    await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
+    await snap(page, test.info(), 'shared-pause', dialog)
+    await choose('Ver o Cartaz')
+    await expect(dialog).toHaveCount(0)
   },
 )

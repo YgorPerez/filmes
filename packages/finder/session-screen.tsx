@@ -8,8 +8,7 @@ import type { SessionAccess } from './session-access'
 import {
   followEvery,
   sharedVoting,
-  starterFirst,
-  type SessionMember,
+  type SharedAction,
   inviteWords,
   missingOf,
   missingVotes,
@@ -64,11 +63,16 @@ export function SessionScreen(props: SessionScreenProps) {
     await access.confirmTonight(id, film)
     await again()
   }
-  const vote = async (film: string, value: SharedVote, person?: string) => {
+  const vote = async (
+    film: string,
+    value: SharedVote,
+    person?: string,
+    action?: SharedAction,
+  ) => {
     if (person) {
       if (!access.sharedVote) throw new Error('Shared voting unavailable')
       shared.current = true
-      await access.sharedVote(id, person, film, value)
+      await access.sharedVote(id, person, film, value, action)
     } else if (value === 'yes' || value === 'no')
       await access.vote(id, film, value)
     await again()
@@ -79,10 +83,18 @@ export function SessionScreen(props: SessionScreenProps) {
       () => read(id, revision.current, shared.current),
       show,
     )
-    read(id).then(
-      (first) => first && show(first),
-      () => fail(true),
-    )
+    read(id)
+      .then(async (first) => {
+        if (first?.shared) {
+          shared.current = true
+          return read(id, undefined, true)
+        }
+        return first
+      })
+      .then(
+        (first) => first && show(first),
+        () => fail(true),
+      )
     const timer = setInterval(() => {
       if (follow.following()) void follow.check()
     }, followEvery(tv))
@@ -115,7 +127,12 @@ export function SessionScreen(props: SessionScreenProps) {
   )
 }
 
-type Vote = (film: string, vote: SharedVote, person?: string) => Promise<void>
+type Vote = (
+  film: string,
+  vote: SharedVote,
+  person?: string,
+  action?: SharedAction,
+) => Promise<void>
 
 function SessionBody({
   view,
@@ -129,22 +146,46 @@ function SessionBody({
   confirm: (film: string) => Promise<void>
   vote: Vote
 }) {
-  const [turn, setTurn] = useState<{
-    order: SessionMember[]
-    films: string[]
-    handoff: boolean
-  } | null>()
-  const voter = turn?.order[0]
-  if (
-    turn &&
-    voter &&
-    view.canVote &&
-    view.members.some((m) => m.person === voter.person)
-  ) {
-    const remaining = turn.films.filter((id) =>
-      view.cards.some((c) => c.id === id),
-    )
-    const film = view.cards.find((c) => c.id === remaining[0])
+  const [individual, setIndividual] = useState(false)
+  const [failed, fail] = useState(false)
+  const pending = useRef(false)
+  const turn = individual ? undefined : view.shared
+  const voter = view.members.find((m) => m.person === turn?.person)
+  const act = async (
+    person: string,
+    action: SharedAction,
+    id = '',
+    value: SharedVote = 'yes',
+  ) => {
+    if (pending.current) return
+    pending.current = true
+    fail(false)
+    try {
+      await vote(id, value, person, action)
+    } catch {
+      fail(true)
+    }
+    pending.current = false
+  }
+  const error = failed && (
+    <Text accessibilityRole="alert" className={alert}>
+      Não deu para atualizar a votação. Tente de novo.
+    </Text>
+  )
+  if (turn && voter && view.canVote) {
+    const film = view.cards.find((c) => c.id === turn.films[turn.at])
+    if (!film)
+      return (
+        <>
+          <Text accessibilityRole="header" className={heading}>
+            {sharedVoting.lost}
+          </Text>
+          <Text className={body}>{sharedVoting.explanation}</Text>
+          <Choice preferred onPress={() => setIndividual(true)}>
+            <Text className={label}>Ver o Cartaz</Text>
+          </Choice>
+        </>
+      )
     if (turn.handoff)
       return (
         <>
@@ -152,45 +193,50 @@ function SessionBody({
             {tv ? 'Passe o controle para ' : 'Passe o celular para '}
             {voter.name}
           </Text>
+          <Text className={body}>{sharedVoting.count(turn.films.length)}</Text>
           <Choice
             preferred
-            onPress={() => setTurn({ ...turn, handoff: false })}
+            onPress={() => void act(voter.person, 'begin', film.id)}
           >
             <Text className={label}>Sou {voter.name}, começar</Text>
           </Choice>
+          {error}
         </>
       )
-    if (film)
-      return (
-        <>
-          <Text accessibilityRole="header" className={heading}>
-            Vez de {voter.name}
+    return (
+      <>
+        <Text accessibilityRole="header" className={heading}>
+          Vez de {voter.name}
+        </Text>
+        <Text className={body}>
+          Filme {turn.at + 1} de {turn.films.length}
+        </Text>
+        {voteLines(film.namedVotes).map((line) => (
+          <Text key={line} className={body}>
+            {line}
           </Text>
-          {voteLines(film.namedVotes).map((line) => (
-            <Text key={line} className={body}>
-              {line}
-            </Text>
-          ))}
-          <CardVote
-            key={voter.person + film.id}
-            card={{ ...film, vote: undefined }}
-            shared={{ tv, posterWidth }}
-            vote={async (id, value) => {
-              await vote(id, value, voter.person)
-              const films = remaining.slice(1)
-              if (films.length) setTurn({ ...turn, films })
-              else
-                setTurn({
-                  order: turn.order.slice(1),
-                  films: view.cards.map((c) => c.id),
-                  handoff: true,
-                })
-            }}
-          />
-        </>
-      )
+        ))}
+        <CardVote
+          key={voter.person + film.id}
+          card={{ ...film, vote: undefined }}
+          shared={{ tv, posterWidth }}
+          vote={(id, value) => act(voter.person, 'answer', id, value)}
+        />
+        {turn.canPass && (
+          <Choice onPress={() => void act(voter.person, 'pass', film.id)}>
+            <Text className={label}>{sharedVoting.pass}</Text>
+          </Choice>
+        )}
+        {turn.at > 0 && (
+          <Choice onPress={() => void act(voter.person, 'undo', film.id)}>
+            <Text className={label}>Desfazer</Text>
+          </Choice>
+        )}
+        {error}
+      </>
+    )
   }
-  const choose = view.canShareVoting && turn === undefined
+  const choose = view.canShareVoting && !individual
   const missing = missingVotes(missingOf(view.members, null))
   return (
     <>
@@ -218,19 +264,14 @@ function SessionBody({
             <Choice
               key={m.person}
               preferred={i === 0}
-              onPress={() =>
-                setTurn({
-                  order: starterFirst(view.members, m.person),
-                  films: view.cards.map((c) => c.id),
-                  handoff: false,
-                })
-              }
+              onPress={() => void act(m.person, 'start')}
             >
               <Text className={label}>{sharedVoting.start(m.name)}</Text>
             </Choice>
           ))}
+          {error}
           <Text className={body}>{sharedVoting.mixed}</Text>
-          <Choice onPress={() => setTurn(null)}>
+          <Choice onPress={() => setIndividual(true)}>
             <Text className={label}>{sharedVoting.individual}</Text>
           </Choice>
         </View>

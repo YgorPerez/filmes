@@ -1,6 +1,11 @@
 import type { finderClient } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
-import type { SessionView, SessionVote, SharedVote } from './session-view.ts'
+import type {
+  SharedAction,
+  SessionView,
+  SessionVote,
+  SharedVote,
+} from './session-view.ts'
 
 // Who acts in a Sessão on this device (#2172, map #2146): a phone signed in
 // with her own Conta acts as herself, through the Entrada pessoal (the web's
@@ -27,6 +32,7 @@ export type SessionAccess = {
     person: string,
     film: string,
     vote: SharedVote,
+    shared?: SharedAction,
   ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
   /** Pedir filme: the Presentes and her words; the new Sessão's id. */

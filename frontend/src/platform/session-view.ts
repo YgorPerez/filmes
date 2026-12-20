@@ -34,6 +34,7 @@ export type SessionSource = {
   readonly canConfirm: boolean
   readonly canShareVoting?: boolean
   readonly responses?: Record<string, Record<string, 'want' | 'willing'>>
+  readonly shared?: SessionView['shared']
   /** Who votes on this screen (#2172), her standing Votos by film, while
    * she may vote: a Presente, the Votos open. */
   readonly voter?: {
@@ -156,6 +157,8 @@ export async function sessionView(
     color: p.color,
     voted: !waitingSet.has(p.slug),
   }))
+  const active = source.canShareVoting && billboard.open && !tonight?.confirmed
+  const shared = active ? source.shared : undefined
   const view: Omit<SessionView, 'revision'> = {
     id: billboard.session,
     date,
@@ -176,9 +179,9 @@ export async function sessionView(
     ...(canConfirm &&
       billboard.open &&
       !tonight?.confirmed && { canConfirm: true as const }),
-    ...(source.canShareVoting &&
-      billboard.open &&
-      !tonight?.confirmed &&
+    ...(shared && { shared }),
+    ...(!shared &&
+      active &&
       billboard.attendees.length >= 2 &&
       billboard.attendees.every((p) => waitingSet.has(p.slug)) && {
         canShareVoting: true as const,

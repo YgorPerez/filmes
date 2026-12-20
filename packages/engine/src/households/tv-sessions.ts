@@ -8,6 +8,7 @@ import {
   castVotesNow,
   latestVotes,
   sharedResponses,
+  sharedTurnOf,
   waitingOf,
   type CastVotesRequest,
 } from '../sessions/votes.ts'
@@ -77,6 +78,7 @@ export const tvSessionRead = Effect.fnUntraced(function* (
       votes &&
       attendees.length > 1 && { responses: sharedResponses(front) }),
     waiting: waitingOf(front),
+    shared: votes ? sharedTurnOf(front) : undefined,
     date: pyStrValue(front.get('date') ?? ''),
     mine: front.get('tv_device') === group.id,
     votes: votes ? Object.fromEntries(latestVotes(front, voter)) : {},
@@ -93,6 +95,8 @@ export const tvVote = Effect.fnUntraced(function* (
   person: string,
   votes: CastVotesRequest['votes'],
   extra: Pick<CastVotesRequest, 'seen' | 'never'> = {},
+  shared?: CastVotesRequest['shared'],
+  deck?: string[],
 ) {
   const group = yield* groupMembers(token)
   const { attendees } = yield* casaSession(group, session)
@@ -105,6 +109,8 @@ export const tvVote = Effect.fnUntraced(function* (
     session,
     person,
     votes,
+    shared,
+    deck,
     seen: extra.seen ?? [],
     never: extra.never ?? [],
   })

@@ -8,6 +8,7 @@ import {
   keepsFollowing,
   type SessionView,
   type SharedVote,
+  type SharedAction,
 } from './session-view.ts'
 import {
   readLastViewers,
@@ -480,8 +481,15 @@ export function finderClient(request: Request) {
       person: string,
       film: string,
       vote: SharedVote,
+      shared?: SharedAction,
     ) {
-      await request('sessao-votar', { session, person, film, vote })
+      await request('sessao-votar', {
+        session,
+        person,
+        film,
+        vote,
+        ...(shared && { shared }),
+      })
     },
     /** Hoje é este, in the Sessão this TV opened (ADR 0014). */
     async confirmTonight(this: void, session: string, film: string) {

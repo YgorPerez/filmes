@@ -1,5 +1,10 @@
 import { namedVotes } from './session-view'
-import { type NamedVotes, starterFirst } from '@filmes/finder/session-view'
+import {
+  starterFirst,
+  type NamedVotes,
+  isSharedAction,
+  type SharedTurn,
+} from '@filmes/finder/session-view'
 import type {
   PairwiseDecisionCommand,
   PhoneVotesCommand,
@@ -37,6 +42,7 @@ import {
   castVotes,
   matchWaitsOn,
   nextDeck,
+  sharedTurnOf,
   readRequest,
   readSession,
   recommendSession,
@@ -918,6 +924,7 @@ export type DealAsk = {
  * sins here, once the films ran out (null with no sim). `tonight`: the
  * film is already confirmed (a match on the Link, a Dono). */
 export type PhoneDeal = {
+  shared?: SharedTurn
   people: BillboardPerson[]
   /** The Climas her Nada agradou? offers (#1586). */
   moods?: readonly string[]
@@ -1023,8 +1030,25 @@ export async function phoneDeal(
   if (link.tonight?.confirmed)
     return {
       ...base,
+      turns: link.attendees,
       tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
+  const shared = sharedTurnOf(front)
+  if (shared) {
+    const byId = new Map(
+      nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((f) => [
+        f.id,
+        f,
+      ]),
+    )
+    return {
+      ...base,
+      shared,
+      person: shared.person,
+      tonight: null,
+      films: shared.films.map((id) => asFilm({ id }, byId.get(id)?.yes)),
+    }
+  }
   const order = turnOrder(
     turns.map((p) => p.person),
     ask,
@@ -1113,6 +1137,8 @@ export async function phoneVoteAction(
     )
       return answer(404)
     // Desfazer on a não saved at once (#1586).
+    const shared = form.shared
+    if (shared && !isSharedAction(shared)) return answer(400)
     const undone = form.undo
     if (typeof undone === 'string') {
       const out = await engine.run(undoNo({ session, person, film: undone }))
@@ -1133,6 +1159,7 @@ export async function phoneVoteAction(
         person,
         version: link.version,
         ...ballotOf(form),
+        ...(isSharedAction(shared) && { shared }),
       }),
     )
     if (cast.exitCode !== 0) {

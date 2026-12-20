@@ -71,7 +71,23 @@ export type SessionTonight = {
  * which a phone reads from the QR, and its Código. */
 export type SessionInvite = { url: string; code: string }
 
+export type SharedAction = 'start' | 'answer' | 'begin' | 'undo' | 'pass'
+export const isSharedAction = (action: unknown): action is SharedAction =>
+  action === 'start' ||
+  action === 'answer' ||
+  action === 'begin' ||
+  action === 'undo' ||
+  action === 'pass'
+export type SharedTurn = {
+  person: string
+  films: string[]
+  at: number
+  accepted: number
+  handoff: boolean
+  canPass: boolean
+}
 export type SessionView = {
+  shared?: SharedTurn
   id: string
   /** The day it was opened, ISO. */
   date: string
@@ -177,6 +193,11 @@ export function starterFirst<T extends { person: string }>(
 
 export const sharedVoting = {
   title: 'Quem começa?',
+  pass: 'Passar a vez',
+  lost: 'Nenhum filme em comum',
+  explanation:
+    'Não sobrou nenhum filme que todos aceitaram. A votação parou por aqui.',
+  count: (n: number) => (n === 1 ? '1 filme em comum' : n + ' filmes em comum'),
   lead: 'Se todos vão votar neste aparelho, escolham quem começa. Cada pessoa vota na sua vez. Dica: comecem por quem é mais seletivo.',
   mixed:
     'Se alguém votar pelo link ou em outro aparelho, sigam com a votação normal.',

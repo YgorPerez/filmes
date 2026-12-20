@@ -1,6 +1,8 @@
 import {
   voteLines,
   sharedVoting,
+  type SharedAction,
+  type SharedTurn,
   type SessionMember,
 } from '@filmes/finder/session-view'
 import { buttonVariants } from './session-actions'
@@ -2357,6 +2359,7 @@ const PHONE_SWIPE = {
  * (#1586), its Desfazer (`undo`), or her Nada agradou? (`moods`,
  * `request`). */
 export type PhonePost = TurnPost & {
+  shared?: SharedAction
   rewatch: string[]
   undo?: string
   moods?: string[]
@@ -2377,6 +2380,7 @@ const bare = (person: string, extra: Partial<PhonePost>): PhonePost => ({
 })
 
 type PhoneSwipeProps = {
+  shared?: SharedTurn
   members?: SessionMember[]
   starter?: string
   session: string
@@ -2538,6 +2542,8 @@ type PhoneState = ReturnType<typeof usePhoneTurns>
 
 export function PhoneSwipe(props: PhoneSwipeProps) {
   const [starter, choose] = useState<string | null>()
+  if (props.shared || starter)
+    return <SharedPhone {...props} starter={starter ?? undefined} />
   if (!props.resume && props.members && starter === undefined)
     return (
       <PhoneDialog>
@@ -2574,6 +2580,138 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
       </PhoneDialog>
     )
   return <PhoneVoting {...props} starter={starter ?? undefined} />
+}
+
+function SharedPhone({
+  session,
+  shared: resumed,
+  starter,
+  send,
+  deal,
+  close,
+}: PhoneSwipeProps) {
+  const [current, setCurrent] = useState<PhoneDeal | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [rewatch, setRewatch] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const tutorial = useDeviceTutorial()
+  const turn = current?.shared
+  const voter = current?.turns.find((p) => p.person === turn?.person)
+  const at = turn?.at ?? 0
+  const film = current?.films[at]
+  const refresh = async (post?: PhonePost) => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      if (post && !(await send(post))) setFailed(true)
+      const next = await deal({
+        starter: starter ?? resumed?.person,
+        after: null,
+        again: false,
+        away: [],
+      })
+      setCurrent(next)
+      saveVoting(session, next?.shared?.films.length ? { shared: true } : null)
+      setRewatch(false)
+    } catch {
+      setFailed(true)
+    }
+    setBusy(false)
+  }
+  const load = useEffectEvent(() =>
+    refresh(starter ? bare(starter, { shared: 'start' }) : undefined),
+  )
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => void load())
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  if (busy) return <PhoneLoading close={close} />
+  if (current?.tonight)
+    return (
+      <Match
+        film={current.tonight}
+        most={false}
+        names={current.turns.map((p) => p.name)}
+        settled={() => SETTLED}
+        confirm={null}
+        close={close}
+        status={null}
+      />
+    )
+  if (!turn || !current || !voter || failed)
+    return (
+      <Between
+        title="Não foi possível atualizar a votação"
+        lead="Abra a votação de novo para continuar."
+      >
+        <ToCartaz close={close} />
+      </Between>
+    )
+  if (!film)
+    return (
+      <Between title={sharedVoting.lost} lead={sharedVoting.explanation}>
+        <ToCartaz close={close} />
+      </Between>
+    )
+  const act = (shared: SharedAction, vote?: Vote) =>
+    void refresh(
+      bare(voter.person, {
+        shared,
+        deck: [film.id],
+        ...(vote === 'want' || vote === 'yes'
+          ? {
+              yes: [film.id],
+              [vote === 'want' ? 'want' : 'willing']: [film.id],
+            }
+          : vote && { [vote]: [film.id] }),
+        rewatch: rewatch ? [film.id] : [],
+      }),
+    )
+  if (turn.handoff)
+    return (
+      <HandOff
+        name={voter.name}
+        films={turn.films.length}
+        voter={voter}
+        start={() => act('begin')}
+        away={null}
+        shared
+        out={<ToCartaz close={close} />}
+      />
+    )
+  return (
+    <CardStep
+      film={film}
+      next={current.films[at + 1]}
+      place={at + 1}
+      total={turn.films.length}
+      people={current.people}
+      heading={heading}
+      cast={(vote) => act('answer', vote)}
+      back={at ? () => act('undo') : null}
+      exit={sessionPath(session)}
+      close={close}
+      voted={0}
+      voter={voter}
+      said={PHONE_SWIPE.card(voter.name, film.title, at + 1, turn.films.length)}
+      rewatch={rewatch}
+      onRewatch={setRewatch}
+      tutorial={tutorial}
+      keep={(): KeptPhone => ({ phone: session })}
+      status={
+        turn.canPass ? (
+          <button
+            type="button"
+            onClick={() => act('pass')}
+            className={buttonVariants({ variant: 'option' })}
+          >
+            {sharedVoting.pass}
+          </button>
+        ) : null
+      }
+    />
+  )
 }
 
 function PhoneVoting(props: PhoneSwipeProps) {
@@ -2958,6 +3096,7 @@ function PhoneDialog({ children }: { children: ReactNode }) {
 const HEADING = 'text-display text-balance outline-none'
 
 type HandOffProps = {
+  shared?: boolean
   name: string
   /** How many films her turn has; null while her deck is on the way. */
   films: number | null
@@ -2970,7 +3109,15 @@ type HandOffProps = {
 }
 
 /** Between turns: whose turn it is, and nothing of the votes so far. */
-function HandOff({ name, films, voter, start, away, out }: HandOffProps) {
+function HandOff({
+  shared,
+  name,
+  films,
+  voter,
+  start,
+  away,
+  out,
+}: HandOffProps) {
   const { handoff } = PHONE_SWIPE
   return (
     <PhoneDialog>
@@ -2983,9 +3130,11 @@ function HandOff({ name, films, voter, start, away, out }: HandOffProps) {
         {handoff.title(name)}
       </h2>
       {films !== null && (
-        <p className="text-body-l text-balance">{handoff.task(films)}</p>
+        <p className="text-body-l text-balance">
+          {shared ? sharedVoting.count(films) : handoff.task(films)}
+        </p>
       )}
-      <p className="text-body-l text-fg-2">{handoff.lead}</p>
+      {!shared && <p className="text-body-l text-fg-2">{handoff.lead}</p>}
       <div className="flex w-full flex-col gap-sm">
         <button
           type="button"
