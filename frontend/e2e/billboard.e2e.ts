@@ -503,6 +503,17 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
     card(page, at).getByRole('button', { name: /como chegamos nisso/ }),
   ).toHaveCount(0)
   await hydrated(page)
+  const group = card(page, at).getByRole('button', { name: 'Por que para nós' })
+  await group.click()
+  const shared = page.getByRole('dialog', { name: 'Por que para nós' })
+  await expect(shared).toContainText('Passou pelas restrições da Sessão.')
+  await shared.getByText('Ver detalhes', { exact: true }).click()
+  await expect(shared.getByRole('link', { name: /IMDb/ })).toBeVisible()
+  await expect(shared).not.toContainText(
+    /previsto|Você 8,8|Fatos de cada um|Como chegamos nisso/,
+  )
+  await page.keyboard.press('Escape')
+  await expect(group).toBeFocused()
   const sheet = await openSheet(page, at)
   const name = sheet.getByRole('button', {
     name: /^Você 8,8 \(\d+%\): como chegamos nisso$/,

@@ -239,16 +239,7 @@ export function TitleSections({
             lines={page.about.distinctions}
           />
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
-          {page.about.ficha && (
-            <Section title={TITLE_PAGE.ficha}>
-              {page.about.ficha.map((row) => (
-                <Text key={row.label} className={text}>
-                  <Text className="font-strong text-fg-2">{row.label}: </Text>
-                  {row.value}
-                </Text>
-              ))}
-            </Section>
-          )}
+          <Ficha page={page} />
           {!television && <Links page={page} />}
         </View>
       )}
@@ -590,4 +581,36 @@ function About({ page }: { page: TitlePage }) {
   )
   if (!facts.length) return null
   return <Text className={quiet}>{facts.join(' · ')}</Text>
+}
+
+function Ficha({ page }: { page: TitlePage }) {
+  return page.about.ficha ? (
+    <Section title={TITLE_PAGE.ficha}>
+      {page.about.ficha.map((row) => (
+        <Text key={row.label} className={text}>
+          <Text className="font-strong text-fg-2">{row.label}: </Text>
+          {row.value}
+        </Text>
+      ))}
+    </Section>
+  ) : null
+}
+
+/** The catalog sections only, without a profile lookup or personal actions. */
+export function GroupDetails({
+  page,
+  television,
+}: {
+  page: Pick<TitlePage, 'id' | 'about' | 'watch'>
+  television: boolean
+}) {
+  return (
+    <>
+      <About page={page} />
+      {page.watch && <Watch page={page} television={television} />}
+      <Cast page={page} television={television} />
+      <Ficha page={page} />
+      {!television && <Links page={page} />}
+    </>
+  )
 }

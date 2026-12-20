@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import { theme } from './theme'
 import { ink, body, heading, surface, accent, alert } from './cinema'
 import {
@@ -115,6 +115,7 @@ function choiceClass(kind: {
 }
 
 export function Choice({
+  ref,
   onPress,
   children,
   accessibilityLabel,
@@ -130,6 +131,7 @@ export function Choice({
   testID,
 }: {
   onPress: () => void
+  ref?: Ref<View>
   // The tag Android TV focus reports in FinderFocus (MainActivity).
   testID?: string
   children: ReactNode
@@ -146,6 +148,7 @@ export function Choice({
 }) {
   return (
     <Pressable
+      ref={ref}
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
