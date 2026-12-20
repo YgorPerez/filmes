@@ -103,6 +103,7 @@ import {
   type Search,
   type TitleSearchField,
 } from './title-search'
+import { tvTitleSearch, searchRequest, searchScope } from './tv-title-search'
 import {
   playbackChooser,
   viewingSelection,
@@ -1539,21 +1540,10 @@ function Finder() {
     input: Search,
   ) => {
     setSnapshot(undefined)
-    const pending = {
-      ...screen,
-      search: { ...input, status: 'pending' as const },
-    }
+    const { pending, slow, finish: complete } = searchRequest(screen, input)
     setScreen(pending)
-    const slow = {
-      ...pending,
-      search: { ...pending.search, status: 'slow' as const },
-    }
     const finish = (result: Search) =>
-      setScreen((current) =>
-        current === pending || current === slow
-          ? { ...screen, search: result }
-          : current,
-      )
+      setScreen((current) => complete(current, result))
     return (read: Promise<Search>) => {
       const load = device.television
         ? read
@@ -1562,6 +1552,19 @@ function Finder() {
           )
       void load.then(finish, () => finish({ ...input, status: 'failed' }))
     }
+  }
+  function liveSearch(screen: ShelfScreen, query: string) {
+    setSelected(undefined)
+    const live =
+      screen.search?.live ??
+      tvTitleSearch(screen.viewers[0].person, client, screen.viewers.slice(1))
+    const finish = beginSearch(screen, { query, live })
+    finish(live(query).then((films) => ({ query, live, films })))
+  }
+  function openSearch(screen: ShelfScreen) {
+    if (device.television) return liveSearch(returnToShelf(screen), '')
+    setSelected(undefined)
+    setScreen({ ...screen, search: { query: '' } })
   }
   const discoverFilms = (
     screen: Extract<Screen, { kind: 'shelf' }>,
@@ -2138,6 +2141,11 @@ function Finder() {
           )
         function submit(query: string) {
           if (screen.kind !== 'shelf') return
+          if (search?.live) {
+            if (search.status === 'failed' || query !== search.query.trim())
+              liveSearch(screen, query)
+            return
+          }
           setSelected(undefined)
           if (query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
             setScreen({ ...screen, search: { query, status: 'short' } })
@@ -2436,10 +2444,7 @@ function Finder() {
               </TitleSections>
             </>
           )
-        const find = () => {
-          setSelected(undefined)
-          setScreen({ ...screen, search: { query: '' } })
-        }
+        const find = () => openSearch(screen)
         const discover = () =>
           explore(
             attendees.length > 1 ? { grupo: attendees.slice(1).join(',') } : {},
@@ -2530,7 +2535,9 @@ function Finder() {
           setScreen({ ...screen, film: item })
         }
         const change = (query: string) =>
-          setScreen({ ...screen, search: { query } })
+          search.live
+            ? liveSearch(screen, query)
+            : setScreen({ ...screen, search: { query } })
         if (device.television && !search.filters)
           return (
             <TitleSearch value={search.query} change={change} submit={submit}>
@@ -2551,6 +2558,7 @@ function Finder() {
                   {kept?.changed && button('Ver nova ordem', retry)}
                   {search.status === 'slow' &&
                     button('Tentar novamente', retry)}
+                  <Text className={label}>{searchScope(search.query)}</Text>
                   {messages}
                 </TvSearch>
               )}
@@ -2790,8 +2798,7 @@ function Finder() {
         home={goHome}
         find={() => {
           interrupt()
-          setSelected(undefined)
-          setScreen({ ...returnToShelf(shelfShell), search: { query: '' } })
+          openSearch(returnToShelf(shelfShell))
         }}
         explore={() => {
           interrupt()

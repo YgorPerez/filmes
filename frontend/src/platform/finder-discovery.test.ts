@@ -13,6 +13,8 @@ import {
   direct,
   playback,
 } from '../../test/finder'
+import { finderClient } from '@filmes/finder/client'
+import { tvTitleSearch } from '@filmes/finder/tv-title-search'
 import type { TitleCard } from '@filmes/finder/title-card'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import { galleryPage } from './people'
@@ -269,4 +271,33 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
   for (const body of [group, individual, lookup])
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
+})
+
+test('TV search starts afresh with the paired child’s permitted catalog', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  expect(
+    (
+      await engine.run(childBirthYearSet({ person: 'teo', birthYear: 2013 }), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  const client = finderClient(async (action, body) =>
+    (await api(action, deviceToken, body)).json(),
+  )
+  const adult = tvTitleSearch('bruno', client)
+  const child = tvTitleSearch('teo', client)
+  const restricted = expect.objectContaining({ id: 'tt9000401' })
+  expect(await adult('fr')).toContainEqual(restricted)
+  const group = tvTitleSearch('bruno', client, [
+    { person: 'teo', child: { age: 12, maxRating: '12' } },
+  ])
+  expect(await group('fr')).not.toContainEqual(restricted)
+  expect(await group('')).not.toContainEqual(restricted)
+  const initial = await child('')
+  expect(initial.length).toBeGreaterThan(0)
+  expect(initial).not.toContainEqual(restricted)
+  expect(await child('f')).not.toContainEqual(restricted)
+  expect(await child('fr')).not.toContainEqual(restricted)
+  expect(await child('')).toEqual(initial)
 })
