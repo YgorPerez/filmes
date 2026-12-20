@@ -271,6 +271,29 @@ describe('releases', () => {
     assert.deepEqual(out.warnings, [])
   })
 
+  test('recommend accepts an added release as similar', async () => {
+    const { ok } = await connect(useFixture(), 'bruno', RECORDED)
+    const { items } = await ok('releases')
+    const { filmId } = items.find(
+      (item: { tmdbId: number }) => item.tmdbId === 64006,
+    )
+    assert.equal(filmId, 'tt9200601')
+    const result = await ok('recommend', {
+      attendees: ['bruno'],
+      similar: [filmId],
+    })
+    assert.deepEqual(result.constraints.similar.films, [filmId])
+  })
+
+  test('the server and releases explain how to use the IMDb id', async () => {
+    const { client } = await connect(useFixture())
+    const { tools } = await client.listTools()
+    const releases = tools.find((tool) => tool.name === 'releases')
+    for (const text of [client.getInstructions(), releases?.description]) {
+      assert.match(text ?? '', /IMDb[^.]*`filmId`[^.]*`similar`/)
+    }
+  })
+
   test('sort date: the oldest date first', async () => {
     const c = await connect(useFixture(), 'bruno', RECORDED)
 
