@@ -989,6 +989,35 @@ const phoneFilmOf =
     yes,
   })
 
+function phoneGroups(
+  link: SessionLinkView,
+  ask: DealAsk,
+  front: Parameters<typeof sharedResponses>[0],
+) {
+  if (
+    ask.away.length ||
+    link.attendees.length < 2 ||
+    !link.attendees.some((p) => p.person === ask.starter)
+  )
+    return null
+  const responses = sharedResponses(front)
+  return (id: string) => namedVotes(link.attendees, responses[id])
+}
+
+function sharedDeck(
+  front: Parameters<typeof nextDeck>[0],
+  shared: NonNullable<PhoneDeal['shared']>,
+  asFilm: ReturnType<typeof phoneFilmOf>,
+) {
+  const byId = new Map(
+    nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((film) => [
+      film.id,
+      film.yes,
+    ]),
+  )
+  return shared.films.map((id) => asFilm({ id }, byId.get(id)))
+}
+
 /** The next turn of the open `session` on the phone of `owner`, a Dono
  * among its Presentes; null when the Session does not open for her. */
 export async function phoneDeal(
@@ -1006,17 +1035,7 @@ export async function phoneDeal(
   const front = read.output.frontmatter
   const { people, sheets, moods } = await filmSheets(engine, session, 'all')
   const cards = new Map(link.films.map((film) => [film.id, film]))
-  const responses =
-    link.attendees.some((p) => p.person === ask.starter) &&
-    !ask.away.length &&
-    link.attendees.length > 1
-      ? sharedResponses(front)
-      : null
-  const asFilm = phoneFilmOf(
-    cards,
-    sheets,
-    responses ? (id) => namedVotes(link.attendees, responses[id]) : null,
-  )
+  const asFilm = phoneFilmOf(cards, sheets, phoneGroups(link, ask, front))
   const turns = starterFirst(link.attendees, ask.starter ?? owner)
   const base = {
     people,
@@ -1034,21 +1053,14 @@ export async function phoneDeal(
       tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
   const shared = sharedTurnOf(front)
-  if (shared) {
-    const byId = new Map(
-      nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((f) => [
-        f.id,
-        f,
-      ]),
-    )
+  if (shared)
     return {
       ...base,
       shared,
       person: shared.person,
       tonight: null,
-      films: shared.films.map((id) => asFilm({ id }, byId.get(id)?.yes)),
+      films: sharedDeck(front, shared, asFilm),
     }
-  }
   const order = turnOrder(
     turns.map((p) => p.person),
     ask,

@@ -3275,6 +3275,17 @@ function useConfirmMatch(
   return () => void done.current.then(close)
 }
 
+type MatchProps = {
+  film: PhoneFilm | null
+  most: boolean
+  /** Who said sim; null alone, the light version. */
+  names: readonly string[] | null
+  settled: () => Promise<unknown>
+  confirm: ((film: string) => Promise<unknown>) | null
+  close: () => void
+  status: ReactNode
+}
+
 /** The match: "Deu match!", the poster, who said sim (none alone), where
  * to watch it and the way to the Cartaz. `most`: no film had every sim,
  * and the one with the most is tonight's. */
@@ -3286,16 +3297,7 @@ function Match({
   confirm,
   close,
   status,
-}: {
-  film: PhoneFilm | null
-  most: boolean
-  /** Who said sim; null alone, the light version. */
-  names: readonly string[] | null
-  settled: () => Promise<unknown>
-  confirm: ((film: string) => Promise<unknown>) | null
-  close: () => void
-  status: ReactNode
-}) {
+}: MatchProps) {
   const { match } = PHONE_SWIPE
   useEffect(buzz, [film?.id])
   const leave = useConfirmMatch(film?.id, settled, confirm, close)
