@@ -75,6 +75,8 @@ class EpisodeDownloadTest {
             assertEquals(720, body.getInt("quality"))
             assertEquals("""["bruno"]""", body.getJSONArray("attendees").toString())
         }
+        assertTrue(events.any { it.optString("progress").startsWith("Etapa 2 de 3 · Baixando · ≈1%") })
+        assertTrue(events.any { it.optString("progress").startsWith("Etapa 3 de 3 · Salvando · ≈99%") })
         val finished = events.filter { it.optString("progress") == "100%" }
         assertEquals(listOf("tt9050713", "tt9050714"), finished.map { it.getString("id") })
         val store = DownloadStore(app)

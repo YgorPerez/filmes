@@ -467,6 +467,7 @@ open class ViewingActivity : Activity() {
                 refreshControls()
                 followMarkers()
                 loadingStep()
+                loading.estimate()
                 main.postDelayed(this, 500)
                 checkStall()
             }
@@ -1250,6 +1251,7 @@ open class ViewingActivity : Activity() {
 
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
+        loading.sourceType = if (source.torrent != null) "torrent" else "direct"
         loading.progress(noted("Conectando"))
         recoveryActions()
         val version = generation

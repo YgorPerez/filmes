@@ -2032,7 +2032,8 @@ function Finder() {
                       setTransfer({
                         person: viewers[0].person,
                         id: film.id,
-                        progress: '0%',
+                        progress:
+                          'Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar',
                       })
                       return client
                         .download(

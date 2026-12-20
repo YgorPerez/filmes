@@ -1,3 +1,4 @@
+import { estimateProgress } from './page-shape.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { searchEntry } from './title-search.ts'
@@ -243,4 +244,20 @@ void test('Back restores the same occurrence of a repeated film even after rows 
   assert.equal(focusRow(rows.slice(1), 'a', 'mood'), rows[2])
   assert.equal(focusRow(rows, 'a', 'gone'), rows[0])
   assert.equal(focusRow([], 'a', 'gone'), undefined)
+})
+
+void test('estimates keep time for later steps and never report completion during a delay', () => {
+  const times = [1000, 2000, 3000]
+  assert.equal(
+    estimateProgress(1, times, 1000),
+    'Etapa 2 de 3 · ≈33% · faltam ≈4 s',
+  )
+  assert.equal(
+    estimateProgress(2, times, 20000),
+    'Etapa 3 de 3 · ≈85% · faltam ≈4 s',
+  )
+  assert.equal(
+    estimateProgress(2, times, 6000, 1),
+    'Etapa 3 de 3 · ≈99% · faltam ≈1 s',
+  )
 })

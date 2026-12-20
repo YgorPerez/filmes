@@ -165,12 +165,13 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     fun transfer(token: String, household: String, film: Download, pending: DownloadStore.Pending,
-                 progress: (Long) -> Unit) {
+                 connected: (Long, String) -> Unit = { _, _ -> }, progress: (Long) -> Unit) {
         val body = JSONObject().put("film", film.show ?: film.id).put("household", household)
             .put("attendees", org.json.JSONArray().put(film.person))
         if (film.show != null) body.put("season", film.season).put("episode", film.number)
         if (film.quality != 0) body.put("quality", film.quality)
-        val url = resolve(token, body).getString("url")
+        val source = resolve(token, body)
+        val url = source.getString("url")
         val request = Request.Builder().url(url).build()
         val call = client.newCall(request)
         checkNotNull(store.monitor(token, body, call::cancel)).use {
@@ -178,6 +179,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 check(it.code == 200)
                 val media = requireNotNull(it.body)
                 val length = media.contentLength()
+                if (length > 0) connected(length, if (source.has("file")) "debrid" else "direct")
                 pending.copy(media.byteStream(), length) { size -> progress(size * 100 / length) }
             }
         }
