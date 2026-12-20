@@ -84,6 +84,7 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   const view = await read(id)
   expect(view).toMatchObject({ id, open: true, canConfirm: true })
   expect(view.canVote).toBe(true)
+  expect(view).not.toHaveProperty('canShareVoting')
   const [first, second] = view.cards.map((card) => card.id)
   const voted = await post('sessao-votar', {
     session: id,

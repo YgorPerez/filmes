@@ -19,11 +19,17 @@ export type SessionMember = {
   voted: boolean
 }
 
-/** A film of the current list, on the screen's number. */
-export type SessionCard = TitleCard & {
+/** One card in voting order, including extras and ranked results. */
+export type SharedVotingCard = TitleCard & {
   /** Its number on the list, from 1 (not `position`, which a card's
    * playback already names). */
   number: number
+  /** Only in an authorized shared turn or its result. */
+  namedVotes?: NamedVotes
+}
+
+/** A film of the current list, on the screen's number. */
+export type SessionCard = SharedVotingCard & {
   /** Came in with this version. */
   new?: true
   /** "Fora do pedido: de 1951" (#1229): the Afrouxar let it in. */
@@ -37,6 +43,21 @@ export type SessionCard = TitleCard & {
 
 /** A Voto (#182): one no takes the film out. */
 export type SessionVote = 'yes' | 'no'
+export type SharedVote =
+  | SessionVote
+  | 'want'
+  | 'willing'
+  | 'like'
+  | 'dislike'
+  | 'never'
+export type NamedVotes = { want: string[]; willing: string[] }
+export const voteLines = (votes?: NamedVotes) =>
+  votes
+    ? [
+        ...(votes.want.length ? ['Quero: ' + joinNames(votes.want)] : []),
+        ...(votes.willing.length ? ['Topo: ' + joinNames(votes.willing)] : []),
+      ]
+    : []
 
 /** Hoje é este (#398): the confirmed film, or the suggestion while the
  * Votos are open. */
@@ -54,7 +75,37 @@ export type SessionTonight = {
  * which a phone reads from the QR, and its Código. */
 export type SessionInvite = { url: string; code: string }
 
+export type SharedAction =
+  | 'retry'
+  | 'start'
+  | 'answer'
+  | 'begin'
+  | 'undo'
+  | 'pass'
+export const isSharedAction = (action: unknown): action is SharedAction =>
+  action === 'retry' ||
+  action === 'start' ||
+  action === 'answer' ||
+  action === 'begin' ||
+  action === 'undo' ||
+  action === 'pass'
+export type SharedPlan = { size: number; goal: number }
+export type SharedTurn = {
+  retry?: string[]
+  goal?: number
+  choosing?: true
+  person: string
+  films: string[]
+  at: number
+  accepted: number
+  handoff: boolean
+  canPass: boolean
+}
 export type SessionView = {
+  sharedPlan?: SharedPlan
+  sharedCard?: SessionCard
+  matches?: SessionCard[]
+  shared?: SharedTurn
   id: string
   /** The day it was opened, ISO. */
   date: string
@@ -80,6 +131,8 @@ export type SessionView = {
   /** Who votes on this screen is a Presente and the Votos are open
    * (#2172): each card takes her Sim or Não. */
   canVote?: true
+  /** All Presentes can take turns on this device. */
+  canShareVoting?: true
   /** Changes whenever anything above does: a device asks again with it and
    * gets `{same: true}` while nothing changed. */
   revision: string
@@ -144,3 +197,137 @@ export const followEvery = (television: boolean) => (television ? 3_000 : 5_000)
 /** Whether the device keeps asking: only while the Votos may still move. */
 export const keepsFollowing = (view: SessionView) =>
   view.open && !view.tonight?.confirmed
+
+/** Only a Presente can start. The rest keep the Sessão's order. */
+export function starterFirst<T extends { person: string }>(
+  members: readonly T[],
+  starter: string,
+) {
+  const first = members.find((m) => m.person === starter)
+  return first
+    ? [first, ...members.filter((m) => m.person !== starter)]
+    : [...members]
+}
+
+export const sharedVoting = {
+  results: 'Todos toparam',
+  choose: 'Hoje é este',
+  discuss: 'Escolham juntos qual filme ver hoje.',
+  title: 'Quem começa?',
+  plan: ({ size, goal }: SharedPlan) =>
+    size < goal
+      ? size === 0
+        ? 'Nenhum filme atende ao pedido para a votação.'
+        : `Só ${size === 1 ? '1 filme atende' : size + ' filmes atendem'} ao pedido. Aceite os que quiser.`
+      : `A primeira pessoa recebe ${size} filmes. A votação pode incluir extras sem mudar o Cartaz. Sugestão: aceite ${goal}.`,
+  progress: ({ accepted, goal }: SharedTurn) =>
+    `${accepted} de ${goal} aceites sugeridos` +
+    (accepted > 0 && goal && accepted < goal
+      ? ' · Passar agora deixa poucas opções.'
+      : ''),
+  pass: 'Passar a vez',
+  lost: 'Nenhum filme em comum',
+  pause: (
+    turn: SharedTurn,
+    members: readonly { person: string; name: string }[],
+  ) => {
+    const starters = members.filter((m) => turn.retry?.includes(m.person))
+    const lead = !starters.length
+      ? 'Não há mais filmes que atendam ao pedido. Voltem ao Cartaz para mudar o pedido.'
+      : starters.length < members.length
+        ? 'Nenhum filme teve o sim de todos. Quem ficou sem votar pode começar a próxima rodada.'
+        : 'Nenhum filme teve o sim de todos. Escolham quem começa se quiserem tentar de novo.'
+    return { lead, starters }
+  },
+  retry: (name: string) => 'Tentar de novo com ' + name,
+  count: (n: number) => (n === 1 ? '1 filme em comum' : n + ' filmes em comum'),
+  lead: 'Se todos vão votar neste aparelho, escolham quem começa. Cada pessoa vota na sua vez. Dica: comecem por quem é mais seletivo.',
+  mixed:
+    'Se alguém votar pelo link ou em outro aparelho, sigam com a votação normal.',
+  individual: 'Votação normal',
+  start: (name: string) => 'Começar com ' + name,
+}
+
+export const voteLabels = {
+  willing: 'Topo',
+  want: 'Quero',
+  no: 'Não',
+  like: 'Vi e gostei',
+  dislike: 'Vi e não gostei',
+} as const
+
+export const practiceSteps = (shared: boolean) =>
+  [
+    shared
+      ? {
+          vote: 'willing' as const,
+          title: voteLabels.willing,
+          direction: 'para a direita',
+          arrow: '→',
+        }
+      : {
+          vote: 'yes' as const,
+          title: 'Sim',
+          direction: 'para a direita',
+          arrow: '→',
+        },
+    {
+      vote: 'no',
+      title: voteLabels.no,
+      direction: 'para a esquerda',
+      arrow: '←',
+    },
+    {
+      vote: 'like',
+      title: voteLabels.like,
+      direction: 'para cima',
+      arrow: '↑',
+    },
+    {
+      vote: 'dislike',
+      title: voteLabels.dislike,
+      direction: 'para baixo',
+      arrow: '↓',
+    },
+    ...(shared
+      ? [
+          {
+            vote: 'want',
+            title: voteLabels.want,
+            direction: '',
+            arrow: '',
+          } as const,
+        ]
+      : []),
+  ] as const
+
+export const firstPractice = { at: 0, errors: 0, hint: '' }
+
+export const practiceCue = ({ errors }: typeof firstPractice, still: boolean) =>
+  errors < 2 ? 'none' : errors === 2 && !still ? 'demonstrate' : 'still'
+
+export function tryPractice(
+  state: typeof firstPractice,
+  steps: ReturnType<typeof practiceSteps>,
+  action: SharedVote | 'short',
+  input: 'swipe' | 'remote' = 'swipe',
+) {
+  const step = steps[state.at]!
+  if (action === step.vote)
+    return state.at + 1 === steps.length
+      ? null
+      : { ...firstPractice, at: state.at + 1 }
+  if (input === 'remote')
+    return {
+      ...state,
+      errors: state.errors + 1,
+      hint: 'Selecione ' + step.title + ' com o controle.',
+    }
+  const hint =
+    action === 'short'
+      ? 'Arraste um pouco mais'
+      : step.direction
+        ? 'Tente ' + step.direction + '.'
+        : 'Use o botão Quero.'
+  return { ...state, errors: state.errors + 1, hint }
+}

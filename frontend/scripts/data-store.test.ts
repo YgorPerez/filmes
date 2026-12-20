@@ -313,3 +313,20 @@ it('does not infer migration errors from path names', async () => {
     await migrationCommand(['migrate', source, occupied], 20, 1),
   ).toMatchObject({ error: { code: 'internal' } })
 })
+
+it('prints only aggregate voting data without a derived database', async () => {
+  const fixture = useFixture()
+  const output: string[] = []
+  expect(
+    await runDataStore({
+      argv: ['voting'],
+      env: { ...fixture.vars, FILMES_USERS_DB: fixture.usersDb },
+      print: (text) => output.push(text),
+    }),
+  ).toBe(0)
+  expect(JSON.parse(output[0]!)).toMatchObject({
+    starts: 0,
+    firstPassPercent: null,
+    automaticRepeats: 0,
+  })
+})

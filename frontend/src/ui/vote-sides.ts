@@ -42,43 +42,9 @@ export const VOTES = {
   /** The "?" in the deck's bar (#420), which opens the tutorial again
    * (#1341). */
   help: 'Como votar',
-  /** The first-time tutorial (#1341): the example card plays each move
-   * and the button of that side lights up; nothing is voted. */
   tutorial: {
-    /** For screen readers: the screen shows a dot per step (#1415). */
     of: (n: number, total: number) => `Dica ${n} de ${total}`,
     card: 'Filme de exemplo',
-    yes: {
-      title: 'Sim',
-      touch: 'Arraste o cartão para a direita, ou toque em Sim.',
-      keys: 'Seta para a direita, ou o botão Sim.',
-    },
-    no: {
-      title: 'Não',
-      touch: 'Para a esquerda, ou toque em Não.',
-      keys: 'Seta para a esquerda, ou o botão Não.',
-    },
-    like: {
-      title: 'Vi e gostei',
-      touch: 'Para cima, se você já viu e gostou.',
-      keys: 'Seta para cima, se você já viu e gostou.',
-    },
-    dislike: {
-      title: 'Vi e não gostei',
-      touch: 'Para baixo, se já viu e não gostou.',
-      keys: 'Seta para baixo, se já viu e não gostou.',
-    },
-    rule: {
-      title: 'Antes de começar',
-      touch: 'Toque no cartão para ver mais sobre o filme.',
-      keys: 'A tecla i mostra mais sobre o filme.',
-    },
-    /** The rule, said on the last step. Starts with "Um", as the old
-     * legend did (#967). */
-    ruleText:
-      'Um não tira o filme da noite para todo mundo. Quando todos dão sim ao mesmo filme, deu match.',
-    next: 'Próximo',
-    start: 'Começar',
     skip: 'Pular',
   },
   /** Her own Nota prevista on the card: "previsto 8,3". */
@@ -207,6 +173,7 @@ type Side = { fill: string; on: string }
 export const SIDE: Readonly<Record<Vote, Side>> = {
   no: { fill: 'bg-swipe-no', on: 'text-on-swipe-no' },
   never: { fill: 'bg-swipe-no', on: 'text-on-swipe-no' },
+  want: { fill: 'bg-swipe-yes', on: 'text-on-swipe-yes' },
   yes: { fill: 'bg-swipe-yes', on: 'text-on-swipe-yes' },
   like: { fill: 'bg-swipe-like', on: 'text-on-swipe-like' },
   dislike: { fill: 'bg-swipe-dislike', on: 'text-on-swipe-dislike' },
@@ -223,7 +190,7 @@ export const SIDE: Readonly<Record<Vote, Side>> = {
 /** What she answers on a card: a Voto, a Vi e gostei / Vi e não gostei,
  * or, from the film's sheet, her Nunca mais (#400): a não, and a film
  * Veto on her, which leaves like one. A drag never gives it. */
-export type Vote = 'yes' | 'no' | 'like' | 'dislike' | 'never'
+export type Vote = 'want' | 'yes' | 'no' | 'like' | 'dislike' | 'never'
 
 type Point = { x: number; y: number }
 
@@ -262,6 +229,7 @@ const TURN = 0.06
 const EXIT_MS = 280
 
 const EXIT_TURN = {
+  want: 24,
   yes: 24,
   no: -24,
   never: -24,
@@ -414,6 +382,7 @@ type SwipeOptions = {
   /** The card's film: a new card starts at rest. */
   card: string
   answer: (vote: Vote, from: Point) => void
+  short?: () => void
   tap: () => void
   /** Off while the card flies. */
   enabled: boolean
@@ -422,7 +391,7 @@ type SwipeOptions = {
 /** The card dragged: it follows the finger along its axis, gets the
  * sticker of the answer near the line, and answers past it or with a
  * flick (`answer`, with where the card is). A tap opens the sheet. */
-export function useSwipe({ card, answer, tap, enabled }: SwipeOptions) {
+export function useSwipe({ card, answer, tap, enabled, short }: SwipeOptions) {
   const [dragged, setDragged] = useState({ card, at: STILL })
   const drag = dragged.card === card ? dragged.at : STILL
   const setDrag = (at: Point) => setDragged({ card, at })
@@ -460,6 +429,7 @@ export function useSwipe({ card, answer, tap, enabled }: SwipeOptions) {
       return
     }
     if (!at.axis && Math.hypot(raw.x, raw.y) < TAP) tap()
+    else short?.()
   }
   const onPointerCancel = () => {
     gesture.current = null
@@ -488,6 +458,7 @@ export const placed = (drag: Point) =>
 const thrown = (vote: Vote, from: Point) => {
   const far = Math.max(window.innerWidth, window.innerHeight) * 1.5
   const to = {
+    want: { x: far, y: from.y },
     yes: { x: far, y: from.y },
     no: { x: -far, y: from.y },
     never: { x: -far, y: from.y },
@@ -1042,6 +1013,7 @@ type TurnsScreen =
   | 'closed'
 
 export type Turns<F extends TurnFilm = TurnFilm> = {
+  starter?: string
   /** Who takes turns, in order. */
   people: readonly string[]
   /** Who is not here tonight: she votes by the Link. */
@@ -1071,6 +1043,8 @@ export type Turns<F extends TurnFilm = TurnFilm> = {
 export type TurnPost = {
   person: string
   deck: string[]
+  want?: string[]
+  willing?: string[]
   yes: string[]
   no: string[]
   like: string[]
@@ -1185,7 +1159,9 @@ function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
   return {
     person: t.person ?? '',
     deck: t.deck.map((f) => f.id),
-    yes: of('yes'),
+    yes: [...of('yes'), ...of('want')],
+    ...(t.starter &&
+      !t.away.length && { want: of('want'), willing: of('yes') }),
     no: [],
     like: of('like'),
     dislike: of('dislike'),
@@ -1203,7 +1179,7 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   const no = vote === 'no' ? film.id : null
   const others = here(t).filter((p) => p !== person)
   const yes = new Set(film.yes)
-  if (vote === 'yes' && others.every((p) => yes.has(p)))
+  if ((vote === 'yes' || vote === 'want') && others.every((p) => yes.has(p)))
     return {
       turns: { ...turns, screen: 'match', film },
       post: postOf(turns),
@@ -1214,7 +1190,7 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   // the phone does not wait for it (#1584). With no sim she goes again,
   // her cards loading, on a batch of 5 (#1586); else the hand-off to the
   // next one here. A batch with no sim either asks what she wants.
-  const again = !turns.answers.includes('yes')
+  const again = !turns.answers.some((v) => v === 'yes' || v === 'want')
   if (again && t.again)
     return { turns: { ...turns, screen: 'ask' }, post: postOf(turns), no }
   return {

@@ -1353,15 +1353,15 @@ async function firstYes(page: Page, total: number) {
   if (total > 1) await expect(yes).toHaveAttribute('type', 'button')
 }
 
-/** Her first swipe opens on the tutorial (#1341): the example card plays
- * each move, Próximo goes on, and Pular closes it for good; a reload does
- * not bring it back, and "?" opens it again. */
 async function firstTutorial(participant: Page, info: TestInfo) {
   const tutorial = (step: string) =>
     participant.getByRole('heading', { name: step, exact: true })
   await expect(tutorial('Sim')).toBeVisible()
   await snap(participant, info, 'sessao-votar-tutorial')
-  await participant.getByRole('button', { name: 'Próximo' }).click()
+  await participant.keyboard.press('ArrowLeft')
+  await expect(participant.getByText('Tente para a direita.')).toBeVisible()
+  await expect(tutorial('Sim')).toBeVisible()
+  await participant.keyboard.press('ArrowRight')
   await expect(tutorial('Não')).toBeVisible()
   // Pular keeps it in her file, by the link's only POST here.
   const kept = participant.waitForResponse(
@@ -1373,7 +1373,11 @@ async function firstTutorial(participant: Page, info: TestInfo) {
   expect(await pastTutorial(participant)).toBe(false)
   await participant.getByRole('button', { name: 'Como votar' }).click()
   await expect(tutorial('Sim')).toBeVisible()
-  await participant.getByRole('button', { name: 'Pular', exact: true }).click()
+  for (const name of ['Sim', 'Não', 'Vi e gostei', 'Vi e não gostei']) {
+    await expect(tutorial(name)).toBeVisible()
+    await participant.getByRole('button', { name, exact: true }).click()
+  }
+  await expect(participant.getByRole('article').first()).toBeVisible()
 }
 
 /** The title the Link's deck shows: with no Título brasileiro, the TMDB's
@@ -1387,6 +1391,24 @@ const deckTitle = (title: string | undefined) =>
 const answerTitle = (title: string | undefined) =>
   title === 'Sal & Ferrugem' ? 'Sal e Ferrugem' : title
 
+async function returnToLinkList(
+  participant: Page,
+  info: TestInfo,
+  name: string,
+) {
+  await expect(participant.getByText(name, { exact: true })).toBeVisible()
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await firstTutorial(participant, info)
+  await expect(
+    participant.getByText('Vez de ' + name, { exact: true }),
+  ).toBeInViewport()
+  await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await expect(
+    participant.getByText('Filme 1 de 3', { exact: true }),
+  ).toBeVisible()
+}
+
 async function voteYesNoYes(
   participant: Page,
   info: TestInfo,
@@ -1394,9 +1416,7 @@ async function voteYesNoYes(
   titles: (string | undefined)[],
 ) {
   const [first, second] = titles.map(deckTitle)
-  await expect(participant.getByText(name, { exact: true })).toBeVisible()
-  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
-  await firstTutorial(participant, info)
+  await returnToLinkList(participant, info, name)
   await expect(participant.getByRole('heading', { name: first })).toBeVisible()
   await snap(participant, info, 'sessao-votar')
 
@@ -2177,6 +2197,7 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await vote.click()
   await expect(swipe).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
+  await swipe.getByRole('button', { name: 'Votação normal' }).click()
   await pastTutorial(page)
   await expect(swipe.getByRole('heading', { name: first })).toBeVisible()
   await swipe.getByRole('button', { name: 'Sim', exact: true }).click()
