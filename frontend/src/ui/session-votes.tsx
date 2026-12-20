@@ -2987,6 +2987,19 @@ function sharedAction(
     )
 }
 
+function ReactionPrompt({ keepRating }: { keepRating?: boolean }) {
+  return (
+    <strong role="status" className="text-center text-title-s">
+      <span>O que achou?</span>
+      {keepRating && (
+        <span className="block text-caption text-fg-2">
+          Sua nota será mantida
+        </span>
+      )}
+    </strong>
+  )
+}
+
 function useSharedControls(
   id: string,
   turn: SharedTurn,
@@ -3013,14 +3026,7 @@ function useSharedControls(
     cancel: seen ? cancel : undefined,
     back: !seen && turn.at ? () => act('undo') : null,
     status: seen ? (
-      <strong role="status" className="text-center text-title-s">
-        <span>O que achou?</span>
-        {turn.keepRating && (
-          <span className="block text-caption text-fg-2">
-            Sua nota será mantida
-          </span>
-        )}
-      </strong>
+      <ReactionPrompt keepRating={turn.keepRating} />
     ) : turn.goal !== undefined ? (
       <SharedProgress turn={turn} pass={() => act('pass')} />
     ) : null,
