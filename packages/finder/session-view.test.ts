@@ -5,6 +5,7 @@ import {
   sharedAnswer,
   voteLabel,
   sharedSides,
+  reactionOptions,
   practiceSteps,
   practiceCue,
   tryPractice,
@@ -140,4 +141,19 @@ void test('the phone and remote preview the proposed rating in each direction', 
     ['Gostei muito · 9', 'Gostei · 7', 'Não gostei · 4', 'Odiei · 2'],
   )
   assert.equal(voteLabel('love', 'reaction'), 'Gostei muito')
+})
+
+void test('direct answers run from hate to love, with a separate rewatch decision', () => {
+  assert.deepEqual(
+    reactionOptions('proposal').map((o) => o.label),
+    ['Odiei · 2', 'Não gostei · 4', 'Gostei · 7', 'Gostei muito · 9'],
+  )
+  assert.deepEqual(
+    reactionOptions('reaction').map((o) => o.label),
+    ['Odiei', 'Não gostei', 'Gostei', 'Gostei muito'],
+  )
+  assert.deepEqual(
+    reactionOptions('rewatch').map((o) => o.label),
+    ['Hoje não', 'Topo', 'Quero'],
+  )
 })

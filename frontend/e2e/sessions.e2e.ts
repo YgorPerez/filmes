@@ -1850,7 +1850,7 @@ test('the Dono nominates a film from a sheet on her Cartaz', async ({
 
 /** Drags the full-screen card up or down past the line, as a finger
  * would. */
-async function dragCard(participant: Page, dy: number, stamp?: string) {
+async function dragCard(participant: Page, dy: number) {
   const box = await participant.getByRole('article').boundingBox()
   if (!box) throw new Error('Expected the card')
   const x = box.x + box.width / 2
@@ -1858,18 +1858,7 @@ async function dragCard(participant: Page, dy: number, stamp?: string) {
   await participant.mouse.move(x, y)
   await participant.mouse.down()
   await participant.mouse.move(x, y + dy, { steps: 8 })
-  if (stamp)
-    await expect(
-      participant.getByRole('article').getByText(stamp, { exact: true }),
-    ).toBeVisible()
   await participant.mouse.up()
-  if (dy > 0 || stamp)
-    await participant
-      .getByRole('article')
-      .first()
-      .evaluate(async (card) => {
-        await Promise.all(card.getAnimations().map((a) => a.finished))
-      })
 }
 
 /** Swipes the first two films up and down (seen, liked and not), says
@@ -1891,10 +1880,11 @@ async function swipeTwoSeen(
   await dragCard(participant, 200)
   await expect(button('Gostei muito · 9')).toBeVisible()
   await snap(participant, info, 'link-reactions', phoneSwipe(participant))
-  await dragCard(participant, -200, 'Gostei muito · 9')
+  await expect(participant.getByRole('article')).toHaveCount(0)
+  await button('Gostei muito · 9').click()
   await expect(button('Voltar')).toBeVisible()
   await snap(participant, info, 'link-rewatch', phoneSwipe(participant))
-  await participant.keyboard.press('ArrowDown')
+  await button('Voltar').click()
   await button('Voltar à votação').click()
   await expect(card(first)).toBeVisible()
   await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()

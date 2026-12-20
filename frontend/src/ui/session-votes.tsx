@@ -5,6 +5,7 @@ import {
   voteLabel,
   sharedAnswer,
   sharedQuestion,
+  reactionOptions,
   type SharedStage,
   sharedResponse,
   type SharedVote,
@@ -569,7 +570,10 @@ function useCardStep(step: CardStepProps) {
   const answer = cast
   const enabled = !toss.leaving && !quitting && guide === null
   const swipe = useSwipe({ card: film.id, answer, tap: open, enabled })
-  useArrowKeys(!sheet && enabled, answer, open)
+  useArrowKeys(!sheet && enabled, answer, stage === 'vote' ? open : () => {})
+  useEffect(() => {
+    if (stage === 'vote') step.heading.current?.focus()
+  }, [stage, step.heading])
   return { state, open, toss, swipe, answer, stage, cue: cueOf(swipe, toss) }
 }
 
@@ -608,6 +612,13 @@ function VotingCard({
   const { state, swipe, toss, cue } = motion
   const { quitting } = state
   const { bar, leave } = deckTop(step, state, toss.leaving || quitting)
+  if (step.stage !== 'vote')
+    return (
+      <>
+        <DeckBar {...bar} cancel={cancel} rewatch={step.stage === 'rewatch'} />
+        <ReactionPrompt stage={step.stage} film={film} cast={step.cast} />
+      </>
+    )
   return (
     <>
       <SwipeTint cue={cue} held={swipe.held} />
@@ -819,6 +830,7 @@ const BACK_ARROW = <InlineIcon name="arrow" className="size-6 rotate-180" />
  * card's answer. */
 function DeckBar({
   cancel,
+  rewatch,
   place,
   total,
   voter,
@@ -829,6 +841,7 @@ function DeckBar({
   place: number
   total: number
   cancel?: () => void
+  rewatch?: boolean
   voter: Voter | null
   back: { undo: () => void; busy: boolean } | null
   /** With answers on the screen, leaving asks first (`ask`). */
@@ -849,7 +862,7 @@ function DeckBar({
         {cancel ? (
           <button
             type="button"
-            aria-label="Voltar à votação"
+            aria-label={rewatch ? 'Voltar' : 'Voltar à votação'}
             className="-ml-sm grid size-touch shrink-0 place-items-center"
             onClick={cancel}
           >
@@ -1287,7 +1300,7 @@ function DeckCard({
       said={said}
       rewatch={rewatch.films.has(film.id)}
       onRewatch={(on) => rewatch.set(film.id, on)}
-      status={controls.status ?? status}
+      status={status}
       tutorial={tutorial}
     />
   )
@@ -2674,7 +2687,7 @@ function MatchPoster({
   film,
   featured = false,
 }: {
-  film: PhoneFilm
+  film: Film
   featured?: boolean
 }) {
   return (
@@ -2804,16 +2817,65 @@ function sharedAction(
   }
 }
 
-function ReactionPrompt({ stage }: { stage: Exclude<SharedStage, 'vote'> }) {
+const answerSide = {
+  down: 'dislike',
+  left: 'no',
+  right: 'yes',
+  up: 'like',
+} as const
+
+function ReactionPrompt({
+  stage,
+  film,
+  cast,
+}: {
+  stage: Exclude<SharedStage, 'vote'>
+  film: Film
+  cast: CardStepProps['cast']
+}) {
+  const question = sharedQuestion[stage === 'proposal' ? 'reaction' : stage]
   return (
-    <strong role="status" className="text-center text-title-s">
-      <span>{sharedQuestion[stage === 'proposal' ? 'reaction' : stage]}</span>
-      {stage === 'reaction' && (
-        <span className="block text-caption text-fg-2">
-          Sua nota será mantida
-        </span>
-      )}
-    </strong>
+    <div className="m-auto flex w-full max-w-[30rem] flex-col gap-xl px-4 py-xl">
+      <div className="flex items-center gap-lg">
+        <MatchPoster film={film} />
+        <div className="min-w-0">
+          <p className="text-body-m text-fg-2 wrap-anywhere">{film.title}</p>
+          <h2
+            key={stage}
+            ref={focusHeading}
+            tabIndex={-1}
+            className="mt-xs text-title-l text-balance outline-none"
+          >
+            {question}
+          </h2>
+          {stage === 'reaction' && (
+            <p className="mt-xs text-caption text-fg-2">
+              Sua nota será mantida
+            </p>
+          )}
+        </div>
+      </div>
+      <div
+        role="group"
+        aria-label={question}
+        className={
+          stage === 'rewatch'
+            ? 'grid grid-cols-3 gap-sm'
+            : 'grid grid-cols-2 gap-sm'
+        }
+      >
+        {reactionOptions(stage).map(({ direction, label }) => (
+          <button
+            key={direction}
+            type="button"
+            className="min-h-16 rounded-md border border-line bg-raised px-xs py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-sunken"
+            onClick={() => cast(answerSide[direction])}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -2861,8 +2923,8 @@ function useGestureControls(
   return {
     stage,
     cast,
-    cancel: seen ? cancel : undefined,
-    status: seen ? <ReactionPrompt stage={stage} /> : null,
+    cancel:
+      stage === 'rewatch' ? () => cast('dislike') : seen ? cancel : undefined,
   }
 }
 
@@ -2878,10 +2940,9 @@ function useSharedControls(
     ...controls,
     back: !controls.cancel && turn.at ? () => act('undo') : null,
     status:
-      controls.status ??
-      (turn.goal !== undefined ? (
+      turn.goal !== undefined ? (
         <SharedProgress turn={turn} pass={() => act('pass')} />
-      ) : null),
+      ) : null,
   }
 }
 
@@ -3244,7 +3305,7 @@ function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
       said={PHONE_SWIPE.card(voter.name, film.title, at + 1, turns.deck.length)}
       rewatch={rewatch.films.has(key)}
       onRewatch={(on) => rewatch.set(key, on)}
-      status={controls.status ?? status}
+      status={status}
       tutorial={tutorial}
       keep={(): KeptPhone => ({ phone: session })}
     />
@@ -3611,7 +3672,7 @@ function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
       <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 py-sm">
         <h2
           key={expected}
-          ref={focusPractice}
+          ref={focusHeading}
           tabIndex={-1}
           className="text-title-l font-stretch-condensed outline-none"
         >
@@ -3630,6 +3691,6 @@ function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
   )
 }
 
-function focusPractice(title: HTMLHeadingElement | null) {
+function focusHeading(title: HTMLHeadingElement | null) {
   title?.focus()
 }

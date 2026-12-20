@@ -381,16 +381,14 @@ test(
     await pastTutorial(page)
     const choose = (name: string) =>
       phoneSwipe(page).getByRole('button', { name, exact: true }).click()
-    const react = async (name: string, x: number, y: number) => {
+    const react = async (name: string) => {
       await choose('Já vi')
-      if (test.info().project.name === 'mobile')
-        await dragCard(page, x, y, name)
-      else await choose(name)
+      await choose(name)
     }
     await snap(page, test.info(), 'mixed-vote', phoneSwipe(page))
-    await react('Gostei · 7', 160, 0)
+    await react('Gostei · 7')
     await choose('Desfazer')
-    await react('Odiei · 2', 0, 180)
+    await react('Odiei · 2')
     await choose('Desfazer')
     await choose('Já vi')
     await snap(page, test.info(), 'mixed-reaction', phoneSwipe(page))
@@ -398,7 +396,7 @@ test(
     await snap(page, test.info(), 'mixed-rewatch', phoneSwipe(page))
     await choose('Quero')
     await resumeMixedTurn(page)
-    await react('Não gostei · 4', -160, 0)
+    await react('Não gostei · 4')
     await vote(page, 'Não')
     await expect(
       page.getByRole('heading', { name: `Passe o celular para ${guest.name}` }),
@@ -422,23 +420,27 @@ async function answerRewatch(page: Page, title: string) {
     dialog.getByRole('button', { name, exact: true })
   const mobile = test.info().project.name === 'mobile'
   await control('Voltar à votação').click()
+  await expect(dialog.getByRole('article')).toContainText(title)
   await control('Já vi').click()
-  if (mobile) await dragCard(page, 0, -180, 'Gostei muito · 9')
+  if (mobile) await control('Gostei muito · 9').tap()
   else await control('Gostei muito · 9').press('Enter')
   const question = dialog.getByText('Veria de novo hoje?')
-  await expect(question).toBeVisible()
-  expect(await dialog.getByRole('article').innerText()).toBe(title)
-  for (const name of ['Não', 'Voltar', 'Quero', 'Topo'])
+  await expect(question).toBeFocused()
+  await expect(dialog.getByRole('article')).toHaveCount(0)
+  await expect(dialog).toContainText(title)
+  for (const name of ['Hoje não', 'Voltar', 'Quero', 'Topo'])
     await expect(control(name)).toBeInViewport()
   await snap(page, test.info(), 'rewatch', dialog)
-  if (mobile) await dragCard(page, 0, 180)
-  else await page.keyboard.press('ArrowDown')
-  await expect(dialog.getByText('O que achou?')).toBeVisible()
+  if (mobile) await control('Voltar').tap()
+  else await control('Voltar').press('Enter')
+  await expect(dialog.getByText('O que achou?')).toBeFocused()
   await control('Gostei muito · 9').click()
+  await control('Voltar').click()
   await control('Voltar à votação').click()
+  await expect(dialog.getByRole('article')).toContainText(title)
   await control('Já vi').click()
   await control('Gostei muito · 9').click()
-  await expect(question).toBeVisible()
+  await expect(question).toBeFocused()
   if (mobile) await control('Topo').tap()
   else await page.keyboard.press('ArrowUp')
 }
@@ -449,26 +451,36 @@ async function reactOnSameCard(page: Page) {
     dialog.getByRole('button', { name, exact: true })
   const mobile = test.info().project.name === 'mobile'
   await expect(control('Já vi')).toBeInViewport()
-  await snap(page, test.info(), 'vote', dialog)
-  const title = await dialog.getByRole('article').innerText()
+  if (!mobile) await page.emulateMedia({ reducedMotion: 'reduce' })
   const scroll = await page.evaluate(() => window.scrollY)
-  if (mobile) await dragCard(page, 0, 180)
+  await snap(page, test.info(), 'vote', dialog)
+  const title = await dialog.getByRole('heading').first().innerText()
+  if (mobile) await dragCard(page, 0, 180, 'Já vi')
   else await page.keyboard.press('ArrowDown')
-  await expect(dialog.getByText('O que achou?')).toBeVisible()
-  for (const name of [
-    'Gostei muito · 9',
-    'Gostei · 7',
-    'Não gostei · 4',
+  await expect(dialog.getByText('O que achou?')).toBeFocused()
+  await expect(dialog.getByRole('article')).toHaveCount(0)
+  await expect(control('Já vi')).toHaveCount(0)
+  await expect(dialog).toContainText(title)
+  const choices = dialog
+    .getByRole('group', { name: 'O que achou?' })
+    .getByRole('button')
+  await expect(choices).toHaveText([
     'Odiei · 2',
+    'Não gostei · 4',
+    'Gostei · 7',
+    'Gostei muito · 9',
   ])
-    await expect(control(name)).toBeInViewport()
-  expect(await dialog.getByRole('article').innerText()).toBe(title)
+  for (const choice of await choices.all())
+    await expect(choice).toBeInViewport()
+  const positions = await choices.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y } = button.getBoundingClientRect()
+      return [x, y]
+    }),
+  )
+  expect(new Set(positions.map(([x]) => x)).size).toBe(2)
+  expect(new Set(positions.map(([, y]) => y)).size).toBe(2)
   expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
-  await dialog.getByRole('article').evaluate(async (card) => {
-    await Promise.all(
-      card.getAnimations().map((animation) => animation.finished),
-    )
-  })
   await snap(page, test.info(), 'reaction', dialog)
   await answerRewatch(page, title)
   await expect(
@@ -478,7 +490,7 @@ async function reactOnSameCard(page: Page) {
   await expect(
     dialog.getByText('Filme 1 de 8', { exact: true }).first(),
   ).toBeVisible()
-  expect(await dialog.getByRole('article').innerText()).toBe(title)
+  await expect(dialog.getByRole('article')).toContainText(title)
   await control('Já vi').click()
   if (mobile) await control('Odiei · 2').tap()
   else await page.keyboard.press('ArrowDown')
@@ -569,7 +581,7 @@ test(
     await choose('Já vi')
     await choose('Gostei muito · 9')
     await expect(dialog.getByText('Veria de novo hoje?')).toBeVisible()
-    await choose('Não')
+    await choose('Hoje não')
     await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
     await snap(page, test.info(), 'shared-pause', dialog)
     await choose('Ver o Cartaz')
