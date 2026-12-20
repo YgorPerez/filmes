@@ -63,37 +63,42 @@ function useWorkerUpdate() {
     })
     return () => stop.abort()
   }, [])
-  async function check() {
-    const reg = await navigator.serviceWorker.register('/sw.js')
-    await reg.update()
-    if (!reg.waiting)
-      setMessage(
-        reg.installing
-          ? 'Preparando atualização…'
-          : 'Você está na versão mais recente.',
-      )
-  }
-  return { waiting, message, check, setMessage }
+  return { waiting, message, setMessage }
+}
+
+async function check() {
+  const reg = await navigator.serviceWorker.register('/sw.js')
+  await reg.update()
+  if (reg.waiting) return ''
+  return reg.installing
+    ? 'Preparando atualização…'
+    : 'Você está na versão mais recente.'
+}
+
+async function apply(
+  worker: ServiceWorker,
+  router: ReturnType<typeof useRouter>,
+) {
+  const path = location.href
+  const safe = () =>
+    location.href === path && !router.state.isLoading && !unsafe()
+  if (!safe()) return blocked
+  if (!(await activate(worker)))
+    return 'Feche as outras abas do Finder e tente de novo.'
+  if (!safe()) return blocked
+  location.reload()
+  return ''
 }
 
 export function Updates() {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  const { waiting, message, check, setMessage } = useWorkerUpdate()
-  async function apply(worker: ServiceWorker) {
-    const path = location.href
-    const safe = () =>
-      location.href === path && !router.state.isLoading && !unsafe()
-    if (!safe()) return setMessage(blocked)
-    if (!(await activate(worker)))
-      return setMessage('Feche as outras abas do Finder e tente de novo.')
-    if (safe()) location.reload()
-    else setMessage(blocked)
-  }
+  const { waiting, message, setMessage } = useWorkerUpdate()
   function update() {
     setBusy(true)
     setMessage('')
-    void (waiting ? apply(waiting) : check())
+    void (waiting ? apply(waiting, router) : check())
+      .then(setMessage)
       .catch(() => setMessage(failed))
       .finally(() => setBusy(false))
   }
