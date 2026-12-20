@@ -20,13 +20,14 @@ fi
 sudo ip link add wg-filmes type wireguard || direct
 created=true
 sudo ip address add 10.203.197.2/32 dev wg-filmes || direct address
-# Give sudo a real file, independent of how the runner handles stdin.
-key=$(mktemp) || direct key-file
-trap 'rm -f "$key"' EXIT
-printf '%s\n' "$private" > "$key"
+# Ubuntu confines wg to /etc/wireguard for key files. Keep the key root-only.
+sudo install -d -m 700 /etc/wireguard || direct key-directory
+key=$(sudo mktemp /etc/wireguard/filmes.XXXXXXXX) || direct key-file
+trap 'sudo rm -f "$key"' EXIT
+printf '%s\n' "$private" | sudo tee "$key" >/dev/null || direct key-write
 unset private
 sudo wg set wg-filmes private-key "$key" || direct private-key
-rm -f "$key"
+sudo rm -f "$key"
 sudo wg set wg-filmes peer "$peer" allowed-ips 10.203.197.1/32 2>/dev/null || direct peer
 sudo wg set wg-filmes peer "$peer" endpoint "$VPS_HOST:51820" 2>/dev/null || direct endpoint
 sudo ip link set wg-filmes mtu 1280 up || direct link
