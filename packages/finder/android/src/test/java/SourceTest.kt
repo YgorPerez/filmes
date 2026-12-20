@@ -31,6 +31,84 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SourceTest {
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
+        finishEpisode()
+        phone.downloads.configure(JSONObject("""{"quality":720,"cellular":true}"""))
+        phone.receive(phone.state().put("type", "next"))
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        start()
+        val media = player
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"},{"person":"iara"}]}"""))
+        bar("Baixar").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(bar("Aguardando conexão").isShown)
+        val library = org.json.JSONArray(phone.downloads.list("""{"person":"bruno"}"""))
+        assertEquals(1, library.length())
+        assertEquals(Download("bruno", "Bruno", "tt9050714", "Vila Serena · T2E2 · O Farol",
+            720, "tt9050701", 2, 2), Download(library.getJSONObject(0)))
+        assertSame(media, player)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun downloadingFromPlaybackWaitsForWifiWithoutRestartingTheFilm() {
+        intent.putExtra("viewing", """{"film":"tt9000101","title":"Farol","household":"home",
+            "attendees":["bruno"],"downloadName":"Bruno"}""")
+        start()
+        val media = player
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"},{"person":"iara"}]}"""))
+        bar("Baixar").performClick()
+        screen.allViews.single { it.isShown && it.contentDescription == "Qualidade, Padrão" }.performClick()
+        shownButton("720p").performClick()
+        closePanel()
+        assertNull(phone.downloads.preferences())
+        assertEquals("[]", phone.downloads.list("""{"person":"bruno"}"""))
+        bar("Baixar").performClick()
+        screen.allViews.single { it.isShown && it.contentDescription == "Qualidade, Padrão" }.performClick()
+        shownButton("1080p").performClick()
+        screen.allViews.single { it.isShown && it.contentDescription == "Salvar e baixar" }.performClick()
+        assertEquals(13000L, player.currentPosition)
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(bar("Aguardando Wi-Fi").isShown)
+        val film = org.json.JSONArray(phone.downloads.list("""{"person":"bruno"}""")).getJSONObject(0)
+        assertEquals("tt9000101", film.getString("id"))
+        assertEquals("wifi", film.getString("progress"))
+        assertEquals(1080, film.getInt("quality"))
+        assertSame(media, player)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun retryPublishesTheFilmWithoutLeavingPlayback() {
+        start()
+        val media = player
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        phone.downloads.configure(JSONObject("""{"quality":720}"""))
+        var failed = true
+        phone.network = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = if (request.url.encodedPath == "/api/tv/resolver")
+                """{"url":"https://fixture.test/clip"}""" else "clip"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (failed) 503 else 200).message("fixture").body(body.toResponseBody()).build()
+        }.build()
+        fun tap(label: String) {
+            bar(label).performClick()
+            phone.worker.runAll()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        tap("Baixar")
+        failed = false
+        tap("Tentar novamente")
+        assertTrue(bar("Baixado").isShown)
+        assertEquals("clip", phone.store.localFile("bruno", "tt9000101")!!.readText())
+        assertSame(media, player)
+        assertTrue(player.playWhenReady)
+    }
+
     /** Two languages in each stream, with the first track playing. */
     @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
     class BilingualTitle {
@@ -79,6 +157,8 @@ class SourceTest {
             val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
+        var network: okhttp3.OkHttpClient? = null
+        override val downloads by lazy { PhoneDownloads(this, store, {}, { network }, { it.run() }) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         lateinit var params: android.app.PictureInPictureParams
         override fun enterPictureInPictureMode(value: android.app.PictureInPictureParams): Boolean {
@@ -651,7 +731,7 @@ class SourceTest {
     }
 
     private fun openEpisode() {
-        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","title":"Vila Serena","downloadName":"Bruno","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")

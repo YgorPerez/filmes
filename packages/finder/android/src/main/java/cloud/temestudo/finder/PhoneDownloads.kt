@@ -21,6 +21,18 @@ class PhoneDownloads(
     },
     executor: Executor? = null
 ) {
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<(JSONObject) -> Unit>()
+
+    private fun notifyDownload(event: JSONObject) {
+        emit(event)
+        listeners.forEach { it(event) }
+    }
+
+    internal fun observe(listener: (JSONObject) -> Unit): AutoCloseable {
+        listeners.add(listener)
+        return AutoCloseable { listeners.remove(listener) }
+    }
+
     private val store = DownloadStore(context)
     private val rates = context.getSharedPreferences("download-rates", Context.MODE_PRIVATE)
     private val ownedWorker = if (executor == null) Executors.newSingleThreadExecutor() else null
@@ -53,10 +65,15 @@ class PhoneDownloads(
             .sortedWith(compareBy({ it.optString("show") }, { it.optInt("season") }, { it.optInt("number") })))
     }
 
+    /** Deliver the initial state under the same lock as subsequent transfer events. */
+    internal fun current(person: String, update: (JSONArray) -> Unit) = synchronized(lock) {
+        library(person, store.jobs())?.let(update)
+    }
+
     private fun refresh(jobs: List<JSONObject>) {
         for (person in jobs.map { it.getString("person") }.distinct()) {
             val films = library(person, jobs) ?: continue
-            emit(JSONObject().put("person", person).put("films", films))
+            notifyDownload(JSONObject().put("person", person).put("films", films))
         }
     }
 
@@ -167,7 +184,7 @@ class PhoneDownloads(
                     progress = null
                     val current = device.deviceToken()
                     if (current != token) {
-                        if (current == null) emit(JSONObject().put("revoked", true))
+                        if (current == null) notifyDownload(JSONObject().put("revoked", true))
                         return@execute
                     }
                     val jobs = store.jobs()
@@ -183,7 +200,7 @@ class PhoneDownloads(
                         refresh(store.jobs())
                         return@execute
                     }
-                    if (!device.locked(film.person)) emit(event)
+                    if (!device.locked(film.person)) notifyDownload(event)
                 }
             }
         }
@@ -218,7 +235,7 @@ class PhoneDownloads(
         check(active === client)
         val event = film.json().put("progress", label)
         progress = event
-        if (!device.locked(film.person)) emit(event)
+        if (!device.locked(film.person)) notifyDownload(event)
     }
 
     private fun transfer(client: OkHttpClient, token: String, data: JSONObject,

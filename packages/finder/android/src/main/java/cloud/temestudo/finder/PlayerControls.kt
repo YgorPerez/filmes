@@ -322,6 +322,11 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         displayAction(false)
     }
 
+    fun downloadAction() = Button(context).apply {
+        cinemaStyle()
+        topActions.addView(this)
+    }
+
     /** A button at the right of the bottom row: its [icon], named [label] for TalkBack. */
     fun action(label: String, icon: Int, click: () -> Unit) = Button(context).apply {
         iconStyle(icon, dp(48), label)

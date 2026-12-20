@@ -37,6 +37,8 @@ open class ViewingActivity : Activity() {
     private val chooser by lazy { session.optString("chooser", session.getJSONArray("attendees").getString(0)) }
     private val films by lazy { session.optJSONArray("films") ?: org.json.JSONArray() }
     internal open val store by lazy { FinderStore(this) }
+    internal open val downloads get() = PlaybackSettingsLink.downloads
+    private var playerDownload: PlayerDownload? = null
     private val token: String? by lazy { store.deviceToken() }
     internal open val requests by lazy { FinderRequests(LiveSocket.http, store) }
     private val socket by lazy { LiveSocket(store, receive = ::receive) }
@@ -1058,6 +1060,7 @@ open class ViewingActivity : Activity() {
         }
         overlay.panel.close()
         titleId = id
+        playerDownload?.close()
         localFailed = false
         overlay.reset()
         filmTitle = if (item == null && isTelevision()) {
@@ -1085,6 +1088,9 @@ open class ViewingActivity : Activity() {
         }
         describeTitle()
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
+        if (phone != null) playerDownload = downloads?.let { queue ->
+            PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
+        }
     }
 
     private fun sourceFailure(response: JSONObject?, from: Int) {
@@ -1665,6 +1671,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        playerDownload?.close()
         flushAppearance()
         nextEpisode.clear()
         monitoring?.close()

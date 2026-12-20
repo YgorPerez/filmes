@@ -49,6 +49,7 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
 internal object PlaybackSettingsLink {
     @Volatile var open: ((String) -> Unit)? = null
     @Volatile var recover: ((String) -> Unit)? = null
+    @Volatile var downloads: PhoneDownloads? = null
 }
 
 // Only these operations cross the bridge. Neither bearer is returned to JS.
@@ -102,6 +103,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
         context.addActivityEventListener(playback)
+        if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
@@ -111,6 +113,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
+        if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
         if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
