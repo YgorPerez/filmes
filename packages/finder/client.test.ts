@@ -1460,3 +1460,36 @@ await test('following a Sessão asks one question at a time and stops once tonig
   assert.equal(asked, 3)
   assert.equal(follow.following(), false)
 })
+
+await test('only a confirmed choice persists and every season still needs confirmation', async () => {
+  let saved: unknown = null
+  const reopen = () =>
+    finderClient(async (action, body) => {
+      assert.equal(action, 'download-options')
+      if (body) saved = body
+      return saved
+    })
+  const transfers: unknown[] = []
+  const start = async (options: unknown) => {
+    transfers.push(options)
+  }
+  const first = await reopen().prepareDownload('single', start)
+  assert.deepEqual(first, {
+    options: { quality: 0, cellular: false },
+    editing: true,
+  })
+  assert.equal(saved, null)
+  assert.deepEqual(transfers, [])
+  const choice = { quality: 720, cellular: true }
+  await reopen().saveDownloadOptions(choice)
+  assert.equal(await reopen().prepareDownload('single', start), undefined)
+  assert.deepEqual(await reopen().prepareDownload('season', start), {
+    options: choice,
+    editing: false,
+  })
+  assert.deepEqual(await reopen().prepareDownload('edit', start), {
+    options: choice,
+    editing: true,
+  })
+  assert.deepEqual(transfers, [choice])
+})

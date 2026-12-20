@@ -59,7 +59,7 @@ import {
 import { EXIT_HINT, exitGuard, launchViewers } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
-import { Library, DownloadOptions, EpisodeDownload } from './downloads'
+import { Library, DownloadAction } from './downloads'
 import {
   Choice,
   Credential,
@@ -566,6 +566,7 @@ function ShowEpisodes({
   download?: (
     title: string,
     items: readonly Episode[],
+    mode: 'single' | 'season',
     short?: string,
   ) => ReactNode
   initialAttendees: string[]
@@ -691,7 +692,11 @@ function ShowEpisodes({
             </Choice>
             {chosen.number === number && (
               <>
-                {download?.('Baixar temporada ' + number, chosen.episodes)}
+                {download?.(
+                  'Baixar temporada ' + number,
+                  chosen.episodes,
+                  'season',
+                )}
                 {rows}
               </>
             )}
@@ -731,7 +736,7 @@ function ShowEpisodes({
                 </Text>
               </Choice>
             </View>
-            {download?.('Baixar ' + item.code, [item], 'Baixar')}
+            {download?.('Baixar ' + item.code, [item], 'single', 'Baixar')}
           </View>
         )}
       />
@@ -860,18 +865,12 @@ function Finder() {
     )
     return () => listener.remove()
   }, [])
-  const [transfer, setTransfer] = useState<{
-    person: string
-    id: string
-    progress: string
-  }>()
   useEffect(() => {
     if (device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
       (data: string) => {
         const entry: DownloadEvent = JSON.parse(data)
-        if ('id' in entry && !entry.show) return setTransfer(entry)
         setScreen((current) =>
           current.kind === 'library'
             ? {
@@ -1394,6 +1393,11 @@ function Finder() {
             <Text accessibilityRole="header" className={heading}>
               Downloads neste celular
             </Text>
+            <DownloadAction
+              client={client}
+              mode="edit"
+              title="Preferências de download"
+            />
             {!!screen.profiles.length && (
               <Text className={body}>
                 Escolha um perfil para assistir sem internet.
@@ -2001,8 +2005,11 @@ function Finder() {
                   download={
                     device.television
                       ? undefined
-                      : (title, items, short) => (
-                          <EpisodeDownload
+                      : (title, items, mode, short) => (
+                          <DownloadAction
+                            key={title}
+                            client={client}
+                            mode={mode}
                             title={title}
                             short={short}
                             save={async (quality, cellular) => {
@@ -2051,37 +2058,27 @@ function Finder() {
                   {viewers.length > 1 && (
                     <Text className={label}>Baixar para {viewers[0].name}</Text>
                   )}
-                  <DownloadOptions
-                    key={`download-${film.id}`}
-                    open={downloads}
-                    progress={
-                      transfer?.person === viewers[0].person &&
-                      transfer.id === film.id
-                        ? transfer.progress
-                        : undefined
+                  <DownloadAction
+                    client={client}
+                    mode="single"
+                    title="Baixar"
+                    key={film.id}
+                    save={(quality, cellular) =>
+                      afterDownload(
+                        () =>
+                          client.download(
+                            {
+                              quality,
+                              household,
+                              id: film.id,
+                              title: film.title,
+                            },
+                            viewers,
+                            cellular,
+                          ),
+                        () => library(viewers[0].person, viewers[0].name),
+                      )
                     }
-                    save={(quality, cellular) => {
-                      if (transfer)
-                        throw Object.assign(new Error(), { code: 'busy' })
-                      setTransfer({
-                        person: viewers[0].person,
-                        id: film.id,
-                        progress:
-                          'Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar',
-                      })
-                      return client
-                        .download(
-                          {
-                            quality,
-                            household,
-                            id: film.id,
-                            title: film.title,
-                          },
-                          viewers,
-                          cellular,
-                        )
-                        .finally(() => setTransfer(undefined))
-                    }}
                   />
                 </>
               )}
