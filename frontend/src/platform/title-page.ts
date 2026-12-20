@@ -51,14 +51,21 @@ type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
 type Reader = { person: string; name: string }
 
 function progressOf(page: FilmPage, owner: Reader) {
-  const progress = page.viewer?.progress
-  if (!progress || page.viewer?.person !== owner.person) return
-  return {
-    person: owner.person,
-    name: owner.name,
-    watched: progress.watched,
-    next: progress.next?.code ?? null,
-  }
+  const journey = showJourney(page)
+  if (journey && page.viewer?.person === owner.person)
+    return { person: owner.person, name: owner.name, ...journey }
+}
+
+export async function readShowJourney(
+  engine: Engine,
+  id: string,
+  person: string,
+) {
+  const result = await engine.run(filmPage({ id, viewer: person }), {
+    owner: person,
+  })
+  if (result.exitCode === 0 && result.output.viewer?.person === person)
+    return showJourney(result.output)
 }
 
 export async function personalShowProgress(
@@ -66,10 +73,8 @@ export async function personalShowProgress(
   id: string,
   owner: Reader,
 ) {
-  const result = await engine.run(filmPage({ id, viewer: owner.person }), {
-    owner: owner.person,
-  })
-  return result.exitCode === 0 ? progressOf(result.output, owner) : undefined
+  const journey = await readShowJourney(engine, id, owner.person)
+  if (journey) return { person: owner.person, name: owner.name, ...journey }
 }
 
 type Options = {
@@ -335,6 +340,12 @@ function youOf(
   }
 }
 
+function showJourney(page: FilmPage) {
+  const progress = page.viewer?.progress
+  if (!progress) return
+  return { watched: progress.watched, next: progress.next?.code ?? null }
+}
+
 /** The view model of `page`, read for its viewer (none: a visitor). */
 export async function titlePageOf(
   engine: Engine,
@@ -359,6 +370,7 @@ export async function titlePageOf(
       watch,
       social,
       friends: watched,
+      journey: showJourney(page),
       progress: owner && progressOf(page, owner),
     }),
     ...(page.viewer && { you: youOf(page.viewer, breakdown) }),

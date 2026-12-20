@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 
+import type { tvTitleSearch } from './tv-title-search'
 import type { Discovery, Filters } from './discovery'
 import type { Film } from './screens'
 
 export type Search = {
+  live?: ReturnType<typeof tvTitleSearch>
   filters?: Filters
   results?: Discovery
   offered?: Discovery

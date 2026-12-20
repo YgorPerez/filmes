@@ -683,7 +683,7 @@ export function ProfileFilm({ item }: { item: Film }) {
           }}
         />
       </div>
-      {item.synopsis && <p>{item.synopsis}</p>}
+      {item.kind !== 'show' && item.synopsis && <p>{item.synopsis}</p>}
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { estimateProgress } from './page-shape.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { tvTitleSearch, searchRequest } from './tv-title-search.ts'
 import { searchEntry, TitleSearch, pressSearchKey } from './title-search.ts'
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
@@ -260,6 +261,53 @@ void test('estimates keep time for later steps and never report completion durin
     estimateProgress(2, times, 6000, 1),
     'Etapa 3 de 3 · ≈99% · faltam ≈1 s',
   )
+})
+
+void test('TV narrows popular titles and releases locally, then searches and restores on deletion', async () => {
+  const popular = { id: 'p', title: 'Água' }
+  const recent = {
+    id: 'r',
+    title: 'O Corpo',
+    originalTitle: 'The Body',
+    kind: 'show' as const,
+  }
+  const reads: string[] = []
+  const live = tvTitleSearch('teo', {
+    async explore(person, filters) {
+      reads.push(person)
+      return {
+        films: filters.ordem === 'votos' ? [popular] : [recent, popular],
+      }
+    },
+    async search(person, query) {
+      reads.push(person + ' ' + query)
+      return []
+    },
+  })
+  assert.deepEqual(await live(''), [popular, recent])
+  const initialReads = reads.length
+  assert.deepEqual(await live(' b!'), [recent])
+  assert.deepEqual(await live('bo'), [])
+  assert.deepEqual(await live('a'), [popular])
+  assert.deepEqual(await live('z'), [])
+  assert.deepEqual(await live(''), [popular, recent])
+  assert.deepEqual(reads.slice(initialReads), ['teo bo'])
+})
+
+void test('TV ignores late results after edits, deletion and switching profiles', () => {
+  const old = searchRequest({ person: 'bruno' }, { query: 'bo' })
+  const edit = searchRequest({ person: 'bruno' }, { query: 'bod' })
+  const deletion = searchRequest({ person: 'bruno' }, { query: 'b' })
+  const child = searchRequest({ person: 'teo' }, { query: 'bo' })
+  const result = { query: 'bo', films: [{ id: 'adult', title: 'Body' }] }
+  assert.deepEqual(old.finish(old.pending, result).search, result)
+  for (const current of [edit.pending, deletion.pending, child.pending]) {
+    assert.equal(old.finish(current, result), current)
+    assert.equal(
+      old.finish(current, { query: 'bo', status: 'failed' }),
+      current,
+    )
+  }
 })
 
 void test('Finder keys edit the same query as the device keyboard and submit it', () => {
