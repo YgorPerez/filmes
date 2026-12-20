@@ -333,19 +333,24 @@ const runtimeOf = (answer: CachedAnswer | undefined) => {
   return truthy(minutes) ? Number(minutes) : undefined
 }
 
-/** What tells two films of the same title apart (#274): the directors,
- * the runtime, the production countries (ISO 3166-1), the original
- * language (ISO 639-1) and the pt-BR synopsis, when TMDB has one. */
+/** TMDB's sheet of a film (`ficha-<id>`): what tells two films of the
+ * same title apart (#274), the directors, the runtime, the production
+ * countries (ISO 3166-1), the original language (ISO 639-1) and the pt-BR
+ * synopsis, when TMDB has one; and what a Filme acrescentado's page and
+ * row take from it (#2460, #2461): the pt-BR genres, the pt-BR and original
+ * titles and the year of its release date. */
 export interface TmdbMovie {
   readonly directors: ReadonlyArray<string>
   readonly runtime: number | null
   readonly countries: ReadonlyArray<string>
   readonly language: string | null
   readonly overviewPt: string | null
-}
-
-export interface MovieSheet extends TmdbMovie {
   readonly genres: ReadonlyArray<string>
+  /** The pt-BR title; null with none. */
+  readonly title: string | null
+  /** The original title, else the pt-BR one; null with neither. */
+  readonly originalTitle: string | null
+  readonly year: number | null
 }
 
 const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
@@ -367,30 +372,21 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
         ? language
         : null,
     overviewPt: pyStrip(jsonText(field(body, 'overview'))) || null,
+    ...sheetTitlesOf(body),
   }
 }
 
-/** A Filme acrescentado's row from TMDB (#2460): the pt-BR title, the
- * original one, the year of its release date and the runtime. */
-export interface TmdbFilm {
-  readonly title: string
-  readonly originalTitle: string
-  readonly year: number | null
-  readonly runtime: number | null
-}
-
-const filmOf = (answer: CachedAnswer | undefined): TmdbFilm | null => {
-  const body = answer?.body
-  const title = jsonText(field(body, 'title'))
-  if (title === '') return null
-  const original = jsonText(field(body, 'original_title'))
+/** The genres, titles and year of TMDB's sheet. */
+const sheetTitlesOf = (body: unknown) => {
+  const title = jsonText(field(body, 'title')) || null
   const year = /^(\d{4})-/.exec(jsonText(field(body, 'release_date')))
-  const minutes = field(body, 'runtime')
   return {
+    genres: list(field(body, 'genres'))
+      .map((genre) => jsonText(field(genre, 'name')))
+      .filter(Boolean),
     title,
-    originalTitle: original === '' ? title : original,
+    originalTitle: jsonText(field(body, 'original_title')) || title,
     year: year === null ? null : Number(year[1]),
-    runtime: truthy(minutes) ? Number(minutes) : null,
   }
 }
 
@@ -781,15 +777,10 @@ export class Tmdb extends Context.Service<
     readonly details: (
       tmdbId: string | number,
     ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
-    /** The same sheet, by IMDb id, including the pt-BR genres. */
-    readonly movieSheet: (
+    /** The same sheet, by IMDb id. */
+    readonly detailsByImdbId: (
       tconst: string,
-    ) => Effect.Effect<MovieSheet | null, SourceError, Run>
-    /** A film's titles, year and runtime, from the same answer as
-     * `details`; null with no answer or no title. */
-    readonly film: (
-      tmdbId: number,
-    ) => Effect.Effect<TmdbFilm | null, SourceError, Run>
+    ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
     /** Whether the search went off in this request (the import tells "no
      * answer" from "not found" by it). */
     readonly searchDisabled: Effect.Effect<boolean, never, Run>
@@ -950,20 +941,13 @@ export class Tmdb extends Context.Service<
           )
         },
         details: (tmdbId) => Effect.map(sheet(tmdbId), detailsOf),
-        movieSheet: (tconst) =>
+        detailsByImdbId: (tconst) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(tconst))
             const id = idOf(found)
             if (found?.path !== '/movie' || id === undefined) return null
-            const answer = yield* sheet(id)
-            const movie = detailsOf(answer)
-            if (!movie) return null
-            const genres = list(field(answer?.body, 'genres'))
-              .map((genre) => jsonText(field(genre, 'name')))
-              .filter(Boolean)
-            return { ...movie, genres }
+            return detailsOf(yield* sheet(id))
           }),
-        film: (tmdbId) => Effect.map(sheet(tmdbId), filmOf),
         searchDisabled,
         card: (tconst) => Effect.map(find(tconst), cardOf),
         cards: (tconsts) =>

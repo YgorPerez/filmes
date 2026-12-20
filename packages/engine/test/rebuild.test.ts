@@ -629,8 +629,24 @@ describe('catalog dumps', () => {
           { author: ENGINE_AUTHOR, message: 'catalog add' },
           () =>
             store.addToCatalog([
-              { tconst: 'tt9200601', tmdbId: 64006, addedOn: '2026-11-20' },
-              { tconst: 'tt9200602', tmdbId: 64005, addedOn: '2026-11-20' },
+              {
+                tconst: 'tt9200601',
+                tmdbId: 64006,
+                addedOn: '2026-11-20',
+                title: 'Guardiões: Hora Final',
+                originalTitle: 'Guardians: Final Hour',
+                year: 2026,
+                poster: null,
+              },
+              {
+                tconst: 'tt9200602',
+                tmdbId: 64005,
+                addedOn: '2026-11-20',
+                title: 'Longe Demais',
+                originalTitle: 'Too Far Gone',
+                year: 2026,
+                poster: null,
+              },
             ]),
         ),
       ),

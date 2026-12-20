@@ -15,6 +15,7 @@ import {
 import { visitorCache } from './open-page'
 import {
   galleryServiceRow,
+  markedCover,
   posterMarks,
   type GalleryFilm,
   type GalleryService,
@@ -55,20 +56,14 @@ async function releaseCovers(
   const ids = items.flatMap((item) => item.filmId ?? [])
   const marks =
     viewer && ids.length ? await posterMarks(engine, viewer, ids) : null
-  return items.map((item) => {
-    if (!item.filmId) return item
-    const film: GalleryFilm = {
-      id: item.filmId,
-      title: item.title,
-      poster: item.poster ?? undefined,
-      ...marks?.[item.filmId],
-      predicted:
-        item.predicted === null
-          ? undefined
-          : { value: item.predicted, confidence: item.confidence ?? 0 },
-    }
-    return { ...item, film }
-  })
+  return items.map((item) =>
+    item.filmId
+      ? {
+          ...item,
+          film: markedCover({ ...item, id: item.filmId }, marks?.[item.filmId]),
+        }
+      : item,
+  )
 }
 
 /** The page, or null when the engine refused it (the log says why). A

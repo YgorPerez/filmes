@@ -160,7 +160,18 @@ describe('data store sqlite', () => {
         store((s) =>
           s.transaction(
             { author: ENGINE_AUTHOR, message: `catalog add ${tconst}` },
-            () => s.addToCatalog([{ tconst, tmdbId, addedOn }]),
+            () =>
+              s.addToCatalog([
+                {
+                  tconst,
+                  tmdbId,
+                  addedOn,
+                  title: 'Guardiões, "Hora Final"',
+                  originalTitle: 'Guardians: Final Hour',
+                  year: 2026,
+                  poster: 'https://image.tmdb.org/t/p/w185/g.jpg',
+                },
+              ]),
           ),
         )
       await fixture.ok(add('tt9200602', 64005, '2026-11-20'), vars)
@@ -173,8 +184,20 @@ describe('data store sqlite', () => {
           vars,
         ),
       ).toEqual([
-        { tconst: 'tt9200601', tmdbId: 64006, addedOn: '2026-11-20' },
-        { tconst: 'tt9200602', tmdbId: 64005, addedOn: '2026-11-20' },
+        {
+          tconst: 'tt9200601',
+          tmdbId: 64006,
+          addedOn: '2026-11-20',
+          title: 'Guardiões, "Hora Final"',
+          originalTitle: 'Guardians: Final Hour',
+          year: 2026,
+          poster: 'https://image.tmdb.org/t/p/w185/g.jpg',
+        },
+        expect.objectContaining({
+          tconst: 'tt9200602',
+          tmdbId: 64005,
+          addedOn: '2026-11-20',
+        }),
       ])
       expect(
         await fixture.ok(
@@ -185,11 +208,11 @@ describe('data store sqlite', () => {
       expect(query(usersDb, 'SELECT message, paths FROM changes')).toEqual([
         {
           message: 'catalog add tt9200602',
-          paths: '["catalog/additions.csv"]',
+          paths: '["catalog/additions.jsonl"]',
         },
         {
           message: 'catalog add tt9200601',
-          paths: '["catalog/additions.csv"]',
+          paths: '["catalog/additions.jsonl"]',
         },
       ])
     })
@@ -427,11 +450,12 @@ describe('data transfer', () => {
       expect(Object.keys(tree(out))).toContain('imports/bruno/letterboxd.zip')
     })
 
-    test('the list of the Filmes acrescentados comes in as rows and goes back as the same CSV', async () => {
+    test('the list of the Filmes acrescentados comes in as rows and goes back as the same JSON Lines', async () => {
       const fixture = useFixture()
-      const csv =
-        'tconst,tmdb_id,added_on\ntt9200601,64006,2026-11-20\ntt9200602,64005,2026-11-21\n'
-      put(fixture.data, 'catalog/additions.csv', csv)
+      const lines =
+        '{"tconst":"tt9200601","tmdbId":64006,"addedOn":"2026-11-20","title":"Guardiões, \\"Hora Final\\"","originalTitle":"Guardians: Final Hour","year":2026,"poster":"https://image.tmdb.org/t/p/w185/g.jpg"}\n' +
+        '{"tconst":"tt9200602","tmdbId":64005,"addedOn":"2026-11-21","title":"Longe Demais","originalTitle":"Too Far Gone","year":null,"poster":null}\n'
+      put(fixture.data, 'catalog/additions.jsonl', lines)
       committedData(fixture)
       const vars = sqliteVars(fixture)
       const out = join(fixture.root, 'exported')
@@ -448,8 +472,24 @@ describe('data transfer', () => {
       await fixture.ok(exportData(out), vars)
 
       expect(additions).toEqual([
-        { tconst: 'tt9200601', tmdbId: 64006, addedOn: '2026-11-20' },
-        { tconst: 'tt9200602', tmdbId: 64005, addedOn: '2026-11-21' },
+        {
+          tconst: 'tt9200601',
+          tmdbId: 64006,
+          addedOn: '2026-11-20',
+          title: 'Guardiões, "Hora Final"',
+          originalTitle: 'Guardians: Final Hour',
+          year: 2026,
+          poster: 'https://image.tmdb.org/t/p/w185/g.jpg',
+        },
+        {
+          tconst: 'tt9200602',
+          tmdbId: 64005,
+          addedOn: '2026-11-21',
+          title: 'Longe Demais',
+          originalTitle: 'Too Far Gone',
+          year: null,
+          poster: null,
+        },
       ])
       expect(documents).toEqual([])
       expect(tree(out)).toEqual(tree(fixture.data))
@@ -457,7 +497,11 @@ describe('data transfer', () => {
 
     test('a list of the Filmes acrescentados out of shape is invalid_data', async () => {
       const fixture = useFixture()
-      put(fixture.data, 'catalog/additions.csv', 'tconst,tmdb_id,added_on\nx\n')
+      put(
+        fixture.data,
+        'catalog/additions.jsonl',
+        '{"tconst":"tt9200601","tmdbId":64006}\n',
+      )
       committedData(fixture)
 
       const error = errorOf(
@@ -719,6 +763,10 @@ describe('nightly', () => {
         tconst: 'tt9200601',
         tmdbId: 64006,
         addedOn: '2026-11-20',
+        title: 'Guardiões: Hora Final',
+        originalTitle: 'Guardians: Final Hour',
+        year: 2026,
+        poster: null,
       }
       await fixture.ok(
         Effect.flatMap(DataStore, (s) =>
@@ -737,8 +785,8 @@ describe('nightly', () => {
           { ...vars, FILMES_USERS_DB: backup },
         ),
       ).toEqual([addition])
-      expect(git(remote, 'show', 'master:catalog/additions.csv')).toBe(
-        'tconst,tmdb_id,added_on\ntt9200601,64006,2026-11-20\n',
+      expect(git(remote, 'show', 'master:catalog/additions.jsonl')).toBe(
+        '{"tconst":"tt9200601","tmdbId":64006,"addedOn":"2026-11-20","title":"Guardiões: Hora Final","originalTitle":"Guardians: Final Hour","year":2026,"poster":null}\n',
       )
     })
 

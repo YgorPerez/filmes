@@ -7,6 +7,7 @@ import {
   tvShelves,
   tvTitles,
   DataStore,
+  ENGINE_AUTHOR,
   consult,
   contentNotes,
   filmPage,
@@ -126,8 +127,24 @@ describe('a Lançamento joins the Catálogo', () => {
     await fixture.ok(releases({}), { ...RECORDED, FILMES_HOJE: '2026-11-21' })
 
     expect(await fixture.ok(additions)).toEqual([
-      { tconst: GUARDIOES, tmdbId: 64006, addedOn: '2026-11-20' },
-      { tconst: LONGE_DEMAIS, tmdbId: 64005, addedOn: '2026-11-20' },
+      {
+        tconst: GUARDIOES,
+        tmdbId: 64006,
+        addedOn: '2026-11-20',
+        title: 'Guardiões: Hora Final',
+        originalTitle: 'Guardians: Final Hour',
+        year: 2026,
+        poster: expect.stringContaining('/gUaRdIoEs64006.jpg'),
+      },
+      {
+        tconst: LONGE_DEMAIS,
+        tmdbId: 64005,
+        addedOn: '2026-11-20',
+        title: 'Longe Demais',
+        originalTitle: 'Too Far Gone',
+        year: 2027,
+        poster: expect.stringContaining('/lOnGe64005.jpg'),
+      },
     ])
   })
 
@@ -253,6 +270,28 @@ describe('a rebuild keeps the Filmes acrescentados (#2460)', () => {
     expect(await facts()).toEqual(written)
   })
 
+  test('with TMDB out, a rebuild still keeps the films, with the titles, year and poster they joined with', async () => {
+    const fixture = useFixture()
+    await joinAndMark(fixture)
+
+    await fixture.ok(rebuild)
+
+    const page = await fixture.ok(filmPage({ id: LONGE_DEMAIS }))
+    expect([page.id, page.title, page.year]).toEqual([
+      LONGE_DEMAIS,
+      'Longe Demais',
+      2027,
+    ])
+    const found = await fixture.ok(
+      searchCatalog({ query: 'Guardians: Final Hour', kinds: ['film'] }),
+    )
+    expect(found.films.map((film) => [film.id, film.brTitle])).toEqual([
+      [GUARDIOES, 'Guardiões: Hora Final'],
+    ])
+    const card = await fixture.ok(filmCard({ film: GUARDIOES }))
+    expect(card.poster).toEqual(expect.stringContaining('/gUaRdIoEs64006.jpg'))
+  })
+
   test('past its release window, the film is still in the Catálogo and its page answers', async () => {
     const fixture = useFixture()
     await joinAndMark(fixture)
@@ -264,6 +303,49 @@ describe('a rebuild keeps the Filmes acrescentados (#2460)', () => {
     expect([page.id, page.title]).toEqual([LONGE_DEMAIS, 'Longe Demais'])
     const gallery = await fixture.ok(browseCatalog({ q: 'guardioes' }), later)
     expect(gallery.films.map((film) => film.id)).toEqual([GUARDIOES])
+  })
+})
+
+describe('a deploy keeps the films added since the last rebuild (story 28)', () => {
+  test('a film on the list that the swapped-in database lacks is back, with its page, search and age rating', async () => {
+    const fixture = useFixture()
+    // What a deploy's snapshot misses: the list has the film, the served
+    // database does not.
+    await fixture.ok(
+      Effect.flatMap(DataStore, (store) =>
+        store.transactionFiles(
+          { author: ENGINE_AUTHOR, message: 'catalog add' },
+          () =>
+            store.addToCatalog([
+              {
+                tconst: GUARDIOES,
+                tmdbId: 64006,
+                addedOn: '2026-11-20',
+                title: 'Guardiões: Hora Final',
+                originalTitle: 'Guardians: Final Hour',
+                year: 2026,
+                poster: null,
+              },
+            ]),
+        ),
+      ),
+    )
+
+    const page = await fixture.ok(filmPage({ id: GUARDIOES }), RECORDED)
+    expect([page.id, page.title]).toEqual([GUARDIOES, 'Guardiões: Hora Final'])
+    const found = await fixture.ok(
+      searchCatalog({ query: 'Guardians: Final Hour', kinds: ['film'] }),
+    )
+    expect(found.films.map((film) => film.id)).toEqual([GUARDIOES])
+    expect(
+      (
+        await fixture.ok(
+          consult(
+            `SELECT idade, data FROM faixas_etarias WHERE filme_id = '${GUARDIOES}'`,
+          ),
+        )
+      ).rows,
+    ).toEqual([[12, '2026-11-20']])
   })
 })
 

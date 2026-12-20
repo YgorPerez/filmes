@@ -1320,6 +1320,7 @@ const toAdd = (
             title: film.title,
             originalTitle: film.originalTitle ?? film.title,
             year: Number(film.date.slice(0, 4)),
+            poster: film.poster,
           },
         ]
   })

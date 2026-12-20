@@ -24,6 +24,7 @@ import {
 } from '../runtime/EngineError.ts'
 import { SCHEMA_VERSION } from '../rebuild/schema-version.ts'
 import { observer } from './observer.ts'
+import { CATALOG_FOLDER } from '../data/catalog-additions.ts'
 
 // What the engine computes from the Catálogo alone, kept for as long as the database file is the same (#888, map
 // #887): `Connection.memo`. The Tags populares, the tag vocabulary and the Parecença ranking of the Grade de
@@ -700,8 +701,6 @@ export class Sqlite extends Context.Service<
       }
 
       const PERSON_HEADS = new Set(['people', 'imports'])
-      /** The folder of the list of the Filmes acrescentados (ADR 0018). */
-      const CATALOG_HEAD = 'catalog'
       const SOCIAL_HEADS = new Set([
         'diary',
         'lists',
@@ -725,7 +724,7 @@ export class Sqlite extends Context.Service<
         } else if (SOCIAL_HEADS.has(head)) {
           socialVersion += 1
           if (slug) bumpMap(personVersions, slug)
-        } else if (head === CATALOG_HEAD) {
+        } else if (head === CATALOG_FOLDER) {
           catalogVersion += 1
           globalVersion += 1
           forgetCatalog()
