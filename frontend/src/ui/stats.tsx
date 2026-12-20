@@ -84,14 +84,8 @@ import type {
 } from '#/platform/stats'
 import { useBack } from './came-from'
 import { YOU_BACK, shortDate } from './dates'
-import {
-  oneDecimal,
-  monthName,
-  STATS,
-  hasShows,
-  YEAR_IN_REVIEW,
-  YEAR_IN_REVIEW_CARD,
-} from './film-declared'
+import { oneDecimal, monthName, STATS } from '@filmes/finder/stats-words'
+import { hasShows, YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './film-declared'
 import { ImportsFrame } from './imports'
 import { FilmCover } from './ds/film-cover'
 import { Alert as GroupStatsAlert } from './ds/notice'

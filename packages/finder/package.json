@@ -39,6 +39,7 @@
     "./feed-words": "./feed-words.ts",
     "./social-views": "./social-views.ts",
     "./player-options": "./player-options.ts",
+    "./stats-words": "./stats-words.ts",
     "./personal-stats": "./personal-stats.ts",
     "./progress": "./progress.ts",
     "./page-shape": "./page-shape.ts",

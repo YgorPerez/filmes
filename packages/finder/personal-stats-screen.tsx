@@ -1,3 +1,4 @@
+import { STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Platform, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -106,7 +107,7 @@ function YearTabs({
           selected={stats.year === year}
           onPress={() => pick(year)}
         >
-          <Text className={label}>{year ?? 'Sempre'}</Text>
+          <Text className={label}>{year ?? STATS.tabs.all}</Text>
         </Choice>
       ))}
     </ScrollView>
@@ -126,7 +127,7 @@ function Summary({ stats }: { stats: PersonalStats }) {
         </Text>
       )}
       {shows !== '' && (
-        <Section title="Séries">
+        <Section title={STATS.shows.title}>
           <Text className={body}>{shows}</Text>
           {Boolean(stats.shows.started) && (
             <Text className={body}>Iniciadas: {stats.shows.started}</Text>
@@ -144,7 +145,7 @@ function Summary({ stats }: { stats: PersonalStats }) {
           ))}
         </Section>
       )}
-      <Section title="Notas">
+      <Section title={STATS.ratings.title}>
         <Text className={body}>{ratingsLead(stats)}</Text>
         {stats.ratings.count > 0 && (
           <Bars
@@ -156,7 +157,7 @@ function Summary({ stats }: { stats: PersonalStats }) {
         )}
       </Section>
       {(lines.length > 0 || stats.calendar.bars.length > 0) && (
-        <Section title="Calendário">
+        <Section title={STATS.calendar.title}>
           {lines.map((line) => (
             <Text key={line} className={body}>
               {line}
@@ -191,7 +192,7 @@ function StatsBody({ stats }: { stats: PersonalStats }) {
     <>
       <Summary stats={stats} />
       {stats.decades.length > 0 && (
-        <Section title="Décadas">
+        <Section title={STATS.decades.title}>
           <Bars
             rows={stats.decades.map((decade) => ({
               label: String(decade.decade),
@@ -290,7 +291,7 @@ function Results({
           .map((page) => page.name)
           .filter(Boolean)
           .join(' · ')}{' '}
-        · {stats.year ?? 'Sempre'}
+        · {stats.year ?? STATS.tabs.all}
       </Text>
       {stats.people && stats.people.length > 1 && (
         <>
@@ -338,7 +339,7 @@ function Results({
       {pages.map((page, index) => (
         <View key={selected[index] ?? 'self'} style={{ gap: 10 }}>
           <Text accessibilityRole="header" className={label}>
-            {page.name} · {stats.year ?? 'Sempre'}
+            {page.name} · {stats.year ?? STATS.tabs.all}
           </Text>
           <StatsBody stats={page} />
         </View>
