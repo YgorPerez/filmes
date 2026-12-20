@@ -2,6 +2,7 @@
 // through, and do what they offer (#2155), and the words they say. What `/api/pessoal/*` answers are the site's own
 // view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
+import { editQueue, type Edit, type Answer } from './edits.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import { statsOf } from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
@@ -73,11 +74,66 @@ export type ShowProgress = {
 }
 
 export function personalClient(request: Request) {
+  const queues = new Map<string, ReturnType<typeof editQueue>>()
   const read = (
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
   return {
+    async reader() {
+      return ((await request('conta', { op: 'leitor' })) as { person?: string })
+        .person
+    },
+    edits(person: string) {
+      const store = async (rows?: Edit[]) =>
+        (await request('conta', { op: 'edicoes', person, rows })) as {
+          rows: Edit[]
+          id: string
+        }
+      const queue =
+        queues.get(person) ??
+        editQueue(
+          async () => (await store()).rows,
+          async (rows) => {
+            await store(rows)
+          },
+        )
+      queues.set(person, queue)
+      const send = async (body: Edit): Promise<Answer> => {
+        try {
+          return (await request('conta', {
+            op: 'agir',
+            path: 'editar',
+            body,
+          })) as Answer
+        } catch (error) {
+          if (
+            error instanceof Object &&
+            'code' in error &&
+            error.code === 'pair'
+          )
+            return { locked: true }
+          return { pending: true }
+        }
+      }
+      return {
+        pending: () => queue.pending(person),
+        discard: (id?: string) => queue.discard(person, id),
+        retry: (edit: Edit) => queue.retry(edit, send),
+        async save(
+          change: (
+            | { film: string; input: Record<string, string> }
+            | {
+                list: SocialActions['lista-salvar']
+                operation?: 'create' | 'delete'
+              }
+          ) & { version: string },
+        ) {
+          const { id } = await store()
+          return queue.submit({ ...change, id, person }, send)
+        },
+      }
+    },
     async showProgress(this: void, id: string) {
       return shaped<ShowProgress>(
         await read('progresso', { id }),

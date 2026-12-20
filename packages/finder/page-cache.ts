@@ -215,9 +215,18 @@ export function savedPages(
     async request(this: void, action: string, body?: Body, fresh = false) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
-        if (phone && offline)
+        if (phone && offline && body.path !== 'editar')
           throw Object.assign(new Error('Read only'), { code: 'offline' })
         const done = await request(action, body)
+        if (body.path === 'editar') {
+          const edit = body.body as { film?: string; person: string }
+          if (edit.film) viewingRevision++
+          if (edit.film)
+            await forget(
+              pageKey('titulo', { person: edit.person, film: edit.film })!,
+            )
+          offline = false
+        }
         await forget('conta:')
         return done
       }

@@ -108,8 +108,17 @@ export function useMutationSubmit(
     running.current = true
     setBusy(submitter?.getAttribute('name') ?? '')
     setFailed(false)
-    void submit(form.action, new FormData(form, submitter))
+    const data = new FormData(form, submitter)
+    const scope = form.closest<HTMLElement>('[data-edit-person]')
+    if (scope?.dataset.editPerson && scope.dataset.editVersion) {
+      data.set('_reader', scope.dataset.editPerson)
+      data.set('_title', scope.dataset.editTitle ?? '')
+      data.set('_version', scope.dataset.editVersion)
+    }
+    void submit(form.action, data)
       .then((result) => {
+        if ('pending' in result || 'conflict' in result || 'locked' in result)
+          return
         if ('to' in result && typeof result.to === 'string' && result.to)
           return go(result.to, form)
         setFailed(true)

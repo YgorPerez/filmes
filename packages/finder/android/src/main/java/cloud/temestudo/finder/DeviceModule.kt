@@ -194,6 +194,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (status == 401) promise.reject("pair", "Sign in again")
                 else promise.resolve(JSONObject().put("ok", status == 200).toString())
             }
+            "edicoes" -> promise.resolve(account.edits(input).toString())
+            "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
             "entrar" -> promise.resolve(account.start().toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())

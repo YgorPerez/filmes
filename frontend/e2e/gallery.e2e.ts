@@ -934,3 +934,53 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(view.ratings).toHaveLength(1)
 })
+
+test('two offline gallery tabs preserve both ratings and require a choice after a conflicting retry', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'two tabs')
+  await addOwner('Raissa', 'raissa-tabs@example.org')
+  await loginAs(page, 'raissa-tabs@example.org')
+  const other = await context.newPage()
+  for (const tab of [page, other]) {
+    await tab.goto('/explorar?visto=nao')
+    const seen = posters(tab)
+      .first()
+      .getByRole('button', { name: /^Já vi/ })
+    await reactHydrated(seen)
+    await expect(async () => {
+      await seen.click()
+      await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass()
+  }
+  await context.setOffline(true)
+  await Promise.all([
+    page.getByRole('button', { name: 'Nota 8', exact: true }).click(),
+    other.getByRole('button', { name: 'Nota 6', exact: true }).click(),
+  ])
+  const pending = page.getByRole('complementary', {
+    name: 'Alterações pendentes',
+  })
+  const retry = pending.getByRole('button', { name: 'Enviar alteração' })
+  await expect(retry).toHaveCount(2)
+  await context.setOffline(false)
+  await other.close()
+  await page.reload()
+  await expect(retry).toHaveCount(2)
+  await snap(page, info, 'galeria-duas-pendentes')
+  await pending
+    .locator('div')
+    .filter({ hasText: 'Nota 8' })
+    .getByText('Enviar alteração')
+    .click()
+  await expect(retry).toHaveCount(1)
+  await retry.click()
+  await expect(pending).toContainText('Nota 6')
+  await expect(pending).toContainText('No servidor · Nota 8')
+  await snap(page, info, 'galeria-conflito')
+  await pending.getByText('Manter a do servidor').click()
+  await expect(pending).toHaveCount(0)
+})

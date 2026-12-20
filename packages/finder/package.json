@@ -41,11 +41,12 @@
     "./personal-stats": "./personal-stats.ts",
     "./progress": "./progress.ts",
     "./page-shape": "./page-shape.ts",
+    "./edits": "./edits.ts",
     "./dates": "./dates.ts"
   },
   "scripts": {
     "doctor": "react-doctor --no-score --blocking warning",
-    "test": "node --test avatars.test.ts explore-chrome.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts personal-stats.test.ts loading.test.ts page-cache.test.ts session-view.test.ts session-access.test.ts title-page.test.ts",
+    "test": "node --test edits.test.ts avatars.test.ts explore-chrome.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts personal-stats.test.ts loading.test.ts page-cache.test.ts session-view.test.ts session-access.test.ts title-page.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },

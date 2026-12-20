@@ -1,3 +1,4 @@
+import { filmVersion } from '@filmes/finder/edits'
 import type {
   BillboardLine,
   BillboardPerson,
@@ -1256,6 +1257,9 @@ function FilmPageActions({
   return (
     <section
       aria-label={FILM_ACTIONS.title.film}
+      data-edit-title={page.title}
+      data-edit-person={viewer?.person}
+      data-edit-version={(viewer && filmVersion(viewer)) || undefined}
       className="flex flex-col gap-3"
     >
       <ActionRow
@@ -1576,6 +1580,7 @@ function SeenPanel({
 }
 
 type FilmActionsProps = {
+  title: string
   film: string
   viewer: FilmPageViewer
   kind?: Kind
@@ -1591,6 +1596,7 @@ type FilmActionsProps = {
  * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
  * Nota, and the Veto comes with a low one. */
 function FilmActions({
+  title,
   film,
   viewer,
   kind = 'film',
@@ -1604,6 +1610,9 @@ function FilmActions({
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
+      data-edit-title={title}
+      data-edit-person={viewer.person}
+      data-edit-version={filmVersion(viewer)}
       className="flex flex-col gap-3"
     >
       {vote !== null && (
@@ -2533,6 +2542,7 @@ function ViewerPart({
         />
       ) : (
         <FilmActions
+          title={page.title}
           film={page.id}
           viewer={viewer}
           kind={page.kind}

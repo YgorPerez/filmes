@@ -1,3 +1,5 @@
+import { PhoneEdits } from './phone-edits'
+import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
@@ -373,7 +375,12 @@ export function PersonalArea({
           account={account}
           state={state}
           change={setState}
-          signOut={signOut}
+          signOut={() =>
+            void leaveAccount(
+              account.edits(state.profile.profile.handle),
+              signOut,
+            ).catch(storageFailed)
+          }
           backButton={backButton}
         />
       )
@@ -423,6 +430,7 @@ function SignedIn({
   return (
     <>
       {backButton}
+      <PhoneEdits account={account} person={nav.me} />
       <View
         accessibilityRole="tablist"
         style={{ flexDirection: 'row', gap: 8 }}
