@@ -20,6 +20,7 @@ export type Stream = {
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
   audio: string[]
   ambiguousAudio?: boolean
+  assumedEnglish?: boolean
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
@@ -87,10 +88,10 @@ function namedLanguages(text: string) {
 function audioOf(text: string) {
   const languages = namedLanguages(text)
   const ambiguousAudio =
-    !languages.length ||
     /(?:^|[^a-z])(?:dual|multi)(?:audio)?(?:[^a-z]|$)/i.test(text)
   return {
-    audio: languages.length ? languages : ['en'],
+    audio: languages,
+    assumedEnglish: !languages.length || undefined,
     ambiguousAudio: ambiguousAudio || undefined,
   }
 }

@@ -85,9 +85,11 @@ internal fun language(tag: String): String {
 fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int? {
     val primary = language(subtitleLanguage)
     val onlyForced = subtitlesOnlyWhenAudioDiffers && audio.isNotBlank() && language(audio) == primary
-    // Her languages in order (#2047): the first one some track is in.
-    val wanted = if (onlyForced) primary else (listOf(subtitleLanguage) + subtitleFallbacks).map(::language)
-        .firstOrNull { code -> tracks.any { language(it.language) == code } } ?: return null
+    val languages = (listOf(subtitleLanguage) + subtitleFallbacks).map(::language)
+    fun firstLanguage(full: Boolean) = languages.firstOrNull { code ->
+        tracks.any { (!full || !it.forced) && language(it.language) == code }
+    }
+    val wanted = if (onlyForced) primary else firstLanguage(true) ?: firstLanguage(false) ?: return null
     val inLanguage = tracks.indices.filter { language(tracks[it].language) == wanted }
     val forced = inLanguage.firstOrNull { tracks[it].forced }
     if (onlyForced) return forced

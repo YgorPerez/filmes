@@ -86,10 +86,13 @@ export function useSpeechSync(
     let stop: AbortController | undefined
     let current: TextTrack | undefined
     let next = 0
-    function reset() {
+    function cancelWindow() {
       stop?.abort()
       stop = undefined
       next = 0
+    }
+    function reset() {
+      cancelWindow()
       setFit(undefined)
     }
     function check() {
@@ -144,7 +147,7 @@ export function useSpeechSync(
       video.textTracks.addEventListener(name, check, options)
     }
     video.addEventListener('load', check, { ...options, capture: true })
-    video.addEventListener('seeking', reset, options)
+    video.addEventListener('seeking', cancelWindow, options)
     video.addEventListener('seeked', check, options)
     video.addEventListener('timeupdate', check, options)
     restart()
