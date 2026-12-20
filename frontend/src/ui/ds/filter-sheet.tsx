@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Segmented } from './segmented'
 import { Button } from './button'
 import { TextField } from './field'
 import { cx } from './cx'
@@ -49,6 +50,7 @@ export type FilterGroup = {
   /** A tap only marks and unmarks: no "excluded" state, where leaving a
    * value out means nothing (the services under Só o que temos, #1645). */
   includeOnly?: boolean
+  selection?: 'include' | 'exclude'
   /** A group too large to list (people, tags): a field that finds values
    * as she types, shown as chips under it. */
   search?: {
@@ -191,7 +193,7 @@ function GroupSearch({
               state="none"
               onCycle={() => {
                 onFound?.(group.id, option)
-                onChange(cycle(filters, group.id, option.value))
+                onChange(tap(group, filters, option.value))
               }}
             />
           ))}
@@ -228,14 +230,12 @@ function ValueChip({
 /** One tap on a value's chip: the seat map's next state, or, in a group
  * that only includes, on and off. */
 const tap = (group: FilterGroup, filters: FilterState, value: string) =>
-  group.includeOnly
-    ? setState(
-        filters,
-        group.id,
-        value,
-        stateOf(filters, group.id, value) === 'none' ? 'include' : 'none',
-      )
-    : cycle(filters, group.id, value)
+  cycle(
+    filters,
+    group.id,
+    value,
+    group.includeOnly ? 'include' : group.selection,
+  )
 
 /** The values a group shows: all of them, or, folded, the first ones and
  * any that is on, which stays in view. */
@@ -300,14 +300,18 @@ function SheetFoot({
   count,
   onApply,
   children,
+  toggle,
 }: {
   count: number | null
+  toggle: boolean
   onApply: () => void
   children: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-center text-caption text-fg-2">{FILTER_SHEET.hint}</p>
+      <p className="text-center text-caption text-fg-2">
+        {toggle ? 'Toque de novo para desmarcar.' : FILTER_SHEET.hint}
+      </p>
       <Button
         size="lg"
         disabled={count === 0}
@@ -330,6 +334,7 @@ function SheetFoot({
 }
 
 type FilterSheetProps = {
+  toggle?: boolean
   open: boolean
   onClose: () => void
   groups: readonly FilterGroup[]
@@ -373,7 +378,10 @@ export function FilterSheet({
   title = FILTER_SHEET.title,
   size = 'full',
   upTo: hidden = false,
+  toggle = false,
 }: FilterSheetProps) {
+  const [selection, setSelection] = useState<'include' | 'exclude'>('include')
+
   const none = activeCount(filters) === 0
   const upTo =
     hidden ||
@@ -396,18 +404,29 @@ export function FilterSheet({
         )
       }
       footer={
-        <SheetFoot count={resultCount} onApply={onApply}>
+        <SheetFoot toggle={toggle} count={resultCount} onApply={onApply}>
           {resultCount !== null &&
             FILTER_SHEET.apply(resultCount, noun, { use, upTo })}
         </SheetFoot>
       }
     >
       {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
+      {toggle && (
+        <Segmented
+          label="Ao marcar um valor"
+          options={[
+            { value: 'include', label: 'Incluir' },
+            { value: 'exclude', label: 'Excluir' },
+          ]}
+          value={selection}
+          onChange={setSelection}
+        />
+      )}
       <div className={cx('divide-y divide-line')}>
         {groups.map((group) => (
           <FilterGroupSection
             key={group.id}
-            group={group}
+            group={toggle ? { ...group, selection } : group}
             filters={filters}
             onChange={onChange}
             onFound={onFound}

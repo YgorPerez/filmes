@@ -3,6 +3,8 @@
 // so a reload of the page (the T3 frame, a tab switch) gives the marks back. Pure, and free of the app: the MCP Apps
 // view (#111) uses it too.
 
+import { openStorage } from './open-storage'
+export { openStorage } from './open-storage'
 import type { Billboard } from '@filmes/engine'
 import {
   billboardText,
@@ -274,20 +276,6 @@ export function movedPanelWords(
 /** One key per Session and version, as the old Cartaz had. */
 const storageKey = (model: Billboard) =>
   `filmes-cartaz:${model.session}:v${model.version}`
-
-/** The browser's storage, or null when it is missing or blocked (a private
- * window, the T3 Code frame): then nothing is kept and nothing is said. */
-export function openStorage(): Storage | null {
-  try {
-    const store = window.localStorage
-    const probe = 'filmes-cartaz:probe'
-    store.setItem(probe, '1')
-    store.removeItem(probe)
-    return store
-  } catch {
-    return null
-  }
-}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

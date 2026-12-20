@@ -118,7 +118,7 @@ type QuickGroup = 'genres' | 'decades' | 'services'
  * excluded value turns into an included one. */
 export function quickToggled(
   search: GallerySearch,
-  group: QuickGroup,
+  group: QuickGroup | 'awards' | 'curatedLists',
   value: string,
 ): GallerySearch {
   const state = galleryListState(search)
@@ -215,7 +215,7 @@ export const ratingChoices = (search: GallerySearch): ExploreChoice[] => [
     label: EXPLORE_WORDS.ratingOf(n),
     chip: EXPLORE_WORDS.chips.nota(n),
     on: search.nota === n,
-    next: withValue(search, 'nota', n),
+    next: withValue(search, 'nota', search.nota === n ? undefined : n),
   })),
 ]
 
@@ -230,7 +230,11 @@ export const seenChoices = (search: GallerySearch): ExploreChoice[] =>
     key: value ?? 'tanto-faz',
     label,
     on: search.visto === value,
-    next: withValue(search, 'visto', value),
+    next: withValue(
+      search,
+      'visto',
+      search.visto === value ? undefined : value,
+    ),
   }))
 
 /** What a chip says: its name, or what is on (a single value's own words,

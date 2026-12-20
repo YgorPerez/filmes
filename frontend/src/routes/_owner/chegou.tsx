@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { ArrivalsScreen, ArrivalsSkeleton } from '#/ui/explore-tabs'
+import { ArrivalsScreen, ArrivalsSkeleton } from '#/ui/arrivals'
 import { useListPages } from '#/ui/social-queries'
 import { arrivalsQuery } from '#/ui/social-queries'
 

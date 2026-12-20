@@ -19,11 +19,13 @@ export function Segmented<V extends string>({
   onChange,
   name,
   showLabel = false,
+  onReselect,
 }: {
   /** What the choice is about, for the screen reader. */
   label: string
   /** Shows `label` above the track, as a field shows its label. */
   showLabel?: boolean
+  onReselect?: () => void
   options: readonly { value: V; label: string }[]
   value: V
   onChange: (value: V) => void
@@ -55,6 +57,7 @@ export function Segmented<V extends string>({
               name={name ?? fallback}
               value={o.value}
               checked={on}
+              onClick={on ? onReselect : undefined}
               onChange={() => onChange(o.value)}
             />
             {o.label}

@@ -146,6 +146,7 @@ const BROWSE_KINDS = [
 ] as const satisfies ReadonlyArray<TitleKind>
 
 export interface BrowseRequest extends ShelfRequest {
+  readonly requiredCuratedList?: string
   /** Films (the default) or Séries de TV (#531), as a Recomendação: one
    * kind a page. */
   readonly kind?: TitleKind
@@ -936,7 +937,11 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
     )
     const { where, params } = filtersOf(request, person, [
       ...lists.clauses,
-      ...(yield* shelfClauses({ topRated: request.topRated })),
+      ...(yield* shelfClauses({
+        topRated: request.topRated,
+        requiredAwards: request.requiredAwards,
+        curatedList: request.requiredCuratedList,
+      })),
       ...(yield* releaseYearClauses(request.releaseYear)),
       ...titleClauses(request.q),
       ...durationClauses(request),

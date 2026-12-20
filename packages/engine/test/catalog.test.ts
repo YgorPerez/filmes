@@ -286,6 +286,32 @@ describe('catalog browse', () => {
   })
 
   describe('an award', () => {
+    test('combined highlights require every award', async () => {
+      const fixture = useFixture()
+      const vars = await titledCatalog(fixture, {
+        files: {
+          'entidades.csv':
+            readFileSync(
+              join(ROOT, 'tests/fixture/catalogo/entidades.csv'),
+              'utf8',
+            ) + 'Q179808,Palma de Ouro\nQ102427,Oscar\n',
+          'arestas.csv':
+            readFileSync(
+              join(ROOT, 'tests/fixture/catalogo/arestas.csv'),
+              'utf8',
+            ) +
+            'tt9000101,premio,Q179808,Wikidata,2026-11-20\n' +
+            'tt9000102,premio,Q179808,Wikidata,2026-11-20\n' +
+            'tt9000102,premio,Q102427,Wikidata,2026-11-20\n',
+        },
+      })
+      const page = await fixture.ok(
+        browseCatalog({ requiredAwards: ['Q179808', 'Q102427'] }),
+        vars,
+      )
+      expect(page.films.map((film) => film.id)).toEqual(['tt9000102'])
+    })
+
     test('outside awards.toml is invalid_usage', async () => {
       const fixture = useFixture()
 

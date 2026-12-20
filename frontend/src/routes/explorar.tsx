@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { catalogPreferences } from '#/ui/catalog-preferences'
+import { lazy, Suspense, useEffect } from 'react'
 import { type QueryClient, useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
@@ -11,6 +12,7 @@ import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
 import {
   exploreSearch,
+  galleryHref,
   type GallerySearch,
   type RatingModeSearch,
   visitorSearch,
@@ -145,6 +147,7 @@ async function catalogArrivals(
 declare module '@tanstack/react-router' {
   interface HistoryState {
     searchFilm?: string
+    catalogEdited?: boolean
   }
 }
 
@@ -174,6 +177,32 @@ function CatalogRoute() {
   const search = Route.useSearch()
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
+  const person = Route.useRouteContext().owner?.person
+  const edited = useLocation({
+    select: (location) => location.state.catalogEdited,
+  })
+  const bare = Object.keys(search).length === 0
+  useEffect(() => {
+    if (!person || !bare || edited) return
+    const saved = catalogPreferences(person).last()
+    if (Object.keys(saved).length)
+      void navigate({ search: saved, replace: true })
+  }, [bare, edited, navigate, person])
+
+  function handleSearch(next: GallerySearch, replace = false) {
+    if (
+      person &&
+      galleryHref({ ...next, q: undefined }) !==
+        galleryHref({ ...search, q: undefined })
+    ) {
+      const preferences = catalogPreferences(person)
+      if (next.tipo !== search.tipo)
+        next = { ...preferences.read(next.tipo), q: search.q }
+      preferences.save(next)
+    }
+    void navigate({ search: next, replace, state: { catalogEdited: true } })
+  }
+
   function handleOpenFilm(searchFilm: string) {
     void navigate({ search, state: { searchFilm }, resetScroll: false })
   }
@@ -196,7 +225,7 @@ function CatalogRoute() {
       more={list}
       pending={list.pending}
       search={search}
-      onSearch={(next, replace) => navigate({ search: next, replace })}
+      onSearch={handleSearch}
       arrivals={arrivals}
       sessions={sessions}
       sendNominate={postNominate}

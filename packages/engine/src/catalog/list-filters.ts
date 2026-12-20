@@ -523,6 +523,8 @@ export interface ShelfRequest {
   /** A key of `awards.toml`: only the films that won it, or with
    * `awardStatus: 'nominated'` that were nominated (a winner was too). */
   readonly award?: string
+  /** Every selected editorial award must have been won. */
+  readonly requiredAwards?: readonly string[]
   readonly awardStatus?: AwardStatus
   /** Only "Os 250 de maior nota": the `[stats] top_rated_size` highest
    * IMDb ratings among the films with `top_rated_min_votes` votes; films
@@ -617,8 +619,19 @@ export const shelfClauses = (
   Environment
 > =>
   Effect.gen(function* () {
-    const { curatedList, award, awardStatus = 'won', topRated } = request
-    if (curatedList === undefined && award === undefined && topRated !== true)
+    const {
+      curatedList,
+      requiredAwards = [],
+      award,
+      awardStatus = 'won',
+      topRated,
+    } = request
+    if (
+      requiredAwards.length === 0 &&
+      curatedList === undefined &&
+      award === undefined &&
+      topRated !== true
+    )
       return []
     const { lists, awards, weights } = yield* readShelves
     const clauses: BrowseShelvesClause[] = []
@@ -626,6 +639,11 @@ export const shelfClauses = (
       if (!(curatedList in lists))
         return yield* invalid(`a lista '${curatedList}' não é uma lista curada`)
       clauses.push({ sql: ON_LIST, params: [curatedList] })
+    }
+    for (const id of new Set(requiredAwards)) {
+      if (!Object.hasOwn(awards, id))
+        return yield* invalid(`o prêmio '${id}' não é um prêmio da Galeria`)
+      clauses.push(awardClause(id, 'won'))
     }
     if (award !== undefined) {
       if (!(award in awards))
