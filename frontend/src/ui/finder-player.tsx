@@ -29,6 +29,9 @@ import {
   Time,
   TimeSlider,
   useAudioTrackOptions,
+  useHotkey,
+  useDoubleTapGesture,
+  useContainer,
   useCaptionsOptions,
   usePlaybackRateOptions,
   VolumeSlider,
@@ -1202,9 +1205,10 @@ function expand(frame: HTMLElement) {
 }
 
 function Fullscreen() {
+  const frame = useContainer()
   const store = useMediaStore()
   const fullscreen = useMediaStore((s) => s.isFullscreen)
-  async function toggle(frame: HTMLElement | null) {
+  async function toggle() {
     if (!frame) return
     if (fullscreen) {
       await store.exitFullscreen().catch(() => undefined)
@@ -1212,23 +1216,18 @@ function Fullscreen() {
     }
     // A visible popover cannot enter native fullscreen.
     collapse(frame)
-    try {
-      await store.requestFullscreen()
-    } catch {
-      expand(frame)
-      return
-    }
+    await store.requestFullscreen().catch(() => undefined)
     if (!document.fullscreenElement && !store.isFullscreen) expand(frame)
   }
+  useHotkey({ keys: 'f', onActivate: toggle })
+  useDoubleTapGesture(toggle, { pointer: 'mouse' })
   return (
     <button
       type="button"
       className={control}
       aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
       data-hint="Tela cheia (f)"
-      onClick={(event) =>
-        void toggle(event.currentTarget.closest<HTMLElement>('[data-player]'))
-      }
+      onClick={() => void toggle()}
     >
       {fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
     </button>
@@ -1412,7 +1411,6 @@ function Shortcuts() {
       <Hotkey keys="Space" action="togglePaused" />
       <Hotkey keys="k" action="togglePaused" />
       <Hotkey keys="m" action="toggleMuted" />
-      <Hotkey keys="f" action="toggleFullscreen" />
       <Hotkey keys="c" action="toggleSubtitles" />
       <Hotkey keys="i" action="togglePictureInPicture" />
       <Hotkey keys="ArrowLeft" action="seekStep" value={-10} />
@@ -1428,7 +1426,6 @@ function Shortcuts() {
         pointer="mouse"
         region="center"
       />
-      <Gesture type="doubletap" action="toggleFullscreen" pointer="mouse" />
       <Gesture
         type="doubletap"
         action="seekStep"

@@ -115,15 +115,31 @@ function showing(tracks: TextTrack[]) {
 
 // No provider URLs or credentials survive a play. Preferences invalidate
 // the hint when the profile or the device quality changes.
+function titleScope({
+  household,
+  person,
+  film,
+  episode,
+  shared,
+}: FilmPlayerProps) {
+  return {
+    household,
+    person,
+    film,
+    episodeId: episode?.episodeId,
+    viewers: shared?.viewers.map((v) => v.person),
+  }
+}
+
+// Keep both persisted key formats. Only playback belongs to a session.
 function playScope(props: FilmPlayerProps) {
-  return [
-    props.household,
-    props.person,
-    props.film,
-    props.episode?.episodeId,
-    props.shared?.session,
-    props.shared?.viewers.map((v) => v.person),
-  ]
+  const { household, person, film, episodeId, viewers } = titleScope(props)
+  return [household, person, film, episodeId, props.shared?.session, viewers]
+}
+
+function cacheScope(props: FilmPlayerProps) {
+  const { household, person, film, episodeId, viewers } = titleScope(props)
+  return JSON.stringify([household, person, viewers, film, episodeId])
 }
 
 function playbackKey(props: FilmPlayerProps) {
@@ -1858,13 +1874,7 @@ export function usePlayer(
       successful.current = shown?.fileId
       keepPlay(key, shown?.fileId, selection.current)
     },
-    cacheScope: JSON.stringify([
-      props.household,
-      props.person,
-      props.shared?.viewers.map(({ person }) => person),
-      props.film,
-      props.episode?.episodeId,
-    ]),
+    cacheScope: cacheScope(props),
     video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {

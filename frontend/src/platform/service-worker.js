@@ -221,12 +221,16 @@ async function videoLimit() {
 
 // Reserve one MiB per entry, even for the short tail. Admission is
 // serialized across tabs. Never queue a second copy of the video stream.
-async function saveBlock(cache, key, bytes) {
+async function trimVideo(cache, reserve = 0) {
   const limit = await videoLimit()
-  if (!limit) return
   const keys = await cache.keys()
-  while (keys.length >= limit) await cache.delete(keys.shift())
-  await cache.put(key, new Response(bytes))
+  const keep = Math.max(0, limit - reserve)
+  while (keys.length > keep) await cache.delete(keys.shift())
+  return limit
+}
+
+async function saveBlock(cache, key, bytes) {
+  if (await trimVideo(cache, 1)) await cache.put(key, new Response(bytes))
 }
 
 async function videoRange(request, video) {
@@ -235,7 +239,10 @@ async function videoRange(request, video) {
   const requested = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range'))
   if (!requested) return fetch(request)
   try {
-    if (!(await videoLimit())) return fetch(request)
+    const cache = await caches.open(VIDEO)
+    const trim = videoWrites.then(() => trimVideo(cache))
+    videoWrites = trim.catch(() => undefined)
+    if (!(await trim)) return fetch(request)
   } catch {
     return fetch(request)
   }
@@ -255,6 +262,10 @@ async function videoRange(request, video) {
         signal: request.signal,
       })
     } catch {
+      // The original request may still work without CORS.
+    }
+    if (!response?.ok) {
+      void response?.body?.cancel().catch(() => undefined)
       video.opaque = true
       return fetch(request)
     }

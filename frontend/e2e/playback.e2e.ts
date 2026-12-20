@@ -1,3 +1,8 @@
+import {
+  holdResolver,
+  shownSubtitle,
+  stubAudioTracks,
+} from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
@@ -178,6 +183,7 @@ test.describe('navigation during playback', () => {
   }, info) => {
     await loginAsBruno(page)
     await page.goto('/explorar?q=farol&ordem=nota')
+    const explore = page.url()
     const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
     await reactHydrated(poster)
     await poster.click()
@@ -221,6 +227,9 @@ test.describe('navigation during playback', () => {
     } finally {
       release.resolve()
     }
+    await page.goBack()
+    await expect(page).toHaveURL(explore)
+    await expect(sheet).toHaveCount(0)
   })
 })
 
@@ -452,13 +461,6 @@ async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Áudio' })
 }
 
-/** The video's subtitle shown, by language. */
-const shownSubtitle = (video: Locator) =>
-  video.evaluate(
-    (v: HTMLVideoElement) =>
-      Array.from(v.textTracks).find((t) => t.mode === 'showing')?.language,
-  )
-
 async function pauseWithSubtitles(video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
@@ -528,21 +530,6 @@ async function expectPlaying(
         })
         .getByRole('definition'),
     ).toHaveText(lines)
-}
-
-/** Holds the next source lookup until the returned function lets it go. */
-async function holdResolver(page: Page) {
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
-  await page.route(
-    '**/api/tv/resolver',
-    async (route) => {
-      await held
-      await route.continue()
-    },
-    { times: 1 },
-  )
-  return answer
 }
 
 /** From here the page's clock moves only by runFor. The controls fade 5 s
@@ -1946,44 +1933,6 @@ test('a media error after playback keeps the pause and manual subtitles', async 
     .toEqual([true, 13, 'showing'])
 })
 
-/** Two audio tracks, English on, as a remuxed source has: the browser's own
- * list is empty for the fixture. */
-function stubAudioTracks(page: Page) {
-  return page.addInitScript(() => {
-    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
-    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
-      get(this: HTMLVideoElement) {
-        if (!lists.has(this))
-          lists.set(
-            this,
-            Object.assign(new EventTarget(), {
-              length: 2,
-              0: {
-                id: 'en',
-                kind: 'main',
-                label: '',
-                language: 'en',
-                enabled: true,
-              },
-              1: {
-                id: 'pt',
-                kind: 'translation',
-                label: '',
-                language: 'pt',
-                enabled: false,
-              },
-              [Symbol.iterator]: Array.prototype[Symbol.iterator],
-              getTrackById(this: ArrayLike<{ id: string }>, id: string) {
-                return Array.from(this).find((t) => t.id === id) ?? null
-              },
-            }),
-          )
-        return lists.get(this)
-      },
-    })
-  })
-}
-
 const playerText = (page: Page, text: string) =>
   page.getByRole('group', { name: 'Reprodutor de mídia' }).getByText(text)
 
@@ -3385,48 +3334,6 @@ test('a legally restricted file offers neither retry nor external playback', asy
 })
 
 test(
-  'episode opening identifies the episode and keeps skip clear of playback controls',
-  { tag: '@layout' },
-  async ({ page }, info) => {
-    await loginAsBruno(page)
-    await page.goto('/serie/tt9050703')
-    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
-    await reactHydrated(start)
-    const answer = await holdResolver(page)
-    await start.click()
-    const loading = page
-      .getByRole('status')
-      .filter({ hasText: 'Procurando fonte' })
-      .locator('../..')
-    await snap(page, info, 'episode-opening', loading)
-    await expect(loading).toContainText('T1E2')
-    const estimate = loading.getByRole('progressbar')
-    await expect(estimate).toBeVisible()
-    expect((await estimate.boundingBox())!.width).toBeGreaterThan(100)
-    answer()
-    const video = page.getByLabel('Reprodução de T1E2')
-    await video.evaluate(async (v: HTMLVideoElement) => {
-      v.muted = true
-      await v.play()
-      v.currentTime = 12
-    })
-    const skip = page.getByRole('button', { name: 'Pular abertura' })
-    await expect(skip).toBeVisible()
-    await snap(page, info, 'episode-skip', video.locator('..'))
-    const button = (await skip.boundingBox())!
-    for (const control of [
-      page.getByRole('button', { name: 'Avançar 10 segundos' }),
-      page.getByRole('slider', { name: 'Buscar' }),
-      page.getByRole('button', { name: 'Tela cheia', exact: true }),
-    ]) {
-      const box = (await control.boundingBox())!
-      expect(button.y + button.height).toBeLessThanOrEqual(box.y)
-    }
-    await skip.click()
-  },
-)
-
-test(
   'replacement actions remain reachable after a broken file',
   { tag: '@layout' },
   async ({ page }, info) => {
@@ -3715,10 +3622,16 @@ test('video cache reuses verified bytes only in the authorized profile', async (
   await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   const clip = readFileSync(new URL('fixture.webm', import.meta.url))
   let etag = '"fixture"'
+  let nativeOnly = false
   let cors = true
   let valid = true
   let allowed = true
   await context.route('**/test-clip.webm*', async (route) => {
+    if (nativeOnly && (await route.request().headerValue('origin')))
+      return route.fulfill({
+        status: 403,
+        headers: { 'access-control-allow-origin': '*' },
+      })
     if (!allowed) return route.fulfill({ status: 403 })
     const body = valid ? clip : Buffer.alloc(clip.length)
     return route.fulfill({
@@ -3763,14 +3676,33 @@ test('video cache reuses verified bytes only in the authorized profile', async (
       { scope, n: ++ticket, fileId },
     )
   expect(await load('one')).toBe(true)
-  await expect
-    .poll(() =>
-      page.evaluate(
-        async () =>
-          (await (await caches.open('finder-video-v1')).keys()).length,
-      ),
+  // A shrinking quota must evict old blocks even on a cache hit.
+  const worker = context.serviceWorkers()[0]!
+  const quota = (mib: number) =>
+    worker.evaluate((free) => {
+      navigator.storage.estimate = async () => ({
+        usage: 0,
+        quota: free * 1024 * 1024,
+      })
+    }, mib)
+  const blocks = () =>
+    page.evaluate(
+      async () => (await (await caches.open('finder-video-v1')).keys()).length,
     )
-    .toBe(1)
+  await expect.poll(blocks).toBe(1)
+  expect(await load('newer')).toBe(true)
+  await expect.poll(blocks).toBe(2)
+  valid = false
+  await quota(10)
+  expect(await load('newer')).toBe(true)
+  expect(await blocks()).toBe(1)
+  await quota(0)
+  expect(await load('newer')).toBe(false)
+  expect(await blocks()).toBe(0)
+  await quota(1024)
+  valid = true
+  expect(await load('one')).toBe(true)
+  await expect.poll(blocks).toBe(1)
   valid = false
   expect(await load('one')).toBe(true)
   etag = '"changed"'
@@ -3790,6 +3722,12 @@ test('video cache reuses verified bytes only in the authorized profile', async (
   expect(await load('one')).toBe(false)
   allowed = true
   expect(await load('one')).toBe(true)
+  nativeOnly = true
+  expect(await load('one')).toBe(false)
+  valid = true
+  expect(await load('one')).toBe(true)
+  nativeOnly = false
+  valid = false
   const clear = page.getByRole('button', { name: 'Limpar vídeos' })
   await reactHydrated(clear)
   await clear.click()
@@ -3820,63 +3758,6 @@ test('video cache reuses verified bytes only in the authorized profile', async (
   expect(await load('five')).toBe(true)
   valid = false
   expect(await load('five')).toBe(false)
-})
-
-test('a playing sheet keeps its video through the title URL and Back @layout', async ({
-  page,
-}, info) => {
-  await stubAudioTracks(page)
-  await loginAsBruno(page)
-  await page.goto('/explorar?tipo=serie&q=norte')
-  const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
-  await reactHydrated(poster)
-  await poster.click()
-  const sheet = page.getByRole('dialog')
-  await sheet.getByRole('button', { name: 'Reproduzir T1E2' }).click()
-  const video = sheet.getByLabel('Reprodução de T1E2')
-  await expect(video).toBeVisible()
-  await video.evaluate(async (v: HTMLVideoElement) => {
-    await v.play()
-    v.pause()
-    v.currentTime = 12
-    v.muted = true
-    v.dataset.preserved = 'yes'
-    v.addTextTrack('subtitles', 'English', 'en')
-    v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
-  })
-  const audio = () =>
-    video.evaluate(
-      (v: HTMLVideoElement) =>
-        Array.from(
-          (
-            v as HTMLVideoElement & {
-              audioTracks: ArrayLike<{ enabled: boolean; language: string }>
-            }
-          ).audioTracks,
-        ).find((track) => track.enabled)?.language,
-    )
-  const language = await audio()
-  expect(language).toBeTruthy()
-  async function expectPausedEpisode() {
-    await expect(video).toHaveAttribute('data-preserved', 'yes')
-    await expect(video).toHaveJSProperty('paused', true)
-    await expect(video).toHaveJSProperty('currentTime', 12)
-    await expect(video).toHaveJSProperty('muted', true)
-    expect(await shownSubtitle(video)).toBe('pt-BR')
-    expect(await audio()).toBe(language)
-  }
-  await sheet.getByRole('link', { name: 'Abrir página' }).click()
-  await expect(page).toHaveURL(/\/serie\/tt9050703$/)
-  await snap(page, info, 'title-episode')
-  await expect(sheet).toHaveAttribute('data-size', 'page')
-  await expectPausedEpisode()
-  await expect(video).toBeInViewport({ ratio: 0.99 })
-  await snap(page, info, 'expanded-episode', sheet)
-  await page.goBack()
-  await expect(sheet).toHaveAttribute('data-size', 'tall')
-  await expectPausedEpisode()
-  await page.goBack()
-  await expect(video).toHaveCount(0)
 })
 
 for (const attempt of [1, 2]) {
@@ -4020,3 +3901,32 @@ for (const surface of ['sheet', 'title']) {
     ).toBe(true)
   })
 }
+
+test('keyboard and mouse expand the player when native fullscreen is denied', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestFullscreen = () =>
+      Promise.reject(new Error('Denied'))
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  const frame = page.locator('[data-player]')
+  const original = await video.boundingBox()
+  await frame
+    .getByRole('button', { name: 'Tela cheia', exact: true })
+    .press('f')
+  const viewport = { x: 0, y: 0, ...page.viewportSize() }
+  await expect.poll(() => video.boundingBox()).toEqual(viewport)
+  await frame.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect
+    .poll(async () => (await video.boundingBox())?.height)
+    .toEqual(original?.height)
+  await frame.dblclick()
+  await expect.poll(() => video.boundingBox()).toEqual(viewport)
+})
