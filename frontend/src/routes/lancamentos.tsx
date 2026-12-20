@@ -9,6 +9,8 @@ import {
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { arrivalsTab } from '#/ui/social-queries'
+import { FilmSheetHost } from '#/ui/gallery'
+import { postSeen, postWatchlist } from '#/ui/gallery-query'
 import { Releases } from '#/ui/shelf-page'
 import { OpenPage, OpenPagePending } from '#/ui/open-page'
 import { previewHead } from '#/ui/route-head'
@@ -58,18 +60,24 @@ export const Route = createFileRoute('/lancamentos')({
 
 function ReleasesRoute() {
   const { page, arrivals, alert } = Route.useLoaderData()
+  const person = Route.useRouteContext().owner?.person
   const navigate = Route.useNavigate()
   const go = (next: ReleasesSearch) => {
     void navigate({ search: next })
   }
   return (
     <OpenPage alert={alert}>
-      <Releases
-        page={page}
-        search={Route.useSearch()}
-        arrivals={arrivals}
-        onSearch={go}
-      />
+      <FilmSheetHost
+        sendSeen={postSeen(person)}
+        sendWatchlist={postWatchlist(person)}
+      >
+        <Releases
+          page={page}
+          search={Route.useSearch()}
+          arrivals={arrivals}
+          onSearch={go}
+        />
+      </FilmSheetHost>
     </OpenPage>
   )
 }
