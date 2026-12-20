@@ -96,7 +96,8 @@ export function savedPages(
     for (const listener of listeners) listener(event)
   }
 
-  async function keep(key: string, page: unknown) {
+  async function keep(key: string, page: unknown, revision: number) {
+    if (key.startsWith('titulo:') && revision !== viewingRevision) return false
     const savedAt = now().toISOString()
     fetched.delete(key)
     if (fetched.size >= 120) fetched.delete(fetched.keys().next().value!)
@@ -106,6 +107,7 @@ export function savedPages(
       offline = false
       emit({ kind: 'online' })
     }
+    return true
   }
 
   /** Forgets the kept pages under `prefix`, here and in the store. */
@@ -132,10 +134,9 @@ export function savedPages(
     asking.add(key)
     try {
       const page = await request(action, body)
-      if (action === 'titulo' && revision !== viewingRevision) return
       const changed = JSON.stringify(page) !== JSON.stringify(saved.page)
-      await keep(key, page)
-      if (changed) emit({ kind: 'fresh', key })
+      const kept = await keep(key, page, revision)
+      if (kept && changed) emit({ kind: 'fresh', key })
     } catch (error) {
       if (codeOf(error) === 'pair') return await refused(key)
       if (error instanceof Error && error.message === 'Profile changed') return
@@ -173,8 +174,7 @@ export function savedPages(
       })
       if (!saved) {
         const page = await request(action, body)
-        if (action !== 'titulo' || revision === viewingRevision)
-          await keep(key, page)
+        await keep(key, page, revision)
         return page
       }
       void refresh(key, saved, action, body, revision)
