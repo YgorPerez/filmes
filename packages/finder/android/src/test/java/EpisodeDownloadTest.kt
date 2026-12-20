@@ -19,8 +19,21 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class EpisodeDownloadTest {
+    // Android rename replaces the old queue atomically. File.renameTo on Windows
+    // otherwise leaves the previous job queued forever under Robolectric.
+    @org.robolectric.annotation.Implements(android.util.AtomicFile::class)
+    class AtomicRename {
+        companion object {
+            @JvmStatic @org.robolectric.annotation.Implementation
+            fun rename(source: java.io.File, target: java.io.File) {
+                java.nio.file.Files.move(source.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+
     private val app get() = RuntimeEnvironment.getApplication()
     private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
     private val device = FinderStore(app) { key }
