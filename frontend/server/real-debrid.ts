@@ -37,6 +37,17 @@ function providerCategory(error: unknown, signal: AbortSignal) {
   if (error instanceof TypeError) return 'transport'
   return 'local'
 }
+async function providerReply(reply: Response) {
+  if (!reply.ok) {
+    if (reply.status === 401) fail('invalid_key')
+    if (reply.status === 403) fail('provider_denied')
+    throw new Failure('provider_unavailable')
+  }
+  if (reply.status === 204 || reply.status === 202) return {}
+  const data: unknown = await reply.json()
+  if (!record(data)) throw new SyntaxError()
+  return data
+}
 async function call(
   key: string,
   signal: AbortSignal,
@@ -52,15 +63,7 @@ async function call(
       method: fields ? 'POST' : 'GET',
       body: fields ? new URLSearchParams(fields) : undefined,
     })
-    if (!reply.ok) {
-      if (reply.status === 401) fail('invalid_key')
-      if (reply.status === 403) fail('provider_denied')
-      throw new Failure('provider_unavailable')
-    }
-    if (reply.status === 204 || reply.status === 202) return {}
-    const data: unknown = await reply.json()
-    if (!record(data)) throw new SyntaxError()
-    return data
+    return await providerReply(reply)
   } catch (error) {
     const category = providerCategory(error, signal)
     throw new ProviderFailure(reason(error), operation + '/' + category)

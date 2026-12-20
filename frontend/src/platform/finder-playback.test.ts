@@ -615,6 +615,17 @@ function accountReply(url: URL, valid: boolean) {
       : new Response(null, { status: 401 })
 }
 
+function torrentInfoReply(ready: boolean) {
+  return Response.json({
+    status: ready ? 'downloaded' : 'waiting_files_selection',
+    files: [
+      { id: 3, path: '/sample.mp4', selected: 0 },
+      { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+    ],
+    links: ['https://real-debrid.com/d/FILE'],
+  })
+}
+
 function stubRealDebrid(key: string, filename?: string) {
   const calls: string[] = []
   const account = {
@@ -637,15 +648,7 @@ function stubRealDebrid(key: string, filename?: string) {
     if (about) return about
     if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
-    if (url.pathname.endsWith('/info/ABC'))
-      return Response.json({
-        status: ready ? 'downloaded' : 'waiting_files_selection',
-        files: [
-          { id: 3, path: '/sample.mp4', selected: 0 },
-          { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
-        ],
-        links: ['https://real-debrid.com/d/FILE'],
-      })
+    if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
     if (url.pathname.endsWith('/selectFiles/ABC')) {
       selected = (init.body as URLSearchParams).toString()
       ready = true
