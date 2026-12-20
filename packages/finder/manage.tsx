@@ -320,6 +320,12 @@ export function Manage({
                   : 'Administrar no aparelho'}
                 ”, digite o código em até 5 minutos.
               </Text>
+              {personal && (
+                <Text className={body}>
+                  Para um perfil sem Conta, o responsável confirma a própria
+                  Conta em “Autorizar só o PIN de @{personal}”.
+                </Text>
+              )}
               <Text
                 selectable
                 className={codeStyle}
@@ -350,40 +356,75 @@ export function Manage({
       )}
       {data &&
         ('person' in data ? (
-          <View
-            style={{ gap: 24 }}
-            pointerEvents={busy ? 'none' : 'auto'}
-            accessibilityState={{ busy }}
-          >
-            <Text className={body}>{SETTINGS.profile.lead}</Text>
-            <AvatarSettings
-              person={data.person}
-              name={data.name}
-              {...(data.avatar && { avatar: data.avatar })}
-              origin={origin}
-              save={(command) => void change(command)}
-            />
-            <PlaybackSettings
-              person={data.person}
-              playback={data.playback}
-              save={(command) => void change(command)}
-            />
-            <PinSettings
-              person={data.person}
-              pin={data.pin}
-              television={television}
-              save={(command) => void change(command)}
-            />
-            <Text accessibilityRole="header" className={label}>
-              Privacidade
-            </Text>
-            <AccountAdministration
-              person={data.person}
-              open={data.public}
-              showHistory={data.showHistory}
-              save={(command) => void change(command)}
-            />
-          </View>
+          'keeper' in data ? (
+            <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 16 }}>
+              <Text className={heading}>PIN de {data.name}</Text>
+              <Text className={body}>
+                Conta confirmada por @{data.keeper}. Você pode alterar apenas o
+                PIN de @{data.person}.
+              </Text>
+              <PinSettings
+                person={data.person}
+                pin={data.pin}
+                television={television}
+                save={(command) => void change(command)}
+              />
+            </View>
+          ) : (
+            <View
+              style={{ gap: 24 }}
+              pointerEvents={busy ? 'none' : 'auto'}
+              accessibilityState={{ busy }}
+            >
+              <Text className={body}>{SETTINGS.profile.lead}</Text>
+              <AvatarSettings
+                person={data.person}
+                name={data.name}
+                {...(data.avatar && { avatar: data.avatar })}
+                origin={origin}
+                save={(command) => void change(command)}
+              />
+              <PlaybackSettings
+                person={data.person}
+                playback={data.playback}
+                save={(command) => void change(command)}
+              />
+              {data.confirmPin ? (
+                <>
+                  <Text className={label}>
+                    Confirmar Conta para alterar o PIN de @{data.person}
+                  </Text>
+                  <Text className={body}>
+                    Na página da Casa, em Finder TV, escolha Autorizar minha
+                    Conta no aparelho {id.slice(-4).toUpperCase()} e digite o
+                    código.
+                  </Text>
+                  <Text selectable className={codeStyle}>
+                    {code}
+                  </Text>
+                  <Choice onPress={() => void change({ action: 'open' })}>
+                    <Text className={label}>Já autorizei</Text>
+                  </Choice>
+                </>
+              ) : (
+                <PinSettings
+                  person={data.person}
+                  pin={data.pin}
+                  television={television}
+                  save={(command) => void change(command)}
+                />
+              )}
+              <Text accessibilityRole="header" className={label}>
+                Privacidade
+              </Text>
+              <AccountAdministration
+                person={data.person}
+                open={data.public}
+                showHistory={data.showHistory}
+                save={(command) => void change(command)}
+              />
+            </View>
+          )
         ) : (
           <Settings
             data={data}

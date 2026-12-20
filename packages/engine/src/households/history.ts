@@ -16,6 +16,7 @@ import * as crypto from 'node:crypto'
 import { Clock, Effect } from 'effect'
 import { searchCatalog, type FilmRef } from '../catalog/search.ts'
 import {
+  accountByPerson,
   readAccounts,
   writeAccounts,
   DataStore,
@@ -1427,6 +1428,8 @@ export const setProfilePin = Effect.fnUntraced(function* (
     pin === null ? null : (yield* derive(pin, salt)).toString('hex')
   const saved = yield* writeAccounts((db) => {
     const sql = 'SELECT 1 FROM person_access WHERE account = ? AND person = ?'
+    const holder = accountByPerson(db, person)
+    if (holder && holder.id !== access.account) return false
     if (!db.prepare(sql).get(access.account, person)) return false
     if (verifier === null)
       db.prepare('DELETE FROM profile_pins WHERE person = ?').run(person)

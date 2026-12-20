@@ -12,6 +12,7 @@ import {
   type Engine,
   type GoogleIdentity,
   accountIdByEmail,
+  accountIdBySubject,
   accountLimits,
   accountLogin,
   signIn,
@@ -174,6 +175,7 @@ export interface AccountDirectory {
   signUpsPerHour(): Promise<number | null>
   /** The Dono an account is: her own Pessoa, while she is Dono. */
   login(account: string): Promise<Owner | null>
+  idBySubject(subject: string): Promise<string | null>
   /** The account of a login cookie from before accounts, by its e-mail. */
   idByEmail(email: string): Promise<string | null>
 }
@@ -194,6 +196,8 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
       valueOr(await engine.run(accountLimits))?.sign_ups.per_hour_per_ip ??
       null,
     login: async (account) => valueOr(await engine.run(accountLogin(account))),
+    idBySubject: async (subject) =>
+      valueOr(await engine.run(accountIdBySubject(subject))),
     idByEmail: async (email) =>
       valueOr(await engine.run(accountIdByEmail(email))),
   }
@@ -1694,6 +1698,61 @@ export type AuthOptions = {
   now?: () => number
 }
 
+type Sensitive =
+  | 'pin'
+  | 'casa'
+  | 'conta'
+  | 'acesso'
+  | 'excluir'
+  | 'entregar'
+  | 'tv'
+export function confirmation(
+  request: Request,
+  action: Sensitive,
+  target: string,
+) {
+  return authFromEnvironment().confirmed(request, action + ':' + target)
+    ? null
+    : '/auth/google?confirmar=' + action + '&alvo=' + encodeURIComponent(target)
+}
+
+function operation(action: string | null, target: string, self: string) {
+  if (!/^[a-z0-9-]+$/.test(target)) return null
+  const person = target === self ? '/meu-gosto' : '/pessoas/' + target
+  switch (action) {
+    case 'pin':
+      return {
+        label: 'alterar o PIN de @' + target,
+        back:
+          '/reproducao' + (target === self ? '' : '?pessoa=' + target) + '#pin',
+      }
+    case 'casa':
+      return { label: 'administrar a Casa ' + target, back: '/casas/' + target }
+    case 'tv':
+      return {
+        label: 'autorizar um aparelho na Casa ' + target,
+        back: '/casas/' + target + '#tvs',
+      }
+    case 'conta':
+      return {
+        label: 'excluir sua Conta e os dados dela',
+        back: '/meu-gosto/excluir-conta',
+      }
+    case 'acesso':
+      return { label: 'alterar o acesso de @' + target, back: person }
+    case 'excluir':
+      return { label: 'excluir @' + target + ' e seus dados', back: person }
+    case 'entregar':
+      return {
+        label: 'gerenciar a reivindicação de @' + target,
+        back: person + '/entregar',
+      }
+    default:
+      return null
+  }
+}
+
+const CONFIRMATION_MS = 5 * 60_000
 const SESSION_SECONDS = 30 * 24 * 60 * 60
 const HOUR = 60 * 60 * 1000
 /** Wrong keys of a site link (#2173) a network may try before it waits. */
@@ -1802,6 +1861,19 @@ export class Auth {
     return { email: row.email, account: row.account, hash: sessionHash }
   }
 
+  confirmed(request: Request, scope: string) {
+    const session = this.verifiedSession(request)
+    if (!session?.account) return false
+    using db = this.database()
+    return Boolean(
+      db
+        .prepare(
+          'SELECT 1 FROM web_sessions WHERE token_hash = ? AND confirmed_until > ? AND (confirmation_scope IS NULL OR confirmation_scope = ?)',
+        )
+        .get(session.hash, this.now(), scope),
+    )
+  }
+
   /** The Dono of this request: the session's account and its own Pessoa,
    * or null. */
   async current(request: Request): Promise<Owner | null> {
@@ -1831,8 +1903,10 @@ export class Auth {
     string,
     (request: Request, query: URLSearchParams) => Promise<Response> | Response
   > = {
-    'GET /auth/google': (_, query) =>
-      this.start(query.get('reivindicar'), query.get('voltar')),
+    'GET /auth/google': (request, query) =>
+      query.has('confirmar')
+        ? this.confirmIdentity(request, query)
+        : this.start(query.get('reivindicar'), query.get('voltar')),
     'GET /auth/callback': (request) => this.callback(request),
     'GET /auth/app': (request, query) =>
       this.fromApp(request, query.get('chave')),
@@ -1881,6 +1955,71 @@ export class Auth {
     return page
   }
 
+  private async confirmIdentity(request: Request, query: URLSearchParams) {
+    const owner = await this.current(request)
+    const session = this.verifiedSession(request)
+    if (!owner || !session?.account || !this.google) return refused('expirou')
+    const change = operation(
+      query.get('confirmar'),
+      query.get('alvo') ?? '',
+      owner.person,
+    )
+    if (!change) return authPlain(400, 'Operação inválida.')
+    if (query.get('continuar') === 'sim') {
+      const scope = query.get('confirmar') + ':' + query.get('alvo')
+      return this.google.start(
+        'confirm',
+        [session.hash, change.back, scope].join('|'),
+      )
+    }
+    query.set('continuar', 'sim')
+    return devicePage(
+      'Confirmar Conta',
+      '<p>Para ' +
+        escapeHtml(change.label) +
+        ', confirme a Conta de ' +
+        escapeHtml(owner.name) +
+        ' (@' +
+        escapeHtml(owner.person) +
+        ') com o Google.</p><p>Nada foi alterado. Depois de confirmar, volte a enviar a alteração em até 5 minutos.</p><p><a href="/auth/google?' +
+        escapeHtml(query.toString()) +
+        '">Confirmar com Google</a></p><a href="' +
+        escapeHtml(change.back) +
+        '">Cancelar</a>',
+    )
+  }
+
+  private async confirmSession(
+    request: Request,
+    result: GoogleIdentity & { payload: string },
+    clear: string,
+  ) {
+    const [key, back, scope] = result.payload.split('|')
+    const login = this.verifiedSession(request)
+    if (
+      !back ||
+      !scope ||
+      !login?.account ||
+      key !== login.hash ||
+      (await this.options.accounts.idBySubject(result.sub)) !== login.account
+    ) {
+      const page = devicePage(
+        'Conta não confirmada',
+        '<p>Nada foi alterado. Volte e tente de novo com a mesma Conta.</p><a href="' +
+          escapeHtml(back ?? '/') +
+          '">Voltar</a>',
+        403,
+      )
+      page.headers.append('set-cookie', clear)
+      return page
+    }
+    using db = this.database()
+    db.prepare(
+      'UPDATE web_sessions SET confirmed_until = ?, confirmation_scope = ? WHERE token_hash = ?',
+    ).run(this.now() + CONFIRMATION_MS, scope, key)
+    return redirect(back, [clear])
+  }
+
   /** The web login, which keeps the title's page it comes back to
    * (#1175), or the claim of a Link de reivindicação (#521). */
   private start(chave: string | null, back: string | null) {
@@ -1905,13 +2044,15 @@ export class Auth {
     if (result.purpose === 'mcp' && this.oauth)
       return this.oauth.resume(result, result.payload, clear, signIn)
     if (result.purpose === 'claim') return this.claim(request, result, clear)
+    if (result.purpose === 'confirm')
+      return this.confirmSession(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
     const signed = await signIn(result)
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
     if (signed.kind === 'limited') return refused('muitas-contas', [clear])
     return redirect(loginBack(result.payload) ?? '/', [
-      this.createSession(request, signed.login.email, signed.account),
+      this.createSession(request, signed.login.email, signed.account, true),
       clear,
     ])
   }
@@ -1974,7 +2115,12 @@ export class Auth {
     }
   }
 
-  private createSession(request: Request, email: string, account: string) {
+  private createSession(
+    request: Request,
+    email: string,
+    account: string,
+    confirmed = false,
+  ) {
     const token = randomBytes(32).toString('base64url')
     const previous = readCookie(request, this.sessionName)
     const db = this.database()
@@ -1987,8 +2133,14 @@ export class Auth {
           hash(previous),
         )
       db.prepare(
-        'INSERT INTO web_sessions (token_hash, email, expires_at, account) VALUES (?, ?, ?, ?)',
-      ).run(hash(token), email, this.now() + SESSION_SECONDS * 1000, account)
+        'INSERT INTO web_sessions (token_hash, email, expires_at, account, confirmed_until) VALUES (?, ?, ?, ?, ?)',
+      ).run(
+        hash(token),
+        email,
+        this.now() + SESSION_SECONDS * 1000,
+        account,
+        confirmed ? this.now() + CONFIRMATION_MS : null,
+      )
     } finally {
       db.close()
     }

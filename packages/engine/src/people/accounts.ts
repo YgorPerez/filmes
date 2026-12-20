@@ -1297,6 +1297,10 @@ export const accountLogin = (id: string) =>
     return login
   })
 
+/** Reconfirm an existing Google identity without creating or updating an account. */
+export const accountIdBySubject = (subject: string) =>
+  readAccounts((db) => accountBySub(db, subject)?.id ?? null)
+
 /** The account Google's e-mail names, for a login cookie from before
  * accounts, which kept only the e-mail. */
 export const accountIdByEmail = (email: string) =>

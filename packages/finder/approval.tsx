@@ -4,20 +4,26 @@ export function ApprovalForm({
   id,
   slug,
   personal,
+  keeper,
+  holder,
   field,
   submit,
 }: {
   id: string
   slug: string
   personal?: string
+  keeper?: boolean
+  holder: string
   field: string
   submit: (label: string) => ReactNode
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const label = personal
-    ? 'Autorizar minha Conta no aparelho'
-    : 'Administrar no aparelho'
+  const label = keeper
+    ? 'Autorizar só o PIN de @' + personal + ' no aparelho'
+    : personal
+      ? 'Autorizar minha Conta no aparelho'
+      : 'Administrar no aparelho'
   return (
     <details>
       <summary className="cursor-pointer py-sm underline">
@@ -56,14 +62,25 @@ export function ApprovalForm({
         method="post"
         className="flex flex-col gap-md"
       >
-        {personal ? (
+        <p>Confirmar Conta de @{holder}</p>
+        {keeper && personal ? (
+          <>
+            <input type="hidden" name="personal" value={personal} />
+            <input type="hidden" name="keeper" value="sim" />
+            <p>
+              Quem estiver no aparelho poderá criar, trocar ou remover o PIN de
+              @{personal}. Sem PIN, qualquer pessoa da Casa poderá usar o
+              perfil. A autorização dura até 5 minutos.
+            </p>
+          </>
+        ) : personal ? (
           <>
             <input type="hidden" name="personal" value={personal} />
             <p>
               Quem estiver com o aparelho poderá abrir ou fechar seu Perfil (@
-              {personal}) e mostrar ou ocultar seu Histórico. Confira o aparelho
-              e o código. A autorização termina ao sair ou após 5 minutos sem
-              atividade.
+              {personal}), mostrar ou ocultar seu Histórico e alterar ou remover
+              seu PIN. Confira o aparelho e o código. A autorização termina ao
+              sair ou após 5 minutos sem atividade.
             </p>
           </>
         ) : (
@@ -92,7 +109,9 @@ export function ApprovalForm({
         ) : (
           submit(
             personal
-              ? 'Autorizar o celular na minha Conta'
+              ? keeper
+                ? 'Autorizar somente o PIN'
+                : 'Autorizar o celular na minha Conta'
               : 'Autorizar administração',
           )
         )}

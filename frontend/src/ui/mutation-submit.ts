@@ -91,6 +91,8 @@ export function useMutationSubmit(
   const running = useRef(false)
 
   const go = async (to: string, form: HTMLFormElement) => {
+    if (to.startsWith('/auth/google?confirmar='))
+      return window.location.assign(to)
     const answered = onAnswer?.(to, form) ?? false
     if (answered === true) return
     if (!router) return window.location.assign(to)

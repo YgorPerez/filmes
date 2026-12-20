@@ -2,6 +2,7 @@ import { expect, test, vi, onTestFinished } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import {
+  addHouseholdMember,
   revokeTv,
   signIn,
   signInHousehold,
@@ -19,9 +20,6 @@ import {
   tvOwner,
   tvPairingSetup,
 } from '../test/finder'
-
-const RECORDINGS = new URL('../../tests/fixture/gravacoes', import.meta.url)
-  .pathname
 
 /** Premiumize's account endpoint takes any key (#2134); the rest of the
  * network goes on as it was. */
@@ -171,7 +169,7 @@ test('Casa administration requires a separate personal approval for this device 
 
 test('Casa administration writes as the approving member, with no profile or account authority', async () => {
   premiumizeAccount()
-  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const device = await approvedDevice(withRecordings(useFixture()))
   const { api, pair, expire, tv, send: post } = device
   const other = await pair()
   const remove = { action: 'tirar', person: 'iara' }
@@ -271,8 +269,14 @@ test.each(['device', 'membership'])(
 )
 
 test('phone approval binds the verified owner to a live personal challenge and its private proof', async () => {
-  const { engine, pair, api, approveSelf, expire } =
-    tvPairingSetup(useFixture())
+  const {
+    engine,
+    pair,
+    api,
+    approveSelf,
+    expire,
+    approve: confirm,
+  } = tvPairingSetup(useFixture())
   await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
   const phone = await pair()
   const start = async (personal?: string) => {
@@ -282,7 +286,7 @@ test('phone approval binds the verified owner to a live personal challenge and i
     })
     return {
       device: phone.id,
-      proof: ((await answer.json()) as { proof: string }).proof,
+      ...((await answer.json()) as { proof: string; code: string }),
     }
   }
   const approve = async (body: object) =>
@@ -293,6 +297,37 @@ test('phone approval binds the verified owner to a live personal challenge and i
   expect(await approve({ ...own, proof: 'wrong' })).toBe(403)
   expect(await approve(own)).toBe(200)
   expect(await approve(own)).toBe(403)
+  expect(
+    (
+      await api('administrar', phone.deviceToken, {
+        action: 'pin',
+        person: 'bruno',
+        proof: own.proof,
+        pin: '0456',
+      })
+    ).status,
+  ).toBe(403)
+  expect(
+    (await confirm(own.code, phone.id, tvOwner, undefined, 'bruno')).status,
+  ).toBe(303)
+  expect(
+    await (
+      await api('administrar', phone.deviceToken, {
+        action: 'pin',
+        person: 'bruno',
+        proof: own.proof,
+        pin: '0456',
+      })
+    ).json(),
+  ).toMatchObject({ saved: true, pin: true })
+  expect(
+    (
+      await api('desbloquear', phone.deviceToken, {
+        person: 'bruno',
+        pin: '0456',
+      })
+    ).status,
+  ).toBe(200)
   const expired = await start('bruno')
   expire()
   expect(await approve(expired)).toBe(403)
@@ -363,6 +398,80 @@ test('readmission cannot revive a personal grant or change the stored visibility
   const change = { action: 'public', person: 'bruno', value: !first.public }
   expect((await send({ ...change, proof: first.proof })).status).toBe(403)
   expect((await open()).public).toBe(first.public)
+})
+
+test('an unrelated member cannot confirm the PIN of a Pessoa without a Conta', async () => {
+  const { api, approve, pair, engine } = tvPairingSetup(useFixture())
+  const tv = await pair()
+  const member = {
+    ...tvOwner,
+    name: 'Luz',
+    email: 'luz@example.org',
+    person: 'luz',
+  }
+  expect((await engine.run(signIn({ ...member, sub: 'luz' }))).exitCode).toBe(0)
+  expect(
+    (
+      await engine.run(
+        addHouseholdMember({ household: tvCasa, person: 'luz' }),
+        { owner: 'bruno' },
+      )
+    ).exitCode,
+  ).toBe(0)
+  const challenge = (await (
+    await api('administrar', tv.deviceToken, {
+      action: 'start',
+      personal: 'iara',
+    })
+  ).json()) as { code: string }
+  expect(
+    (await approve(challenge.code, tv.id, member, undefined, 'iara', true))
+      .status,
+  ).toBe(403)
+})
+
+test('only the keeper can confirm a PIN-only grant for a Pessoa without a Conta', async () => {
+  const { start, send, tv, api, approve, expire } =
+    await administrationDevices(useFixture())
+  const change = { action: 'pin', person: 'iara', pin: '2758' }
+  const unlock = () => api('desbloquear', tv.deviceToken, change)
+  const challenge = await start('iara')
+  const allow = (code: string) =>
+    approve(code, tv.id, tvOwner, undefined, 'iara', true)
+  expect((await send({ ...change, proof: challenge.proof })).status).toBe(403)
+  expect((await allow(challenge.code)).status).toBe(303)
+  const opened = (await (
+    await send({ action: 'open', proof: challenge.proof })
+  ).json()) as { proof: string }
+  expect(opened).toMatchObject({ person: 'iara', keeper: 'bruno', pin: false })
+  expect(opened).not.toHaveProperty('playback')
+  expect(
+    (
+      await send({
+        action: 'public',
+        person: 'iara',
+        value: true,
+        proof: opened.proof,
+      })
+    ).status,
+  ).toBe(403)
+  expect(
+    (await send({ ...change, person: 'bruno', proof: opened.proof })).status,
+  ).toBe(403)
+  expect(
+    await (await send({ ...change, proof: opened.proof })).json(),
+  ).toMatchObject({ saved: true, pin: true })
+  expect((await unlock()).status).toBe(200)
+  for (const cancel of [true, false]) {
+    const pending = await start('iara')
+    expect((await allow(pending.code)).status).toBe(303)
+    if (cancel) await send({ action: 'exit', proof: pending.proof })
+    else expire()
+    expect(
+      (await send({ ...change, pin: null, proof: pending.proof })).status,
+    ).toBe(403)
+    expect((await unlock()).status).toBe(200)
+  }
 })
 
 test('Perfil on the device saves her playback preferences and PIN, and only hers (#1952)', async () => {
@@ -534,7 +643,7 @@ test('Casa administration shows the live status of the OpenSubtitles account it 
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
-  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const device = await approvedDevice(withRecordings(useFixture()))
   const linked = (await (
     await device.send({
       action: 'opensubtitles',
@@ -561,7 +670,7 @@ test('Casa administration shows the live status of the OpenSubtitles account it 
 
 test('Casa administration checks a debrid key with its service and shows its status (#2134)', async () => {
   premiumizeAccount()
-  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const device = await approvedDevice(withRecordings(useFixture()))
   const saved = (await (
     await device.send({
       action: 'debrid',

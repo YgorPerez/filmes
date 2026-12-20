@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import {
+  claimLinkState,
   accountLogin,
   audioProfile,
   audioProfileSet,
@@ -52,6 +53,7 @@ type Administration = {
   code: string
   proof: string
   expires: number
+  confirmed?: boolean
   approved?: NonNullable<Awaited<ReturnType<typeof authorize>>>
 }
 const adminIdle = 5 * 60_000
@@ -330,7 +332,7 @@ function pending({ sessions, now }: State, form: FormData | null) {
   if (
     !entry ||
     !matches(entry, form, code) ||
-    entry.approved ||
+    entry.confirmed ||
     entry.expires <= now()
   )
     return null
@@ -350,8 +352,26 @@ async function approve(
   const attempt = pending(state, form)
   if (!attempt) return forbidden()
   const { entry } = attempt
-  if (entry.personal && entry.personal !== owner.person) return forbidden()
-  if (!(await grantApproval(state, engine, owner, attempt))) return forbidden()
+  if (entry.personal && entry.personal !== owner.person) {
+    if (form?.get('keeper') !== 'sim') return forbidden()
+    const account = await engine.run(accountIdByEmail(owner.email))
+    if (account.exitCode !== 0 || !account.output) return forbidden()
+    const target = await engine.run(claimLinkState(entry.personal), {
+      owner: owner.person,
+      account: account.output,
+    })
+    if (target.exitCode !== 0 || !target.output.claimable) return forbidden()
+  } else if (form?.has('keeper')) return forbidden()
+  if (entry.approved) {
+    if (
+      entry.approved.owner.person !== owner.person ||
+      entry.approved.owner.email !== owner.email ||
+      !entry.approved.active()
+    )
+      return forbidden()
+  } else if (!(await grantApproval(state, engine, owner, attempt)))
+    return forbidden()
+  entry.confirmed = true
   return new Response(null, {
     status: 303,
     headers: {
@@ -401,6 +421,10 @@ async function run(
   const approved = entry.approved
   if (!approved || !profiles.some((p) => p.person === approved.owner.person))
     return forbidden()
+  if (entry.personal && entry.personal !== approved.owner.person) {
+    if (!profiles.some((p) => p.person === entry.personal)) return forbidden()
+    return keeperPin(entry, approved, entry.personal, body)
+  }
   return execute(state, engine, entry, approved, id, body)
 }
 
@@ -588,6 +612,50 @@ async function accountPage({
   }
 }
 
+async function keeperPin(
+  entry: Administration,
+  { authorized, owner, profile, active, verify }: Approved,
+  person: string,
+  body: Body,
+) {
+  const { action, pin } = body
+  if (
+    action !== 'open' &&
+    (action !== 'pin' ||
+      body.person !== person ||
+      (pin !== null && typeof pin !== 'string'))
+  )
+    return forbidden()
+  entry.proof = newProof()
+  const as = { owner: owner.person }
+  const target = await authorized.run(claimLinkState(person), as)
+  if (target.exitCode !== 0 || !target.output.claimable || !active())
+    return forbidden()
+  const saved =
+    action === 'open' ||
+    (await done(
+      authorized.run(
+        profile(setProfilePin(person, typeof pin === 'string' ? pin : null)),
+        as,
+      ),
+    ))
+  const playback = await authorized.run(audioProfile({ person }), as)
+  if (
+    playback.exitCode !== 0 ||
+    (await authorized.run(verify, as)).exitCode !== 0 ||
+    !active()
+  )
+    return forbidden()
+  return response({
+    keeper: owner.person,
+    person,
+    name: playback.output.name,
+    pin: playback.output.protected === true,
+    saved,
+    proof: entry.proof,
+  } satisfies AccountPage & { proof: string })
+}
+
 async function personalChange(
   entry: Administration,
   approved: Approved,
@@ -595,6 +663,7 @@ async function personalChange(
   now: () => number,
 ) {
   const { authorized, owner, account, active } = approved
+  if (body.action === 'pin' && !entry.confirmed) return forbidden()
   const change = profileChange(approved, body)
   if (!change) return forbidden()
   entry.proof = newProof()
@@ -607,6 +676,7 @@ async function personalChange(
   entry.expires = now() + adminIdle
   return response({
     ...page,
+    ...(!entry.confirmed && { confirmPin: true }),
     saved,
     proof: entry.proof,
   } satisfies AccountPage & { proof: string })

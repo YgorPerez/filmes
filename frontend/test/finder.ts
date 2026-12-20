@@ -43,9 +43,11 @@ export function householdRequests(fixture: Fixture, ip: string) {
   onTestFinished(engine.dispose)
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
+  const confirmed = vi.spyOn(owners, 'confirmation').mockReturnValue(null)
   const currentOwner = vi.spyOn(owners, 'currentOwner')
   onTestFinished(() => {
     app.mockRestore()
+    confirmed.mockRestore()
     currentOwner.mockRestore()
     vi.unstubAllEnvs()
   })
@@ -91,6 +93,7 @@ function approvalRequest(
     owner: typeof tvOwner | null = tvOwner,
     bearer?: string,
     personal?: string,
+    keeper = false,
   ) =>
     tvRequest(
       new Request(tvOrigin + '/api/tv/aprovar', {
@@ -104,6 +107,7 @@ function approvalRequest(
           device,
           household: tvCasa,
           ...(personal && { personal }),
+          ...(keeper && { keeper: 'sim' }),
         }),
       }),
       'aprovar',

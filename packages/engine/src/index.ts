@@ -1036,6 +1036,7 @@ export {
   signIn,
   accountLogin,
   accountIdByEmail,
+  accountIdBySubject,
   accountAccess,
   claimByLink,
   claimLinkState,

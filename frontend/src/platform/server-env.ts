@@ -346,6 +346,8 @@ const migrations: readonly string[] = [
   // minutes; opening one deletes it.
   `CREATE TABLE site_links (token_hash TEXT PRIMARY KEY, account TEXT NOT NULL,
     email TEXT NOT NULL, path TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;`,
+  `ALTER TABLE web_sessions ADD COLUMN confirmed_until INTEGER;
+   ALTER TABLE web_sessions ADD COLUMN confirmation_scope TEXT;`,
 ]
 
 export const tokenHash = (token: string) =>

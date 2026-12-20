@@ -28,6 +28,7 @@ import {
   type RestoreReport,
 } from '@filmes/engine'
 import {
+  confirmation,
   currentOwner,
   type Owner,
   attemptLimit,
@@ -635,6 +636,8 @@ export const serveClaimKeeperAction = async (
   person: string,
 ) => {
   const { owner, origin } = await identity(request.http)
+  const prompt = owner && confirmation(request.http, 'entregar', person)
+  if (prompt) return destination(prompt)
   return claimKeeperAction(request, person, owner, appEngine(), {
     origin,
     database: serverEnv().AUTH_DATABASE_PATH,
@@ -661,6 +664,8 @@ export async function serveAccountDeletion(request: Request, confirm: string) {
   const { owner, origin } = await identity(request)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
+  const prompt = confirmation(request, 'conta', poster.person)
+  if (prompt) return destination(prompt)
   // The login found her Conta (`auth.ts`); the engine runs as it.
   const account = requestAccount()
   if (account === undefined) return back('indisponivel')

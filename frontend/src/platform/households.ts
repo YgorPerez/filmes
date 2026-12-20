@@ -209,6 +209,7 @@ import {
 import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
 import {
+  confirmation,
   attemptLimit,
   type AttemptLimit,
   clientIpHash,
@@ -1546,6 +1547,8 @@ export const serveHouseholdAction = async (
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)
+  const prompt = owner && confirmation(request.http, 'casa', household)
+  if (prompt) return destination(prompt)
   return householdAction(request, household, owner, appHouseholds(), origin)
 }
 
@@ -1733,6 +1736,11 @@ export async function tvAction(
 
 export async function serveTvAction(request: TvCommand) {
   const { owner, origin } = await identity(request.http)
+  const prompt =
+    owner &&
+    request.data.household &&
+    confirmation(request.http, 'tv', request.data.household)
+  if (prompt) return destination(prompt)
   return tvAction(request, owner, origin, appEngine(), pairing)
 }
 
@@ -3319,6 +3327,22 @@ export async function serveTv(request: Request, action: string) {
     !request.headers.has('authorization')
   ) {
     const { owner, origin } = await identity(request)
+    if (
+      action === 'aprovar' &&
+      owner &&
+      origin &&
+      request.headers.get('origin') === origin
+    ) {
+      const household = (
+        await request
+          .clone()
+          .formData()
+          .catch(() => null)
+      )?.get('household')
+      const prompt =
+        typeof household === 'string' && confirmation(request, 'tv', household)
+      if (prompt) return sharedRedirect(prompt)
+    }
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }
   const origin =
@@ -3489,6 +3513,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     const household = form?.get('casa')
     if (typeof household !== 'string' || !/^[a-z0-9-]+$/.test(household))
       return new Response(null, { status: 400 })
+    const prompt = confirmation(request, 'casa', household)
+    if (prompt) return sharedRedirect(prompt)
     const saved = await appEngine().run(
       setHouseholdLogin(household, identifier, password),
       { owner: owner.person },
@@ -4036,8 +4062,11 @@ async function profileAction(
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
-  if (action === 'pin')
-    return owner ? savePin(owner, person, form) : forbidden()
+  if (action === 'pin') {
+    if (!owner) return forbidden()
+    const prompt = confirmation(request, 'pin', person)
+    return prompt ? sharedRedirect(prompt) : savePin(owner, person, form)
+  }
   if (owner) return forbidden()
   return unlockSharedProfile(request, form, person, previous)
 }

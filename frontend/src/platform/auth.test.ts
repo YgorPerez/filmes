@@ -265,6 +265,56 @@ describe('auth', () => {
   }
 
   describe('the Google login', () => {
+    it('confirms only the original account and returns to the affected PIN without replaying a write', async () => {
+      let now = 1000
+      const {
+        auth,
+        login,
+        session,
+        owner,
+        request,
+        googleReturn,
+        setIdentity,
+      } = setup({ now: () => now })
+      const cookie = session((await login())!)!
+      const headers = { cookie }
+      const current = new Request(ORIGIN, { headers })
+      now += 300_000
+      const path = '/auth/google?confirmar=pin&alvo=iara'
+      const prompt = (await request(path, { headers }))!
+      expect(await prompt.text()).toContain('@iara')
+      const confirm = async () =>
+        googleReturn(
+          (await request(path + '&continuar=sim', { headers }))!,
+          cookie,
+        )
+      setIdentity({
+        email: 'bruno@example.org',
+        email_verified: true,
+        sub: 'different-subject',
+      })
+      expect((await confirm())!.status).toBe(403)
+      expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
+      expect(auth.confirmed(current, 'pin:iara')).toBe(false)
+      setIdentity({ email: 'bruno@example.org', email_verified: true })
+      expect((await confirm())!.headers.get('location')).toBe(
+        '/reproducao?pessoa=iara#pin',
+      )
+      expect(auth.confirmed(current, 'pin:iara')).toBe(true)
+      expect(auth.confirmed(current, 'pin:bruno')).toBe(false)
+      expect(auth.confirmed(current, 'conta:bruno')).toBe(false)
+    })
+
+    it('expires sensitive access without closing the ordinary session', async () => {
+      let now = 1000
+      const { auth, login, session, owner } = setup({ now: () => now })
+      const cookie = session((await login())!)!
+      const request = new Request(ORIGIN, { headers: { cookie } })
+      expect(auth.confirmed(request, 'conta:bruno')).toBe(true)
+      now += 300_000
+      expect(auth.confirmed(request, 'conta:bruno')).toBe(false)
+      expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
+    })
     it('sends the browser to Google with PKCE, for the email and the name', async () => {
       const { request } = setup()
       const response = (await request('/auth/google'))!
@@ -1439,6 +1489,7 @@ describe('oauth-server', () => {
             const email = [...this.accounts].find(([, a]) => a === id)?.[0]
             return email && !this.gone.has(id) ? this.login(email) : null
           },
+          idBySubject: async () => null,
           idByEmail: async (email) => this.accounts.get(email) ?? null,
           signUpsPerHour: async () => null,
         },
@@ -2473,6 +2524,7 @@ describe('mcp-endpoint', () => {
     signIn: async () => null,
     signUpsPerHour: async () => null,
     login: async () => null,
+    idBySubject: async () => null,
     idByEmail: async () => null,
   }
 
