@@ -18,6 +18,7 @@ import org.json.JSONObject
 
 internal class ViewingLauncher(private val resume: () -> Unit = {}, private val returned: (String) -> Unit) : BaseActivityEventListener() {
     private var viewing = false
+    fun active() = viewing
 
     fun open(activity: Activity, body: String) {
         activity.runOnUiThread {
@@ -59,7 +60,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val downloads = PhoneDownloads(context, store, { event ->
         context.emitDeviceEvent("FinderDownload", event.toString())
     })
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
+        java.util.concurrent.LinkedBlockingQueue())
     private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
@@ -116,11 +118,34 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         pageWorker.shutdownNow()
     }
 
+    @Volatile private var editing = false
+    @Volatile private var safeScreen = false
+    private var ready = false
+
+    @ReactMethod fun editingForm(active: Boolean) { editing = active }
+
+    @ReactMethod fun updateScreen(safe: Boolean, mounted: Boolean) {
+        safeScreen = safe
+        if (mounted && !ready) {
+            ready = true
+            (reactApplicationContext.applicationContext as FinderApplication).updates?.ready()
+            reactApplicationContext.currentActivity?.let { activity ->
+                activity.runOnUiThread { showNews(activity) }
+            }
+        }
+    }
+
     @ReactMethod fun updates(manual: Boolean) {
         val activity = reactApplicationContext.currentActivity ?: return
         activity.runOnUiThread {
-            if (manual) chooseChannel(activity) { checkUpdates(activity, it, true) }
-            else checkUpdates(activity, updateChannel(activity), false)
+            val safe = {
+                safeScreen && !editing && !remote.connected() && !playback.active() &&
+                    reactApplicationContext.currentActivity === activity &&
+                    reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED &&
+                    worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
+            }
+            if (manual) chooseChannel(activity) { checkUpdates(activity, it, true, safe) }
+            else checkUpdates(activity, updateChannel(activity), false, safe)
         }
     }
 

@@ -137,6 +137,8 @@ const device: {
   origin: string
   television: boolean
   updates(manual: boolean): void
+  updateScreen(safe: boolean, ready: boolean): void
+  editingForm: (active: boolean) => void
   view(body: string): void
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
@@ -170,6 +172,10 @@ function DeviceName({
   const [editing, edit] = useState(false)
   const [error, fail] = useState(false)
   const [saving, save] = useState(false)
+  useEffect(() => {
+    device.editingForm(editing || saving)
+    return () => device.editingForm(false)
+  }, [editing, saving])
   async function rename() {
     if (saving || !value.trim()) return
     save(true)
@@ -1006,6 +1012,12 @@ function Finder() {
     [openViewers, setScreen],
   )
   useEffect(() => {
+    device.updateScreen(
+      ['device', 'login', 'error'].includes(screen.kind),
+      screen.kind !== 'start',
+    )
+  }, [screen.kind])
+  useEffect(() => {
     device.updates(false)
     if (device.television) {
       void open(home)
@@ -1316,6 +1328,7 @@ function Finder() {
         return (
           <>
             <Login
+              editing={device.editingForm}
               television={device.television}
               signIn={(identifier, password) =>
                 void open(() => client.signIn(identifier, password))
