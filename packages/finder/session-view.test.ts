@@ -97,9 +97,9 @@ void test('practice only advances on the requested action and clears mistakes be
   assert.deepEqual(tryPractice(short, steps, 'willing'), { ...first, at: 1 })
   assert.deepEqual(
     steps.map((step) => step.vote),
-    ['willing', 'no', 'like', 'dislike', 'want'],
+    ['willing', 'no', 'want', 'seen', 'like'],
   )
-  assert.equal(tryPractice({ ...first, at: 4 }, steps, 'want'), null)
+  assert.equal(tryPractice({ ...first, at: 4 }, steps, 'like'), null)
   const link = practiceSteps(false)
   assert.equal(link[0]?.vote, 'yes')
   assert.equal(tryPractice({ ...first, at: 3 }, link, 'dislike'), null)

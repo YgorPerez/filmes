@@ -24,7 +24,8 @@ import { pairwiseDecisionSubmit } from '#/content/session-mutations'
 import { MutationForm } from '#/ui/post-form'
 import type { WaitingAnswers } from '@filmes/engine'
 import { GROUP_PICK, PAIRWISE } from './request-summary'
-import { VOTES, SIDE, type Vote, type Cue } from './vote-sides'
+import { voteLabels, type SharedStage } from '@filmes/finder/session-view'
+import { sharedChoice, VOTES, SIDE, type Vote, type Cue } from './vote-sides'
 
 // The marks of the Hoje screens in the Sala de cinema (#991, DESIGN.md), with the props of the Locadora's kit pieces
 // they replace there (the price sticker, the state stickers, the tape, the shelf label and the hand note), so the
@@ -436,7 +437,7 @@ function WaitingList({
         <li key={g.film.id}>
           {g.reaction === 'rewatch'
             ? REWATCH.waiting(film(g.film))
-            : owner.saw(film(g.film), g.reaction === 'like')}
+            : owner.saw(film(g.film), g.reaction)}
         </li>
       ))}
     </ul>
@@ -563,14 +564,21 @@ const STAMP_PLACE: Readonly<Record<Vote, string>> = {
 /** The stamp of the answer the card goes toward, faint where it shows and
  * whole at the line. A stamp the size of the card it marks, read at arm's
  * length (#1238). */
-export function SwipeStamp({ vote, near, shared }: Cue & { shared?: boolean }) {
+export function SwipeStamp({
+  vote,
+  near,
+  shared,
+  stage = 'vote',
+}: Cue & { shared?: boolean; stage?: SharedStage }) {
   const side = SIDE[vote]
   return (
     <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
       <span
         className={`inline-block rounded-sm px-3 py-1.5 text-title-l font-stretch-condensed uppercase whitespace-nowrap ${side.fill} ${side.on}`}
       >
-        {shared && vote === 'yes' ? 'Topo' : STAMP_TEXT[vote]}
+        {shared && vote !== 'never'
+          ? voteLabels[sharedChoice(vote, stage)]
+          : STAMP_TEXT[vote]}
       </span>
     </span>
   )

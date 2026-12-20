@@ -120,6 +120,8 @@ const StoredTurn = Schema.Struct({
       'no',
       'like',
       'dislike',
+      'love',
+      'hate',
       'never',
     ]),
   ),
@@ -335,7 +337,12 @@ function finishTurn(
   answers.forEach((answer, i) => {
     const id = films[i]!
     if (answer === 'never') never.push(id)
-    else if (answer === 'like' || answer === 'dislike')
+    else if (
+      answer === 'love' ||
+      answer === 'hate' ||
+      answer === 'like' ||
+      answer === 'dislike'
+    )
       seen.push({ film: id, reaction: answer })
     else if (answer === 'want' || answer === 'willing')
       votes.push({ film: id, vote: 'yes', response: answer })

@@ -97,6 +97,9 @@ export const voted = (
     ? { exitCode: 0, output: { ok: true, match: cast.output.match } }
     : cast
 
+const isReaction = (vote: unknown) =>
+  vote === 'love' || vote === 'like' || vote === 'dislike' || vote === 'hate'
+
 /** `sessao-votar`: the device votes for `person`, a Presente of a Sessão of
  * its Casa, and the Sessão is redone when a film left. */
 export function deviceVoteAsked(body: Record<string, unknown>) {
@@ -107,8 +110,7 @@ export function deviceVoteAsked(body: Record<string, unknown>) {
     typeof film === 'string' &&
     (vote === 'want' ||
       vote === 'willing' ||
-      vote === 'like' ||
-      vote === 'dislike' ||
+      isReaction(vote) ||
       vote === 'never')
   )
     return { session, film, vote, shared } satisfies {
@@ -143,7 +145,7 @@ export async function deviceVote(
             : vote === 'yes' || vote === 'no'
               ? [{ film, vote }]
               : [],
-          vote === 'like' || vote === 'dislike'
+          isReaction(vote)
             ? { seen: [{ film, reaction: vote }] }
             : vote === 'never'
               ? { never: [film] }

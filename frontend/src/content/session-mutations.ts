@@ -221,6 +221,8 @@ export const phoneVotesInput = input(
     want: 'quero',
     willing: 'topo',
     no: 'nao',
+    love: 'gosteimuito',
+    hate: 'odiei',
     like: 'gostei',
     dislike: 'naogostei',
     never: 'nuncamais',

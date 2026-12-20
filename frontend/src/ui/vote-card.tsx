@@ -65,6 +65,7 @@ export type Top = {
   open: () => void
   /** The answer the card shows (`Cue`, #1340): from a drag, a throw or
    * a tutorial. */
+  stage?: import('@filmes/finder/session-view').SharedStage
   stamp: Vote | null
   /** How near the line it is, from 0 to 1: the stamp is faint when it
    * shows and whole at the line, where the drag answers. */
@@ -111,6 +112,7 @@ export function VoteCard({
       {top?.stamp && (
         <SwipeStamp
           shared={!!film.namedVotes}
+          stage={top.stage}
           vote={top.stamp}
           near={top.near}
         />

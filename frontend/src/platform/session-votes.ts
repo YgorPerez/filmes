@@ -1163,6 +1163,8 @@ function ballotOf(form: PhoneVotesCommand['data']) {
       })),
     ],
     seen: [
+      ...form.love.map((film) => ({ film, reaction: 'love' as const })),
+      ...form.hate.map((film) => ({ film, reaction: 'hate' as const })),
       ...form.like.map((film) => ({
         film,
         reaction: 'like' as const,
