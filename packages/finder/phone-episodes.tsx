@@ -144,8 +144,10 @@ export function PhoneEpisode({
   position?: number
 }) {
   const [expanded, setExpanded] = useState(false)
-  const [failed, setFailed] = useState<string>()
-  const uri = item.still && failed !== item.still ? item.still : seriesImage
+  const [failed, setFailed] = useState<string[]>([])
+  const uri = [item.still, seriesImage].find(
+    (url) => url && !failed.includes(url),
+  )
   const { width, fontScale } = useViewport()
   const stack = width / fontScale < 360
   return (
@@ -166,7 +168,7 @@ export function PhoneEpisode({
             <Image
               accessible={false}
               source={{ uri }}
-              onError={() => setFailed(uri)}
+              onError={() => setFailed((urls) => [...urls, uri])}
               style={{
                 width: stack ? '100%' : 108,
                 aspectRatio: 16 / 9,
