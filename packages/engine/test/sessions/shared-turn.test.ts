@@ -7,6 +7,7 @@ import {
   personVeto,
   readSession,
   sharedResponses,
+  sharedTurnOf,
   recommendSession,
   type CastVotesRequest,
 } from '../../src/index.ts'
@@ -191,6 +192,28 @@ test('a short deck respects duration and a veto even beyond the requested place'
     }),
   )
   expect(start.shared?.films).toEqual(['tt9001103'])
+  const film = 'tt9001103'
+  await fixture.ok(
+    castVotesNow({
+      session: session.id,
+      person: 'bruno',
+      shared: 'answer',
+      deck: [film],
+      votes: [{ film, vote: 'no' }],
+    }),
+  )
+  const retry = {
+    session: session.id,
+    person: 'iara',
+    shared: 'retry' as const,
+    votes: [],
+  }
+  expect((await fixture.ok(castVotesNow(retry))).shared).toMatchObject({
+    films: [],
+    handoff: false,
+    retry: [],
+  })
+  expect((await fixture.run(castVotesNow(retry))).exitCode).not.toBe(0)
 })
 test('a truncated deck preserves the rest of a large billboard on handoff', async () => {
   const { send, ids } = await open(useFixture(), ['bruno', 'iara'], 10)
@@ -228,3 +251,37 @@ test.each(['want', 'willing'] as const)(
     expect(await names()).toEqual({ bruno: response, iara: 'willing' })
   },
 )
+
+test('a paused pass waits for Teo to retry with unreviewed films first and fresh extras', async () => {
+  const fixture = useFixture()
+  const { send, session } = await open(fixture)
+  const first = (await send('bruno', 'start')).shared!.films
+  await send('bruno', 'answer', first[0], 'yes', 'want')
+  await send('bruno', 'answer', first[1], 'no')
+  await send('bruno', 'pass', first[2])
+  await send('iara', 'begin', first[0])
+  await send('iara', 'answer', first[0], 'no')
+  const read = async () => (await fixture.ok(readSession(session))).frontmatter
+  expect(sharedTurnOf(await read())).toMatchObject({
+    films: [],
+    retry: ['teo'],
+  })
+  expect(
+    (
+      await fixture.run(
+        castVotesNow({ session, person: 'bruno', shared: 'retry', votes: [] }),
+      )
+    ).exitCode,
+  ).not.toBe(0)
+  const next = (await send('teo', 'retry')).shared!
+  expect(next).toMatchObject({
+    person: 'teo',
+    at: 0,
+    accepted: 0,
+    handoff: false,
+  })
+  expect(next.films.slice(0, 9)).toEqual(first.slice(2))
+  expect(new Set(next.films)).toHaveLength(11)
+  for (const id of first.slice(0, 2)) expect(next.films).not.toContain(id)
+  expect(sharedResponses(await read())).toEqual({})
+})

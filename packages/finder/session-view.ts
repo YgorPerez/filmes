@@ -71,8 +71,15 @@ export type SessionTonight = {
  * which a phone reads from the QR, and its Código. */
 export type SessionInvite = { url: string; code: string }
 
-export type SharedAction = 'start' | 'answer' | 'begin' | 'undo' | 'pass'
+export type SharedAction =
+  | 'retry'
+  | 'start'
+  | 'answer'
+  | 'begin'
+  | 'undo'
+  | 'pass'
 export const isSharedAction = (action: unknown): action is SharedAction =>
+  action === 'retry' ||
   action === 'start' ||
   action === 'answer' ||
   action === 'begin' ||
@@ -80,6 +87,7 @@ export const isSharedAction = (action: unknown): action is SharedAction =>
   action === 'pass'
 export type SharedPlan = { size: number; goal: number }
 export type SharedTurn = {
+  retry?: string[]
   goal?: number
   person: string
   films: string[]
@@ -210,8 +218,19 @@ export const sharedVoting = {
       : ''),
   pass: 'Passar a vez',
   lost: 'Nenhum filme em comum',
-  explanation:
-    'Não sobrou nenhum filme que todos aceitaram. A votação parou por aqui.',
+  pause: (
+    turn: SharedTurn,
+    members: readonly { person: string; name: string }[],
+  ) => {
+    const starters = members.filter((m) => turn.retry?.includes(m.person))
+    const lead = !starters.length
+      ? 'Não há mais filmes que atendam ao pedido. Voltem ao Cartaz para mudar o pedido.'
+      : starters.length < members.length
+        ? 'Nenhum filme teve o sim de todos. Quem ficou sem votar pode começar a próxima rodada.'
+        : 'Nenhum filme teve o sim de todos. Escolham quem começa se quiserem tentar de novo.'
+    return { lead, starters }
+  },
+  retry: (name: string) => 'Tentar de novo com ' + name,
   count: (n: number) => (n === 1 ? '1 filme em comum' : n + ' filmes em comum'),
   lead: 'Se todos vão votar neste aparelho, escolham quem começa. Cada pessoa vota na sua vez. Dica: comecem por quem é mais seletivo.',
   mixed:

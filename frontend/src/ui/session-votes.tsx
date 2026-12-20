@@ -2608,7 +2608,7 @@ function useSharedDeal({
         away: [],
       })
       setCurrent(next)
-      saveVoting(session, next?.shared?.films.length ? { shared: true } : null)
+      saveVoting(session, next?.shared ? { shared: true } : null)
       setRewatch(false)
     } catch {
       setFailed(true)
@@ -2666,9 +2666,12 @@ function SharedPhone(props: PhoneSwipeProps) {
   const { film, turn, voter } = card
   if (!film)
     return (
-      <Between title={sharedVoting.lost} lead={sharedVoting.explanation}>
-        <ToCartaz close={close} />
-      </Between>
+      <SharedPause
+        turn={turn}
+        current={card.current}
+        close={close}
+        refresh={state.refresh}
+      />
     )
   return (
     <SharedCard
@@ -2680,6 +2683,39 @@ function SharedPhone(props: PhoneSwipeProps) {
       voter={voter}
       turn={turn}
     />
+  )
+}
+
+function SharedPause({
+  turn,
+  current,
+  close,
+  refresh,
+}: {
+  turn: SharedTurn
+  current: PhoneDeal
+  close: () => void
+  refresh: ReturnType<typeof useSharedDeal>['refresh']
+}) {
+  const { lead, starters } = sharedVoting.pause(turn, current.turns)
+  return (
+    <Between title={sharedVoting.lost} lead={lead}>
+      <div className="flex w-full max-w-[28rem] flex-col gap-sm">
+        {starters.map((member) => (
+          <button
+            type="button"
+            key={member.person}
+            className={buttonVariants({ variant: 'option' })}
+            onClick={() =>
+              void refresh(bare(member.person, { shared: 'retry' }))
+            }
+          >
+            {sharedVoting.retry(member.name)}
+          </button>
+        ))}
+      </div>
+      <ToCartaz close={close} />
+    </Between>
   )
 }
 

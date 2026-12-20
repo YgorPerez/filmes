@@ -281,6 +281,17 @@ test(
     await snap(page, test.info(), 'shared-pause', dialog)
     await choose('Ver o Cartaz')
     await expect(dialog).toHaveCount(0)
+    await page.reload()
+    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
+    await expect(
+      dialog.getByRole('button', { name: /Tentar de novo com/ }),
+    ).toHaveCount(1)
+    await choose('Tentar de novo com ' + last.name)
+    await expect(
+      dialog.getByText('Filme 1 de 11', { exact: true }).first(),
+    ).toBeVisible()
+    await snap(page, test.info(), 'shared-retry', dialog)
   },
 )
 
@@ -323,3 +334,42 @@ test('large groups see the real supply and capped goal before starting', async (
       )
   }
 })
+
+test(
+  'a retry with no eligible films stays paused without another handoff',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const guest = await ownPerson('Fim', host.person)
+    const { session } = await engineRun((engine) =>
+      engine.run(
+        recommendSession({
+          attendees: [host.person, guest.person],
+          count: 1,
+          maxDuration: 86,
+        }),
+        { owner: host.person },
+      ),
+    )
+    await page.goto('/sessoes/' + session.id)
+    await expect(sessionMenuButton(page)).toBeVisible()
+    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    const dialog = phoneSwipe(page)
+    await dialog
+      .getByRole('button', { name: 'Começar com ' + host.name })
+      .click()
+    await pastTutorial(page)
+    await vote(page, 'Não')
+    await dialog
+      .getByRole('button', { name: 'Tentar de novo com ' + guest.name })
+      .click()
+    await expect(dialog).toContainText(
+      'Não há mais filmes que atendam ao pedido',
+    )
+    await expect(
+      dialog.getByRole('button', { name: /Tentar de novo/ }),
+    ).toHaveCount(0)
+    await snap(page, test.info(), 'shared-exhausted', dialog)
+  },
+)

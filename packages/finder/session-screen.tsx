@@ -175,18 +175,29 @@ function SessionBody({
   if (turn && voter && view.canVote) {
     const film =
       view.sharedCard ?? view.cards.find((c) => c.id === turn.films[turn.at])
-    if (!film)
+    if (!film) {
+      const { lead, starters } = sharedVoting.pause(turn, view.members)
       return (
         <>
           <Text accessibilityRole="header" className={heading}>
             {sharedVoting.lost}
           </Text>
-          <Text className={body}>{sharedVoting.explanation}</Text>
+          <Text className={body}>{lead}</Text>
+          {starters.map((member) => (
+            <Choice
+              key={member.person}
+              onPress={() => void act(member.person, 'retry')}
+            >
+              <Text className={label}>{sharedVoting.retry(member.name)}</Text>
+            </Choice>
+          ))}
+          {error}
           <Choice preferred onPress={() => setIndividual(true)}>
             <Text className={label}>Ver o Cartaz</Text>
           </Choice>
         </>
       )
+    }
     if (turn.handoff)
       return (
         <>
