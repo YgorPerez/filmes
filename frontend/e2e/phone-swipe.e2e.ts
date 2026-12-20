@@ -19,6 +19,7 @@ import {
   phoneSwipe,
   recommendNew,
   snap,
+  sessionMenuButton,
   test,
   toStep,
 } from './support'
@@ -309,6 +310,7 @@ test('large groups see the real supply and capped goal before starting', async (
       ),
     )
     await page.goto('/sessoes/' + session.id)
+    await expect(sessionMenuButton(page)).toBeVisible()
     await page.getByRole('link', { name: 'Votar', exact: true }).click()
     await expect(phoneSwipe(page)).toContainText(
       size === 2
