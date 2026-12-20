@@ -88,6 +88,8 @@ export function savedPages(
 ) {
   const fetched = new Map<string, { page: unknown; at: number }>()
   const asking = new Set<string>()
+  // A title read begun before a viewing was saved can still arrive afterwards.
+  let viewingRevision = 0
   const listeners = new Set<(event: PageEvent) => void>()
   let offline = false
   const emit = (event: PageEvent) => {
@@ -124,11 +126,13 @@ export function savedPages(
     saved: SavedPage,
     action: string,
     body: Body,
+    revision: number,
   ) {
     if (asking.has(key)) return
     asking.add(key)
     try {
       const page = await request(action, body)
+      if (action === 'titulo' && revision !== viewingRevision) return
       const changed = JSON.stringify(page) !== JSON.stringify(saved.page)
       await keep(key, page)
       if (changed) emit({ kind: 'fresh', key })
@@ -146,6 +150,10 @@ export function savedPages(
     invalidate: () => fetched.clear(),
     clear: () => forget(''),
     clearAccount: () => forget('conta:'),
+    forgetTitle(person: string, film: string) {
+      viewingRevision++
+      return forget(pageKey('titulo', { person, film })!)
+    },
     async request(this: void, action: string, body?: Record<string, unknown>) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
@@ -157,6 +165,7 @@ export function savedPages(
       if (!key) return request(action, body)
       const recent = fetched.get(key)
       if (recent && now().getTime() - recent.at < FRESH_MS) return recent.page
+      const revision = viewingRevision
       const saved = await store.read(key).catch((error: unknown) => {
         if (error instanceof Error && error.message === 'Profile changed')
           throw error
@@ -164,10 +173,11 @@ export function savedPages(
       })
       if (!saved) {
         const page = await request(action, body)
-        await keep(key, page)
+        if (action !== 'titulo' || revision === viewingRevision)
+          await keep(key, page)
         return page
       }
-      void refresh(key, saved, action, body)
+      void refresh(key, saved, action, body, revision)
       return saved.page
     },
     /** "Sair do perfil" (#2170): her pages go, so the next person on a
@@ -291,6 +301,18 @@ export function authorizedPages(request: Request, store: PageStore) {
     },
     async request(this: void, action: string, body?: Body) {
       if (action === 'conta') return personal(body)
+      if (
+        action === 'assistida' &&
+        typeof body?.film === 'string' &&
+        Array.isArray(body.viewers)
+      ) {
+        const done = await request(action, body)
+        const film = body.film
+        await Promise.all(
+          body.viewers.map(({ person }) => cache.forgetTitle(person, film)),
+        )
+        return done
+      }
       if (action === 'sair') {
         await reset()
         return request(action, body)

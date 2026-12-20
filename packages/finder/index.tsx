@@ -850,6 +850,7 @@ function Finder() {
       }),
     )
   }, [recovery, setScreen])
+  const [viewingRevision, setViewingRevision] = useState(0)
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -1923,20 +1924,21 @@ function Finder() {
                       .join(' · '),
                   }}
                 >
-                  {film.synopsis && (
-                    <Text
-                      numberOfLines={device.television ? 4 : 6}
-                      className={label}
-                      style={{
-                        fontFamily: theme.font.regular,
-                        lineHeight: 24,
-                        maxWidth: 540,
-                        marginVertical: 8,
-                      }}
-                    >
-                      {film.synopsis}
-                    </Text>
-                  )}
+                  {film.synopsis &&
+                    (device.television || film.kind === 'show') && (
+                      <Text
+                        numberOfLines={device.television ? 4 : 6}
+                        className={label}
+                        style={{
+                          fontFamily: theme.font.regular,
+                          lineHeight: 24,
+                          maxWidth: 540,
+                          marginVertical: 8,
+                        }}
+                      >
+                        {film.synopsis}
+                      </Text>
+                    )}
                   {resume?.episode && (
                     <Choice
                       preferred
@@ -1949,24 +1951,74 @@ function Finder() {
                       </Text>
                     </Choice>
                   )}
-                  {film.kind !== 'show' && (
+                  {device.television && film.kind !== 'show' && (
                     <Choice primary preferred onPress={() => view(film.id)}>
                       <Text className={label}>
-                        {device.television
-                          ? resume?.position
-                            ? 'Continuar de ' + clockText(resume.position)
-                            : 'Assistir nesta TV'
-                          : phoneAction(
-                              playback,
-                              chooser.person,
-                              film.id,
-                              shelf.unfinished,
-                            )}
+                        {resume?.position
+                          ? 'Continuar de ' + clockText(resume.position)
+                          : 'Assistir nesta TV'}
                       </Text>
                     </Choice>
                   )}
                 </FilmIdentity>
               </View>
+              {!device.television && film.kind !== 'show' && (
+                <View className="gap-2">
+                  <View className="flex-row flex-wrap gap-2">
+                    <Choice primary onPress={() => view(film.id)}>
+                      <Text className="text-title-s text-on-brand">
+                        {phoneAction(
+                          playback,
+                          chooser.person,
+                          film.id,
+                          shelf.unfinished,
+                        )}
+                      </Text>
+                    </Choice>
+                    <DownloadOptions
+                      key={`download-${film.id}`}
+                      open={downloads}
+                      owner={viewers.length > 1 ? viewers[0].name : undefined}
+                      progress={
+                        transfer?.person === viewers[0].person &&
+                        transfer.id === film.id
+                          ? transfer.progress
+                          : undefined
+                      }
+                      save={(quality, cellular) => {
+                        if (transfer)
+                          throw Object.assign(new Error(), { code: 'busy' })
+                        setTransfer({
+                          person: viewers[0].person,
+                          id: film.id,
+                          progress:
+                            'Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar',
+                        })
+                        return client
+                          .download(
+                            {
+                              quality,
+                              household,
+                              id: film.id,
+                              title: film.title,
+                            },
+                            viewers,
+                            cellular,
+                          )
+                          .finally(() => setTransfer(undefined))
+                      }}
+                    />
+                  </View>
+                  <Ratings
+                    key={JSON.stringify([film.id, ...attendees])}
+                    viewers={viewers}
+                    save={async (ratings) => {
+                      await client.watched(film.id, attendees, ratings)
+                      setViewingRevision((revision) => revision + 1)
+                    }}
+                  />
+                </View>
+              )}
               {resume && cardInfo(resume).continuing && (
                 <Choice
                   onPress={() => {
@@ -2030,7 +2082,7 @@ function Finder() {
                   }
                 />
               )}
-              {film.kind !== 'show' && (
+              {device.television && film.kind !== 'show' && (
                 <Ratings
                   key={film.id}
                   viewers={viewers}
@@ -2039,52 +2091,17 @@ function Finder() {
                   }
                 />
               )}
+              {!device.television && film.kind !== 'show' && film.synopsis && (
+                <Text className="text-body-l text-fg">{film.synopsis}</Text>
+              )}
               <TitleSections
+                key={viewingRevision}
                 person={chooser.person}
                 film={film.id}
                 client={client}
                 television={device.television}
                 open={(card) => setScreen({ ...screen, film: card })}
               />
-              {film.kind !== 'show' && !device.television && (
-                <>
-                  {viewers.length > 1 && (
-                    <Text className={label}>Baixar para {viewers[0].name}</Text>
-                  )}
-                  <DownloadOptions
-                    key={`download-${film.id}`}
-                    open={downloads}
-                    progress={
-                      transfer?.person === viewers[0].person &&
-                      transfer.id === film.id
-                        ? transfer.progress
-                        : undefined
-                    }
-                    save={(quality, cellular) => {
-                      if (transfer)
-                        throw Object.assign(new Error(), { code: 'busy' })
-                      setTransfer({
-                        person: viewers[0].person,
-                        id: film.id,
-                        progress:
-                          'Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar',
-                      })
-                      return client
-                        .download(
-                          {
-                            quality,
-                            household,
-                            id: film.id,
-                            title: film.title,
-                          },
-                          viewers,
-                          cellular,
-                        )
-                        .finally(() => setTransfer(undefined))
-                    }}
-                  />
-                </>
-              )}
             </>
           )
         const find = () => {
