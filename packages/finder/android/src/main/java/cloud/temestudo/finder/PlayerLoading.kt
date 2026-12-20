@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -19,9 +21,8 @@ import okhttp3.Request
 import java.util.concurrent.Executors
 
 /**
- * What the player shows until the first frame (#1941): the title's backdrop, dimmed, the title, a
- * bar in the brand and one line with the real step ("Procurando fonte", "Conectando",
- * "Carregando 42%"). A failure keeps the screen with its message, no bar, and [action].
+ * What the player shows until the first frame (#1941): the title's backdrop, dimmed, the title, the
+ * current step, measured buffer and estimated time. A failure keeps only its message and actions.
  */
 internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayout(context) {
     // Image hosts redirect; the app's client does not follow on its own.
@@ -31,9 +32,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         alpha = 0f
     }
+    private val tv = context.isTelevision()
+    private val game = CutGame(context, tv)
     private val title = TextView(context).apply {
         typeface = cinemaFont("archivo-title")
-        textToken(R.dimen.finder_text_title_l)
+        textToken(if (tv) R.dimen.finder_text_display else R.dimen.finder_text_title_l)
         setTextColor(token(R.color.finder_fg))
         gravity = Gravity.CENTER
         maxLines = 2
@@ -42,21 +45,30 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     private val bar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
         isIndeterminate = false
         max = 100
-        progressTintList = ColorStateList.valueOf(token(R.color.finder_brand))
+        progressTintList = ColorStateList.valueOf(token(R.color.finder_brand_ink))
+        indeterminateTintList = progressTintList
+        progressBackgroundTintList = ColorStateList.valueOf(token(R.color.finder_lifted))
     }
-    /** The step, or the failure. */
-    val step = TextView(context).apply {
+    private val remaining = TextView(context).apply {
         typeface = cinemaFont("archivo-regular")
-        textToken(R.dimen.finder_text_body_l)
-        setTextColor(token(R.color.finder_fg2))
+        textToken(if (tv) R.dimen.finder_text_title_m else R.dimen.finder_text_body_l)
+        setTextColor(token(R.color.finder_fg))
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
     }
-    /** Under a failure, its code and HTTP status (#2147). */
+    /** The step, or the failure. */
+    private val step = TextView(context).apply {
+        typeface = cinemaFont("archivo-strong")
+        textToken(if (tv) R.dimen.finder_text_title_m else R.dimen.finder_text_body_l)
+        setTextColor(token(R.color.finder_fg))
+        gravity = Gravity.CENTER
+        fontFeatureSettings = "tnum"
+    }
+    /** Source switch notice, or the failure code and HTTP status (#2147). */
     private val details = TextView(context).apply {
         typeface = cinemaFont("archivo-regular")
-        textToken(R.dimen.finder_text_caption)
-        setTextColor(token(R.color.finder_fg2))
+        textToken(if (tv) R.dimen.finder_text_body_l else R.dimen.finder_text_body_m)
+        setTextColor(token(R.color.finder_fg))
         gravity = Gravity.CENTER
         visibility = GONE
     }
@@ -79,19 +91,58 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         addView(View(context).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(token(R.color.finder_canvas).seenThrough(.55f), token(R.color.finder_canvas).seenThrough(.9f)))
+                intArrayOf(token(R.color.finder_canvas).seenThrough(.72f), token(R.color.finder_canvas).seenThrough(.9f)))
         }, LayoutParams(-1, -1))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(32), 0, dp(32), 0)
+            setPadding(dp(20), 0, dp(20), 0)
             addView(title, LinearLayout.LayoutParams(-2, -2))
-            addView(bar, LinearLayout.LayoutParams(-1, dp(12)).apply { topMargin = dp(20) })
-            addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+            addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+            addView(bar, LinearLayout.LayoutParams(-1, dp(12)).apply { topMargin = dp(10) })
+            addView(remaining, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(details, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+            addView(game, LinearLayout.LayoutParams(-1, -2))
             addView(action, (action.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(18) })
             addView(alternative, (alternative.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(10) })
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
+    }
+
+    private var heldKey: Int? = null
+
+    /** Keep the whole press, even if the first frame arrives before the remote releases OK. */
+    fun startupKey(event: KeyEvent, controlsActive: Boolean = false): Boolean {
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP && heldKey == code) {
+            heldKey = null
+            return true
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount > 0) return heldKey == code
+        if (game.visibility != VISIBLE || controlsActive) return false
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> game.visibility = GONE
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                heldKey = code
+                game.attempt()
+                return true
+            }
+        }
+        return false
+    }
+
+    private var touching = false
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touching = game.visibility == VISIBLE && event.y in dp(60).toFloat()..(height - dp(24)).toFloat()
+                if (touching) game.attempt()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return touching.also { touching = false }
+        }
+        return touching
     }
 
     /** The title and its backdrop, read once per address. */
@@ -119,58 +170,64 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     }
 
     private val timings = context.getSharedPreferences("playback-timings", Context.MODE_PRIVATE)
-    private val defaults = longArrayOf(1260, 1000, 2500)
+    private var firstPhase = 0
     private var phase = -1
     private var since = 0L
-    private var label = ""
+    private var buffered: Int? = null
 
     var sourceType = "direct"
     private fun key(index: Int) = if (index == 0) "step0" else "$sourceType.step$index"
-    private fun duration(index: Int) = timings.getLong(key(index), defaults[index])
+    private fun duration(index: Int) = timings.getLong(key(index), 0L)
 
     private fun advance(next: Int) {
         if (phase == next) return
         val now = android.os.SystemClock.elapsedRealtime()
         val elapsed = now - since
-        if (phase >= 0 && elapsed in 50L..120000L && next > phase)
-            timings.edit().putLong(key(phase), (duration(phase) * 7 + elapsed * 3) / 10).apply()
+        if (phase >= 0 && elapsed in 50L..120000L && next == phase + 1) {
+            val previous = duration(phase)
+            val average = if (previous == 0L) elapsed else (previous * 7 + elapsed * 3) / 10
+            timings.edit().putLong(key(phase), average).apply()
+        }
         since = now
         phase = next
     }
 
     fun estimate() {
-        if (phase !in defaults.indices || !loading) return
+        if (phase < 0 || !loading) return
         val elapsed = android.os.SystemClock.elapsedRealtime() - since
-        val expected = duration(phase)
-        val done = (0 until phase).sumOf(::duration) + elapsed
-        val left = maxOf(expected - elapsed, expected / 4, elapsed / 5) +
-            (phase + 1 until defaults.size).sumOf(::duration)
-        val percent = (100 * done / (done + left)).coerceAtMost(99)
-        bar.progress = percent.toInt()
-        val seconds = (left + 999) / 1000
-        val next = "$label\nEtapa ${phase + 1} de 3 · ≈$percent% · faltam ≈$seconds s"
-        if (step.text.toString() != next) step.text = next
+        val left = if (duration(phase) > elapsed && (phase..2).all { duration(it) > 0 })
+            (phase..2).sumOf(::duration) - elapsed else null
+        val time = if (left == null) "Calculando tempo restante" else "Tempo restante ≈ ${(left + 999) / 1000} s"
+        val next = buffered?.let { "$it% · $time" } ?: time
+        if (remaining.text.toString() != next) remaining.text = next
     }
 
-    /** A step on the way to the first frame. */
-    fun progress(text: String) {
+    fun search() = progress(0, "Procurando fonte")
+    fun connect(note: String? = null) = progress(1, "Conectando", note)
+    fun buffer(percent: Int, note: String? = null) = progress(2, "Preparando vídeo", note, percent)
+
+    private fun progress(index: Int, text: String, note: String? = null, percent: Int? = null) {
         visibility = VISIBLE
         bar.visibility = VISIBLE
-        label = text.replace(Regex("Carregando [0-9]+%"), "Preparando vídeo")
-        advance(when {
-            text.contains("Procurando fonte") -> 0
-            text.contains("Carregando") -> 2
-            else -> 1
-        })
+        remaining.visibility = VISIBLE
+        if (phase < 0) game.begin()
+        buffered = percent
+        bar.isIndeterminate = percent == null
+        if (percent != null) bar.progress = percent
+        if (phase < 0 || index < firstPhase) firstPhase = index
+        advance(index)
+        val next = "Etapa ${phase - firstPhase + 1} de ${3 - firstPhase} · $text"
+        if (step.text.toString() != next) step.text = next
         estimate()
-        step.setTextColor(token(R.color.finder_fg2))
-        details.visibility = GONE
+        if (details.text.toString() != note.orEmpty()) details.text = note.orEmpty()
+        details.visibility = if (note == null) GONE else VISIBLE
         action.visibility = GONE
         alternative.visibility = GONE
     }
 
     /** Two choices under the message: [first] on the main button, [second] beside it. */
     fun offer(first: String, second: String) {
+        game.visibility = GONE
         action.text = first
         action.visibility = VISIBLE
         alternative.text = second
@@ -180,10 +237,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     /** A message without a bar: a failure, with its [detail] line, or the TV waiting for a title. */
     fun message(text: String, detail: String? = null) {
         visibility = VISIBLE
+        game.visibility = GONE
         phase = -1
+        remaining.visibility = GONE
         bar.visibility = GONE
         step.text = text
-        step.setTextColor(token(R.color.finder_fg))
         details.text = detail.orEmpty()
         details.visibility = if (detail == null) GONE else VISIBLE
     }
@@ -191,7 +249,12 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     val loading get() = visibility == VISIBLE && bar.visibility == VISIBLE
 
     fun done() {
-        advance(defaults.size)
+        advance(3)
+        cancel()
+    }
+
+    fun cancel() {
+        game.visibility = GONE
         phase = -1
         visibility = GONE
     }

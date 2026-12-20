@@ -19,6 +19,7 @@ import {
   handoffViewing,
   listenHandoff,
   playbackTarget,
+  viewingSelection,
   pairedPhoneLink,
   returnToPhone,
 } from './handoff.ts'
@@ -1102,6 +1103,29 @@ await test('the Downloads PIN opens only the local library', async () => {
   await client.unlockDownloads('iara', '0042')
 })
 
+await test('canceling a season leaves preferences untouched and the next season still asks', async () => {
+  let saved: unknown = null
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download-options')
+    if (body) saved = body
+    return saved
+  })
+  const start = async () => {
+    assert.fail('a season cannot start before confirmation')
+  }
+  const first = await client.prepareDownload('season', start)
+  assert.deepEqual(first, {
+    options: { quality: 0, cellular: false },
+    editing: true,
+  })
+  assert.equal(saved, null)
+  const options = { quality: 720, cellular: false }
+  await client.saveDownloadOptions(options)
+  const confirmation = { options, editing: false }
+  assert.deepEqual(await client.prepareDownload('season', start), confirmation)
+  assert.deepEqual(await client.prepareDownload('season', start), confirmation)
+})
+
 await test('late download completion cannot replace a newer playback handoff', async () => {
   const navigation = screenNavigation()
   const shown: string[] = []
@@ -1459,4 +1483,118 @@ await test('following a Sessão asks one question at a time and stops once tonig
   assert.deepEqual(shown, ['a', 'b'])
   assert.equal(asked, 3)
   assert.equal(follow.following(), false)
+})
+
+await test('phone requests details for the selected season in one call', async () => {
+  const calls: unknown[] = []
+  const show = 'tt9050701'
+  const episode = {
+    episode: 'tt9050713',
+    season: 2,
+    number: 1,
+    title: 'Inverno',
+    synopsis: 'A vila enfrenta uma tempestade.',
+  }
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return { show, episodes: [episode] }
+  })
+  assert.deepEqual(await client.seasons('iara', show, 2), [
+    { number: 2, episodes: [episode] },
+  ])
+  assert.deepEqual(calls, [['episodios', { person: 'iara', show, season: 2 }]])
+})
+
+await test('only a confirmed choice persists and every season still needs confirmation', async () => {
+  let saved: unknown = null
+  const reopen = () =>
+    finderClient(async (action, body) => {
+      assert.equal(action, 'download-options')
+      if (body) saved = body
+      return saved
+    })
+  const transfers: unknown[] = []
+  const start = async (options: unknown) => {
+    transfers.push(options)
+  }
+  const first = await reopen().prepareDownload('single', start)
+  assert.deepEqual(first, {
+    options: { quality: 0, cellular: false },
+    editing: true,
+  })
+  assert.equal(saved, null)
+  assert.deepEqual(transfers, [])
+  const choice = { quality: 720, cellular: true }
+  await reopen().saveDownloadOptions(choice)
+  assert.equal(await reopen().prepareDownload('single', start), undefined)
+  assert.deepEqual(await reopen().prepareDownload('season', start), {
+    options: choice,
+    editing: false,
+  })
+  assert.deepEqual(await reopen().prepareDownload('edit', start), {
+    options: choice,
+    editing: true,
+  })
+  assert.deepEqual(transfers, [choice])
+})
+
+await test('phone play, continue and an episode use the current group and her settings', async () => {
+  const client = finderClient(async () => ({
+    profiles: [
+      profile,
+      {
+        ...profile,
+        person: 'iara',
+        name: 'Iara',
+        playbackProfile: { ...profile.playbackProfile, maxResolution: 720 },
+      },
+    ],
+  }))
+  const profiles = await client.profiles()
+  const [bruno, iara] = profiles
+  const group = discoveryViewers(iara, profiles, { grupo: 'bruno' })
+  const episode = {
+    episode: 'tt9000111',
+    season: 1,
+    number: 1,
+    code: 'T1 E1',
+    title: 'A chegada',
+  }
+  for (const item of [
+    undefined,
+    episode,
+    { ...episode, number: 2, episode: 'tt9000112' },
+  ]) {
+    const viewing = viewingSelection(group, iara, item)
+    assert.deepEqual(viewing.attendees, ['iara', 'bruno'])
+    assert.equal(viewing.chooser, 'iara')
+    assert.equal(viewing.playbackProfile.maxResolution, 720)
+    assert.deepEqual(viewing.episode, item)
+  }
+  assert.deepEqual(viewingSelection([iara], bruno).attendees, ['iara'])
+  assert.equal(viewingSelection([iara], bruno).chooser, 'iara')
+})
+
+await test('returning to a group updates the chooser’s episode without replacing the group recommendation', async () => {
+  const viewers = [profile, { ...profile, person: 'iara' }]
+  const episode = {
+    episode: 'tt9050714',
+    season: 2,
+    number: 2,
+    code: 'T2E2',
+    title: 'O Farol',
+  }
+  const unfinished = [
+    { id: 'tt9050701', title: 'Vila', episode, position: 17000 },
+  ]
+  const client = finderClient(async (path, body) => {
+    assert.equal(path, 'prateleiras')
+    assert.deepEqual(body, { person: 'iara', attendees: ['bruno', 'iara'] })
+    return { shelves: [], unfinished }
+  })
+  const group = { title: 'Juntos', films: [], session: 'keep' }
+  assert.deepEqual(await client.refreshShelf(group, viewers, viewers[1]), {
+    ...group,
+    unfinished,
+  })
 })

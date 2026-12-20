@@ -7,6 +7,7 @@ import {
   tvOwner,
   tvPairingSetup,
   pairedDevice,
+  withRecordings,
   pairedEpisodes,
   groupEpisode,
   episodeResolver,
@@ -209,4 +210,20 @@ test('Finder TV: the resolver offers only the next authorized episode across sea
     nextEpisode: { episode: 'tt9050714', code: 'T2E2' },
   })
   expect(await resolve(last)).not.toHaveProperty('nextEpisode')
+})
+
+test('Finder phone routes the chosen season for the paired profile', async () => {
+  const { api, deviceToken } = await pairedDevice(withRecordings(useFixture()))
+  const list = async (season: number) =>
+    (
+      await api('episodios', deviceToken, {
+        person: 'iara',
+        show: 'tt9050701',
+        season,
+      })
+    ).json() as Promise<{ episodes: unknown[] }>
+  expect(await list(2)).toMatchObject({
+    show: 'tt9050701',
+    episodes: [{ code: 'T2E1' }, { code: 'T2E2' }],
+  })
 })

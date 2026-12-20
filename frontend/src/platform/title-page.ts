@@ -46,7 +46,32 @@ export type Log = (outcome: Exclude<Outcome<never>, { exitCode: 0 }>) => void
  * absent, all of them. */
 type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
 
+type Reader = { person: string; name: string }
+
+function progressOf(page: FilmPage, owner: Reader) {
+  const progress = page.viewer?.progress
+  if (!progress || page.viewer?.person !== owner.person) return
+  return {
+    person: owner.person,
+    name: owner.name,
+    watched: progress.watched,
+    next: progress.next?.code ?? null,
+  }
+}
+
+export async function personalShowProgress(
+  engine: Engine,
+  id: string,
+  owner: Reader,
+) {
+  const result = await engine.run(filmPage({ id, viewer: owner.person }), {
+    owner: owner.person,
+  })
+  return result.exitCode === 0 ? progressOf(result.output, owner) : undefined
+}
+
 type Options = {
+  readonly owner?: Reader | null
   /** "Amigos que viram": the web's film page and the app's film ask. */
   readonly friends: boolean
   readonly log: Log
@@ -310,7 +335,7 @@ function youOf(
 export async function titlePageOf(
   engine: Engine,
   page: FilmPage,
-  { friends, log, allowed }: Options,
+  { friends, log, allowed, owner }: Options,
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
   const [about, watch, social, watched, breakdown] = await Promise.all([
@@ -326,7 +351,12 @@ export async function titlePageOf(
     id: page.id,
     ...(page.kind === 'show' && { kind: 'show' as const }),
     about,
-    ...present({ watch, social, friends: watched }),
+    ...present({
+      watch,
+      social,
+      friends: watched,
+      progress: owner && progressOf(page, owner),
+    }),
     ...(page.viewer && { you: youOf(page.viewer, breakdown) }),
   }
 }
