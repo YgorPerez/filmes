@@ -1456,7 +1456,13 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : 'Reprodução do filme'
   const hls = HLS.test(source.url)
-  const committed = useCommittedSource(source.url, attach)
+  const committed = useCommittedSource(
+    source.url,
+    attach,
+    source.fileId,
+    player.cacheScope,
+    Boolean(source.local && !source.file),
+  )
   const media = {
     className: 'absolute inset-0 size-full bg-subtitle-edge ' + picture,
     'aria-label': label,
@@ -1503,15 +1509,54 @@ function Media({
 function useCommittedSource(
   url: string,
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined,
+  fileId: string | undefined,
+  scope: string,
+  torrent: boolean,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const detach = attach(video)
-      if (video && video.getAttribute('src') !== url)
-        video.setAttribute('src', url)
-      return detach
+      if (!video || video.getAttribute('src') === url) return detach
+      const start = () => video.setAttribute('src', url)
+      const worker = navigator.serviceWorker?.controller
+      const resolved = new URL(url, location.href)
+      if (
+        !worker ||
+        !fileId ||
+        (!torrent &&
+          resolved.protocol !== 'https:' &&
+          resolved.origin !== location.origin)
+      ) {
+        start()
+        return detach
+      }
+      // Do not let the first range outrun registration. An older worker
+      // may not understand the message, so never block playback on it.
+      const channel = new MessageChannel()
+      const stop = () => {
+        channel.port1.close()
+        window.clearTimeout(deadline)
+      }
+      const ready = () => {
+        stop()
+        start()
+      }
+      const deadline = window.setTimeout(ready, 250)
+      channel.port1.onmessage = ready
+      try {
+        worker.postMessage(
+          { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
+          [channel.port2],
+        )
+      } catch {
+        ready()
+      }
+      return () => {
+        stop()
+        detach?.()
+      }
     },
-    [attach, url],
+    [attach, url, fileId, scope, torrent],
   )
 }
 
