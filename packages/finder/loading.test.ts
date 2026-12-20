@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   freshScreen,
+  recoveringShelves,
   opening,
   shellAfter,
   shellChrome,
@@ -144,4 +145,33 @@ void test('her Início on its way at a cold launch already carries her shell (#2
   const launch = { kind: 'start', shell: shelf }
   assert.equal(shellAfter(undefined, launch), shelf)
   assert.equal(shellAfter(shelf, { kind: 'start' }), shelf)
+})
+
+void test('shelf recovery keeps browsing available, retries once and honors revocation', async () => {
+  for (const code of ['offline', 'timeout', 'pair']) {
+    let calls = 0
+    const read = async () => {
+      calls++
+      if (calls === 1 || code !== 'timeout')
+        throw Object.assign(new Error(), {
+          code: calls === 1 ? 'offline' : code,
+        })
+      return 'new'
+    }
+    const result = await recoveringShelves(read, 'browse')
+    assert.equal(result.shelf, 'browse')
+    assert.equal(
+      (await result.recovery)?.kind,
+      code === 'pair' ? 'refused' : code === 'timeout' ? 'ready' : 'failed',
+    )
+    assert.equal(calls, 2)
+  }
+  let calls = 0
+  await assert.rejects(
+    recoveringShelves(async () => {
+      calls++
+      throw Object.assign(new Error(), { code: 'pair' })
+    }, 'browse'),
+  )
+  assert.equal(calls, 1)
 })

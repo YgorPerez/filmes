@@ -115,6 +115,8 @@ import {
   shellAfter,
   shellChrome,
   shelfMemory,
+  recoveringShelves,
+  shelfRecovery,
   freshScreen,
   type Opening,
   type Tab,
@@ -334,6 +336,10 @@ type Screen =
   | {
       kind: 'shelf'
       shelf: ShelfData
+      recovery?: Promise<
+        { kind: 'ready'; shelf: ShelfData } | { kind: 'refused' | 'failed' }
+      >
+      failedShelves?: boolean
       film?: Film
       target: boolean
       viewers: Profile[]
@@ -830,6 +836,20 @@ function Finder() {
   // The Casa was refused while she saw kept pages: start over, as a launch.
   const restart = useCallback(() => void open(home, { shelves: true }), [open])
   const offline = useKeptPages(reread, restart)
+  const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
+  useEffect(() => {
+    if (!recovery) return
+    void recovery.then((result) =>
+      setScreen((current) => {
+        if (current.kind !== 'shelf' || current.recovery !== recovery)
+          return current
+        if (result.kind === 'refused') return { kind: 'login' }
+        return result.kind === 'ready'
+          ? { ...current, recovery: undefined, shelf: result.shelf }
+          : { ...current, recovery: undefined, failedShelves: true }
+      }),
+    )
+  }, [recovery, setScreen])
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -949,7 +969,10 @@ function Finder() {
     setSelected(undefined)
     return {
       kind: 'shelf',
-      shelf: await shelfFor(viewers, chooser),
+      ...(await recoveringShelves<ShelfData>(() => shelfFor(viewers, chooser), {
+        title: '',
+        films: [],
+      })),
       target: home.target,
       viewers,
       chooser,
@@ -1578,10 +1601,14 @@ function Finder() {
                     profiles: screen.profiles,
                   })
                   void openViewers(screen, viewers, chooser).then(
-                    ({ shelf }) =>
+                    ({ shelf, recovery }) =>
                       setScreen((current) =>
                         current.kind === 'shelf' && current.viewers === viewers
-                          ? { ...current, shelf }
+                          ? {
+                              ...current,
+                              shelf: recovery ? current.shelf : shelf,
+                              recovery,
+                            }
                           : current,
                       ),
                     () => undefined,
@@ -2070,6 +2097,21 @@ function Finder() {
         if (!search)
           return (
             <Catalog
+              recovery={
+                screen.recovery
+                  ? 'pending'
+                  : screen.failedShelves
+                    ? 'failed'
+                    : undefined
+              }
+              retry={() => {
+                const next = shelfFor(screen.viewers, screen.chooser)
+                setScreen({
+                  ...screen,
+                  failedShelves: false,
+                  recovery: shelfRecovery(next),
+                })
+              }}
               selectedRow={selectedRow}
               resume={(item, row) => {
                 setSelectedRow(row)
