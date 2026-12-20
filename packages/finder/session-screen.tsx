@@ -466,7 +466,7 @@ function SessionBody({
       {missing !== '' && <Text className={body}>{missing}</Text>}
       {billboard && view.shared && view.canVote && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
-          <Text className="text-title-s text-on-brand">Voltar à votação</Text>
+          <Text className="text-title-s text-on-brand">Retomar votação</Text>
         </Choice>
       )}
       {choose && (

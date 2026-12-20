@@ -2160,7 +2160,7 @@ const PHONE_SWIPE = {
 // the voting ends; a Dono undoes it from the Cartaz's ⋯. Alone, the light
 // version: "Hoje é este!" with no names. With no film left and no match,
 // the film with the most sins here wins. Leaving keeps the turns in this
-// browser: "Voltar à votação" reopens them where they stopped. A name in
+// browser: "Retomar votação" reopens them where they stopped. A name in
 // a film's sheet leads to `/nome/<QID>`, and Back comes to the same card
 // with its sheet open (#1534).
 
@@ -3237,7 +3237,7 @@ function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
       }
       exit={sessionPath(session)}
       close={close}
-      // The phone keeps her answers until the match ("Voltar à votação"),
+      // The phone keeps her answers until the match ("Retomar votação"),
       // so Sair never asks whether to lose them.
       voted={0}
       voter={voter}
