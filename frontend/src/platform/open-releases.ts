@@ -13,7 +13,12 @@ import {
   type ReleasesSearch,
 } from '#/content/paths'
 import { visitorCache } from './open-page'
-import { galleryServiceRow, type GalleryService } from './people'
+import {
+  galleryServiceRow,
+  posterMarks,
+  type GalleryFilm,
+  type GalleryService,
+} from './people'
 
 // The Lançamentos page (#641): the engine's `releases` (#640) for the logged-in Dono, her Nota prevista on the
 // Catálogo's films, and Today, so the page splits what is in cinemas from what is coming. With the filters of the
@@ -28,7 +33,7 @@ type Log = (outcome: { readonly output: ErrorOutput }) => void
 export type ReleasesPage = {
   /** `YYYY-MM-DD`: a release on it or before is in cinemas. */
   readonly today: string
-  readonly items: ReadonlyArray<Release>
+  readonly items: ReadonlyArray<Release & { film?: GalleryFilm }>
   readonly warnings: ReadonlyArray<string>
   /** The genres of the window, the Gênero filter's choices. */
   readonly genres: ReadonlyArray<string>
@@ -40,6 +45,31 @@ export type ReleasesPage = {
 }
 
 const KNOWN_GENRES = new Set(Object.values(TMDB_GENRES))
+
+/** Shape the covers once, keeping each film stable across grid interactions. */
+async function releaseCovers(
+  engine: Engine,
+  viewer: string | null,
+  items: readonly Release[],
+): Promise<ReleasesPage['items']> {
+  const ids = items.flatMap((item) => item.filmId ?? [])
+  const marks =
+    viewer && ids.length ? await posterMarks(engine, viewer, ids) : null
+  return items.map((item) => {
+    if (!item.filmId) return item
+    const film: GalleryFilm = {
+      id: item.filmId,
+      title: item.title,
+      poster: item.poster ?? undefined,
+      ...marks?.[item.filmId],
+      predicted:
+        item.predicted === null
+          ? undefined
+          : { value: item.predicted, confidence: item.confidence ?? 0 },
+    }
+    return { ...item, film }
+  })
+}
 
 /** The page, or null when the engine refused it (the log says why). A
  * genre of the address outside TMDB's is dropped, as a broken link. With no
@@ -74,6 +104,7 @@ async function releasesPage(
   return {
     today: today.exitCode === 0 ? today.output : '',
     ...listed.output,
+    items: await releaseCovers(engine, viewer, listed.output.items),
     services,
   }
 }
