@@ -52,8 +52,10 @@ export const Route = createFileRoute('/')({
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
   loader: async ({ deps, context: { owner, queryClient } }) => {
     if (!owner) return visitorLanding()
-    const shelves = readHomeShelves()
-    void shelves.catch(() => undefined)
+    const shelves = readHomeShelves().catch(() => ({
+      failed: true,
+      shelves: [],
+    }))
     const [landing, alert] = await Promise.all([
       readHomeLanding(),
       adminPushAlert(owner, queryClient),

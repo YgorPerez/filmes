@@ -1551,6 +1551,7 @@ function Finder() {
       })),
     )
   }
+  const [skipped, skip] = useState<readonly string[]>([])
   function content() {
     switch (screen.kind) {
       case 'start':
@@ -2398,6 +2399,11 @@ function Finder() {
         if (!search)
           return (
             <Catalog
+              dismissInvitation={
+                shelf.home?.invite && !skipped.includes(screen.chooser.person)
+                  ? () => skip((current) => [...current, screen.chooser.person])
+                  : undefined
+              }
               recovery={
                 screen.recovery
                   ? 'pending'

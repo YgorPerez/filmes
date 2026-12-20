@@ -14,7 +14,6 @@ import {
 } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
 import { SHELVES_NOW_PATH, feedbackPath, sessionPath } from '#/content/paths'
-import { RATING_MODE_PATH } from '#/content/gallery-search'
 import type {
   LatestSession,
   HomeData,
@@ -45,7 +44,7 @@ import { TAB_LANDINGS } from './dates'
 import { useInstallPath } from './page-pending'
 
 // Keep the no-script shelf synchronous on the server. In the browser only a real row needs the carousel, never the
-// skeleton or the rating goal.
+// skeleton or the retry action.
 const { ShelfRow, ShelfItem } = import.meta.env.SSR
   ? await import('./ds/shelf-row')
   : {
@@ -503,9 +502,7 @@ function LatestAgain({
 // the engine gives, never more. Redrawn on the design system's shelf row in #992. Each card says her Nota prevista,
 // when there is one, and a row opens on films no row above it showed (#1228): the engine ranks each shelf on its own,
 // so "Da sua lista" could open on the films "Para você" opens on, and the page moves those to the end of the later
-// row. While the engine ranks them, two shelves' skeletons; below the Notas minimum no skeleton, since no row will
-// come (#1365). A Dono with few Notas reads why she has none and goes to Dar notas; with no shelf, she reads that
-// they did not come (#1042: before, nothing, and she could not find them).
+// row. Every viewer gets the same loading, empty and retry states.
 //
 // Each shelf keeps up to 100 films (#1479): a row whose shelf has more than its first page has "Ver todos" beside its
 // arrows, to the shelf's own page. Near its end the row brings 12 more by itself (`load`), up to `ROW_MAX`, and then
@@ -527,39 +524,6 @@ function staggerOpenings(
   })
 }
 
-/** Where she stands toward the shelves: her Notas and the goal. */
-type ShelvesGoal = { ratings: number; needed: number }
-
-/** Why there is no shelf, in the place the rows would be. */
-function NoShelf({
-  goal,
-  hidden,
-}: {
-  goal: ShelvesGoal | null
-  hidden: boolean
-}) {
-  if (!hidden) return <p className="text-body-m text-fg-2">{SHELVES.none}</p>
-  return (
-    <section
-      aria-labelledby="prateleiras-titulo"
-      className="flex flex-col items-start gap-3 rounded-md border border-line bg-raised p-4 font-ui text-fg"
-    >
-      <h2 id="prateleiras-titulo" className="text-title-s">
-        {SHELVES.fewTitle}
-      </h2>
-      <p className="text-body-m text-pretty text-fg-2">
-        {SHELVES.few(goal?.ratings ?? null, goal?.needed ?? null)}
-      </p>
-      <AppLink
-        href={RATING_MODE_PATH}
-        className={buttonClass({ variant: 'secondary' })}
-      >
-        {SHELVES.rate}
-      </AppLink>
-    </section>
-  )
-}
-
 /** Reads a page of the shelf `slug` from `cursor`: 'unknown' or null
  * when it did not come. */
 type ShelfLoader = (
@@ -567,23 +531,34 @@ type ShelfLoader = (
   cursor: number,
 ) => Promise<ShelfPageView | 'unknown' | null>
 
-/** Her shelves, one row each; why there is none when hidden or empty. A
+/** Her shelves, one row each, with a retry when none came. A
  * visitor's Hoje (#2063) draws its Catálogo rows with them too. */
 export function Shelves({
   shelves,
-  goal = null,
   load,
 }: {
   shelves: HomeShelves
-  /** Her Notas and the goal, for the line of a Dono with few. */
-  goal?: ShelvesGoal | null
   /** Brings more films to a row near its end; without it, each row
    * holds its first page. */
   load?: ShelfLoader
 }) {
-  if (shelves.hidden || shelves.shelves.length === 0)
-    return <NoShelf goal={goal} hidden={shelves.hidden} />
-  const rows = staggerOpenings(shelves.shelves)
+  const populated = shelves.shelves.filter((row) => row.films.length > 0)
+  if (!populated.length)
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-body-m text-fg-2">
+          {shelves.failed ? SHELVES.none : 'Sem títulos por aqui.'}
+        </p>
+        <AppLink
+          data-reload
+          href={SHELVES_NOW_PATH}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          Tentar novamente
+        </AppLink>
+      </div>
+    )
+  const rows = staggerOpenings(populated)
   return (
     <div className="flex flex-col gap-8 font-ui text-fg">
       {rows.map((shelf, n) => (
@@ -803,27 +778,16 @@ function ShelvesLoading() {
 // shows in progress (Continuar assistindo, #520). Before all, "Como foi?" for each open Sessão from before today
 // (#546); then, when she is in tonight's open Sessão, its card with the way back, above the question, and no latest
 // Sessão further down (#1417). It ends with the list of what lives under Hoje (`TodayMore`, #987).
-//
-// Before her first Nota, and before any Sessão, the home is the setup guide alone, with one call to action; the rest
-// and "Para contar" wait for her Notas (#1109). What she already has still shows under it: "Como foi?" above,
-// Continuar assistindo below (#1128). At the end, once, the invite to install the app on a
-// phone's browser (#1302). From her first Nota or Sessão the home has no guide: the shelves' line says how many Notas
-// are left, and the connector and the skipped steps wait in Meu gosto (#1223; before, the guide came back with the
-// connector, and the home had five calls).
-
-const FEW: HomeShelves = { hidden: true, shelves: [] }
 
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({
   shelves,
-  goal,
   load,
 }: {
   shelves: Promise<HomeShelves>
-  goal: ShelvesGoal | null
   load?: ShelfLoader
 }) {
-  return <Shelves shelves={use(shelves)} goal={goal} load={load} />
+  return <Shelves shelves={use(shelves)} load={load} />
 }
 
 /** Her shelves: streamed in while the engine ranks them, or drawn at
@@ -831,24 +795,16 @@ function LoadedShelves({
  * script). */
 function HomeShelvesRows({
   shelves,
-  goal,
-  few,
   load,
 }: {
   shelves: Promise<HomeShelves> | HomeShelves
-  goal: ShelvesGoal | null
-  /** Fewer Notas than the minimum, as the guide counts them (#923). */
-  few: boolean
   load?: ShelfLoader
 }) {
-  // Below the Notas minimum the engine gives no row: say so at once,
-  // with no skeleton promising rows (#1365).
-  if (few) return <Shelves shelves={FEW} goal={goal} />
   if (!(shelves instanceof Promise))
-    return <Shelves shelves={shelves} goal={goal} load={load} />
+    return <Shelves shelves={shelves} load={load} />
   return (
     <Suspense fallback={<ShelvesLoading />}>
-      <LoadedShelves shelves={shelves} goal={goal} load={load} />
+      <LoadedShelves shelves={shelves} load={load} />
     </Suspense>
   )
 }
@@ -862,8 +818,7 @@ function HomeStaleSessions({ home }: { home: HomeData }) {
   )
 }
 
-/** Before her first Nota (#1109): only the guide, and what has content
- * under it (#1128). */
+/** The setup invitation above the catalog until dismissed. */
 function FirstVisit({
   home,
   setup,
@@ -1017,11 +972,17 @@ export function Home({
   const showRow = (
     <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
   )
+  const catalog = shelves && (
+    <PlaybackFractions value={fractions}>
+      <HomeShelvesRows shelves={shelves} load={loadShelf} />
+    </PlaybackFractions>
+  )
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
     return (
       <FirstVisit home={home} setup={setup} name={name}>
         {continuing}
+        {catalog}
         {showRow}
       </FirstVisit>
     )
@@ -1040,16 +1001,7 @@ export function Home({
         )}
         <Ask another={tonight !== null} />
         {continuing}
-        {shelves && (
-          <PlaybackFractions value={fractions}>
-            <HomeShelvesRows
-              shelves={shelves}
-              goal={setup && { ratings: setup.ratings, needed: setup.needed }}
-              few={setup?.fewRatings ?? false}
-              load={loadShelf}
-            />
-          </PlaybackFractions>
-        )}
+        {catalog}
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}
         {showRow}

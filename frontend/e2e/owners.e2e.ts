@@ -258,7 +258,9 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await expect(
     guide.getByRole('heading', { name: 'Traga o seu gosto' }),
   ).toBeVisible()
-  // Before her first Nota, the home is the guide alone (#1109).
+  const catalog = page.getByRole('region', { name: 'Filmes do catálogo' })
+  await expect(catalog).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Para você' })).toHaveCount(0)
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
   await snap(page, info, 'home-first-visit')
@@ -289,6 +291,7 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await expect(page).toHaveURL(/\/$/)
   await page.reload()
   await expect(guide).toHaveCount(0)
+  await expect(catalog).toBeVisible()
   await snap(page, info, 'home-set-up')
 })
 

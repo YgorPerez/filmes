@@ -195,6 +195,7 @@ import {
   type SessionRequestEditForm,
   type SessionRequestForm,
 } from '#/content/session-request'
+import { shelfContext } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
@@ -2805,7 +2806,11 @@ async function carded<F extends { id: string }>(
 }
 
 /** A row of her home, as the engine reads it. */
-type ShelfRow = { readonly films: readonly { id: string }[] }
+type ShelfRow = {
+  readonly slug: string
+  readonly title: string
+  readonly films: readonly { id: string }[]
+}
 
 /** A row with its films' cards laid over them. */
 type CardedRow<Row extends ShelfRow> = Omit<Row, 'films'> & {
@@ -2818,17 +2823,23 @@ async function cardedRows<Row extends ShelfRow>(
   engine: Engine,
   person: string,
   rows: readonly Row[],
-): Promise<CardedRow<Row>[]> {
+): Promise<{ shelves: CardedRow<Row>[]; invite: boolean }> {
+  const context = await shelfContext(engine, person)
   const all = await withTitleCards(
     engine,
     person,
     rows.flatMap((row) => row.films),
   )
   let at = 0
-  return rows.map((row) => {
+  const shelves = rows.map((row) => {
     at += row.films.length
-    return { ...row, films: all.slice(at - row.films.length, at) }
+    return {
+      ...row,
+      title: context.title(row.slug, row.title),
+      films: all.slice(at - row.films.length, at),
+    }
   })
+  return { shelves, invite: context.invite }
 }
 
 /** `cardedRows` of a device's read, or the engine's refusal. */
@@ -2838,8 +2849,8 @@ async function cardedShelves<Row extends ShelfRow>(
   read: Outcome<{ shelves: readonly Row[] }>,
 ) {
   if (read.exitCode !== 0) return result(read)
-  const shelves = await cardedRows(engine, person, read.output.shelves)
-  return response({ ...read.output, shelves })
+  const rows = await cardedRows(engine, person, read.output.shelves)
+  return response({ ...read.output, ...rows })
 }
 
 /** The Impressão do áudio of the file a device played (#1947): kept, and
@@ -3774,7 +3785,12 @@ async function homeShelves(
 ) {
   const own = await personalRows(access, person, enabled, group?.attendees)
   if (!group)
-    return own && { shelves: own.shelves, home: { unfinished: own.unfinished } }
+    return (
+      own && {
+        shelves: own.shelves,
+        home: { unfinished: own.unfinished, invite: own.invite },
+      }
+    )
   const unfinished = own?.unfinished ?? []
   return {
     shelves: own?.shelves ?? [],
@@ -3799,8 +3815,13 @@ async function personalRows(
   )
   if (result.exitCode !== 0) return null
   const { unfinished } = result.output
-  const shelves = await cardedRows(appEngine(), person, result.output.shelves)
+  const { shelves, invite } = await cardedRows(
+    appEngine(),
+    person,
+    result.output.shelves,
+  )
   return {
+    invite,
     shelves: shelves.filter((row) => enabled || row.slug !== 'series'),
     unfinished,
   }

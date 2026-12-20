@@ -1,6 +1,6 @@
 import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
-  homeHero,
+  heroRow,
   trailerAutoplay,
   trailerEmbed,
   type HomeRow,
@@ -197,10 +197,12 @@ function HeroActions({
 }
 
 function FinderHero({
+  title,
   film,
   href,
   trailerDevice,
 }: {
+  title: string
   film: HomeFilm
   href: string
   /** For a story: the device as given, never the browser's. */
@@ -219,7 +221,7 @@ function FinderHero({
     >
       <HeroArt film={film} embed={playing} />
       <div className="relative flex flex-col gap-3 px-4 pt-5 pb-2 sm:px-8 md:w-[38%] md:min-w-80 md:py-12 lg:pl-12">
-        <p className="text-overline text-brand-ink">Para você</p>
+        <p className="text-overline text-brand-ink">{title}</p>
         <h2
           id="finder-hero-title"
           className="text-display text-fg font-stretch-condensed lg:text-display-wide"
@@ -494,7 +496,8 @@ export function FinderHome({
   empty: ReactNode
   trailerDevice?: TrailerDevice
 }) {
-  const hero = homeHero(rows)
+  const lead = heroRow(rows)
+  const hero = lead?.films[0]
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = home.current
@@ -508,8 +511,9 @@ export function FinderHome({
   return (
     <div ref={home} className="flex flex-col gap-6 pb-12">
       <h1 className="sr-only">{heading}</h1>
-      {hero ? (
+      {lead && hero ? (
         <FinderHero
+          title={lead.title}
           film={hero}
           href={href(hero.id)}
           trailerDevice={trailerDevice}

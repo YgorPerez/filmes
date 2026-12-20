@@ -42,6 +42,12 @@ function rank(slug: string | undefined) {
   return at < 0 ? ORDER.indexOf('*') : at
 }
 
+export const START_TASTE = {
+  title: 'Para começar',
+  text: 'Abra um filme que já viu e dê uma nota para ajudar o Finder a conhecer seu gosto.',
+  dismiss: 'Agora não',
+}
+
 export const GROUP_TITLE = 'Para você'
 export const CONTINUE_TITLE = 'Continuar assistindo'
 
@@ -144,7 +150,7 @@ export function homeRows<F extends { id: string } & CardProgress>({
     ...(group ? [{ key: 'grupo', title: GROUP_TITLE, films: group }] : []),
     ...own.map((shelf, index) => ({
       key: shelf.slug ?? 'row-' + index,
-      title: shelf.slug === 'para-voce' ? GROUP_TITLE : shelf.title,
+      title: shelf.title,
       films: shelf.films,
     })),
   ]
@@ -158,12 +164,15 @@ export function homeRows<F extends { id: string } & CardProgress>({
 
 /** The hero: the first of Para você (the group's, in a group), else the
  * first title the home has, else none. */
-export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
+export function heroRow<F>(rows: readonly HomeRow<F>[]) {
   const lead = rows.find(
     (row) => row.key === 'grupo' || row.key === 'para-voce',
   )
-  return (lead ?? rows.find((row) => row.key !== 'continuar') ?? rows[0])
-    ?.films[0]
+  return lead ?? rows.find((row) => row.key !== 'continuar') ?? rows[0]
+}
+
+export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
+  return heroRow(rows)?.films[0]
 }
 
 export type TrailerDevice = {
