@@ -171,7 +171,7 @@ internal class PersonalAccount(
 
     /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */
     fun signOut() {
-        reader()?.let { edits(JSONObject().put("person", it).put("rows", JSONArray())) }
+        // Only the explicit discard operation may erase an undelivered edit.
         reader = null
         pending = null
         val tokens = saved()

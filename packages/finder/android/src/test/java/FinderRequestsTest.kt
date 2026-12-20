@@ -83,6 +83,63 @@ class FinderRequestsTest {
         assertFalse(other.pendingSync())
     }
 
+    @Test fun leavingTheCasaOnlyOffersTheActiveAuthorsEditsAndFinishesWithTheOriginalGrant() {
+        val device = store
+        device.pair(token)
+        val sent = mutableListOf<JSONObject>()
+        val signedOut = mutableListOf<String>()
+        var status = 200
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            assertEquals("Bearer $token", req.header("Authorization"))
+            val path = req.url.pathSegments.last()
+            if (path == "sincronizar") {
+                val body = okio.Buffer()
+                req.body!!.writeTo(body)
+                sent.add(JSONObject(body.readUtf8()))
+                if (status == 0) throw java.io.IOException("Offline")
+            } else if (path == "sair") signedOut.add(path)
+            else error("Unexpected call")
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (path == "sair") 200 else status).message("Fixture").body("{}".toResponseBody()).build()
+        }.build()
+        val requests = FinderRequests(client, device)
+        val roster = JSONObject("""{"household":"casa","profiles":[{"person":"ana","membership":"a"},{"person":"bruno","membership":"b"}]}""")
+        val watch = JSONObject("""{"film":"tt9000102","viewers":[{"person":"ana","rating":8}]}""")
+        device.rememberLocks(token, token, roster)
+        val ana = device.saveViewing(token, watch)
+        assertFalse(requests.exitEdits("bruno", "pending"))
+        val bruno = device.saveViewing(token, JSONObject("""{"film":"tt9000102","viewers":[{"person":"bruno"}]}"""))
+        assertTrue(requests.exitEdits("bruno", "pending"))
+        status = 0
+        assertThrows(java.io.IOException::class.java) { requests.exitEdits("bruno", "sync") }
+        assertEquals("bruno", sent.single().getString("person"))
+        assertTrue(device.pendingViewing(bruno))
+        requests.exitEdits("bruno", "discard")
+        assertFalse(device.pendingViewing(bruno))
+        assertTrue(device.pendingViewing(ana))
+        val finish = requests.disconnect()
+        assertNull(device.deviceToken())
+        assertFalse(requests.exitEdits("ana", "pending"))
+        assertTrue(signedOut.isEmpty())
+        assertThrows(java.io.IOException::class.java) { finish() }
+        assertTrue(device.pendingViewing(ana))
+        assertEquals(1, signedOut.size)
+        for (code in listOf(401, 200)) {
+            device.pair(token)
+            device.rememberLocks(token, token, roster)
+            assertTrue(requests.exitEdits("ana", "pending"))
+            assertFalse(requests.exitEdits("bruno", "pending"))
+            status = code
+            val complete = requests.disconnect()
+            assertNull(device.deviceToken())
+            complete()
+            assertEquals(code == 401, device.pendingViewing(ana))
+        }
+        assertEquals(3, signedOut.size)
+        assertEquals(List(3) { ana.single() }, sent.drop(1).map { it.getString("id") })
+    }
+
     @Test fun onlyRecommendationsWaitForColdShelves() {
         store.pair(token)
         val budgets = mutableMapOf<String, Int>()

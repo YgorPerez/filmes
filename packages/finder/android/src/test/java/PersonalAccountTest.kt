@@ -72,7 +72,8 @@ class PersonalAccountTest {
         store.signOut()
         assertEquals(1, restarted.edits(ask).getJSONArray("rows").length())
         restarted.signOut()
-        assertFalse(store.pendingSync())
+        assertTrue(store.pendingSync())
+        assertThrows(IllegalArgumentException::class.java) { restarted.edits(ask) }
     }
 
     @Test fun personalProgressRequiresThePhoneGrant() {
