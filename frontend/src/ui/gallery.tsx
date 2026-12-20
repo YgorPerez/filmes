@@ -2083,6 +2083,16 @@ type ResultsProps = {
   more?: MorePages
 }
 
+function seriesOnly(gallery: GalleryView, search: GallerySearch) {
+  return (
+    search.tipo !== 'serie' &&
+    !!search.q &&
+    gallery.suggestions?.[0]?.kind === 'show' &&
+    gallery.total === 0 &&
+    !gallery.streaming
+  )
+}
+
 function Results({ gallery, search, go, more }: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
@@ -2099,7 +2109,7 @@ function Results({ gallery, search, go, more }: ResultsProps) {
       <PeopleRow people={gallery.people} />
       <ResultsHeader gallery={gallery} search={search} go={go} />
       <Warnings warnings={gallery.warnings ?? []} />
-      {gallery.films.length === 0 ? (
+      {seriesOnly(gallery, search) ? null : gallery.films.length === 0 ? (
         <Empty search={search} stopped={stopped} go={go} />
       ) : (
         <Grid
@@ -2137,7 +2147,7 @@ export function ResultsHeader({
   return (
     <div className="flex flex-col gap-1">
       <div className="relative flex items-center gap-3">
-        {!gallery.streaming && (
+        {!gallery.streaming && !seriesOnly(gallery, search) && (
           <p
             aria-live="polite"
             className="font-ui text-control-m text-fg tabular-nums"
@@ -2242,7 +2252,7 @@ function Suggestion({ item }: { item: GalleryFilm }) {
     <AppLink
       href={item.kind === 'show' ? `/serie/${item.id}` : filmPath(item.id)}
       onClick={open}
-      className="flex w-64 shrink-0 items-center gap-3 rounded-md bg-raised p-2 text-fg"
+      className="flex w-64 shrink-0 items-center gap-3 rounded-md bg-raised p-2 text-fg only:w-full only:max-w-[32rem]"
     >
       <div className="w-12 shrink-0">
         <Poster src={item.poster} title={item.title} sizes="48px" />
@@ -2257,11 +2267,11 @@ function Suggestion({ item }: { item: GalleryFilm }) {
 
 function CatalogSuggestions({
   items,
-  films,
+  gallery,
   search,
   onSearch,
 }: Pick<CatalogFiltersProps, 'search' | 'onSearch'> & {
-  films: GalleryView['films']
+  gallery: GalleryView
   items: NonNullable<GalleryView['suggestions']>
 }) {
   const shortcut = otherKind(items, search.tipo === 'serie')
@@ -2290,10 +2300,15 @@ function CatalogSuggestions({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-title-s">{galleryHeading(search.tipo)}</h2>
+        {seriesOnly(gallery, search) && (
+          <p role="status" className="basis-full text-body-m text-fg-2">
+            Nenhum filme encontrado
+          </p>
+        )}
         {filtersOn(search) > 0 && (
           <>
             <span className="text-body-m text-fg-2">
-              {galleryLimit(items[0], films, search.tipo === 'serie')}
+              {galleryLimit(items[0], gallery.films, search.tipo === 'serie')}
             </span>
             <Button
               variant="quiet"
@@ -2340,7 +2355,7 @@ export function CatalogFilters(props: CatalogFiltersProps) {
       )}
       {!!items?.length && (
         <CatalogSuggestions
-          films={gallery.films}
+          gallery={gallery}
           items={items}
           search={search}
           onSearch={onSearch}

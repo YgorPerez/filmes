@@ -20,6 +20,7 @@ import type { usePlayer } from '@filmes/finder/web-player'
 
 const idle = () => undefined
 const player = {
+  cacheScope: 'story',
   diagnostics: () => [],
   source: undefined,
   pending: false,

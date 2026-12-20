@@ -140,6 +140,13 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
+                  // Both list routes already import the same list UI. Keep the
+                  // two thin route modules with it instead of repeating the imports.
+                  name: 'film-list',
+                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
+                  priority: 7,
+                },
+                {
                   // Pairing and Casa management both render the household UI.
                   name: 'household',
                   test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,
