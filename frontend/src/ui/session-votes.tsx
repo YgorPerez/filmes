@@ -2870,7 +2870,7 @@ function sharedAction(
               [vote === 'want' ? 'want' : 'willing']: [id],
             }
           : vote && { [vote]: [id] }),
-        rewatch: rewatch ? [id] : [],
+        rewatch: rewatch && (vote === 'want' || vote === 'yes') ? [id] : [],
       }),
     )
 }

@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image, ScrollView, Share, Text, View } from 'react-native'
+import {
+  AccessibilityInfo,
+  Animated,
+  Image,
+  ScrollView,
+  Share,
+  Text,
+  View,
+} from 'react-native'
 import { Choice, label, link } from './access'
 import { alert, body, codeStyle, heading, TitleCard } from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
-import type { SessionAccess } from './session-access'
+import { readSessionScreen, type SessionAccess } from './session-access'
 import {
   firstPractice,
+  practiceCue,
+  voteLabels,
   practiceSteps,
   tryPractice,
   followEvery,
@@ -56,13 +66,14 @@ export function SessionScreen(props: SessionScreenProps) {
   const [failed, fail] = useState(false)
   const revision = useRef<string | undefined>(undefined)
   const show = useCallback((next: SessionView) => {
+    shared.current = !!next.shared
     revision.current = next.revision
     setView(next)
   }, [])
   // After her Confirmar or her Voto, the screen reads the Sessão again at
   // once: a não took the film out, a sim may have made the match.
   const again = async () => {
-    const next = await read(id, undefined, shared.current)
+    const next = await readSessionScreen(read, id, undefined, shared.current)
     if (next) show(next)
   }
   const confirm = async (film: string) => {
@@ -86,21 +97,13 @@ export function SessionScreen(props: SessionScreenProps) {
   useEffect(() => {
     shared.current = false
     const follow = sessionFollow(
-      () => read(id, revision.current, shared.current),
+      () => readSessionScreen(read, id, revision.current, shared.current),
       show,
     )
-    read(id)
-      .then(async (first) => {
-        if (first?.shared) {
-          shared.current = true
-          return read(id, undefined, true)
-        }
-        return first
-      })
-      .then(
-        (first) => first && show(first),
-        () => fail(true),
-      )
+    readSessionScreen(read, id).then(
+      (first) => first && show(first),
+      () => fail(true),
+    )
     const timer = setInterval(() => {
       if (follow.following()) void follow.check()
     }, followEvery(tv))
@@ -571,6 +574,7 @@ function CardVote({
   }
   const option = (value: SharedVote, words: string) => (
     <Choice
+      key={value}
       preferred={!!shared && value === 'willing'}
       selected={card.vote === value}
       accessibilityLabel={`${words}: ${card.title}`}
@@ -669,14 +673,68 @@ function SwipeArea({
 function sharedChoices(
   option: (vote: SharedVote, words: string) => React.ReactNode,
 ) {
+  return (['willing', 'want', 'no', 'like', 'dislike'] as const).map((vote) =>
+    option(vote, voteLabels[vote]),
+  )
+}
+
+const stamp = {
+  willing: 'bg-swipe-yes text-on-swipe-yes',
+  yes: 'bg-swipe-yes text-on-swipe-yes',
+  no: 'bg-swipe-no text-on-swipe-no',
+  like: 'bg-swipe-like text-on-swipe-like',
+  dislike: 'bg-swipe-dislike text-on-swipe-dislike',
+  want: 'bg-swipe-yes text-on-swipe-yes',
+}
+
+function PracticeCard({
+  tv,
+  step,
+  state,
+}: {
+  tv: boolean
+  step: ReturnType<typeof practiceSteps>[number]
+  state: typeof firstPractice
+}) {
+  const [offset] = useState(() => new Animated.Value(0))
+  const arrow = step.arrow
+  const cue = practiceCue(state, tv || !arrow)
+  useEffect(() => {
+    if (cue !== 'demonstrate') return
+    let active = true
+    const move = (toValue: number) =>
+      Animated.timing(offset, { toValue, duration: 350, useNativeDriver: true })
+    const motion = Animated.sequence([
+      move(arrow === '↑' || arrow === '←' ? -44 : 44),
+      move(0),
+    ])
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (active && !reduced) motion.start()
+    })
+    return () => {
+      active = false
+      motion.stop()
+      offset.setValue(0)
+    }
+  }, [offset, arrow, cue])
+  const horizontal = arrow === '→' || arrow === '←'
   return (
-    <>
-      {option('willing', 'Topo')}
-      {option('want', 'Quero')}
-      {option('no', 'Não')}
-      {option('like', 'Vi e gostei')}
-      {option('dislike', 'Vi e não gostei')}
-    </>
+    <Animated.View
+      style={{
+        transform: [
+          horizontal ? { translateX: offset } : { translateY: offset },
+        ],
+      }}
+    >
+      <View className="rounded-md bg-sunken p-4 gap-2">
+        <Text className={body}>Filme de exemplo</Text>
+        <Text
+          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[step.vote]}`}
+        >
+          {tv || !arrow ? step.title : arrow + ' ' + step.title}
+        </Text>
+      </View>
+    </Animated.View>
   )
 }
 
@@ -708,12 +766,7 @@ function Practice({
         choose={attempt}
         short={() => attempt('short')}
       >
-        <View className="rounded-md bg-sunken p-4">
-          <Text className={body}>Filme de exemplo</Text>
-          <Text className={heading}>
-            {tv ? step.title : step.arrow + ' ' + step.title}
-          </Text>
-        </View>
+        <PracticeCard tv={tv} step={step} state={state} />
       </SwipeArea>
       <Text accessibilityLiveRegion="polite" className={body}>
         {state.hint ||
@@ -727,6 +780,12 @@ function Practice({
       <View className="flex-row flex-wrap justify-center gap-2">
         {sharedChoices((vote, words) => (
           <Choice
+            key={vote}
+            accessibilityLabel={
+              state.errors >= 2 && vote === step.vote
+                ? 'Escolha ' + words
+                : words
+            }
             preferred={vote === 'willing'}
             selected={state.errors >= 2 && vote === step.vote}
             onPress={() => attempt(vote)}

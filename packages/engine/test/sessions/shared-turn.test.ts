@@ -120,6 +120,9 @@ test('the first pair can accept an extra without enlarging the billboard', async
   await send('iara', 'begin', extra)
   expect((await send('iara', 'answer', extra, 'yes')).match?.film).toBe(extra)
   expect((await fixture.ok(sessionTonight(session)))?.film).toBe(extra)
+  await fixture.ok(confirmTonight({ session, film: extra }), undefined, {
+    owner: 'bruno',
+  })
   expect((await fixture.ok(billboardModel({ session }))).films).toHaveLength(5)
 })
 
@@ -285,6 +288,13 @@ test('finish the last turn, resume ranked matches and choose the least enthusias
     (await send('iara', 'answer', ids[0], 'yes', 'willing')).match,
   ).toBeNull()
   expect(await resume()).toMatchObject({ person: 'iara', at: 1 })
+  expect(
+    (
+      await fixture.run(confirmTonight({ session, film: ids[0]! }), undefined, {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).not.toBe(0)
   await send('iara', 'answer', ids[1], 'yes', 'want')
   expect((await send('iara', 'answer', ids[2], 'yes', 'want')).match).toBeNull()
   expect(await resume()).toMatchObject({
@@ -333,4 +343,42 @@ test('a retry ranks multiple matches and lets the group choose an extra', async 
     owner: 'bruno',
   })
   expect((await fixture.ok(sessionTonight(session)))?.film).toBe(a)
+})
+
+test('only a finished shared turn allows a manual choice', async () => {
+  const fixture = useFixture()
+  const { send, session, ids } = await open(fixture)
+  const choose = confirmTonight({ session, film: ids[1]! })
+  const owner = { owner: 'bruno' }
+  await send('bruno', 'start')
+  expect((await fixture.run(choose, undefined, owner)).exitCode).not.toBe(0)
+  await send('bruno', 'answer', ids[0], 'yes')
+  await send('bruno', 'pass', ids[1])
+  await send('iara', 'begin', ids[0])
+  await send('iara', 'answer', ids[0], 'no')
+  expect((await fixture.run(choose, undefined, owner)).exitCode).not.toBe(0)
+  await send('bruno', undefined, ids[1], 'yes')
+  await fixture.ok(choose, undefined, owner)
+})
+
+test('a stale rewatch selection cannot cancel Nunca mais', async () => {
+  const fixture = useFixture()
+  const { send, session, ids } = await open(fixture)
+  const film = ids[0]!
+  await send('bruno', 'start')
+  await fixture.ok(
+    castVotesNow({
+      session,
+      person: 'bruno',
+      shared: 'answer',
+      deck: [film],
+      votes: [],
+      rewatch: [film],
+      never: [film],
+    }),
+  )
+  await send('bruno', 'answer', ids[1], 'yes')
+  expect((await send('bruno', 'pass', ids[2])).vetoes).toContainEqual(
+    expect.objectContaining({ person: 'bruno', film }),
+  )
 })

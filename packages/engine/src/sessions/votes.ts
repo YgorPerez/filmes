@@ -12,6 +12,7 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import type { VotingDeckEntry } from '../recommendation/ranking.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -247,9 +248,10 @@ function answerTurn(
   const answer = answerFor(request, film)
   if (!answer) return null
   const answers: StoredTurn['answers'] = [...turn.answers, answer]
-  const rewatch = request.rewatch?.includes(film)
-    ? [...turn.rewatch, film]
-    : turn.rewatch
+  const rewatch =
+    accepts(answer) && request.rewatch?.includes(film)
+      ? [...turn.rewatch, film]
+      : turn.rewatch
   const next = { ...turn, answers, rewatch }
   if (answers.length === turn.films.length)
     return finishTurn(front, request, next)
@@ -339,7 +341,15 @@ function finishTurn(
       votes.push({ film: id, vote: 'yes', response: answer })
     else votes.push({ film: id, vote: answer })
   })
-  return { ...request, votes, seen, never, rewatch, deck: films }
+  return {
+    ...request,
+    votes,
+    seen,
+    never,
+    // Older pending turns may still carry rewatch alongside a refusal.
+    rewatch: rewatch.filter((id) => survivors.includes(id)),
+    deck: films,
+  }
 }
 
 export interface CastVotesRequest {
@@ -940,7 +950,7 @@ function applyVotes(
 
 type PreparedRetry = {
   version: number
-  deck: readonly { id: string; title: string; position: number }[]
+  deck: readonly VotingDeckEntry[]
 }
 
 function sharedBallot(
@@ -1566,9 +1576,17 @@ export const confirmOpenTonight = Effect.fnUntraced(function* (
   const id = request.session
   const { today } = yield* Run
   const turn = readTurn(front)
-  const screen = turn?.choosing
-    ? votingDeckOf(front)
-    : shownFilms(currentVersion(front))
+  const tonight = storedTonight(front)
+  if (turn?.order.length && !turn.choosing && !tonight)
+    return yield* engineError(
+      'invalid_usage',
+      'A votação compartilhada ainda não terminou.',
+    )
+  // A lone automatic match can be an extra outside the billboard.
+  const screen =
+    turn?.choosing || (turn && tonight?.film === request.film)
+      ? votingDeckOf(front)
+      : shownFilms(currentVersion(front))
   const film = screen.find((f) => f.id === request.film)
   if (
     film === undefined ||
@@ -1586,7 +1604,7 @@ export const confirmOpenTonight = Effect.fnUntraced(function* (
   }
   // Already tonight's film (the match, #1511, which the phone
   // confirms after it): it stays as it was, the match too.
-  if (storedTonight(front)?.film === film.id) return result
+  if (tonight?.film === film.id) return result
   front.set(
     'tonight',
     new Map<string, YamlValue>([

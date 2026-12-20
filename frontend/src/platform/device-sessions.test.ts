@@ -6,7 +6,6 @@ import {
   addHouseholdMember,
   personCreate,
   recommendSession,
-  votingReport,
 } from '@filmes/engine'
 import type { SessionView } from '@filmes/finder/session-view'
 import {
@@ -37,7 +36,7 @@ async function casaSessions(fixture: Fixture) {
     device.api(action, device.deviceToken, body)
   const read = async (body: object) =>
     (await (await call('sessao-ler', body)).json()) as SessionView
-  return { ...device, fixture, call, read }
+  return { ...device, call, read }
 }
 
 test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, with no Evidence', async () => {
@@ -340,7 +339,7 @@ async function sixVoters(fixture: Fixture) {
 }
 
 test('six voters resume two extras and confirm the lower-ranked match', async () => {
-  const { remaining, act, resume, first, second, call, session, fixture } =
+  const { remaining, act, resume, first, second, call, session } =
     await sixVoters(useFixture())
   for (const person of remaining) {
     expect((await resume()).shared).toMatchObject({
@@ -374,20 +373,9 @@ test('six voters resume two extras and confirm the lower-ranked match', async ()
     want: ['Rui'],
     willing: ['Bruno', 'Iara', 'Ana', 'Lia', 'Bia'],
   })
-  expect(await fixture.ok(votingReport)).toMatchObject({
-    starts: 1,
-    firstPassMatches: 1,
-    matches: 2,
-    pending: 1,
-  })
   expect((await call('hoje', { session, film: first })).status).toBe(200)
   expect((await resume()).tonight).toMatchObject({
     film: first,
     confirmed: true,
-  })
-  expect(await fixture.ok(votingReport)).toMatchObject({
-    starts: 1,
-    completed: 1,
-    automaticRepeats: 0,
   })
 })

@@ -30,6 +30,7 @@ import {
   billboardModel,
   childBirthYearSet,
   castVotes,
+  castVotesNow,
   confirmTonight,
   nominateFilm,
   recordFeedback,
@@ -3714,6 +3715,57 @@ describe('join-code', () => {
   })
 
   const START = { after: null, again: false, away: [] }
+
+  test('the shared phone keeps extra card details and limits named results to shared reads', async () => {
+    const fixture = JoinCodeuseFixture()
+    const engine = makeEngine(fixture.vars)
+    const database = join(fixture.root, 'auth.sqlite')
+    try {
+      const {
+        session: { id },
+      } = await fixture.ok(
+        recommendSession({ attendees: ['bruno', 'iara'], count: 1 }),
+        {},
+        { owner: 'bruno' },
+      )
+      await issueSessionLink(id, 'bruno', engine, database, ORIGIN)
+      const act = (
+        person: string,
+        shared: 'start' | 'answer' | 'pass' | 'begin',
+        film = '',
+      ) =>
+        fixture.ok(
+          castVotesNow({
+            session: id,
+            person,
+            shared,
+            deck: [film],
+            votes:
+              shared === 'answer'
+                ? [{ film, vote: 'yes', response: 'want' }]
+                : [],
+          }),
+        )
+      const [a, b, c] = (await act('bruno', 'start')).shared!.films
+      await act('bruno', 'answer', a)
+      await act('bruno', 'answer', b)
+      await act('bruno', 'pass', c)
+      await act('iara', 'begin', a)
+      await act('iara', 'answer', a)
+      await act('iara', 'answer', b)
+      const read = (starter?: string) =>
+        phoneDeal(id, 'bruno', { ...START, starter }, engine, database)
+      expect((await read())?.films[1]).not.toHaveProperty('namedVotes')
+      expect((await read('bruno'))?.films[1]).toMatchObject({
+        id: b,
+        card: { id: b },
+        namedVotes: { want: ['Bruno', 'Iara'] },
+        number: 2,
+      })
+    } finally {
+      await engine.dispose()
+    }
+  })
 
   test('the Dono’s phone deals turns from her, the others’ sins first; a não swaps the film; other forms are refused', async () => {
     const fixture = JoinCodeuseFixture()

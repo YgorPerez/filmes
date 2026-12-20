@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   inviteWords,
   practiceSteps,
+  practiceCue,
   tryPractice,
   starterFirst,
   keepsFollowing,
@@ -88,6 +89,10 @@ void test('practice only advances on the requested action and clears mistakes be
   )
   const short = tryPractice(wrong, steps, 'short')!
   assert.deepEqual(short, { at: 0, errors: 2, hint: 'Arraste um pouco mais' })
+  assert.equal(practiceCue(wrong, false), 'none')
+  assert.equal(practiceCue(short, false), 'demonstrate')
+  assert.equal(practiceCue(short, true), 'still')
+  assert.equal(practiceCue(tryPractice(short, steps, 'no')!, false), 'still')
   assert.deepEqual(tryPractice(short, steps, 'willing'), { ...first, at: 1 })
   assert.deepEqual(
     steps.map((step) => step.vote),
