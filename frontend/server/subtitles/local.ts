@@ -101,13 +101,20 @@ const fileKey = ({ hash, size }: SubtitleQuery) =>
 const LONGEST = 4 * 3600_000
 const MOST_SPANS = 20_000
 
+function mediaTime(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= LONGEST
+  )
+}
+
 /** One `[start, end]` pair in whole ms, or null. */
 function spanOf(pair: unknown): Span | null {
   if (!Array.isArray(pair) || pair.length !== 2) return null
   const [start, end] = pair as unknown[]
-  if (typeof start !== 'number' || typeof end !== 'number') return null
-  const whole = Number.isInteger(start) && Number.isInteger(end)
-  return whole && start >= 0 && start < end && end <= LONGEST
+  return mediaTime(start) && mediaTime(end) && start < end
     ? { start, end }
     : null
 }

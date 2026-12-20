@@ -71,6 +71,11 @@ class SpeechPlaybackTest {
         val main = shadowOf(Looper.getMainLooper())
         main.idle()
         val player = screen.window.decorView.allViews.filterIsInstance<PlayerView>().single().player!!
+        // Only the controlled PCM below should reach the detector. Drain the silent
+        // source after disabling its renderer before delivering the selected tracks.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+        player.settle()
         val playback = openedPlayback!!
         val item = player.currentMediaItem
         val playing = player.playWhenReady
