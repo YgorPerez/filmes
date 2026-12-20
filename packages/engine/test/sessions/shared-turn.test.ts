@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test'
 import {
   castVotesNow,
+  pairwiseAnswers,
   confirmTonight,
   sessionTonight,
   billboardModel,
@@ -74,37 +75,44 @@ test('no acceptance ends the first turn without dealing a batch', async () => {
   expect(lost.turnDone).toBe(true)
 })
 
-test('a stale answer or a pass without acceptance cannot move a shared turn', async () => {
-  const fixture = useFixture()
-  const { send, ids, session } = await open(fixture)
-  await send('bruno', 'start')
-  const request = { person: 'bruno', session, deck: [ids[0]!], votes: [] }
-  expect(
-    (await fixture.run(castVotesNow({ ...request, shared: 'pass' }))).exitCode,
-  ).not.toBe(0)
-  await fixture.ok(
-    castVotesNow({
-      ...request,
-      shared: 'answer',
-      seen: [{ film: ids[0]!, reaction: 'like' }],
-    }),
-  )
-  expect(
-    (
-      await fixture.run(
-        castVotesNow({
-          ...request,
-          shared: 'answer',
-          votes: [{ film: ids[0]!, vote: 'yes' }],
-        }),
-      )
-    ).exitCode,
-  ).not.toBe(0)
-  await send('bruno', 'answer', ids[1], 'yes')
-  const next = await send('bruno', 'pass', ids[2])
-  expect(next.shared?.films).toEqual([ids[1]])
-  expect(next.dropped).toContainEqual(expect.objectContaining({ id: ids[0] }))
-})
+test.each(['like', 'dislike', 'love', 'hate'] as const)(
+  'a %s reaction removes the film without accepting it or allowing a stale answer',
+  async (reaction) => {
+    const fixture = useFixture()
+    const { send, ids, session } = await open(fixture)
+    await send('iara', 'start')
+    const request = { person: 'iara', session, deck: [ids[0]!], votes: [] }
+    expect(
+      (await fixture.run(castVotesNow({ ...request, shared: 'pass' })))
+        .exitCode,
+    ).not.toBe(0)
+    await fixture.ok(
+      castVotesNow({
+        ...request,
+        shared: 'answer',
+        seen: [{ film: ids[0]!, reaction }],
+      }),
+    )
+    expect(
+      (
+        await fixture.run(
+          castVotesNow({
+            ...request,
+            shared: 'answer',
+            votes: [{ film: ids[0]!, vote: 'yes' }],
+          }),
+        )
+      ).exitCode,
+    ).not.toBe(0)
+    await send('iara', 'answer', ids[1], 'yes')
+    const next = await send('iara', 'pass', ids[2])
+    expect(await fixture.ok(pairwiseAnswers(session))).toMatchObject([
+      { person: 'iara', seen: [{ film: { id: ids[0] }, reaction }] },
+    ])
+    expect(next.shared?.films).toEqual([ids[1]])
+    expect(next.dropped).toContainEqual(expect.objectContaining({ id: ids[0] }))
+  },
+)
 
 test('the first pair can accept an extra without enlarging the billboard', async () => {
   const fixture = useFixture()

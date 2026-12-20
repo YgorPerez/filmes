@@ -137,18 +137,14 @@ async function practice(page: Page) {
   await swipeRight(page)
   for (const [name, key, x, y] of [
     ['Não', 'ArrowLeft', -160, 0],
-    ['Vi e gostei', 'ArrowUp', 0, -180],
-    ['Vi e não gostei', 'ArrowDown', 0, 180],
+    ['Quero', 'ArrowUp', 0, -180],
+    ['Já vi', 'ArrowDown', 0, 180],
+    ['Gostei', 'ArrowRight', 160, 0],
   ] as const) {
     await expect(heading(name)).toBeVisible()
     if (mobile) await dragCard(page, x, y)
     else await page.keyboard.press(key)
   }
-  await expect(heading('Quero')).toBeVisible()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByText('Use o botão Quero.')).toBeVisible()
-  if (mobile) await answerButton(page, 'Quero').tap()
-  else await answerButton(page, 'Quero').press('Enter')
   await expect(page.getByRole('button', { name: 'Como votar' })).toBeVisible()
 }
 
@@ -161,20 +157,25 @@ async function dragCard(page: Page, x: number, y: number) {
   const card = await phoneSwipe(page).getByRole('article').boundingBox()
   if (!card) throw new Error('Missing card')
   const touch = await page.context().newCDPSession(page)
+  // A zero-duration CDP swipe is a fling. Chrome then consumes the next tap to stop it.
+  const end = Date.now() / 1000
   const point = (fraction: number) => ({
     x: card.x + card.width / 2 + x * fraction,
     y: card.y + card.height / 2 + y * fraction,
   })
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
+    timestamp: end - 0.6,
     touchPoints: [point(-0.5)],
   })
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchMove',
+    timestamp: end - 0.2,
     touchPoints: [point(0.5)],
   })
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchEnd',
+    timestamp: end,
     touchPoints: [],
   })
   await touch.detach()
@@ -297,6 +298,48 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   ).toBeVisible()
 })
 
+async function reactOnSameCard(page: Page) {
+  const dialog = phoneSwipe(page)
+  const control = (name: string) =>
+    dialog.getByRole('button', { name, exact: true })
+  const mobile = test.info().project.name === 'mobile'
+  await expect(control('Já vi')).toBeInViewport()
+  await snap(page, test.info(), 'vote', dialog)
+  const title = await dialog.getByRole('article').innerText()
+  const scroll = await page.evaluate(() => window.scrollY)
+  if (mobile) await dragCard(page, 0, 180)
+  else await page.keyboard.press('ArrowDown')
+  await expect(dialog.getByText('O que achou?')).toBeVisible()
+  for (const name of ['Gostei muito', 'Gostei', 'Não gostei', 'Odiei'])
+    await expect(control(name)).toBeInViewport()
+  expect(await dialog.getByRole('article').innerText()).toBe(title)
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
+  await dialog.getByRole('article').evaluate(async (card) => {
+    await Promise.all(
+      card.getAnimations().map((animation) => animation.finished),
+    )
+  })
+  await snap(page, test.info(), 'reaction', dialog)
+  await control('Voltar à votação').click()
+  await control('Já vi').click()
+  if (mobile) await dragCard(page, 0, -180)
+  else await control('Gostei muito').press('Enter')
+  await expect(
+    dialog.getByText('Filme 2 de 8', { exact: true }).first(),
+  ).toBeVisible()
+  await control('Desfazer').click()
+  await expect(
+    dialog.getByText('Filme 1 de 8', { exact: true }).first(),
+  ).toBeVisible()
+  expect(await dialog.getByRole('article').innerText()).toBe(title)
+  await control('Já vi').click()
+  if (mobile) await control('Odiei').tap()
+  else await page.keyboard.press('ArrowDown')
+  await expect(
+    phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
+  ).toBeVisible()
+}
+
 test(
   'the second Presente starts and passes back to the host',
   { tag: '@layout' },
@@ -320,10 +363,7 @@ test(
     if (test.info().project.name === 'mobile') await start.tap()
     else await start.click()
     await pastTutorial(page)
-    await vote(page, 'Não')
-    await expect(
-      phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
-    ).toBeVisible()
+    await reactOnSameCard(page)
     await vote(page, 'Topo')
     await expect(
       phoneSwipe(page).getByText(/1 de 3 aceites sugeridos · Passar agora/u),
