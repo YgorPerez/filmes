@@ -622,6 +622,8 @@ function ShowEpisodes({
   const attendees = device.television ? tvAttendees : initialAttendees
   const [locked, setLocked] = useState<Profile>()
   const [choosing, setChoosing] = useState(false)
+  // Android scrolls to a new focus target only after the rows have a layout.
+  const [laidOut, setLaidOut] = useState<number>()
   const viewer = progress?.person === chooser ? progress : journey
   const interrupted = resume?.position ? resume.episode?.episode : undefined
   const { play: primary, caughtUp } = showAction(
@@ -715,7 +717,10 @@ function ShowEpisodes({
         <Choice
           primary={!primary}
           preferred={!primary && !choosing}
-          onPress={() => setChoosing(!choosing)}
+          onPress={() => {
+            setLaidOut(undefined)
+            setChoosing(!choosing)
+          }}
         >
           <Text className={primary ? label : 'text-title-s text-on-brand'}>
             {choosing ? 'Fechar episódios' : chooseEpisode}
@@ -783,7 +788,15 @@ function ShowEpisodes({
         seasons={!choosing ? [] : download ? [chosen] : seasons}
         resume={interrupted}
         season={(number, rows) => (
-          <View key={number} style={{ gap: 8 }}>
+          <View
+            key={number}
+            style={{ gap: 8 }}
+            onLayout={
+              !download && chosen.number === number
+                ? () => setLaidOut(number)
+                : undefined
+            }
+          >
             {download ? (
               <SeasonSelector
                 seasons={seasons}
@@ -864,10 +877,11 @@ function ShowEpisodes({
                 <Choice
                   selected={resumed}
                   preferred={
+                    laidOut === chosen.number &&
                     item ===
-                    (primary?.item.season === chosen.number
-                      ? primary.item
-                      : chosen.episodes[0])
+                      (primary?.item.season === chosen.number
+                        ? primary.item
+                        : chosen.episodes[0])
                   }
                   accessibilityLabel={episodePlayLabel(item, {
                     watched,
