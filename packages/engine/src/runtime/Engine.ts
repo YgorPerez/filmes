@@ -12,6 +12,7 @@ import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
 import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
 import { nightlyLayer } from '../data/transfer.ts'
+import { restoreAddedFilms } from '../catalog/additions.ts'
 import { ShelfCache } from '../recommendation/shelves.ts'
 import {
   DoesTheDogDie,
@@ -104,6 +105,13 @@ const dataStoreLayer = limitWrites.pipe(
   ),
 )
 
+/** When the engine starts, the films on the list of the Filmes acrescentados
+ * that the served database lacks go back in (ADR 0018): a deploy swaps in a
+ * snapshot taken before its last minutes of additions. */
+const restoreLayer = Layer.effectDiscard(
+  restoreAddedFilms.pipe(Effect.provide(Run.layer)),
+)
+
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
@@ -113,7 +121,7 @@ export const engineLayer = (
   vars: Vars,
   { nightly = true }: { readonly nightly?: boolean } = {},
 ): Layer.Layer<EngineServices, EngineError> =>
-  (nightly ? nightlyLayer : Layer.empty).pipe(
+  Layer.merge(nightly ? nightlyLayer : Layer.empty, restoreLayer).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Today.layer,

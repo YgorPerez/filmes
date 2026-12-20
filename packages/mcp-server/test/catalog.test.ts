@@ -249,7 +249,7 @@ describe('search tags', () => {
 })
 
 describe('releases', () => {
-  test('lists the window by popularity, the Catálogo films with their tconst', async () => {
+  test('lists the window by popularity, each film with an IMDb id with its tconst (#2459)', async () => {
     const c = await connect(useFixture(), 'bruno', RECORDED)
 
     const out = await c.ok('releases', {})
@@ -260,15 +260,38 @@ describe('releases', () => {
         item.filmId,
       ]),
       [
-        [64006, null],
+        [64006, 'tt9200601'],
         [64004, 'tt9000701'],
         [64001, 'tt9000601'],
         [64002, null],
-        [64005, null],
+        [64005, 'tt9200602'],
       ],
     )
     assert.equal(out.items[0].originalTitle, 'Guardians: Final Hour')
     assert.deepEqual(out.warnings, [])
+  })
+
+  test('recommend accepts an added release as similar', async () => {
+    const { ok } = await connect(useFixture(), 'bruno', RECORDED)
+    const { items } = await ok('releases')
+    const { filmId } = items.find(
+      (item: { tmdbId: number }) => item.tmdbId === 64006,
+    )
+    assert.equal(filmId, 'tt9200601')
+    const result = await ok('recommend', {
+      attendees: ['bruno'],
+      similar: [filmId],
+    })
+    assert.deepEqual(result.constraints.similar.films, [filmId])
+  })
+
+  test('the server and releases explain how to use the IMDb id', async () => {
+    const { client } = await connect(useFixture())
+    const { tools } = await client.listTools()
+    const releases = tools.find((tool) => tool.name === 'releases')
+    for (const text of [client.getInstructions(), releases?.description]) {
+      assert.match(text ?? '', /IMDb[^.]*`filmId`[^.]*`similar`/)
+    }
   })
 
   test('sort date: the oldest date first', async () => {
