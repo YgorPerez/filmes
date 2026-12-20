@@ -297,7 +297,7 @@ export function Artwork({
 
 /** The "more" of a Continuar assistindo card: three drawn dots on a disc,
  * inside the 44pt target of the button around it. */
-function More() {
+export function More() {
   return (
     <View
       style={{

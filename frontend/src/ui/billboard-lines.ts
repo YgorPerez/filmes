@@ -12,7 +12,11 @@ import type {
   SessionEditRefusal,
 } from '#/content/session-request'
 
-import { missingVotes, type Missing } from '@filmes/finder/session-view'
+import {
+  sharedVoting,
+  missingVotes,
+  type Missing,
+} from '@filmes/finder/session-view'
 
 // The Cartaz's words (#111).
 
@@ -113,8 +117,6 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
-  /** The mark of an Evidência against the film (#272), and its key. */
-  against: 'pesa contra',
   againstLegend: (kind: TitleKind = 'film') =>
     `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
   /** The Evidência every film of a section shares, said once under its title (#272), folded behind one line (#1589). */
@@ -165,8 +167,6 @@ export const BILLBOARD = {
       rating === null
         ? `IMDb · ${votes} votos`
         : `${rating} IMDb · ${votes} votos`,
-    /** The link to the film's trailer on YouTube (#289). */
-    trailer: 'trailer',
     /** The Nota prevista line under "Por que" (#326): "previsto · Ana 8,3 · Iara 7,1". */
     predicted: 'previsto',
     /** The hint of a name in it, when the version kept how many taste neighbours back it. */
@@ -248,8 +248,6 @@ export const BILLBOARD = {
     seenCount: (n: number) => (n === 0 ? 'Já vi' : `Já vi · ${n}`),
     /** The Já vi sheet's title (#1409). */
     seenSheet: (title: string) => `Quem já viu ${title}?`,
-    /** "Fatos de cada um" of a card, for a screen reader (#1533). */
-    factsOf: (title: string) => `Fatos de cada um sobre ${title}`,
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
@@ -678,14 +676,6 @@ export const names = (people: readonly { readonly name: string }[]) =>
 
 export const REWATCH = {
   label: 'Já vi, mas reveria',
-  group: (n: number, show = false) =>
-    `Já vi, mas reveria ${show ? 'a série' : 'o filme'} ${n}`,
-  /** The link the row is folded behind. */
-  open: 'Já vi, mas reveria…',
-  /** A Presente's pill, which shows only her name. */
-  person: (name: string) => `${name} reveria`,
-  /** The film sheet's button, pressed or not. */
-  sheet: 'Já vi, mas reveria',
   /** Under the film sheet's button, once pressed. */
   sheetOn: 'Vai junto com o seu voto: o filme fica na lista.',
   /** A guest's reveria in the Dono's list of answers that wait. */
@@ -817,7 +807,6 @@ export const SESSIONS = {
   },
 
   session: {
-    title: 'Sessão de',
     unknown: 'Não encontrei essa Sessão.',
     unknownLead: 'O endereço pode estar errado, ou a Sessão é de outro Dono.',
     toList: 'Ver Sessões',
@@ -833,7 +822,7 @@ export const SESSIONS = {
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
     /** Unfinished turns kept in this browser (#1530). */
-    voteBack: 'Voltar à votação',
+    voteBack: sharedVoting.resume,
     /** Before the Presentes' names in the head, for the screen reader (#1090). */
     attendeesLabel: 'Presentes:',
     notices: {
@@ -910,7 +899,6 @@ export const SESSIONS = {
     sentenceNothing: 'Não consegui tirar nada da sua frase para o pedido.',
     sentenceLeftOut: (words: readonly string[]) =>
       `Deixei ${quoted(words)} de fora.`,
-    closed: 'Fechada',
     /** A told Session opens with what they saw (#272); plain words, no tape jargon (#1043). */
     returned: 'Sessão contada',
     returnedNothing: 'Não viram nada da prateleira.',
@@ -985,12 +973,6 @@ export const SESSIONS = {
     by: 'De quem',
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
-    moods: 'Clima',
-    moodsLead: 'Puxa a lista para esse lado; não tira filme.',
-    /** The card's name (#1166): the Programas (#402), the Climas and the time, a group each. */
-    choices: 'Programa, Clima e tempo',
-    choicesNoPrograms: 'Clima e tempo',
-    presets: 'Programa',
     /** What a Programa marks, after its chip. */
     presetSummary: {
       since: (year: number) => `desde ${year}`,
@@ -1064,8 +1046,6 @@ export const SESSIONS = {
         `Qual destes filmes você quis dizer com ${sessionCopyQuoted(words)}?`,
       busy: 'Lendo…',
     },
-    constraints: 'Restrições',
-    constraintsLead: 'Marque só os limites desta noite.',
     /** The duration out of the fold (#272), under its own question. */
     time: 'Quanto tempo vocês têm?',
     duration: 'Duração máxima',
@@ -1122,14 +1102,6 @@ export const SESSIONS = {
     noSad: 'Nada triste',
     /** Only films on some Presente's watchlist (#504). */
     watchlistOnly: 'Só das nossas listas',
-    /** The Climas turned away (#272): “nada de terror”. */
-    noMoods: 'Nada de',
-    /** Over the Climas' chips under “nada de” (#346). */
-    noMoodsHint: 'tira os filmes dos Climas marcados',
-    /** The only Climas (#444): “só terror”. */
-    onlyMoods: 'Só de',
-    /** Over the Climas' chips under “só de” (#444). */
-    onlyMoodsHint: 'deixa só os filmes do gênero dos Climas marcados',
     /** The Nota mínima (#648): its select and choices ("8+"). */
     minRating: 'Nota mínima no IMDb',
     minRatingNone: 'Qualquer',
@@ -1163,7 +1135,6 @@ export const SESSIONS = {
     another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',
     searchLabel: 'Buscar um filme',
-    details: 'Mais opções',
   },
 
   refusals: {
@@ -1280,10 +1251,6 @@ export const TONIGHT = {
   /** On the link, a Dona who did not open the Session: she confirms on the Cartaz, logged in (#1238). */
   confirmOnCartaz: 'Confirmar no Cartaz',
   closed: 'Os Votos fecharam.',
-  /** MCP Apps: the chat's message once a Dono confirmed on the Cartaz. */
-  told: (title: string) => `Hoje é este: ${title}.`,
-  /** MCP Apps: the confirmation did not go. */
-  failed: 'Não deu para confirmar. Tente de novo ou diga no chat.',
   after: 'Depois do filme, conte como foi.',
   tell: 'Contar como foi',
   /** Todos toparam (#647): a film every Presente sent a yes to. */
