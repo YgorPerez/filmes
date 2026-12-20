@@ -437,6 +437,7 @@ function deckParts(deck: VoteDeck, revote: boolean) {
 }
 
 type CardStepProps = {
+  pass?: ReactNode
   stage: SharedStage
   cancel?: () => void
   film: Film
@@ -832,7 +833,7 @@ function deckNavigation(
 }
 
 function DeckProgress({
-  step: { place, total, back },
+  step: { place, total, back, pass },
   live,
   busy,
 }: {
@@ -841,7 +842,7 @@ function DeckProgress({
   busy: boolean
 }) {
   return (
-    <div className="flex min-h-touch items-center gap-md">
+    <div className="flex min-h-touch flex-wrap items-center gap-x-sm">
       <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
         {VOTES.of(place, total)}
       </span>
@@ -854,6 +855,7 @@ function DeckProgress({
           style={{ width: (place / total) * 100 + '%' }}
         />
       </div>
+      {pass}
       {live && (
         <button
           type="button"
@@ -2113,7 +2115,7 @@ const PHONE_SWIPE = {
 // the voting ends; a Dono undoes it from the Cartaz's ⋯. Alone, the light
 // version: "Hoje é este!" with no names. With no film left and no match,
 // the film with the most sins here wins. Leaving keeps the turns in this
-// browser: "Voltar à votação" reopens them where they stopped. A name in
+// browser: "Retomar votação" reopens them where they stopped. A name in
 // a film's sheet leads to `/nome/<QID>`, and Back comes to the same card
 // with its sheet open (#1534).
 
@@ -2492,6 +2494,9 @@ function useResumeVoting(
   }, [])
 }
 
+const VOTING_DIALOG =
+  'fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50'
+
 function VotingRecovery({
   retry,
   close,
@@ -2505,7 +2510,7 @@ function VotingRecovery({
       aria-label="Falha na votação"
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
+      className={VOTING_DIALOG}
     >
       <p role="alert" className="mb-md text-body">
         {sharedVoting.failure}
@@ -2877,10 +2882,9 @@ function useSharedControls(
   return {
     ...controls,
     back: !controls.cancel && turn.at ? () => act('undo') : null,
-    status:
-      turn.goal !== undefined ? (
-        <SharedProgress turn={turn} pass={() => act('pass')} />
-      ) : null,
+    pass: !controls.cancel && turn.canPass && (
+      <PassButton turn={turn} pass={() => act('pass')} />
+    ),
   }
 }
 
@@ -2935,22 +2939,46 @@ function SharedCard({
   )
 }
 
-function SharedProgress({
-  turn,
-  pass,
-}: {
-  turn: SharedTurn
-  pass: () => void
-}) {
+function PassButton({ turn, pass }: { turn: SharedTurn; pass: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const question = sharedVoting.passQuestion(turn)
   return (
     <>
-      <p role="status" className="text-caption text-center">
-        {sharedVoting.progress(turn)}
-      </p>
-      {turn.canPass && (
-        <button type="button" onClick={pass} className={OPTION_BUTTON}>
-          {sharedVoting.pass}
-        </button>
+      <button
+        type="button"
+        className={LINK_BUTTON}
+        onClick={() => (question ? dialog.current?.showModal() : pass())}
+      >
+        {sharedVoting.pass}
+      </button>
+      {question && (
+        <dialog
+          ref={dialog}
+          aria-label={question}
+          onCancel={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          data-theme="dark"
+          className={VOTING_DIALOG}
+        >
+          <h2 className="mb-md text-title-s">{question}</h2>
+          <button
+            type="button"
+            className={OPTION_BUTTON}
+            onClick={() => dialog.current?.close()}
+          >
+            {sharedVoting.continueVoting}
+          </button>
+          <button
+            type="button"
+            className={LINK_BUTTON}
+            onClick={() => {
+              dialog.current?.close()
+              pass()
+            }}
+          >
+            {sharedVoting.passAnyway}
+          </button>
+        </dialog>
       )}
     </>
   )
@@ -3232,7 +3260,7 @@ function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
       }
       exit={sessionPath(session)}
       close={close}
-      // The phone keeps her answers until the match ("Voltar à votação"),
+      // The phone keeps her answers until the match ("Retomar votação"),
       // so Sair never asks whether to lose them.
       voted={0}
       voter={voter}

@@ -157,3 +157,12 @@ void test('direct answers run from hate to love, with a separate rewatch decisio
     ['Hoje não', 'Topo', 'Quero'],
   )
 })
+
+void test('only an early handoff asks how many options to leave', () => {
+  const ask = (accepted: number) =>
+    sharedVoting.passQuestion({ accepted, goal: 3 })
+  assert.equal(ask(1), 'Passar a vez com só 1 opção?')
+  assert.equal(ask(2), 'Passar a vez com só 2 opções?')
+  assert.equal(ask(3), null)
+  assert.equal(ask(4), null)
+})

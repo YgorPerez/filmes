@@ -228,11 +228,12 @@ export const sharedVoting = {
       : size < goal
         ? `${size === 1 ? '1 filme' : size + ' filmes'} · aceite se quiser`
         : `${size} filmes · meta de ${goal} aceites`,
-  progress: ({ accepted, goal }: SharedTurn) =>
-    `${accepted} de ${goal} aceites sugeridos` +
-    (accepted > 0 && goal && accepted < goal
-      ? ' · Passar agora deixa poucas opções.'
-      : ''),
+  passQuestion: ({ accepted, goal }: Pick<SharedTurn, 'accepted' | 'goal'>) =>
+    goal && accepted < goal
+      ? `Passar a vez com só ${accepted} ${accepted === 1 ? 'opção' : 'opções'}?`
+      : null,
+  continueVoting: 'Continuar votando',
+  passAnyway: 'Passar mesmo assim',
   pass: 'Passar a vez',
   lost: 'Nenhum filme em comum',
   pause: (
