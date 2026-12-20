@@ -70,8 +70,8 @@ async function lastTurn(
     for (const film of ids.slice(0, size))
       await send(person, 'answer', film, 'yes')
   }
-  await send(group[4]!, 'begin', ids[0])
-  await send(group[4]!, 'answer', ids[0], 'yes')
+  await send(group.at(-1)!, 'begin', ids[0])
+  await send(group.at(-1)!, 'answer', ids[0], 'yes')
   return voting
 }
 
@@ -182,5 +182,29 @@ test('a match only after an explicit retry completes the original start', async 
     explicitRetries: 1,
     automaticRepeats: 0,
     meanChoiceMs: expect.any(Number),
+  })
+})
+
+test('six voters finding two matches count once before and after confirmation', async () => {
+  const fixture = useFixture()
+  const group = [
+    ...(await fiveAttendees(fixture)),
+    (await fixture.ok(personCreate({ name: 'Rui' }))).person,
+  ]
+  const { send, session, ids } = await lastTurn(fixture, group, 2)
+  await send(group.at(-1)!, 'answer', ids[1], 'yes')
+  expect(await fixture.ok(votingReport)).toMatchObject({
+    starts: 1,
+    firstPassMatches: 1,
+    matches: 2,
+    pending: 1,
+  })
+  await fixture.ok(confirmTonight({ session, film: ids[1]! }), undefined, {
+    owner: 'bruno',
+  })
+  expect(await fixture.ok(votingReport)).toMatchObject({
+    starts: 1,
+    completed: 1,
+    automaticRepeats: 0,
   })
 })

@@ -39,6 +39,18 @@ export type SessionAccess = {
   ask: (attendees: string[], words?: string) => Promise<string>
 }
 
+/** The session screen follows the turn even when another device starts it.
+ * Profile reads stay private. Only a Casa screen with a shared turn opts in. */
+export async function readSessionScreen(
+  read: SessionAccess['read'],
+  id: string,
+  revision?: string,
+  shared = false,
+) {
+  const next = await read(id, revision, shared)
+  return !shared && next?.shared ? read(id, undefined, true) : next
+}
+
 /** The Casa, voting for `voter`, the profile chosen here. */
 export function casaSessions(
   client: FinderClient,

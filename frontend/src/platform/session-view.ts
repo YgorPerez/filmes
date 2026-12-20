@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Billboard, BillboardFilm, Engine } from '@filmes/engine'
 import type {
   SessionCard,
+  SharedVotingCard,
   SessionInvite,
   SessionTonight,
   SessionView,
@@ -137,24 +138,33 @@ const revisionOf = (view: Omit<SessionView, 'revision'>) =>
     .digest('base64url')
     .slice(0, 16)
 
-async function sharedResults(
+// Both hosts keep the engine's order, including extras and ranked matches.
+// Only the authorized shared read supplies responses.
+export async function sharedVotingCards(
   engine: Engine,
-  source: SessionSource,
-  members: SessionView['members'],
+  members: readonly { person: string; name: string }[],
+  responses: SessionSource['responses'],
+  turn: SessionSource['shared'],
+  confirmed?: string,
 ) {
-  const { shared, responses } = source
-  if (!source.canShareVoting || !shared?.choosing || !responses) return {}
-  const matches = await titleCards(
-    engine,
-    null,
-    shared.films.map((id) => ({ id })),
-  )
+  const ids = turn?.films ?? (confirmed && responses ? [confirmed] : [])
+  const titles = ids.length
+    ? await titleCards(
+        engine,
+        null,
+        ids.map((id) => ({ id })),
+      )
+    : []
+  const byId = new Map(titles.map((card) => [card.id, card]))
+  const deck: SharedVotingCard[] = ids.map((id, index) => ({
+    ...(byId.get(id) ?? { id, title: id }),
+    number: index + 1,
+    ...(responses && { namedVotes: namedVotes(members, responses[id]) }),
+  }))
   return {
-    matches: matches.map((card, index) => ({
-      ...card,
-      number: index + 1,
-      namedVotes: namedVotes(members, responses[card.id]),
-    })),
+    deck,
+    current: turn?.choosing ? undefined : deck[turn?.at ?? 0],
+    matches: turn?.choosing && responses ? deck : undefined,
   }
 }
 
@@ -173,13 +183,6 @@ export async function sessionView(
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
   const turn = source.canShareVoting ? source.shared : undefined
-  const current =
-    turn?.films[turn.at] ??
-    (source.responses && tonight?.confirmed ? tonight.film : undefined)
-  const [extra] =
-    current && !turn?.choosing && !cards.some((c) => c.id === current)
-      ? await titleCards(engine, null, [{ id: current }])
-      : []
   const members = billboard.attendees.map((p) => ({
     person: p.slug,
     name: p.name,
@@ -187,6 +190,13 @@ export async function sessionView(
     color: p.color,
     voted: !waitingSet.has(p.slug),
   }))
+  const { current, matches } = await sharedVotingCards(
+    engine,
+    members,
+    source.responses,
+    turn,
+    tonight?.confirmed ? tonight.film : undefined,
+  )
   const view: Omit<SessionView, 'revision'> = {
     id: billboard.session,
     date,
@@ -195,16 +205,9 @@ export async function sessionView(
     members,
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),
-    ...(await sharedResults(engine, source, members)),
-    ...(extra && {
-      sharedCard: {
-        ...extra,
-        number: (turn?.at ?? 0) + 1,
-        ...(source.responses && {
-          namedVotes: namedVotes(members, source.responses[extra.id]),
-        }),
-      },
-    }),
+    ...(matches && { matches }),
+    ...(current &&
+      !cards.some((card) => card.id === current.id) && { sharedCard: current }),
     cards: source.responses
       ? cards.map((card) => ({
           ...card,
@@ -224,7 +227,10 @@ function votingOptions(source: SessionSource, waiting: ReadonlySet<string>) {
   const { invite, canConfirm, voter } = source
   return {
     ...(invite && { invite }),
-    ...(canConfirm && { canConfirm: true as const }),
+    ...(canConfirm &&
+      (!source.shared || source.shared.choosing) && {
+        canConfirm: true as const,
+      }),
     ...sharedOptions(source, waiting),
     ...(voter && { canVote: true as const }),
   }

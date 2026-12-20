@@ -209,12 +209,10 @@ export interface RefusedNomination {
   readonly reason: string
 }
 
+export type VotingDeckEntry = { id: string; title: string; position: number }
+
 export interface Recommendation {
-  readonly votingDeck?: readonly {
-    id: string
-    title: string
-    position: number
-  }[]
+  readonly votingDeck?: readonly VotingDeckEntry[]
   readonly attendees: ReadonlyArray<string>
   /** Only on a list of Séries de TV (#512); a list of films has none. */
   readonly kind?: 'show'

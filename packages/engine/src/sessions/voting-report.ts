@@ -1,3 +1,4 @@
+import type { SharedAction } from './votes.ts'
 import { toYaml } from './directory.ts'
 import { Clock, Effect, Schema } from 'effect'
 import { yamlToJson, type YamlMapping, type YamlValue } from '../data/yaml.ts'
@@ -32,7 +33,7 @@ function metrics(front: YamlMapping) {
 
 export const observeVoting = Effect.fnUntraced(function* (
   front: Map<string, YamlValue>,
-  action: string | undefined,
+  action: SharedAction | 'confirm' | undefined,
   today: string,
   turn: { remaining: number; matches: number; paused: boolean } | undefined,
 ) {

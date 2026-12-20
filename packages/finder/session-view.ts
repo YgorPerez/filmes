@@ -19,11 +19,17 @@ export type SessionMember = {
   voted: boolean
 }
 
-/** A film of the current list, on the screen's number. */
-export type SessionCard = TitleCard & {
+/** One card in voting order, including extras and ranked results. */
+export type SharedVotingCard = TitleCard & {
   /** Its number on the list, from 1 (not `position`, which a card's
    * playback already names). */
   number: number
+  /** Only in an authorized shared turn or its result. */
+  namedVotes?: NamedVotes
+}
+
+/** A film of the current list, on the screen's number. */
+export type SessionCard = SharedVotingCard & {
   /** Came in with this version. */
   new?: true
   /** "Fora do pedido: de 1951" (#1229): the Afrouxar let it in. */
@@ -33,8 +39,6 @@ export type SessionCard = TitleCard & {
   /** The standing Voto on it of who votes on this screen (#2172): her
    * Conta on a signed-in phone, the chosen profile on the TV. */
   vote?: SessionVote
-  /** Only in an authorized shared turn or its result. */
-  namedVotes?: NamedVotes
 }
 
 /** A Voto (#182): one no takes the film out. */
@@ -244,12 +248,20 @@ export const sharedVoting = {
   start: (name: string) => 'Começar com ' + name,
 }
 
+export const voteLabels = {
+  willing: 'Topo',
+  want: 'Quero',
+  no: 'Não',
+  like: 'Vi e gostei',
+  dislike: 'Vi e não gostei',
+} as const
+
 export const practiceSteps = (shared: boolean) =>
   [
     shared
       ? {
           vote: 'willing' as const,
-          title: 'Topo',
+          title: voteLabels.willing,
           direction: 'para a direita',
           arrow: '→',
         }
@@ -259,20 +271,40 @@ export const practiceSteps = (shared: boolean) =>
           direction: 'para a direita',
           arrow: '→',
         },
-    { vote: 'no', title: 'Não', direction: 'para a esquerda', arrow: '←' },
-    { vote: 'like', title: 'Vi e gostei', direction: 'para cima', arrow: '↑' },
+    {
+      vote: 'no',
+      title: voteLabels.no,
+      direction: 'para a esquerda',
+      arrow: '←',
+    },
+    {
+      vote: 'like',
+      title: voteLabels.like,
+      direction: 'para cima',
+      arrow: '↑',
+    },
     {
       vote: 'dislike',
-      title: 'Vi e não gostei',
+      title: voteLabels.dislike,
       direction: 'para baixo',
       arrow: '↓',
     },
     ...(shared
-      ? [{ vote: 'want', title: 'Quero', direction: '', arrow: '' } as const]
+      ? [
+          {
+            vote: 'want',
+            title: voteLabels.want,
+            direction: '',
+            arrow: '',
+          } as const,
+        ]
       : []),
   ] as const
 
 export const firstPractice = { at: 0, errors: 0, hint: '' }
+
+export const practiceCue = ({ errors }: typeof firstPractice, still: boolean) =>
+  errors < 2 ? 'none' : errors === 2 && !still ? 'demonstrate' : 'still'
 
 export function tryPractice(
   state: typeof firstPractice,
