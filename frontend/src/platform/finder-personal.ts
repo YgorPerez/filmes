@@ -183,6 +183,12 @@ async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
   })
 }
 
+function progressAction({ show, upTo, undo }: Record<string, unknown>) {
+  if (typeof show !== 'string' || !/^tt[0-9]+$/.test(show)) return
+  if (typeof undo === 'string' && upTo === undefined) return { show, undo }
+  if (typeof upTo === 'string' && undo === undefined) return { show, upTo }
+}
+
 async function changeProgress(
   request: Request,
   engine: Engine,
@@ -192,16 +198,17 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
-  const { show, upTo, undo } = body
+  const action = progressAction(body)
   const invalid = () => reply({ error: 'invalid_request' }, 400)
-  if (typeof show !== 'string' || !/^tt[0-9]+$/.test(show)) return invalid()
+  if (!action) return invalid()
+  const { show, upTo, undo } = action
   const by = {
     person: owner.person,
     author: { name: owner.name, email: owner.email },
   }
   // Bind the exact additions to this account and show. An undo never accepts a caller's episode list.
   const bound = 'mark:' + account + '\0' + owner.person + '\0' + show
-  if (typeof undo === 'string' && upTo === undefined) {
+  if (undo !== undefined) {
     const ids = openCursor(key, bound, undo)
     if (!ids) return invalid()
     const result = await engine.run(
@@ -209,7 +216,6 @@ async function changeProgress(
     )
     return result.exitCode === 0 ? reply({ ok: true }) : invalid()
   }
-  if (typeof upTo !== 'string' || undo !== undefined) return invalid()
   const result = await engine.run(markEpisodes({ ...by, show, upTo }))
   if (result.exitCode !== 0) return invalid()
   const added = result.output.marked.map((item) => item.episode)
