@@ -403,12 +403,10 @@ export interface SeenGesture {
 export type GestureReaction = SeenReaction | 'rewatch'
 
 /** A gesture or a Reveria, as the Session keeps it. */
-export interface StoredSeen {
-  readonly rewatch?: boolean
-  readonly film: string
-  readonly reaction: GestureReaction
-  readonly rated?: boolean
-}
+export type StoredSeen = Pick<
+  StoredGesture,
+  'film' | 'reaction' | 'rated' | 'rewatch'
+>
 
 const StoredGesture = Schema.Struct({
   person: Schema.String,
@@ -451,14 +449,8 @@ export const gesturers = (front: YamlMapping): ReadonlySet<string> =>
   new Set(storedGestures(front).map((g) => g.person))
 
 /** The gestures that wait for the Dono's yes, with the Presente. */
-export const waitingGestures = (
-  front: YamlMapping,
-): ReadonlyArray<{
-  readonly person: string
-  readonly film: string
-  readonly reaction: GestureReaction
-  readonly rated?: boolean
-}> => gestureList.waiting(front).map(([, g]) => g)
+export const waitingGestures = (front: YamlMapping) =>
+  gestureList.waiting(front).map(([, g]) => g)
 
 /** Keeps `person`'s gestures in `front`; `recordedOn` for the ones already
  * in her file. */

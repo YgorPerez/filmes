@@ -140,10 +140,11 @@ function readTurn(front: YamlMapping) {
   return isTurn(turn) ? turn : undefined
 }
 
+const named = (answer?: string) => answer === 'want' || answer === 'willing'
+
 const accepts = (answer: StoredTurn['answers'][number] | undefined) =>
   answer === 'yes' ||
-  answer === 'want' ||
-  answer === 'willing' ||
+  named(answer) ||
   answer === 'love-want' ||
   answer === 'love-willing'
 
@@ -316,34 +317,17 @@ function resumeTurn(
   }
 }
 
-function reactionAnswer(
-  reaction: SeenGesture['reaction'],
-  rewatch: boolean,
-  vote: CastVotesRequest['votes'][number] | undefined,
-) {
-  if (reaction !== 'love' || !rewatch) return reaction
-  if (vote?.vote !== 'yes') return 'love'
-  if (vote.response === 'want') return 'love-want'
-  if (vote.response === 'willing') return 'love-willing'
-  return 'love'
-}
-
-function answerFor(request: CastVotesRequest, film: string) {
+function voteFor(request: CastVotesRequest, film: string) {
   const vote = request.votes.find((v) => v.film === film)
-  const reaction = request.seen?.find((g) => g.film === film)?.reaction
-  if (reaction)
-    return reactionAnswer(reaction, !!request.rewatch?.includes(film), vote)
-  if (request.never?.includes(film)) return 'never'
   return vote?.vote === 'yes' ? (vote.response ?? 'yes') : vote?.vote
 }
 
-function seenAnswer(answer: StoredTurn['answers'][number]) {
-  return (
-    answer === 'love' ||
-    answer === 'hate' ||
-    answer === 'like' ||
-    answer === 'dislike'
-  )
+function answerFor(request: CastVotesRequest, film: string) {
+  const vote = voteFor(request, film)
+  const reaction = request.seen?.find((g) => g.film === film)?.reaction
+  if (reaction === 'love' && named(vote) && request.rewatch?.includes(film))
+    return `love-${vote}` as const
+  return reaction ?? (request.never?.includes(film) ? 'never' : vote)
 }
 
 function finishTurn(
@@ -365,21 +349,17 @@ function finishTurn(
   const seen: SeenGesture[] = []
   const never: string[] = []
   answers.forEach((answer, i) => {
-    const id = films[i]!
-    const proposed = rated?.includes(id) ?? false
+    const film = films[i]!
+    const gesture = { film, rated: rated?.includes(film) ?? false }
     if (answer === 'love-want' || answer === 'love-willing') {
-      seen.push({ film: id, rated: proposed, reaction: 'love' })
-      votes.push({
-        film: id,
-        vote: 'yes',
-        response: answer === 'love-want' ? 'want' : 'willing',
-      })
-    } else if (answer === 'never') never.push(id)
-    else if (seenAnswer(answer))
-      seen.push({ film: id, rated: proposed, reaction: answer })
-    else if (answer === 'want' || answer === 'willing')
-      votes.push({ film: id, vote: 'yes', response: answer })
-    else votes.push({ film: id, vote: answer })
+      seen.push({ ...gesture, reaction: 'love' })
+      const response = answer === 'love-want' ? 'want' : 'willing'
+      votes.push({ film, vote: 'yes', response })
+    } else if (answer === 'never') never.push(film)
+    else if (named(answer)) votes.push({ film, vote: 'yes', response: answer })
+    else if (answer === 'yes' || answer === 'no')
+      votes.push({ film, vote: answer })
+    else seen.push({ ...gesture, reaction: answer })
   })
   return {
     ...request,
@@ -660,17 +640,14 @@ const onTheScreen = (
     if (onScreen.has(gesture.film)) seen.set(gesture.film, gesture)
     else off('vi', gesture.film)
   const rewatch = new Map<string, StoredSeen>()
-  for (const film of request.rewatch ?? [])
+  for (const film of new Set(request.rewatch)) {
+    const gesture = seen.get(film)
     if (!onScreen.has(film)) off('reveria', film)
-    else if (request.shared && seen.get(film)?.reaction === 'love') {
-      rewatch.set(film, {
-        film,
-        reaction: 'love',
-        rated: seen.get(film)?.rated ?? false,
-        rewatch: true,
-      })
+    else if (request.shared && gesture?.reaction === 'love') {
+      rewatch.set(film, { ...gesture, rewatch: true })
       seen.delete(film)
-    } else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
+    } else if (!gesture) rewatch.set(film, { film, reaction: 'rewatch' })
+  }
   const never = new Set<string>()
   for (const film of request.never ?? [])
     if (!onScreen.has(film)) off('nunca mais em', film)
