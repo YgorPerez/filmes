@@ -4,6 +4,9 @@ import {
   confirmTonight,
   sessionTonight,
   sharedTurnOf,
+  billboardModel,
+  personCreate,
+  personVeto,
   readSession,
   sharedResponses,
   recommendSession,
@@ -14,8 +17,11 @@ import { useFixture } from '../fixture.ts'
 async function open(
   fixture: ReturnType<typeof useFixture>,
   attendees = ['bruno', 'iara', 'teo'],
+  count = 5,
 ) {
-  const { session, films } = await fixture.ok(recommendSession({ attendees }))
+  const { session, films } = await fixture.ok(
+    recommendSession({ attendees, count }),
+  )
   const send = (
     person: string,
     shared: CastVotesRequest['shared'],
@@ -37,7 +43,9 @@ async function open(
 
 test('only the accepted prefix survivors reach the next attendee, in order', async () => {
   const { send, ids } = await open(useFixture())
-  expect((await send('iara', 'start')).shared?.films).toEqual(ids)
+  expect(
+    (await send('iara', 'start')).shared?.films.slice(0, ids.length),
+  ).toEqual(ids)
   await send('iara', 'answer', ids[0], 'yes')
   await send('iara', 'answer', ids[1], 'no')
   await send('iara', 'answer', ids[2], 'yes')
@@ -80,8 +88,8 @@ test('undo restores the pending card and losing the only survivor stops before T
 })
 
 test('no acceptance ends the first turn without dealing a batch', async () => {
-  const { send, ids } = await open(useFixture())
-  await send('bruno', 'start')
+  const { send } = await open(useFixture())
+  const ids = (await send('bruno', 'start')).shared!.films
   for (const id of ids.slice(0, -1)) await send('bruno', 'answer', id, 'no')
   const lost = await send('bruno', 'answer', ids.at(-1), 'no')
   expect(lost.shared).toMatchObject({
@@ -124,6 +132,75 @@ test('a stale answer or a pass without acceptance cannot move a shared turn', as
   expect(next.dropped).toContainEqual(expect.objectContaining({ id: ids[0] }))
 })
 
+test('the first pair can accept an extra without enlarging the billboard', async () => {
+  const fixture = useFixture()
+  const { send, ids, session } = await open(fixture, ['bruno', 'iara'])
+  const first = (await send('bruno', 'start')).shared!
+  expect(first.films).toHaveLength(8)
+  expect(first.films.slice(0, 5)).toEqual(ids)
+  expect(first.goal).toBe(3)
+  for (const id of ids) await send('bruno', 'answer', id, 'no')
+  const extra = first.films[5]!
+  await send('bruno', 'answer', extra, 'yes')
+  await send('bruno', 'pass', first.films[6])
+  await send('iara', 'begin', extra)
+  expect((await send('iara', 'answer', extra, 'yes')).match?.film).toBe(extra)
+  expect((await fixture.ok(sessionTonight(session)))?.film).toBe(extra)
+  expect((await fixture.ok(billboardModel({ session }))).films).toHaveLength(5)
+})
+
+test.each([
+  [6, 6],
+  [9, 8],
+])('a group of %i gets up to twenty distinct choices', async (count, goal) => {
+  const fixture = useFixture()
+  const attendees = ['bruno', 'iara']
+  for (let i = 2; i < count; i++)
+    attendees.push(
+      (await fixture.ok(personCreate({ name: 'Pessoa ' + i }))).person,
+    )
+  const { send, ids } = await open(fixture, attendees)
+  const first = (await send('bruno', 'start')).shared!
+  expect(first.goal).toBe(goal)
+  expect(first.films.slice(0, 5)).toEqual(ids)
+  expect(first.films).toHaveLength(20)
+  expect(new Set(first.films).size).toBe(20)
+  for (const id of first.films.slice(0, goal))
+    await send('bruno', 'answer', id, 'yes')
+  expect(
+    (await send('bruno', 'answer', first.films[goal], 'yes')).shared?.accepted,
+  ).toBe(goal + 1)
+})
+
+test('a short deck respects duration and a veto even beyond the requested place', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    personVeto({ person: 'iara', target: 'tt9001106', text: 'Não quero' }),
+  )
+  const { session } = await fixture.ok(
+    recommendSession({
+      attendees: ['bruno', 'iara'],
+      count: 1,
+      maxDuration: 88,
+    }),
+  )
+  const start = await fixture.ok(
+    castVotesNow({
+      session: session.id,
+      person: 'bruno',
+      shared: 'start',
+      votes: [],
+    }),
+  )
+  expect(start.shared?.films).toEqual(['tt9001103'])
+})
+test('a truncated deck preserves the rest of a large billboard on handoff', async () => {
+  const { send, ids } = await open(useFixture(), ['bruno', 'iara'], 10)
+  expect((await send('bruno', 'start')).shared?.films).toEqual(ids.slice(0, 8))
+  await send('bruno', 'answer', ids[0], 'no')
+  await send('bruno', 'answer', ids[1], 'yes')
+  expect((await send('bruno', 'pass', ids[2])).keep).toEqual(ids.slice(1))
+})
 test.each(['want', 'willing'] as const)(
   'a shared %s survives undo, early handoff and the match',
   async (response) => {

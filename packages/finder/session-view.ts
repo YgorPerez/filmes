@@ -78,7 +78,9 @@ export const isSharedAction = (action: unknown): action is SharedAction =>
   action === 'begin' ||
   action === 'undo' ||
   action === 'pass'
+export type SharedPlan = { size: number; goal: number }
 export type SharedTurn = {
+  goal?: number
   choosing?: true
   person: string
   films: string[]
@@ -88,6 +90,9 @@ export type SharedTurn = {
   canPass: boolean
 }
 export type SessionView = {
+  sharedPlan?: SharedPlan
+  sharedCard?: SessionCard
+  matches?: SessionCard[]
   shared?: SharedTurn
   id: string
   /** The day it was opened, ISO. */
@@ -197,6 +202,17 @@ export const sharedVoting = {
   choose: 'Hoje é este',
   discuss: 'Escolham juntos qual filme ver hoje.',
   title: 'Quem começa?',
+  plan: ({ size, goal }: SharedPlan) =>
+    size < goal
+      ? size === 0
+        ? 'Nenhum filme atende ao pedido para a votação.'
+        : `Só ${size === 1 ? '1 filme atende' : size + ' filmes atendem'} ao pedido. Aceite os que quiser.`
+      : `A primeira pessoa recebe ${size} filmes. A votação pode incluir extras sem mudar o Cartaz. Sugestão: aceite ${goal}.`,
+  progress: ({ accepted, goal }: SharedTurn) =>
+    `${accepted} de ${goal} aceites sugeridos` +
+    (accepted > 0 && goal && accepted < goal
+      ? ' · Passar agora deixa poucas opções.'
+      : ''),
   pass: 'Passar a vez',
   lost: 'Nenhum filme em comum',
   explanation:

@@ -142,11 +142,26 @@ function visibleTurn(turn: StoredTurn) {
   }
 }
 
+export function votingDeckOf(front: YamlMapping) {
+  const stored = front.get('voting_deck')
+  return isSequence(stored)
+    ? shownFilms(new Map([['shown', stored]]))
+    : shownFilms(currentVersion(front))
+}
+export function sharedPlanOf(front: YamlMapping) {
+  const attendees = sessionAttendees(front).length
+  const { keep } = leaving(front, votingDeckOf(front))
+  return { size: keep.length, goal: Math.max(3, Math.min(8, attendees)) }
+}
+
 export function sharedTurnOf(front: YamlMapping) {
   const turn = readTurn(front)
   if (!turn || !turn.order.length || storedTonight(front)) return undefined
   return {
     ...visibleTurn(turn),
+    ...(turn.order.length === sessionAttendees(front).length && {
+      goal: sharedPlanOf(front).goal,
+    }),
     ...(turn.choosing && { choosing: true as const }),
     canPass:
       turn.order.length === sessionAttendees(front).length &&
@@ -227,7 +242,7 @@ function firstTurn(front: YamlMapping, person: string): StoredTurn | null {
   if (attendees.length < 2 || sessionVoters(front).size) return null
   return {
     order: [person, ...attendees.filter((p) => p !== person)],
-    films: nextDeck(front, person).map((f) => f.id),
+    films: leaving(front, votingDeckOf(front)).keep,
     answers: [],
     rewatch: [],
     handoff: false,
@@ -885,6 +900,16 @@ function applyVotes(
   }
 }
 
+function sharedBallot(
+  request: CastVotesRequest,
+  front: Map<string, YamlValue>,
+  current: YamlMapping,
+) {
+  const screen = request.shared ? votingDeckOf(front) : shownFilms(current)
+  const ballot = request.shared ? advanceShared(front, request) : request
+  return { screen, ballot }
+}
+
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
 const recordVotes = (
@@ -898,8 +923,7 @@ const recordVotes = (
     const { session, front, current, currentNumber } =
       yield* openForVotes(request)
 
-    const screen = shownFilms(current)
-    const ballot = request.shared ? advanceShared(front, request) : request
+    const { screen, ballot } = sharedBallot(request, front, current)
     if (!ballot)
       return yield* invalid('Esta Vez já mudou. Abra a votação novamente.')
     const { cast, seen, never, warnings } = onTheScreen(
@@ -913,25 +937,20 @@ const recordVotes = (
       today,
     )
     yield* recordSeen(db, request, front, seen, today, owner)
-    const { dropped, keep, match } = applyVotes(
-      front,
-      ballot,
-      cast,
-      screen,
-      today,
-    )
+    const { dropped, match } = applyVotes(front, ballot, cast, screen, today)
     const changed = cast.size > 0 || seen.length > 0
     if (!request.shared && changed) front.delete('shared_turn')
     if (request.shared || changed) yield* writeSession(id, front, session.body)
 
     const shared = sharedTurnOf(front)
+    const billboard = leaving(front, shownFilms(current))
     const result: CastVotes = {
       ...(shared && { shared }),
       session: { id, file: sessionRelative(id) },
       version: request.version,
       currentVersion: currentNumber,
-      regenerate: dropped.length > 0,
-      keep,
+      regenerate: billboard.dropped.length > 0,
+      keep: billboard.keep,
       dropped,
       vetoes,
       match,
@@ -1480,9 +1499,11 @@ export const confirmOpenTonight = Effect.fnUntraced(function* (
 ) {
   const id = request.session
   const { today } = yield* Run
-  const screen = shownFilms(currentVersion(front))
-  const film = screen.find((f) => f.id === request.film)
   const turn = readTurn(front)
+  const screen = turn?.choosing
+    ? votingDeckOf(front)
+    : shownFilms(currentVersion(front))
+  const film = screen.find((f) => f.id === request.film)
   if (
     film === undefined ||
     !leaving(front, screen).keep.includes(film.id) ||

@@ -544,7 +544,8 @@ const redoFront = (
   for (const field of VERSION_EXTRAS) front.delete(field)
   front.delete('refill_comments')
   for (const [key, value] of recommendationFields(recommendation, context))
-    front.set(key, value)
+    if (key !== 'voting_deck' || !front.has('shared_turn'))
+      front.set(key, value)
   front.set('redone_on', today)
   front.set('versions', versions)
   return versions.length + 1
@@ -904,6 +905,7 @@ const rankingOf = (
         relax: true,
         directorCap: true,
         recordRemoved: true,
+        forVoting: true,
       },
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
@@ -985,6 +987,15 @@ const syncedTrakt = (attendees: ReadonlyArray<string>) =>
     )
   })
 
+// Only the recommendation's own warnings go into the version (#550).
+function storedRecommendation(
+  recommendation: Omit<SessionRecommendation, 'session'>,
+  votingDeck: Recommendation['votingDeck'],
+  warnings: Recommendation['warnings'],
+) {
+  return { ...recommendation, votingDeck, warnings: versionWarnings(warnings) }
+}
+
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
 const recommendInSession = (
@@ -1010,7 +1021,7 @@ const recommendInSession = (
       ranked: rankedWithRelaxed,
       reused,
     } = yield* rankInSession(given, expectedVersion, false)
-    const { relaxed, ...ranked } = rankedWithRelaxed
+    const { relaxed, votingDeck, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
     const shortfall = shortfallOf(ranked, count, relaxed)
     const recommendation: Omit<SessionRecommendation, 'session'> = {
@@ -1026,11 +1037,11 @@ const recommendInSession = (
       recommendation.panel,
       recommendation.settings,
     )
-    // The version keeps only the Recomendação's own warnings (#550).
-    const stored = {
-      ...recommendation,
-      warnings: versionWarnings(ranked.warnings),
-    }
+    const stored = storedRecommendation(
+      recommendation,
+      votingDeck,
+      ranked.warnings,
+    )
     const ref =
       session !== undefined && regenerate !== undefined
         ? yield* redoSession(

@@ -210,6 +210,7 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
   const { session } = (await opened.json()) as { session: string }
   const profile = { session, person: 'bruno' }
+  expect((await read(profile)).sharedPlan).toEqual({ size: 8, goal: 3 })
   const [first, second] = (await read(profile)).cards.map((c) => c.id)
   const act = async (person: string, shared: string, film = '', vote = 'yes') =>
     expect(
@@ -250,19 +251,45 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
   expect((await read(profile)).shared?.films).toEqual([])
 })
 
+test('the TV receives a public extra card outside its five billboard cards', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
+  const { session } = (await opened.json()) as { session: string }
+  const profile = { session, person: 'bruno' }
+  const vote = async (shared: string, film = '') =>
+    expect(
+      (await call('sessao-votar', { ...profile, film, vote: 'no', shared }))
+        .status,
+    ).toBe(200)
+  await vote('start')
+  const start = await read(profile)
+  for (const card of start.cards) await vote('answer', card.id)
+  const extra = await read(profile)
+  expect(extra.cards).toHaveLength(5)
+  expect(extra.sharedCard).toMatchObject({
+    id: start.shared?.films[5],
+    number: 6,
+    title: expect.any(String),
+  })
+  expect(extra.sharedCard).not.toHaveProperty('predicted')
+  expect(await read({ session })).not.toHaveProperty('sharedCard')
+})
+
 test('the paired device resumes ranked shared matches and can choose either one', async () => {
   const { call, read } = await casaSessions(useFixture())
   const { session } = (await (
     await call('sessao', { attendees: ['bruno', 'iara'] })
   ).json()) as { session: string }
   const profile = { session, person: 'bruno', shared: true }
-  const [first, second, third] = (await read(profile)).cards.map((c) => c.id)
   const act = async (person: string, shared: string, film = '', vote = 'yes') =>
     expect(
       (await call('sessao-votar', { session, person, film, vote, shared }))
         .status,
     ).toBe(200)
   await act('bruno', 'start')
+  const start = await read(profile)
+  for (const card of start.cards) await act('bruno', 'answer', card.id, 'no')
+  const [first, second, third] = start.shared!.films.slice(5)
   await act('bruno', 'answer', first, 'willing')
   await act('bruno', 'answer', second, 'want')
   await act('bruno', 'pass', third)
@@ -272,7 +299,8 @@ test('the paired device resumes ranked shared matches and can choose either one'
   await act('iara', 'answer', second, 'willing')
   const view = await read(profile)
   expect(view.shared).toMatchObject({ choosing: true, films: [second, first] })
-  expect(view.cards.find((c) => c.id === second)?.namedVotes).toEqual({
+  expect(view.matches?.map((c) => c.id)).toEqual([second, first])
+  expect(view.matches?.[0]?.namedVotes).toEqual({
     want: ['Bruno'],
     willing: ['Iara'],
   })

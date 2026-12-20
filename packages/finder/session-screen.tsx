@@ -172,10 +172,11 @@ function SessionBody({
       Não deu para atualizar a votação. Tente de novo.
     </Text>
   )
-  if (turn?.choosing)
-    return <SharedMatches view={view} films={turn.films} confirm={confirm} />
+  if (view.matches)
+    return <SharedMatches view={view} films={view.matches} confirm={confirm} />
   if (turn && voter && view.canVote) {
-    const film = view.cards.find((c) => c.id === turn.films[turn.at])
+    const film =
+      view.sharedCard ?? view.cards.find((c) => c.id === turn.films[turn.at])
     if (!film)
       return (
         <>
@@ -213,6 +214,9 @@ function SessionBody({
         <Text className={body}>
           Filme {turn.at + 1} de {turn.films.length}
         </Text>
+        {turn.goal !== undefined && (
+          <Text className={body}>{sharedVoting.progress(turn)}</Text>
+        )}
         {voteLines(film.namedVotes).map((line) => (
           <Text key={line} className={body}>
             {line}
@@ -262,6 +266,9 @@ function SessionBody({
             {sharedVoting.title}
           </Text>
           <Text className={body}>{sharedVoting.lead}</Text>
+          {view.sharedPlan && (
+            <Text className={body}>{sharedVoting.plan(view.sharedPlan)}</Text>
+          )}
           {view.members.map((m, i) => (
             <Choice
               key={m.person}
@@ -310,7 +317,7 @@ function SharedMatches({
   confirm,
 }: {
   view: SessionView
-  films: string[]
+  films: SessionCard[]
   confirm: (id: string) => Promise<void>
 }) {
   const pending = useRef(false)
@@ -337,9 +344,8 @@ function SharedMatches({
           Não deu para confirmar. Tente de novo.
         </Text>
       )}
-      {films.map((id, index) => {
-        const card = view.cards.find((c) => c.id === id)
-        if (!card) return null
+      {films.map((card, index) => {
+        const id = card.id
         return (
           <View key={id} className="gap-1.5">
             <Text className={heading}>{card.title}</Text>
@@ -380,7 +386,10 @@ function Tonight({
       <Text className={label}>{tonightCaption(tonight)}</Text>
       <Text className={heading}>{tonight.title}</Text>
       {voteLines(
-        view.cards.find((card) => card.id === tonight.film)?.namedVotes,
+        (view.sharedCard?.id === tonight.film
+          ? view.sharedCard
+          : view.cards.find((card) => card.id === tonight.film)
+        )?.namedVotes,
       ).map((line) => (
         <Text key={line} className={body}>
           {line}

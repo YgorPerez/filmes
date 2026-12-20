@@ -33,6 +33,7 @@ export type SessionSource = {
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
   readonly canShareVoting?: boolean
+  readonly sharedPlan?: SessionView['sharedPlan']
   readonly responses?: Record<string, Record<string, 'want' | 'willing'>>
   readonly shared?: SessionView['shared']
   /** Who votes on this screen (#2172), her standing Votos by film, while
@@ -136,6 +137,27 @@ const revisionOf = (view: Omit<SessionView, 'revision'>) =>
     .digest('base64url')
     .slice(0, 16)
 
+async function sharedResults(
+  engine: Engine,
+  source: SessionSource,
+  members: SessionView['members'],
+) {
+  const { shared, responses } = source
+  if (!source.canShareVoting || !shared?.choosing || !responses) return {}
+  const matches = await titleCards(
+    engine,
+    null,
+    shared.films.map((id) => ({ id })),
+  )
+  return {
+    matches: matches.map((card, index) => ({
+      ...card,
+      number: index + 1,
+      namedVotes: namedVotes(members, responses[card.id]),
+    })),
+  }
+}
+
 /** The Sessão as `viewer` sees it. */
 export async function sessionView(
   engine: Engine,
@@ -150,6 +172,14 @@ export async function sessionView(
   )
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
+  const turn = source.canShareVoting ? source.shared : undefined
+  const current =
+    turn?.films[turn.at] ??
+    (source.responses && tonight?.confirmed ? tonight.film : undefined)
+  const [extra] =
+    current && !turn?.choosing && !cards.some((c) => c.id === current)
+      ? await titleCards(engine, null, [{ id: current }])
+      : []
   const members = billboard.attendees.map((p) => ({
     person: p.slug,
     name: p.name,
@@ -165,6 +195,16 @@ export async function sessionView(
     members,
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),
+    ...(await sharedResults(engine, source, members)),
+    ...(extra && {
+      sharedCard: {
+        ...extra,
+        number: (turn?.at ?? 0) + 1,
+        ...(source.responses && {
+          namedVotes: namedVotes(members, source.responses[extra.id]),
+        }),
+      },
+    }),
     cards: source.responses
       ? cards.map((card) => ({
           ...card,
@@ -191,13 +231,13 @@ function votingOptions(source: SessionSource, waiting: ReadonlySet<string>) {
 }
 
 function sharedOptions(
-  { canShareVoting, shared, billboard }: SessionSource,
+  { canShareVoting, shared, sharedPlan, billboard }: SessionSource,
   waiting: ReadonlySet<string>,
 ) {
   if (!canShareVoting) return {}
   if (shared) return { shared }
   const { attendees } = billboard
   return attendees.length >= 2 && attendees.every((p) => waiting.has(p.slug))
-    ? { canShareVoting: true as const }
+    ? { canShareVoting: true as const, sharedPlan }
     : {}
 }

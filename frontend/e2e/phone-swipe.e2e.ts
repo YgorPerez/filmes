@@ -5,9 +5,11 @@
 // the Cartaz says "Voltar à votação" (#1530). Each test opens its Session with Pessoas of its own
 // (#1054), so the engine never reuses another test's (#547).
 
+import { recommendSession } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
   callPresente,
+  engineRun,
   expect,
   loginAs,
   loginAsBruno,
@@ -17,6 +19,7 @@ import {
   phoneSwipe,
   recommendNew,
   snap,
+  sessionMenuButton,
   test,
   toStep,
 } from './support'
@@ -52,7 +55,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   else await vote(page, 'Topo')
   const position = (at: number) =>
     phoneSwipe(page)
-      .getByText('Filme ' + at + ' de 3', { exact: true })
+      .getByText('Filme ' + at + ' de 8', { exact: true })
       .first()
   await expect(position(2)).toBeVisible()
   const undo = phoneSwipe(page).getByRole('button', { name: 'Desfazer' })
@@ -69,6 +72,8 @@ async function brunoHandsOff(page: Page, guest: string) {
     await expect(position(at)).toBeVisible()
     await vote(page, 'Não')
   }
+  await expect(position(4)).toBeVisible()
+  await phoneSwipe(page).getByRole('button', { name: 'Passar a vez' }).click()
   await expect(handOff).toBeVisible()
   await expect(page.getByText('1 filme em comum')).toBeVisible()
   await page.getByRole('button', { name: `Sou ${guest}, começar` }).click()
@@ -201,6 +206,9 @@ test(
     await page.goto('/sessoes/nova')
     await callPresente(page, guest.name)
     await recommendWithSwipe(page, '1')
+    await expect(phoneSwipe(page)).toContainText(
+      'A primeira pessoa recebe 8 filmes.',
+    )
     await expect(
       phoneSwipe(page).getByRole('button', { name: 'Votação normal' }),
     ).toBeInViewport()
@@ -211,9 +219,24 @@ test(
     if (test.info().project.name === 'mobile') await start.tap()
     else await start.click()
     await pastTutorial(page)
+    await vote(page, 'Não')
+    await expect(
+      phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
+    ).toBeVisible()
     await vote(page, 'Topo')
     await expect(
+      phoneSwipe(page).getByText(/1 de 3 aceites sugeridos · Passar agora/u),
+    ).toBeVisible()
+    await phoneSwipe(page).getByRole('button', { name: 'Passar a vez' }).click()
+    await expect(
       page.getByRole('heading', { name: 'Passe o celular para ' + host.name }),
+    ).toBeVisible()
+    await page
+      .getByRole('button', { name: 'Sou ' + host.name + ', começar' })
+      .click()
+    await vote(page, 'Topo')
+    await expect(
+      page.getByRole('heading', { name: 'Deu match!' }),
     ).toBeVisible()
   },
 )
@@ -242,7 +265,7 @@ test(
     await pastTutorial(page)
     await choose('Topo')
     await expect(
-      dialog.getByText('Filme 2 de 3', { exact: true }).first(),
+      dialog.getByText('Filme 2 de 11', { exact: true }).first(),
     ).toBeVisible()
     await snap(page, test.info(), 'shared-pass', dialog)
     await choose('Passar a vez')
@@ -260,6 +283,46 @@ test(
     await expect(dialog).toHaveCount(0)
   },
 )
+
+test('large groups see the real supply and capped goal before starting', async ({
+  page,
+}) => {
+  const host = await ownOwner('Sala')
+  await loginAs(page, host.email)
+  const owner = { owner: host.person }
+  const attendees = [host.person]
+  for (let i = 1; i < 9; i++) {
+    attendees.push((await ownPerson('Convidado ' + i, host.person)).person)
+  }
+  for (const [size, goal] of [
+    [6, 6],
+    [9, 8],
+    [2, 3],
+  ] as const) {
+    const { session } = await engineRun((engine) =>
+      engine.run(
+        recommendSession({
+          attendees: attendees.slice(0, size),
+          count: 5,
+          ...(size === 2 && { maxDuration: 86 }),
+        }),
+        owner,
+      ),
+    )
+    await page.goto('/sessoes/' + session.id)
+    await expect(sessionMenuButton(page)).toBeVisible()
+    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    await expect(phoneSwipe(page)).toContainText(
+      size === 2
+        ? 'Só 1 filme atende ao pedido'
+        : 'A primeira pessoa recebe 20 filmes.',
+    )
+    if (size > 2)
+      await expect(phoneSwipe(page)).toContainText(
+        'Sugestão: aceite ' + goal + '.',
+      )
+  }
+})
 
 async function threeSurvivors(page: Page) {
   const guest = await ownPerson('Escolha')
