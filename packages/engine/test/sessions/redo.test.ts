@@ -37,6 +37,7 @@ import {
   sessionRedoRequest,
   latestVotes,
   nextDeck,
+  sharedResponses,
   undoNo,
   billboard,
   nominateFilm,
@@ -1223,6 +1224,36 @@ describe('votes', () => {
     deck.map((film) => film.id)
 
   describe('the voting loop', () => {
+    test.each(['want', 'willing'] as const)(
+      'a shared %s counts as yes and survives a reread',
+      async (response) => {
+        const fixture = useFixture()
+        const { id, f, owner } = await voteLoopOpen(fixture, ['dono', 'iara'])
+        const film = f[0]!
+        for (const person of [owner, 'iara']) {
+          await fixture.ok(
+            castVotes({
+              session: id,
+              person,
+              version: 1,
+              votes: [
+                {
+                  film,
+                  vote: 'yes',
+                  response: person === owner ? response : 'willing',
+                },
+              ],
+            }),
+          )
+        }
+        const front = await frontOf(fixture, id)
+        expect(sharedResponses(front)[film]).toEqual({
+          [owner]: response,
+          iara: 'willing',
+        })
+        expect((await fixture.ok(sessionTonight(id)))?.film).toBe(film)
+      },
+    )
     test('a turn has the size of the list asked', async () => {
       const fixture = useFixture()
       const five = await voteLoopOpen(fixture)

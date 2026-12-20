@@ -108,7 +108,13 @@ export function VoteCard({
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
       <CardPoster film={film} top={top !== undefined} />
-      {top?.stamp && <SwipeStamp vote={top.stamp} near={top.near} />}
+      {top?.stamp && (
+        <SwipeStamp
+          shared={!!film.namedVotes}
+          vote={top.stamp}
+          near={top.near}
+        />
+      )}
       {/* The card behind keeps its words out of sight until it comes up:
           a drag shows its poster at the edge, not a second title and
           reason through the gap (#1298). */}

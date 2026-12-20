@@ -7,7 +7,8 @@ import type { PlaybackPreferences } from './settings'
 import {
   keepsFollowing,
   type SessionView,
-  type SessionVote,
+  type SharedVote,
+  type SharedAction,
 } from './session-view.ts'
 import {
   launchViewers,
@@ -509,8 +510,10 @@ export function finderClient(request: Request) {
       id: string,
       revision?: string,
       person?: string,
+      shared = false,
     ): Promise<SessionView | null> {
       const read = (await request('sessao-ler', {
+        ...(shared && { shared }),
         session: id,
         ...(revision && { revision }),
         ...(person && { person }),
@@ -523,9 +526,16 @@ export function finderClient(request: Request) {
       session: string,
       person: string,
       film: string,
-      vote: SessionVote,
+      vote: SharedVote,
+      shared?: SharedAction,
     ) {
-      await request('sessao-votar', { session, person, film, vote })
+      await request('sessao-votar', {
+        session,
+        person,
+        film,
+        vote,
+        ...(shared && { shared }),
+      })
     },
     /** Hoje é este, in the Sessão this TV opened (ADR 0014). */
     async confirmTonight(this: void, session: string, film: string) {

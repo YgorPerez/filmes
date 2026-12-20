@@ -209,10 +209,17 @@ export type FeedbackActionCommand = Command<
 >
 
 export const phoneVotesInput = input(
-  { person: 'presente', undo: 'desfazer', request: 'pedido' },
+  {
+    person: 'presente',
+    undo: 'desfazer',
+    request: 'pedido',
+    shared: 'compartilhada',
+  },
   {
     moods: 'pedir-clima',
     yes: 'sim',
+    want: 'quero',
+    willing: 'topo',
     no: 'nao',
     like: 'gostei',
     dislike: 'naogostei',

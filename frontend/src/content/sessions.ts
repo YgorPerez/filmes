@@ -255,6 +255,7 @@ export const readSessionEdit = createServerFn({ method: 'GET' })
 /** What the phone asks the next turn of: the Session, whose turn came
  * before (null at the start), whether she goes again, and who is away. */
 type PhoneDealInput = {
+  starter?: string
   session: string
   after: string | null
   again: boolean
@@ -274,6 +275,7 @@ function dealInput(value: unknown): PhoneDealInput {
   const away = Array.isArray(v.away) ? v.away.filter(slug).slice(0, 50) : []
   return {
     session: v.session,
+    ...(slug(v.starter) && { starter: v.starter as string }),
     after: slug(v.after) ? (v.after as string) : null,
     again: v.again === true,
     away: away as string[],

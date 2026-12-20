@@ -119,18 +119,19 @@ export function ownName(base: string): string {
 
 const ownPeople = new Map<string, { person: string; name: string }>()
 
-/** A Pessoa of this run of the test alone (`ownName`), created by Bruno
+/** A Pessoa of this run of the test alone (`ownName`), created by the Dono
  * the first time it is asked for: a guest's Votos, Já vi and Trocados, or
  * a Session the engine reuses for the same Presentes (#547), never reach
  * another test (#1054). Gives her slug and name. */
 export async function ownPerson(
   base: string,
+  owner = 'bruno',
 ): Promise<{ person: string; name: string }> {
   const name = ownName(base)
   const known = ownPeople.get(name)
   if (known) return known
   const { person } = await engineRun((engine) =>
-    engine.run(personCreate({ name }), { owner: 'bruno' }),
+    engine.run(personCreate({ name }), { owner }),
   )
   const own = { person, name }
   ownPeople.set(name, own)
@@ -406,7 +407,7 @@ export async function pastPhoneSwipe(page: Page) {
   const swipe = phoneSwipe(page)
   const out = page
     .getByRole('button', { name: 'Pular', exact: true })
-    .or(page.getByRole('link', { name: 'Sair e ver a lista' }))
+    .or(page.getByRole('link', { name: 'Voltar ao Cartaz' }))
     .or(page.getByRole('button', { name: 'Ver o Cartaz' }))
   for (let moves = 0; moves < 5; moves++) {
     await expect
