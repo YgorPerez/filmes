@@ -2705,6 +2705,23 @@ function SharedTurnCard({
   )
 }
 
+function MatchPoster({ film }: { film: PhoneFilm }) {
+  return (
+    <div className="w-20 shrink-0">
+      <TapeCase
+        cover={
+          <PosterCover
+            src={film.card?.poster ?? null}
+            title={film.title}
+            alt=""
+            sizes="80px"
+          />
+        }
+      />
+    </div>
+  )
+}
+
 function SharedMatches({
   films,
   choose,
@@ -2732,18 +2749,7 @@ function SharedMatches({
       <div className="flex w-full max-w-[28rem] flex-col gap-lg text-left">
         {films.map((film) => (
           <div key={film.id} className="flex items-center gap-md">
-            <div className="w-20 shrink-0">
-              <TapeCase
-                cover={
-                  <PosterCover
-                    src={film.card?.poster ?? null}
-                    title={film.title}
-                    alt=""
-                    sizes="80px"
-                  />
-                }
-              />
-            </div>
+            <MatchPoster film={film} />
             <div className="flex flex-col items-start gap-xs">
               <h3 className="text-title-m">{film.title}</h3>
               {voteLines(film.namedVotes).map((line) => (
