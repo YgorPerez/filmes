@@ -931,8 +931,13 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
   const line = episodeLine(props)
   return (
     <>
-      {props.details?.title}
-      {line && <span className="text-fg-2">{' · ' + line}</span>}
+      {props.episode && (
+        <span className="@lg:hidden">{props.episode.code}</span>
+      )}
+      <span className={props.episode ? 'hidden @lg:inline' : undefined}>
+        {props.details?.title}
+        {line && <span className="text-fg-2">{' · ' + line}</span>}
+      </span>
     </>
   )
 }
@@ -1612,19 +1617,26 @@ function Loading({
   local,
   step,
   details,
+  episode,
+  player,
 }: {
+  player: PlayerControls
+  episode?: Props['episode']
   local?: boolean
   step: string | null
   details: Props['details']
 }) {
-  if (step)
+  const status = player.recovering || step
+  if (status)
     return (
       <LoadingScreen
         local={local}
-        title={details?.title}
+        title={episode?.code ?? details?.title}
         backdrop={details?.backdrop ?? details?.poster}
-        step={step}
-      />
+        step={status}
+      >
+        {player.recovering && <RecoveryActions player={player} />}
+      </LoadingScreen>
     )
   return (
     <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
@@ -1683,10 +1695,8 @@ function PlaybackControls({
 }
 
 function RecoveryActions({ player }: { player: PlayerControls }) {
-  if (!player.recovering) return null
   return (
-    <div className="absolute inset-x-0 bottom-4 z-30 flex flex-wrap items-center justify-center gap-3 bg-canvas p-3 text-fg">
-      <span role="status">{player.recovering}</span>
+    <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
       <button
         className={tap + ' px-4 py-2'}
         type="button"
@@ -1716,7 +1726,7 @@ function Skin(props: Props) {
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
-  const notice = useSwitchNotice(source, Boolean(step))
+  const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   useEffect(() => reveal(frame), [frame])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
@@ -1738,6 +1748,8 @@ function Skin(props: Props) {
           />
           <GoogleCast />
           <Loading
+            player={player}
+            episode={props.episode}
             local={Boolean(source.local)}
             // A source swapped on its own, or a start over that saves
             // nothing, is said before the step (#2092).
@@ -1754,7 +1766,6 @@ function Skin(props: Props) {
             tell={notice.tell}
           />
           <SwitchNotice text={notice.text} />
-          <RecoveryActions player={player} />
           <Shortcuts />
           <StatusAnnouncer />
         </Container>
@@ -1801,7 +1812,7 @@ function SwitchNotice({ text }: { text: string | null }) {
   return (
     <p
       role="status"
-      className="pointer-events-none absolute top-4 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-sm bg-canvas/85 px-3 py-2 text-center text-body-m text-fg"
+      className="pointer-events-none absolute top-1 right-2 left-28 z-30 line-clamp-2 rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @max-lg:group-has-[[data-skip]]/player:right-36 @lg:top-4 @lg:right-auto @lg:left-1/2 @lg:max-w-[calc(100%-14rem)] @lg:-translate-x-1/2 @lg:px-3 @lg:py-2 @lg:text-body-m"
     >
       {text}
     </p>
@@ -1923,12 +1934,12 @@ export default function FinderPlayer(props: FinderPlayerProps) {
   if (source) return <Skin {...props} source={source} />
   return (
     <div ref={reveal} data-theme="dark" className={frameClass}>
-      <LoadingScreen
-        title={details?.title}
-        backdrop={details?.backdrop ?? details?.poster}
+      <Loading
+        player={props.player}
+        episode={props.episode}
+        details={details}
         step="Procurando fonte"
       />
-      <RecoveryActions player={props.player} />
     </div>
   )
 }

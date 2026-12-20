@@ -1091,7 +1091,12 @@ function useSource(
       remaining: mediaFailed ? source?.remaining : undefined,
       signal: work.signal,
       links: manual ? [] : links.current,
-      progress: () => setRecovering(attemptNote(tried.current + 1)),
+      progress: () =>
+        setRecovering(
+          tried.current === 0 && !source
+            ? 'Procurando fonte'
+            : attemptNote(tried.current + 1),
+        ),
       exclude: (id: string, reason: string) => {
         if (reason === 'preparing') preparing.current.add(id)
         else failedFiles.current.add(id)
