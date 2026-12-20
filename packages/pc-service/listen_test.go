@@ -207,7 +207,7 @@ func TestFfmpegListensToALink(t *testing.T) {
 	if err := os.WriteFile(dub, pcm(speechSignal()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	encode := exec.Command(bin, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=5:size=160x90:rate=5",
+	encode := exec.Command(bin, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=5:size=160x90:rate=24000/1001",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-i", srt,
 		"-f", "s16le", "-ar", fmt.Sprint(SpeechRate), "-ac", "1", "-i", dub,
 		"-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map", "1", "-c:a:1", "pcm_s16le",
@@ -233,8 +233,10 @@ func TestFfmpegListensToALink(t *testing.T) {
 		query := url.Values{"src": {server.URL + "/d/X/film.mkv"}, "scene": {tc.scene}, "language": {tc.lang}}
 		w := request(g, "GET", listenPath+"?"+query.Encode(), map[string]string{"Origin": site})
 		var result struct {
-			Audio  *string
-			Speech [][2]int
+			Audio    *string
+			VideoFPS float64
+			Streams  int
+			Speech   [][2]int
 		}
 		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil {
 			t.Fatalf("scene %+v: %s", tc, w.Body.String())
@@ -245,7 +247,7 @@ func TestFfmpegListensToALink(t *testing.T) {
 			}
 			continue
 		}
-		if result.Audio == nil || *result.Audio != tc.lang || len(result.Speech) == 0 || math.Abs(float64(result.Speech[0][0]-tc.start)) > speechFrameMs {
+		if result.Streams != 3 || result.VideoFPS != 24000.0/1001 || result.Audio == nil || *result.Audio != tc.lang || len(result.Speech) == 0 || math.Abs(float64(result.Speech[0][0]-tc.start)) > speechFrameMs {
 			t.Fatalf("scene %+v: %s", tc, w.Body.String())
 		}
 	}

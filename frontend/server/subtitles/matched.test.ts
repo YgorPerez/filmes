@@ -67,3 +67,64 @@ test('rechecks a plausible early frame rate against longer dialogue and retains 
   expect(error(refined)).toBeLessThan(150)
   expect(fit(80, refined)).toBeNull()
 })
+
+test('a release rate breaks an opening near tie but later dialogue can disprove it', () => {
+  const cues = speech.map((pair) => pair.map((ms) => ms + 3200))
+  const opening = { speech: speech.slice(0, 20), cues: cues.slice(0, 20) }
+  const rates = { subtitleFps: 24, videoFps: 23.976 }
+  const initial = liveAlignment({ ...opening, ...rates }, true)!.alignment!
+  expect(initial.ratio).toBeCloseTo(1.001, 10)
+  for (const videoFps of [undefined, 0, 23.99, Infinity, 'bad']) {
+    expect(
+      liveAlignment({ ...opening, subtitleFps: 24, videoFps }, true)?.alignment,
+    ).toEqual({ ratio: 1, offset: -3200 })
+  }
+  const later = {
+    speech: speech.map((pair) => pair.map((ms) => ms + 3600000)),
+    cues: cues.map((pair) => pair.map((ms) => ms + 3600000)),
+  }
+  expect(
+    liveAlignment({ ...later, ...rates, previous: initial }, true)?.alignment,
+  ).toEqual({ ratio: 1, offset: -3200 })
+})
+
+test('both directions of film and PAL conversion follow the exact media clock', () => {
+  const film = 24000 / 1001
+  for (const [subtitleFps, videoFps] of [
+    [25, film],
+    [film, 25],
+    [24, 25],
+    [25, 24],
+    [film, 24],
+    [24, film],
+  ] as const) {
+    const cues = speech.map((pair) =>
+      pair.map((ms) =>
+        Math.round(((ms + 5400000 + 3000) * videoFps) / subtitleFps),
+      ),
+    )
+    const late = speech.map((pair) => pair.map((ms) => ms + 5400000))
+    const fit = liveAlignment(
+      { speech: late, cues, subtitleFps, videoFps },
+      true,
+    )?.alignment
+    expect(fit?.ratio).toBeCloseTo(subtitleFps / videoFps, 10)
+    expect(fit?.offset).toBe(-3000)
+  }
+})
+
+test('a later scene can restore the original clock when an opening correction was misleading', () => {
+  const later = speech.map((pair) => pair.map((ms) => ms + 3600000))
+  const rates = { subtitleFps: 24, videoFps: 23.976 }
+  expect(
+    liveAlignment(
+      {
+        speech: later,
+        cues: later,
+        ...rates,
+        previous: { ratio: 1.001, offset: -3200 },
+      },
+      true,
+    )?.alignment,
+  ).toEqual({ ratio: 1, offset: 0 })
+})

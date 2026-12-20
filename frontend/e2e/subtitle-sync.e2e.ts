@@ -25,12 +25,7 @@ const speech = Array.from({ length: 40 }, (_, i) => {
   return [start, start + 1000 + (i % 5) * 300]
 })
 
-async function motorDialogue(
-  page: Page,
-  streams: number,
-  embedded = false,
-  pending?: Promise<void>,
-) {
+async function motorScene(page: Page, streams: number) {
   await page.addInitScript(() => localStorage.setItem('finder-motor', '1'))
   await page.route(/^http:\/\/127\.0\.0\.1:11471\//, (route) => {
     const url = new URL(route.request().url())
@@ -39,9 +34,18 @@ async function motorDialogue(
       json:
         url.pathname === '/filmes'
           ? { service: 'filmes-motor', ready: true }
-          : { audio: 'en', streams, speech },
+          : { audio: 'en', streams, speech, videoFps: 24000 / 1001 },
     })
   })
+}
+
+async function motorDialogue(
+  page: Page,
+  streams: number,
+  embedded = false,
+  pending?: Promise<void>,
+) {
+  await motorScene(page, streams)
   const url = '/api/legendas/' + dialogue + '.vtt'
   await page.route('**' + url, (route) =>
     route.fulfill({
@@ -65,7 +69,12 @@ async function motorDialogue(
           json: { alignment: { ratio: 1, offset: -2000 } },
         })
       }
-      expect(body.alignment).toEqual({ subtitle: dialogue, speech })
+      expect(body.alignment).toEqual({
+        subtitle: dialogue,
+        speech,
+        videoFps: 24000 / 1001,
+        subtitleFps: 25,
+      })
       await pending
       return route.fulfill({
         json: { alignment: { ratio: 1.04, offset: -3160 } },
@@ -76,7 +85,7 @@ async function motorDialogue(
         delay: 0,
         subtitles: embedded
           ? []
-          : [{ id: dialogue, url, language: 'pt-BR', match: 'hash' }],
+          : [{ id: dialogue, url, fps: 25, language: 'pt-BR', match: 'hash' }],
       },
     })
   })

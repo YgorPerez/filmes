@@ -85,6 +85,7 @@ export type ExternalSubtitle = {
   id: string
   provider?: string
   release?: string
+  fps?: number
   hearingImpaired?: boolean
   url: string
   language: string

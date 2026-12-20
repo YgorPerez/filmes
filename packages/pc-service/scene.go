@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -20,20 +22,31 @@ func (l *Listening) scene(w http.ResponseWriter, r *http.Request, input string) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, l.ffprobe, "-v", "error", "-protocol_whitelist", "http,https,tcp,tls", "-select_streams", "a", "-show_entries", "stream=index:stream_tags=language", "-of", "json", input)
+	cmd := exec.CommandContext(ctx, l.ffprobe, "-v", "error", "-protocol_whitelist", "http,https,tcp,tls", "-show_entries", "stream=index,codec_type,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic:stream_tags=language", "-of", "json", input)
 	hideChild(cmd)
 	data, err := cmd.Output()
-	var p probed
+	var p struct{ Streams []sceneStream }
 	if err != nil || json.Unmarshal(data, &p) != nil {
 		jsonError(w, 502, "probe")
 		return
 	}
+	var videos, tracks []sceneStream
+	for _, stream := range p.Streams {
+		switch stream.Type {
+		case "audio":
+			tracks = append(tracks, stream)
+		case "video":
+			if stream.Disposition["attached_pic"] == 0 {
+				videos = append(videos, stream)
+			}
+		}
+	}
 	wanted := q.Get("language")
 	index := -1
 	language := ""
-	for _, s := range p.Streams {
+	for _, s := range tracks {
 		tag := trackLanguage(s.Tags["language"])
-		if len(p.Streams) > 1 && (wanted == "" || wanted != tag) {
+		if len(tracks) > 1 && (wanted == "" || wanted != tag) {
 			continue
 		}
 		if index >= 0 || (wanted != "" && tag != "" && tag != wanted) {
@@ -60,5 +73,32 @@ func (l *Listening) scene(w http.ResponseWriter, r *http.Request, input string) 
 		spans[i][0] += 1000 * start
 		spans[i][1] += 1000 * start
 	}
-	writeJSON(w, map[string]any{"audio": language, "streams": len(p.Streams), "speech": spans})
+	answer := map[string]any{"audio": language, "streams": len(tracks), "speech": spans}
+	if len(videos) == 1 {
+		v := videos[0]
+		avg, nominal := rate(v.Average), rate(v.Nominal)
+		if avg > 0 && math.Abs(avg-nominal) < 0.0001 {
+			answer["videoFps"] = avg
+		}
+	}
+	writeJSON(w, answer)
+}
+
+type sceneStream struct {
+	Index       int
+	Type        string `json:"codec_type"`
+	Average     string `json:"avg_frame_rate"`
+	Nominal     string `json:"r_frame_rate"`
+	Tags        map[string]string
+	Disposition map[string]int
+}
+
+func rate(fraction string) float64 {
+	a, b, _ := strings.Cut(fraction, "/")
+	n, errN := strconv.Atoi(a)
+	d, errD := strconv.Atoi(b)
+	if errN != nil || errD != nil || n <= 0 || d <= 0 {
+		return 0
+	}
+	return float64(n) / float64(d)
 }

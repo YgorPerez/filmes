@@ -22,7 +22,7 @@ data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOr
 data class ExternalSubtitle(
     val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null,
     val provider: String? = null, val release: String? = null, val hearingImpaired: Boolean = false,
-    val synced: Boolean = false, val raw: String? = null
+    val synced: Boolean = false, val raw: String? = null, val fps: Double? = null
 ) {
     /** What it is (#2047), the web's `externalLabel` (packages/finder/subtitles.ts): "do título · Subdl · Film.720p". */
     val label: String get() {
@@ -39,7 +39,7 @@ data class ExternalSubtitle(
     /** As the server sent it, to keep it with the source. */
     fun json(): JSONObject = JSONObject().put("url", url.removePrefix(ORIGIN)).put("language", language)
         .put("match", origin.name.lowercase()).put("note", note).put("provider", provider).put("release", release)
-        .put("hearingImpaired", hearingImpaired).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
+        .put("hearingImpaired", hearingImpaired).put("fps", fps).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
 
     companion object {
         /** The server's list; an entry it cannot read is skipped. */
@@ -57,7 +57,8 @@ data class ExternalSubtitle(
             val raw = text("raw")?.takeIf { it.startsWith("/api/legendas/") }
             ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin,
                 text("note"), text("provider"), text("release"), item.optBoolean("hearingImpaired"),
-                item.optBoolean("synced") && raw != null, raw?.let { ORIGIN + it })
+                item.optBoolean("synced") && raw != null, raw?.let { ORIGIN + it },
+                item.optDouble("fps").takeIf { it.isFinite() && it > 0 })
         }
 
         /** Which track Media3 side-loaded from [ExternalSubtitle.id]; the file's own otherwise. */

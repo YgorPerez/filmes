@@ -14,7 +14,7 @@ internal data class SpeechFit(val ratio: Double, val offset: Long) {
             val fit = answer.optJSONObject("alignment") ?: return null
             val ratio = fit.optDouble("ratio")
             val offset = fit.optLong("offset", Long.MAX_VALUE)
-            if (ratio !in 0.95..1.05 || offset !in -120000L..120000L || (ratio == 1.0 && offset == 0L)) return null
+            if (ratio !in 0.95..1.05 || offset !in -120000L..120000L) return null
             return SpeechFit(ratio, offset)
         }
     }
@@ -32,6 +32,7 @@ internal class SpeechSync(
     private val changed: () -> Unit,
 ) {
     private var pair: Pair<Track, Track>? = null
+    private var videoFps: Float? = null
     private var observed: CueIntervals? = null
     private var pending = false
     private var window = 0
@@ -40,6 +41,9 @@ internal class SpeechSync(
 
     fun select(tracks: Tracks) {
         fun selected(type: Int) = tracks.available(type).firstOrNull { it.group.isTrackSelected(it.index) }
+        videoFps = tracks.available(C.TRACK_TYPE_VIDEO)
+            .filter { it.group.isTrackSelected(it.index) }
+            .map { it.format.frameRate }.distinct().singleOrNull()?.takeIf { it.isFinite() && it > 0 }
         val audio = selected(C.TRACK_TYPE_AUDIO)
         val text = selected(C.TRACK_TYPE_TEXT)
         val next = if (audio != null && text != null &&
@@ -68,6 +72,7 @@ internal class SpeechSync(
         // Only an unaligned title match has its original timeline in the provider cache.
         val id = if (subtitle?.origin == SubtitleOrigin.IMDB && !subtitle.synced)
             subtitle.url.substringAfterLast('/').removeSuffix(".vtt") else null
+        val releaseFps = subtitle?.takeUnless { it.synced }?.fps
         if (id == null) observed = CueIntervals()
         else if (!id.matches(Regex("[a-f0-9]{32}"))) return
         playback.speech = HeardSpeech(query) { source, generation, spans ->
@@ -78,7 +83,7 @@ internal class SpeechSync(
                     pending = false
                     nextCheck = 0L
                 }
-                if (!pending && spans.last()[1] >= nextCheck) ask(source, generation, id, spans)
+                if (!pending && spans.last()[1] >= nextCheck) ask(source, generation, id, spans, releaseFps)
             }
         }
     }
@@ -87,7 +92,7 @@ internal class SpeechSync(
         if (playback.speech != null && timeUs >= 0) observed?.update(timeUs / 1000, visible)
     }
 
-    private fun ask(source: HeardSpeech, generation: Int, id: String?, spans: List<LongArray>) {
+    private fun ask(source: HeardSpeech, generation: Int, id: String?, spans: List<LongArray>, releaseFps: Double?) {
         val cues = observed?.closed?.toList()
         if (cues != null && cues.size < 20) return
         pending = true
@@ -95,8 +100,11 @@ internal class SpeechSync(
         // One early retry for an inconclusive opening, then at most once per minute of playback.
         val end = spans.last()[1]
         nextCheck = end + if (previous == null && spans.size == 20) 0 else 60_000
+        val video = videoFps
         worker.execute {
             val alignment = JSONObject().put("speech", JSONArray(spans))
+            if (video != null && releaseFps != null)
+                alignment.put("videoFps", video.toDouble()).put("subtitleFps", releaseFps)
             if (previous != null) alignment.put("previous", JSONObject()
                 .put("ratio", previous.ratio).put("offset", previous.offset))
             if (cues != null) alignment.put("cues", JSONArray(cues))
@@ -108,7 +116,7 @@ internal class SpeechSync(
                     pending = false
                     if (result != null && result != previous) {
                         nextCheck = end + 60_000
-                        playback.fit = result
+                        playback.fit = result.takeUnless { it.ratio == 1.0 && it.offset == 0L }
                         changed()
                     }
                 }

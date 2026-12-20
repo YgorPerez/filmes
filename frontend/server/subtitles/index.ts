@@ -54,7 +54,7 @@ async function offersOf(
   language: string,
   ask: (signal: AbortSignal) => Promise<Offer[]>,
 ): Promise<Offer[] | null> {
-  const key = `v2 ${name} ${language} ${resource(query)}`
+  const key = `v3 ${name} ${language} ${resource(query)}`
   const known = store().lookup(key, LOOKUP_AGE)
   if (known) return JSON.parse(known) as Offer[]
   try {

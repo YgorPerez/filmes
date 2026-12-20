@@ -41,8 +41,8 @@ class MatchedPlaybackTest {
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
             if (origin == SubtitleOrigin.EMBEDDED) return FoundSubtitles(emptyList())
             val path = "$ORIGIN/api/legendas/"
-            return FoundSubtitles(listOf(ExternalSubtitle("track", "$path${"a".repeat(32)}.vtt", "pt", origin,
-                synced = origin == SubtitleOrigin.IMDB, raw = "$path${"b".repeat(32)}.vtt")))
+            return FoundSubtitles(listOf(ExternalSubtitle("finder-${origin.name.lowercase()}-0", "$path${"a".repeat(32)}.vtt", "pt", origin,
+                synced = origin == SubtitleOrigin.IMDB, fps = if (origin == SubtitleOrigin.IMDB) 25.0 else null, raw = "$path${"b".repeat(32)}.vtt")))
         }
         lateinit var evidence: JSONObject
         override fun alignSpeech(device: String, body: JSONObject): JSONObject {
@@ -53,7 +53,7 @@ class MatchedPlaybackTest {
     }
 
     private fun selected(id: String, mime: String, flags: Int = 0) = Tracks.Group(
-        TrackGroup(Format.Builder().setId(id).setSelectionFlags(flags).setSampleMimeType(mime).build()), false,
+        TrackGroup(Format.Builder().setId(id).setFrameRate(24f).setSelectionFlags(flags).setSampleMimeType(mime).build()), false,
         intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
 
     @Test fun embeddedOffset() = viewing(SubtitleOrigin.EMBEDDED, 1.0)
@@ -114,7 +114,7 @@ class MatchedPlaybackTest {
         }
         previousCue()
         val dub = selected("pt", "audio/aac")
-        PlayerEvents.listener.onTracksChanged(Tracks(listOf(dub, selected(id, "text/vtt"))))
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(selected("video", "video/avc"), dub, selected(id, "text/vtt"))))
         fun place(ms: Long) = Player.PositionInfo(null, 0, item, null, 0, ms, ms, -1, -1)
         if (origin == SubtitleOrigin.EMBEDDED) {
             previousCue()

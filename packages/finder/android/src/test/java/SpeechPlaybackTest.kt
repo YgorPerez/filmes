@@ -33,7 +33,7 @@ class SpeechPlaybackTest {
         lateinit var answer: (JSONObject?) -> Unit
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(listOf(ExternalSubtitle("finder-imdb-0", "$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB)))
+            FoundSubtitles(ExternalSubtitle.list(org.json.JSONArray("""[{"url":"/api/legendas/${"a".repeat(32)}.vtt","language":"pt","match":"imdb","fps":25}]""")))
         val sent = mutableListOf<JSONObject>()
         override fun alignSpeech(device: String, body: JSONObject): JSONObject {
             sent += body
@@ -43,7 +43,7 @@ class SpeechPlaybackTest {
     }
 
     private fun selected(id: String, mime: String, flags: Int = 0) = Tracks.Group(
-        TrackGroup(Format.Builder().setId(id).setSelectionFlags(flags).setSampleMimeType(mime).build()), false,
+        TrackGroup(Format.Builder().setId(id).setFrameRate(24000f / 1001).setSelectionFlags(flags).setSampleMimeType(mime).build()), false,
         intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
 
     @Test fun phone() = firstViewing(false)
@@ -80,7 +80,7 @@ class SpeechPlaybackTest {
         val audio = selected("en", "audio/aac")
         PlayerEvents.listener.onTracksChanged(Tracks(listOf(audio, selected(id, "text/vtt", C.SELECTION_FLAG_FORCED))))
         assertNull(playback.speech)
-        PlayerEvents.listener.onTracksChanged(Tracks(listOf(audio, selected(id, "text/vtt"))))
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(selected("video", "video/avc"), audio, selected(id, "text/vtt"))))
         if (!autosync) {
             assertNull(playback.speech)
             controller.pause().stop().destroy()
@@ -96,7 +96,9 @@ class SpeechPlaybackTest {
         assertNull(playback.syncState(id))
         hear(14_000)
         val evidence = screen.sent.last().getJSONObject("alignment")
-        assertEquals(setOf("subtitle", "speech"), evidence.keys().asSequence().toSet())
+        assertEquals(25.0, evidence.getDouble("subtitleFps"), 0.0)
+        assertEquals(23.976, evidence.getDouble("videoFps"), 0.0001)
+        assertEquals(setOf("subtitle", "speech", "subtitleFps", "videoFps"), evidence.keys().asSequence().toSet())
         assertEquals(500L, evidence.getJSONArray("speech").getJSONArray(0).getLong(0))
         assertEquals(SyncState.SYNCED, playback.syncState(id))
         playback.shiftSubtitles(200)
