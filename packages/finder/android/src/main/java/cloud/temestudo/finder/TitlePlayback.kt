@@ -187,23 +187,32 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         syncControls(formatId)?.takeUnless { it == SyncState.PENDING }
 
     /** Undo remains available while collecting speech, including between inconclusive replies. */
-    internal fun syncControls(formatId: String?): SyncState? {
-        speechSync?.state(formatId)?.let { return it }
+    internal fun syncControls(formatId: String?): SyncState? =
+        referenceState(formatId) ?: speechSync?.state(formatId)
+
+    /** A server-aligned track has a separate original file, even while speech checks its timing. */
+    internal fun referenceState(formatId: String?): SyncState? {
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
         return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
     internal fun undoSync(media: Player, formatId: String?) {
-        speechSync?.let { if (it.state(formatId) != null) return it.reset(true) }
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
+        if (subtitle == null) {
+            speechSync?.let { if (it.state(formatId) != null) it.reset(true) }
+            return
+        }
         retime(media, subtitle, subtitle.raw!!, true)
     }
 
     /** Sincronizar de novo: aligned again on the lines around the second the film is at, not saved. */
     internal fun syncAgain(media: Player, formatId: String?) {
-        speechSync?.let { if (it.state(formatId) != null) return it.reset(false) }
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
+        if (subtitle == null) {
+            speechSync?.let { if (it.state(formatId) != null) it.reset(false) }
+            return
+        }
         retime(media, subtitle, subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000, false)
     }
 
@@ -213,6 +222,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
      * and label, so the viewer's choice of it holds; the delay still moves it.
      */
     private fun retime(media: Player, subtitle: ExternalSubtitle, file: String, raw: Boolean) {
+        speechSync?.select(Tracks.EMPTY)
         loaded[subtitle.id] = file
         if (raw) undone += subtitle.id else undone -= subtitle.id
         val playing = media.playWhenReady
@@ -258,6 +268,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private var last: CueGroup = CueGroup.EMPTY_TIME_ZERO
 
     override fun onCues(cueGroup: CueGroup) {
+        playback()?.speechSync?.cue(cueGroup.presentationTimeUs, cueGroup.cues.isNotEmpty())
         last = cueGroup
         send()
     }

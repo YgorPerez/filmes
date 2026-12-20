@@ -27,6 +27,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
+private fun manualTracks(): Tracks {
+    fun selected(id: String, mime: String) = Tracks.Group(
+        TrackGroup(Format.Builder().setId(id).setSampleMimeType(mime).build()), false,
+        intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+
+    return Tracks(listOf(selected("en", "audio/aac"), selected("1:finder-imdb-0", "text/vtt")))
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class ManualSyncTest {
@@ -56,12 +64,8 @@ class ManualSyncTest {
         }
     }
 
-    private fun selected(id: String, mime: String) = Tracks.Group(
-        TrackGroup(Format.Builder().setId(id).setSampleMimeType(mime).build()), false,
-        intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
-
     private val main = shadowOf(Looper.getMainLooper())
-    private val tracks = Tracks(listOf(selected("en", "audio/aac"), selected("1:finder-imdb-0", "text/vtt")))
+    private val tracks = manualTracks()
 
     private fun viewing(tv: Boolean = false, delay: Long = 300, run: Screen.(TitlePlayback) -> Unit) {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
@@ -184,6 +188,38 @@ class ManualSyncTest {
         viewing(delay = restored) { playback ->
             playback.assertLineAt(50_400)
             assertTrue(saved.isEmpty())
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class ReferenceControlsTest {
+    @Test fun undoRestoresTheRawFileWhileCheckingAnAlreadyAlignedReference() {
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        try {
+            val tracks = manualTracks()
+            val media = object : ForwardingPlayer(player) {
+                override fun getCurrentTracks() = tracks
+            }
+            val playback = TitlePlayback(null)
+            val subtitle = ExternalSubtitle("finder-imdb-0", "$ORIGIN/aligned.vtt", "pt", SubtitleOrigin.IMDB,
+                synced = true, raw = "$ORIGIN/original.vtt")
+            playback.open(media, "https://fixture.test/film", listOf(subtitle))
+            playback.speechSync = SpeechSync(playback, JSONObject(), listOf(subtitle),
+                android.os.Handler(Looper.getMainLooper()), { it.run() }, { JSONObject() }, {})
+            playback.speechSync!!.select(tracks)
+            fun sync() = trackSections(media, playback) {}.single { it.key == "sync" }
+            fun loaded() = player.currentMediaItem!!.localConfiguration!!.subtitleConfigurations.single().uri.toString()
+            player.seekTo(42_000)
+            sync().choices.first { it.label == "Desfazer" }.pick()
+            assertEquals(subtitle.raw, loaded())
+            playback.speechSync!!.select(tracks)
+            assertNull(playback.speech)
+            sync().choices.single().pick()
+            assertEquals("$ORIGIN/aligned.vtt?desde=42", loaded())
+        } finally {
+            player.release()
         }
     }
 }
