@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { listenTo, readingToSend, readLocally } from './local-reading.ts'
+import { readLocally } from './local-reading.ts'
 import type { LocalService } from './local-service.ts'
 
 const motor: LocalService = {
@@ -31,64 +31,42 @@ void test('the Motor is asked for what it read of the file the player reads', as
       vtt: 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi',
     },
   })
-  const read = await listenTo(motor, src, fetcher)
+  const signal = new AbortController().signal
+  const read = await readLocally(motor, src, signal, fetcher)
   assert.deepEqual(calls, [asked])
-  assert.deepEqual(read?.speech, [[1000, 2500]])
-  assert.equal(read?.track?.language, 'en')
-  // Stremio's service reads nothing.
+  assert.ok(read)
+  assert.equal(read.language, 'en')
   assert.equal(
-    await listenTo({ ...motor, kind: 'stremio' }, src, fetcher),
-    null,
+    await readLocally({ ...motor, kind: 'stremio' }, src, signal, fetcher),
+    undefined,
   )
 })
 
-void test('only what the server asked for is sent: speech, the track, or that there is none', () => {
-  const read = {
-    done: true,
-    speech: [[1000, 2500]] as [number, number][],
-    noTrack: true,
-  }
-  assert.deepEqual(readingToSend(['speech'], read), { speech: [[1000, 2500]] })
-  assert.deepEqual(readingToSend(['embedded'], read), { embedded: false })
-  assert.equal(readingToSend(['embedded'], { done: true }), null)
-  assert.equal(readingToSend(['speech'], { done: true, speech: [] }), null)
-})
-
-void test('the player waits for the whole reading, then sends it once', async () => {
+void test('the player waits for the embedded track and ignores unscoped speech', async () => {
+  const signal = new AbortController().signal
   const { fetcher, calls } = listening(
     { done: false },
     { done: true, speech: [[0, 400]] },
   )
-  const sent: object[] = []
-  await readLocally(
-    motor,
-    src,
-    ['speech', 'embedded'],
-    (reading) => sent.push(reading),
-    new AbortController().signal,
-    fetcher,
-    1,
-  )
+  assert.equal(await readLocally(motor, src, signal, fetcher, 1), undefined)
   assert.equal(calls.length, 2)
-  assert.deepEqual(sent, [{ speech: [[0, 400]] }])
+  assert.equal(
+    await readLocally(
+      motor,
+      src,
+      signal,
+      listening({ done: true, noTrack: true }).fetcher,
+    ),
+    false,
+  )
 })
 
 void test('a player that closes stops asking', async () => {
   const { fetcher, calls } = listening({ done: false })
   const stop = new AbortController()
-  const sent: object[] = []
-  const reading = readLocally(
-    motor,
-    src,
-    ['speech'],
-    (r) => sent.push(r),
-    stop.signal,
-    fetcher,
-    60_000,
-  )
+  const reading = readLocally(motor, src, stop.signal, fetcher)
   await new Promise((resolve) => setImmediate(resolve))
   stop.abort()
-  await reading
+  assert.equal(await reading, undefined)
   assert.equal(calls.length, 1)
-  assert.deepEqual(sent, [])
 })
