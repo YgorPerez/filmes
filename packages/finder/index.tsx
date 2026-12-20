@@ -92,13 +92,11 @@ import {
 } from './client'
 import {
   searchEntry,
-  tvTitleSearch,
-  searchRequest,
-  searchScope,
   TitleSearch,
   type Search,
   type TitleSearchField,
 } from './title-search'
+import { tvTitleSearch, searchRequest, searchScope } from './tv-title-search'
 import {
   playbackChooser,
   viewingSelection,

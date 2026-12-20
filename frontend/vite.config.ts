@@ -124,6 +124,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Search opens either kind of title with the same detail UI.
+                // Share the route imports without pulling them into Explore.
+                {
+                  name: 'title-pages',
+                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 {
                   name: 'title-lists',
                   test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,

@@ -1,7 +1,8 @@
 import { estimateProgress } from './page-shape.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { searchEntry, tvTitleSearch, searchRequest } from './title-search.ts'
+import { searchEntry } from './title-search.ts'
+import { tvTitleSearch, searchRequest } from './tv-title-search.ts'
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
 import {
