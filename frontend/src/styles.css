@@ -14,6 +14,8 @@
 /* The lazy player brings its own (`ui/finder-player.css`). */
 @source not './ui/finder-player.tsx';
 @source not './ui/finder-player-panel.tsx';
+@source not './ui/finder-player-menu.tsx';
+@source not './ui/finder-player-appearance.tsx';
 @source not './ui/finder-skip.tsx';
 @source '../../packages/finder/platform.tsx';
 @source '../../packages/finder/visibility.tsx';

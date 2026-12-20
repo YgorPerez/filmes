@@ -1375,10 +1375,14 @@ async function firstTutorial(participant: Page, info: TestInfo) {
   expect(await pastTutorial(participant)).toBe(false)
   await participant.getByRole('button', { name: 'Como votar' }).click()
   await expect(tutorial('Topo')).toBeVisible()
-  for (const name of ['Topo', 'Não', 'Quero', 'Já vi', 'Gostei']) {
+  for (const name of ['Topo', 'Não', 'Quero', 'Já vi']) {
     await expect(tutorial(name)).toBeVisible()
     await participant.getByRole('button', { name, exact: true }).click()
   }
+  await expect(tutorial('O que achou?')).toBeVisible()
+  await participant.getByRole('button', { name: 'Gostei muito · 9' }).click()
+  await expect(tutorial('Veria de novo hoje?')).toBeVisible()
+  await participant.getByRole('button', { name: 'Topo' }).click()
   await expect(participant.getByRole('article').first()).toBeVisible()
 }
 
@@ -1633,6 +1637,12 @@ test('a Presente votes card by card and her no swaps the film', async ({
         participant.getByText('Filme 3 de 3', { exact: true }),
       ).toBeVisible()
       await yes.click()
+      // The no swaps the film immediately (#1586). Wait for that swap before
+      // sending the two yes votes so the final receipt is for those alone.
+      await expect(async () => {
+        await page.reload()
+        await expectSwapped(page, [first, second, third])
+      }).toPass({ timeout: 15_000 })
       await participant.getByRole('button', { name: 'Enviar votos' }).click()
       await expect(notice(participant)).toHaveText(
         'Pronto, seus votos contaram.',
@@ -1852,7 +1862,7 @@ test('the Dono nominates a film from a sheet on her Cartaz', async ({
 
 /** Drags the full-screen card up or down past the line, as a finger
  * would. */
-async function dragCard(participant: Page, dy: number, stamp?: string) {
+async function dragCard(participant: Page, dy: number) {
   const box = await participant.getByRole('article').boundingBox()
   if (!box) throw new Error('Expected the card')
   const x = box.x + box.width / 2
@@ -1860,18 +1870,7 @@ async function dragCard(participant: Page, dy: number, stamp?: string) {
   await participant.mouse.move(x, y)
   await participant.mouse.down()
   await participant.mouse.move(x, y + dy, { steps: 8 })
-  if (stamp)
-    await expect(
-      participant.getByRole('article').getByText(stamp, { exact: true }),
-    ).toBeVisible()
   await participant.mouse.up()
-  if (dy > 0 || stamp)
-    await participant
-      .getByRole('article')
-      .first()
-      .evaluate(async (card) => {
-        await Promise.all(card.getAnimations().map((a) => a.finished))
-      })
 }
 
 /** Swipes the first two films up and down (seen, liked and not), says
@@ -1893,10 +1892,11 @@ async function swipeTwoSeen(
   await dragCard(participant, 200)
   await expect(button('Gostei muito · 9')).toBeVisible()
   await snap(participant, info, 'link-reactions', phoneSwipe(participant))
-  await dragCard(participant, -200, 'Gostei muito · 9')
+  await expect(participant.getByRole('article')).toHaveCount(0)
+  await button('Gostei muito · 9').click()
   await expect(button('Voltar')).toBeVisible()
   await snap(participant, info, 'link-rewatch', phoneSwipe(participant))
-  await participant.keyboard.press('ArrowDown')
+  await button('Voltar').click()
   await button('Voltar à votação').click()
   await expect(card(first)).toBeVisible()
   await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
@@ -2206,7 +2206,7 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
 
 // The Dono's own Votar (#376): from her Cartaz, the same-phone turns open
 // (#1530), her turn first; her Votos go as hers, by the login, and leaving
-// keeps the turns as "Voltar à votação". The Link's address alone does
+// keeps the turns as "Retomar votação". The Link's address alone does
 // not vote as her.
 test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows', async ({
   page,
@@ -2249,12 +2249,12 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await page.reload()
   await expect(swipe).toHaveCount(0)
   await expectSwapped(page, [first, second, third])
-  // The turns wait: the head's Votar is Voltar à votação (#1530).
+  // The turns wait: the head's Votar is Retomar votação (#1530).
   await expect(
     page.getByRole('link', { name: 'Votar', exact: true }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole('link', { name: 'Voltar à votação' }),
+    page.getByRole('link', { name: 'Retomar votação' }),
   ).toBeVisible()
   await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 
