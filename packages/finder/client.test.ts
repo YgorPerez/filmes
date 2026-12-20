@@ -1606,3 +1606,13 @@ await test('returning to a group updates the chooser’s episode without replaci
     unfinished,
   })
 })
+
+await test('a phone search keeps each gallery and its order when moving between kinds', async () => {
+  const { galleryText, switchGallery } = await import('./title-search.ts')
+  const films = { decada: '1990', ordem: 'nota', cursor: 'next' }
+  const shows = { tipo: 'serie', decada: '2010' }
+  const next = galleryText(films, 'the body')
+  assert.deepEqual(next, { decada: '1990', ordem: 'nota', q: 'the body' })
+  assert.deepEqual(switchGallery(next, shows), { ...shows, q: 'the body' })
+  assert.deepEqual(galleryText(next, ''), { decada: '1990', ordem: 'nota' })
+})

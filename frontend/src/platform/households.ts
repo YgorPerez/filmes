@@ -221,6 +221,7 @@ import {
 import {
   firstPageOptions,
   galleryPage,
+  suggestionCards,
   appGalleryCount,
   serviceChoices,
   type OnlyOursChoice,
@@ -4305,6 +4306,7 @@ async function discovery(
   if (!options) return null
   return {
     films: results.films,
+    ...(results.suggestions && { suggestions: results.suggestions }),
     total: discoveryTotal(search, results.total),
     warnings: results.warnings,
     computing: results.computing,
@@ -4341,7 +4343,13 @@ async function discoveryResults(
     ? groupResults(stored)
     : await groupFilms(engine, person, group, household, search, kind, unseen)
   if (!results) return null
-  return { ...results, films: await groupCards(engine, person, results.films) }
+  const [films, suggestions] = await Promise.all([
+    groupCards(engine, person, results.films),
+    group.length && validLookupQuery(filters.q)
+      ? suggestionCards(engine, person, filters.q, group)
+      : undefined,
+  ])
+  return { ...results, films, suggestions }
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen

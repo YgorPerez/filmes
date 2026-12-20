@@ -14,6 +14,7 @@ type Group = {
 }
 export type Discovery = {
   films: readonly Film[]
+  suggestions?: readonly Film[]
   groups: Group[]
   total: number | null
   warnings?: readonly string[]
