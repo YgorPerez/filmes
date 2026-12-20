@@ -1102,6 +1102,38 @@ await test('the Downloads PIN opens only the local library', async () => {
   await client.unlockDownloads('iara', '0042')
 })
 
+await test('each season transfer asks again and cancel leaves the picker open', async () => {
+  const navigation = screenNavigation()
+  const actions: string[] = []
+  const transfer = (season: number, accept: boolean) =>
+    navigation.afterDownload(
+      async () => {
+        actions.push('download ' + season)
+      },
+      async () => {
+        actions.push('library')
+      },
+      {
+        season,
+        confirm: async (number) => {
+          actions.push('confirm ' + number)
+          return accept
+        },
+      },
+    )
+  await transfer(2, false)
+  assert.deepEqual(actions, ['confirm 2'])
+  await transfer(2, true)
+  await transfer(3, false)
+  assert.deepEqual(actions, [
+    'confirm 2',
+    'confirm 2',
+    'download 2',
+    'library',
+    'confirm 3',
+  ])
+})
+
 await test('late download completion cannot replace a newer playback handoff', async () => {
   const navigation = screenNavigation()
   const shown: string[] = []
