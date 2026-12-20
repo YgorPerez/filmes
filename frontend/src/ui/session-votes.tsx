@@ -1070,12 +1070,19 @@ const inPlace = (close: (() => void) | undefined) =>
   })
 
 /** "?", which opens the tutorial again (#1341). */
-function HelpButton({ show }: { show: () => void }) {
+function HelpButton({
+  show,
+  expanded,
+}: {
+  show: () => void
+  expanded?: boolean
+}) {
   return (
     <button
       type="button"
       onClick={show}
-      aria-description="Treinar"
+      aria-expanded={expanded}
+      aria-description={expanded === undefined ? 'Treinar' : undefined}
       aria-label={VOTES.help}
       className="grid size-touch cursor-pointer place-items-center rounded-full text-control-m text-fg"
     >
@@ -2550,49 +2557,102 @@ function usePhoneTurns({
 
 type PhoneState = ReturnType<typeof usePhoneTurns>
 
+function StarterHeader({
+  session,
+  close,
+  help,
+  toggleHelp,
+}: Pick<PhoneSwipeProps, 'session' | 'close'> & {
+  help: boolean
+  toggleHelp: (value: boolean) => void
+}) {
+  return (
+    <div className="flex w-full shrink-0 items-center justify-between">
+      <DeckExit
+        href={'/sessoes/' + session}
+        voted={false}
+        ask={close}
+        close={close}
+      />
+      <h2
+        tabIndex={-1}
+        className="text-title-l font-stretch-condensed outline-none"
+      >
+        {sharedVoting.title}
+      </h2>
+      <HelpButton expanded={help} show={() => toggleHelp(!help)} />
+    </div>
+  )
+}
+
+function StarterGrid({
+  help,
+  members,
+  start,
+}: {
+  help: boolean
+  members: SessionMember[]
+  start: (person: string) => void
+}) {
+  return (
+    <div
+      key={help ? 'help' : 'members'}
+      className="grid min-h-20 w-full grid-cols-2 gap-sm overflow-y-auto overscroll-contain p-1"
+    >
+      {help && (
+        <p className="col-span-2 text-body-m text-fg-2">{sharedVoting.help}</p>
+      )}
+      {members.map((member) => (
+        <button
+          type="button"
+          key={member.person}
+          aria-label={sharedVoting.start(member.name)}
+          onClick={() => start(member.person)}
+          className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-sm rounded-md bg-sunken px-sm py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-lifted"
+        >
+          <Avatar person={member} large />
+          {member.name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function PhoneSwipe(props: PhoneSwipeProps) {
+  const [help, toggleHelp] = useState(false)
   const [starter, choose] = useState<string | null>()
   const state = useSharedDeal({ ...props, starter: starter ?? undefined })
   if (state.current || props.shared)
     return <SharedPhone {...props} state={state} />
   if (!props.resume && props.members && starter !== null)
     return (
-      <PhoneDialog>
-        <h2 tabIndex={-1} className={HEADING}>
-          {sharedVoting.title}
-        </h2>
-        <p className="text-body-l text-balance text-fg-2">
-          {sharedVoting.lead}
-        </p>
+      <PhoneDialog compact>
+        <StarterHeader
+          session={props.session}
+          close={props.close}
+          help={help}
+          toggleHelp={toggleHelp}
+        />
         {props.sharedPlan && (
-          <p className="rounded-md bg-raised p-md text-body-m text-balance">
+          <p className="text-body-m text-fg-2">
             {sharedVoting.plan(props.sharedPlan)}
           </p>
         )}
-        <div className="flex w-full max-w-[28rem] flex-col gap-sm">
-          {props.members.map((member) => (
-            <button
-              type="button"
-              key={member.person}
-              onClick={() => {
-                if (!state.busy) {
-                  choose(member.person)
-                  void state.refresh(bare(member.person, { shared: 'start' }))
-                }
-              }}
-              className={buttonVariants({ variant: 'option' })}
-            >
-              <Avatar person={member} />
-              {sharedVoting.start(member.name)}
-            </button>
-          ))}
-        </div>
-        <p className="max-w-[28rem] text-body text-balance text-fg-2">
-          {sharedVoting.mixed}
-        </p>
+        <StarterGrid
+          help={help}
+          members={props.members}
+          start={(person) => {
+            if (state.busy) return
+            choose(person)
+            void state.refresh(bare(person, { shared: 'start' }))
+          }}
+        />
         <button
           type="button"
-          className={buttonVariants({ variant: 'option' })}
+          className={buttonVariants({
+            variant: 'option',
+            className: 'shrink-0',
+          })}
           onClick={() => {
             if (!state.busy) choose(null)
           }}
@@ -2600,7 +2660,6 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
           {sharedVoting.individual}
         </button>
         {state.recovery}
-        <ToCartaz close={props.close} />
       </PhoneDialog>
     )
   return <PhoneVoting {...props} starter={starter ?? undefined} />
@@ -3379,7 +3438,13 @@ function useFocusOnCard(
 
 /** A full screen over the Cartaz, dark in both themes like the deck, open
  * from the start, with its heading focused. */
-function PhoneDialog({ children }: { children: ReactNode }) {
+function PhoneDialog({
+  children,
+  compact,
+}: {
+  children: ReactNode
+  compact?: boolean
+}) {
   return (
     <dialog
       ref={(dialog) => {
@@ -3394,7 +3459,9 @@ function PhoneDialog({ children }: { children: ReactNode }) {
       data-theme="dark"
       className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto border-0 bg-canvas p-0 font-ui text-fg"
     >
-      <div className="mx-auto flex w-full max-w-[30rem] flex-1 flex-col items-center justify-center gap-md px-4 pt-top-safe pb-tab-safe text-center wrap-anywhere">
+      <div
+        className={`mx-auto flex w-full max-w-[30rem] flex-1 flex-col items-center justify-center px-4 pt-top-safe pb-tab-safe text-center wrap-anywhere ${compact ? 'min-h-0 gap-sm' : 'gap-md'}`}
+      >
         {children}
       </div>
     </dialog>

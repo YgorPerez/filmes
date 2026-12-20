@@ -215,11 +215,11 @@ export const sharedVoting = {
   discuss: 'Escolham juntos qual filme ver hoje.',
   title: 'Quem começa?',
   plan: ({ size, goal }: SharedPlan) =>
-    size < goal
-      ? size === 0
-        ? 'Nenhum filme atende ao pedido para a votação.'
-        : `Só ${size === 1 ? '1 filme atende' : size + ' filmes atendem'} ao pedido. Aceite os que quiser.`
-      : `A primeira pessoa recebe ${size} filmes. A votação pode incluir extras sem mudar o Cartaz. Sugestão: aceite ${goal}.`,
+    size === 0
+      ? 'Nenhum filme atende ao pedido para a votação.'
+      : size < goal
+        ? `${size === 1 ? '1 filme' : size + ' filmes'} · aceite se quiser`
+        : `${size} filmes · meta de ${goal} aceites`,
   progress: ({ accepted, goal }: SharedTurn) =>
     `${accepted} de ${goal} aceites sugeridos` +
     (accepted > 0 && goal && accepted < goal
@@ -241,10 +241,8 @@ export const sharedVoting = {
   },
   retry: (name: string) => 'Tentar de novo com ' + name,
   count: (n: number) => (n === 1 ? '1 filme em comum' : n + ' filmes em comum'),
-  lead: 'Se todos vão votar neste aparelho, escolham quem começa. Cada pessoa vota na sua vez. Dica: comecem por quem é mais seletivo.',
-  mixed:
-    'Se alguém votar pelo link ou em outro aparelho, sigam com a votação normal.',
-  individual: 'Votação normal',
+  help: 'Neste aparelho, cada pessoa vota na sua vez. Comecem por quem é mais seletivo. A votação pode incluir filmes extras sem mudar o Cartaz. Se alguém for votar em outro aparelho, escolham “Votar por link”.',
+  individual: 'Votar por link',
   start: (name: string) => 'Começar com ' + name,
 }
 

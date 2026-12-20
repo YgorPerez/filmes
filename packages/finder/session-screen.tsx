@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Animated,
   Image,
+  BackHandler,
   ScrollView,
   Share,
   Text,
@@ -122,17 +123,35 @@ export function SessionScreen(props: SessionScreenProps) {
       clearInterval(timer)
     }
   }, [id, read, tv, show])
+  const [individual, setIndividual] = useState(false)
+  const choosing = !!view?.canShareVoting && !individual && !billboard
+  useEffect(() => {
+    if (!choosing) return
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      setBillboard(true)
+      return true
+    })
+    return () => handler.remove()
+  }, [choosing])
   return (
-    <ScrollView contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}>
-      {(!view?.shared || billboard || !view.canVote || view.matches) && (
-        <Choice quiet onPress={back}>
-          <Text className={link}>{backLabel}</Text>
-        </Choice>
-      )}
+    <ScrollView
+      scrollEnabled={!choosing}
+      contentContainerClassName={
+        choosing ? 'flex-1' : tv ? 'gap-4 p-7' : 'gap-4 p-4.5'
+      }
+    >
+      {!choosing &&
+        (!view?.shared || billboard || !view.canVote || view.matches) && (
+          <Choice quiet onPress={back}>
+            <Text className={link}>{backLabel}</Text>
+          </Choice>
+        )}
       {view ? (
         <SessionBody
           key={id}
           {...props}
+          individual={individual}
+          mixed={() => setIndividual(true)}
           billboard={billboard}
           setBillboard={setBillboard}
           confirm={confirm}
@@ -160,6 +179,8 @@ type Vote = (
 
 function SessionBody({
   again,
+  individual,
+  mixed,
   billboard,
   setBillboard,
   practiced,
@@ -173,6 +194,8 @@ function SessionBody({
 }: SessionScreenProps & {
   again: () => Promise<void>
   view: SessionView
+  individual: boolean
+  mixed: () => void
   billboard: boolean
   setBillboard: (show: boolean) => void
   confirm: (film: string) => Promise<void>
@@ -184,7 +207,6 @@ function SessionBody({
       <Text className={label}>Treinar</Text>
     </Choice>
   )
-  const [individual, setIndividual] = useState(false)
   const [failed, fail] = useState(false)
   const [transition] = useState(votingTransition)
   const turn = billboard ? undefined : view.shared
@@ -348,6 +370,17 @@ function SessionBody({
     )
   }
   const choose = view.canShareVoting && !individual
+  if (choose && !billboard)
+    return (
+      <Starter
+        view={view}
+        tv={tv}
+        back={() => setBillboard(true)}
+        mixed={mixed}
+        start={(person) => void act(person, 'start')}
+        failed={failed}
+      />
+    )
   const missing = missingVotes(missingOf(view.members, null))
   return (
     <>
@@ -371,29 +404,9 @@ function SessionBody({
         </Choice>
       )}
       {choose && (
-        <View className="gap-2">
-          <Text accessibilityRole="header" className={heading}>
-            {sharedVoting.title}
-          </Text>
-          <Text className={body}>{sharedVoting.lead}</Text>
-          {view.sharedPlan && (
-            <Text className={body}>{sharedVoting.plan(view.sharedPlan)}</Text>
-          )}
-          {view.members.map((m, i) => (
-            <Choice
-              key={m.person}
-              preferred={i === 0}
-              onPress={() => void act(m.person, 'start')}
-            >
-              <Text className={label}>{sharedVoting.start(m.name)}</Text>
-            </Choice>
-          ))}
-          {error}
-          <Text className={body}>{sharedVoting.mixed}</Text>
-          <Choice onPress={() => setIndividual(true)}>
-            <Text className={label}>{sharedVoting.individual}</Text>
-          </Choice>
-        </View>
+        <Choice preferred primary onPress={() => setBillboard(false)}>
+          <Text className="text-title-s text-on-brand">Votar</Text>
+        </Choice>
       )}
       {view.invite && <Invite invite={view.invite} tv={tv} />}
       <ScrollView horizontal contentContainerClassName="gap-2">
@@ -422,6 +435,105 @@ function SessionBody({
         ))}
       </ScrollView>
     </>
+  )
+}
+
+function Starter({
+  view,
+  tv,
+  back,
+  mixed,
+  start,
+  failed,
+}: {
+  view: SessionView
+  tv: boolean
+  back: () => void
+  mixed: () => void
+  start: (person: string) => void
+  failed: boolean
+}) {
+  const [help, showHelp] = useState(false)
+  return (
+    <View className="flex-1 justify-center bg-canvas px-4 py-6">
+      <View className="w-full max-w-[560px] shrink gap-3 self-center">
+        <View className="flex-row items-center justify-between">
+          <Choice
+            compact
+            quiet
+            accessibilityLabel="Voltar ao Cartaz"
+            onPress={back}
+          >
+            <Text className={link}>←</Text>
+          </Choice>
+          <Text
+            accessibilityRole="header"
+            className="shrink text-center text-title-l text-fg"
+          >
+            {sharedVoting.title}
+          </Text>
+          <Choice
+            compact
+            quiet
+            accessibilityLabel="Ajuda"
+            onPress={() => showHelp(!help)}
+          >
+            <Text className={link}>?</Text>
+          </Choice>
+        </View>
+        {view.sharedPlan && (
+          <Text className="text-center text-body-m text-fg-2">
+            {sharedVoting.plan(view.sharedPlan)}
+          </Text>
+        )}
+        <ScrollView
+          key={help ? 'help' : 'members'}
+          className="shrink grow-0"
+          contentContainerClassName="gap-2"
+        >
+          {help && <Text className={body}>{sharedVoting.help}</Text>}
+          <View className="flex-row flex-wrap">
+            {view.members.map((m, i) => (
+              <View key={m.person} className="w-1/2 p-1">
+                <Choice
+                  preferred={i === 0}
+                  accessibilityLabel={sharedVoting.start(m.name)}
+                  onPress={() => start(m.person)}
+                >
+                  <View
+                    className={
+                      tv
+                        ? 'size-16 items-center justify-center self-center rounded-full bg-brand-tint'
+                        : 'size-14 items-center justify-center self-center rounded-full bg-brand-tint'
+                    }
+                  >
+                    <Text
+                      accessible={false}
+                      className="text-title-l text-brand-ink"
+                    >
+                      {Array.from(m.initial)[0]}
+                    </Text>
+                  </View>
+                  <Text className="text-center text-title-s text-fg">
+                    {m.name}
+                  </Text>
+                </Choice>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+        {failed && (
+          <Text accessibilityRole="alert" className={alert}>
+            Não deu para atualizar a votação. Tente de novo.
+          </Text>
+        )}
+        <Choice quiet onPress={mixed}>
+          <Text className="text-center text-title-s text-brand-ink">
+            {sharedVoting.individual}
+          </Text>
+        </Choice>
+      </View>
+    </View>
   )
 }
 

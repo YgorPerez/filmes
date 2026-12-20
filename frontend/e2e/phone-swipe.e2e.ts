@@ -271,8 +271,7 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   await page.goto('/sessoes/nova')
   await callPresente(page, guest.name)
   await recommendWithSwipe(page, '3')
-  await expect(phoneSwipe(page).getByText(/votar pelo link/)).toBeVisible()
-  await phoneSwipe(page).getByRole('button', { name: 'Votação normal' }).click()
+  await phoneSwipe(page).getByRole('button', { name: 'Votar por link' }).click()
   await pastTutorial(page)
   await vote(page, 'Sim')
   await expect(
@@ -307,11 +306,9 @@ test(
     await page.goto('/sessoes/nova')
     await callPresente(page, guest.name)
     await recommendWithSwipe(page, '1')
-    await expect(phoneSwipe(page)).toContainText(
-      'A primeira pessoa recebe 8 filmes.',
-    )
+    await expect(phoneSwipe(page)).toContainText('8 filmes · meta de 3 aceites')
     await expect(
-      phoneSwipe(page).getByRole('button', { name: 'Votação normal' }),
+      phoneSwipe(page).getByRole('button', { name: 'Votar por link' }),
     ).toBeInViewport()
     await snap(page, test.info(), 'shared-entry', phoneSwipe(page))
     const start = phoneSwipe(page).getByRole('button', {
@@ -426,13 +423,9 @@ test('large groups see the real supply and capped goal before starting', async (
     await page.getByRole('link', { name: 'Votar', exact: true }).click()
     await expect(phoneSwipe(page)).toContainText(
       size === 2
-        ? 'Só 1 filme atende ao pedido'
-        : 'A primeira pessoa recebe 20 filmes.',
+        ? '1 filme · aceite se quiser'
+        : '20 filmes · meta de ' + goal + ' aceites',
     )
-    if (size > 2)
-      await expect(phoneSwipe(page)).toContainText(
-        'Sugestão: aceite ' + goal + '.',
-      )
   }
 })
 
@@ -748,5 +741,55 @@ test(
     await expect(dialog).toContainText('Filme 1 de 1')
     expect(resume.writes()).toBe(0)
     expect(await resume.flashes.jsonValue()).toEqual([])
+  },
+)
+
+test(
+  'starter grid keeps navigation in reach',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const attendees = [host.person]
+    for (let i = 1; i < 9; i++)
+      attendees.push((await ownPerson('Convidado ' + i, host.person)).person)
+    for (const size of [4, 9]) {
+      const { session } = await engineRun((engine) =>
+        engine.run(
+          recommendSession({ attendees: attendees.slice(0, size), count: 5 }),
+          { owner: host.person },
+        ),
+      )
+      await page.goto('/sessoes/' + session.id)
+      await expect(sessionMenuButton(page)).toBeVisible()
+      const enter = page.getByRole('link', { name: 'Votar', exact: true })
+      await enter.click()
+      const dialog = phoneSwipe(page)
+      const choices = dialog.getByRole('button', { name: /^Começar com / })
+      await expect(choices).toHaveCount(size)
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 540 })
+        await snap(page, test.info(), 'starter-' + size + '-' + width, dialog)
+        const mixed = dialog.getByRole('button', { name: 'Votar por link' })
+        await expect(mixed).toBeInViewport({ ratio: 1 })
+        const back = dialog.getByRole('link', { name: 'Voltar ao Cartaz' })
+        if (size === 4) {
+          await expect(dialog).toContainText('14 filmes · meta de 4 aceites')
+          await expect(choices.last()).toBeInViewport({ ratio: 1 })
+        } else await choices.last().focus()
+        await expect(back).toBeInViewport({ ratio: 1 })
+        await expect(mixed).toBeInViewport({ ratio: 1 })
+        const help = dialog.getByRole('button', { name: 'Como votar' })
+        await help.click()
+        await expect(dialog.getByText(/filmes extras/)).toBeInViewport()
+        await help.click()
+        await back.click()
+        await enter.click()
+      }
+      if (size === 9)
+        await dialog.getByRole('button', { name: 'Votar por link' }).click()
+      else await choices.last().click()
+      await expect(dialog.getByText('Quem começa?')).toHaveCount(0)
+    }
   },
 )
