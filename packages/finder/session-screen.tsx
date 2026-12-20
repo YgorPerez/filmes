@@ -22,11 +22,12 @@ import {
   sharedSides,
   type SharedStage,
   type SharedChoice,
-  voteLabels,
+  voteLabel,
   practiceSteps,
   tryPractice,
   followEvery,
   sharedVoting,
+  votingTransition,
   type SharedAction,
   inviteWords,
   missingOf,
@@ -68,11 +69,13 @@ export function SessionScreen(props: SessionScreenProps) {
   const [billboard, setBillboard] = useState(false)
   const shared = useRef(false)
   const read = access.read
+  const generation = useRef(0)
   const [view, setView] = useState<SessionView | null>(null)
   const [failed, fail] = useState(false)
   const revision = useRef<string | undefined>(undefined)
   const show = useCallback((next: SessionView) => {
     shared.current = !!next.shared
+    generation.current++
     revision.current = next.revision
     setView(next)
   }, [])
@@ -95,17 +98,24 @@ export function SessionScreen(props: SessionScreenProps) {
     if (person) {
       if (!access.sharedVote) throw new Error('Shared voting unavailable')
       shared.current = true
-      await access.sharedVote(id, person, film, value, action)
+      generation.current++
+      return access.sharedVote(id, person, film, value, action)
     } else if (value === 'yes' || value === 'no')
       await access.vote(id, film, value)
     await again()
   }
   useEffect(() => {
     shared.current = false
-    const follow = sessionFollow(
-      () => readSessionScreen(read, id, revision.current, shared.current),
-      show,
-    )
+    const follow = sessionFollow(async () => {
+      const before = generation.current
+      const next = await readSessionScreen(
+        read,
+        id,
+        revision.current,
+        shared.current,
+      )
+      return before === generation.current ? next : null
+    }, show)
     readSessionScreen(read, id).then(
       (first) => first && show(first),
       () => fail(true),
@@ -151,6 +161,7 @@ export function SessionScreen(props: SessionScreenProps) {
           setBillboard={setBillboard}
           confirm={confirm}
           vote={vote}
+          again={again}
           view={view}
         />
       ) : failed ? (
@@ -172,6 +183,7 @@ type Vote = (
 ) => Promise<void>
 
 function SessionBody({
+  again,
   individual,
   mixed,
   billboard,
@@ -185,6 +197,7 @@ function SessionBody({
   open,
   posterWidth,
 }: SessionScreenProps & {
+  again: () => Promise<void>
   view: SessionView
   individual: boolean
   mixed: () => void
@@ -201,9 +214,19 @@ function SessionBody({
     </Choice>
   )
   const [failed, fail] = useState(false)
-  const pending = useRef(false)
+  const [transition] = useState(votingTransition)
   const turn = billboard ? undefined : view.shared
   const voter = view.members.find((m) => m.person === turn?.person)
+  const update = async (write?: () => Promise<void>) => {
+    try {
+      await transition.run(async () => {
+        await again()
+        fail(false)
+      }, write)
+    } catch {
+      fail(true)
+    }
+  }
   const current = turn?.films[turn.at]
   const seen = !!current && reacting === current
   useEffect(() => {
@@ -214,26 +237,22 @@ function SessionBody({
     })
     return () => back.remove()
   }, [seen, training])
-  const act = async (
+  const act = (
     person: string,
     action: SharedAction,
     id = '',
     value: SharedVote = 'yes',
-  ) => {
-    if (pending.current) return
-    pending.current = true
-    fail(false)
-    try {
-      await vote(id, value, person, action)
-    } catch {
-      fail(true)
-    }
-    pending.current = false
-  }
+  ) => update(() => vote(id, value, person, action))
   const error = failed && (
-    <Text accessibilityRole="alert" className={alert}>
-      Não deu para atualizar a votação. Tente de novo.
-    </Text>
+    <View className="gap-2">
+      <Text accessibilityRole="alert" className={alert}>
+        Não deu para atualizar a votação. Confira onde parou antes de votar de
+        novo.
+      </Text>
+      <Choice preferred onPress={() => void update()}>
+        <Text className={label}>Atualizar votação</Text>
+      </Choice>
+    </View>
   )
   if (view.matches)
     return <SharedMatches view={view} films={view.matches} confirm={confirm} />
@@ -390,7 +409,7 @@ function SessionBody({
           shared={{
             tv,
             posterWidth,
-            stage: seen ? 'reaction' : 'vote',
+            stage: seen ? 'proposal' : 'vote',
             see: () => setReacting(film.id),
           }}
           vote={(id, value) => {
@@ -756,7 +775,7 @@ function CardVote({
       onPress={() => choose(value)}
     >
       <Text className={label}>
-        {saving === value
+        {!shared && saving === value
           ? 'Salvando…'
           : card.vote === value
             ? '✓ ' + words
@@ -800,6 +819,12 @@ function CardVote({
   )
 }
 
+function dragSide(x: number, y: number) {
+  if (Math.max(Math.abs(x), Math.abs(y)) < 48) return
+  if (Math.abs(x) > Math.abs(y)) return x > 0 ? 'right' : 'left'
+  return y < 0 ? 'up' : 'down'
+}
+
 function SwipeArea({
   stage,
   tv,
@@ -816,6 +841,9 @@ function SwipeArea({
   children: React.ReactNode
 }) {
   const start = useRef({ pageX: 0, pageY: 0 })
+  const [preview, setPreview] = useState<SharedChoice>()
+  const direction = ({ pageX, pageY }: typeof start.current) =>
+    dragSide(pageX - start.current.pageX, pageY - start.current.pageY)
   return (
     <View
       className="self-center"
@@ -825,25 +853,28 @@ function SwipeArea({
       onResponderGrant={(event) => {
         start.current = event.nativeEvent
       }}
+      onResponderMove={(event) => {
+        if (stage !== 'proposal') return
+        const side = direction(event.nativeEvent)
+        setPreview(side && sharedSides[stage][side])
+      }}
+      onResponderTerminate={() => setPreview(undefined)}
       onResponderRelease={(event) => {
-        const x = event.nativeEvent.pageX - start.current.pageX
-        const y = event.nativeEvent.pageY - start.current.pageY
-        if (Math.max(Math.abs(x), Math.abs(y)) >= 48)
-          choose(
-            sharedSides[stage][
-              Math.abs(x) > Math.abs(y)
-                ? x > 0
-                  ? 'right'
-                  : 'left'
-                : y < 0
-                  ? 'up'
-                  : 'down'
-            ],
-          )
+        setPreview(undefined)
+        const side = direction(event.nativeEvent)
+        if (side) choose(sharedSides[stage][side])
         else short?.()
       }}
     >
       {children}
+      {preview && (
+        <Text
+          pointerEvents="none"
+          className="absolute top-6 self-center rounded-md bg-swipe-like px-3 py-2 font-strong text-lg text-on-swipe-like"
+        >
+          {voteLabel(preview, stage)}
+        </Text>
+      )}
     </View>
   )
 }
@@ -853,7 +884,7 @@ function sharedChoices(
   option: (vote: SharedChoice, words: string) => React.ReactNode,
 ) {
   return Object.values(sharedSides[stage]).map((vote) =>
-    option(vote, voteLabels[vote]),
+    option(vote, voteLabel(vote, stage)),
   )
 }
 

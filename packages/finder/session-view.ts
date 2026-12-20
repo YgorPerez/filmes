@@ -93,6 +93,7 @@ export const isSharedAction = (action: unknown): action is SharedAction =>
   action === 'pass'
 export type SharedPlan = { size: number; goal: number }
 export type SharedTurn = {
+  keepRating?: true
   retry?: string[]
   goal?: number
   choosing?: true
@@ -248,7 +249,7 @@ export const sharedVoting = {
   start: (name: string) => 'Começar com ' + name,
 }
 
-export const voteLabels = {
+const voteLabels = {
   willing: 'Topo',
   want: 'Quero',
   no: 'Não',
@@ -259,9 +260,17 @@ export const voteLabels = {
   hate: 'Odiei',
 } as const
 
+const reactions = {
+  left: 'dislike',
+  down: 'hate',
+  up: 'love',
+  right: 'like',
+} as const
+
 export const sharedSides = {
   vote: { left: 'no', down: 'seen', up: 'want', right: 'willing' },
-  reaction: { left: 'dislike', down: 'hate', up: 'love', right: 'like' },
+  reaction: reactions,
+  proposal: reactions,
 } as const
 export type SharedStage = keyof typeof sharedSides
 export type SharedChoice = keyof typeof voteLabels
@@ -290,6 +299,15 @@ export const practiceSteps = [
 ] as const
 
 export const practiceRewatch = 'Gostei muito permite rever hoje'
+const proposedLabels = {
+  ...voteLabels,
+  love: 'Gostei muito · 9',
+  like: 'Gostei · 7',
+  dislike: 'Não gostei · 4',
+  hate: 'Odiei · 2',
+}
+export const voteLabel = (vote: SharedChoice, stage: SharedStage) =>
+  (stage === 'proposal' ? proposedLabels : voteLabels)[vote]
 
 export const firstPractice = { at: 0, errors: 0, hint: '' }
 
@@ -317,4 +335,26 @@ export function tryPractice(
       ? 'Arraste um pouco mais'
       : 'Tente ' + step.direction + '.'
   return { ...state, errors: state.errors + 1, hint }
+}
+
+/** A missing acknowledgement may hide a committed vote. Reconcile with
+ * the server before accepting any further input, including undo. */
+export function votingTransition() {
+  let pending = false
+  let uncertain = false
+  return {
+    async run<T>(read: () => Promise<T>, write?: () => Promise<unknown>) {
+      if (pending || (uncertain && write)) return undefined
+      pending = true
+      uncertain = true
+      try {
+        if (write) await write()
+        const next = await read()
+        uncertain = false
+        return next
+      } finally {
+        pending = false
+      }
+    },
+  }
 }

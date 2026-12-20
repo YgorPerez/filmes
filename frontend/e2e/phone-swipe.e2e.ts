@@ -7,6 +7,7 @@
 
 import {
   history,
+  personRate,
   readSession,
   recommendSession,
   votingReport,
@@ -175,7 +176,7 @@ async function swipeRight(page: Page) {
   else await page.keyboard.press('ArrowRight')
 }
 
-async function dragCard(page: Page, x: number, y: number) {
+async function dragCard(page: Page, x: number, y: number, stamp?: string) {
   const card = await phoneSwipe(page).getByRole('article').boundingBox()
   if (!card) throw new Error('Missing card')
   const touch = await page.context().newCDPSession(page)
@@ -195,6 +196,10 @@ async function dragCard(page: Page, x: number, y: number) {
     timestamp: end - 0.2,
     touchPoints: [point(0.5)],
   })
+  if (stamp)
+    await expect(
+      phoneSwipe(page).getByRole('article').getByText(stamp, { exact: true }),
+    ).toBeVisible()
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchEnd',
     timestamp: end,
@@ -331,7 +336,12 @@ async function reactOnSameCard(page: Page) {
   if (mobile) await dragCard(page, 0, 180)
   else await page.keyboard.press('ArrowDown')
   await expect(dialog.getByText('O que achou?')).toBeVisible()
-  for (const name of ['Gostei muito', 'Gostei', 'Não gostei', 'Odiei'])
+  for (const name of [
+    'Gostei muito · 9',
+    'Gostei · 7',
+    'Não gostei · 4',
+    'Odiei · 2',
+  ])
     await expect(control(name)).toBeInViewport()
   expect(await dialog.getByRole('article').innerText()).toBe(title)
   expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
@@ -343,8 +353,8 @@ async function reactOnSameCard(page: Page) {
   await snap(page, test.info(), 'reaction', dialog)
   await control('Voltar à votação').click()
   await control('Já vi').click()
-  if (mobile) await dragCard(page, 0, -180)
-  else await control('Gostei muito').press('Enter')
+  if (mobile) await dragCard(page, 0, -180, 'Gostei muito · 9')
+  else await control('Gostei muito · 9').press('Enter')
   await expect(
     dialog.getByText('Filme 2 de 8', { exact: true }).first(),
   ).toBeVisible()
@@ -354,7 +364,7 @@ async function reactOnSameCard(page: Page) {
   ).toBeVisible()
   expect(await dialog.getByRole('article').innerText()).toBe(title)
   await control('Já vi').click()
-  if (mobile) await control('Odiei').tap()
+  if (mobile) await control('Odiei · 2').tap()
   else await page.keyboard.press('ArrowDown')
   await expect(
     phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
@@ -624,7 +634,7 @@ test(
   },
 )
 
-test('replaying practice during a six-person turn leaves votes, history and metrics intact', async ({
+test('replaying practice during a six-person turn leaves votes, ratings, history and metrics intact', async ({
   page,
 }) => {
   test.skip(
@@ -659,6 +669,7 @@ test('replaying practice during a six-person turn leaves votes, history and metr
   const second = dialog.getByText('Filme 2 de 20', { exact: true }).first()
   await expect(second).toBeVisible()
   const before = await state()
+  expect(before.history.total).toBe(0)
   expect(before.report).toMatchObject({ starts: 1, pending: 1 })
   await dialog.getByRole('button', { name: 'Como votar' }).click()
   await expect(dialog.getByRole('article').getByText('Topo')).toBeVisible()
@@ -672,6 +683,145 @@ test('replaying practice during a six-person turn leaves votes, history and metr
   expect(await state()).toEqual(before)
   await snap(page, test.info(), 'six-resumed', dialog)
 })
+
+async function holdVoting(page: Page) {
+  let writes = 0
+  let gate: ReturnType<typeof hold> | undefined
+  function hold(method = 'GET') {
+    const arrived = Promise.withResolvers<void>()
+    const answer = Promise.withResolvers<boolean>()
+    gate = { method, arrived, answer }
+    return { method, arrived, answer }
+  }
+  await page.route('**/_serverFn/**', async (route) => {
+    const request = route.request()
+    const method = request.method()
+    if (
+      method === 'POST'
+        ? !request.postData()?.includes('shared')
+        : !request.url().includes('away')
+    )
+      return route.continue()
+    if (method === 'POST') writes++
+    if (gate?.method === method) {
+      const waiting = gate
+      gate = undefined
+      waiting.arrived.resolve()
+      if (!(await waiting.answer.promise)) return route.abort()
+    }
+    return route.continue()
+  })
+  const flashes = await page.evaluateHandle(() => {
+    const seen: string[] = []
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (
+            /Sim ou não, um de cada vez|Trazendo os filmes/u.test(
+              node.textContent ?? '',
+            )
+          )
+            seen.push(node.textContent ?? '')
+    }).observe(document.body, { childList: true, subtree: true })
+    return seen
+  })
+  return { hold, writes: () => writes, flashes }
+}
+
+async function recoverVote(
+  page: Page,
+  network: Awaited<ReturnType<typeof holdVoting>>,
+) {
+  const dialog = phoneSwipe(page)
+  const topo = answerButton(page, 'Topo')
+  const position = () => dialog.evaluate((el) => [window.scrollY, el.scrollTop])
+  const first = await dialog.getByRole('article').innerText()
+  const save = network.hold('POST')
+  await topo.focus()
+  const before = await position()
+  await topo.press('Enter')
+  await save.arrived.promise
+  await expect(topo).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await topo.click()
+  const refresh = network.hold()
+  save.answer.resolve(true)
+  await refresh.arrived.promise
+  await expect(topo).toBeFocused()
+  expect(await position()).toEqual(before)
+  expect(await dialog.getByRole('article').innerText()).toBe(first)
+  await snap(page, test.info(), 'vote-wait', dialog)
+  refresh.answer.resolve(false)
+  const retry = page.getByRole('button', { name: 'Atualizar votação' })
+  await expect(retry).toBeVisible()
+  const failure = page.getByRole('dialog', { name: 'Falha na votação' })
+  expect(await failure.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await snap(page, test.info(), 'vote-recovery', failure)
+  await retry.click()
+  await expect(dialog).toContainText('Filme 2 de 8')
+  expect(network.writes()).toBe(2)
+}
+
+test(
+  'shared transitions keep the current screen until the next deal',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const guest = await ownPerson('Visita', host.person)
+    await page.goto('/sessoes/nova')
+    await callPresente(page, guest.name)
+    await recommendWithSwipe(page, '3')
+    const dialog = phoneSwipe(page)
+    const network = await holdVoting(page)
+    const entry = network.hold()
+    await dialog
+      .getByRole('button', { name: 'Começar com ' + host.name })
+      .click()
+    await entry.arrived.promise
+    await snap(page, test.info(), 'entry-wait', dialog)
+    await expect(dialog).toContainText('Quem começa?')
+    entry.answer.resolve(true)
+    await pastTutorial(page)
+    await recoverVote(page, network)
+    const retry = page.getByRole('button', { name: 'Atualizar votação' })
+    const pass = network.hold()
+    await dialog.getByRole('button', { name: 'Passar a vez' }).click()
+    await pass.arrived.promise
+    await expect(dialog).toContainText('Filme 2 de 8')
+    pass.answer.resolve(true)
+    const begin = dialog.getByRole('button', {
+      name: 'Sou ' + guest.name + ', começar',
+    })
+    const handoff = network.hold('POST')
+    await begin.click()
+    await handoff.arrived.promise
+    await expect(begin).toBeVisible()
+    handoff.answer.resolve(false)
+    await retry.click()
+    await begin.click()
+    await expect(dialog).toContainText('Filme 1 de 1')
+    await dialog.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await network.flashes.jsonValue()).toEqual([])
+    await page.reload()
+    const resume = await holdVoting(page)
+    const reload = resume.hold()
+    const back = page.getByRole('link', { name: 'Voltar à votação' })
+    await back.click()
+    await reload.arrived.promise
+    await expect(back).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    reload.answer.resolve(false)
+    await retry.click()
+    await expect(dialog).toContainText('Vez de ' + guest.name)
+    await expect(dialog).toContainText('Filme 1 de 1')
+    expect(resume.writes()).toBe(0)
+    expect(await resume.flashes.jsonValue()).toEqual([])
+  },
+)
 
 test(
   'starter grid keeps navigation in reach',
@@ -722,3 +872,53 @@ test(
     }
   },
 )
+
+for (const own of [true, false])
+  test(
+    'a prior rating stays private when voting as ' +
+      (own ? 'the owner' : 'another attendee'),
+    { tag: '@layout' },
+    async ({ page }) => {
+      const host = await ownOwner('Sala')
+      await loginAs(page, host.email)
+      const guest = await ownPerson('Amiga', host.person)
+      const voter = own ? host : guest
+      const { session, films } = await engineRun((engine) =>
+        engine.run(
+          recommendSession({
+            attendees: [host.person, guest.person],
+            count: 5,
+          }),
+          { owner: host.person },
+        ),
+      )
+      await engineRun((engine) =>
+        engine.run(
+          personRate({
+            person: voter.person,
+            ratings: [{ film: films[0]!.id, rating: 10 }],
+          }),
+          { owner: host.person },
+        ),
+      )
+      await page.goto('/sessoes/' + session.id)
+      await expect(sessionMenuButton(page)).toBeVisible()
+      await page.getByRole('link', { name: 'Votar', exact: true }).click()
+      const dialog = phoneSwipe(page)
+      await dialog
+        .getByRole('button', { name: 'Começar com ' + voter.name })
+        .click()
+      await pastTutorial(page)
+      await dialog.getByRole('button', { name: 'Já vi', exact: true }).click()
+      await expect(
+        dialog.getByRole('button', {
+          name: own ? 'Gostei' : 'Gostei · 7',
+          exact: true,
+        }),
+      ).toBeVisible()
+      await expect(dialog.getByText('Sua nota será mantida')).toHaveCount(
+        own ? 1 : 0,
+      )
+      if (own) await snap(page, test.info(), 'preserved', dialog)
+    },
+  )
