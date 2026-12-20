@@ -297,12 +297,12 @@ class PlayerControlsTest {
                 PanelChoice("Inglês 1", picked == "Inglês 1", "embutida", section = "Inglês", folded = true) { picked = "Inglês 1" }
             )))
         }, "subtitles")
-        assertTrue(controls.texts().containsAll(listOf("Português", "✓  Português 1\ndeste arquivo · Subdl", "▸  Outros idiomas")))
+        assertTrue(controls.texts().containsAll(listOf("Português", "✓  Português 1\ndeste arquivo · Subdl", "▸  Mostrar mais")))
         assertTrue(controls.texts().none { it.startsWith("Inglês") })
         // On the D-pad, the row keeps the focus once it opens.
-        controls.button("▸  Outros idiomas").apply { requestFocus() }.performClick()
-        assertTrue(controls.texts().containsAll(listOf("▾  Outros idiomas", "Inglês 1\nembutida")))
-        assertEquals("Outros idiomas, aberto", controls.panel.findFocus().contentDescription)
+        controls.button("▸  Mostrar mais").apply { requestFocus() }.performClick()
+        assertTrue(controls.texts().containsAll(listOf("▾  Mostrar mais", "Inglês 1\nembutida")))
+        assertEquals("Mostrar mais, aberto", controls.panel.findFocus().contentDescription)
         controls.button("Inglês 1\nembutida").performClick()
         // Chosen, the other language stays in sight when the panel opens again.
         controls.openPanel("Áudio e legendas", {

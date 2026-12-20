@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   cueData,
+  subtitleHeight,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 import './subtitle-cue.css'
@@ -30,7 +31,7 @@ export const SAMPLE_CUE = 'Assim fica a legenda.'
 function placement(position: string, room: CueRoom): CSSProperties {
   const gap = 8
   if (position === 'top') return { top: `max(6%, ${room.top + gap}px)` }
-  const base = position === 'higher' ? '22%' : '6%'
+  const base = subtitleHeight(position) + '%'
   return { bottom: `max(${base}, ${room.bottom + gap}px)` }
 }
 
@@ -144,19 +145,65 @@ export function SubtitleCues({
 }) {
   const cues = useActiveCues(video)
   if (!cues.length && !sample) return null
-  return (
-    <CueArea appearance={appearance} room={room}>
-      {cues.length ? (
-        cues.map((cue) => (
-          <CueLine
-            key={`${cue.startTime}-${cue.endTime}-${cue.text}`}
-            appearance={appearance}
-            cue={cue}
-          />
-        ))
-      ) : (
-        <CueLine appearance={appearance}>{SAMPLE_CUE}</CueLine>
-      )}
-    </CueArea>
+  const dialogue = cues.filter(
+    (cue) => cue.line === 'auto' && cue.position === 'auto',
   )
+  const signs = cues.filter(
+    (cue) => cue.line !== 'auto' || cue.position !== 'auto',
+  )
+  return (
+    <>
+      {signs.map((cue) => (
+        <div
+          key={cue.startTime + '-' + cue.text}
+          aria-hidden="true"
+          className="pointer-events-none absolute z-[11] text-center"
+          style={signPlacement(cue)}
+        >
+          <CueLine appearance={appearance} cue={cue} />
+        </div>
+      ))}
+      <CueArea appearance={appearance} room={room}>
+        {cues.length ? (
+          dialogue.map((cue) => (
+            <CueLine
+              key={`${cue.startTime}-${cue.endTime}-${cue.text}`}
+              appearance={appearance}
+              cue={cue}
+            />
+          ))
+        ) : (
+          <CueLine appearance={appearance}>{SAMPLE_CUE}</CueLine>
+        )}
+      </CueArea>
+    </>
+  )
+}
+
+/** Positioned WebVTT signs use their authored anchors independently of dialogue. */
+function signPlacement(cue: VTTCue): CSSProperties {
+  const x = cue.position === 'auto' ? 50 : cue.position
+  const y =
+    cue.lineAlign === 'end' ? -100 : cue.lineAlign === 'center' ? -50 : 0
+  const anchor =
+    cue.positionAlign === 'line-left'
+      ? 0
+      : cue.positionAlign === 'line-right'
+        ? -100
+        : -50
+  return {
+    left: x + '%',
+    width: cue.size + '%',
+    translate: anchor + '% ' + y + '%',
+    ...signLine(cue),
+  }
+}
+
+/** WebVTT counts negative lines up from the bottom and percentages from the top. */
+function signLine({ line, snapToLines }: VTTCue): CSSProperties {
+  if (line === 'auto') return { bottom: '0em' }
+  if (!snapToLines) return { top: line + '%' }
+  return line < 0
+    ? { bottom: (-line - 1) * 1.3 + 'em' }
+    : { top: line * 1.3 + 'em' }
 }

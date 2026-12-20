@@ -171,13 +171,19 @@ function playbackTracks(
   video.addEventListener('loadedmetadata', select)
   audio?.addEventListener('addtrack', select)
   audio?.addEventListener('change', audioChanged)
-  text.addEventListener('addtrack', subtitles)
+  function added() {
+    // A track can already be showing when its queued addtrack event fires.
+    // Preserve that explicit choice before applying the automatic default.
+    if (showing(subtitleTracks(text))) changed()
+    subtitles()
+  }
+  text.addEventListener('addtrack', added)
   text.addEventListener('change', changed)
   return () => {
     video.removeEventListener('loadedmetadata', select)
     audio?.removeEventListener('addtrack', select)
     audio?.removeEventListener('change', audioChanged)
-    text.removeEventListener('addtrack', subtitles)
+    text.removeEventListener('addtrack', added)
     text.removeEventListener('change', changed)
   }
 }

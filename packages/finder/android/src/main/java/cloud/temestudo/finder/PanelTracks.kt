@@ -104,14 +104,15 @@ private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose:
     }
     val plan = playback?.plan
     val languages = plan?.let { listOf(it.subtitleLanguage) + it.subtitleFallbacks }.orEmpty()
+    var remaining = 3
     val choices = subtitleSections(listed, languages).flatMap { section ->
         section.entries.map { entry ->
             val track = text[entry.value.toInt()]
-            // Without her languages, nothing is "other".
-            PanelChoice(entry.label, track.group.isTrackSelected(track.index), entry.note, section = section.name,
-                folded = section.folded && languages.isNotEmpty()) { choose(track, entry.label) }
+            val selected = track.group.isTrackSelected(track.index)
+            PanelChoice(entry.label, selected, entry.note, section = section.name,
+                folded = !selected && ((section.folded && languages.isNotEmpty()) || remaining-- <= 0)) { choose(track, entry.label) }
         }
-    }
+    }.sortedBy { it.folded }
     val off = text.none { it.group.isTrackSelected(it.index) }
     return PanelSection("subtitles", "Legendas",
         if (choices.isEmpty()) emptyList() else listOf(PanelChoice("Sem legendas", off) { choose(null, null) }) + choices,

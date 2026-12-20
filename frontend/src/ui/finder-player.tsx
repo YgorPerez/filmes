@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
 import { openStorage } from './billboard-marks'
@@ -159,16 +160,28 @@ type PanelKind = 'episodes' | 'tracks' | 'details' | 'options' | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
-async function styledRenderer(
-  video: HTMLVideoElement,
-  canvas: HTMLCanvasElement,
-  subUrl: string,
-) {
-  const { default: JASSUB } = await import('jassub')
-  return canvas.isConnected ? new JASSUB({ video, canvas, subUrl }) : undefined
+async function loadScript(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error('Subtitle unavailable')
+  return response.text()
 }
 
-type Renderer = Awaited<ReturnType<typeof styledRenderer>>
+type Renderer = import('jassub').default
+function styledRenderer(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  subContent: string,
+) {
+  return import('jassub').then(({ default: JASSUB }) => {
+    if (!canvas.isConnected) return undefined
+    const renderer = new JASSUB({ video, canvas, subContent })
+    const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
+    scriptHeights.set(renderer, height || 288)
+    return renderer
+  })
+}
+
+const scriptHeights = new WeakMap<object, number>()
 
 /** The Aparência da legenda over the file's first style; Padrão gives the
  * file its own styles back. */
@@ -178,7 +191,8 @@ async function restyle(
 ) {
   try {
     const [style] = await renderer.renderer.getStyles()
-    const look = style && assStyle(appearance, style)
+    const look =
+      style && assStyle(appearance, style, scriptHeights.get(renderer))
     if (look) await renderer.renderer.styleOverride(look)
     else await renderer.renderer.disableStyleOverride()
   } catch {
@@ -208,6 +222,16 @@ function useRestyle(
   return look
 }
 
+function useSubtitleScript(url: string) {
+  return useQuery({
+    queryKey: ['subtitle-script', url],
+    queryFn: ({ signal }) => loadScript(url, signal),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+  }).data
+}
+
 function StyledSubtitles({
   video,
   subtitle,
@@ -222,6 +246,7 @@ function StyledSubtitles({
   appearance: SubtitleAppearance
   room: CueRoom
 }) {
+  const script = useSubtitleScript(subtitle.url)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
   const look = useRestyle(renderer, appearance)
@@ -233,11 +258,9 @@ function StyledSubtitles({
     if (renderer.current) renderer.current.timeOffset = offset
   }, [offset])
   useEffect(() => {
-    if (!canvas) return
+    if (!canvas || !script) return
     // A JASSUB that fails to load draws nothing: the player plays on.
-    const made = styledRenderer(video, canvas, subtitle.url).catch(
-      () => undefined,
-    )
+    const made = styledRenderer(video, canvas, script).catch(() => undefined)
     const stop = new AbortController()
     const attach = async () => {
       const r = await made
@@ -253,7 +276,7 @@ function StyledSubtitles({
       renderer.current = undefined
       void made.then((r) => r?.destroy())
     }
-  }, [video, canvas, subtitle.url, look])
+  }, [video, canvas, script, look])
   return (
     <canvas
       ref={setCanvas}
@@ -401,18 +424,28 @@ function useSubtitleGroup(
       description: ['com estilo', track.label].filter(Boolean).join(' · '),
     })),
   ]
-  const choices = subtitleSections(listed, styled.languages).flatMap(
+  const selected =
+    styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen
+  const tracksByPreference = subtitleSections(listed, styled.languages).flatMap(
     (section) =>
       section.entries.map((entry) => ({
         ...entry,
         section: section.name,
-        folded: section.folded,
+        folded: styled.languages.length > 0 && section.folded,
       })),
   )
+  const preferred = new Set(
+    tracksByPreference
+      .filter((entry) => !entry.folded && entry.value !== selected)
+      .slice(0, 3),
+  )
+  const choices = tracksByPreference.map((entry) => ({
+    ...entry,
+    folded: entry.value !== selected && !preferred.has(entry),
+  }))
   return {
     label: 'Legendas',
-    value:
-      styled.chosen === null ? (captions?.value ?? off) : 'ass' + styled.chosen,
+    value: selected,
     choices: choices.length
       ? [{ value: off, label: 'Sem legendas' }, ...choices]
       : [],

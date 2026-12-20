@@ -1112,10 +1112,10 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })
-  await expect(list.getByText('Outros idiomas')).toBeVisible()
+  await expect(list.getByText('Mostrar mais')).toBeVisible()
   const english = list.getByRole('radio', { name: /Inglês 1.*embutida/ })
   await expect(english).toBeHidden()
-  await list.getByText('Outros idiomas').click()
+  await list.getByText('Mostrar mais').click()
   await expect(english).toBeVisible()
   await expect(second).toBeChecked()
 }

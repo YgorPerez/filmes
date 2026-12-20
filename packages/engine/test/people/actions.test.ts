@@ -1576,6 +1576,20 @@ describe('taste', () => {
     })
   })
 
+  test('a custom subtitle height survives a profile read', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, subtitlePosition: '38%' },
+      }),
+    )
+    expect(
+      (await fixture.ok(audioProfile({ person: 'iara' }))).profile
+        .subtitlePosition,
+    ).toBe('38%')
+  })
+
   test('Aparência da legenda: the player saves only the appearance and keeps the rest of her profile', async () => {
     const fixture = useFixture()
     await fixture.ok(
