@@ -2633,10 +2633,11 @@ function useSharedDeal(props: PhoneSwipeProps) {
   const [failed, setFailed] = useState(false)
   const [rewatch, setRewatch] = useState(false)
   const accept = (next: PhoneDeal | null) => {
-    const active = next?.shared || next?.tonight
-    if (!next || (!active && resumed)) close()
+    if (!next) return close()
+    const active = next.shared ?? next.tonight
+    if (!active && resumed) close()
     setCurrent(active ? next : null)
-    saveVoting(session, next?.shared ? { shared: true } : null)
+    saveVoting(session, next.shared ? { shared: true } : null)
     setRewatch(false)
     setFailed(false)
   }
