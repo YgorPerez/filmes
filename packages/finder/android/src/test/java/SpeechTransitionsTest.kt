@@ -106,6 +106,10 @@ class SpeechTransitionsTest {
         }
         tracks(false, false)
         fun collect(): Runnable {
+            // A panel pick re-enables the silent source. Only the fixture should feed PCM.
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            player.settle()
             screen.holding = true
             val speech = playback.speech!!
             speech.start(player.currentPosition * 1000, 1000)
