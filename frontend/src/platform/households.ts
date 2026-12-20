@@ -2062,8 +2062,12 @@ async function addonPlayback(
   }
   const resolved = await resolveAddon(request, key, sourceOptions(body), check)
   if (resolved instanceof Response) return resolved
-  if (resolved.error !== undefined)
-    return addonFailure(resolved.error, resolved.tried)
+  if (resolved.error !== undefined) {
+    const answer = addonFailure(resolved.error, resolved.tried)
+    if (resolved.diagnostic)
+      answer.headers.set('Finder-Resolver', resolved.diagnostic)
+    return answer
+  }
   const url = directLink(resolved.url, key)
   if (!url) return response({ error: 'no_source' }, 404)
   const [extras, denied] = await Promise.all([

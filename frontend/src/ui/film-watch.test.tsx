@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { usePlayer } from '@filmes/finder/web-player'
+import {
+  act,
+  renderHook,
+  cleanup,
+  render,
+  screen,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmPlayer } from './film-watch'
@@ -161,3 +168,70 @@ it.each([
     expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(href)
   },
 )
+
+it.each([true, false])(
+  'traces a gateway reply after media failure=%s without retaining private details',
+  async (replacement) => {
+    let first = replacement
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+      if (first) {
+        first = false
+        return Response.json({
+          url: 'https://private.test/video',
+          next: 1,
+          sources: [1, 2],
+        })
+      }
+      return new Response('<html>private</html>', {
+        status: 502,
+        headers: { 'Finder-Resolver': 'private' },
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    if (replacement) await act(() => result.current.play(1, true))
+    const trace = result.current.diagnostics()
+    expect(trace.map((e) => e.operation)).toEqual(
+      replacement
+        ? ['start', 'media', 'replacement', 'retry']
+        : ['start', 'retry'],
+    )
+    expect(trace.at(-1)).toMatchObject({
+      status: 502,
+      reason: 'server',
+      format: 'unreadable',
+      duration: expect.any(Number),
+    })
+    expect(JSON.stringify(trace)).not.toMatch(
+      /private|bruno|tt9000101|home|https/,
+    )
+  },
+)
+
+it('keeps only recent, bounded categories from a structured 502', async () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100)
+  try {
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { error: 'provider_unavailable', detail: 'private' },
+        { status: 502, headers: { 'Finder-Resolver': 'add/rejected' } },
+      ),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    for (let i = 0; i < 17; i++) await act(() => result.current.play(0))
+    const trace = result.current.diagnostics()
+    expect(trace).toHaveLength(16)
+    expect(trace.at(-1)).toMatchObject({
+      status: 502,
+      reason: 'provider',
+      format: 'json',
+      origin: 'add/rejected',
+    })
+    expect(JSON.stringify(trace)).not.toContain('private')
+    clock.mockReturnValue(300100)
+    expect(result.current.diagnostics()).toEqual([])
+  } finally {
+    clock.mockRestore()
+  }
+})
