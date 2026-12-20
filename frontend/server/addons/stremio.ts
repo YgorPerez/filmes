@@ -19,6 +19,7 @@ export type Stream = {
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
   audio: string[]
+  ambiguousAudio?: boolean
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
@@ -71,17 +72,27 @@ const words: [RegExp, string][] = [
 /** The audio languages a stream's text names. A Portuguese release marked
  * "legendado" only has Portuguese subtitles, unless it is also
  * dubbed or dual audio. */
-function audioOf(text: string) {
+function namedLanguages(text: string) {
   const found = new Set<string>()
   for (const [flag, code] of Object.entries(flags))
     if (text.includes(flag)) found.add(code)
   for (const [pattern, code] of words) if (pattern.test(text)) found.add(code)
   if (/legendad[oa]/i.test(text) && !/\bdublad[oa]\b|\bdual\b/i.test(text))
     found.delete('pt-BR')
-  // Torrentio flags only the languages besides English; a subtitled
-  // Portuguese release keeps the original audio.
-  if (!found.size) found.add('en')
   return [...found]
+}
+
+/** Ranking assumes English for untagged releases. Subtitle selection needs
+ * evidence of the active language, even when only one language is listed. */
+function audioOf(text: string) {
+  const languages = namedLanguages(text)
+  const ambiguousAudio =
+    !languages.length ||
+    /(?:^|[^a-z])(?:dual|multi)(?:audio)?(?:[^a-z]|$)/i.test(text)
+  return {
+    audio: languages.length ? languages : ['en'],
+    ambiguousAudio: ambiguousAudio || undefined,
+  }
 }
 function seedsOf(text: string) {
   const seeds = /👤\s*(\d+)/u.exec(text)?.[1]
@@ -148,7 +159,7 @@ function parse(stream: unknown, addon: string): Stream[] {
       filename,
       resolution: height(label) ?? height(all),
       seeds: seedsOf(all),
-      audio: audioOf(all),
+      ...audioOf(all),
       trackers: trackersOf(value.sources),
     },
   ]

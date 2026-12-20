@@ -309,15 +309,31 @@ function useStyledChoice(
 ) {
   const tracks = source.styledSubtitles
   const hint = audioHint(source)
-  const [chosen, choose] = useState<number | null>(null)
+  const [chosen, setChosen] = useState<number | null>(null)
+  const manual = useRef(false)
+  function choose(index: number | null) {
+    manual.current = true
+    setChosen(index)
+  }
   useEffect(() => {
     if (!video || !tracks?.length) return
+    const audio = (video as { audioTracks?: EventTarget }).audioTracks
     const pick = () => {
+      if (manual.current) return
       const track = styledDefault(video, tracks, profile, hint)
-      if (track) choose(tracks.indexOf(track))
+      setChosen(track ? tracks.indexOf(track) : null)
     }
-    video.addEventListener('loadedmetadata', pick, { once: true })
-    return () => video.removeEventListener('loadedmetadata', pick)
+    video.addEventListener('loadedmetadata', pick)
+    audio?.addEventListener('change', pick)
+    audio?.addEventListener('addtrack', pick)
+    video.textTracks.addEventListener('change', pick)
+    if (video.readyState) pick()
+    return () => {
+      video.removeEventListener('loadedmetadata', pick)
+      audio?.removeEventListener('change', pick)
+      audio?.removeEventListener('addtrack', pick)
+      video.textTracks.removeEventListener('change', pick)
+    }
   }, [video, tracks, profile, hint])
   const styled = tracks ?? []
   const languages = [profile.subtitleLanguage, ...profile.subtitleFallbacks]

@@ -47,6 +47,7 @@ void test('with dubbed audio, none, or only a forced track, unless the profile a
   const list = [pt('hash'), pt('embedded', true)]
   assert.equal(chooseSubtitle([pt('hash'), pt('imdb')], dubbed), null)
   assert.equal(chooseSubtitle(list, dubbed), 1)
+  assert.equal(chooseSubtitle(list, { ...wish, audio: 'por' }), 1)
   assert.equal(
     chooseSubtitle(list, { ...dubbed, onlyWhenAudioDiffers: false }),
     0,

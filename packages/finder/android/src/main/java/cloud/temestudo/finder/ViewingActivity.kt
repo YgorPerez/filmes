@@ -58,6 +58,12 @@ open class ViewingActivity : Activity() {
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
         /** The Real-Debrid link itself, when the engine relays it: what plays if the relay fails. */
         val direct: String? get() = data.optString("direct").takeIf { it.isNotBlank() }
+        val audioHint: String? by lazy {
+            val detail = SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }
+            val tags = data.optJSONArray("audio")
+            val audio = List(tags?.length() ?: 0) { tags!!.optString(it) } + detail?.audio.orEmpty()
+            if (detail?.ambiguousAudio == true) null else audio.map(::language).distinct().singleOrNull()
+        }
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
         /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
         val subtitleFile get() = SubtitleFile.of(data.optJSONObject("subtitleFile"))
@@ -313,15 +319,12 @@ open class ViewingActivity : Activity() {
         offlineTracks = LiveTracks(player)
         localReady = false
         localEnded = false
-        var initialized = false
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 if (titleView !== view) return
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
                 overlay.panel.refresh()
-                if (initialized || tracks.groups.isEmpty()) return
-                initialized = true
-                playback.selectTracks(player, tracks)
+                if (tracks.groups.isNotEmpty()) playback.selectTracks(player, tracks)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1529,7 +1532,6 @@ open class ViewingActivity : Activity() {
         playback.speechSync = if (query == null || device == null) null else
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
                 { alignSpeech(device, it) }, { overlay.panel.refresh() })
-        var initialized = false
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (!ended && titleView === view) rendered()
@@ -1538,9 +1540,8 @@ open class ViewingActivity : Activity() {
             override fun onTracksChanged(tracks: Tracks) {
                 if (ended || titleView !== view) return
                 playback.speechSync?.select(tracks)
-                if (!initialized && tracks.groups.isNotEmpty()) {
-                    initialized = true
-                    playback.selectTracks(media, tracks)
+                if (tracks.groups.isNotEmpty()) {
+                    playback.selectTracks(media, tracks, source.audioHint)
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
                 overlay.panel.refresh()

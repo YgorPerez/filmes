@@ -176,11 +176,77 @@ class SourceTest {
         }
         val audio = tracks("audio/mp4a-latm", "en", "pt")
         val text = tracks("text/vtt", "pt")
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(text)))
+        assertTrue(text.mediaTrackGroup in player.trackSelectionParameters.overrides)
         PlayerEvents.listener.onTracksChanged(Tracks(listOf(audio, text)))
         val chosen = player.trackSelectionParameters
         assertEquals(listOf(1), chosen.overrides[audio.mediaTrackGroup]?.trackIndices)
         // Portuguese audio needs no full Portuguese subtitles.
         assertTrue(C.TRACK_TYPE_TEXT in chosen.disabledTrackTypes)
+        phone.finish()
+    }
+
+    @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class SimulatedTracks {
+        companion object { var tracks = Tracks.EMPTY }
+        @org.robolectric.annotation.Implementation fun getCurrentTracks() = tracks
+        @org.robolectric.annotation.Implementation fun addListener(listener: Player.Listener) { PlayerEvents.listener = listener }
+    }
+
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
+    @Test fun thePhoneUsesTheOnlySourceLanguageUntilTheTrackIsTagged() = subtitleChoices(false)
+
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
+    @Test fun theTvKeepsFullSubtitlesOnDualAudioUntilTheTrackIsTagged() = subtitleChoices(true)
+
+    private fun subtitleChoices(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        SimulatedTracks.tracks = Tracks.EMPTY
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"original","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val selected = source(1).put("audio", org.json.JSONArray().put("pt-BR"))
+        if (television) selected.put("sourceDetails", org.json.JSONArray("""[{"next":1,"ambiguousAudio":true}]"""))
+        phone.answer(selected)
+        ready()
+        fun group(mime: String, tag: String, forced: Boolean = false): Tracks.Group {
+            val format = Format.Builder().setSampleMimeType(mime).setLanguage(tag)
+                .setSelectionFlags(if (forced) C.SELECTION_FLAG_FORCED else 0).build()
+            return Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(mime.startsWith("audio")))
+        }
+        val full = group("text/vtt", "pt")
+        val forced = group("text/vtt", "pt", true)
+        fun update(tag: String, vararg captions: Tracks.Group) {
+            SimulatedTracks.tracks = Tracks(listOf(group("audio/mp4a-latm", tag), *captions))
+            PlayerEvents.listener.onTracksChanged(SimulatedTracks.tracks)
+        }
+        update("und", full)
+        assertEquals(television, full.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        update(if (television) "pt-BR" else "", full, forced)
+        assertTrue(forced.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        update("en", full, forced)
+        assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        update("por", full)
+        assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
+        bar("Áudio e legendas").performClick()
+        fun pick(name: String) {
+            val choice = screen.allViews.filterIsInstance<Button>().single {
+                it.isShown && it.contentDescription?.toString()?.substringBefore(",") == name
+            }
+            if (television) {
+                choice.requestFocus()
+                for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                    choice.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+            } else choice.performClick()
+        }
+        pick("Português 1")
+        update("pt", full, forced)
+        assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        pick("Sem legendas")
+        update("en", full)
+        assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
+        assertTrue(player.playWhenReady)
         phone.finish()
     }
 

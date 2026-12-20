@@ -2566,6 +2566,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     hdr: stream.hdr,
     size: stream.size,
     audio: stream.audio,
+    ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
     seeds: stream.seeds,
     addons: stream.addons,

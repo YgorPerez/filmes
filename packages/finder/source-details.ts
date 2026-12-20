@@ -20,6 +20,7 @@ export type SourceDetail = {
   size?: number
   /** Audio languages (`pt-BR`, `en`...). */
   audio?: string[]
+  ambiguousAudio?: boolean
   channels?: string
   seeds?: number
   /** The addons that list it. */

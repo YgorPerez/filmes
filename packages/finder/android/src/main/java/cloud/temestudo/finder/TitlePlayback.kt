@@ -96,6 +96,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         playWhenReady = playing
     }
 
+    private var appliedPlayer: Player? = null
     private var applied: TrackSelectionParameters? = null
     private var spoken: Format? = null
     private var written: Format? = null
@@ -104,7 +105,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     fun remember(current: LivePlayer) {
         positionMs = current.currentPosition.toLong()
         playWhenReady = current.isPlaying
-        val settings = current.media3?.trackSelectionParameters ?: return
+        current.media3?.let { rememberChoices(it) }
+    }
+
+    private fun rememberChoices(player: Player) {
+        val settings = player.trackSelectionParameters
         val previous = applied ?: return
         if (previous == settings) return
         // Keep a manual preference through a fallback that lacks that language.
@@ -119,17 +124,22 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         applied = settings
     }
 
-    fun selectTracks(player: Player, tracks: Tracks) {
+    fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) {
+        if (player === appliedPlayer) rememberChoices(player)
+        appliedPlayer = player
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
         val preferred = audio.match(spoken) ?: plan?.audioIndex(audio.map { it.language })?.let { audio[it] }
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
+        val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
+            if (audio.size <= 1) audioHint.orEmpty() else ""
+        }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
                 it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0)
         }
         val chosen = if (captionsOff) null else captions.match(written)
-            ?: plan?.subtitleIndex(actual?.language.orEmpty(), listed)?.let { captions[it] }
+            ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)

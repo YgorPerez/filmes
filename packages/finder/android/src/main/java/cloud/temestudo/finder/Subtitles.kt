@@ -72,7 +72,7 @@ data class ExternalSubtitle(
 }
 
 internal fun language(tag: String): String {
-    val locale = Locale.forLanguageTag(tag)
+    val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
     return runCatching { locale.isO3Language }.getOrDefault(locale.language)
 }
 
