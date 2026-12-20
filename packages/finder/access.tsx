@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { theme } from './theme'
-import { ink, body, heading, surface, accent, alert } from './cinema'
+import { canvas, ink, body, heading, surface, accent, alert } from './cinema'
 import {
   DeviceEventEmitter,
   Image,
+  Modal,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -566,5 +568,126 @@ export function Ratings({
         </Choice>
       )}
     </>
+  )
+}
+
+export function WatchTogether({
+  unlock,
+  profiles,
+  viewers,
+  apply,
+}: {
+  unlock: (person: string, pin: string) => Promise<void>
+  profiles: Profile[]
+  viewers: Profile[]
+  apply: (viewers: Profile[]) => void
+}) {
+  const [draft, setDraft] = useState<Profile[]>()
+  const [locked, setLocked] = useState<Profile>()
+  function close() {
+    setLocked(undefined)
+    setDraft(undefined)
+  }
+  return (
+    <View style={{ paddingHorizontal: 16 }}>
+      <Choice quiet onPress={() => setDraft(viewers)}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text className={label} numberOfLines={2} style={{ flex: 1 }}>
+            {viewers.map((p) => p.name).join(', ')}
+          </Text>
+          <Text className={link}>
+            {viewers.length > 1 ? 'Editar grupo' : 'Assistir junto'}
+          </Text>
+        </View>
+      </Choice>
+      {draft && (
+        <Modal transparent animationType="slide" onRequestClose={close}>
+          <View
+            style={{
+              flex: 1,
+              justifyContent: 'flex-end',
+              backgroundColor: 'rgba(0,0,0,0.56)',
+            }}
+          >
+            <ScrollView
+              style={{
+                maxHeight: '84%',
+                backgroundColor: canvas,
+                borderTopLeftRadius: 24,
+                borderTopRightRadius: 24,
+              }}
+              contentContainerStyle={{ padding: 20, gap: 12 }}
+            >
+              {locked ? (
+                <PinPrompt
+                  profile={locked}
+                  television={false}
+                  unlock={unlock}
+                  cancel={() => setLocked(undefined)}
+                  done={() => {
+                    setDraft((current) => current && [...current, locked])
+                    setLocked(undefined)
+                  }}
+                />
+              ) : (
+                <>
+                  <Text accessibilityRole="header" className={heading}>
+                    Assistir junto
+                  </Text>
+                  <Text className={label}>{draft[0].name} · Perfil atual</Text>
+                  {profiles
+                    .filter((p) => p.person !== draft[0].person)
+                    .map((profile) => {
+                      const selected = draft.some(
+                        (p) => p.person === profile.person,
+                      )
+                      return (
+                        <Choice
+                          key={profile.person}
+                          selected={selected}
+                          onPress={() => {
+                            if (selected)
+                              setDraft(
+                                draft.filter(
+                                  (p) => p.person !== profile.person,
+                                ),
+                              )
+                            else if (profile.locked) setLocked(profile)
+                            else setDraft([...draft, profile])
+                          }}
+                        >
+                          <Text
+                            className={label}
+                            style={{
+                              color: selected
+                                ? theme.color.brandInk
+                                : theme.color.fg,
+                            }}
+                          >
+                            {selected ? '✓ ' : ''}
+                            {profile.name}
+                          </Text>
+                        </Choice>
+                      )
+                    })}
+                  <Choice
+                    primary
+                    onPress={() => {
+                      apply(draft)
+                      close()
+                    }}
+                  >
+                    <Text className={label}>Confirmar</Text>
+                  </Choice>
+                  <Choice quiet onPress={close}>
+                    <Text className={link}>Cancelar</Text>
+                  </Choice>
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </Modal>
+      )}
+    </View>
   )
 }

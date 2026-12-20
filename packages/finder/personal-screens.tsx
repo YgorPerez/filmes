@@ -193,7 +193,9 @@ export function PersonalArea({
   openUrl,
   back,
   listen,
+  accountChanged,
 }: {
+  accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
   back: () => void
@@ -209,7 +211,10 @@ export function PersonalArea({
     async (pairing: PersonalPairing) => {
       try {
         const status = await account.poll()
-        if (status === 'done') return load()
+        if (status === 'done') {
+          accountChanged()
+          return load()
+        }
         if (status === 'pending')
           return setState({ kind: 'pair', pairing, notice: NOTICES.pending })
         setState({ kind: 'out', notice: NOTICES[status] })
@@ -217,7 +222,7 @@ export function PersonalArea({
         setState({ kind: 'error' })
       }
     },
-    [account, load],
+    [account, accountChanged, load],
   )
   useEffect(() => {
     void signedInState(account).then(setState)
@@ -225,8 +230,10 @@ export function PersonalArea({
   useEffect(
     () =>
       listen?.((event) => {
-        if (event.kind === 'refused' && event.personal)
+        if (event.kind === 'refused' && event.personal) {
+          accountChanged()
           setState({ kind: 'out' })
+        }
         if (event.kind === 'fresh' && event.key.startsWith('conta:'))
           void signedInState(account).then((next) =>
             setState((current) =>
@@ -234,7 +241,7 @@ export function PersonalArea({
             ),
           )
       }),
-    [account, listen],
+    [account, accountChanged, listen],
   )
   useEffect(() => {
     if (state.kind !== 'pair') return
@@ -263,10 +270,13 @@ export function PersonalArea({
         {
           text: 'Sair',
           onPress: () =>
-            void account.signOut().then(
-              () => setState({ kind: 'out' }),
-              () => setState({ kind: 'out' }),
-            ),
+            void account
+              .signOut()
+              .finally(accountChanged)
+              .then(
+                () => setState({ kind: 'out' }),
+                () => setState({ kind: 'out' }),
+              ),
         },
       ],
     )
