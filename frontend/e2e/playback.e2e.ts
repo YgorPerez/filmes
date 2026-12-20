@@ -303,6 +303,15 @@ test('Opções › Fonte groups the sources by resolution and says what each one
     v.pause()
     v.currentTime = 56
   })
+  await audioGroup(page)
+  const tracks = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await expect(
+    tracks.getByText('Nenhuma legenda disponível nesta fonte.'),
+  ).toBeVisible()
+  await expect(
+    tracks.getByRole('button', { name: '0,1 s depois' }),
+  ).toHaveCount(0)
+  await tracks.getByRole('button', { name: 'Fechar' }).click()
   const { panel, best, uhd } = await sourceGroups(page)
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
