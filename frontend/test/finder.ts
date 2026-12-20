@@ -170,6 +170,7 @@ export function tvPairingSetup(
     api,
     start,
     act,
+    approveSelf: pairing.admin.approveSelf,
     approve: approvalRequest(engine, pairing),
     async pair(this: void) {
       const { code, pollToken } = await start()

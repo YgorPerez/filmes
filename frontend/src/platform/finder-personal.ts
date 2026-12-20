@@ -21,6 +21,7 @@ import {
   type Owner,
   type RequestLimit,
 } from './owners'
+import { approveOwnProfile } from './households'
 import { reply } from './app-reply'
 import { readPersonalStats, yearOf } from './finder-personal-stats'
 import {
@@ -214,6 +215,7 @@ export async function personalRequest(
     !isSessionAction(action) &&
     !isSocialAction(action) &&
     action !== 'aparencia' &&
+    action !== 'autorizar-perfil' &&
     action !== SITE
   )
     return reply({ error: 'not_found' }, 404)
@@ -228,6 +230,12 @@ export async function personalRequest(
       return reply({ error: 'busy' }, 429)
     if (action === 'aparencia')
       return saveAppearance(request, as, signed.owner.person)
+    if (action === 'autorizar-perfil')
+      return approveOwnProfile(
+        engine,
+        signed.owner,
+        await request.json().catch(() => null),
+      )
     return isSocialAction(action)
       ? socialAction(action, request, as, signed.owner)
       : sessionAction(action, request, as, signed.owner)

@@ -71,6 +71,15 @@ export function personalClient(request: Request) {
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
   return {
+    async approveProfile(this: void, device: string) {
+      const result = await request('conta', { op: 'autorizar-perfil', device })
+      return (
+        !!result &&
+        typeof result === 'object' &&
+        'ok' in result &&
+        result.ok === true
+      )
+    },
     async signedIn(this: void) {
       const { signedIn } = (await request('conta', { op: 'estado' })) as {
         signedIn?: boolean

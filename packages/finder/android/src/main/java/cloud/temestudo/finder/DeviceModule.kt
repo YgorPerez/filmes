@@ -62,6 +62,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val worker = Executors.newSingleThreadExecutor()
     private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
+    private val shelfWorker = Executors.newSingleThreadExecutor()
     private val pageWorker = Executors.newSingleThreadExecutor()
     init {
         if (!context.isTelevision()) worker.execute { downloads.resume() }
@@ -111,6 +112,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
         worker.shutdownNow()
+        shelfWorker.shutdownNow()
         pageWorker.shutdownNow()
     }
 
@@ -156,6 +158,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     /** Sua Conta (#2102): the Entrada pessoal's steps and reads. The tokens stay in PersonalAccount. */
     private fun personal(input: JSONObject, promise: Promise) {
         when (input.getString("op")) {
+            "autorizar-perfil" -> {
+                val status = requests.approveSelf(account, input.getString("device"))
+                if (status == 401) promise.reject("pair", "Sign in again")
+                else promise.resolve(JSONObject().put("ok", status == 200).toString())
+            }
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
             "entrar" -> promise.resolve(account.start().toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
@@ -242,7 +249,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             return
         }
-        worker.execute {
+        // A cold recommendation may run for tens of seconds. Keep Explore
+        // and the authorized download library usable during that read.
+        val executor = if (action == "prateleiras" || action == "sessao") shelfWorker else worker
+        executor.execute {
             try {
                 if (action == "conta") {
                     // A TV is shared: it stays paired with its Casa and never holds a person's own sign-in.
@@ -327,7 +337,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         pages.clear("")
                         runCatching { VideoCache.clear(reactApplicationContext) }
                     }
-                    promise.reject(if (rejected) "pair" else "offline", "Device request failed")
+                    promise.reject(when {
+                        rejected -> "pair"
+                        (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
+                        else -> "offline"
+                    }, "Device request failed")
                     return@execute
                 }
                 if (action == "transmitir") {

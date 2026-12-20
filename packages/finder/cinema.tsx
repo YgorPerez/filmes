@@ -531,6 +531,8 @@ function Hero({
 }
 
 export function Catalog({
+  recovery,
+  retry,
   shelf,
   tv,
   selected,
@@ -539,6 +541,8 @@ export function Catalog({
   resume,
   menu,
 }: {
+  recovery?: 'pending' | 'failed'
+  retry?: () => void
   shelf: ShelfData
   tv: boolean
   selected?: string
@@ -642,11 +646,24 @@ export function Catalog({
         {!current && (
           <View style={{ padding: 20, gap: 10 }}>
             <Text accessibilityRole="header" className={heading}>
-              Sem títulos por aqui
+              {recovery === 'pending'
+                ? 'Tentando abrir as prateleiras de novo…'
+                : recovery === 'failed'
+                  ? 'Prateleiras indisponíveis'
+                  : 'Sem títulos por aqui'}
             </Text>
             <Text className={body}>
               Abra Explorar para buscar filmes e séries ou mude de perfil.
             </Text>
+            {recovery === 'failed' && (
+              <Pressable
+                accessibilityRole="button"
+                className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-brand px-4 focus:border-fg"
+                onPress={retry}
+              >
+                <Text className="text-title-s text-fg">Tentar novamente</Text>
+              </Pressable>
+            )}
           </View>
         )}
         <ScrollView
