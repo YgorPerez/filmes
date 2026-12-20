@@ -4,6 +4,8 @@ import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
   block,
+  setShowHistory,
+  setProfilePublic,
   filmPage,
   personRate,
   tvPosition,
@@ -103,6 +105,40 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   ).toBe(405)
   expect((await ask('seguir', bearer('phone'))).status).toBe(405)
   expect((await ask('nada', bearer('phone'))).status).toBe(404)
+})
+
+test('follower preview hides the phone viewer’s private history', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const saved = await engine.run(
+    setShowHistory({ person: 'bruno', show: false }),
+    { owner: 'bruno', account },
+  )
+  expect(saved.exitCode).toBe(0)
+  const read = async (path: string) => (await ask(path, bearer('phone'))).json()
+  expect(await read('historico?de=bruno&como=seguidor')).toMatchObject({
+    items: [],
+    total: 0,
+  })
+  expect(await read('historico')).not.toMatchObject({ total: 0 })
+  expect(await read('perfil?como=seguidor')).toMatchObject({
+    asFollower: 'open',
+  })
+  const closed = await engine.run(
+    setProfilePublic({
+      person: 'bruno',
+      public: false,
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+    }),
+    { owner: 'bruno', account },
+  )
+  expect(closed.exitCode).toBe(0)
+  expect(await read('perfil?como=seguidor')).toMatchObject({
+    asFollower: 'closed',
+    lists: [],
+  })
+  expect(await read('perfil')).toMatchObject({
+    profile: { handle: 'bruno', public: false },
+  })
 })
 
 test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never cached', async () => {

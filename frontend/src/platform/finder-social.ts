@@ -114,6 +114,10 @@ async function readHistory(url: URL, engine: Engine, caller: SocialCaller) {
     handle,
     caller.owner.person,
     before ?? undefined,
+    handle === caller.owner.person &&
+      url.searchParams.get('como') === 'seguidor'
+      ? 'follower'
+      : 'self',
   )
   return answer<HistoryView>(page)
 }

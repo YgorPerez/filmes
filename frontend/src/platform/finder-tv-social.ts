@@ -31,25 +31,30 @@ async function shownProfile(
 
 const answer = viewRefusal
 
-/** Her Perfil, Listas and Histórico on the Casa's TV (#2155): only what her
- * followers see, from the site's own builders (ADR 0017). The TV is the
- * Casa's, not hers, so nothing she alone sees reaches the living room. */
+/** Her Perfil, Listas and Histórico on the Casa's TV (#2155): the preview defaults
+ * to follower visibility. Personal shortcuts require an unlocked Casa profile. */
 export const TV_SOCIAL: Readonly<Record<'perfil' | 'lista', Play>> = {
-  perfil: async (engine, token, { person }) => {
+  perfil: async (engine, token, { person, personal }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
+    const as = personal === true ? 'self' : 'follower'
     const [profile, history] = await Promise.all([
-      profilePage(engine, shown, shown, 'follower'),
-      historyPage(engine, shown, shown, undefined, 'follower'),
+      profilePage(engine, shown, shown, as),
+      historyPage(engine, shown, shown, undefined, as),
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },
-  lista: async (engine, token, { person, id }) => {
+  lista: async (engine, token, { person, id, personal }) => {
     if (typeof id !== 'string' || !LIST_ID.test(id))
       return json({ error: 'invalid_request' }, 400)
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
-    const list = await publicList(engine, shown, id, null)
+    const list = await publicList(
+      engine,
+      shown,
+      id,
+      personal === true ? shown : null,
+    )
     return answer(list) ?? json(list)
   },
 }

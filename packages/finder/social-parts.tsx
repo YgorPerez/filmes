@@ -25,6 +25,7 @@ export type SocialRoute =
       side: 'followers' | 'following'
     }
   | { kind: 'stats' }
+  | { kind: 'history' | 'lists' }
 
 /** What a screen needs to read, act and open another. */
 export type SocialNav = {
