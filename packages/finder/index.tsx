@@ -794,6 +794,7 @@ function Finder() {
   const [household, setHousehold] = useState('')
   const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
   const [selected, setSelected] = useState<string>()
+  const [selectedRow, setSelectedRow] = useState<string>()
   // A film resumed from a Home card plays at once, and Back from the player
   // goes back to that card, as on Netflix (#2103): only a film that started
   // elsewhere (a phone, the next film) opens its page to be rated.
@@ -1990,7 +1991,9 @@ function Finder() {
         if (!search)
           return (
             <Catalog
-              resume={(item) => {
+              selectedRow={selectedRow}
+              resume={(item, row) => {
+                setSelectedRow(row)
                 resumedFromHome.current = item.id
                 view(
                   item.id,
@@ -2002,32 +2005,15 @@ function Finder() {
               shelf={shelf}
               selected={selected}
               tv={device.television}
-              select={(item) => {
+              select={(item, row) => {
+                setSelectedRow(row)
                 setSelected(item.id)
                 setScreen({ ...screen, film: item })
               }}
               menu={[
                 { name: 'Buscar', icon: 'search', go: find },
                 { name: 'Explorar', icon: 'explore', go: discover },
-                // The open Sessões of the Casa (#2172): the one this home
-                // opened is among them.
-                {
-                  name: 'Sessões',
-                  icon: 'people',
-                  go: () =>
-                    void sessionAccess(screen).then((access) =>
-                      setScreen({ kind: 'sessions', access, back: screen }),
-                    ),
-                },
-                ...(screen.target
-                  ? [
-                      {
-                        name: 'Receber do celular',
-                        icon: 'receiver',
-                        go: () => view(),
-                      },
-                    ]
-                  : []),
+                ...tvActions(screen),
                 {
                   name: screen.chooser.name,
                   icon: 'you',
@@ -2213,11 +2199,58 @@ function Finder() {
     television: device.television,
     catalog,
   })
+  function tvActions(shell: ShelfScreen) {
+    const sessions = {
+      name: 'Sessões',
+      icon: 'people',
+      go: () => {
+        interrupt()
+        void sessionAccess(shell).then((access) =>
+          setScreen({ kind: 'sessions', access, back: shell }),
+        )
+      },
+    }
+    if (!shell.target) return [sessions]
+    return [
+      sessions,
+      {
+        name: 'Receber do celular',
+        icon: 'receiver',
+        go: () => {
+          const { viewers, chooser, target, shelf } = shell
+          const attendees = viewers.map((v) => v.person)
+          const selected = playbackChooser(attendees, chooser, viewers[0])
+          const films = [
+            ...shelf.films,
+            ...(shelf.rows ?? []).flatMap((row) => row.films),
+          ]
+          device.view(
+            JSON.stringify({
+              household,
+              attendees,
+              target,
+              chooser: selected.person,
+              playbackProfile: selected.playbackProfile,
+              films: [
+                ...(shelf.unfinished ?? []).filter(
+                  (f) => !films.some((item) => item.id === f.id),
+                ),
+                ...films,
+              ]
+                .filter((item) => item.kind !== 'show')
+                .map(playbackDetails),
+            }),
+          )
+        },
+      },
+    ]
+  }
   const shellTabs = (vertical: boolean) =>
     tab &&
     shelfShell && (
       <ShellNavigation
         shell={shelfShell}
+        actions={tvActions(shelfShell)}
         current={tab}
         vertical={vertical}
         home={goHome}
@@ -2326,11 +2359,13 @@ function Finder() {
 }
 /** The tabs of her shell: the phone's bar, the TV's rail (#2148). */
 function ShellNavigation({
+  actions,
   shell,
   current,
   vertical,
   ...go
 }: {
+  actions: { name: string; icon: string; go: () => void }[]
   shell: ShelfScreen
   current: string
   vertical: boolean
@@ -2344,7 +2379,13 @@ function ShellNavigation({
     go: go.you,
   }
   const items = device.television
-    ? [home, { name: 'Buscar', icon: 'search', go: go.find }, explore, you]
+    ? [
+        home,
+        { name: 'Buscar', icon: 'search', go: go.find },
+        explore,
+        ...actions,
+        you,
+      ]
     : [
         home,
         explore,
