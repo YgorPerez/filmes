@@ -1,4 +1,4 @@
-import { openStorage } from './billboard-marks'
+import { openStorage } from './open-storage'
 import { gallerySearch, type GallerySearch } from '#/content/gallery-search'
 
 type Kind = GallerySearch['tipo']

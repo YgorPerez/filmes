@@ -136,7 +136,7 @@ export default defineConfig({
         // screen kept.
         files: ['frontend/src/**'],
         excludeFiles: [
-          'frontend/src/ui/billboard-marks.ts',
+          'frontend/src/ui/open-storage.ts',
           'frontend/src/**/*.test.{ts,tsx}',
           'frontend/src/**/*.stories.tsx',
         ],
