@@ -527,6 +527,8 @@ Um filme da lista atual de uma Sessão aberta a que todos os Presentes mandaram 
 _Evitar_: unanimidade
 
 **Match** [match, `match`, `matchOf`, `reopenVotes`]:
+Na Votação compartilhada, cada filme que todos aceitaram ao fim da última Vez. Com vários Matches, a escolha fica pendente (`choosing`) até a confirmação de um deles. Com um só, ele vira Hoje é este (#2230). Nos demais modos vale a regra a seguir.
+
 O primeiro filme da lista atual, na ordem da tela, a que todos os Presentes deram sim nos Votos de agora; numa Sessão de um Presente, o primeiro sim dela. O envio que o faz o grava como Hoje é este na hora (`tonight` com `match: true`) e fecha os Votos; o Cartaz e o Link dizem "Deu match". Um Dono entre os Presentes o desfaz pelo ⋯ do Cartaz, e o filme nunca mais dá Match (`match_undone`). Sem Match quando os filmes acabam, vale o filme com mais sins, no empate o que vem antes na lista (#1511, #1529).
 _Evitar_: escolha do grupo
 

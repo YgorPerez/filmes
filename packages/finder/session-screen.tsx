@@ -172,6 +172,8 @@ function SessionBody({
       Não deu para atualizar a votação. Tente de novo.
     </Text>
   )
+  if (turn?.choosing)
+    return <SharedMatches view={view} films={turn.films} confirm={confirm} />
   if (turn && voter && view.canVote) {
     const film = view.cards.find((c) => c.id === turn.films[turn.at])
     if (!film)
@@ -298,6 +300,67 @@ function SessionBody({
           </View>
         ))}
       </ScrollView>
+    </>
+  )
+}
+
+function SharedMatches({
+  view,
+  films,
+  confirm,
+}: {
+  view: SessionView
+  films: string[]
+  confirm: (id: string) => Promise<void>
+}) {
+  const pending = useRef(false)
+  const [failed, fail] = useState(false)
+  const select = async (id: string) => {
+    if (pending.current) return
+    pending.current = true
+    fail(false)
+    try {
+      await confirm(id)
+    } catch {
+      fail(true)
+    }
+    pending.current = false
+  }
+  return (
+    <>
+      <Text accessibilityRole="header" className={heading}>
+        {sharedVoting.results}
+      </Text>
+      <Text className={body}>{sharedVoting.discuss}</Text>
+      {failed && (
+        <Text accessibilityRole="alert" className={alert}>
+          Não deu para confirmar. Tente de novo.
+        </Text>
+      )}
+      {films.map((id, index) => {
+        const card = view.cards.find((c) => c.id === id)
+        if (!card) return null
+        return (
+          <View key={id} className="gap-1.5">
+            <Text className={heading}>{card.title}</Text>
+            {voteLines(card.namedVotes).map((line) => (
+              <Text key={line} className={body}>
+                {line}
+              </Text>
+            ))}
+            {view.canConfirm && (
+              <Choice
+                primary
+                preferred={index === 0}
+                accessibilityLabel={sharedVoting.choose + ' · ' + card.title}
+                onPress={() => void select(id)}
+              >
+                <Text className={label}>{sharedVoting.choose}</Text>
+              </Choice>
+            )}
+          </View>
+        )
+      })}
     </>
   )
 }

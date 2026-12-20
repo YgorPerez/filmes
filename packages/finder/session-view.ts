@@ -79,6 +79,7 @@ export const isSharedAction = (action: unknown): action is SharedAction =>
   action === 'undo' ||
   action === 'pass'
 export type SharedTurn = {
+  choosing?: true
   person: string
   films: string[]
   at: number
@@ -192,6 +193,9 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  results: 'Todos toparam',
+  choose: 'Hoje é este',
+  discuss: 'Escolham juntos qual filme ver hoje.',
   title: 'Quem começa?',
   pass: 'Passar a vez',
   lost: 'Nenhum filme em comum',

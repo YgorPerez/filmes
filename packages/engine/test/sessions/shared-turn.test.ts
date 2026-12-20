@@ -1,6 +1,9 @@
 import { expect, test } from 'vite-plus/test'
 import {
   castVotesNow,
+  confirmTonight,
+  sessionTonight,
+  sharedTurnOf,
   readSession,
   sharedResponses,
   recommendSession,
@@ -150,3 +153,39 @@ test.each(['want', 'willing'] as const)(
     expect(await names()).toEqual({ bruno: response, iara: 'willing' })
   },
 )
+
+test('finish the last turn, resume ranked matches and choose the least enthusiastic one', async () => {
+  const fixture = useFixture()
+  const { send, session, ids } = await open(fixture, ['bruno', 'iara'])
+  const resume = async () =>
+    sharedTurnOf((await fixture.ok(readSession(session))).frontmatter)
+  await send('bruno', 'start')
+  for (const film of ids.slice(0, 3))
+    await send('bruno', 'answer', film, 'yes', 'willing')
+  await send('bruno', 'pass', ids[3])
+  await send('iara', 'begin', ids[0])
+  expect(
+    (await send('iara', 'answer', ids[0], 'yes', 'willing')).match,
+  ).toBeNull()
+  expect(await resume()).toMatchObject({ person: 'iara', at: 1 })
+  await send('iara', 'answer', ids[1], 'yes', 'want')
+  expect((await send('iara', 'answer', ids[2], 'yes', 'want')).match).toBeNull()
+  expect(await resume()).toMatchObject({
+    choosing: true,
+    films: [ids[1], ids[2], ids[0]],
+  })
+  const choose = (film: string) => confirmTonight({ session, film })
+  const owner = { owner: 'bruno' }
+  expect(
+    (await fixture.run(choose(ids[3]!), undefined, owner)).exitCode,
+  ).not.toBe(0)
+  expect(
+    (await fixture.run(choose(ids[0]!), undefined, { owner: 'vera' })).exitCode,
+  ).not.toBe(0)
+  await fixture.ok(choose(ids[0]!), undefined, owner)
+  expect(await fixture.ok(sessionTonight(session))).toMatchObject({
+    film: ids[0],
+    confirmed: true,
+  })
+  expect(await resume()).toBeUndefined()
+})

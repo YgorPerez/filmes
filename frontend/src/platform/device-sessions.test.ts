@@ -249,3 +249,36 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
   await act('bruno', 'answer', first, 'no')
   expect((await read(profile)).shared?.films).toEqual([])
 })
+
+test('the paired device resumes ranked shared matches and can choose either one', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const { session } = (await (
+    await call('sessao', { attendees: ['bruno', 'iara'] })
+  ).json()) as { session: string }
+  const profile = { session, person: 'bruno', shared: true }
+  const [first, second, third] = (await read(profile)).cards.map((c) => c.id)
+  const act = async (person: string, shared: string, film = '', vote = 'yes') =>
+    expect(
+      (await call('sessao-votar', { session, person, film, vote, shared }))
+        .status,
+    ).toBe(200)
+  await act('bruno', 'start')
+  await act('bruno', 'answer', first, 'willing')
+  await act('bruno', 'answer', second, 'want')
+  await act('bruno', 'pass', third)
+  await act('iara', 'begin', first)
+  await act('iara', 'answer', first, 'willing')
+  expect((await read(profile)).shared?.at).toBe(1)
+  await act('iara', 'answer', second, 'willing')
+  const view = await read(profile)
+  expect(view.shared).toMatchObject({ choosing: true, films: [second, first] })
+  expect(view.cards.find((c) => c.id === second)?.namedVotes).toEqual({
+    want: ['Bruno'],
+    willing: ['Iara'],
+  })
+  expect((await call('hoje', { session, film: first })).status).toBe(200)
+  expect((await read(profile)).tonight).toMatchObject({
+    film: first,
+    confirmed: true,
+  })
+})
