@@ -11,7 +11,34 @@ export type PersonalRank = {
   mean: number | null
 }
 
+type Counts = readonly { name: string; count: number }[]
 export type PersonalStats = {
+  name?: string
+  people?: { slug: string; name: string }[]
+  selected?: string[]
+  others?: PersonalStats[]
+  comparison?: {
+    bothSeen: number
+    shared: number
+    agreement: number | null
+    minShared: number
+  }
+  group?: {
+    sessions: number
+    withFeedback: number
+    versionsPerSession: number
+    chosen: string[]
+    moods: Counts
+    constraints: Counts
+    mostSwapped: Counts
+    pickedBy: Counts
+    bets: { name: string; successes: number; failures: number }[]
+    satisfaction: {
+      session: string
+      date: string
+      people: { name: string; satisfaction: number | null }[]
+    }[]
+  }
   /** The year asked; null for all time ("Sempre"). */
   year: number | null
   /** Every year with a film or an episode of hers, the oldest first: the tabs. */
@@ -48,8 +75,24 @@ export type PersonalStats = {
     countries: PersonalRank[]
     directors: PersonalRank[]
     cast: PersonalRank[]
+    languages?: PersonalRank[]
+    tags?: PersonalRank[]
+    moods?: PersonalRank[]
+    writers?: PersonalRank[]
+    cinematographers?: PersonalRank[]
+    producers?: PersonalRank[]
+    composers?: PersonalRank[]
+    studios?: PersonalRank[]
   }
-  shows: { shows: number; episodes: number; minutes: number; finished: number }
+  shows: {
+    started?: number
+    withoutDuration?: number
+    mostWatched?: { title: string | null; episodes: number }[]
+    shows: number
+    episodes: number
+    minutes: number
+    finished: number
+  }
 }
 
 /** The answer of the stats read, or the throw of a broken one. */
@@ -78,6 +121,14 @@ const SHORT_MONTHS = MONTHS.map((month) => `${month.slice(0, 3)}.`)
 /** "10 jan" or "10 jan 2024", as the web's calendar says a day. */
 const dayName = (date: string, withYear: boolean) =>
   `${Number(date.slice(8, 10))} ${(SHORT_MONTHS[Number(date.slice(5, 7)) - 1] ?? '').replace('.', '')}${withYear ? ` ${date.slice(0, 4)}` : ''}`
+
+export function totalHours(stats: PersonalStats) {
+  return plural(
+    Math.round((stats.totals.minutes + stats.shows.minutes) / 60),
+    'hora no total',
+    'horas no total',
+  )
+}
 
 /** The heading tiles: films, hours, directors and countries. */
 export function statsTiles({ totals }: Pick<PersonalStats, 'totals'>) {
@@ -152,7 +203,7 @@ export const rankDetails = (item: { films: number; mean: number | null }) =>
 
 /** Her Séries de TV in the period, in one line; empty without an episode. */
 export function showsLine({ shows }: Pick<PersonalStats, 'shows'>) {
-  if (shows.episodes === 0) return ''
+  if (shows.episodes === 0 && shows.shows === 0) return ''
   const hours = Math.round(shows.minutes / 60)
   return [
     plural(shows.shows, 'série', 'séries'),
@@ -170,4 +221,12 @@ export const RANKINGS = [
   { key: 'countries', title: 'Países' },
   { key: 'directors', title: 'Diretores' },
   { key: 'cast', title: 'Elenco' },
+  { key: 'languages', title: 'Idiomas' },
+  { key: 'tags', title: 'Temas' },
+  { key: 'moods', title: 'Climas' },
+  { key: 'writers', title: 'Roteiro' },
+  { key: 'cinematographers', title: 'Fotografia' },
+  { key: 'producers', title: 'Produção' },
+  { key: 'composers', title: 'Música' },
+  { key: 'studios', title: 'Estúdios' },
 ] as const

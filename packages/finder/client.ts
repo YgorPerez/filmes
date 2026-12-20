@@ -1,3 +1,4 @@
+import { statsOf } from './personal-stats.ts'
 import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
@@ -148,6 +149,7 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'estatisticas'
     | 'perfil'
     | 'lista'
     | 'codigo'
@@ -459,6 +461,20 @@ export function finderClient(request: Request) {
       return profiles
     },
     /** Her Perfil and Histórico on the Casa's TV, as her followers see them (#2155). */
+    async socialStats(
+      this: void,
+      person: string,
+      year: number | null,
+      people?: string[],
+    ) {
+      return statsOf(
+        await request('estatisticas', {
+          person,
+          people: people ?? [person],
+          year,
+        }),
+      )
+    },
     async socialProfile(person: string) {
       const page = (await request('perfil', { person })) as TvProfile
       if (!page?.profile?.profile || !Array.isArray(page.history?.items))

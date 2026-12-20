@@ -111,6 +111,7 @@ import { avatarImage } from './avatars'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
+import { PersonalStatsArea } from './personal-stats-screen'
 import { TvSocial } from './tv-social'
 import { SiteQrScreen } from './site-links'
 import type { SitePath } from './site-pages'
@@ -361,7 +362,7 @@ type Screen =
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
   | { kind: 'site'; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
-  | { kind: 'social'; person: string; menu: Menu }
+  | { kind: 'social'; stats?: boolean; person: string; menu: Menu }
   | { kind: 'administration'; id: string; code: string; personal?: string }
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
@@ -1931,6 +1932,14 @@ function Finder() {
       case 'site':
         return <SiteQrScreen qr={siteQr} back={() => setScreen(screen.menu)} />
       case 'social':
+        if (screen.stats)
+          return (
+            <PersonalStatsArea
+              key={screen.person}
+              tv={{ person: screen.person, read: client.socialStats }}
+              back={() => setScreen(screen.menu)}
+            />
+          )
         return (
           <TvSocial
             client={client}
@@ -1961,6 +1970,16 @@ function Finder() {
               setScreen({ kind: 'device', home: screen.home, menu: screen })
             }
           >
+            {screen.back &&
+              device.television &&
+              button('Estatísticas', () =>
+                setScreen({
+                  kind: 'social',
+                  stats: true,
+                  person: screen.back?.chooser.person ?? '',
+                  menu: screen,
+                }),
+              )}
             {screen.back &&
               device.television &&
               button('Perfil e Listas', () =>

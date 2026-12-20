@@ -1701,7 +1701,7 @@ function StatsYearTabs({
   /** The app's pages unless said. */
   links?: StatsLinks
 }) {
-  if (years.length === 0) return null
+  if (years.length === 0 && current === null) return null
   const tabs = [null, ...years.toReversed()]
   const review = reviewOf(current, reviewYears, links)
   return (
@@ -1953,7 +1953,11 @@ function AllTiles({ stats }: { stats: ShownStats }) {
   const hours = Math.round((stats.totals.minutes + stats.shows.minutes) / 60)
   const { tiles } = STATS
   return (
-    <div className="grid grid-cols-3 gap-sm">
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-sm">
+      <StatTile
+        value={stats.shows.shows}
+        label={STATS.shows.tiles.shows(stats.shows.shows)}
+      />
       <StatTile value={hours} label={STATS.all.hours(hours)} />
       <StatTile
         value={stats.totals.films}
@@ -2991,10 +2995,12 @@ const GROUP_YEAR_IN_REVIEW = {
 // address.
 
 export function GroupStatsScreen({
+  year,
   slugs,
   page,
   viewer,
 }: {
+  year: number | null
   /** The slugs asked, for the title when the engine cannot run. */
   slugs: readonly string[]
   /** Null when the engine cannot run here. */
@@ -3013,10 +3019,36 @@ export function GroupStatsScreen({
   return (
     <Screen
       title={GROUP_STATS.title(names)}
-      lead={GROUP_STATS.lead(names)}
+      lead={GROUP_STATS.lead(names) + (year === null ? '' : ' Ano: ' + year)}
       back={back}
       wide
     >
+      {page && (
+        <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
+          {[
+            null,
+            ...new Set(
+              [
+                ...(year === null ? [] : [year]),
+                ...page.reviewYears,
+                ...page.stats.chosen.map((item) =>
+                  Number(item.date.slice(0, 4)),
+                ),
+              ].sort((a, b) => b - a),
+            ),
+          ].map((period) => (
+            <AppLink
+              key={period ?? 'all'}
+              href={groupStatsPath(slugs, period)}
+              data-route
+              aria-current={period === year ? 'page' : undefined}
+              className={TAB}
+            >
+              {period ?? STATS.tabs.all}
+            </AppLink>
+          ))}
+        </nav>
+      )}
       {page && (
         <ReviewYears
           years={page.reviewYears}

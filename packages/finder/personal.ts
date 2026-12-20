@@ -222,9 +222,12 @@ export function personalClient(request: Request) {
       )
     },
     /** Her Estatísticas of a year, or of all time without one (#2113). */
-    async stats(this: void, year?: number | null) {
+    async stats(this: void, year?: number | null, people?: string[]) {
       return statsOf(
-        await read('estatisticas', { ano: year ? String(year) : null }),
+        await read('estatisticas', {
+          p: people?.join(','),
+          ano: year ? String(year) : null,
+        }),
       )
     },
     /** Her Listas, or with `of` the ones of that Perfil she may see. */

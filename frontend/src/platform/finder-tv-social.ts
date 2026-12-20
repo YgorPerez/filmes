@@ -1,4 +1,12 @@
-import { tvProfiles, type Engine } from '@filmes/engine'
+import { readPersonalStats, personalStatsOf } from './finder-personal-stats'
+import {
+  accountIdByEmail,
+  accountLogin,
+  resolvePerson,
+  personStats,
+  tvProfiles,
+  type Engine,
+} from '@filmes/engine'
 import { LIST_ID, reply as json, viewRefusal } from './app-reply'
 import { historyPage, profilePage, publicList } from './lists'
 
@@ -31,10 +39,74 @@ async function shownProfile(
 
 const answer = viewRefusal
 
-/** Her Perfil, Listas and Histórico on the Casa's TV (#2155): only what her
- * followers see, from the site's own builders (ADR 0017). The TV is the
- * Casa's, not hers, so nothing she alone sees reaches the living room. */
-export const TV_SOCIAL: Readonly<Record<'perfil' | 'lista', Play>> = {
+/** Perfil, Listas and Histórico keep the follower view (#2155). Estatísticas
+ * use the active profile's Conta after the Casa's PIN check (#2367). */
+export const TV_SOCIAL: Readonly<
+  Record<'perfil' | 'lista' | 'estatisticas', Play>
+> = {
+  estatisticas: async (engine, token, { person, people, year = null }) => {
+    if (
+      !Array.isArray(people) ||
+      people.length === 0 ||
+      !people.every((p): p is string => typeof p === 'string') ||
+      (year !== null &&
+        (typeof year !== 'number' || !/^\d{4}$/.test(String(year))))
+    )
+      return json({ error: 'invalid_request' }, 400)
+    const access = await engine.run(tvProfiles(token))
+    if (access.exitCode !== 0) return json({ error: 'unauthorized' }, 401)
+    const unlocked = access.output.profiles
+      .filter((p) => !p.locked)
+      .map((p) => p.person)
+    if (
+      typeof person !== 'string' ||
+      !unlocked.includes(person) ||
+      people.some((p) => !unlocked.includes(p))
+    )
+      return new Response(null, { status: 403 })
+    const selected = [...new Set(people)]
+    const viewer = await engine.run(resolvePerson(person))
+    if (viewer.exitCode !== 0 || viewer.output.slug !== person)
+      return new Response(null, { status: 403 })
+    const email = viewer.output.email
+    if (email) {
+      const found = await engine.run(accountIdByEmail(email))
+      if (found.exitCode === 0 && found.output) {
+        const account = found.output
+        const login = await engine.run(accountLogin(account))
+        if (login.exitCode === 0 && login.output?.person === person) {
+          const scoped: Engine = {
+            run: (effect, options) =>
+              engine.run(effect, { ...options, account, owner: person }),
+            dispose: engine.dispose,
+          }
+          const stats = await readPersonalStats(
+            scoped,
+            person,
+            year,
+            selected.join(','),
+            unlocked,
+          )
+          if (stats === 'unknown') return new Response(null, { status: 403 })
+          return stats ? json(stats) : json({ error: 'unavailable' }, 503)
+        }
+      }
+    }
+    // A profile without a Conta can read only its own history.
+    if (selected.length !== 1 || selected[0] !== person)
+      return new Response(null, { status: 403 })
+    const result = await engine.run(
+      personStats({ person, period: year === null ? 'all' : { year } }),
+      { owner: person },
+    )
+    return result.exitCode === 0
+      ? json({
+          ...personalStatsOf(result.output, year),
+          name: viewer.output.name,
+        })
+      : json({ error: 'unavailable' }, 503)
+  },
+
   perfil: async (engine, token, { person }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown

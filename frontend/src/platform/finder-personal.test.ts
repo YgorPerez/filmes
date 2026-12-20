@@ -15,6 +15,7 @@ import {
   listsOf,
   makeEngine,
   personSeen,
+  markEpisodes,
   personStats,
   signIn,
   type Engine,
@@ -155,6 +156,19 @@ test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never ca
 
 test('Entrada pessoal: her Estatísticas of all time and of a year, as her own page counts them (#2113)', async () => {
   const { engine, ask, bearer } = await signedIn(useFixture())
+  expect(
+    (
+      await engine.run(
+        markEpisodes({
+          person: 'bruno',
+          show: 'tt9050701',
+          episodes: ['tt9050711'],
+          date: '2025-01-05',
+        }),
+        { owner: 'bruno' },
+      )
+    ).exitCode,
+  ).toBe(0)
   const mine = await engine.run(
     personStats({ person: 'bruno', period: 'all' }),
     {
@@ -169,6 +183,17 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   expect(all.year).toBeNull()
   expect(all.totals.films).toBeGreaterThan(0)
   expect(all.totals).toEqual(mine.output.totals)
+  expect(all.shows).toMatchObject({
+    shows: mine.output.shows.shows,
+    episodes: mine.output.shows.episodes,
+    minutes: mine.output.shows.minutes,
+    started: mine.output.shows.started,
+    withoutDuration: mine.output.shows.withoutDuration,
+    mostWatched: mine.output.shows.mostWatched.map(({ title, episodes }) => ({
+      title,
+      episodes,
+    })),
+  })
   expect(all.years).toEqual(mine.output.tabs.years)
   expect(all.ratings.count).toBe(mine.output.ratings.count)
   expect(all.rankings.genres.map((item) => item.label)).toEqual(
@@ -194,6 +219,21 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   )
   expect((await ask('estatisticas?ano=dois', bearer('phone'))).status).toBe(400)
   expect((await ask('estatisticas', bearer('mcp'))).status).toBe(403)
+})
+
+test('a comparison uses the same period for both people and refuses unknown viewers (#2367)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const compare = (person: string) =>
+    ask('estatisticas?ano=1901&p=bruno,' + person, bearer('phone'))
+  expect(await (await compare('iara')).json()).toMatchObject({
+    year: 1901,
+    totals: { films: 0 },
+    group: { sessions: 0 },
+    others: [{ name: 'Iara', totals: { films: 0 }, shows: { episodes: 0 } }],
+  })
+  const denied = await compare('ninguem')
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).toEqual({ error: 'not_found' })
 })
 
 test('Entrada pessoal: a Conta that reads too fast waits', async () => {
@@ -240,6 +280,16 @@ async function withLists(fixture: ReturnType<typeof useFixture>) {
   })
   return { engine, ask, bearer, asAna, asBruno, ranked, secret }
 }
+
+test('a comparison cannot read a different account by its known slug (#2367)', async () => {
+  const { ask, bearer, asAna } = await withLists(useFixture())
+  const denied = await ask(
+    'estatisticas?p=bruno,' + asAna.owner,
+    bearer('phone'),
+  )
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).toEqual({ error: 'not_found' })
+})
 
 test('Entrada pessoal: her Listas and the public ones of another Perfil (#2110)', async () => {
   const { engine, ask, bearer, asAna, asBruno } = await withLists(useFixture())

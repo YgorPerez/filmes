@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { listCreate, signIn } from '@filmes/engine'
+import { markEpisodes, personStats, listCreate, signIn } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
@@ -63,8 +63,64 @@ test('TV: her Perfil and Listas as her followers see them, never what only she s
   )
 })
 
+test('TV: stats match the active profile for all time and an empty year (#2367)', async () => {
+  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+  expect(
+    (
+      await engine.run(
+        markEpisodes({
+          person: 'bruno',
+          show: 'tt9050701',
+          episodes: ['tt9050711'],
+          date: '2025-01-05',
+        }),
+        { owner: 'bruno' },
+      )
+    ).exitCode,
+  ).toBe(0)
+  const pair = await api('estatisticas', deviceToken, {
+    person: 'bruno',
+    people: ['bruno', 'iara'],
+  })
+  expect(await pair.json()).toMatchObject({
+    name: 'Bruno',
+    others: [{ name: 'Iara' }],
+    comparison: { shared: expect.any(Number) },
+    group: { sessions: expect.any(Number) },
+  })
+  for (const year of [null, 2025, 1901]) {
+    const web = await engine.run(
+      personStats({
+        person: 'bruno',
+        period: year === null ? 'all' : { year },
+      }),
+    )
+    if (web.exitCode !== 0) throw new Error('no stats')
+    const reply = await api('estatisticas', deviceToken, {
+      person: 'bruno',
+      people: ['bruno'],
+      year,
+    })
+    expect(reply.status).toBe(200)
+    const { shows, episodes, minutes } = web.output.shows
+    expect(await reply.json()).toMatchObject({
+      year,
+      name: 'Bruno',
+      totals: web.output.totals,
+      shows: { shows, episodes, minutes },
+    })
+  }
+})
+
 test('TV: a locked profile opens neither its Perfil nor its Listas without the PIN (#2155)', async () => {
   const { api, partial } = await protectedPair(useFixture())
+  const denied = await api('estatisticas', partial, {
+    person: 'bruno',
+    people: ['bruno', 'iara'],
+    year: null,
+  })
+  expect(denied.status).toBe(403)
+  expect(await denied.text()).toBe('')
   expect((await api('perfil', partial, { person: 'iara' })).status).toBe(403)
   expect(
     (await api('lista', partial, { person: 'iara', id: '0123456789' })).status,
