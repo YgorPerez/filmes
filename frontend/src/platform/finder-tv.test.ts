@@ -221,7 +221,7 @@ test('Finder phone matches TMDB by season and episode and keeps untranslated cat
         show: 'tt9050701',
         season,
       })
-    ).json()
+    ).json() as Promise<{ episodes: unknown[] }>
   const { episodes } = await list(2)
   expect(episodes).toMatchObject([
     {
