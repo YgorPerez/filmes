@@ -173,9 +173,8 @@ export function DownloadAction({
           ? 'Não foi possível salvar as preferências.'
           : 'Não foi possível iniciar o download.',
       )
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   function cancel() {
     if (busy) return

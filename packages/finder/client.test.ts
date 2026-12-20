@@ -1102,6 +1102,29 @@ await test('the Downloads PIN opens only the local library', async () => {
   await client.unlockDownloads('iara', '0042')
 })
 
+await test('canceling a season leaves preferences untouched and the next season still asks', async () => {
+  let saved: unknown = null
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download-options')
+    if (body) saved = body
+    return saved
+  })
+  const start = async () => {
+    assert.fail('a season cannot start before confirmation')
+  }
+  const first = await client.prepareDownload('season', start)
+  assert.deepEqual(first, {
+    options: { quality: 0, cellular: false },
+    editing: true,
+  })
+  assert.equal(saved, null)
+  const options = { quality: 720, cellular: false }
+  await client.saveDownloadOptions(options)
+  const confirmation = { options, editing: false }
+  assert.deepEqual(await client.prepareDownload('season', start), confirmation)
+  assert.deepEqual(await client.prepareDownload('season', start), confirmation)
+})
+
 await test('late download completion cannot replace a newer playback handoff', async () => {
   const navigation = screenNavigation()
   const shown: string[] = []
