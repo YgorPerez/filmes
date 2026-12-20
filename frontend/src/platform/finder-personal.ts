@@ -21,6 +21,7 @@ import {
   type Owner,
   type RequestLimit,
 } from './owners'
+import { approveOwnProfile } from './households'
 import { reply } from './app-reply'
 import { readPersonalStats, yearOf } from './finder-personal-stats'
 import {
@@ -213,6 +214,7 @@ export async function personalRequest(
     !read &&
     !isSessionAction(action) &&
     !isSocialAction(action) &&
+    action !== 'autorizar-perfil' &&
     action !== SITE
   )
     return reply({ error: 'not_found' }, 404)
@@ -225,6 +227,12 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === 'autorizar-perfil')
+      return approveOwnProfile(
+        engine,
+        signed.owner,
+        await request.json().catch(() => null),
+      )
     return isSocialAction(action)
       ? socialAction(action, request, as, signed.owner)
       : sessionAction(action, request, as, signed.owner)

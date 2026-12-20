@@ -270,6 +270,34 @@ test.each(['device', 'membership'])(
   },
 )
 
+test('phone approval binds the verified owner to a live personal challenge and its private proof', async () => {
+  const { engine, pair, api, approveSelf, expire } =
+    tvPairingSetup(useFixture())
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const phone = await pair()
+  const start = async (personal?: string) => {
+    const answer = await api('administrar', phone.deviceToken, {
+      action: 'start',
+      personal,
+    })
+    return {
+      device: phone.id,
+      proof: ((await answer.json()) as { proof: string }).proof,
+    }
+  }
+  const approve = async (body: object) =>
+    (await approveSelf(engine, tvOwner, body)).status
+  expect(await approve(await start())).toBe(403)
+  expect(await approve(await start('iara'))).toBe(403)
+  const own = await start('bruno')
+  expect(await approve({ ...own, proof: 'wrong' })).toBe(403)
+  expect(await approve(own)).toBe(200)
+  expect(await approve(own)).toBe(403)
+  const expired = await start('bruno')
+  expire()
+  expect(await approve(expired)).toBe(403)
+})
+
 test('Conta visibility requires the requested self, scope and installation, even with an unlocked profile', async () => {
   const { tv, phone, api, send, start, confirm, approve, expire } =
     await administrationDevices(useFixture())

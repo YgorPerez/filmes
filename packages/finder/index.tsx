@@ -1551,6 +1551,7 @@ function Finder() {
       case 'administration':
         return (
           <Manage
+            account={account}
             id={screen.id}
             code={screen.code}
             personal={screen.personal}

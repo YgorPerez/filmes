@@ -145,6 +145,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     /** Sua Conta (#2102): the Entrada pessoal's steps and reads. The tokens stay in PersonalAccount. */
     private fun personal(input: JSONObject, promise: Promise) {
         when (input.getString("op")) {
+            "autorizar-perfil" -> {
+                val status = requests.approveSelf(account, input.getString("device"))
+                if (status == 401) promise.reject("pair", "Sign in again")
+                else promise.resolve(JSONObject().put("ok", status == 200).toString())
+            }
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
             "entrar" -> promise.resolve(account.start().toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())

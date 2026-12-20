@@ -26,8 +26,11 @@ import {
   PlaybackSettings,
 } from './settings-screens'
 
+import type { PersonalClient, PersonalPairing } from './personal'
+
 type Command = Record<string, unknown>
 type Props = {
+  account: PersonalClient
   television: boolean
   id: string
   code: string
@@ -66,6 +69,7 @@ function site({ label: title, url }: { label: string; url: string }) {
 }
 
 export function Manage({
+  account,
   id,
   code,
   personal,
@@ -76,6 +80,9 @@ export function Manage({
   signedOut,
   television,
 }: Props) {
+  const [manual, setManual] = useState(false)
+  const [pairing, setPairing] = useState<PersonalPairing>()
+  const checking = useRef(false)
   const [data, setData] = useState<AdminPage | AccountPage>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -103,8 +110,8 @@ export function Manage({
       listener.remove()
     }
   }, [hooks, deadline])
-  async function change(command: Command) {
-    if (busy || !hooks.active()) return
+  async function change(command: Command, verified = false) {
+    if ((!verified && busy) || !hooks.active()) return
     hooks.opening()
     setBusy(true)
     try {
@@ -132,6 +139,53 @@ export function Manage({
     }
     setBusy(false)
   }
+  async function confirmSelf() {
+    if (pairing) {
+      const status = await account.poll()
+      if (!hooks.active()) return
+      if (status !== 'pending') setPairing(undefined)
+      if (status !== 'done') {
+        setMessage(
+          status === 'pending'
+            ? 'Confirme a entrada no navegador.'
+            : 'Entrada cancelada ou expirada. Tente novamente.',
+        )
+        return
+      }
+    } else if (!(await account.signedIn())) {
+      const next = await account.start()
+      if (!hooks.active()) return
+      setPairing(next)
+      await Linking.openURL(next.url)
+      return
+    }
+    if (!(await account.approveProfile(id))) {
+      setMessage(
+        'Não foi possível confirmar este perfil. Confira a Conta ou use o código.',
+      )
+      return
+    }
+    if (hooks.active()) await change({ action: 'open' }, true)
+  }
+  async function verifySelf() {
+    if (checking.current || !hooks.active()) return
+    checking.current = true
+    setBusy(true)
+    try {
+      await confirmSelf()
+    } catch {
+      setMessage('Não foi possível verificar a Conta. Tente de novo.')
+    }
+    checking.current = false
+    setBusy(false)
+  }
+  useEffect(() => {
+    if (!pairing) return
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void verifySelf()
+    })
+    return () => listener.remove()
+  })
   return (
     <>
       <Text accessibilityRole="header" className={heading}>
@@ -146,27 +200,62 @@ export function Manage({
       )}
       {!data ? (
         <>
-          <Text className={body}>
-            Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Finder TV,
-            procure o aparelho {id.slice(-4).toUpperCase()}.
-          </Text>
-          <Text className={body}>
-            Em “
-            {personal
-              ? 'Autorizar minha Conta no aparelho'
-              : 'Administrar no aparelho'}
-            ”, digite o código em até 5 minutos.
-          </Text>
-          <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
-            {code}
-          </Text>
-          <Choice
-            preferred
-            primary
-            onPress={() => void change({ action: 'open' })}
-          >
-            <Text className={label}>Já autorizei</Text>
-          </Choice>
+          {personal && !television && (
+            <>
+              <Text className={body}>
+                Confirme sua Conta para editar apenas o seu perfil neste
+                celular.
+              </Text>
+              {pairing && (
+                <Text selectable className={codeStyle}>
+                  {pairing.code}
+                </Text>
+              )}
+              <Choice primary preferred onPress={() => void verifySelf()}>
+                <Text className={label}>
+                  {busy
+                    ? 'Verificando…'
+                    : pairing
+                      ? 'Já entrei'
+                      : 'Usar minha Conta'}
+                </Text>
+              </Choice>
+              <Choice quiet onPress={() => setManual(!manual)}>
+                <Text className={link}>
+                  {manual ? 'Ocultar código' : 'Autorizar com código'}
+                </Text>
+              </Choice>
+            </>
+          )}
+          {(!personal || television || manual) && (
+            <>
+              <Text className={body}>
+                Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Finder
+                TV, procure o aparelho {id.slice(-4).toUpperCase()}.
+              </Text>
+              <Text className={body}>
+                Em “
+                {personal
+                  ? 'Autorizar minha Conta no aparelho'
+                  : 'Administrar no aparelho'}
+                ”, digite o código em até 5 minutos.
+              </Text>
+              <Text
+                selectable
+                className={codeStyle}
+                style={{ letterSpacing: 3 }}
+              >
+                {code}
+              </Text>
+              <Choice
+                preferred={!personal || television}
+                primary={!personal || television}
+                onPress={() => void change({ action: 'open' })}
+              >
+                <Text className={label}>Já autorizei</Text>
+              </Choice>
+            </>
+          )}
         </>
       ) : (
         <Text className={body}>

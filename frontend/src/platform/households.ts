@@ -1697,6 +1697,8 @@ export function tvPairing(now: () => number = Date.now) {
 
 const pairing = tvPairing()
 
+export const approveOwnProfile = pairing.admin.approveSelf
+
 export async function tvAction(
   request: Pick<TvCommand, 'headers' | 'data'>,
   owner: Owner | null,
