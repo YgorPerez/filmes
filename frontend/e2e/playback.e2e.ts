@@ -1607,7 +1607,7 @@ async function rejectStaleGroup(
   }
   await page.reload()
   await expect(
-    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Assistir filme' }),

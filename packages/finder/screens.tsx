@@ -84,7 +84,7 @@ export type PickerChoice = {
   toggle: () => void
 }
 
-/** "Quem está assistindo?": the profiles, with this device's last choice
+/** "Quem vai assistir?": the profiles, with this device's last choice
  * already marked, so one tap or OK confirms. Alone, a tap goes in. In a
  * group, the first person tapped chooses: the film starts where they
  * stopped. */
@@ -118,7 +118,7 @@ export function ProfilePicker<T extends { person: string; name: string }>({
   const chooser = group?.[0]
   return (
     <>
-      <Title as="h1">Quem está assistindo?</Title>
+      <Title as="h1">Quem vai assistir?</Title>
       <ShelfFrame>
         {profiles.map((profile) => {
           const id = profile.person
