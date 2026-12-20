@@ -715,6 +715,10 @@ test('replaying practice during a six-person turn leaves votes, ratings, history
   await snap(page, test.info(), 'six-resumed', dialog)
 })
 
+// Let page.route hold the deal GET as well as the vote POST. The service
+// worker otherwise handles the read before Playwright can intercept it.
+const networkTest = test.extend({ serviceWorkers: 'block' })
+
 async function holdVoting(page: Page) {
   let writes = 0
   let gate: ReturnType<typeof hold> | undefined
@@ -795,7 +799,7 @@ async function recoverVote(
   expect(network.writes()).toBe(2)
 }
 
-test(
+networkTest(
   'shared transitions keep the current screen until the next deal',
   { tag: '@layout' },
   async ({ page }) => {
