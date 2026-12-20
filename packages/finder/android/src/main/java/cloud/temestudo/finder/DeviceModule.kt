@@ -62,7 +62,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     })
     private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.LinkedBlockingQueue())
-    private val pages = SavedPages(context)
+    private val pages = SavedPages(context, phone = !context.isTelevision())
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
     private val pageWorker = Executors.newSingleThreadExecutor()
@@ -70,7 +70,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) worker.execute { downloads.resume() }
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
-    private val requests = FinderRequests(client, store)
+    private val requests = FinderRequests(client, store, phone = !context.isTelevision())
     private val account = PersonalAccount(client, DeviceRecords(context))
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
@@ -212,7 +212,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 else promise.reject(
                     when (status) {
                         401 -> "pair"
-                        404 -> "missing"
+                        403, 404, 410 -> "missing"
                         else -> "offline"
                     },
                     "Personal read failed",
@@ -364,6 +364,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     promise.reject(when {
                         rejected -> "pair"
+                        !reactApplicationContext.isTelevision() && status in setOf(403, 404) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
                         else -> "offline"
                     }, "Device request failed")
