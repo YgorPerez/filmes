@@ -19,6 +19,7 @@ import {
   handoffViewing,
   listenHandoff,
   playbackTarget,
+  viewingSelection,
   pairedPhoneLink,
   returnToPhone,
 } from './handoff.ts'
@@ -1511,4 +1512,41 @@ await test('phone requests details for the selected season in one call', async (
     { number: 2, episodes: [episode] },
   ])
   assert.deepEqual(calls, [['episodios', { person: 'iara', show, season: 2 }]])
+})
+
+await test('phone play, continue and an episode use the current group and her settings', async () => {
+  const client = finderClient(async () => ({
+    profiles: [
+      profile,
+      {
+        ...profile,
+        person: 'iara',
+        name: 'Iara',
+        playbackProfile: { ...profile.playbackProfile, maxResolution: 720 },
+      },
+    ],
+  }))
+  const profiles = await client.profiles()
+  const [bruno, iara] = profiles
+  const group = discoveryViewers(iara, profiles, { grupo: 'bruno' })
+  const episode = {
+    episode: 'tt9000111',
+    season: 1,
+    number: 1,
+    code: 'T1 E1',
+    title: 'A chegada',
+  }
+  for (const item of [
+    undefined,
+    episode,
+    { ...episode, number: 2, episode: 'tt9000112' },
+  ]) {
+    const viewing = viewingSelection(group, iara, item)
+    assert.deepEqual(viewing.attendees, ['iara', 'bruno'])
+    assert.equal(viewing.chooser, 'iara')
+    assert.equal(viewing.playbackProfile.maxResolution, 720)
+    assert.deepEqual(viewing.episode, item)
+  }
+  assert.deepEqual(viewingSelection([iara], bruno).attendees, ['iara'])
+  assert.equal(viewingSelection([iara], bruno).chooser, 'iara')
 })
