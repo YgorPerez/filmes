@@ -920,17 +920,21 @@ test(
   async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/explorar?q=ca&ordem=nota')
-    const criterion = page.getByRole('link', { name: 'Criterion', exact: true })
-    await reactHydrated(criterion)
-    await criterion.click()
-    await expect(page).toHaveURL(/curadoria=Q1204187/)
+    await reactHydrated(
+      page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+    )
+    await expect(
+      page.getByRole('navigation', { name: 'Destaques' }),
+    ).toHaveCount(0)
+    await pick(page, 'Gênero', 'Drama')
+    await expect(page).toHaveURL(/q=ca&genero=Drama&ordem=nota$/)
     await page.goto('/explorar?genero=Comedy')
     await openSheet(page, 'Mais filtros')
     const more = sheet(page, 'Mais filtros')
     await more.getByRole('button', { name: /^Ver \d+ filmes?$/ }).click()
     await expect(more).toBeHidden()
     await page.goto('/explorar')
-    await expect(page).toHaveURL(/explorar\?curadoria=Q1204187&ordem=nota$/)
+    await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=nota$/)
     await page.getByRole('link', { name: 'Séries', exact: true }).click()
     await expect(page).toHaveURL(/explorar\?tipo=serie$/)
     const unseen = page.getByRole('link', { name: 'Não vi', exact: true })
@@ -941,7 +945,7 @@ test(
     await unseen.click()
     await expect(page).toHaveURL(/tipo=serie$/)
     await page.getByRole('link', { name: 'Filmes', exact: true }).click()
-    await expect(page).toHaveURL(/curadoria=Q1204187&ordem=nota$/)
+    await expect(page).toHaveURL(/genero=Drama&ordem=nota$/)
   },
 )
 
