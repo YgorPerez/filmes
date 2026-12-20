@@ -152,6 +152,19 @@ export function WebProfilePicker<
         key={last ? 'restored' : 'plain'}
         profiles={profiles}
         last={last}
+        actor={(profile, title, active, select) => (
+          <button
+            key={profile.person}
+            type="button"
+            aria-label={title}
+            aria-pressed={active}
+            onClick={select}
+            className={active ? primary : secondary}
+          >
+            {active ? '✓ ' : ''}
+            {profile.name}
+          </button>
+        )}
         choice={(profile, { selected, chooser, preferred, toggle }) => {
           const { person, name, locked } = profile
           const content = (

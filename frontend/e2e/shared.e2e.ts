@@ -1,12 +1,14 @@
 import type { Page, TestInfo } from '@playwright/test'
 import {
   sessionRequestEditDraft,
+  childBirthYearSet,
   createHousehold,
   pairTv,
   setHouseholdLogin,
 } from '@filmes/engine'
 import {
   engineRun,
+  addPerson,
   expect,
   notice,
   snap,
@@ -101,7 +103,12 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
  * fixture's Casa do Bruno; any other test or project gets a Casa of its own
  * (`own` names it), since tests in this file run in parallel and each one
  * pairs a TV, changes the members and sets the login. */
-async function configureCasa(page: Page, info: TestInfo, own?: string) {
+async function configureCasa(
+  page: Page,
+  info: TestInfo,
+  own?: string,
+  companion = 'teo',
+) {
   const context = page.context()
   const key = own ? info.project.name + '-' + own : info.project.name
   const slug =
@@ -115,7 +122,7 @@ async function configureCasa(page: Page, info: TestInfo, own?: string) {
                   key === 'mobile'
                     ? 'Casa do Bruno no celular'
                     : 'Casa do Bruno, ' + key,
-                members: ['iara', 'teo'],
+                members: ['iara', companion],
               }),
               { owner: 'bruno' },
             ),
@@ -654,6 +661,87 @@ async function checkPersonalApproval(
   expect(refreshed.showHistory).toBe(visibility.showHistory)
   expect((await post('exit', refreshed.proof)).status()).toBe(200)
 }
+
+async function saveGroupProgress(
+  page: Page,
+  setup: Awaited<ReturnType<typeof configureCasa>>,
+) {
+  const login = await page.request.post('/api/tv/entrar', { data: setup })
+  const { deviceToken } = await login.json()
+  const headers = { authorization: 'Bearer ' + deviceToken }
+  for (const [person, position] of [
+    ['bruno', 1_200_000],
+    ['iara', 2_400_000],
+  ] as const) {
+    for (const film of ['tt9000101', 'tt9000401']) {
+      const saved = await page.request.post('/api/tv/posicao', {
+        headers,
+        data: {
+          person,
+          attendees: [person],
+          film,
+          position,
+          duration: 5_400_000,
+          revisions: [0],
+        },
+      })
+      expect(saved.status()).toBe(200)
+    }
+  }
+}
+
+test('changing who chooses keeps the child and edits only the active progress', async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000)
+  await addPerson('Lia')
+  const setup = await configureCasa(page, info, 'chooser', 'lia')
+  await engineRun((engine) =>
+    engine.run(childBirthYearSet({ person: 'lia', birthYear: 2013 }), {
+      owner: 'bruno',
+    }),
+  )
+  await saveGroupProgress(page, setup)
+  const enter = await openCasaLogin(page, info, setup.identifier)
+  await enter(setup.password)
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  for (const name of ['Bruno', 'Iara', /Lia.*Infantil/])
+    await page.getByRole('button', { name }).click()
+  const choose = page.getByRole('button', { name: 'Quem escolhe · Iara' })
+  await choose.click()
+  await expect(choose).toHaveAttribute('aria-pressed', 'true')
+  await snap(page, info, 'chooser')
+  await page.getByRole('button', { name: 'Continuar com 3 pessoas' }).click()
+  const row = page.getByRole('region', { name: 'Continuar assistindo' })
+  await expect(row).toBeVisible()
+  await page.reload()
+  await expect(
+    row.getByRole('link', { name: /^O Farol de Areia.*visto 44%/ }),
+  ).toBeVisible()
+  await expect(row.getByText('Fronteira')).toHaveCount(0)
+  await row
+    .getByRole('link', { name: 'Detalhes e remover: O Farol de Areia' })
+    .click()
+  await expect(page.getByText('Quem escolhe · Iara')).toBeVisible()
+  const remove = page.getByRole('button', {
+    name: 'Remover de Continuar assistindo',
+  })
+  await reactHydrated(remove)
+  await snap(page, info, 'chooser-detail')
+  await remove.click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Sugestões para/ }),
+  ).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await page.goto('/perfis')
+  await expect(choose).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Quem escolhe · Bruno' }).click()
+  await page.getByRole('button', { name: 'Continuar com 3 pessoas' }).click()
+  await expect(
+    row.getByRole('link', { name: /^O Farol de Areia.*visto 22%/ }),
+  ).toBeVisible()
+  await expect(row.getByText('Fronteira')).toHaveCount(0)
+})
 
 test('phone Conta and PIN links resume on their personal pages after login', async ({
   page,

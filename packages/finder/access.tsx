@@ -436,6 +436,21 @@ export function Viewers({
     <ProfilePicker
       profiles={profiles}
       last={last}
+      actor={(profile, title, active, select) => (
+        <Choice
+          key={profile.person}
+          accessibilityLabel={title}
+          selected={active}
+          onPress={select}
+          compact
+        >
+          <ProfileAvatar profile={profile} size={32} origin={origin} />
+          <Text className={label}>
+            {active ? '✓ ' : ''}
+            {profile.name}
+          </Text>
+        </Choice>
+      )}
       choice={(profile, { selected, chooser, preferred, toggle }) => (
         <Choice
           key={profile.person}
