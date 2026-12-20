@@ -252,6 +252,39 @@ export function administration(
   const sessions = new Map<string, Administration>()
   const state = { now, sessions, port, serviceOptions, members }
   return {
+    async approveSelf(this: void, engine: Engine, owner: Owner, body: unknown) {
+      if (
+        !body ||
+        typeof body !== 'object' ||
+        !('device' in body) ||
+        typeof body.device !== 'string' ||
+        !('proof' in body)
+      )
+        return forbidden()
+      const entry = sessions.get(body.device)
+      if (
+        !entry ||
+        entry.personal !== owner.person ||
+        entry.proof !== body.proof ||
+        entry.approved ||
+        entry.expires <= now()
+      )
+        return forbidden()
+      const device = body.device
+      const active = () =>
+        sessions.get(device) === entry && entry.expires > now()
+      const approved = await authorize(
+        engine,
+        owner,
+        entry.household,
+        device,
+        active,
+      )
+      if (!approved || !active() || entry.approved) return forbidden()
+      entry.approved = approved
+      entry.expires = now() + adminIdle
+      return response({ ok: true })
+    },
     approve: (request: Request, engine: Engine, owner?: Owner | null) =>
       approve(state, request, engine, owner),
     run: (engine: Engine, token: string, body: Record<string, unknown>) =>
