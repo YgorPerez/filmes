@@ -92,6 +92,11 @@ import {
 } from './client'
 import {
   searchEntry,
+  galleryText,
+  switchGallery,
+  otherKind,
+  suggestionHeading,
+  suggestionDetail,
   TitleSearch,
   type Search,
   type TitleSearchField,
@@ -1094,7 +1099,8 @@ function Finder() {
         ? {
             ...screen,
             search: {
-              query: '',
+              ...screen.search,
+              query: screen.search?.query ?? '',
               filters,
               results,
               offered,
@@ -1525,6 +1531,7 @@ function Finder() {
   const discoverFilms = (
     screen: Extract<Screen, { kind: 'shelf' }>,
     filters: Filters,
+    text?: string,
   ) => {
     setSelected(undefined)
     const current = device.television
@@ -1537,18 +1544,17 @@ function Finder() {
             filters,
           ),
         }
-    const finish = beginSearch(current, {
-      query: '',
-      filters,
-      fromHome: !screen.search,
-    })
+    const previous = screen.search?.filters
+    const otherFilters =
+      previous && previous.tipo !== filters.tipo
+        ? previous
+        : screen.search?.otherFilters
+    const input = { query: text ?? filters.q ?? '', filters, otherFilters }
+    const finish = beginSearch(current, { ...input, fromHome: !screen.search })
     finish(
-      client.explore(screen.viewers[0].person, filters).then((results) => ({
-        query: '',
-        filters,
-        films: results.films,
-        results,
-      })),
+      client
+        .explore(screen.viewers[0].person, filters)
+        .then((results) => ({ ...input, films: results.films, results })),
     )
   }
   function content() {
@@ -2458,6 +2464,25 @@ function Finder() {
         const retry = () =>
           search.filters ? explore(search.filters) : submit(search.query)
         const entry = searchEntry(search, device.television)
+        const filters = search.filters
+        const suggestions = search.results?.suggestions
+        const shortcut =
+          suggestions && otherKind(suggestions, filters?.tipo === 'serie')
+        const type = (query: string) => {
+          if (device.television) setScreen({ ...screen, search: { query } })
+          else
+            discoverFilms(
+              screen,
+              galleryText(
+                filters ??
+                  (attendees.length > 1
+                    ? { grupo: attendees.slice(1).join(',') }
+                    : {}),
+                query,
+              ),
+              query,
+            )
+        }
         return (
           <>
             <Choice quiet onPress={back}>
@@ -2491,8 +2516,8 @@ function Finder() {
             ) : (
               <TitleSearch
                 value={search.query}
-                change={(query) => setScreen({ ...screen, search: { query } })}
-                submit={submit}
+                change={type}
+                submit={device.television ? submit : type}
               >
                 {(field) => (
                   <View
@@ -2520,6 +2545,57 @@ function Finder() {
                   </View>
                 )}
               </TitleSearch>
+            )}
+            {filters && !!suggestions?.length && (
+              <>
+                <Text accessibilityRole="header" className={heading}>
+                  {suggestionHeading}
+                </Text>
+                <ScrollView horizontal keyboardShouldPersistTaps="handled">
+                  {suggestions.map((item) => (
+                    <Choice
+                      key={item.id}
+                      card
+                      width={cardWidth}
+                      preferred={device.television && selected === item.id}
+                      onPress={() => {
+                        setSelected(item.id)
+                        setScreen({ ...screen, film: item })
+                      }}
+                    >
+                      <TitleCard
+                        film={item}
+                        tv={device.television}
+                        caption={false}
+                      />
+                      <Text className={label}>{item.title}</Text>
+                      <Text className={body}>{suggestionDetail(item)}</Text>
+                    </Choice>
+                  ))}
+                </ScrollView>
+                {shortcut &&
+                  button(shortcut, () =>
+                    explore(switchGallery(filters, search.otherFilters)),
+                  )}
+                {!!search.results?.chrome?.active.length &&
+                  button('Limpar filtros', () =>
+                    explore(
+                      galleryText(
+                        {
+                          ...(filters.grupo && { grupo: filters.grupo }),
+                          ...(filters.tipo && { tipo: filters.tipo }),
+                          ...(filters.ordem && { ordem: filters.ordem }),
+                        },
+                        search.query,
+                      ),
+                    ),
+                  )}
+              </>
+            )}
+            {!filters && films.length > 0 && (
+              <Text accessibilityRole="header" className={heading}>
+                {suggestionHeading}
+              </Text>
             )}
             {search.filters && (
               <>
@@ -2609,6 +2685,9 @@ function Finder() {
                     film={withProgress(item, shelf.unfinished ?? [])}
                     tv={device.television}
                   />
+                  {!filters && (
+                    <Text className={body}>{suggestionDetail(item)}</Text>
+                  )}
                 </Choice>
               )}
             />

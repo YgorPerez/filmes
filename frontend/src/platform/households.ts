@@ -218,6 +218,7 @@ import {
 import {
   firstPageOptions,
   galleryPage,
+  suggestionCards,
   appGalleryCount,
   serviceChoices,
   type OnlyOursChoice,
@@ -4143,8 +4144,15 @@ async function discovery(
   if (!results) return null
   const options = results.options ?? (await discoveryMenu(engine, person))
   if (!options) return null
+  const suggestions =
+    group.length && validLookupQuery(filters.q)
+      ? await suggestionCards(engine, person, filters.q, group)
+      : 'suggestions' in results
+        ? results.suggestions
+        : undefined
   return {
     films: results.films,
+    ...(suggestions && { suggestions }),
     total: discoveryTotal(search, results.total),
     warnings: results.warnings,
     computing: results.computing,

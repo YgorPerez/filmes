@@ -5,6 +5,7 @@ import type { Film } from './screens'
 
 export type Search = {
   filters?: Filters
+  otherFilters?: Filters
   results?: Discovery
   offered?: Discovery
   editing?: boolean
@@ -47,4 +48,38 @@ export function searchEntry(search: Search, television: boolean) {
   if (search.filters && television) return 'shortcut'
   if (search.filters) return search.fromHome ? 'focus' : 'field'
   return !search.films?.length && !search.query ? 'focus' : 'field'
+}
+
+export const suggestionHeading = 'Sugestões do Catálogo'
+
+export function suggestionDetail(item: Film) {
+  return [
+    item.originalTitle !== item.title && item.originalTitle,
+    item.kind === 'show' ? 'Série' : 'Filme',
+    item.year,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+export function otherKind(suggestions: readonly Film[], shows: boolean) {
+  if (!suggestions.some((item) => (item.kind === 'show') !== shows)) return
+  return shows ? 'Ver em Filmes' : 'Ver em Séries'
+}
+
+export function galleryText(current: Filters, text: string): Filters {
+  const { cursor: _, q: _q, ...filters } = current
+  return text.trim().replace(/[^\p{L}\p{N}]/gu, '').length >= 2
+    ? { ...filters, q: text }
+    : filters
+}
+
+export function switchGallery(current: Filters, previous?: Filters): Filters {
+  return galleryText(
+    {
+      ...(previous ?? (current.tipo === 'serie' ? {} : { tipo: 'serie' })),
+      ...(current.grupo && { grupo: current.grupo }),
+    },
+    current.q ?? '',
+  )
 }
