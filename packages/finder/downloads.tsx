@@ -147,11 +147,14 @@ export function DownloadOptions({
   save,
   progress,
   open,
+  owner,
 }: {
   save: (quality: number, cellular: boolean) => Promise<unknown>
   progress?: string
+  owner?: string
   open?: () => void
 }) {
+  const [expanded, expand] = useState(false)
   const [quality, choose] = useState(0)
   const [cellular, allow] = useState(false)
   const [complete, finish] = useState(false)
@@ -181,8 +184,11 @@ export function DownloadOptions({
         <EstimateBar estimate={progress} />
       </View>
     )
+  if (open && !expanded)
+    return <Action title="Baixar" run={() => expand(true)} />
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 12, width: open ? '100%' : undefined }}>
+      {owner && <Text className={label}>Baixar para {owner}</Text>}
       <Text accessibilityRole="header" className={label}>
         Qualidade do download
       </Text>
@@ -215,9 +221,26 @@ export function DownloadOptions({
         />
       </View>
       <Action
-        title={cellular ? 'Baixar usando a rede atual' : 'Baixar só por Wi-Fi'}
+        title={
+          open
+            ? 'Iniciar download'
+            : cellular
+              ? 'Baixar usando a rede atual'
+              : 'Baixar só por Wi-Fi'
+        }
         run={() => void start()}
       />
+      {open && (
+        <Action
+          title="Cancelar"
+          run={() => {
+            fail('')
+            choose(0)
+            allow(false)
+            expand(false)
+          }}
+        />
+      )}
       {!!error && (
         <Text
           accessibilityRole="alert"
