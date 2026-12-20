@@ -16,6 +16,11 @@ import {
   canvas,
 } from './cinema'
 import { Casting } from './casting'
+import {
+  catalogPage,
+  switchCatalog,
+  type CatalogMemory,
+} from './catalog-memory'
 import { viewerFilters } from './filter-fields'
 import { Manage } from './manage'
 import {
@@ -360,6 +365,7 @@ type Screen =
   | { kind: 'library'; person: string; name: string; films: Download[] }
   | {
       kind: 'shelf'
+      household: string
       shelf: ShelfData
       recovery?: Promise<
         { kind: 'ready'; shelf: ShelfData } | { kind: 'refused' | 'failed' }
@@ -1118,6 +1124,7 @@ function Finder() {
         ? {
             ...screen,
             search: {
+              memory: screen.search?.memory,
               query: filters.q ?? '',
               filters,
               results,
@@ -1166,6 +1173,7 @@ function Finder() {
     setSelected(undefined)
     return {
       kind: 'shelf',
+      household: home.household,
       ...(await recoveringShelves<ShelfData>(() => shelfFor(viewers, chooser), {
         title: '',
         films: [],
@@ -1201,6 +1209,7 @@ function Finder() {
       const load = () => openViewers(next, start.viewers, start.chooser)
       const shell: ShelfScreen = {
         kind: 'shelf',
+        household: next.household,
         shelf: { title: '', films: [] },
         target: next.target,
         viewers: start.viewers,
@@ -1540,6 +1549,7 @@ function Finder() {
     screen: Extract<Screen, { kind: 'shelf' }>,
     filters: Filters,
     focusSearch = false,
+    save = false,
   ) => {
     setSelected(undefined)
     const current = device.television
@@ -1559,10 +1569,27 @@ function Finder() {
       fromHome: !screen.search,
       focusSearch,
     })
-    void client.explore(screen.viewers[0].person, filters).then(
-      (results) => finish({ query, filters, films: results.films, results }),
-      () => finish({ query, filters, status: 'failed' }),
-    )
+    async function loadCatalog() {
+      const page = await catalogPage(
+        network,
+        screen.household,
+        screen.chooser.person,
+        screen.search,
+        filters,
+        save,
+      )
+      const input = { query, ...page }
+      try {
+        const results = await client.explore(
+          screen.viewers[0].person,
+          page.filters,
+        )
+        finish({ ...input, films: results.films, results })
+      } catch {
+        finish({ ...input, status: 'failed' })
+      }
+    }
+    void loadCatalog()
   }
   function content() {
     switch (screen.kind) {
@@ -1862,6 +1889,7 @@ function Finder() {
                   interrupt()
                   setScreen({
                     kind: 'shelf',
+                    household: screen.household,
                     shelf: saved,
                     target: screen.target,
                     viewers,
@@ -2099,7 +2127,8 @@ function Finder() {
               person={primary.person}
               page={search.results}
               applied={titleFilters(search.filters, search.query)}
-              apply={explore}
+              memory={search.memory}
+              apply={(filters) => discoverFilms(screen, filters, false, true)}
               cancel={back}
             />
           )
@@ -2516,7 +2545,15 @@ function Finder() {
                       chrome={search.results.chrome}
                       filters={search.filters}
                       apply={(next) =>
-                        explore(titleFilters(next, search.query))
+                        discoverFilms(
+                          screen,
+                          titleFilters(
+                            switchCatalog(search.memory ?? {}, applied, next),
+                            search.query,
+                          ),
+                          false,
+                          true,
+                        )
                       }
                       more={() =>
                         setScreen({
@@ -2874,7 +2911,10 @@ function Finder() {
                     screen.search.filters,
                     screen.search.query,
                   )}
-                  apply={(filters) => discoverFilms(screen, filters)}
+                  memory={screen.search.memory}
+                  apply={(filters) =>
+                    discoverFilms(screen, filters, false, true)
+                  }
                   cancel={back}
                 />
               </View>
@@ -3071,6 +3111,7 @@ function useFilterLabel(
 }
 
 function FiltersPanel({
+  memory,
   profiles,
   person,
   page,
@@ -3082,6 +3123,7 @@ function FiltersPanel({
   person: string
   page: Discovery
   applied: Filters
+  memory?: CatalogMemory
   apply: (next: Filters) => void
   cancel: () => void
 }) {
@@ -3108,7 +3150,7 @@ function FiltersPanel({
     const added = next.grupo?.split(',').find((id) => !current?.includes(id))
     const profile = profiles.find((p) => p.person === added)
     if (profile?.locked) setPending({ profile, next })
-    else change(next)
+    else change(switchCatalog(memory ?? {}, filters, next))
   }
   if (pending)
     return (

@@ -1002,3 +1002,24 @@ test('catalog preferences survive a new tab and stay with their owner', async ({
   await expect(criterion).toBeVisible()
   await expect(page).toHaveURL(/\/explorar$/)
 })
+
+test('catalog filters still work when the browser refuses storage', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage disabled', 'SecurityError')
+      },
+    })
+  })
+  await page.goto('/explorar?genero=Drama')
+  const criterion = page.getByRole('link', { name: 'Criterion', exact: true })
+  await reactHydrated(criterion)
+  await criterion.click()
+  await expect(page).toHaveURL(/genero=Drama&curadoria=Q1204187$/)
+  await page.goto('/explorar')
+  await expect(resultCount(page)).toHaveText('120')
+  await expect(page).toHaveURL(/\/explorar$/)
+})

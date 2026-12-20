@@ -1,3 +1,4 @@
+import { catalogPage, switchCatalog } from './catalog-memory.ts'
 import { estimateProgress } from './page-shape.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
@@ -297,4 +298,104 @@ void test('estimates keep time for later steps and never report completion durin
     estimateProgress(2, times, 6000, 1),
     'Etapa 3 de 3 · ≈99% · faltam ≈1 s',
   )
+})
+
+void test('Explore reopens by Casa and chooser with independent film and series filters', async () => {
+  const storage = new Map<string, string>()
+  async function call(
+    _action: string,
+    { key, memory }: Record<string, unknown>,
+  ) {
+    if (memory) storage.set(String(key), JSON.stringify(memory))
+    return JSON.parse(storage.get(String(key)) ?? '{}')
+  }
+  const reopen = (person = 'ana', casa = 'home') =>
+    catalogPage(call, casa, person, undefined, {}, false)
+  const first = await reopen()
+  const films = await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...first, query: '' },
+    { genero: 'Drama', ordem: 'nota', q: 'Vila' },
+    true,
+  )
+  const series = switchCatalog(films.memory, films.filters, {
+    ...films.filters,
+    tipo: 'serie',
+  })
+  assert.deepEqual(series, { tipo: 'serie', q: 'Vila' })
+  await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...films, query: 'Vila' },
+    { ...series, visto: 'nao', cursor: 'abc' },
+    true,
+  )
+  const restarted = await reopen()
+  assert.deepEqual(restarted.filters, { tipo: 'serie', visto: 'nao' })
+  assert.deepEqual(switchCatalog(restarted.memory, restarted.filters, {}), {
+    genero: 'Drama',
+    ordem: 'nota',
+  })
+  assert.deepEqual((await reopen('bruno')).filters, {})
+  assert.deepEqual((await reopen('ana', 'other')).filters, {})
+  const link = { filters: { genero: 'Comedy' }, query: '' }
+  const applied = await catalogPage(
+    call,
+    'home',
+    'ana',
+    link,
+    { ...link.filters, q: 'Casa' },
+    true,
+  )
+  assert.deepEqual(applied.filters, { genero: 'Comedy', q: 'Casa' })
+  assert.deepEqual(await reopen(), restarted)
+  assert.deepEqual(
+    (
+      await catalogPage(
+        call,
+        'home',
+        'ana',
+        undefined,
+        { grupo: 'bruno' },
+        false,
+      )
+    ).filters,
+    { grupo: 'bruno', tipo: 'serie' },
+  )
+  await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...restarted, query: '' },
+    { grupo: 'bruno', genero: 'Drama' },
+    true,
+  )
+  assert.deepEqual(await reopen(), restarted)
+})
+
+void test('a device without working storage can still filter and search', async () => {
+  const unavailable = () => Promise.reject(new Error('storage unavailable'))
+  const page = await catalogPage(
+    unavailable,
+    'home',
+    'ana',
+    undefined,
+    {},
+    false,
+  )
+  assert.deepEqual(page.filters, {})
+  const filters = { genero: 'Drama', q: 'Vila' }
+  const result = await catalogPage(
+    unavailable,
+    'home',
+    'ana',
+    { ...page, query: '' },
+    filters,
+    true,
+  )
+  assert.deepEqual(result.filters, filters)
+  assert.deepEqual(result.memory.filme, { genero: 'Drama' })
 })
