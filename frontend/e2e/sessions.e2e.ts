@@ -1353,15 +1353,15 @@ async function firstYes(page: Page, total: number) {
   if (total > 1) await expect(yes).toHaveAttribute('type', 'button')
 }
 
-/** Her first swipe opens on the tutorial (#1341): the example card plays
- * each move, Próximo goes on, and Pular closes it for good; a reload does
- * not bring it back, and "?" opens it again. */
 async function firstTutorial(participant: Page, info: TestInfo) {
   const tutorial = (step: string) =>
     participant.getByRole('heading', { name: step, exact: true })
   await expect(tutorial('Sim')).toBeVisible()
   await snap(participant, info, 'sessao-votar-tutorial')
-  await participant.getByRole('button', { name: 'Próximo' }).click()
+  await participant.keyboard.press('ArrowLeft')
+  await expect(participant.getByText('Tente para a direita.')).toBeVisible()
+  await expect(tutorial('Sim')).toBeVisible()
+  await participant.keyboard.press('ArrowRight')
   await expect(tutorial('Não')).toBeVisible()
   // Pular keeps it in her file, by the link's only POST here.
   const kept = participant.waitForResponse(
@@ -1373,7 +1373,11 @@ async function firstTutorial(participant: Page, info: TestInfo) {
   expect(await pastTutorial(participant)).toBe(false)
   await participant.getByRole('button', { name: 'Como votar' }).click()
   await expect(tutorial('Sim')).toBeVisible()
-  await participant.getByRole('button', { name: 'Pular', exact: true }).click()
+  for (const name of ['Sim', 'Não', 'Vi e gostei', 'Vi e não gostei']) {
+    await expect(tutorial(name)).toBeVisible()
+    await participant.getByRole('button', { name, exact: true }).click()
+  }
+  await expect(participant.getByRole('article').first()).toBeVisible()
 }
 
 /** The title the Link's deck shows: with no Título brasileiro, the TMDB's
