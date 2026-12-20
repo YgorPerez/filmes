@@ -151,8 +151,9 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
 test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   page,
 }) => {
-  const guest = await ownPerson('Poltrona')
-  await loginAsBruno(page)
+  const host = await ownOwner('Sala')
+  await loginAs(page, host.email)
+  const guest = await ownPerson('Poltrona', host.person)
   await page.goto('/sessoes/nova')
   await callPresente(page, guest.name)
   await recommendWithSwipe(page, '3')
@@ -167,7 +168,7 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
     .getByRole('link', { name: 'Sair e ver a lista' })
     .click()
   await expect(phoneSwipe(page)).toHaveCount(0)
-  // The Cartaz keeps the turns: back at the card where Bruno stopped.
+  // The Cartaz keeps the turns: back at the card where the host stopped.
   const back = page.getByRole('link', { name: 'Voltar à votação' })
   await expect(back).toBeVisible()
   await expect(
@@ -185,11 +186,12 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
 })
 
 test(
-  'the second Presente starts and passes back to Bruno',
+  'the second Presente starts and passes back to the host',
   { tag: '@layout' },
   async ({ page }) => {
-    const guest = await ownPerson('Primeira')
-    await loginAsBruno(page)
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const guest = await ownPerson('Primeira', host.person)
     await page.goto('/sessoes/nova')
     await callPresente(page, guest.name)
     await recommendWithSwipe(page, '1')
@@ -205,7 +207,7 @@ test(
     await pastTutorial(page)
     await vote(page, 'Topo')
     await expect(
-      page.getByRole('heading', { name: 'Passe o celular para Bruno' }),
+      page.getByRole('heading', { name: 'Passe o celular para ' + host.name }),
     ).toBeVisible()
   },
 )
@@ -213,9 +215,10 @@ test(
   'an intermediate refusal pauses the shared vote after a reload',
   { tag: '@layout' },
   async ({ page }) => {
-    const second = await ownPerson('Meio')
-    const last = await ownPerson('Fim')
-    await loginAsBruno(page)
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const second = await ownPerson('Meio', host.person)
+    const last = await ownPerson('Fim', host.person)
     await page.goto('/sessoes/nova')
     await callPresente(page, second.name)
     await callPresente(page, last.name)
@@ -224,12 +227,12 @@ test(
     const choose = async (name: string) => {
       const button = dialog.getByRole('button', {
         name,
-        exact: name !== 'Começar com Bruno',
+        exact: name !== 'Começar com ' + host.name,
       })
       if (test.info().project.name === 'mobile') await button.tap()
       else await button.press('Enter')
     }
-    await choose('Começar com Bruno')
+    await choose('Começar com ' + host.name)
     await pastTutorial(page)
     await choose('Topo')
     await expect(
