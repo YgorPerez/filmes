@@ -76,7 +76,7 @@ export function HouseholdSignIn({
 }
 
 /** A profile's place on the picker: `selected` is undefined outside a
- * group; in one, the first tapped is who chooses. */
+ * group; in one, the first tapped is the default chooser. */
 export type PickerChoice = {
   selected?: boolean
   chooser: boolean
@@ -86,12 +86,12 @@ export type PickerChoice = {
 
 /** "Quem vai assistir?": the profiles, with this device's last choice
  * already marked, so one tap or OK confirms. Alone, a tap goes in. In a
- * group, the first person tapped chooses: the film starts where they
- * stopped. */
+ * group, choosing another profile keeps everyone in the group. */
 export function ProfilePicker<T extends { person: string; name: string }>({
   profiles,
   last,
   choice,
+  actor,
   mode,
   hint,
   submit,
@@ -99,6 +99,12 @@ export function ProfilePicker<T extends { person: string; name: string }>({
   profiles: readonly T[]
   last?: LastViewers | null
   choice: (profile: T, state: PickerChoice) => ReactNode
+  actor: (
+    profile: T,
+    title: string,
+    active: boolean,
+    select: () => void,
+  ) => ReactNode
   mode: (title: string, toggle: () => void) => ReactNode
   hint: (text: string) => ReactNode
   submit: (
@@ -111,7 +117,7 @@ export function ProfilePicker<T extends { person: string; name: string }>({
   const [start] = useState(() => pickerStart(profiles, last))
   const [ids, setIds] = useState(start.ids)
   const [restored, setRestored] = useState(!!start.ids)
-  // In tap order: the first, who chooses, is also whose shelves lead.
+  // Keep the chooser first for PIN prompts and group shelves.
   const group = ids?.flatMap(
     (id) => profiles.find((p) => p.person === id) ?? [],
   )
@@ -137,6 +143,31 @@ export function ProfilePicker<T extends { person: string; name: string }>({
           })
         })}
       </ShelfFrame>
+      {group && group.length >= 2 && (
+        <>
+          <Title as="h2">Quem escolhe</Title>
+          <ShelfFrame>
+            {profiles
+              .filter((p) => ids?.includes(p.person))
+              .map((profile) =>
+                actor(
+                  profile,
+                  'Quem escolhe · ' + profile.name,
+                  profile === chooser,
+                  () => {
+                    setRestored(false)
+                    setIds([
+                      profile.person,
+                      ...group
+                        .filter((p) => p !== profile)
+                        .map((p) => p.person),
+                    ])
+                  },
+                ),
+              )}
+          </ShelfFrame>
+        </>
+      )}
       {group &&
         hint(
           !chooser

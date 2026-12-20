@@ -264,8 +264,28 @@ function CasaPlayer({
   // `continuar=sim` plays at once: where she stopped, or a film from the
   // start, as the hero's Assistir asks (#2103).
   const resumeNow = continuar === 'sim' && (continuing || item.kind !== 'show')
-  const remove = continuing && (
-    <RemoveFromContinue household={household} selected={selected} item={item} />
+  const personal = (
+    <>
+      {selected.viewers.length > 1 && (
+        <p className="flex items-center gap-2 text-body-m">
+          <Avatar
+            person={{
+              ...chooser.avatar,
+              color: chooser.avatar.color ?? 0,
+              name: chooser.name,
+            }}
+          />
+          Quem escolhe · {chooser.name}
+        </p>
+      )}
+      {continuing && (
+        <RemoveFromContinue
+          household={household}
+          selected={selected}
+          item={item}
+        />
+      )}
+    </>
   )
   const playback = {
     resumeNow,
@@ -281,19 +301,19 @@ function CasaPlayer({
     return (
       <>
         <FilmPlayer {...playback} />
-        {remove}
+        {personal}
       </>
     )
   if (!selected.seasons.length)
     return (
       <>
         <p>Nenhum episódio disponível nesta Casa.</p>
-        {remove}
+        {personal}
       </>
     )
   return (
     <>
-      {remove}
+      {personal}
       <CasaEpisodes
         playback={playback}
         seasons={selected.seasons}
