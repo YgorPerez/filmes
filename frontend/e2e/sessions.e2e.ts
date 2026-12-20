@@ -1343,7 +1343,7 @@ test(
  * for the script's buttons. */
 async function firstYes(page: Page, total: number) {
   const first = page.getByText(`Filme 1 de ${total}`, { exact: true })
-  const yes = page.getByRole('button', { name: 'Sim', exact: true })
+  const yes = page.getByRole('button', { name: 'Topo', exact: true })
   await pastTutorial(page)
   await expect(first).toBeVisible()
   await expect(async () => {
@@ -1454,7 +1454,7 @@ async function voteYesNoYes(
   await expect(sheet).toHaveCount(0)
 
   // By button, by the keyboard, and from the sheet.
-  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await participant.getByRole('button', { name: 'Topo', exact: true }).click()
   await expect(participant.getByRole('heading', { name: second })).toBeVisible()
   await participant.keyboard.press('ArrowLeft')
   await expect(participant.getByRole('heading', { name: second })).toHaveCount(
@@ -1463,7 +1463,7 @@ async function voteYesNoYes(
   await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
   await participant
     .getByRole('dialog', { name: 'Filme' })
-    .getByRole('button', { name: 'Sim', exact: true })
+    .getByRole('button', { name: 'Topo', exact: true })
     .click()
   await expect(participant.getByText('2 sins · 1 não')).toBeVisible()
   await snap(participant, info, 'sessao-votos-resumo')
@@ -1605,7 +1605,7 @@ test('a Presente votes card by card and her no swaps the film', async ({
     info,
     async (participant, { name, titles }) => {
       const [first, second, third] = titles
-      const yes = participant.getByRole('button', { name: 'Sim', exact: true })
+      const yes = participant.getByRole('button', { name: 'Topo', exact: true })
       await expect(participant.getByText(name, { exact: true })).toBeVisible()
       await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
       await pastTutorial(participant)
@@ -1681,7 +1681,7 @@ test(
           participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
         ).toBeVisible()
         await participant
-          .getByRole('button', { name: 'Sim', exact: true })
+          .getByRole('button', { name: 'Topo', exact: true })
           .click()
       }
       const place = participant.getByText(`Filme ${position + 1} de ${total}`, {
@@ -1850,7 +1850,7 @@ test('the Dono nominates a film from a sheet on her Cartaz', async ({
 
 /** Drags the full-screen card up or down past the line, as a finger
  * would. */
-async function dragCard(participant: Page, dy: number) {
+async function dragCard(participant: Page, dy: number, stamp?: string) {
   const box = await participant.getByRole('article').boundingBox()
   if (!box) throw new Error('Expected the card')
   const x = box.x + box.width / 2
@@ -1858,6 +1858,10 @@ async function dragCard(participant: Page, dy: number) {
   await participant.mouse.move(x, y)
   await participant.mouse.down()
   await participant.mouse.move(x, y + dy, { steps: 8 })
+  if (stamp)
+    await expect(
+      participant.getByRole('article').getByText(stamp, { exact: true }),
+    ).toBeVisible()
   await participant.mouse.up()
 }
 
@@ -1873,16 +1877,32 @@ async function swipeTwoSeen(
   const card = (title?: string) =>
     participant.getByRole('heading', { name: title })
   await expect(card(first)).toBeVisible()
-  // Before the deck hydrates a drag does nothing: drag again until the
-  // card answers. Up is Vi e gostei, which goes at once (#1510).
-  await expect(async () => {
-    if (await card(first).isVisible()) await dragCard(participant, -200)
-    await expect(card(second)).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  await snap(participant, info, 'link-card', phoneSwipe(participant))
+  const button = (name: string) =>
+    participant.getByRole('button', { name, exact: true })
+  await expect(button('Já vi')).toBeEnabled()
+  await dragCard(participant, 200)
+  await expect(button('Gostei muito · 9')).toBeVisible()
+  await snap(participant, info, 'link-reactions', phoneSwipe(participant))
+  await dragCard(participant, -200, 'Gostei muito · 9')
+  await expect(button('Voltar')).toBeVisible()
+  await snap(participant, info, 'link-rewatch', phoneSwipe(participant))
+  await participant.keyboard.press('ArrowDown')
+  await button('Voltar à votação').click()
+  await expect(card(first)).toBeVisible()
+  await button('Já vi').click()
+  await participant.keyboard.press('ArrowUp')
+  await participant.keyboard.press('ArrowRight')
+  await expect(card(second)).toBeVisible()
+  await button('Desfazer').click()
+  await expect(card(first)).toBeVisible()
+  await participant.keyboard.press('ArrowDown')
+  await button('Gostei · 7').click()
   await expect(card(second)).toBeVisible()
   await dragCard(participant, 200)
+  await button('Não gostei · 4').click()
   await expect(card(third)).toBeVisible()
-  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await dragCard(participant, -200)
   await expect(
     participant.getByText('1 sim · nenhum não · 2 já vistos'),
   ).toBeVisible()

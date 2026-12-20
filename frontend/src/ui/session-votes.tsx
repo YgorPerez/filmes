@@ -39,6 +39,8 @@ import {
 } from 'react'
 import {
   type Vote,
+  type LinkVote,
+  linkYes,
   cueOf,
   placed,
   resting,
@@ -214,25 +216,9 @@ function VoteAsk({
   )
 }
 
-// The group swipe's deck (#182, #275, #377, #420): one film at a time
-// over the whole screen, Tinder-like: a card with the whole poster in its
-// tape, and under it the title, the facts and her own Nota prevista;
-// nothing is written over the poster but the stickers. The next film waits
-// behind it. Four gestures, by the round buttons, the arrow keys or by
-// dragging the card (`vote-swipe.ts`: it follows the finger along one
-// axis, gets its sticker near the line, flies off when it answers): left
-// ✕ não, right ♥ sim, up ★ vi e gostei, down 👎 vi e não gostei (#378). A
-// "vi" takes the film out like a não, and tells what she thought of it. A
-// film that came in after her last Voto has the NOVO sticker (#380). A tap
-// on the card opens its full sheet (`film-sheet.tsx`), where she can
-// answer too. What each gesture does shows over the first card, and after
-// her first Voto behind "?" in the bar on top.
-// After the last film, the recap, where a tap changes an answer, and
-// Enviar votos, the screen's one orange button, which posts every answer
-// at once. A screen reader hears each new card. She votes round after
-// round until a match (#1529, #1530): each round is the engine's deck for
-// her, the others' sins first, the list's size, and needs a sim. Her Votos
-// add up: her latest on a film counts.
+// Link ballots use the shared card stages but both positives mean a
+// private yes. Keep the whole answer in the draft until Enviar votos,
+// except a plain no which still swaps the film immediately (#1586).
 
 /** The form field each answer posts in. */
 const SESSION_VOTES_FIELD = {
@@ -243,14 +229,30 @@ const SESSION_VOTES_FIELD = {
   never: 'nuncamais',
 } as const satisfies Record<Exclude<Vote, 'want'>, string>
 
-const isSeen = (vote: Vote | undefined) => vote === 'like' || vote === 'dislike'
+const LINK_FIELDS = {
+  ...SESSION_VOTES_FIELD,
+  want: 'sim',
+  ratedLike: 'nota7',
+  ratedDislike: 'nota4',
+  love: 'gosteimuito',
+  hate: 'odiei',
+  again: 'gosteimuito',
+}
+
+const isSeen = (vote: LinkVote | undefined) =>
+  vote === 'like' ||
+  vote === 'dislike' ||
+  vote === 'ratedLike' ||
+  vote === 'ratedDislike' ||
+  vote === 'love' ||
+  vote === 'hate'
 
 /** A não, or her Nunca mais, which is one (#400). */
-const isNo = (vote: Vote | undefined) => vote === 'no' || vote === 'never'
+const isNo = (vote: LinkVote | undefined) => vote === 'no' || vote === 'never'
 
 /** How many yes films, nãos and "vi" in `votes`. */
-const tally = (votes: readonly Vote[]) => {
-  const yes = votes.filter((v) => v === 'yes').length
+const tally = (votes: readonly LinkVote[]) => {
+  const yes = votes.filter(linkYes).length
   const no = votes.filter(isNo).length
   return [yes, no, votes.length - yes - no] as const
 }
@@ -265,11 +267,11 @@ type Film = VoteDeck['films'][number]
  * last, the recap's title, and the live region says the count. */
 function useVotes(
   films: readonly Film[],
-  kept: readonly Vote[],
+  kept: readonly LinkVote[],
   draft: string | null,
   rewatch: ReturnType<typeof useRewatch>,
 ) {
-  const [votes, setVotes] = useState<Vote[]>([...kept])
+  const [votes, setVotes] = useState<LinkVote[]>([...kept])
   useDraft(
     draft,
     films.map((f) => f.id),
@@ -292,7 +294,7 @@ function useVotes(
     else recap.current?.focus()
   }, [film])
 
-  const cast = (vote: Vote) => {
+  const cast = (vote: LinkVote) => {
     moved.current = true
     const next = films[votes.length + 1]
     setSaid(
@@ -400,7 +402,7 @@ function deckValues({
 }: {
   version: number
   films: readonly Film[]
-  votes: readonly Vote[]
+  votes: readonly LinkVote[]
   rewatch: ReadonlySet<string>
   /** Her nãos the server already has (#1586): not sent again. */
   saved: ReadonlySet<string>
@@ -410,10 +412,11 @@ function deckValues({
   votes.forEach((vote, i) => {
     const id = films[i]?.id
     if (!id || (vote === 'no' && saved.has(id))) return
-    values.push([SESSION_VOTES_FIELD[vote === 'want' ? 'yes' : vote], id])
+    if (vote === 'again') values.push(['sim', id], ['reveria', id])
+    values.push([LINK_FIELDS[vote], id])
   })
   films.forEach((film, i) => {
-    if (rewatch.has(film.id) && !isSeen(votes[i]))
+    if (rewatch.has(film.id) && !isSeen(votes[i]) && votes[i] !== 'again')
       values.push(['reveria', film.id])
   })
   return values
@@ -694,7 +697,7 @@ function VotingCard({
       />
       <DeckButtons
         stage={stage}
-        shared={!!film.namedVotes}
+        shared={!!stage}
         cast={answer}
         cue={cue}
         held={swipe.held}
@@ -931,12 +934,7 @@ function DeckSheet({
         <>
           <RewatchToggle on={rewatch} onChange={onRewatch} />
           <SheetWantedToggle film={film.id} />
-          <VoteButtons
-            stage={stage}
-            shared={!!film.namedVotes}
-            labelled
-            cast={cast}
-          />
+          <VoteButtons stage={stage} shared={!!stage} labelled cast={cast} />
           <NeverAgainButton onPress={() => cast('never')} />
         </>
       }
@@ -1270,14 +1268,14 @@ function useDeckFollow({
 function useMatchSend(
   form: RefObject<HTMLFormElement | null>,
   films: readonly Film[],
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
 ) {
   const cast = useRef(votes.length)
   const check = useEffectEvent((count: number) => {
     const grew = count > cast.current
     cast.current = count
     const last = count - 1
-    if (grew && votes[last] === 'yes' && films[last]?.match)
+    if (grew && linkYes(votes[last]) && films[last]?.match)
       form.current?.requestSubmit()
   })
   const count = votes.length
@@ -1437,6 +1435,9 @@ function DeckCard({
   tutorial: TutorialProp
 }) {
   const { votes, heading, cast, back, said } = voting
+  const controls = useGestureControls(film.id, film.keepRating, (vote) =>
+    cast(linkAnswer(vote)),
+  )
   return (
     <CardStep
       film={film}
@@ -1445,15 +1446,15 @@ function DeckCard({
       total={films.length}
       people={people}
       heading={heading}
-      cast={cast}
-      back={votes.length > 0 ? back : null}
+      {...controls}
+      back={!controls.cancel && votes.length > 0 ? back : null}
       exit={exit}
       voted={votes.length}
       voter={voter}
       said={said}
       rewatch={rewatch.films.has(film.id)}
       onRewatch={(on) => rewatch.set(film.id, on)}
-      status={status}
+      status={controls.status ?? status}
       tutorial={tutorial}
     />
   )
@@ -1634,7 +1635,7 @@ function ButtonFace({
 
 type VoteRecapProps = {
   films: readonly Film[]
-  votes: readonly Vote[]
+  votes: readonly LinkVote[]
   sending: boolean
   heading: RefObject<HTMLHeadingElement | null>
   change: (i: number, to: Vote) => void
@@ -1682,7 +1683,9 @@ function VoteRecap({
             key={f.id}
             title={f.title}
             vote={votes[i] ?? 'yes'}
-            rewatch={rewatch.has(f.id) && !isSeen(votes[i])}
+            rewatch={
+              votes[i] === 'again' || (rewatch.has(f.id) && !isSeen(votes[i]))
+            }
             sending={sending}
             onChange={(to) => change(i, to)}
           />
@@ -1820,6 +1823,20 @@ const CHOICES = [
   },
 ] as const
 
+const recapVote = {
+  yes: 'yes',
+  want: 'yes',
+  again: 'yes',
+  no: 'no',
+  never: 'no',
+  like: 'like',
+  ratedLike: 'like',
+  love: 'like',
+  dislike: 'dislike',
+  ratedDislike: 'dislike',
+  hate: 'dislike',
+} as const satisfies Record<LinkVote, Vote>
+
 const SWITCH_OPEN =
   'grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1'
 
@@ -1854,7 +1871,7 @@ function RecapRow({
   onChange,
 }: {
   title: string
-  vote: Vote
+  vote: LinkVote
   /** Her reveria goes with the Voto, as the form posts it: not with a
    * "vi", which wins over it (#401). */
   rewatch: boolean
@@ -1862,8 +1879,8 @@ function RecapRow({
   onChange: (to: Vote) => void
 }) {
   const { open, group, turn } = useRecapSwitch()
-  const chosen = (choice: (typeof CHOICES)[number]) =>
-    choice.vote === vote || (choice.vote === 'no' && vote === 'never')
+  const selected = recapVote[vote]
+  const chosen = (choice: (typeof CHOICES)[number]) => choice.vote === selected
   return (
     <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
       <RecapTitle title={title} never={vote === 'never'} rewatch={rewatch} />
@@ -3112,13 +3129,21 @@ function currentStage(
     : pending.stage
 }
 
-function useSharedControls(
+function linkAnswer(vote: SharedVote): LinkVote {
+  if (vote === 'want' || vote === 'willing') return 'yes'
+  if (vote === 'love-want' || vote === 'love-willing') return 'again'
+  if (vote === 'like') return 'ratedLike'
+  if (vote === 'dislike') return 'ratedDislike'
+  return vote
+}
+
+function useGestureControls(
   id: string,
-  turn: SharedTurn,
-  act: ReturnType<typeof sharedAction>,
+  keepRating: boolean | undefined,
+  answer: (vote: SharedVote) => void,
 ) {
   const [pending, setPending] = useState<PendingReaction>()
-  const stage = currentStage(pending, id, turn.keepRating)
+  const stage = currentStage(pending, id, keepRating)
   const seen = stage !== 'vote'
   const cancel = () => setPending(undefined)
   const cast = (side: Vote) => {
@@ -3129,18 +3154,32 @@ function useSharedControls(
     if (vote === 'reaction' || vote === 'rewatch')
       return setPending({ id, stage: vote })
     cancel()
-    act('answer', vote)
+    answer(vote)
   }
   return {
     stage,
     cast,
     cancel: seen ? cancel : undefined,
-    back: !seen && turn.at ? () => act('undo') : null,
-    status: seen ? (
-      <ReactionPrompt stage={stage} />
-    ) : turn.goal !== undefined ? (
-      <SharedProgress turn={turn} pass={() => act('pass')} />
-    ) : null,
+    status: seen ? <ReactionPrompt stage={stage} /> : null,
+  }
+}
+
+function useSharedControls(
+  id: string,
+  turn: SharedTurn,
+  act: ReturnType<typeof sharedAction>,
+) {
+  const controls = useGestureControls(id, turn.keepRating, (vote) =>
+    act('answer', vote),
+  )
+  return {
+    ...controls,
+    back: !controls.cancel && turn.at ? () => act('undo') : null,
+    status:
+      controls.status ??
+      (turn.goal !== undefined ? (
+        <SharedProgress turn={turn} pass={() => act('pass')} />
+      ) : null),
   }
 }
 

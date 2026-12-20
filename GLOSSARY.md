@@ -497,7 +497,7 @@ O que a versão da Sessão guarda quando passaram menos filmes do que o pedido: 
 _Evitar_: aviso, erro
 
 **Voto** [vote, `votes`; `yes`, `no`]:
-O sim ou o não de um Presente a um filme da tela, dado no celular pelo Link da Sessão, um filme de cada vez (o swipe do grupo, #182). Fica na versão da Sessão com quem votou e a data. O não é um Trocado daquele Presente: o filme sai e a Sessão regera. Os Votos de um Presente se somam vez após vez na Sessão, e o Voto mais novo dela num filme vale no lugar do anterior (#1529); o `replaces` de um envio de antes não apaga mais nada. O sim não mexe na ordem. Voto não é Fato e não mexe no gosto.
+O sim ou o não de um Presente a um filme da tela, dado no celular pelo Link da Sessão, um filme de cada vez (o swipe do grupo, #182). Fica na versão da Sessão com quem votou e a data. O não é um Trocado daquele Presente: o filme sai e a Sessão regera. Os Votos de um Presente se somam vez após vez na Sessão, e o Voto mais novo dela num filme vale no lugar do anterior (#1529); o `replaces` de um envio de antes não apaga mais nada. No Link, Quero e Topo valem o mesmo sim privado, inclusive para rever hoje. O sim não mexe na ordem. Voto não é Fato e não mexe no gosto.
 _Evitar_: curtida, like
 
 **Respostas compartilhadas** [shared responses, `sharedResponses`, `namedVotes`]

@@ -582,8 +582,23 @@ export function refillDeck<F extends Pick<DeckFilm, 'id' | 'mine' | 'match'>>(
 // that throws or is missing keeps nothing, and the deck works as before.
 // Code, not a piece.
 
+export type LinkVote =
+  | Vote
+  | 'ratedLike'
+  | 'ratedDislike'
+  | 'love'
+  | 'hate'
+  | 'again'
+export const linkYes = (vote: LinkVote | undefined) =>
+  vote === 'yes' || vote === 'again'
+
 const VALID_VOTES: ReadonlySet<string> = new Set([
   'yes',
+  'ratedLike',
+  'ratedDislike',
+  'love',
+  'hate',
+  'again',
   'no',
   'like',
   'dislike',
@@ -596,15 +611,15 @@ export const draftKey = (session: string, person: string, revote: boolean) =>
 
 /** What a draft gives back: the Votos, as the deck's answers, and the
  * films she said she would rewatch (#401). */
-type Draft = { votes: Vote[]; rewatch: string[] }
+type Draft = { votes: LinkVote[]; rewatch: string[] }
 
 const NO_DRAFT: Draft = { votes: [], rewatch: [] }
 
-/** One film's entry: the Vote alone, or `{ vote, rewatch: true }` when she
+/** One film's entry: the LinkVote alone, or `{ vote, rewatch: true }` when she
  * marked the reveria (the vote may be missing: marked on the card she is
  * on, before she answers it). */
-function entryOf(kept: unknown): { vote?: Vote; rewatch: boolean } {
-  const isVote = (v: unknown): v is Vote =>
+function entryOf(kept: unknown): { vote?: LinkVote; rewatch: boolean } {
+  const isVote = (v: unknown): v is LinkVote =>
     typeof v === 'string' && VALID_VOTES.has(v)
   if (isVote(kept)) return { vote: kept, rewatch: false }
   if (typeof kept !== 'object' || kept === null) return { rewatch: false }
@@ -619,7 +634,7 @@ export function readDraft(key: string, films: readonly string[]): Draft {
     const kept: unknown = JSON.parse(openStorage()?.getItem(key) ?? '{}')
     if (typeof kept !== 'object' || kept === null) return NO_DRAFT
     const byFilm = kept as Record<string, unknown>
-    const votes: Vote[] = []
+    const votes: LinkVote[] = []
     let running = true
     const rewatch: string[] = []
     for (const film of films) {
@@ -639,7 +654,7 @@ export function readDraft(key: string, films: readonly string[]): Draft {
 export function writeDraft(
   key: string,
   films: readonly string[],
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   rewatch: ReadonlySet<string> = new Set(),
 ): void {
   try {
@@ -670,7 +685,7 @@ export function writeDraft(
 export function useDraft(
   key: string | null,
   films: readonly string[],
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   rewatch: ReadonlySet<string>,
   /** Sets the deck's Votos and reveria: the state setters of the component
    * that calls this hook. */
@@ -705,10 +720,10 @@ export const BATCH_SIZE = VOTE_BATCH_SIZE
  * a batch (her first deck had none), or Nada agradou? (her batch had
  * none either). Without saving each não (no `live`), always send. */
 export function afterDeck(
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   batched: boolean,
 ): 'send' | 'batch' | 'ask' {
-  if (votes.includes('yes')) return 'send'
+  if (votes.some(linkYes)) return 'send'
   return batched ? 'ask' : 'batch'
 }
 
@@ -726,7 +741,7 @@ export function batchOf<F extends { id: string }>(
  * already saved. A Nunca mais is no não here: it goes when she sends. */
 export function noChanges(
   films: readonly { id: string }[],
-  votes: readonly Vote[],
+  votes: readonly LinkVote[],
   saved: ReadonlySet<string>,
 ): { save: string[]; undo: string[] } {
   const now = new Set(
@@ -776,7 +791,7 @@ export type LiveVotes<F extends { id: string } = { id: string }> = {
 type LiveState<F extends { id: string }> = {
   films: readonly F[]
   setFilms: (update: (films: readonly F[]) => readonly F[]) => void
-  votes: readonly Vote[]
+  votes: readonly LinkVote[]
 }
 
 /** A promise already settled: nothing waits yet. */
@@ -812,7 +827,7 @@ export function useLiveVotes<F extends { id: string }>(
     }
   })
   const sync = useEffectEvent(
-    (deck: readonly F[], answers: readonly Vote[]) => {
+    (deck: readonly F[], answers: readonly LinkVote[]) => {
       if (!live) return
       const { save, undo } = noChanges(deck, answers, wanted.current)
       if (save.length === 0 && undo.length === 0) return

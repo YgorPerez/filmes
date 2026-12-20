@@ -427,7 +427,7 @@ export const gestureList = waitingList('seen_gestures', (item) =>
 )
 
 /** The Session's gestures, oldest first. */
-const storedGestures = (front: YamlMapping): StoredGesture[] =>
+export const storedGestures = (front: YamlMapping): StoredGesture[] =>
   gestureList.entries(front).map(([, g]) => g)
 
 /** Film → who gestured it in the Session, waiting or not: each one is out
