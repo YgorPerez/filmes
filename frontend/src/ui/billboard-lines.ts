@@ -248,8 +248,6 @@ export const BILLBOARD = {
     seenCount: (n: number) => (n === 0 ? 'Já vi' : `Já vi · ${n}`),
     /** The Já vi sheet's title (#1409). */
     seenSheet: (title: string) => `Quem já viu ${title}?`,
-    /** "Fatos de cada um" of a card, for a screen reader (#1533). */
-    factsOf: (title: string) => `Fatos de cada um sobre ${title}`,
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',

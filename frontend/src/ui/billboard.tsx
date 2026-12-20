@@ -25,7 +25,6 @@ import {
   redoneSince,
   askedParts,
   repeatsLabel,
-  SESSION_SHEET,
   type TitleKind,
   BILLBOARD,
   CHOSEN,
@@ -590,7 +589,7 @@ function ReplyBar({
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
 // Estrelas). On the card, one row (#934, #1409, #1533): Trocar, "Já vi ▾"
 // (her own Já vi when she is alone; else a sheet with Todos and each
-// Presente) and "Fatos de cada um", which opens the film's sheet. Each
+// Presente). The title and poster open the film sheet. Each
 // Já vi opens her note (the 1 to 10 scale and what she thought) under the
 // row, and without a number nothing is marked (#1542). In the film's
 // sheet: the stars, then Comentar, whose field opens in its place, so the
@@ -605,6 +604,7 @@ function Toggle({
   pressed,
   onChange,
   compact = false,
+  subtle = false,
   children,
 }: {
   pressed: boolean
@@ -614,6 +614,7 @@ function Toggle({
    * its gap, so the ✓ and the word never touch the outline (#272, #277,
    * #1093, #1238). */
   compact?: boolean
+  subtle?: boolean
   children: ReactNode
 }) {
   return (
@@ -624,7 +625,7 @@ function Toggle({
       className={buttonVariants({
         variant: 'option',
         className: compact
-          ? 'gap-0.5 px-2xl aria-pressed:px-sm'
+          ? `gap-0.5 px-2xl aria-pressed:px-sm ${subtle ? 'border-line bg-transparent text-control-s' : ''}`
           : `gap-sm ${PRESSED_PILL}`,
       })}
     >
@@ -872,7 +873,7 @@ function SeenChoices({ film, people, marks, onChange }: MarksProps) {
 const SEEN_OPENER = buttonVariants({
   variant: 'option',
   className:
-    'gap-xs px-xl data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg [&::-webkit-details-marker]:hidden',
+    'gap-xs border-line bg-transparent px-xl text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg [&::-webkit-details-marker]:hidden',
 })
 
 /** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
@@ -890,6 +891,7 @@ function SeenGroup(props: MarksProps) {
     return (
       <Toggle
         compact
+        subtle
         pressed={on}
         onChange={(pressed) =>
           onChange({
@@ -952,40 +954,6 @@ function SeenGroup(props: MarksProps) {
   )
 }
 
-/** "Fatos de cada um" (#1533): the film's sheet, opened on each
- * Presente's tab. Before the script, the film's page. */
-function FactsButton({
-  film,
-  onFacts,
-}: {
-  film: BillboardFilm
-  onFacts: () => void
-}) {
-  const kind = useTitleKind()
-  const scripted = useScripted()
-  const className = buttonVariants({
-    variant: 'link',
-    className: 'ml-auto px-xs',
-  })
-  if (!scripted)
-    return (
-      <AppLink href={titlePath(film.id, kind)} className={className}>
-        {SESSION_SHEET.people}
-      </AppLink>
-    )
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={BILLBOARD.marks.factsOf(film.title)}
-      onClick={onFacts}
-      className={className}
-    >
-      {SESSION_SHEET.people}
-    </button>
-  )
-}
-
 function SeenEveryone({ people, marks, onChange }: Omit<MarksProps, 'film'>) {
   return (
     <Toggle
@@ -1032,24 +1000,16 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
 }
 
 /** The marks a card shows (#934), in one row (#1409, #1533): Trocar,
- * Já vi ▾ and "Fatos de cada um"; under it the reason of a Trocar the
+ * Já vi ▾; under it the reason of a Trocar the
  * Cartaz turned on, then each one's note. */
-function FilmMarksControls({
-  film,
-  people,
-  marks,
-  onChange,
-  onFacts,
-}: MarksProps & {
-  /** Opens the film's sheet on "Fatos de cada um". */
-  onFacts: () => void
-}) {
+function FilmMarksControls({ film, people, marks, onChange }: MarksProps) {
   const seen = new Set(marks.seen)
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg">
-      <div className="flex flex-wrap items-center gap-x-2xs gap-y-sm">
+      <div className="flex flex-wrap items-center gap-sm">
         <Toggle
           compact
+          subtle
           pressed={marks.swap}
           onChange={(swap) => onChange({ ...marks, swap })}
         >
@@ -1061,7 +1021,6 @@ function FilmMarksControls({
           marks={marks}
           onChange={onChange}
         />
-        <FactsButton film={film} onFacts={onFacts} />
       </div>
       <SwapWhy marks={marks} people={people} />
       {people
@@ -1237,11 +1196,7 @@ function ChosenFilm({
 // que" going up under the chips from 560px. The state is the Cartaz's (`billboard.tsx`). Inside a
 // section by Motivo (#183) the title is a level below the section's.
 //
-// While the Session takes a reply, the card is closed (#934): the case, the title and its chips, the reason (its
-// lines, then the Nota prevista), and Trocar, Já vi and "Fatos de cada um" (#1533). The poster and the title open the
-// film's sheet (`SessionFilmSheet`, #1534), the whole film page with the other marks on top (Nunca mais, the stars,
-// reveria, Comentar); "Fatos de cada um" opens it on each Presente's tab. Every card has that same skeleton, so the
-// heights no longer jump with a synopsis.
+// The title and poster open the sheet at each Presente’s facts (#2429).
 
 /** The outlined chips that leave the app: the IMDb and the trailer. The
  * link is 44px tall and the chip drawn inside it (#272, #277). */
@@ -1427,7 +1382,8 @@ function TitleRow({
       href={titlePath(film.id, kind)}
       onClick={onOpen}
       before={<span className="sr-only">{film.position} </span>}
-      titleClassName="scroll-mt-24 text-title-m"
+      className="wrap-anywhere"
+      titleClassName="scroll-mt-24 text-title-m text-balance [&_a]:decoration-rule [&_a]:underline-offset-3 [&_a:hover]:decoration-ink"
     />
   )
   if (!film.new) return title
@@ -1445,7 +1401,7 @@ function TitleRow({
 function BillboardCardChips({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
-    <div className="flex flex-wrap items-center gap-x-xs">
+    <div className="flex flex-wrap items-center gap-x-xs gap-y-xs wrap-anywhere">
       {film.chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
@@ -1748,21 +1704,19 @@ function BillboardCard({
 }) {
   const { seen, stamp } = stampOf(film, people, marks)
   const marking = marks !== undefined && onChange !== undefined
-  // The film's sheet, from the poster and title or on "Fatos de cada
-  // um" (#1533); only while the card takes marks.
-  const [sheet, setSheet] = useState<'top' | 'people' | null>(null)
+  const [sheet, setSheet] = useState(false)
   const hydrated = useHydrated()
   const body = usePageBody()
   const open =
     marking && hydrated
       ? (event: MouseEvent<HTMLAnchorElement>) =>
-          openSheet(event, () => setSheet('top'))
+          openSheet(event, () => setSheet(true))
       : undefined
   return (
     <article
       aria-labelledby={`filme-${film.id}`}
       data-swap={marks?.swap || undefined}
-      className="group/card grid grid-cols-[112px_1fr] content-start gap-xl rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_1fr] min-[900px]:grid-cols-[240px_1fr] min-[900px]:gap-x-2xl"
+      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
     >
       <Poster
         film={film}
@@ -1780,9 +1734,8 @@ function BillboardCard({
             marks={marks}
             onChange={onChange}
             onOpen={open}
-            onFacts={() => setSheet('people')}
           />
-          {sheet !== null &&
+          {sheet &&
             body !== null &&
             // Out of the Cartaz's form: the page in it posts forms of its
             // own, never nested in the reply's.
@@ -1790,8 +1743,8 @@ function BillboardCard({
               <SessionFilmSheet
                 id={film.id}
                 presentes={{ people, sheet: whole }}
-                section={sheet === 'people' ? 'people' : undefined}
-                onClose={() => setSheet(null)}
+                section="people"
+                onClose={() => setSheet(false)}
                 actions={
                   <>
                     <SheetMarks
@@ -1871,11 +1824,10 @@ type ClosedCardProps = {
   marks: FilmMarks
   onChange: (marks: FilmMarks) => void
   onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
-  onFacts: () => void
 }
 
 /** The closed card of a Session that takes a reply (#934): the head, the
- * reason and Trocar, Já vi and "Fatos de cada um" (#1533). The stars and
+ * reason, Trocar and Já vi (#1533). The stars and
  * comments of an earlier version stay in sight (#272). */
 function ClosedCard({
   film,
@@ -1884,7 +1836,6 @@ function ClosedCard({
   marks,
   onChange,
   onOpen,
-  onFacts,
 }: ClosedCardProps) {
   return (
     <>
@@ -1914,7 +1865,6 @@ function ClosedCard({
         people={people}
         marks={marks}
         onChange={onChange}
-        onFacts={onFacts}
       />
     </>
   )

@@ -567,7 +567,7 @@ export function BillboardEvidence({
 }) {
   const who = line.people.flatMap((slug) => people.get(slug) ?? [])
   return (
-    <li className="grid grid-cols-[28px_1fr] gap-xs text-body-m">
+    <li className="grid grid-cols-[max-content_minmax(0,1fr)] gap-md text-body-m wrap-anywhere">
       <span className="flex h-lh items-center">
         <StrengthMark strength={line.strength} against={line.against} />
       </span>
@@ -662,7 +662,7 @@ export function Predicted({
                 {person.label}
               </Hint>
             )}{' '}
-            <span className="font-semibold text-mark-ink">
+            <span className="font-semibold whitespace-nowrap text-mark-ink">
               {noteWithConfidence(rating.text, rating.confidence)}
             </span>
           </span>
