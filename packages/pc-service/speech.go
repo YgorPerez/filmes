@@ -73,6 +73,9 @@ func (d *SpeechDetector) close(level float64) {
 		d.end()
 	}
 	d.index++
+	// Use absolute boundaries so fractional samples never accumulate (220.5 at 11025 Hz).
+	boundary := func(n int) int { return int(int64(n) * int64(d.Rate) * speechFrameMs / 1000) }
+	d.frame = max(1, boundary(d.index+1)-boundary(d.index))
 }
 
 func (d *SpeechDetector) end() {

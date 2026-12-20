@@ -58,6 +58,7 @@ class ManualSyncTest {
         val sent = mutableListOf<JSONObject>()
         override fun alignSpeech(device: String, body: JSONObject): JSONObject {
             sent += body
+            if (offset == 0) return JSONObject()
             return JSONObject("""{"alignment":{"ratio":0.96,"offset":$offset}}""")
         }
     }
@@ -121,6 +122,37 @@ class ManualSyncTest {
     private fun Screen.reply() {
         jobs.removeFirst().run()
         main.idle()
+    }
+
+    @Test fun laterDialogueRefinesTheFitAndSilenceKeepsIt() = viewing { playback ->
+        playback.hear(0)
+        reply()
+        val dialogue = RecordedDialogue(playback, 280_000)
+        fun more(lines: Int) {
+            val detector = requireNotNull(playback.speech)
+            repeat(lines * 1400) { ms ->
+                detector.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f)
+            }
+            main.idle()
+        }
+        more(30)
+        assertTrue(jobs.isEmpty())
+        more(30)
+        offset = 0
+        reply()
+        assertEquals("Oi", dialogue.at(265_900_000))
+        more(100)
+        offset = -1200
+        reply()
+        assertEquals(3, sent.size)
+        assertEquals(-3200, sent.last().getJSONObject("alignment").getJSONObject("previous").getInt("offset"))
+        assertNotEquals("Oi", dialogue.at(267_899_000))
+        assertEquals("Oi", dialogue.at(267_900_000))
+        repeat(4) {
+            more(50)
+            reply()
+        }
+        assertEquals(300, sent.last().getJSONObject("alignment").getJSONArray("speech").length())
     }
 
     @Test fun undoWhileWaitingKeepsOriginalTiming() = viewing { playback ->

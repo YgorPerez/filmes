@@ -122,6 +122,25 @@ class AudioFingerprintTest {
         assertNotNull(heard.upload())
     }
 
+    @Test fun speechFollowsBufferTimestampsAcrossAGapWithoutAFlush() {
+        var start = -1L
+        val heard = HeardSpeech(JSONObject()) { _, _, spans -> start = spans.first()[0] }
+        val sink = HeardAudioSink(Speaker().sink) { heard }
+        val offset = 1_000_000_000_000L
+        sink.setOutputStreamOffsetUs(offset)
+        sink.configure(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT)
+            .setChannelCount(1).setSampleRate(1000).build(), 0, null)
+        fun play(at: Long) {
+            val data = ByteBuffer.allocateDirect(2800).order(ByteOrder.nativeOrder())
+            repeat(1400) { data.putShort(if (it in 500..900) ((it % 3 - 1) * 9000).toShort() else 0) }
+            data.flip()
+            sink.handleBuffer(data, offset + at * 1000, 1)
+        }
+        play(0)
+        repeat(20) { play(267_000L + it * 1400) }
+        assertEquals(267_500L, start)
+    }
+
     @Test fun nothingHeardUploadsNothing() {
         val heard = HeardAudio("link:/d/X/Show.S01E02.mkv")
         val sink = HeardAudioSink(Speaker().sink) { heard }

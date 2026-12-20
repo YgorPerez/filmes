@@ -280,3 +280,18 @@ func TestEmbeddedLookupNeverReadsSpeech(t *testing.T) {
 	}
 	check()
 }
+
+func TestSpeechKeepsMediaTimeLateInAScene(t *testing.T) {
+	d := SpeechDetector{Rate: SpeechRate}
+	quiet := make([]float64, SpeechRate)
+	for range 267 {
+		d.Feed(quiet)
+	}
+	for i := range quiet {
+		quiet[i] = 0.5 * math.Sin(float64(i))
+	}
+	d.Feed(quiet)
+	if spans := d.Finish(); len(spans) != 1 || spans[0][0] != 267000 {
+		t.Fatalf("speech at 04:27 measured as %v", spans)
+	}
+}

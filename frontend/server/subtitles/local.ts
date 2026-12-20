@@ -386,10 +386,24 @@ export function liveAlignment(value: unknown, autosync: boolean) {
     return { alignment: null }
   const speech = speechSpans(value.speech)
   if (!speech) return null
-  return { alignment: autosync ? dialogueFit(speech, cues) : null }
+  const previous = 'previous' in value ? value.previous : null
+  const current =
+    previous &&
+    typeof previous === 'object' &&
+    'ratio' in previous &&
+    typeof previous.ratio === 'number' &&
+    'offset' in previous &&
+    typeof previous.offset === 'number'
+      ? { ratio: previous.ratio, offset: previous.offset }
+      : undefined
+  return { alignment: autosync ? dialogueFit(speech, cues, current) : null }
 }
 
-function dialogueFit(speech: Span[], cues: Span[]) {
+function dialogueFit(
+  speech: Span[],
+  cues: Span[],
+  previous?: { ratio: number; offset: number },
+) {
   // Require a run of dialogue, not isolated signs or a continuous song.
   if (
     speech.length < 20 ||
@@ -398,8 +412,11 @@ function dialogueFit(speech: Span[], cues: Span[]) {
     cues.length > MOST_SPANS
   )
     return null
-  const best = align(speech, cues, true)
+  const best = align(speech, cues, true, previous)
   if (
+    // Compare both absolute fits on this scene. Small rate errors become
+    // visible over time, so use a smaller margin than for the first shift.
+    best.score < best.prior + 0.01 ||
     best.ambiguous ||
     best.score < 0.7 ||
     best.score < best.before + GAIN ||
