@@ -2998,3 +2998,104 @@ test('Remover de Continuar assistindo takes a film out of the home row and the f
   await page.reload()
   await expect(card).toBeVisible()
 })
+
+// Keep the two entry paths distinct. Only the Casa login is prepared by API.
+async function findNorthernStation(
+  page: Page,
+  info: TestInfo,
+  shared: boolean,
+) {
+  if (shared) {
+    await enterCasa(page)
+    await page.getByRole('link', { name: /^Bruno/ }).click()
+  } else {
+    await loginAsBruno(page)
+    await expect(page).toHaveURL(/\/$/)
+  }
+  const explore = page
+    .getByRole('link', { name: 'Explorar', exact: true })
+    .first()
+  await reactHydrated(explore)
+  await snap(page, info, shared ? 'casa-home' : 'personal-home')
+  await explore.click()
+  if (shared) {
+    await page.getByRole('button', { name: /^Tipo/ }).first().click()
+    await page.getByRole('button', { name: 'Séries', exact: true }).click()
+    await page.getByLabel('Buscar um título').fill('Norte')
+    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  } else {
+    await page.getByRole('link', { name: 'Séries', exact: true }).click()
+    const field = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+    await field.fill('Norte')
+    await field.press('Enter')
+  }
+}
+
+// Run serially with -g 'matched journey' on a fresh fixture. Both projects
+// write Bruno’s position, which the regular playback suite also depends on.
+if (process.env.E2E_PARITY === '1') {
+  for (const shared of [false, true]) {
+    test(
+      'matched journey ' + (shared ? 'Casa' : 'Conta'),
+      { tag: '@layout' },
+      async ({ page }, info) => {
+        test.setTimeout(90000)
+        await findNorthernStation(page, info, shared)
+        const title = page.getByRole('link', { name: /^Estação Norte/ }).first()
+        await expect(title).toBeVisible()
+        const prefix = shared ? 'casa' : 'personal'
+        await snap(page, info, prefix + '-query')
+        await title.click()
+        const episode = page.getByRole('button', { name: 'Reproduzir T2E1' })
+        await reactHydrated(episode)
+        await snap(page, info, prefix + '-episode')
+        const position = page.waitForResponse(
+          shared ? '**/api/casa/posicao' : '**/api/tv/posicao',
+        )
+        await episode.click()
+        const response = await position
+        expect(response.ok()).toBe(true)
+        expect(response.request().postDataJSON()).toMatchObject({
+          film: 'tt9050703',
+          episodeId: 'tt9050733',
+        })
+        const video = page.getByLabel('Reprodução de T2E1')
+        await expect
+          .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+          .toBeGreaterThan(0)
+        await video.evaluate((v: HTMLVideoElement) => v.pause())
+        const seconds = await video.evaluate(
+          (v: HTMLVideoElement) => v.currentTime,
+        )
+        await snap(page, info, prefix + '-player')
+        const back = page.getByRole('button', { name: 'Voltar', exact: true })
+        if (await back.isVisible()) await back.click()
+        else await page.keyboard.press('Escape')
+        await expect(title.or(episode).first()).toBeVisible()
+        const viaDetails = await episode.isVisible()
+        if (viaDetails) await page.goBack()
+        await expect(title).toBeVisible()
+        await snap(page, info, prefix + '-return')
+        const result = await title.evaluate((node) => ({
+          focused: node === document.activeElement,
+          label: node.getAttribute('aria-label'),
+          facts: node.textContent,
+        }))
+        const field = shared
+          ? page.getByLabel('Buscar um título')
+          : page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+        await expect(field).toHaveValue('Norte')
+        await info.attach('journey', {
+          body: JSON.stringify({
+            prefix,
+            viewport: page.viewportSize(),
+            seconds,
+            viaDetails,
+            result,
+          }),
+          contentType: 'application/json',
+        })
+      },
+    )
+  }
+}
