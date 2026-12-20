@@ -101,6 +101,10 @@ import {
   searchEntry,
   galleryText,
   switchGallery,
+  galleryVisit,
+  keyboardGallery,
+  galleryLimit,
+  clearGallery,
   otherKind,
   suggestionHeading,
   suggestionDetail,
@@ -108,6 +112,7 @@ import {
   type Search,
   type TitleSearchField,
 } from './title-search'
+import { filtersOn, gallerySearch } from './filter-query'
 import { tvTitleSearch, searchRequest, searchScope } from './tv-title-search'
 import {
   playbackChooser,
@@ -1492,7 +1497,7 @@ function Finder() {
       setScreen({ ...screen, search: { ...screen.search, editing: false } })
     } else if (screen.search) {
       setSelected(undefined)
-      setScreen({ ...screen, search: undefined })
+      setScreen({ ...screen, search: screen.search.back })
     } else return atHome()
     return true
   }
@@ -1564,11 +1569,25 @@ function Finder() {
     const live =
       screen.search?.live ??
       tvTitleSearch(screen.viewers[0].person, client, screen.viewers.slice(1))
-    const finish = beginSearch(screen, { query, live })
-    finish(live(query).then((films) => ({ query, live, films })))
+    const input = {
+      query,
+      live,
+      back: screen.search?.filters ? screen.search : screen.search?.back,
+    }
+    const finish = beginSearch(screen, input)
+    finish(live(query).then((films) => ({ ...input, films })))
   }
   function openSearch(screen: ShelfScreen) {
-    if (device.television) return liveSearch(returnToShelf(screen), '')
+    if (device.television) {
+      const viewers = screen.search?.filters
+        ? discoveryViewers(
+            screen.viewers[0],
+            screen.profiles,
+            screen.search.filters,
+          )
+        : screen.viewers
+      return liveSearch({ ...screen, viewers }, screen.search?.query ?? '')
+    }
     setSelected(undefined)
     setScreen({ ...screen, search: { query: '' } })
   }
@@ -1588,12 +1607,7 @@ function Finder() {
             filters,
           ),
         }
-    const previous = screen.search?.filters
-    const otherFilters =
-      previous && previous.tipo !== filters.tipo
-        ? previous
-        : screen.search?.otherFilters
-    const input = { query: text ?? filters.q ?? '', filters, otherFilters }
+    const input = galleryVisit(screen.search, filters, text)
     const finish = beginSearch(current, { ...input, fromHome: !screen.search })
     finish(
       client
@@ -2140,6 +2154,7 @@ function Finder() {
               profiles={profiles}
               person={primary.person}
               page={search.results}
+              otherFilters={search.otherFilters}
               applied={search.filters}
               apply={explore}
               cancel={back}
@@ -2561,7 +2576,8 @@ function Finder() {
           search.live
             ? liveSearch(screen, query)
             : setScreen({ ...screen, search: { query } })
-        if (device.television && !search.filters)
+        if (device.television && !search.filters) {
+          const gallery = keyboardGallery(search)
           return (
             <TitleSearch value={search.query} change={change} submit={submit}>
               {(field) => (
@@ -2582,6 +2598,8 @@ function Finder() {
                   {search.status === 'slow' &&
                     button('Tentar novamente', retry)}
                   <Text className={label}>{searchScope(search.query)}</Text>
+                  {gallery &&
+                    button(gallery.label, () => explore(gallery.filters))}
                   {messages}
                   {!!films.length && (
                     <Text accessibilityRole="header" className={heading}>
@@ -2592,10 +2610,13 @@ function Finder() {
               )}
             </TitleSearch>
           )
+        }
         return (
           <>
             <Choice quiet onPress={back}>
-              <Text className={link}>Voltar às Prateleiras</Text>
+              <Text className={link}>
+                {search.back ? 'Voltar à busca' : 'Voltar às Prateleiras'}
+              </Text>
             </Choice>
             {kept && (
               <Text className={label}>
@@ -2682,19 +2703,23 @@ function Finder() {
                   button(shortcut, () =>
                     explore(switchGallery(filters, search.otherFilters)),
                   )}
-                {!!search.results?.chrome?.active.length &&
-                  button('Limpar filtros', () =>
-                    explore(
-                      galleryText(
-                        {
-                          ...(filters.grupo && { grupo: filters.grupo }),
-                          ...(filters.tipo && { tipo: filters.tipo }),
-                          ...(filters.ordem && { ordem: filters.ordem }),
-                        },
-                        search.query,
-                      ),
-                    ),
-                  )}
+                <Text className={heading}>
+                  {filters.tipo === 'serie' ? 'Séries' : 'Filmes'} na galeria
+                </Text>
+                {filtersOn(gallerySearch(filters)) > 0 && (
+                  <>
+                    <Text className={body}>
+                      {galleryLimit(
+                        suggestions[0],
+                        films,
+                        filters.tipo === 'serie',
+                      )}
+                    </Text>
+                    {button('Limpar filtros', () =>
+                      explore(clearGallery(filters)),
+                    )}
+                  </>
+                )}
               </>
             )}
             {!filters && films.length > 0 && (
@@ -2982,12 +3007,10 @@ function Finder() {
                   .map((p) => p.person)
                   .join(','),
               }
-              setScreen({
-                ...screen,
-                viewers,
-                chooser,
-                search: filters && search ? { ...search, filters } : search,
-              })
+              const updated = { ...screen, viewers, chooser }
+              if (filters && filters.grupo !== search?.filters?.grupo)
+                discoverFilms(updated, filters)
+              else setScreen(updated)
             }}
           />
         )}
@@ -3037,6 +3060,7 @@ function Finder() {
                   profiles={screen.profiles}
                   person={screen.viewers[0].person}
                   page={screen.search.results}
+                  otherFilters={screen.search.otherFilters}
                   applied={screen.search.filters}
                   apply={(filters) => discoverFilms(screen, filters)}
                   cancel={back}
@@ -3245,6 +3269,7 @@ function FiltersPanel({
   person,
   page,
   applied,
+  otherFilters,
   apply,
   cancel,
 }: {
@@ -3252,6 +3277,7 @@ function FiltersPanel({
   person: string
   page: Discovery
   applied: Filters
+  otherFilters?: Filters
   apply: (next: Filters) => void
   cancel: () => void
 }) {
@@ -3313,6 +3339,7 @@ function FiltersPanel({
       </Text>
       <DiscoveryFilters
         groups={page.groups}
+        otherFilters={filters.tipo === applied.tipo ? otherFilters : applied}
         excluding={excluding}
         setExcluding={setExcluding}
         active={active}

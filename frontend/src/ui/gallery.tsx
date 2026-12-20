@@ -5,6 +5,7 @@ import {
   suggestionHeading,
   suggestionDetail,
   otherKind,
+  galleryLimit,
 } from '@filmes/finder/title-search'
 import {
   chipWords,
@@ -2334,9 +2335,11 @@ function Suggestion({ item }: { item: GalleryFilm }) {
 
 function CatalogSuggestions({
   items,
+  films,
   search,
   onSearch,
 }: Pick<CatalogFiltersProps, 'search' | 'onSearch'> & {
+  films: GalleryView['films']
   items: NonNullable<GalleryView['suggestions']>
 }) {
   const shortcut = otherKind(items, search.tipo === 'serie')
@@ -2349,7 +2352,7 @@ function CatalogSuggestions({
             variant="quiet"
             onClick={() =>
               onSearch?.({
-                ...search,
+                q: search.q,
                 tipo: search.tipo === 'serie' ? undefined : 'serie',
               })
             }
@@ -2363,19 +2366,24 @@ function CatalogSuggestions({
           <Suggestion key={item.id} item={item} />
         ))}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-title-s">
           {search.tipo === 'serie' ? 'Séries' : 'Filmes'} na galeria
         </h2>
         {filtersOn(search) > 0 && (
-          <Button
-            variant="quiet"
-            onClick={() =>
-              onSearch?.({ ...searchOnly(search), ordem: search.ordem })
-            }
-          >
-            Limpar filtros
-          </Button>
+          <>
+            <span className="text-body-m text-fg-2">
+              {galleryLimit(items[0], films, search.tipo === 'serie')}
+            </span>
+            <Button
+              variant="quiet"
+              onClick={() =>
+                onSearch?.({ ...searchOnly(search), ordem: search.ordem })
+              }
+            >
+              Limpar filtros
+            </Button>
+          </>
         )}
       </div>
     </section>
@@ -2411,7 +2419,12 @@ export function CatalogFilters(props: CatalogFiltersProps) {
         </div>
       )}
       {!!items?.length && (
-        <CatalogSuggestions items={items} search={search} onSearch={onSearch} />
+        <CatalogSuggestions
+          films={gallery.films}
+          items={items}
+          search={search}
+          onSearch={onSearch}
+        />
       )}
       {/* The prizes and lists are of films: none under Séries (#1043). */}
       {search.tipo !== 'serie' && (

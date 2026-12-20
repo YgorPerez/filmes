@@ -331,3 +331,27 @@ void test('Finder keys edit the same query as the device keyboard and submit it'
   assert.equal(submitted, 'Maré BA')
   assert.equal(query, '')
 })
+
+void test('TV keyboard in Explore uses its authorized leader and keeps the gallery on Back', async () => {
+  const { keyboardGallery, galleryVisit } = await import('./title-search.ts')
+  const back = {
+    query: '',
+    filters: { decada: '1990' },
+    otherFilters: { tipo: 'serie', ordem: 'ano' },
+  }
+  const search = {
+    back,
+    query: 'estação',
+    films: [{ id: 'show', kind: 'show' as const, title: 'Estação Norte' }],
+  }
+  const action = keyboardGallery(search)
+  assert.equal(action?.label, 'Ver em Séries')
+  assert.deepEqual(action?.filters, {
+    tipo: 'serie',
+    ordem: 'ano',
+    q: 'estação',
+  })
+  assert.deepEqual(galleryVisit(search, action!.filters).back, back)
+  assert.equal(keyboardGallery({ ...search, query: 'e' }), undefined)
+  assert.equal(keyboardGallery({ ...search, films: [] }), undefined)
+})
