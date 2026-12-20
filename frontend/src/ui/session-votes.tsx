@@ -2638,7 +2638,7 @@ function useSharedDeal({
 
 function SharedPhone(props: PhoneSwipeProps) {
   const state = useSharedDeal(props)
-  const { current, busy, failed } = state
+  const { current, busy } = state
   const { close } = props
   if (busy) return <PhoneLoading close={close} />
   if (current?.tonight)
@@ -2653,6 +2653,28 @@ function SharedPhone(props: PhoneSwipeProps) {
         status={null}
       />
     )
+  if (current?.shared?.choosing)
+    return (
+      <SharedMatches
+        films={current.films}
+        close={close}
+        choose={async (film) => {
+          await props.confirm(film)
+          await state.refresh()
+        }}
+      />
+    )
+  return <SharedTurnCard state={state} session={props.session} close={close} />
+}
+
+function SharedTurnCard({
+  state,
+  session,
+  close,
+}: Pick<PhoneSwipeProps, 'session' | 'close'> & {
+  state: ReturnType<typeof useSharedDeal>
+}) {
+  const { current, failed } = state
   const card = current && sharedCardOf(current)
   if (!card || failed)
     return (
@@ -2672,7 +2694,7 @@ function SharedPhone(props: PhoneSwipeProps) {
     )
   return (
     <SharedCard
-      session={props.session}
+      session={session}
       close={close}
       state={state}
       current={card.current}
@@ -2680,6 +2702,76 @@ function SharedPhone(props: PhoneSwipeProps) {
       voter={voter}
       turn={turn}
     />
+  )
+}
+
+function MatchPoster({ film }: { film: PhoneFilm }) {
+  return (
+    <div className="w-20 shrink-0">
+      <TapeCase
+        cover={
+          <PosterCover
+            src={film.card?.poster ?? null}
+            title={film.title}
+            alt=""
+            sizes="80px"
+          />
+        }
+      />
+    </div>
+  )
+}
+
+function SharedMatches({
+  films,
+  choose,
+  close,
+}: {
+  films: PhoneFilm[]
+  choose: (film: string) => Promise<void>
+  close: () => void
+}) {
+  const [saving, save] = useState(false)
+  const [failed, fail] = useState(false)
+  const select = async (id: string) => {
+    if (saving) return
+    save(true)
+    try {
+      await choose(id)
+    } catch {
+      fail(true)
+      save(false)
+    }
+  }
+  return (
+    <Between title={sharedVoting.results} lead={sharedVoting.discuss}>
+      {failed && <p role="alert">Não deu para confirmar. Tente de novo.</p>}
+      <div className="flex w-full max-w-[28rem] flex-col gap-lg text-left">
+        {films.map((film) => (
+          <div key={film.id} className="flex items-center gap-md">
+            <MatchPoster film={film} />
+            <div className="flex flex-col items-start gap-xs">
+              <h3 className="text-title-m">{film.title}</h3>
+              {voteLines(film.namedVotes).map((line) => (
+                <p className="text-body-m text-fg-2" key={line}>
+                  {line}
+                </p>
+              ))}
+              <button
+                disabled={saving}
+                type="button"
+                className={buttonVariants()}
+                aria-label={sharedVoting.choose + ' · ' + film.title}
+                onClick={() => void select(film.id)}
+              >
+                {sharedVoting.choose}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <ToCartaz close={close} />
+    </Between>
   )
 }
 

@@ -81,6 +81,7 @@ export const isSharedAction = (action: unknown): action is SharedAction =>
 export type SharedPlan = { size: number; goal: number }
 export type SharedTurn = {
   goal?: number
+  choosing?: true
   person: string
   films: string[]
   at: number
@@ -91,6 +92,7 @@ export type SharedTurn = {
 export type SessionView = {
   sharedPlan?: SharedPlan
   sharedCard?: SessionCard
+  matches?: SessionCard[]
   shared?: SharedTurn
   id: string
   /** The day it was opened, ISO. */
@@ -196,6 +198,9 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  results: 'Todos toparam',
+  choose: 'Hoje é este',
+  discuss: 'Escolham juntos qual filme ver hoje.',
   title: 'Quem começa?',
   plan: ({ size, goal }: SharedPlan) =>
     size < goal

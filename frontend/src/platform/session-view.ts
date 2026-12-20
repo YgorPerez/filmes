@@ -137,6 +137,27 @@ const revisionOf = (view: Omit<SessionView, 'revision'>) =>
     .digest('base64url')
     .slice(0, 16)
 
+async function sharedResults(
+  engine: Engine,
+  source: SessionSource,
+  members: SessionView['members'],
+) {
+  const { shared, responses } = source
+  if (!source.canShareVoting || !shared?.choosing || !responses) return {}
+  const matches = await titleCards(
+    engine,
+    null,
+    shared.films.map((id) => ({ id })),
+  )
+  return {
+    matches: matches.map((card, index) => ({
+      ...card,
+      number: index + 1,
+      namedVotes: namedVotes(members, responses[card.id]),
+    })),
+  }
+}
+
 /** The Sessão as `viewer` sees it. */
 export async function sessionView(
   engine: Engine,
@@ -156,7 +177,7 @@ export async function sessionView(
     turn?.films[turn.at] ??
     (source.responses && tonight?.confirmed ? tonight.film : undefined)
   const [extra] =
-    current && !cards.some((c) => c.id === current)
+    current && !turn?.choosing && !cards.some((c) => c.id === current)
       ? await titleCards(engine, null, [{ id: current }])
       : []
   const members = billboard.attendees.map((p) => ({
@@ -174,6 +195,7 @@ export async function sessionView(
     members,
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),
+    ...(await sharedResults(engine, source, members)),
     ...(extra && {
       sharedCard: {
         ...extra,

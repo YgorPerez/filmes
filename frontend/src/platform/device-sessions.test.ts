@@ -274,3 +274,39 @@ test('the TV receives a public extra card outside its five billboard cards', asy
   expect(extra.sharedCard).not.toHaveProperty('predicted')
   expect(await read({ session })).not.toHaveProperty('sharedCard')
 })
+
+test('the paired device resumes ranked shared matches and can choose either one', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const { session } = (await (
+    await call('sessao', { attendees: ['bruno', 'iara'] })
+  ).json()) as { session: string }
+  const profile = { session, person: 'bruno', shared: true }
+  const act = async (person: string, shared: string, film = '', vote = 'yes') =>
+    expect(
+      (await call('sessao-votar', { session, person, film, vote, shared }))
+        .status,
+    ).toBe(200)
+  await act('bruno', 'start')
+  const start = await read(profile)
+  for (const card of start.cards) await act('bruno', 'answer', card.id, 'no')
+  const [first, second, third] = start.shared!.films.slice(5)
+  await act('bruno', 'answer', first, 'willing')
+  await act('bruno', 'answer', second, 'want')
+  await act('bruno', 'pass', third)
+  await act('iara', 'begin', first)
+  await act('iara', 'answer', first, 'willing')
+  expect((await read(profile)).shared?.at).toBe(1)
+  await act('iara', 'answer', second, 'willing')
+  const view = await read(profile)
+  expect(view.shared).toMatchObject({ choosing: true, films: [second, first] })
+  expect(view.matches?.map((c) => c.id)).toEqual([second, first])
+  expect(view.matches?.[0]?.namedVotes).toEqual({
+    want: ['Bruno'],
+    willing: ['Iara'],
+  })
+  expect((await call('hoje', { session, film: first })).status).toBe(200)
+  expect((await read(profile)).tonight).toMatchObject({
+    film: first,
+    confirmed: true,
+  })
+})

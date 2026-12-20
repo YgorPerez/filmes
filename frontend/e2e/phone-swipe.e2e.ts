@@ -323,3 +323,92 @@ test('large groups see the real supply and capped goal before starting', async (
       )
   }
 })
+
+async function threeSurvivors(page: Page) {
+  const guest = await ownPerson('Escolha')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await callPresente(page, guest.name)
+  await recommendWithSwipe(page, '5')
+  const dialog = phoneSwipe(page)
+  await dialog.getByRole('button', { name: 'Começar com Bruno' }).click()
+  await pastTutorial(page)
+  const position = (at: number) =>
+    dialog.getByText(new RegExp('^Filme ' + at + ' de ')).first()
+  for (const at of [1, 2, 3]) {
+    await expect(position(at)).toBeVisible()
+    await vote(page, 'Topo')
+  }
+  await expect(position(4)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Passar a vez' }).click()
+  await dialog
+    .getByRole('button', { name: 'Sou ' + guest.name + ', começar' })
+    .click()
+  return { dialog, position, guest }
+}
+
+test(
+  'the only all-Topo match is confirmed after the resumed final turn',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const { dialog, position, guest } = await threeSurvivors(page)
+    await expect(position(1)).toBeVisible()
+    await vote(page, 'Topo')
+    await expect(position(2)).toBeVisible()
+    await dialog.getByRole('link', { name: 'Sair e ver a lista' }).click()
+    await page.reload()
+    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    for (const at of [2, 3]) {
+      await expect(position(at)).toBeVisible()
+      await vote(page, 'Não')
+    }
+    await expect(
+      dialog.getByRole('heading', { name: 'Deu match!' }),
+    ).toBeVisible()
+    await expect(dialog.getByText('Topo: Bruno e ' + guest.name)).toBeVisible()
+    await snap(page, test.info(), 'automatic', dialog)
+  },
+)
+
+test(
+  'compare all matches after the final turn and resume the choice',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const { dialog, position, guest } = await threeSurvivors(page)
+    const titles = []
+    for (const at of [1, 2, 3]) {
+      await expect(position(at)).toBeVisible()
+      const status = await dialog
+        .getByRole('status')
+        .filter({ hasText: 'filme ' + at + ' de 3' })
+        .innerText()
+      titles.push(
+        status.slice(status.indexOf(': ') + 2, status.lastIndexOf(', filme')),
+      )
+      await vote(page, at === 1 ? 'Topo' : 'Quero')
+    }
+    const choices = dialog.getByRole('button', { name: /Hoje é este/ })
+    await expect(choices).toHaveCount(3)
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([
+      titles[1]!,
+      titles[2]!,
+      titles[0]!,
+    ])
+    await expect(dialog.getByText('Quero: ' + guest.name)).toHaveCount(2)
+    await expect(dialog.getByText('Topo: Bruno e ' + guest.name)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Ver o Cartaz' }).click()
+    await page.reload()
+    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await expect(choices).toHaveCount(3)
+    await snap(page, test.info(), 'matches', dialog)
+    if (test.info().project.name === 'mobile') await choices.last().tap()
+    else await choices.last().press('Enter')
+    await expect(
+      dialog.getByRole('heading', { name: 'Deu match!' }),
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole('paragraph').filter({ hasText: titles[0]! }),
+    ).toHaveText(titles[0]!)
+    await snap(page, test.info(), 'chosen', dialog)
+  },
+)
