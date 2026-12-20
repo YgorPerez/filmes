@@ -36,7 +36,7 @@ class SpeechPlaybackTest {
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         lateinit var answer: (JSONObject?) -> Unit
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(listOf(ExternalSubtitle("finder-imdb-0", "$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB)))
         val sent = mutableListOf<JSONObject>()
         override fun alignSpeech(device: String, body: JSONObject): JSONObject {

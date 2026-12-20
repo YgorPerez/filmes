@@ -25,6 +25,11 @@ android {
         targetSdk 36
         versionCode 1089
         versionName '1.2.0-beta.10'
+        def downloads = new groovy.json.JsonSlurper().parse(file('../download-options.json'))
+        buildConfigField 'int[]', 'DOWNLOAD_QUALITIES', "new int[]{${downloads.qualities.join(',')}}"
+        downloads.waiting.each { status, label ->
+            buildConfigField 'String', "DOWNLOAD_${status.toUpperCase(Locale.ROOT)}", groovy.json.JsonOutput.toJson(label)
+        }
         def timing = new groovy.json.JsonSlurper().parse(file('../player-timing.json'))
         buildConfigField 'long', 'CONTROLS_IDLE_MS', "${timing.controlsIdleMs}L"
         buildConfigField 'String', 'ORIGIN', '"https://finder.temestudo.cloud"'

@@ -319,9 +319,13 @@ internal class DelayedText(
     }
 }
 
-fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = ""): ExoPlayer {
+fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
+                                 video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
-        .apply { runCatching { VideoCache.factory(context, url) }.getOrNull()?.let { setMediaSourceFactory(it) } }
+        .apply {
+            if (video != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(video))
+            else runCatching { VideoCache.factory(context, url) }.getOrNull()?.let { setMediaSourceFactory(it) }
+        }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media

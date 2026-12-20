@@ -2339,16 +2339,19 @@ async function sourceAnswer(
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
   if (access instanceof Response) return access
+  if (body.navigationOnly === true)
+    return response(await playbackEpisodes(engine, request, access.output))
+  if (dynamicSources())
+    return access.output?.torrentio
+      ? addonPlayback(
+          engine,
+          request,
+          body,
+          access.output.key,
+          authorizePlayback,
+        )
+      : torrentPlayback(engine, request, body)
   const options = playbackSources(request, request.quality)
-  if (dynamicSources() && access.output?.torrentio)
-    return addonPlayback(
-      engine,
-      request,
-      body,
-      access.output.key,
-      authorizePlayback,
-    )
-  if (dynamicSources()) return torrentPlayback(engine, request, body)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
     engine,
@@ -2663,9 +2666,12 @@ const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   transmitir: casting,
-  episodios: async (engine, token, { person, show }) =>
-    typeof person === 'string' && typeof show === 'string'
-      ? result(await engine.run(tvEpisodes(token, person, show)))
+  episodios: async (engine, token, { person, show, season }) =>
+    typeof person === 'string' &&
+    typeof show === 'string' &&
+    (season === undefined ||
+      (typeof season === 'number' && Number.isSafeInteger(season)))
+      ? result(await engine.run(tvEpisodes(token, person, show, season)))
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&

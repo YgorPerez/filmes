@@ -163,7 +163,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER_VERTICAL }
     lateinit var toggle: Button
         private set
-    val panel = PlayerPanel(context) {
+    val panel = PlayerPanel(context, television) {
         show()
         opener?.takeIf { it.isShown }?.requestFocus() ?: focusToggle()
         opener = null
@@ -322,6 +322,11 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         displayAction(false)
     }
 
+    fun downloadAction() = Button(context).apply {
+        cinemaStyle()
+        topActions.addView(this)
+    }
+
     /** A button at the right of the bottom row: its [icon], named [label] for TalkBack. */
     fun action(label: String, icon: Int, click: () -> Unit) = Button(context).apply {
         iconStyle(icon, dp(48), label)
@@ -426,7 +431,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     /** Before the first frame only the back arrow is ours: the rest of the screen is the loading screen's. */
-    override fun onTouchEvent(event: MotionEvent) = prepared && super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent) = (prepared || locked) && super.onTouchEvent(event)
 
     /** A touch on the bar or a button keeps the controls up for another while. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

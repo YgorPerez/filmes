@@ -54,7 +54,7 @@ class SpeechTransitionsTest {
                     .code(200).message("OK").body(response.toResponseBody()).build()
             }.build(), store)
         }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles((if (url.endsWith("1.mkv")) "ab" else "cd").mapIndexed { index, key ->
                 ExternalSubtitle("finder-imdb-$index", "$ORIGIN/api/legendas/${key.toString().repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB)
             })
@@ -151,7 +151,13 @@ class SpeechTransitionsTest {
         assertEquals("Oi", visible)
         assertEquals(20_000L, player.currentPosition)
         assertFalse(player.playWhenReady)
-        views.allViews.filterIsInstance<Button>().single { it.contentDescription == "Áudio e legendas" }.performClick()
+        fun openTracks(title: String, row: String) {
+            views.allViews.filterIsInstance<Button>().single { it.contentDescription == title }.performClick()
+            if (!tv) views.allViews.single {
+                it.isShown && it.contentDescription?.toString()?.startsWith("$row,") == true
+            }.performClick()
+        }
+        openTracks(if (tv) "Áudio e legendas" else "Legendas", "Idioma e faixa")
         fun pick(label: String) {
             val button = views.allViews.filterIsInstance<Button>().single {
                 it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
@@ -173,6 +179,10 @@ class SpeechTransitionsTest {
         renderer.render(47_010_000, 0)
         assertNotEquals("Oi", visible)
         val original = collect()
+        if (!tv) {
+            views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
+            openTracks("Áudio", "Faixa")
+        }
         pick("Faixa 2")
         tracks(true, true)
         assertTrue(SimulatedTracks.tracks.groups[1].mediaTrackGroup in player.trackSelectionParameters.overrides)
