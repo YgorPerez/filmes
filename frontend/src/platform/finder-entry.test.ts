@@ -6,8 +6,8 @@ import { pairedDevice, setFinderPin } from '../../test/finder'
 
 // The paired device keeps a successful unlock until the next profile
 // request. Its remembered viewers are a suggestion, never a proof.
-test('the phone opens its Conta and the TV asks again after switching from a protected child', async () => {
-  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+async function protectedHousehold(fixture: ReturnType<typeof useFixture>) {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
   const owner = { owner: 'bruno' }
   expect(
     (
@@ -32,6 +32,11 @@ test('the phone opens its Conta and the TV asks again after switching from a pro
     if (action === 'desbloquear') token = deviceToken + '.' + result.unlock
     return action === 'perfis' ? { ...result, last } : result
   })
+  return { engine, device }
+}
+
+test('the phone opens its Conta and the TV asks again after switching from a protected child', async () => {
+  const { engine, device } = await protectedHousehold(useFixture())
   const account = {
     signedIn: async () => true,
     profile: async () => ({ profile: { handle: 'bruno' } }),
