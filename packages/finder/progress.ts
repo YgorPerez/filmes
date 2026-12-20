@@ -47,3 +47,8 @@ export function useEstimate(kind: string, index: number, delay = 0) {
   }, [kind, index, delay])
   return label
 }
+
+/** Download updates arrive as the same human-readable estimate over the native bridge. */
+export function progressPercent(label: string) {
+  return Math.min(99, Number(/≈(\d+)%/.exec(label)?.[1] ?? 0))
+}

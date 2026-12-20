@@ -1,3 +1,4 @@
+import { EstimateBar } from './estimate-bar'
 import { useState } from 'react'
 import { theme } from './theme'
 import { Text, View, Switch } from 'react-native'
@@ -173,9 +174,12 @@ export function DownloadOptions({
   if (complete && open) return <Action title="Ver downloads" run={open} />
   if (progress)
     return (
-      <Text accessibilityLiveRegion="polite" className={label}>
-        Baixando · {progress}
-      </Text>
+      <View className="gap-2">
+        <Text accessibilityLiveRegion="polite" className={label}>
+          {progress}
+        </Text>
+        <EstimateBar estimate={progress} />
+      </View>
     )
   return (
     <View style={{ gap: 12 }}>
