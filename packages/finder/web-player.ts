@@ -1287,6 +1287,24 @@ function useLocalEngine(props: FilmPlayerProps) {
   return { resolve }
 }
 
+/** Each Motor read belongs to one playback effect. Stop polling as soon
+ * as the file changes, including while the Motor is being discovered. */
+function pollMotor(
+  ms: number,
+  read: (motor: LocalService, signal: AbortSignal) => Promise<boolean | void>,
+) {
+  const stop = new AbortController()
+  const { signal } = stop
+  void knownLocalService(browserStorage())
+    .then(async (motor) => {
+      if (!motor) return
+      while (!signal.aborted && (await read(motor, signal)))
+        await pause(ms, signal)
+    })
+    .catch(() => undefined)
+  return () => stop.abort()
+}
+
 /** How long the player waits before asking the Motor again for the frames
  * it is still making. */
 const THUMBNAIL_POLL = 5_000
@@ -1304,20 +1322,12 @@ export function useSeekThumbnails(
   const [found, setFound] = useState({ key: '', frames: [] as SeekThumbnail[] })
   useEffect(() => {
     if (!url || length <= 0) return
-    const stop = new AbortController()
-    async function poll(service: LocalService) {
-      for (;;) {
-        const sheet = await seekThumbnails(service, url as string, length)
-        if (stop.signal.aborted || !sheet) return
-        setFound({ key: `${length} ${url}`, frames: sheet.frames })
-        if (sheet.done) return
-        await pause(THUMBNAIL_POLL, stop.signal)
-      }
-    }
-    void knownLocalService(browserStorage()).then((service) => {
-      if (service && !stop.signal.aborted) void poll(service)
+    return pollMotor(THUMBNAIL_POLL, async (motor, signal) => {
+      const sheet = await seekThumbnails(motor, url, length)
+      if (signal.aborted || !sheet) return
+      setFound({ key: `${length} ${url}`, frames: sheet.frames })
+      return !sheet.done
     })
-    return () => stop.abort()
   }, [url, length])
   return found.key === key ? found.frames : []
 }
@@ -1347,28 +1357,15 @@ export function useAudioMarkers(
   })
   useEffect(() => {
     if (!audioFile || !src) return
-    const stop = new AbortController()
-    async function read(service: LocalService) {
-      for (;;) {
-        const reading = await audioFingerprint(service, src as string)
-        if (stop.signal.aborted || !reading) return
-        if (reading.done) {
-          if (!reading.points) return
-          const markers = await upload(audioFile as string, reading.points)
-          if (!stop.signal.aborted && markers && Object.keys(markers).length)
-            setFound({ key: audioFile as string, markers })
-          return
-        }
-        await pause(FINGERPRINT_POLL, stop.signal)
-        if (stop.signal.aborted) return
-      }
-    }
-    void knownLocalService(browserStorage())
-      .then((service) => {
-        if (service && !stop.signal.aborted) return read(service)
-      })
-      .catch(() => undefined)
-    return () => stop.abort()
+    return pollMotor(FINGERPRINT_POLL, async (motor, signal) => {
+      const reading = await audioFingerprint(motor, src)
+      if (signal.aborted || !reading) return
+      if (!reading.done) return true
+      if (!reading.points) return
+      const markers = await upload(audioFile, reading.points)
+      if (!signal.aborted && markers && Object.keys(markers).length)
+        setFound({ key: audioFile, markers })
+    })
   }, [audioFile, src])
   const detected = found?.key === audioFile ? found?.markers : undefined
   return source?.markers ?? detected
@@ -1395,9 +1392,6 @@ export function usePlayer(
   })
   const { found, stalledVideo, ...shared } = controls
   const shown = controls.source
-  const lookUp = useEffectEvent((source: Source) => {
-    void externalSubtitles(props, source).then((list) => found(source, list))
-  })
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
@@ -1420,40 +1414,35 @@ export function usePlayer(
   }, [video])
   const { fit, ...subtitleSync } = useSubtitleSync(props, shown, video)
   const subtitleDelay = useSubtitleDelay(props, shown, video, fit)
-  const embedded = useEffectEvent(
-    async (source: Source, signal: AbortSignal) => {
-      if (props.shared || !source.needsEmbedded) return
-      const motor = await knownLocalService(browserStorage())
-      if (!motor) return
-      const track = await readLocally(motor, source.file ?? source.url, signal)
-      if (track !== undefined && !signal.aborted)
-        found(
-          source,
-          await listedSubtitles(props, source.subtitleFile, {
-            embedded: track,
-          }),
-        )
-    },
-  )
+  const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
+    if (!source.subtitles)
+      return found(source, await externalSubtitles(props, source))
+    if (props.shared || !source.needsEmbedded) return
+    const motor = await knownLocalService(browserStorage())
+    if (!motor) return
+    const embedded = await readLocally(motor, source.file ?? source.url, signal)
+    if (embedded !== undefined)
+      found(
+        source,
+        await listedSubtitles(props, source.subtitleFile, { embedded }),
+      )
+  })
   useEffect(() => {
     selection.current.hint = audioHint(shown)
     if (!video || !shown) return
-    if (shown.subtitles) {
-      const remove = addSubtitles(video, shown.subtitles)
-      const stop = new AbortController()
-      void embedded(shown, stop.signal).catch(() => undefined)
-      return () => {
-        stop.abort()
-        remove()
-      }
+    const stop = new AbortController()
+    const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)
+    const remove = shown.subtitles && addSubtitles(video, shown.subtitles)
+    if (remove || video.readyState) ready()
+    else
+      video.addEventListener('loadedmetadata', ready, {
+        once: true,
+        signal: stop.signal,
+      })
+    return () => {
+      stop.abort()
+      remove?.()
     }
-    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
-      lookUp(shown)
-      return
-    }
-    const ready = () => lookUp(shown)
-    video.addEventListener('loadedmetadata', ready, { once: true })
-    return () => video.removeEventListener('loadedmetadata', ready)
   }, [shown, video])
   const startEpisode = useEffectEvent(() => {
     if (props.episode) void controls.play(0)
