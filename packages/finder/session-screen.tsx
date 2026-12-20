@@ -4,6 +4,7 @@ import {
   BackHandler,
   AccessibilityInfo,
   Animated,
+  Easing,
   Image,
   ScrollView,
   Share,
@@ -908,19 +909,28 @@ function PracticeCard({
   state: typeof firstPractice
 }) {
   const [offset] = useState(() => new Animated.Value(0))
+  const [reduced, setReduced] = useState(false)
   const arrow = step.arrow
   const cue = practiceCue(state, false)
   useEffect(() => {
     if (cue !== 'demonstrate') return
     let active = true
     const move = (toValue: number) =>
-      Animated.timing(offset, { toValue, duration: 350, useNativeDriver: true })
+      Animated.timing(offset, {
+        toValue,
+        duration: toValue ? 220 : 340,
+        easing: toValue ? Easing.out(Easing.cubic) : Easing.inOut(Easing.cubic),
+        useNativeDriver: true,
+      })
     const motion = Animated.sequence([
       move(arrow === '↑' || arrow === '←' ? -44 : 44),
+      Animated.delay(120),
       move(0),
     ])
     void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (active && !reduced) motion.start()
+      if (!active) return
+      setReduced(reduced)
+      if (!reduced) motion.start()
     })
     return () => {
       active = false
@@ -934,6 +944,12 @@ function PracticeCard({
       style={{
         transform: [
           horizontal ? { translateX: offset } : { translateY: offset },
+          {
+            rotate: offset.interpolate({
+              inputRange: [-44, 44],
+              outputRange: horizontal ? ['-6deg', '6deg'] : ['-3deg', '3deg'],
+            }),
+          },
         ],
       }}
     >
@@ -942,7 +958,7 @@ function PracticeCard({
         <Text
           className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[practiceSide[arrow]]}`}
         >
-          {arrow + ' ' + step.title}
+          {reduced ? arrow + ' ' + step.title : step.title}
         </Text>
       </View>
     </Animated.View>
@@ -1014,11 +1030,7 @@ function Practice({
             selected={state.errors >= 2 && vote === step.vote}
             onPress={() => attempt(vote)}
           >
-            <Text className={label}>
-              {state.errors >= 2 && vote === step.vote
-                ? step.arrow + ' ' + words
-                : words}
-            </Text>
+            <Text className={label}>{words}</Text>
           </Choice>
         ))}
       </View>

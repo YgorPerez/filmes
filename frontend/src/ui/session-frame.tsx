@@ -538,17 +538,6 @@ export function SwipeTint({
   )
 }
 
-/** The written answer on the card: SIM, NÃO, VI E GOSTEI, VI E NÃO
- * GOSTEI, in the side's colour. */
-const STAMP_TEXT: Readonly<Record<Vote, string>> = {
-  want: 'Quero',
-  yes: VOTES.yes,
-  no: VOTES.no,
-  never: VOTES.no,
-  like: VOTES.like,
-  dislike: VOTES.dislike,
-}
-
 /** Where each stamp goes on the poster: SIM on the left, as the card
  * leaves to the right, NÃO on the right, the two "vi" in the middle,
  * away from the edge the card leaves by. */
@@ -568,16 +557,16 @@ export function SwipeStamp({
   vote,
   near,
   stage,
-}: Cue & { stage?: SharedStage }) {
+}: Cue & { stage: SharedStage }) {
   const side = SIDE[vote]
   return (
     <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
       <span
         className={`inline-block rounded-sm px-3 py-1.5 text-title-l font-stretch-condensed uppercase whitespace-nowrap ${side.fill} ${side.on}`}
       >
-        {stage && vote !== 'never'
+        {vote !== 'never'
           ? voteLabel(sharedChoice(vote, stage), stage)
-          : STAMP_TEXT[vote]}
+          : VOTES.no}
       </span>
     </span>
   )
