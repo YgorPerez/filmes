@@ -246,7 +246,7 @@ async function checkGroupUnlock(
   await expect(page.locator('input[name=escolha]')).toHaveValue('bruno')
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
   await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
-  // In another tab, the same two with Iara choosing (the first tapped):
+  // In another tab, the same two with Iara choosing:
   // the PINs ask again, and the shelves lead with her.
   await startGroup(other, 'Iara')
   await other.getByLabel('PIN de Iara').fill('0482')
@@ -269,10 +269,12 @@ async function checkGroupUnlock(
 
 async function startGroup(page: Page, chooser: string) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
-  // The first one tapped chooses (#1950).
   const pins = [/Bruno.*PIN/, /Iara.*PIN/]
-  for (const name of chooser === 'Iara' ? pins.reverse() : pins)
-    await page.getByRole('button', { name }).click()
+  for (const name of pins) await page.getByRole('button', { name }).click()
+  if (chooser === 'Iara') {
+    await snap(page, test.info(), 'chooser-pin')
+    await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
+  }
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(page.getByLabel('PIN de ' + chooser)).toBeVisible()
 }

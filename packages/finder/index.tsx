@@ -2328,6 +2328,18 @@ function Finder() {
                   </View>
                 </View>
               )}
+              {viewers.length > 1 && (
+                <View
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                >
+                  <ProfileAvatar
+                    profile={chooser}
+                    size={32}
+                    origin={device.origin}
+                  />
+                  <Text className={label}>Quem escolhe · {chooser.name}</Text>
+                </View>
+              )}
               {resume && cardInfo(resume).continuing && (
                 <Choice
                   onPress={() => {
