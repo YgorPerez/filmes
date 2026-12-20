@@ -140,8 +140,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         return transport.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)
-            if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
-            it.code to if (it.isSuccessful || action == "resolver") it.body?.string().orEmpty() else ""
+            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar")
+            if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
+            it.code to if (readable || action == "resolver") it.body?.string().orEmpty() else ""
         }
     }
 
@@ -177,9 +178,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (op == "sync") {
             val token = requireNotNull(store.deviceToken())
             store.sendViewings(token, person) { entry ->
-                val status = request("sincronizar", token, entry.toString()).first
-                if (status !in 200..299) throw java.io.IOException("Viewing delivery failed")
-                status
+                request("sincronizar", token, entry.toString())
             }
         }
         return store.exitViewings(person, op == "discard")
@@ -190,11 +189,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val request = Request.Builder().url("$ORIGIN/api/tv/sincronizar")
             .header("Authorization", "Bearer $bearer")
             .post(row.toString().toRequestBody("application/json".toMediaType())).build()
-        client.newCall(request).execute().use { it.code }
+        client.newCall(request).execute().use { it.code to (it.body?.string() ?: "{}") }
     }, { request("sair", it) })
 
-    private fun sendViewings(token: String) {
-        store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()).first }
+    fun sendViewings(token: String) {
+        store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()) }
     }
 
     private fun sync(token: String) {

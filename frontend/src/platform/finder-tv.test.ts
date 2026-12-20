@@ -165,16 +165,16 @@ test('a TV viewing receipt survives another rating without changing authors', as
   }
   expect((await send({ ...event, membership: 'revoked' })).ok).toBe(false)
   expect((await send(event)).ok).toBe(true)
-  expect(
-    (
-      await send({
-        ...event,
-        id: crypto.randomUUID(),
-        at: event.at + 1,
-        rating: 9,
-      })
-    ).ok,
-  ).toBe(true)
+  const other = {
+    ...event,
+    id: crypto.randomUUID(),
+    at: event.at + 1,
+    rating: 9,
+  }
+  const held = await send(other)
+  expect(held.status).toBe(409)
+  expect(await held.json()).toEqual({ saved: false, conflict: 7 })
+  expect((await send({ ...other, expectedRating: 7 })).ok).toBe(true)
   expect((await send(event)).ok).toBe(true)
   const title = await api('titulo', deviceToken, { person, film })
   expect(await title.json()).toMatchObject({ you: { watched: true } })

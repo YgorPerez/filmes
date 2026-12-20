@@ -570,11 +570,16 @@ export function finderClient(request: Request) {
       film: string,
       attendees: string[],
       ratings: Record<string, number>,
+      title?: string,
     ) {
       const viewers = attendees.map((person) =>
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
-      const saved = await request('assistida', { film, viewers })
+      const saved = await request('assistida', {
+        film,
+        viewers,
+        ...(title && { title }),
+      })
       return saved instanceof Object &&
         'pending' in saved &&
         saved.pending === true

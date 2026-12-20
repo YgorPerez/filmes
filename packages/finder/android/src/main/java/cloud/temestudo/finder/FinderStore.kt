@@ -302,7 +302,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             val id = java.util.UUID.randomUUID().toString()
             ids.add(id)
             rows.put(id, JSONObject().put("person", person).put("household", casa)
-                .put("film", film).put("rating", viewer.opt("rating")).put("id", id)
+                .put("title", body.opt("title")).put("film", film).put("rating", viewer.opt("rating")).put("id", id)
                 .put("at", at).put("day", day).put("membership", revision)
                 .put("completed", true).put("position", 0).put("manual", true))
         }
@@ -323,7 +323,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private fun removeViewings(ids: List<String>) = synchronized(DownloadStore.lock) {
         val rows = viewings()
         ids.forEach { rows.remove(it) }
-        preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+        writeViewings(rows)
     }
 
     /** The exit decision belongs to a single unlocked author in this Casa. */
@@ -335,20 +335,70 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         !discard && ids.isNotEmpty()
     }
 
-    fun sendViewings(token: String, person: String? = null, post: (JSONObject) -> Int) {
+    private fun allowed(token: String, row: JSONObject): Boolean {
+        return deviceToken() == token && eligible(row, row.getString("person"))
+    }
+
+    private fun writeViewings(rows: JSONObject) =
+        preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+
+    // Compare the displayed conflict again before resolving. Never act on
+    // a different profile's row, even if a stale screen retained its ID.
+    fun viewingChoices(token: String, input: JSONObject): JSONObject = synchronized(DownloadStore.lock) {
+        val rows = viewings()
+        val person = input.getString("person")
+        val choices = org.json.JSONArray()
+        for (id in rows.keys().asSequence().toList()) {
+            val row = rows.getJSONObject(id)
+            if (row.getString("person") != person || !row.has("conflict") || !allowed(token, row)) continue
+            val current = row.getInt("conflict")
+            if (input.optString("id") == id && input.optInt("current", -1) == current) {
+                if (input.getBoolean("mine")) {
+                    row.remove("conflict")
+                    row.put("expectedRating", current)
+                } else rows.remove(id)
+                writeViewings(rows)
+                continue
+            }
+            choices.put(JSONObject().put("id", id).put("day", row.getString("day"))
+                .put("title", row.optString("title", row.getString("film")))
+                .put("mine", row.getInt("rating")).put("current", current))
+        }
+        JSONObject().put("choices", choices)
+    }
+
+    fun sendViewings(token: String, person: String? = null, post: (JSONObject) -> Pair<Int, String>) {
         val batch = synchronized(DownloadStore.lock) { viewings() }
         for (id in batch.keys()) {
             val row = batch.getJSONObject(id)
-            val allowed = synchronized(DownloadStore.lock) {
-                deviceToken() == token && eligible(row, person ?: row.getString("person")) && viewings().has(id)
+            if (row.has("conflict") || (person != null && row.getString("person") != person)) continue
+            val current = synchronized(DownloadStore.lock) {
+                allowed(token, row) && viewings().optJSONObject(id)?.toString() == row.toString()
             }
-            if (allowed && post(row) in 200..299) removeViewings(listOf(id))
+            if (!current) continue
+            val (status, json) = post(row)
+            recordDelivery(row, status, json, token)
+        }
+    }
+
+    private fun recordDelivery(row: JSONObject, status: Int, json: String, token: String? = null) {
+        if (status !in 200..299 && status != 409) return
+        val reply = JSONObject(json)
+        val id = row.getString("id")
+        synchronized(DownloadStore.lock) {
+            val rows = viewings()
+            val pending = rows.optJSONObject(id) ?: return@synchronized
+            if (token != null && !allowed(token, pending)) return@synchronized
+            if (pending.toString() != row.toString()) return@synchronized
+            if (reply.has("conflict")) pending.put("conflict", reply.getInt("conflict"))
+            else if (reply.optBoolean("saved")) rows.remove(id)
+            writeViewings(rows)
         }
     }
 
     /** End local access synchronously. The worker can only finish these already authorized
      * receipts with their original grant before revoking it. Never persist a departed grant. */
-    fun disconnect(deliver: (String, JSONObject) -> Int, revoke: (String) -> Unit): () -> Unit =
+    fun disconnect(deliver: (String, JSONObject) -> Pair<Int, String>, revoke: (String) -> Unit): () -> Unit =
         synchronized(DownloadStore.lock) {
             val token = deviceToken()
             if (token == null) {
@@ -359,7 +409,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             val batch = try {
                 val rows = viewings()
                 rows.keys().asSequence().map { rows.getJSONObject(it) }
-                    .filter { eligible(it, it.getString("person")) }.toList()
+                    .filter { !it.has("conflict") && eligible(it, it.getString("person")) }.toList()
             } finally {
                 signOut()
             }
@@ -368,10 +418,9 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                     for (row in batch) {
                         val id = row.getString("id")
                         if (!pendingViewing(setOf(id))) continue
-                        when (deliver(grant, row)) {
-                            in 200..299 -> removeViewings(listOf(id))
-                            401, 410 -> break
-                        }
+                        val (status, json) = deliver(grant, row)
+                        if (status == 401 || status == 410) break
+                        recordDelivery(row, status, json)
                     }
                 } finally {
                     revoke(token)

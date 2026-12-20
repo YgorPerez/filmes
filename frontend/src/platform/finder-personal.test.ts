@@ -52,6 +52,7 @@ async function signedIn(
   const account = done.output.account
   const tokens: Record<string, string[]> = {
     phone: ['finder', 'offline_access'],
+    otherDevice: ['finder', 'offline_access'],
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
   }
@@ -1182,4 +1183,90 @@ test('Gallery undo checks the version and replays the receipt after a lost answe
   expect(
     (await send({ ...add, action: 'tirar-da-lista' }, 'null')).current,
   ).toBe('Finder')
+})
+
+test('two devices merge additions once and the author chooses between incompatible orders and removals', async () => {
+  const { ask, bearer, ranked } = await withLists(useFixture())
+  const read = async (token: string) =>
+    (
+      (await (
+        await ask('lista?id=' + ranked, bearer(token))
+      ).json()) as ListView
+    ).list
+  async function both() {
+    const list = await read('phone')
+    expect(await read('otherDevice')).toEqual(list)
+    return list
+  }
+  const send = async (body: unknown) =>
+    (await (await act(ask, 'editar', body)).json()) as Answer
+  const change = (
+    list: ListView['list'],
+    items: ReturnType<typeof listSaveBody>['items'],
+  ) => ({
+    person: 'bruno',
+    id: crypto.randomUUID(),
+    version: listVersion(list),
+    list: listSaveBody(list, { items }),
+  })
+  const start = await both()
+  const items = listSaveBody(start).items
+  const [a, b] = items
+  const c = { film: 'tt9000103', note: null },
+    d = { film: 'tt9000104', note: null }
+  expect((await send(change(start, [...items, c]))).to).toContain('salva')
+  const second = change(start, [...items, d])
+  const reply = await ask('editar', {
+    ...bearer('otherDevice'),
+    method: 'POST',
+    body: JSON.stringify(second),
+  })
+  expect(((await reply.json()) as Answer).to).toContain('salva')
+  expect((await send(change(start, [...items, c]))).to).toContain('salva')
+  const merged = await both()
+  expect(listSaveBody(merged).items).toEqual([a, b, c, d])
+  await send(change(merged, [b!, a!, c, d]))
+  const mine = change(merged, [d, a!, b!, c])
+  const refused = await send(mine)
+  expect(refused.current).toContain('tt9000103')
+  expect((await both()).items[0]!.film).toBe(b!.film)
+  expect(
+    (await send({ ...mine, person: 'ana', version: refused.conflict })).locked,
+  ).toBe(true)
+  expect((await send({ ...mine, version: refused.conflict })).to).toContain(
+    'salva',
+  )
+  const reordered = await both()
+  expect(reordered.items[0]!.film).toBe(d.film)
+  await send(change(reordered, [{ ...d, note: 'Manter' }, a!, b!, c]))
+  const remove = change(reordered, [a!, b!, c])
+  expect((await send(remove)).current).toContain('Manter')
+  expect((await both()).items[0]!.note).toBe('Manter')
+})
+
+test('the author can recover a changed Lista removed on another device without resurrecting it before confirmation', async () => {
+  const { ask, bearer, ranked } = await withLists(useFixture())
+  const open = async (id: string, token: string) =>
+    ((await (await ask('lista?id=' + id, bearer(token))).json()) as ListView)
+      .list
+  const original = await open(ranked, 'phone')
+  const send = async (edit: unknown) =>
+    (await (await act(ask, 'editar', edit)).json()) as Answer
+  const edit = {
+    person: 'bruno',
+    id: crypto.randomUUID(),
+    version: listVersion(original),
+    list: listSaveBody(original, { title: 'Na viagem' }),
+  }
+  await send({ ...edit, id: crypto.randomUUID(), operation: 'delete' })
+  const conflict = await send(edit)
+  expect(conflict.current).toContain('excluída')
+  const local = { ...edit, version: conflict.conflict }
+  const restored = await send(local)
+  expect(restored.to).toContain('salva')
+  expect(await send(local)).toEqual(restored)
+  const id = restored.listId!
+  const list = await open(id, 'phone')
+  expect(listSaveBody(list)).toEqual({ ...edit.list, id })
+  expect(await open(id, 'otherDevice')).toEqual(list)
 })
