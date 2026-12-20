@@ -875,55 +875,35 @@ function DeckBar({
         </strong>
         {live && <HelpButton show={help} />}
       </div>
-      <DeckProgress
-        pass={pass}
-        place={place}
-        total={total}
-        back={back}
-        live={live}
-      />
-    </div>
-  )
-}
-
-function DeckProgress({
-  pass,
-  place,
-  total,
-  back,
-  live,
-}: Pick<Parameters<typeof DeckBar>[0], 'place' | 'total' | 'back' | 'pass'> & {
-  live: boolean
-}) {
-  return (
-    <div className="flex min-h-touch flex-wrap items-center gap-x-sm">
-      <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
-        {VOTES.of(place, total)}
-      </span>
-      <div
-        aria-hidden="true"
-        className="h-1 flex-1 overflow-hidden rounded-full bg-sunken"
-      >
+      <div className="flex min-h-touch flex-wrap items-center gap-x-sm">
+        <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
+          {VOTES.of(place, total)}
+        </span>
         <div
-          className="h-full rounded-full bg-brand"
-          style={{ width: (place / total) * 100 + '%' }}
-        />
-      </div>
-      {pass}
-      {live && (
-        <button
-          type="button"
-          onClick={back?.undo}
-          disabled={!back || back.busy}
-          className={buttonVariants({
-            variant: 'link',
-            className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
-          })}
+          aria-hidden="true"
+          className="h-1 flex-1 overflow-hidden rounded-full bg-sunken"
         >
-          <InlineIcon name="undo" className="size-5" />
-          {VOTES.back}
-        </button>
-      )}
+          <div
+            className="h-full rounded-full bg-brand"
+            style={{ width: (place / total) * 100 + '%' }}
+          />
+        </div>
+        {pass}
+        {live && (
+          <button
+            type="button"
+            onClick={back?.undo}
+            disabled={!back || back.busy}
+            className={buttonVariants({
+              variant: 'link',
+              className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
+            })}
+          >
+            <InlineIcon name="undo" className="size-5" />
+            {VOTES.back}
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -2556,6 +2536,9 @@ function useResumeVoting(
   }, [])
 }
 
+const VOTING_DIALOG =
+  'fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50'
+
 function VotingRecovery({
   retry,
   close,
@@ -2569,7 +2552,7 @@ function VotingRecovery({
       aria-label="Falha na votação"
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
+      className={VOTING_DIALOG}
     >
       <p role="alert" className="mb-md text-body">
         {sharedVoting.failure}
@@ -2957,7 +2940,7 @@ function PassButton({ turn, pass }: { turn: SharedTurn; pass: () => void }) {
     <>
       <button
         type="button"
-        className="min-h-touch text-body-m font-semibold text-brand-ink"
+        className={LINK_BUTTON}
         onClick={() => (question ? dialog.current?.showModal() : pass())}
       >
         {sharedVoting.pass}
@@ -2969,7 +2952,7 @@ function PassButton({ turn, pass }: { turn: SharedTurn; pass: () => void }) {
           onCancel={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
           data-theme="dark"
-          className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
+          className={VOTING_DIALOG}
         >
           <h2 className="mb-md text-title-s">{question}</h2>
           <button
@@ -2981,7 +2964,7 @@ function PassButton({ turn, pass }: { turn: SharedTurn; pass: () => void }) {
           </button>
           <button
             type="button"
-            className="mt-sm min-h-touch w-full text-brand-ink"
+            className={LINK_BUTTON}
             onClick={() => {
               dialog.current?.close()
               pass()
