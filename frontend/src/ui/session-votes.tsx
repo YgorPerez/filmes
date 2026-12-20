@@ -2767,17 +2767,14 @@ const answerSide = {
   up: 'like',
 } as const
 
-function ReactionPrompt({
-  stage,
-  film,
-  cast,
-  practice,
-}: {
+type ReactionPromptProps = {
   stage: Exclude<SharedStage, 'vote'>
   practice?: { title: string; highlight?: SharedChoice }
   film: Film
   cast: CardStepProps['cast']
-}) {
+}
+
+function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
   const question = sharedQuestion[stage === 'proposal' ? 'reaction' : stage]
   return (
     <div className="m-auto flex w-full max-w-[30rem] flex-col gap-xl px-4 py-xl">
