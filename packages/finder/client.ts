@@ -603,8 +603,11 @@ export function screenNavigation() {
   async function afterDownload(
     request: () => Promise<unknown>,
     show: () => Promise<void>,
+    bulk?: { season: number; confirm: (season: number) => Promise<boolean> },
   ) {
     const current = generation
+    if (bulk && (!(await bulk.confirm(bulk.season)) || current !== generation))
+      return
     await request()
     if (current === generation) await show()
   }
