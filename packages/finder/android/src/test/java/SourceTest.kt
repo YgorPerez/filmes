@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
