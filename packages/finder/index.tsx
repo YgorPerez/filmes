@@ -16,6 +16,7 @@ import {
   canvas,
 } from './cinema'
 import { Casting } from './casting'
+import { viewerFilters } from './filter-fields'
 import { Manage } from './manage'
 import {
   DiscoveryFilters,
@@ -91,6 +92,9 @@ import {
   type ShelfData,
 } from './client'
 import {
+  canExpand,
+  catalogSearch,
+  titleFilters,
   searchEntry,
   TitleSearch,
   type Search,
@@ -1113,7 +1117,12 @@ function Finder() {
       current === screen
         ? {
             ...screen,
-            search: { query: '', filters, results, films: results.films },
+            search: {
+              query: filters.q ?? '',
+              filters,
+              results,
+              films: results.films,
+            },
           }
         : current,
     )
@@ -1510,13 +1519,27 @@ function Finder() {
     }
     setScreen(pending)
     return (result: Search) =>
-      setScreen((current) =>
-        current === pending ? { ...screen, search: result } : current,
-      )
+      setScreen((current) => {
+        if (
+          current.kind !== 'shelf' ||
+          !current.search ||
+          current.search.filters !== input.filters
+        )
+          return current
+        return {
+          ...current,
+          search: {
+            ...result,
+            query: current.search.query,
+            focusSearch: current.search.focusSearch,
+          },
+        }
+      })
   }
   const discoverFilms = (
     screen: Extract<Screen, { kind: 'shelf' }>,
     filters: Filters,
+    focusSearch = false,
   ) => {
     setSelected(undefined)
     const current = device.television
@@ -1529,15 +1552,16 @@ function Finder() {
             filters,
           ),
         }
+    const query = filters.q ?? ''
     const finish = beginSearch(current, {
-      query: '',
+      query,
       filters,
       fromHome: !screen.search,
+      focusSearch,
     })
     void client.explore(screen.viewers[0].person, filters).then(
-      (results) =>
-        finish({ query: '', filters, films: results.films, results }),
-      () => finish({ query: '', filters, status: 'failed' }),
+      (results) => finish({ query, filters, films: results.films, results }),
+      () => finish({ query, filters, status: 'failed' }),
     )
   }
   function content() {
@@ -2061,6 +2085,8 @@ function Finder() {
               ...(shelf.series ?? []),
             ]
         const explore = (filters: Filters) => discoverFilms(screen, filters)
+        const initialFilters = viewerFilters(viewers)
+        const applied = search?.filters ?? initialFilters
         if (
           device.television &&
           search?.editing &&
@@ -2072,23 +2098,21 @@ function Finder() {
               profiles={profiles}
               person={primary.person}
               page={search.results}
-              applied={search.filters}
+              applied={titleFilters(search.filters, search.query)}
               apply={explore}
               cancel={back}
             />
           )
         function submit(query: string) {
           if (screen.kind !== 'shelf') return
-          setSelected(undefined)
-          if (query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
-            setScreen({ ...screen, search: { query, status: 'short' } })
+          if (query && query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
+            setScreen({
+              ...screen,
+              search: { ...search, filters: applied, query, status: 'short' },
+            })
             return
           }
-          const finish = beginSearch(screen, { query })
-          void client.search(attendees[0], query).then(
-            (films) => finish({ query, films }),
-            () => finish({ query, status: 'failed' }),
-          )
+          explore(titleFilters(applied, query))
         }
         const unfinished = search ? [] : (shelf.unfinished ?? [])
         const first = unfinished[0] ?? films[0]
@@ -2361,13 +2385,19 @@ function Finder() {
             </>
           )
         const find = () => {
+          if (!search) return discoverFilms(screen, initialFilters, true)
           setSelected(undefined)
-          setScreen({ ...screen, search: { query: '' } })
+          setScreen({
+            ...screen,
+            search: {
+              ...search,
+              filters: applied,
+              query: search?.query ?? '',
+              focusSearch: true,
+            },
+          })
         }
-        const discover = () =>
-          explore(
-            attendees.length > 1 ? { grupo: attendees.slice(1).join(',') } : {},
-          )
+        const discover = () => explore(initialFilters)
         if (!search)
           return (
             <Catalog
@@ -2435,7 +2465,13 @@ function Finder() {
             ) : (
               <TitleSearch
                 value={search.query}
-                change={(query) => setScreen({ ...screen, search: { query } })}
+                change={(query) => {
+                  if (!query && applied.q) return submit('')
+                  setScreen({
+                    ...screen,
+                    search: { ...search, query, status: undefined },
+                  })
+                }}
                 submit={submit}
               >
                 {(field) => (
@@ -2479,11 +2515,16 @@ function Finder() {
                     <ExploreChips
                       chrome={search.results.chrome}
                       filters={search.filters}
-                      apply={explore}
+                      apply={(next) =>
+                        explore(titleFilters(next, search.query))
+                      }
                       more={() =>
                         setScreen({
                           ...screen,
-                          search: { ...search, editing: true },
+                          search: {
+                            ...search,
+                            editing: true,
+                          },
                         })
                       }
                       television={device.television}
@@ -2497,7 +2538,10 @@ function Finder() {
                       onPress={() =>
                         setScreen({
                           ...screen,
-                          search: { ...search, editing: true },
+                          search: {
+                            ...search,
+                            editing: true,
+                          },
                         })
                       }
                     >
@@ -2515,6 +2559,14 @@ function Finder() {
                 )}
               </>
             )}
+            {search.results &&
+              !search.status &&
+              search.query === applied.q &&
+              canExpand(applied, search.results) && (
+                <Choice onPress={() => explore(catalogSearch(applied))}>
+                  <Text className={label}>Buscar em todo o catálogo</Text>
+                </Choice>
+              )}
             {search.status === 'pending' && (
               <ResultsSkeleton poster={cardWidth} />
             )}
@@ -2651,16 +2703,27 @@ function Finder() {
         home={goHome}
         find={() => {
           interrupt()
-          setScreen({ ...returnToShelf(shelfShell), search: { query: '' } })
+          const search = shelfShell.search
+          if (!search)
+            return discoverFilms(
+              returnToShelf(shelfShell),
+              viewerFilters(shelfShell.viewers),
+              true,
+            )
+          setScreen({
+            ...returnToShelf(shelfShell),
+            search: {
+              ...search,
+              query: search?.query ?? '',
+              focusSearch: true,
+            },
+          })
         }}
         explore={() => {
           interrupt()
-          const [, ...others] = shelfShell.viewers
           discoverFilms(
-            shelfShell,
-            others.length
-              ? { grupo: others.map((v) => v.person).join(',') }
-              : {},
+            returnToShelf(shelfShell),
+            viewerFilters(shelfShell.viewers),
           )
         }}
         saved={downloads}
@@ -2807,7 +2870,10 @@ function Finder() {
                   profiles={screen.profiles}
                   person={screen.viewers[0].person}
                   page={screen.search.results}
-                  applied={screen.search.filters}
+                  applied={titleFilters(
+                    screen.search.filters,
+                    screen.search.query,
+                  )}
                   apply={(filters) => discoverFilms(screen, filters)}
                   cancel={back}
                 />

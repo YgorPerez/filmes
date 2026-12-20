@@ -533,7 +533,7 @@ export const GALLERY = {
   /** Explorar's search box (#1478). */
   clearSearch: 'Limpar a busca',
   /** With the search and filters on, nothing left: the search alone. */
-  searchWithoutFilters: 'Buscar sem os filtros',
+  searchWithoutFilters: 'Buscar em todo o catálogo',
   searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,
   searchEmptyHint: 'A busca soma com os filtros ligados.',
   /** The people the search finds, over the covers (#1478). */

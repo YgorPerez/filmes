@@ -1,3 +1,4 @@
+import { canExpand, catalogSearch } from './title-search'
 import { viewerFilters } from './filter-fields'
 import {
   type ComponentType,
@@ -468,6 +469,9 @@ export function createWebDiscovery({
         />
         {notice && <Alert>{notice}</Alert>}
         <h2 className="text-title-m">{title}</h2>
+        {canExpand(applied, page) && (
+          <CatalogSearch person={person} chooser={chooser} applied={applied} />
+        )}
         <Shelf
           films={page.films}
           href={(id) => address(person, applied, id, session)}
@@ -478,6 +482,37 @@ export function createWebDiscovery({
             'Mais resultados',
           )}
       </>
+    )
+  }
+  function CatalogSearch({
+    person,
+    chooser,
+    applied,
+  }: {
+    person: string
+    chooser: string
+    applied: Filters
+  }) {
+    const filters = catalogSearch(applied)
+    const label = 'Buscar em todo o catálogo'
+    if (!filters.grupo || filters.tipo === 'serie')
+      return back(address(person, filters), label)
+    const attendees = [person, ...filters.grupo.split(',')]
+    return (
+      <form method="post" action="/api/casa/escolher">
+        <GroupFields
+          attendees={attendees}
+          chooser={attendees.includes(chooser) ? chooser : person}
+        />
+        <input
+          type="hidden"
+          name="explorar"
+          value={new URLSearchParams(filters).toString()}
+        />
+        <button type="submit" className={primary}>
+          {label}
+        </button>
+      </form>
     )
   }
   function ExploreForm({
@@ -521,18 +556,16 @@ export function createWebDiscovery({
             />
           </>
         )}
-        {!filters.grupo && (
-          <input
-            className="rounded-md border border-line bg-raised p-3"
-            aria-label="Buscar um título"
-            placeholder="Buscar um título"
-            maxLength={100}
-            value={filters.q ?? ''}
-            onChange={(event) =>
-              change({ ...filters, q: event.target.value, cursor: '' })
-            }
-          />
-        )}
+        <input
+          className="rounded-md border border-line bg-raised p-3"
+          aria-label="Buscar um título"
+          placeholder="Buscar um título"
+          maxLength={100}
+          value={filters.q ?? ''}
+          onChange={(event) =>
+            change({ ...filters, q: event.target.value, cursor: '' })
+          }
+        />
         <div className="flex flex-wrap gap-2">
           <DiscoveryFilters
             groups={groups}

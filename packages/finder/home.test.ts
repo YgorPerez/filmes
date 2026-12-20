@@ -1,7 +1,12 @@
 import { estimateProgress } from './page-shape.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { searchEntry } from './title-search.ts'
+import {
+  canExpand,
+  catalogSearch,
+  titleFilters,
+  searchEntry,
+} from './title-search.ts'
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
 import {
@@ -38,7 +43,39 @@ void test('applying filters does not pull focus back to the title field', () => 
   )
 })
 
-void test('TV keeps Buscar separate from browsing with the remote', () => {
+void test('a title query changes only the text and restarts pagination', () => {
+  const filters = { tipo: 'serie', genero: 'Drama', ordem: 'nota' }
+  const narrowed = titleFilters({ ...filters, cursor: 'abc' }, ' Vila ')
+  assert.deepEqual(narrowed, { ...filters, q: 'Vila' })
+  assert.deepEqual(titleFilters(narrowed, '  '), filters)
+  assert.deepEqual(catalogSearch({ ...narrowed, grupo: 'iara' }), {
+    tipo: 'serie',
+    grupo: 'iara',
+    q: 'Vila',
+  })
+})
+
+void test('catalog search is offered only for an exhausted filtered query', () => {
+  const empty = { films: [], groups: [], next: null, total: 0 }
+  const filters = { q: 'Vila', tipo: 'serie', genero: 'Drama', grupo: 'iara' }
+  assert.equal(canExpand(filters, empty), true)
+  assert.equal(canExpand(filters, { ...empty, next: 'page2' }), false)
+  assert.equal(canExpand(catalogSearch(filters), empty), false)
+  assert.equal(canExpand(titleFilters(filters, ''), empty), false)
+})
+
+void test('TV keeps Buscar as a shortcut to the current selection', () => {
+  assert.equal(
+    searchEntry(
+      { filters: { tipo: 'serie' }, query: '', focusSearch: true },
+      true,
+    ),
+    'focus',
+  )
+  assert.equal(
+    searchEntry({ filters: { q: 'Vila' }, query: 'Vila' }, true),
+    'field',
+  )
   assert.equal(searchEntry({ filters: {}, query: '' }, true), 'shortcut')
   assert.equal(searchEntry({ query: '' }, true), 'focus')
   assert.equal(searchEntry({ query: 'Vila' }, true), 'field')
