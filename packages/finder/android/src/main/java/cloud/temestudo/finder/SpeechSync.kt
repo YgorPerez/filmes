@@ -31,17 +31,17 @@ internal class SpeechSync(
     private val request: (JSONObject) -> JSONObject,
     private val changed: () -> Unit,
 ) {
-    private var pair: Pair<Track, ExternalSubtitle>? = null
+    private var pair: Pair<Track, Track>? = null
+    private var observed: CueIntervals? = null
     private var pending = false
     private var undone = false
 
     fun select(tracks: Tracks) {
         fun selected(type: Int) = tracks.available(type).firstOrNull { it.group.isTrackSelected(it.index) }
         val audio = selected(C.TRACK_TYPE_AUDIO)
-        val text = selected(C.TRACK_TYPE_TEXT)?.format
-        val subtitle = subtitles.firstOrNull { text?.id == it.id || text?.id?.endsWith(":" + it.id) == true }
-        val next = if (audio != null && text != null && text.selectionFlags and C.SELECTION_FLAG_FORCED == 0 &&
-            subtitle?.origin == SubtitleOrigin.IMDB && !subtitle.synced) audio to subtitle else null
+        val text = selected(C.TRACK_TYPE_TEXT)
+        val next = if (audio != null && text != null &&
+            text.format.selectionFlags and C.SELECTION_FLAG_FORCED == 0) audio to text else null
         if (next == pair) return
         pair = next
         undone = false
@@ -52,9 +52,16 @@ internal class SpeechSync(
         playback.fit = null
         playback.speech = null
         pending = false
-        val subtitle = pair?.second ?: return
-        val id = subtitle.url.substringAfterLast('/').removeSuffix(".vtt")
-        if (undone || !id.matches(Regex("[a-f0-9]{32}"))) return
+        observed = null
+        val text = pair?.second?.format ?: return
+        if (undone) return
+        val subtitle = subtitles.firstOrNull { text.id == it.id || text.id?.endsWith(":" + it.id) == true }
+        if (subtitle?.origin == SubtitleOrigin.TRANSLATED) return
+        // Only an unaligned title match has its original timeline in the provider cache.
+        val id = if (subtitle?.origin == SubtitleOrigin.IMDB && !subtitle.synced)
+            subtitle.url.substringAfterLast('/').removeSuffix(".vtt") else null
+        if (id == null) observed = CueIntervals()
+        else if (!id.matches(Regex("[a-f0-9]{32}"))) return
         playback.speech = HeardSpeech(query) { source, spans ->
             main.post {
                 if (playback.speech === source && !pending) ask(source, id, spans)
@@ -62,12 +69,18 @@ internal class SpeechSync(
         }
     }
 
-    private fun ask(source: HeardSpeech, id: String, spans: List<LongArray>) {
+    fun cue(timeUs: Long, visible: Boolean) {
+        if (playback.speech != null && timeUs >= 0) observed?.update(timeUs / 1000, visible)
+    }
+
+    private fun ask(source: HeardSpeech, id: String?, spans: List<LongArray>) {
+        val cues = observed?.closed?.toList()
+        if (cues != null && cues.size < 20) return
         pending = true
         worker.execute {
-            val speech = JSONArray()
-            for (span in spans) speech.put(JSONArray().put(span[0]).put(span[1]))
-            val alignment = JSONObject().put("subtitle", id).put("speech", speech)
+            val alignment = JSONObject().put("speech", JSONArray(spans))
+            if (cues != null) alignment.put("cues", JSONArray(cues))
+            else alignment.put("subtitle", id)
             val body = JSONObject(query.toString()).put("alignment", alignment)
             val result = runCatching { SpeechFit.read(request(body)) }.getOrNull()
             main.post {
@@ -84,13 +97,30 @@ internal class SpeechSync(
     }
 
     fun state(formatId: String?): SyncState? {
-        val id = pair?.second?.id ?: return null
-        if (formatId != id && formatId?.endsWith(":" + id) != true) return null
+        val text = pair?.second ?: return null
+        if (formatId != text.format.id) return null
         return if (undone) SyncState.RAW else if (playback.fit != null) SyncState.SYNCED else null
     }
 
     fun reset(undo: Boolean) {
         undone = undo
         listen()
+    }
+}
+
+/** Media3 emits the active set at each change, including an empty set at
+ * the end of a line. Retain only completed intervals on the media clock. */
+private class CueIntervals {
+    val closed = ArrayDeque<LongArray>()
+    private var start: Long? = null
+
+    fun update(at: Long, visible: Boolean) {
+        if (at < (closed.lastOrNull()?.last() ?: 0L)) closed.clear()
+        val from = start
+        if (from != null && at > from) {
+            if (closed.size == 300) closed.removeFirst()
+            closed.addLast(longArrayOf(from, at))
+        }
+        start = if (visible) at else null
     }
 }
