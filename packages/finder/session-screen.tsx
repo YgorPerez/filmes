@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native'
 import { Choice, label, link } from './access'
-import { alert, body, codeStyle, heading, TitleCard } from './cinema'
+import { alert, body, codeStyle, heading, More, TitleCard } from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
@@ -352,19 +352,6 @@ function SessionBody({
             >
               Vez de {voter.name}
             </Text>
-            <Choice
-              compact
-              quiet
-              accessibilityLabel="Como votar"
-              onPress={() => train(true)}
-            >
-              <Text className={label}>?</Text>
-            </Choice>
-          </View>
-          <View className="min-h-12 flex-row items-center justify-between px-3">
-            <Text className={body}>
-              Filme {turn.at + 1} de {turn.films.length}
-            </Text>
             {!seen && (
               <Choice
                 quiet
@@ -385,7 +372,42 @@ function SessionBody({
                   )
                 }
               >
-                <Text className={label}>Mais ações</Text>
+                <More />
+              </Choice>
+            )}
+            <Choice
+              compact
+              quiet
+              accessibilityLabel="Como votar"
+              onPress={() => train(true)}
+            >
+              <Text className={label}>?</Text>
+            </Choice>
+          </View>
+          <View className="min-h-12 flex-row flex-wrap items-center justify-between">
+            <Text className={body}>
+              Filme {turn.at + 1} de {turn.films.length}
+            </Text>
+            {!seen && turn.canPass && (
+              <Choice
+                quiet
+                compact
+                onPress={() => {
+                  const pass = () => void act(voter.person, 'pass', film.id)
+                  const question = sharedVoting.passQuestion(turn)
+                  if (!question) return pass()
+                  Alert.alert(
+                    question,
+                    undefined,
+                    [
+                      { text: sharedVoting.continueVoting, style: 'cancel' },
+                      { text: sharedVoting.passAnyway, onPress: pass },
+                    ],
+                    { cancelable: true },
+                  )
+                }}
+              >
+                <Text className={link}>{sharedVoting.pass}</Text>
               </Choice>
             )}
             {!seen && turn.at > 0 && (
@@ -399,14 +421,10 @@ function SessionBody({
             )}
           </View>
         </View>
-        {seen ? (
+        {seen && (
           <Text accessibilityRole="header" className={heading}>
             {sharedQuestion[stage]}
           </Text>
-        ) : (
-          turn.goal !== undefined && (
-            <Text className={body}>{sharedVoting.progress(turn)}</Text>
-          )
         )}
         {voteLines(film.namedVotes).map((line) => (
           <Text key={line} className={body}>
@@ -427,11 +445,6 @@ function SessionBody({
             return act(voter.person, 'answer', id, value)
           }}
         />
-        {!seen && turn.canPass && (
-          <Choice onPress={() => void act(voter.person, 'pass', film.id)}>
-            <Text className={label}>{sharedVoting.pass}</Text>
-          </Choice>
-        )}
         {error}
       </>
     )
