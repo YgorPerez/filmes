@@ -2126,54 +2126,6 @@ function Finder() {
                   <Text className={label}>Remover de Continuar assistindo</Text>
                 </Choice>
               )}
-              {film.kind === 'show' && (
-                <ShowEpisodes
-                  show={film.id}
-                  resume={resume}
-                  download={
-                    device.television
-                      ? undefined
-                      : (target) => (
-                          <EpisodeDownload
-                            title={
-                              'episodes' in target
-                                ? 'Baixar temporada ' + target.number
-                                : 'Baixar ' + target.code
-                            }
-                            short="Baixar"
-                            save={async (quality, cellular) => {
-                              const { person, name } = viewers[0]
-                              await afterDownload(
-                                () =>
-                                  client.downloadEpisodes(
-                                    viewers,
-                                    { ...film, household },
-                                    'episodes' in target
-                                      ? target.episodes
-                                      : [target],
-                                    quality,
-                                    cellular,
-                                  ),
-                                () => library(person, name),
-                                'episodes' in target
-                                  ? {
-                                      season: target.number,
-                                      confirm: confirmSeason,
-                                    }
-                                  : undefined,
-                              )
-                            }}
-                          />
-                        )
-                  }
-                  profiles={profiles}
-                  focusFirst={!resume?.episode}
-                  initialAttendees={attendees}
-                  play={(episode, attendees) =>
-                    view(film.id, episode, attendees)
-                  }
-                />
-              )}
               {device.television && film.kind !== 'show' && (
                 <Ratings
                   key={[film.id, ...attendees].join('/')}
@@ -2187,13 +2139,63 @@ function Finder() {
                 <Text className="text-body-l text-fg">{film.synopsis}</Text>
               )}
               <TitleSections
-                key={viewingRevision}
+                key={JSON.stringify([chooser.person, film.id, viewingRevision])}
+                name={chooser.name}
                 person={chooser.person}
                 film={film.id}
                 client={client}
                 television={device.television}
                 open={(card) => setScreen({ ...screen, film: card })}
-              />
+              >
+                {film.kind === 'show' && (
+                  <ShowEpisodes
+                    show={film.id}
+                    resume={resume}
+                    download={
+                      device.television
+                        ? undefined
+                        : (target) => (
+                            <EpisodeDownload
+                              title={
+                                'episodes' in target
+                                  ? 'Baixar temporada ' + target.number
+                                  : 'Baixar ' + target.code
+                              }
+                              short="Baixar"
+                              save={async (quality, cellular) => {
+                                const { person, name } = viewers[0]
+                                await afterDownload(
+                                  () =>
+                                    client.downloadEpisodes(
+                                      viewers,
+                                      { ...film, household },
+                                      'episodes' in target
+                                        ? target.episodes
+                                        : [target],
+                                      quality,
+                                      cellular,
+                                    ),
+                                  () => library(person, name),
+                                  'episodes' in target
+                                    ? {
+                                        season: target.number,
+                                        confirm: confirmSeason,
+                                      }
+                                    : undefined,
+                                )
+                              }}
+                            />
+                          )
+                    }
+                    profiles={profiles}
+                    focusFirst={!resume?.episode}
+                    initialAttendees={attendees}
+                    play={(episode, attendees) =>
+                      view(film.id, episode, attendees)
+                    }
+                  />
+                )}
+              </TitleSections>
             </>
           )
         const find = () => {
