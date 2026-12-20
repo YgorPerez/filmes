@@ -1,7 +1,10 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { finderClient } from './client.ts'
+import { titleFacts } from './title-facts.ts'
 import {
   devicePageStore,
+  phoneRead,
   authorizedPages,
   offlineNote,
   pageOf,
@@ -339,4 +342,171 @@ void test('a local account record alone never unlocks history and a refused acco
   assert.deepEqual(await second.request('conta', history), ['private'])
   await assert.rejects(second.request('conta', { op: 'ler', path: 'feed' }))
   assert.equal(store.pages.size, 0)
+})
+
+void test('phone restores Explore after verification and offers the newer order separately', async () => {
+  const store = memoryStore()
+  const body = { person: 'ana', filters: { genre: 'Drama' } }
+  let films = ['a', 'b']
+  const launch = () =>
+    authorizedPages(
+      async (action) =>
+        action === 'perfis' ? { profiles: [{ person: 'ana' }] } : { films },
+      store,
+      true,
+    )
+  const first = launch()
+  await first.request('perfis')
+  await first.request('explorar', body)
+  films = ['b', 'a']
+  const next = launch()
+  await next.request('perfis')
+  const events: string[] = []
+  next.listen((event) => events.push(event.kind))
+  assert.deepEqual(await next.request('explorar', body), { films: ['a', 'b'] })
+  await settle()
+  assert.deepEqual(events, ['saved', 'fresh'])
+  assert.deepEqual(await next.request('explorar', body), { films: ['b', 'a'] })
+})
+
+void test('phone keeps shared lists only for the verified reader and drops them on revocation', async () => {
+  const store = memoryStore()
+  let denied = false
+  const pages = authorizedPages(
+    async (_, body) => {
+      if (body?.path === 'perfil') return { profile: { handle: 'ana' } }
+      if (denied) throw { code: 'missing' }
+      return ['shared']
+    },
+    store,
+    true,
+  )
+  await pages.request('conta', { op: 'ler', path: 'perfil' })
+  const list = { op: 'ler', path: 'lista', query: { de: 'bia', id: '1' } }
+  await pages.request('conta', list)
+  assert.equal(store.pages.size, 2)
+  denied = true
+  pages.invalidate()
+  assert.deepEqual(await pages.request('conta', list), ['shared'])
+  await settle()
+  await assert.rejects(pages.request('conta', list))
+})
+
+void test('phone expires week-old pages and never reuses provisional predictions', async () => {
+  const store = memoryStore()
+  let time = 0
+  let n = 0
+  const pages = savedPages(
+    async () => ({ n: ++n, computing: n === 1 }),
+    store,
+    () => new Date(time),
+    true,
+  )
+  const body = { person: 'ana', filters: {} }
+  await pages.request('explorar', body)
+  assert.deepEqual(await pages.request('explorar', body), {
+    n: 2,
+    computing: false,
+  })
+  time += 7 * 86400000
+  assert.deepEqual(await pages.request('explorar', body), {
+    n: 3,
+    computing: false,
+  })
+})
+
+void test('phone offers recovery at three seconds and stops at ten', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let slow = false
+  const pending = phoneRead(new Promise(() => {}), () => {
+    slow = true
+  })
+  t.mock.timers.tick(2999)
+  assert.equal(slow, false)
+  t.mock.timers.tick(1)
+  assert.equal(slow, true)
+  t.mock.timers.tick(7000)
+  await assert.rejects(pending, { code: 'timeout' })
+})
+
+void test('first verified profile stays available and shared snapshots refuse writes offline', async () => {
+  let online = true
+  let writes = 0
+  const pages = authorizedPages(
+    async (_, body) => {
+      if (body?.op === 'agir') writes++
+      if (!online) throw { code: 'offline' }
+      return { profile: { handle: 'ana' } }
+    },
+    memoryStore(),
+    true,
+  )
+  const profile = { op: 'ler', path: 'perfil' }
+  await pages.request('conta', profile)
+  const shared = { ...profile, query: { de: 'bia' } }
+  await pages.request('conta', shared)
+  online = false
+  pages.invalidate()
+  assert.deepEqual(await pages.request('conta', profile), {
+    profile: { handle: 'ana' },
+  })
+  await pages.request('conta', shared)
+  await settle()
+  await assert.rejects(pages.request('conta', { op: 'agir', path: 'seguir' }))
+  assert.equal(writes, 0)
+})
+
+void test('a group in Explore needs every profile unlocked and is forgotten with any member', async () => {
+  const store = memoryStore()
+  const body = { person: 'ana', filters: { grupo: 'bia,caio' } }
+  const pages = authorizedPages(
+    async (action) =>
+      action === 'perfis'
+        ? {
+            profiles: [
+              { person: 'ana' },
+              { person: 'bia', locked: true },
+              { person: 'caio' },
+            ],
+          }
+        : { films: [] },
+    store,
+    true,
+  )
+  await pages.request('perfis')
+  await pages.request('explorar', body)
+  assert.equal(store.pages.size, 0)
+  assert.equal(pageOf('explorar:' + JSON.stringify(body), 'bia'), true)
+})
+
+void test('an unseen title keeps its card facts offline without a speculative details request', async () => {
+  const store = memoryStore()
+  const card = { id: 'tt1', title: 'Lua', year: 2010, imdbRating: 7.4 }
+  const calls: string[] = []
+  let online = true
+  const open = () =>
+    finderClient(
+      authorizedPages(
+        async (action) => {
+          if (action === 'perfis')
+            return { household: 'casa', profiles: [{ person: 'ana' }] }
+          calls.push(action)
+          if (!online) throw new Error('offline')
+          return { films: [card], groups: [], total: 1, next: null }
+        },
+        store,
+        true,
+      ).request,
+    )
+  const first = open()
+  await first.home()
+  await first.explore('ana', {})
+  online = false
+  const next = open()
+  await next.home()
+  const { films } = await next.explore('ana', {})
+  assert.deepEqual(calls, ['explorar', 'explorar'])
+  await assert.rejects(next.title('ana', films[0].id), /offline/)
+  assert.equal(films[0].title, 'Lua')
+  assert.equal(titleFacts(films[0]), '2010 · IMDb 7,4')
 })

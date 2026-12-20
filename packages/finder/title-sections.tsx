@@ -6,6 +6,7 @@
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { Image, Linking, ScrollView, Text, View } from 'react-native'
+import { phoneRead, pageKey, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import type { TitleCard } from './title-card.ts'
@@ -42,11 +43,13 @@ export function TitleSections({
   person,
   film,
   client,
+  listen,
   television,
   open,
 }: {
   person: string
   film: string
+  listen: (handler: (event: PageEvent) => void) => () => void
   client: TitleClient
   television: boolean
   /** Opens a related title's page. */
@@ -59,13 +62,52 @@ export function TitleSections({
     page: TitlePage
     notice?: string
   }>()
+  const [attempt, retry] = useState(0)
+  const [failedAttempt, setFailedAttempt] = useState<number>()
+  const [savedAt, setSavedAt] = useState<string>()
   useEffect(() => {
-    void client.title(person, film).then(
-      (page) => setShown({ key: person + ' ' + film, page }),
-      () => undefined,
-    )
-  }, [client, person, film])
-  if (shown?.key !== key) return null
+    let active = true
+    const stop = listen((event) => {
+      if (
+        television ||
+        !('key' in event) ||
+        event.key !== pageKey('titulo', { person, film })
+      )
+        return
+      if (event.kind === 'saved') setSavedAt(event.savedAt)
+      if (event.kind === 'fresh') {
+        setSavedAt(undefined)
+        retry((n) => n + 1)
+      }
+    })
+    const fail = () => {
+      if (active && !television) setFailedAttempt(attempt)
+    }
+    const read = client.title(person, film)
+    void (television ? read : phoneRead(read, fail)).then((page) => {
+      if (active) setShown({ key: person + ' ' + film, page })
+    }, fail)
+    return () => {
+      active = false
+      stop()
+    }
+  }, [client, person, film, attempt, television, listen])
+  if (shown?.key !== key)
+    return failedAttempt === attempt ? (
+      <View className="gap-2">
+        <Text className={quiet}>
+          Só temos os dados da capa. Não foi possível carregar os detalhes
+          ainda.
+        </Text>
+        <Choice
+          onPress={() => {
+            retry((n) => n + 1)
+          }}
+        >
+          <Text className={label}>Tentar novamente</Text>
+        </Choice>
+      </View>
+    ) : null
   const { page, notice } = shown
   const run = (action: TitleAction) =>
     client.titleAction(person, film, action).then(
@@ -74,6 +116,11 @@ export function TitleSections({
     )
   return (
     <View className="gap-6">
+      {savedAt && (
+        <Text className={quiet}>
+          Salvo em {new Date(savedAt).toLocaleString('pt-BR')}
+        </Text>
+      )}
       <About page={page} />
       {page.you && <Actions you={page.you} run={run} notice={notice} />}
       {page.watch && <Watch page={page} television={television} />}

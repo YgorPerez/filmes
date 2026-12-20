@@ -6,11 +6,12 @@ import type { Film } from './screens'
 export type Search = {
   filters?: Filters
   results?: Discovery
+  offered?: Discovery
   editing?: boolean
   fromHome?: boolean
   query: string
   films?: readonly Film[]
-  status?: 'pending' | 'failed' | 'short'
+  status?: 'pending' | 'slow' | 'failed' | 'short'
 }
 
 export type TitleSearchField = {
