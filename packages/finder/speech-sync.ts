@@ -85,6 +85,7 @@ export function useSpeechSync(
       .audioTracks
     let stop: AbortController | undefined
     let current: TextTrack | undefined
+    let previous: Alignment | undefined
     let next = 0
     function cancelWindow() {
       stop?.abort()
@@ -93,6 +94,7 @@ export function useSpeechSync(
     }
     function reset() {
       cancelWindow()
+      previous = undefined
       setFit(undefined)
     }
     function check() {
@@ -124,16 +126,20 @@ export function useSpeechSync(
         spoken(audio) === language &&
         !video.seeking
       void measure(source, language, seconds, signal)
-        .then(async (speech) => {
+        .then((speech) => {
           if (!active() || !speech || speech.length < 20) return
-          const result = await request({ ...target, speech })
-          if (!active() || !result) return
-          setFit({ ...result, track, key: trackKey(video, track), source })
-          return true
+          return request({ ...target, speech, previous })
         })
-        .catch(() => false)
-        .then((applied) => {
-          if (!signal.aborted && !applied) next = seconds + 60
+        .then((result) => {
+          if (!active() || !result) return
+          previous = result
+          setFit({ ...result, track, key: trackKey(video, track), source })
+        })
+        .catch(() => undefined)
+        .then(() => {
+          // The Motor reads five minutes ahead. Overlap the next scene by
+          // one minute, and retry sooner when there was too little dialogue.
+          if (!signal.aborted) next = seconds + (previous ? 240 : 60)
         })
     }
     const restart = () => {

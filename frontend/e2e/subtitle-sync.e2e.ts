@@ -59,6 +59,12 @@ async function motorDialogue(
         })
         return route.continue()
       }
+      if (body.alignment.previous) {
+        expect(body.alignment.previous).toEqual({ ratio: 1.04, offset: -3160 })
+        return route.fulfill({
+          json: { alignment: { ratio: 1, offset: -2000 } },
+        })
+      }
       expect(body.alignment).toEqual({ subtitle: dialogue, speech })
       await pending
       return route.fulfill({
@@ -79,6 +85,18 @@ async function motorDialogue(
   expect(body).toMatchObject({ liveSpeech: true })
   return video
 }
+
+test('later playback replaces the first correction without a seek', async ({
+  page,
+}) => {
+  const video = await motorDialogue(page, 1)
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  await video.evaluate((v: HTMLVideoElement) => {
+    Object.defineProperty(v, 'currentTime', { configurable: true, value: 310 })
+    v.dispatchEvent(new Event('timeupdate'))
+  })
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(2, 3)
+})
 
 test('seeking into silence keeps the confirmed dialogue correction', async ({
   page,
