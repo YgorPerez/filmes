@@ -403,3 +403,27 @@ void test('a late title response cannot hide a confirmed viewing', async () => {
   await earlier
   assert.equal((await client.title(person, film)).you?.rating, 8)
 })
+
+void test('returning from playback replaces even a recent shelf and keeps it offline', async () => {
+  const store = memoryStore()
+  const group = { person: 'iara', attendees: ['iara', 'bruno'] }
+  let position = 100
+  const pages = authorizedPages(
+    async (action) =>
+      action === 'perfis'
+        ? { profiles: group.attendees.map((person) => ({ person })) }
+        : { position },
+    store,
+  )
+  await pages.request('perfis')
+  await pages.request('prateleiras', group)
+  position = 900
+  assert.deepEqual(await pages.request('prateleiras', group, true), {
+    position: 900,
+  })
+  assert.deepEqual(await pages.request('prateleiras', group), { position: 900 })
+  assert.deepEqual(
+    store.pages.get('prateleiras:' + JSON.stringify(group))?.page,
+    { position: 900 },
+  )
+})

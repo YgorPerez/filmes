@@ -156,7 +156,7 @@ class SubtitlesTest {
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
             answer = done
         }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String): FoundSubtitles {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
             read += url
             asked += body
             assertEquals("pt-BR", language)

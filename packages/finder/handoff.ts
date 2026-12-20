@@ -186,3 +186,25 @@ export async function handoffViewing(
   if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
   return { ...viewing, episode }
 }
+
+/** Resolve a browser handoff only after the live account and the Casa agree. */
+export async function launchPhoneViewing(
+  client: ReturnType<typeof finderClient>,
+  account: Parameters<typeof client.startPhone>[0],
+  paired?: Parameters<typeof client.startPhone>[1],
+  target?: Target | null,
+) {
+  const screen = await client.startPhone(account, paired)
+  const start = screen.kind === 'profiles' && 'start' in screen && screen.start
+  const viewing =
+    target && start && screen.kind === 'profiles'
+      ? await handoffViewing(
+          target,
+          screen.household,
+          start.viewers,
+          client,
+          start.chooser,
+        )
+      : undefined
+  return { screen, viewing }
+}

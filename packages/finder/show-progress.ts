@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { DeviceEventEmitter } from 'react-native'
+import type { PhonePlayback } from './client'
 import type { personalClient, ShowProgress } from './personal'
 
 /** Personal history belongs to the signed-in account even when the playback group changes. */
@@ -6,27 +8,40 @@ export function useShowProgress(
   show: string,
   account: ReturnType<typeof personalClient> | undefined,
 ) {
+  const latest = useRef(0)
   const [progress, setProgress] = useState<ShowProgress>()
   const [undo, setUndo] = useState<{ token: string; episode: string }>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (!account) return
-    let active = true
-    void account
-      .signedIn()
-      .then(async (signed) => {
-        const page = signed ? await account.showProgress(show) : undefined
-        if (active) {
+    const lifetime = new AbortController()
+    const refresh = async () => {
+      const version = ++latest.current
+      try {
+        const page = (await account.signedIn())
+          ? await account.showProgress(show)
+          : undefined
+        if (!lifetime.signal.aborted && version === latest.current) {
           setProgress(page)
           setFailed(false)
         }
-      })
-      .catch(() => {
-        if (active) setFailed(true)
-      })
+      } catch {
+        if (!lifetime.signal.aborted && version === latest.current)
+          setFailed(true)
+      }
+    }
+    void refresh()
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlayback',
+      (data: string) => {
+        const result = JSON.parse(data) as PhonePlayback
+        if (result.film === show) void refresh()
+      },
+    )
     return () => {
-      active = false
+      lifetime.abort()
+      listener.remove()
     }
   }, [account, show])
   async function change(episode: string) {

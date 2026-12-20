@@ -68,7 +68,7 @@ const query = (fields: Record<string, string | null | undefined | false>) => {
 export type ShowProgress = {
   person: string
   name: string
-  watched: string[]
+  watched: readonly string[]
   next: string | null
 }
 

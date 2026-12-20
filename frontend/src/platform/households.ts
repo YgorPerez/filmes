@@ -2338,16 +2338,19 @@ async function sourceAnswer(
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
   if (access instanceof Response) return access
+  if (body.navigationOnly === true)
+    return response(await playbackEpisodes(engine, request, access.output))
+  if (dynamicSources())
+    return access.output?.torrentio
+      ? addonPlayback(
+          engine,
+          request,
+          body,
+          access.output.key,
+          authorizePlayback,
+        )
+      : torrentPlayback(engine, request, body)
   const options = playbackSources(request, request.quality)
-  if (dynamicSources() && access.output?.torrentio)
-    return addonPlayback(
-      engine,
-      request,
-      body,
-      access.output.key,
-      authorizePlayback,
-    )
-  if (dynamicSources()) return torrentPlayback(engine, request, body)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
     engine,

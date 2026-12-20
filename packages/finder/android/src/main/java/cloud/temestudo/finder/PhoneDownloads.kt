@@ -86,7 +86,7 @@ class PhoneDownloads(
 
     fun configure(options: JSONObject) = synchronized(lock) {
         val quality = options.getInt("quality")
-        require(quality in listOf(0, 720, 1080))
+        require(quality in BuildConfig.DOWNLOAD_QUALITIES)
         val cellular = options.optBoolean("cellular")
         val restrict = !cellular && preferences()?.getBoolean("cellular") != false
         val saved = JSONObject().put("quality", quality).put("cellular", cellular)

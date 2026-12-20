@@ -150,7 +150,7 @@ class SourceTest {
 
     class Phone : ViewingActivity() {
         // No subtitle lookup leaves the test: the lookup is SubtitlesTest's.
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy {
@@ -210,6 +210,7 @@ class SourceTest {
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
         intent.putExtra("post", true)
         phone.savedPosition = 17000
         phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
@@ -224,6 +225,30 @@ class SourceTest {
         assertEquals(listOf("posicao"), phone.posts.map { it.first })
         assertEquals(phone.store.localFile("bruno", film.id)!!.absolutePath, player.url)
         assertEquals(17000L, player.currentPosition)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun downloadedEpisodeHasTheSeasonPickerAndCanStartTheNextEpisode() {
+        val first = """{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true}"""
+        val next = """{"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}"""
+        intent.putExtra("post", true).putExtra("source", """{"seasonEpisodes":[$first,$next],"nextEpisode":$next}""")
+        intent.putExtra("viewing", """{"film":"tt9050701","episode":$first,"household":"home","attendees":["bruno"]}""")
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        val item = Download("bruno", "Bruno", "tt9050713", "Inverno", 720, "tt9050701", 2, 1)
+        phone.store.beginDownload("fixture", item).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        ready()
+        assertEquals(phone.store.localFile("bruno", item.id)!!.absolutePath, player.url)
+        assertTrue(phone.posts.single { it.first == "resolver" }.second.getBoolean("navigationOnly"))
+        bar("Episódios").performClick()
+        shownButton("T2E2 · Verão").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
     }
 
     private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)

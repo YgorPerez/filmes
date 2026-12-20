@@ -155,7 +155,7 @@ export function savedPages(
       viewingRevision++
       return forget(pageKey('titulo', { person, film })!)
     },
-    async request(this: void, action: string, body?: Record<string, unknown>) {
+    async request(this: void, action: string, body?: Body, fresh = false) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
         const done = await request(action, body)
@@ -164,6 +164,12 @@ export function savedPages(
       }
       const key = pageKey(action, body)
       if (!key) return request(action, body)
+      if (fresh) {
+        const revision = viewingRevision
+        const page = await request(action, body)
+        await keep(key, page, revision)
+        return page
+      }
       const recent = fetched.get(key)
       if (recent && now().getTime() - recent.at < FRESH_MS) return recent.page
       const revision = viewingRevision
@@ -299,7 +305,7 @@ export function authorizedPages(request: Request, store: PageStore) {
       unlocked.delete(person)
       await cache.forgetPerson(person)
     },
-    async request(this: void, action: string, body?: Body) {
+    async request(this: void, action: string, body?: Body, fresh = false) {
       if (action === 'conta') return personal(body)
       if (
         action === 'assistida' &&
@@ -353,7 +359,7 @@ export function authorizedPages(request: Request, store: PageStore) {
         return request(action, body)
       const version = generation
       try {
-        const result = await cache.request(action, body)
+        const result = await cache.request(action, body, fresh)
         if (version !== generation) throw new Error('Profile changed')
         return result
       } catch (error) {

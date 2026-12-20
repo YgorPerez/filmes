@@ -26,19 +26,20 @@ class ReplayTest {
     private var version = 1
     private var expired = false
     private var weak = false
+    private var sample = "abcdefgh"
 
     @Before fun serve() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (expired) return MockResponse().setResponseCode(403)
-                val media = if (version == 1) "abcdefgh" else "ABCDEFGH"
+                val media = if (version == 1) sample else sample.uppercase()
                 val response = MockResponse().setHeader("ETag", if (weak) "W/\"weak\"" else "\"v$version\"")
                 if (request.path?.startsWith("/film.mp4") == false) response.removeHeader("ETag")
-                if (request.method == "HEAD") return response.setHeader("Content-Length", 8)
+                if (request.method == "HEAD") return response.setHeader("Content-Length", media.length)
                 val range = request.getHeader("Range")!!
                 reads.add(range)
                 val (start, end) = range.removePrefix("bytes=").split("-").map(String::toInt)
-                return response.setResponseCode(206).setHeader("Content-Range", "bytes $start-$end/8")
+                return response.setResponseCode(206).setHeader("Content-Range", "bytes $start-$end/${media.length}")
                     .setBody(media.substring(start, end + 1))
             }
         }
@@ -63,6 +64,27 @@ class ReplayTest {
     }
 
     private val file = "a".repeat(40) + "/2"
+
+    @Test fun subtitleHashAndPlaybackShareRangesAcrossRestarts() {
+        sample = "a".repeat(65536) + "b".repeat(65536) + "c".repeat(65536)
+        val budget = 1024L * 1024
+        for (torrent in listOf(false, true)) {
+            fun hash(): Pair<String, Long> {
+                val url = if (torrent) "http://127.0.0.1:${server.port}/$file"
+                    else server.url("/film.mp4?sig=${server.requestCount}").toString()
+                val video = VideoCache.phone(app, url, "viewer/film", budget, torrent = torrent)
+                return fileHash(okhttp3.OkHttpClient(), url, video)
+            }
+            reads.clear()
+            val expected = "98989898989b8000" to 196608L
+            assertEquals(expected, hash())
+            VideoCache.release()
+            assertEquals(expected, hash())
+            assertEquals(listOf("bytes=0-65535", "bytes=131072-196607"), reads)
+            assertEquals(sample, read(196608, budget = budget, torrent = if (torrent) file else null))
+            assertEquals(listOf("bytes=0-65535", "bytes=131072-196607", "bytes=65536-131071"), reads)
+        }
+    }
 
     @Test fun torrentReopensOnANewPortAndFetchesOnlyTheMissingTail() {
         assertEquals("abcd", read(torrent = file))

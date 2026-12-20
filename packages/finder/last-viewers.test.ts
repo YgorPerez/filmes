@@ -1,3 +1,4 @@
+import { launchPhoneViewing } from './handoff.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { personalClient } from './personal.ts'
@@ -182,4 +183,21 @@ await test('a phone asks for a choice without a confirmed member and keeps her P
     if (handle === 'teo')
       assert.equal(pickerStart(screen.profiles, screen.last).focus, 'teo')
   }
+})
+
+await test('a play link uses the confirmed account and leaves paired-only viewers in the picker', async () => {
+  const client = finderClient(async () => ({
+    household: 'casa',
+    profiles: people,
+  }))
+  const account = {
+    signedIn: async () => true,
+    profile: async () => ({ profile: { handle: 'iara' } }),
+  }
+  const target = { film: 'tt9000102' }
+  const personal = await launchPhoneViewing(client, account, undefined, target)
+  assert.deepEqual(personal.viewing?.attendees, ['iara'])
+  const paired = await launchPhoneViewing(client, undefined, undefined, target)
+  assert.equal(paired.screen.kind, 'profiles')
+  assert.equal(paired.viewing, undefined)
 })

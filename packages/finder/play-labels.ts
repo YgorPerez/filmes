@@ -103,6 +103,15 @@ export function switchNotice(change: Switch) {
   }
 }
 
+export const watchedLabel = 'Já visto'
+export function episodeStatus(position?: number, next = false) {
+  return position
+    ? 'Continuar · ' + clockText(position)
+    : next
+      ? 'A seguir'
+      : null
+}
+
 /** An episode's play button (#2103): one press plays it, on the web, the phone
  * and the TV, and each says it the same way. */
 export function episodePlayLabel(
@@ -113,7 +122,7 @@ export function episodePlayLabel(
     (position ? 'Continuar ' : 'Reproduzir ') + episode.code,
     episode.title,
     position && clockText(position),
-    watched && 'Já visto',
+    watched && watchedLabel,
   ]
     .filter(Boolean)
     .join(' · ')
