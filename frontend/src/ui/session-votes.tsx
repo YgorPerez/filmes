@@ -31,6 +31,8 @@ import type {
   PhoneFilm,
 } from '#/platform/session-votes'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useState,
   useEffectEvent,
@@ -38,6 +40,7 @@ import {
   type FormEventHandler,
   type MouseEvent,
   type ReactNode,
+  type SyntheticEvent,
   type RefObject,
 } from 'react'
 import {
@@ -48,6 +51,7 @@ import {
   useDemonstration,
   resting,
   useSwipe,
+  answerSide,
   sharedChoice,
   type Cue,
   VOTE_ASK,
@@ -130,7 +134,7 @@ function RewatchToggle({
   return (
     <ActionHint hint={on ? REWATCH.sheetOn : null}>
       <PressedPill pressed={on} onChange={onChange}>
-        {REWATCH.sheet}
+        {REWATCH.label}
       </PressedPill>
     </ActionHint>
   )
@@ -292,10 +296,8 @@ function useVotes(
   const recap = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
   const film = films[votes.length]
-
   useEffect(() => {
-    if (!moved.current) return
-    if (!film) recap.current?.focus()
+    if (moved.current && !film) recap.current?.focus()
   }, [film])
 
   const cast = (vote: LinkVote) => {
@@ -354,10 +356,10 @@ function useRewatch(initial?: readonly string[]) {
 
 /** The arrow key of each answer. */
 const KEYS: Readonly<Record<string, Vote>> = {
-  ArrowLeft: 'no',
-  ArrowRight: 'yes',
-  ArrowUp: 'like',
-  ArrowDown: 'dislike',
+  ArrowLeft: answerSide.left,
+  ArrowRight: answerSide.right,
+  ArrowUp: answerSide.up,
+  ArrowDown: answerSide.down,
 }
 
 /** The key that opens the film's sheet, as the card's "i" button does:
@@ -437,6 +439,7 @@ function deckParts(deck: VoteDeck, revote: boolean) {
 }
 
 type CardStepProps = {
+  busy?: boolean
   pass?: ReactNode
   stage: SharedStage
   cancel?: () => void
@@ -514,11 +517,11 @@ function useCardStep(step: CardStepProps) {
   const { film, cast: answer, stage } = step
   const state = useDeckState(step)
   const { sheet, setSheet, quitting, guide } = state
-  const open = () => !quitting && setSheet(true)
-  const enabled = !quitting && guide === null
+  const enabled = !step.busy && !quitting && guide === null
+  const open = () => enabled && setSheet(true)
   const swipe = useSwipe({ card: film.id, answer, tap: open, enabled })
   useArrowKeys(!sheet && enabled, answer, stage === 'vote' ? open : () => {})
-  return { state, open, swipe, answer, stage, cue: swipe.cue }
+  return { state, open, swipe, answer, cue: swipe.cue }
 }
 
 /** A card up, the next one behind it, and its full sheet when she opens
@@ -533,7 +536,11 @@ function CardStep(input: Omit<CardStepProps, 'heading'>) {
   const { sheet, guide } = motion.state
   return (
     <>
-      <VotingDialog heading={heading} said={guide ? VOTES.tutorial.card : said}>
+      <VotingDialog
+        busy={input.busy}
+        heading={heading}
+        said={guide ? VOTES.tutorial.card : said}
+      >
         {guide ? (
           <SwipeTutorial close={guide} film={input.film} />
         ) : (
@@ -597,7 +604,7 @@ type CardMotion = Omit<ReturnType<typeof useCardStep>, 'state' | 'open'>
 
 /** The round buttons under the stage. */
 function DeckButtons({
-  motion: { stage, answer, cue, swipe },
+  motion: { answer, cue, swipe },
   quitting = false,
 }: {
   motion: CardMotion
@@ -605,13 +612,7 @@ function DeckButtons({
 }) {
   return (
     <div className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
-      <VoteButtons
-        stage={stage}
-        cast={answer}
-        cue={cue}
-        held={swipe.held}
-        busy={quitting}
-      />
+      <VoteButtons cast={answer} cue={cue} held={swipe.held} busy={quitting} />
     </div>
   )
 }
@@ -633,7 +634,7 @@ function DeckStage({
   heading?: CardStepProps['heading']
   viewer?: string | null
 }) {
-  const { swipe, cue, stage, state } = motion
+  const { swipe, cue, state } = motion
   const quitting = state?.quitting
   return (
     <div
@@ -655,7 +656,6 @@ function DeckStage({
           heading,
           example: motion.card,
           open: motion.open,
-          stage,
           cue,
           handlers: swipe.handlers,
           style: {
@@ -668,14 +668,21 @@ function DeckStage({
   )
 }
 
+function blockVote(event: SyntheticEvent) {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 /** The deck's modal dialog, open from the start, with the title focused
  * and its own live region: the dialog makes the page under it inert, its
  * live region too (round 3 of #420). */
 function VotingDialog({
+  busy,
   heading,
   said,
   children,
 }: {
+  busy?: boolean
   heading?: RefObject<HTMLHeadingElement | null>
   said?: string
   children: ReactNode
@@ -689,6 +696,15 @@ function VotingDialog({
         if (heading) heading.current?.focus()
         else dialog.querySelector<HTMLElement>('h2')?.focus()
       }}
+      aria-busy={busy}
+      onClickCapture={busy ? blockVote : undefined}
+      onKeyDown={
+        busy
+          ? (event) => {
+              if (event.key !== 'Tab') blockVote(event)
+            }
+          : undefined
+      }
       aria-label={heading ? VOTES.title : PHONE_SWIPE.title}
       // Esc closes the sheet over it, never the deck.
       onCancel={(event) => event.preventDefault()}
@@ -697,8 +713,15 @@ function VotingDialog({
       className={`fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto border-0 bg-canvas p-0 font-ui text-fg ${heading ? 'overflow-x-hidden' : ''}`}
     >
       {heading && (
-        <p role="status" className="sr-only">
-          {said}
+        <p
+          role="status"
+          className={
+            busy
+              ? 'absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-md bg-raised px-lg py-md text-body-m border border-line'
+              : 'sr-only'
+          }
+        >
+          {busy ? 'Salvando voto…' : said}
         </p>
       )}
       {children}
@@ -720,7 +743,7 @@ function DeckSheet({
   motion: ReturnType<typeof useCardStep>
 }) {
   const close = () => motion.state.setSheet(false)
-  const { stage, film, people, heading, rewatch, onRewatch, keep } = step
+  const { film, people, heading, rewatch, onRewatch, keep } = step
   const cast = (vote: Vote) => {
     close()
     motion.answer(vote)
@@ -747,7 +770,7 @@ function DeckSheet({
         <>
           <RewatchToggle on={rewatch} onChange={onRewatch} />
           <SheetWantedToggle film={film.id} />
-          <VoteButtons stage={stage} cast={cast} />
+          <VoteButtons cast={cast} />
           <NeverAgainButton onPress={() => cast('never')} />
         </>
       }
@@ -1281,26 +1304,18 @@ const SHARED_BUTTONS = [
   { vote: 'yes', icon: 'check', ink: 'text-fg' },
 ] as const
 
-function buttonsFor(stage: SharedStage) {
-  return SHARED_BUTTONS.map((button) => ({
-    ...button,
-    icon:
-      stage !== 'vote' && button.vote === 'dislike'
-        ? ('thumbsDown' as const)
-        : button.icon,
-    label: voteLabel(sharedChoice(button.vote, stage), stage),
-  }))
-}
+const deckButtons = SHARED_BUTTONS.map((button) => ({
+  ...button,
+  label: voteLabel(sharedChoice(button.vote, 'vote'), 'vote'),
+}))
 
 function VoteButtons({
-  stage,
   cast,
   cue = null,
   held = false,
   busy = false,
 }: {
   cast: (vote: Vote) => void
-  stage: SharedStage
   /** The answer a card on the deck goes toward: its button lights up. */
   cue?: Cue | null
   /** Under the finger, the button follows at once. */
@@ -1310,7 +1325,7 @@ function VoteButtons({
   const live = useHydrated()
   return (
     <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-xs">
-      {buttonsFor(stage).map((button) => (
+      {deckButtons.map((button) => (
         <button
           key={button.vote}
           type="button"
@@ -2472,7 +2487,9 @@ function useSharedDeal(props: PhoneSwipeProps) {
     current,
     busy,
     recovery: failed && (
-      <VotingRecovery close={close} retry={() => void refresh()} />
+      <Suspense fallback={null}>
+        <VotingPrompt act={() => void refresh()} close={close} />
+      </Suspense>
     ),
     refresh,
     rewatch,
@@ -2494,40 +2511,7 @@ function useResumeVoting(
   }, [])
 }
 
-const VOTING_DIALOG =
-  'fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50'
-
-function VotingRecovery({
-  retry,
-  close,
-}: {
-  retry: () => void
-  close: () => void
-}) {
-  return (
-    <dialog
-      ref={showRecovery}
-      aria-label="Falha na votação"
-      onCancel={(event) => event.preventDefault()}
-      data-theme="dark"
-      className={VOTING_DIALOG}
-    >
-      <p role="alert" className="mb-md text-body">
-        {sharedVoting.failure}
-      </p>
-      <div className="flex flex-col gap-sm">
-        <button type="button" className={OPTION_BUTTON} onClick={retry}>
-          {sharedVoting.refresh}
-        </button>
-        <ToCartaz close={close} />
-      </div>
-    </dialog>
-  )
-}
-
-function showRecovery(dialog: HTMLDialogElement | null) {
-  if (dialog && !dialog.open) dialog.showModal()
-}
+const VotingPrompt = lazy(() => import('./voting-prompt'))
 
 function SharedScreen({
   state,
@@ -2535,7 +2519,7 @@ function SharedScreen({
   close,
   confirm,
 }: PhoneSwipeProps & { state: ReturnType<typeof useSharedDeal> }) {
-  const { current } = state
+  const { current, refresh } = state
   if (!current) return null
   if (current.tonight)
     return (
@@ -2556,7 +2540,7 @@ function SharedScreen({
         close={close}
         choose={async (film) => {
           await confirm(film)
-          await state.refresh()
+          await refresh()
         }}
       />
     )
@@ -2577,7 +2561,7 @@ function SharedScreen({
         turn={turn}
         current={current}
         close={close}
-        refresh={state.refresh}
+        refresh={refresh}
       />
     )
   return (
@@ -2679,52 +2663,33 @@ function SharedMatches({
       {failed && <p role="alert">Não deu para confirmar. Tente de novo.</p>}
       <div className="flex w-full flex-col divide-y divide-line text-left">
         {films.map((film) => (
-          <MatchChoice
-            key={film.id}
-            film={film}
-            saving={saving}
-            select={select}
-          />
+          <div key={film.id} className="flex items-center gap-md py-md">
+            <MatchPoster film={film} />
+            <div className="flex flex-col items-start gap-xs">
+              <h3 className="text-title-m">{film.title}</h3>
+              {voteLines(film.namedVotes).map((line) => (
+                <p className="text-body-m text-fg-2" key={line}>
+                  {line}
+                </p>
+              ))}
+              <button
+                disabled={saving}
+                type="button"
+                className={buttonVariants({
+                  variant: 'commit',
+                  className: 'mt-xs',
+                })}
+                aria-label={sharedVoting.choose + ' · ' + film.title}
+                onClick={() => void select(film.id)}
+              >
+                {sharedVoting.choose}
+              </button>
+            </div>
+          </div>
         ))}
       </div>
       <ToCartaz close={close} />
     </Between>
-  )
-}
-
-function MatchChoice({
-  film,
-  saving,
-  select,
-}: {
-  film: PhoneFilm
-  saving: boolean
-  select: (id: string) => Promise<void>
-}) {
-  return (
-    <div className="flex items-center gap-md py-md">
-      <MatchPoster film={film} />
-      <div className="flex flex-col items-start gap-xs">
-        <h3 className="text-title-m">{film.title}</h3>
-        {voteLines(film.namedVotes).map((line) => (
-          <p className="text-body-m text-fg-2" key={line}>
-            {line}
-          </p>
-        ))}
-        <button
-          disabled={saving}
-          type="button"
-          className={buttonVariants({
-            variant: 'commit',
-            className: 'mt-xs',
-          })}
-          aria-label={sharedVoting.choose + ' · ' + film.title}
-          onClick={() => void select(film.id)}
-        >
-          {sharedVoting.choose}
-        </button>
-      </div>
-    </div>
   )
 }
 
@@ -2760,22 +2725,15 @@ function sharedAction(
   }
 }
 
-const answerSide = {
-  down: 'dislike',
-  left: 'no',
-  right: 'yes',
-  up: 'like',
-} as const
-
 type ReactionPromptProps = {
   stage: Exclude<SharedStage, 'vote'>
-  practice?: { title: string; highlight?: SharedChoice }
+  practice?: { title: string; hint: string; highlight?: SharedChoice }
   film: Film
   cast: CardStepProps['cast']
 }
 
 function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
-  const question = sharedQuestion[stage === 'proposal' ? 'reaction' : stage]
+  const question = sharedQuestion(stage)
   return (
     <div className="m-auto flex w-full max-w-[30rem] flex-col gap-xl px-4 py-xl">
       <div className="flex items-center gap-lg">
@@ -2792,7 +2750,9 @@ function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
           </h2>
           {practice && (
             <p role="status" className="mt-xs text-body text-fg">
-              Toque em {practice.title}.
+              {practice.hint
+                ? 'Tente de novo. ' + practice.hint
+                : 'Toque em ' + practice.title + '.'}
             </p>
           )}
           {stage === 'reaction' && (
@@ -2925,6 +2885,7 @@ function SharedCard({
   return (
     <CardStep
       film={film}
+      busy={state.busy}
       next={current.films[at + 1]}
       place={at + 1}
       total={turn.films.length}
@@ -2944,45 +2905,25 @@ function SharedCard({
 }
 
 function PassButton({ turn, pass }: { turn: SharedTurn; pass: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
   const question = sharedVoting.passQuestion(turn)
   return (
     <>
       <button
         type="button"
         className={LINK_BUTTON}
-        onClick={() => (question ? dialog.current?.showModal() : pass())}
+        onClick={() => (question ? setOpen(true) : pass())}
       >
         {sharedVoting.pass}
       </button>
-      {question && (
-        <dialog
-          ref={dialog}
-          aria-label={question}
-          onCancel={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-          data-theme="dark"
-          className={VOTING_DIALOG}
-        >
-          <h2 className="mb-md text-title-s">{question}</h2>
-          <button
-            type="button"
-            className={OPTION_BUTTON}
-            onClick={() => dialog.current?.close()}
-          >
-            {sharedVoting.continueVoting}
-          </button>
-          <button
-            type="button"
-            className={LINK_BUTTON}
-            onClick={() => {
-              dialog.current?.close()
-              pass()
-            }}
-          >
-            {sharedVoting.passAnyway}
-          </button>
-        </dialog>
+      {open && question && (
+        <Suspense fallback={null}>
+          <VotingPrompt
+            question={question}
+            close={() => setOpen(false)}
+            act={pass}
+          />
+        </Suspense>
       )}
     </>
   )
@@ -3543,9 +3484,7 @@ function usePractice(close: () => void) {
   const [state, setState] = useState(firstPractice)
   const step = practiceSteps[state.at]!
   const stage: SharedStage = 'stage' in step ? step.stage : 'vote'
-  const expected = (
-    { '→': 'yes', '←': 'no', '↑': 'like', '↓': 'dislike' } as const
-  )['arrow' in step ? step.arrow : '→']
+  const expected = 'side' in step ? answerSide[step.side] : answerSide.right
   const attempt = (action: Vote | 'short') => {
     const next = tryPractice(
       state,
@@ -3629,6 +3568,7 @@ function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
           cast={practice.answer}
           practice={{
             title: step.title,
+            hint: lesson.hint,
             highlight: lesson.errors >= 2 ? step.vote : undefined,
           }}
         />

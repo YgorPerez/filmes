@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   inviteWords,
   sharedAnswer,
+  currentReaction,
   voteLabel,
   sharedSides,
   reactionOptions,
@@ -173,4 +174,25 @@ void test('only an early handoff asks how many options to leave', () => {
   assert.equal(ask(2), 'Passar a vez com só 2 opções?')
   assert.equal(ask(3), null)
   assert.equal(ask(4), null)
+})
+
+void test('a poll keeps a reaction only on the same active card of the same Vez', () => {
+  const turn = {
+    person: 'bruno',
+    films: ['tt1', 'tt2'],
+    at: 0,
+    accepted: 0,
+    handoff: false,
+    canPass: false,
+  }
+  const pending = { turn, stage: 'rewatch' as const }
+  assert.equal(currentReaction({ ...turn }, pending), pending)
+  const next = { ...turn, person: 'iara' }
+  assert.equal(currentReaction(next, pending), undefined)
+  assert.equal(currentReaction({ ...turn, handoff: true }, pending), undefined)
+  assert.equal(currentReaction({ ...next, handoff: true }, pending), undefined)
+  const advanced = currentReaction({ ...turn, at: 1 }, pending)
+  assert.equal(advanced, undefined)
+  assert.equal(currentReaction(turn, advanced), undefined)
+  assert.equal(currentReaction({ ...turn, films: ['tt2'] }, pending), undefined)
 })

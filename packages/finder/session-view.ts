@@ -106,6 +106,22 @@ export type SharedTurn = {
   handoff: boolean
   canPass: boolean
 }
+export type PendingReaction = {
+  turn: SharedTurn
+  stage: 'reaction' | 'rewatch'
+}
+
+export function currentReaction(turn?: SharedTurn, pending?: PendingReaction) {
+  if (!pending || !turn || turn.handoff || turn.choosing) return
+  const previous = pending.turn
+  if (
+    turn.person === previous.person &&
+    turn.at === previous.at &&
+    turn.films[turn.at] === previous.films[previous.at]
+  )
+    return pending
+}
+
 export type SessionView = {
   sharedPlan?: SharedPlan
   sharedCard?: SessionCard
@@ -215,6 +231,7 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  resume: 'Retomar votação',
   failure:
     'Não deu para atualizar a votação. Confira onde parou antes de votar de novo.',
   refresh: 'Atualizar votação',
@@ -288,16 +305,30 @@ export const practiceSteps = [
     vote: 'willing',
     title: voteLabels.willing,
     direction: 'para a direita',
+    side: 'right',
     arrow: '→',
   },
   {
     vote: 'no',
     title: voteLabels.no,
     direction: 'para a esquerda',
+    side: 'left',
     arrow: '←',
   },
-  { vote: 'want', title: voteLabels.want, direction: 'para cima', arrow: '↑' },
-  { vote: 'seen', title: voteLabels.seen, direction: 'para baixo', arrow: '↓' },
+  {
+    vote: 'want',
+    title: voteLabels.want,
+    direction: 'para cima',
+    side: 'up',
+    arrow: '↑',
+  },
+  {
+    vote: 'seen',
+    title: voteLabels.seen,
+    direction: 'para baixo',
+    side: 'down',
+    arrow: '↓',
+  },
   { vote: 'love', title: voteLabels.love, stage: 'proposal' },
   { vote: 'willing', title: voteLabels.willing, stage: 'rewatch' },
 ] as const
@@ -309,10 +340,8 @@ export function sharedResponse(vote: SharedVote) {
   return { response: vote, rewatch: false } as const
 }
 
-export const sharedQuestion = {
-  reaction: 'O que achou?',
-  rewatch: 'Veria de novo hoje?',
-} as const
+export const sharedQuestion = (stage: Exclude<SharedStage, 'vote'>) =>
+  stage === 'rewatch' ? 'Veria de novo hoje?' : 'O que achou?'
 
 export function sharedAnswer(
   stage: SharedStage,

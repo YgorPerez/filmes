@@ -170,19 +170,36 @@ async function practice(page: Page) {
     if (mobile) await dragCard(page, x, y)
     else await page.keyboard.press(key)
   }
+  await practiceReactions(page, mobile)
+}
+
+async function practiceReactions(page: Page, mobile: boolean) {
+  const heading = (name: string) =>
+    page.getByRole('heading', { name, exact: true })
   const choose = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
   await expect(heading('O que achou?')).toBeVisible()
   await expect(phoneSwipe(page).getByRole('article')).toHaveCount(0)
   await choose('Gostei · 7')
+  await snap(page, test.info(), 'first-error', phoneSwipe(page))
+  await expect(
+    page.getByText('Tente de novo. Toque em Gostei muito.'),
+  ).toBeVisible()
   await choose('Odiei · 2')
+  await expect(
+    page.getByRole('button', { name: 'Gostei muito · 9' }),
+  ).toHaveCSS('outline-width', '2px')
   await expect(page.getByText('Toque em Gostei muito.')).toBeVisible()
   await snap(page, test.info(), 'practice-reaction', phoneSwipe(page))
   if (mobile) await choose('Gostei muito · 9')
   else await page.keyboard.press('ArrowUp')
   await expect(heading('Veria de novo hoje?')).toBeVisible()
   await choose('Quero')
-  await expect(page.getByText('Toque em Topo.')).toBeVisible()
+  await expect(page.getByText('Tente de novo. Toque em Topo.')).toBeVisible()
+  await choose('Hoje não')
+  await expect(
+    page.getByRole('button', { name: 'Topo', exact: true }),
+  ).toHaveCSS('outline-width', '2px')
   await snap(page, test.info(), 'practice-rewatch', phoneSwipe(page))
   if (mobile) await choose('Topo')
   else await page.keyboard.press('ArrowRight')
@@ -509,6 +526,46 @@ async function reactOnSameCard(page: Page) {
   ).toBeVisible()
 }
 
+async function passEarly(page: Page) {
+  const dialog = phoneSwipe(page)
+  const pass = dialog.getByRole('button', { name: 'Passar a vez' })
+  if (test.info().project.name === 'mobile')
+    await page.setViewportSize({ width: 320, height: 640 })
+  await expect(pass).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole('button', { name: 'Desfazer' })).toBeInViewport(
+    { ratio: 1 },
+  )
+  await expect(dialog).not.toContainText('aceites sugeridos')
+  const card = dialog.getByRole('article')
+  const title = await card.innerText()
+  await dialog.getByRole('button', { name: 'Já vi', exact: true }).click()
+  await expect(pass).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Voltar à votação' }).click()
+  expect(await card.innerText()).toBe(title)
+  await pass.click()
+  const question = page.getByRole('dialog', {
+    name: 'Passar a vez com só 1 opção?',
+  })
+  await expect(question).toBeVisible()
+  expect(
+    await question.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true)
+  await snap(page, test.info(), 'pass-question', question)
+  await expect(
+    question.getByRole('button', { name: 'Continuar votando' }),
+  ).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Escape')
+  await expect(question).toBeHidden()
+  await expect(pass).toBeFocused()
+  expect(await card.innerText()).toBe(title)
+  await pass.click()
+  await question.getByRole('button', { name: 'Continuar votando' }).click()
+  expect(await card.innerText()).toBe(title)
+  await pass.click()
+  await question.getByRole('button', { name: 'Passar mesmo assim' }).click()
+}
+
 test(
   'the second Presente starts and passes back to the host',
   { tag: '@layout' },
@@ -532,35 +589,7 @@ test(
     await pastTutorial(page)
     await reactOnSameCard(page)
     await vote(page, 'Topo')
-    const dialog = phoneSwipe(page)
-    const pass = dialog.getByRole('button', { name: 'Passar a vez' })
-    if (test.info().project.name === 'mobile')
-      await page.setViewportSize({ width: 320, height: 640 })
-    await expect(pass).toBeInViewport({ ratio: 1 })
-    await expect(
-      dialog.getByRole('button', { name: 'Desfazer' }),
-    ).toBeInViewport({ ratio: 1 })
-    await expect(dialog).not.toContainText('aceites sugeridos')
-    const card = dialog.getByRole('article')
-    const title = await card.innerText()
-    await dialog.getByRole('button', { name: 'Já vi', exact: true }).click()
-    await expect(pass).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'Voltar à votação' }).click()
-    expect(await card.innerText()).toBe(title)
-    await pass.click()
-    const question = page.getByRole('dialog', {
-      name: 'Passar a vez com só 1 opção?',
-    })
-    await expect(question).toBeVisible()
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('Escape')
-    await expect(question).toBeHidden()
-    expect(await card.innerText()).toBe(title)
-    await pass.click()
-    await question.getByRole('button', { name: 'Continuar votando' }).click()
-    expect(await card.innerText()).toBe(title)
-    await pass.click()
-    await question.getByRole('button', { name: 'Passar mesmo assim' }).click()
+    await passEarly(page)
     await expect(
       page.getByRole('heading', { name: 'Passe o celular para ' + host.name }),
     ).toBeVisible()
@@ -938,6 +967,8 @@ async function recoverVote(
   expect(await position()).toEqual(before)
   expect(await dialog.getByRole('article').innerText()).toBe(first)
   await snap(page, test.info(), 'vote-wait', dialog)
+  await expect(dialog.getByText('Salvando voto…')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
   refresh.answer.resolve(false)
   const retry = page.getByRole('button', { name: 'Atualizar votação' })
   await expect(retry).toBeVisible()
@@ -1195,9 +1226,20 @@ networkTest(
     expect(await rating(films[2]!.id)).toBeNull()
     await choose('Já vi')
     await choose('Gostei muito · 9')
+    const commit = network.hold('POST')
+    await choose('Topo')
+    await commit.arrived.promise
+    await page.keyboard.press('ArrowDown')
+    commit.answer.resolve(true)
+    await at(4)
+    await choose('Desfazer')
+    await at(3)
+    await expect(dialog.getByRole('article')).toBeVisible()
+    await choose('Já vi')
+    await choose('Gostei muito · 9')
     await choose('Topo')
     await at(4)
-    expect(network.writes()).toBe(2)
+    expect(network.writes()).toBe(4)
     expect(await network.flashes.jsonValue()).toEqual([])
     expect(await rating(films[2]!.id)).toBeNull()
     await choose('Passar a vez')

@@ -72,7 +72,6 @@ export type Top = {
   example?: RefObject<HTMLElement | null>
   /** The answer the card shows (`Cue`, #1340): from a drag or
    * a tutorial. */
-  stage: import('@filmes/finder/session-view').SharedStage
   cue: Cue | null
   handlers: ReturnType<typeof useSwipe>['handlers']
   style: CSSProperties
@@ -113,7 +112,7 @@ export function VoteCard({
       ) : (
         <CardPoster film={film} top={top !== undefined} />
       )}
-      {top?.cue && <SwipeStamp stage={top.stage} {...top.cue} />}
+      {top?.cue && <SwipeStamp {...top.cue} />}
       {/* The card behind keeps its words out of sight until it comes up:
           a drag shows its poster at the edge, not a second title and
           reason through the gap (#1298). */}

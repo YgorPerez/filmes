@@ -179,18 +179,22 @@ export const SIDE: Readonly<Record<Vote, Side>> = {
 export type Vote = 'want' | 'yes' | 'no' | 'like' | 'dislike' | 'never'
 
 // The original Link gestures still drive the four physical directions.
+export const answerSide = {
+  down: 'dislike',
+  left: 'no',
+  right: 'yes',
+  up: 'like',
+} as const
+
+const directions = Object.keys(answerSide) as (keyof typeof answerSide)[]
+
 export const sharedChoice = (
   side: Exclude<Vote, 'never'>,
   stage: SharedStage,
 ) => {
   if (side === 'want') return side
-  const direction = {
-    yes: 'right',
-    no: 'left',
-    like: 'up',
-    dislike: 'down',
-  } as const
-  return sharedSides[stage][direction[side]]
+  const direction = directions.find((key) => answerSide[key] === side)!
+  return sharedSides[stage][direction]
 }
 
 type Point = { x: number; y: number }
@@ -240,8 +244,8 @@ const still = () =>
 
 /** The answer of a drag of `d` pixels along `axis`. */
 const answerOf = (axis: 'x' | 'y', d: number): Vote => {
-  if (axis === 'x') return d > 0 ? 'yes' : 'no'
-  return d < 0 ? 'like' : 'dislike'
+  if (axis === 'x') return d > 0 ? answerSide.right : answerSide.left
+  return d < 0 ? answerSide.up : answerSide.down
 }
 
 /** The axis a drag of `raw` locks to, once it has moved `LOCK` pixels:
