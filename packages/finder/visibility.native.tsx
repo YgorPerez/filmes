@@ -1,7 +1,7 @@
 import { Alert, Text, View } from 'react-native'
 import type { SwitchProps } from './administration'
 import { body } from './cinema'
-import { Choice, label } from './access'
+import { PreferenceSwitch } from './settings-screens'
 
 export function VisibilitySwitch({
   action,
@@ -25,11 +25,7 @@ export function VisibilitySwitch({
     )
   return (
     <View style={{ gap: 8 }}>
-      <Choice selected={on} onPress={confirm}>
-        <Text className={label}>
-          {title} · {on ? 'Ligado' : 'Desligado'}
-        </Text>
-      </Choice>
+      <PreferenceSwitch title={title} on={on} toggle={confirm} />
       <Text className={body}>{description}</Text>
     </View>
   )
