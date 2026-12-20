@@ -6,6 +6,7 @@ import {
   sharedQuestion,
   reactionOptions,
   type SharedStage,
+  type SharedChoice,
   sharedResponse,
   type SharedVote,
   firstPractice,
@@ -2773,7 +2774,7 @@ function ReactionPrompt({
   practice,
 }: {
   stage: Exclude<SharedStage, 'vote'>
-  practice?: { title: string; highlight: boolean }
+  practice?: { title: string; highlight?: SharedChoice }
   film: Film
   cast: CardStepProps['cast']
 }) {
@@ -2813,11 +2814,11 @@ function ReactionPrompt({
             : 'grid grid-cols-2 gap-sm'
         }
       >
-        {reactionOptions(stage).map(({ direction, label }) => (
+        {reactionOptions(stage).map(({ direction, label, choice }) => (
           <button
             key={direction}
             type="button"
-            className={`min-h-16 rounded-md border border-line bg-raised px-xs py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-sunken ${practice?.highlight && label.startsWith(practice.title) ? 'outline-2 outline-fg' : ''}`}
+            className={`min-h-16 rounded-md border border-line bg-raised px-xs py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-sunken ${practice?.highlight === choice ? 'outline-2 outline-fg' : ''}`}
             onClick={() => cast(answerSide[direction])}
           >
             {label}
@@ -3581,13 +3582,37 @@ function usePractice(close: () => void) {
     lesson: state,
     step,
     stage,
-    total: practiceSteps.length,
   }
+}
+
+function PracticeHeader({
+  place,
+  close,
+}: {
+  place: number
+  close: () => void
+}) {
+  return (
+    <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
+      <span className="text-title-s">Treino</span>
+      <StepDots place={place} total={practiceSteps.length} />
+      <button
+        type="button"
+        onClick={close}
+        className={buttonVariants({
+          variant: 'link',
+          className: 'min-h-touch px-sm text-fg',
+        })}
+      >
+        {VOTES.tutorial.skip}
+      </button>
+    </div>
+  )
 }
 
 function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
   const practice = usePractice(close)
-  const { expected, cue, lesson, step, total, swipe } = practice
+  const { expected, cue, lesson, step, swipe } = practice
   const example = {
     id: expected,
     position: 1,
@@ -3599,26 +3624,16 @@ function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
   }
   return (
     <>
-      <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
-        <span className="text-title-s">Treino</span>
-        <StepDots place={lesson.at + 1} total={total} />
-        <button
-          type="button"
-          onClick={close}
-          className={buttonVariants({
-            variant: 'link',
-            className: 'min-h-touch px-sm text-fg',
-          })}
-        >
-          {VOTES.tutorial.skip}
-        </button>
-      </div>
+      <PracticeHeader place={lesson.at + 1} close={close} />
       {practice.stage !== 'vote' ? (
         <ReactionPrompt
           stage={practice.stage}
           film={example}
           cast={practice.answer}
-          practice={{ title: step.title, highlight: lesson.errors >= 2 }}
+          practice={{
+            title: step.title,
+            highlight: lesson.errors >= 2 ? step.vote : undefined,
+          }}
         />
       ) : (
         <>
