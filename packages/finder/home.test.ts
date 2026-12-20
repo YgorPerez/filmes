@@ -8,6 +8,7 @@ import {
   cardInfo,
   cardLabel,
   homeHero,
+  heroRow,
   focusRow,
   returnToShelf,
   homeRows,
@@ -73,6 +74,17 @@ const shelves = [
   { slug: 'tenso', title: 'Tenso', films: [film('g')] },
   { slug: 'pra-pensar', title: 'Pra pensar', films: [] },
 ]
+
+void test('the first visit keeps the catalog label on both the shelf and the hero', () => {
+  const rows = homeRows({
+    shelves: [
+      { slug: 'para-voce', title: 'Filmes do catálogo', films: [film('a')] },
+    ],
+  })
+  assert.equal(rows[0]?.title, 'Filmes do catálogo')
+  assert.equal(heroRow(rows)?.title, 'Filmes do catálogo')
+  assert.equal(homeHero(rows)?.id, 'a')
+})
 
 void test('the home follows the map: continue, Para você, moods, lists, releases, Aposta', () => {
   const rows = homeRows({ shelves, unfinished: [film('z')] })

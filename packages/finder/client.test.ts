@@ -73,6 +73,16 @@ await test('a paired viewer opens their first populated shelf with their playbac
   })
 })
 
+await test('a new viewer gets the setup invitation alongside titles, including an empty catalog', async () => {
+  for (const films of [[], [{ id: 'tt9000102', title: 'Sal e Ferrugem' }]]) {
+    const shelves = [{ slug: 'para-voce', title: 'Filmes do catálogo', films }]
+    const client = finderClient(async () => ({ invite: true, shelves }))
+    const shelf = await client.shelf('nova')
+    assert.deepEqual(shelf?.home, { invite: true, shelves })
+    assert.deepEqual(shelf?.films, films)
+  }
+})
+
 await test('a controller waits for the player, never retries and forgets stale state', async () => {
   const { liveController } = await import('./live.ts')
   let now = 0

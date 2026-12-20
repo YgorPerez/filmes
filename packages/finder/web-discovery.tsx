@@ -5,10 +5,11 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react'
 import { ProfilePicker, type Film } from './screens'
-import { withProgress, homeRows, type HomeRow } from './home'
+import { START_TASTE, withProgress, homeRows, type HomeRow } from './home'
 import { readLastViewers, rememberedViewers } from './last-viewers'
 import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
@@ -257,7 +258,11 @@ type Selection = {
   viewers: readonly Pick<Profile, 'person' | 'name' | 'child'>[]
   shelves: readonly { slug: string; title: string; films: readonly Film[] }[]
   /** The home's progress and, in a group, its recommendation (#1953). */
-  home?: { unfinished?: readonly HomeFilm[]; group?: readonly HomeFilm[] }
+  home?: {
+    invite?: boolean
+    unfinished?: readonly HomeFilm[]
+    group?: readonly HomeFilm[]
+  }
   groupShelf?: boolean
   page?: Discovery | null
 }
@@ -348,6 +353,7 @@ export function createWebDiscovery({
     play,
     refresh,
   }: BrowserProps) {
+    const [skipped, skip] = useState<string>()
     const { session, viewers, shelves, page = null } = selected
     const names = viewerNames.format(viewers.map((v) => v.name))
     const first = viewers[0]!.person
@@ -415,6 +421,19 @@ export function createWebDiscovery({
             <ChildLimit viewers={viewers} />
           </div>
         )}
+        {selected.home?.invite && skipped !== selected.chooser && (
+          <section className="mx-4 flex flex-col items-start gap-2 rounded-md bg-raised p-4">
+            <h2 className="text-title-m">{START_TASTE.title}</h2>
+            <p className="text-body-m text-fg-2">{START_TASTE.text}</p>
+            <button
+              type="button"
+              className={backClass}
+              onClick={() => skip(selected.chooser)}
+            >
+              {START_TASTE.dismiss}
+            </button>
+          </section>
+        )}
         <Home
           rows={homeRows({ shelves, unfinished, group })}
           href={(id) => path + '&filme=' + id}
@@ -426,6 +445,9 @@ export function createWebDiscovery({
               {session
                 ? 'Não encontramos filmes para este grupo.'
                 : 'Ainda não há Prateleiras para este perfil.'}
+              <a data-reload href={path} className={backClass}>
+                Tentar novamente
+              </a>
             </p>
           }
         />

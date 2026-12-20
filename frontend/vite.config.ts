@@ -191,14 +191,6 @@ export default defineConfig({
                   test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
                   priority: 7,
                 },
-                // Explore uses the same carousel as the streamed shelves.
-                // A row must never fetch the entire Friends screen.
-                {
-                  name: 'carousel',
-                  test: /\/ui\/ds\/shelf-row\.tsx$/,
-                  priority: 7,
-                  includeDependenciesRecursively: true,
-                },
                 // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
                 {

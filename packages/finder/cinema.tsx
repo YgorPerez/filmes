@@ -15,7 +15,14 @@ import { useViewport } from './viewport-root'
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
-import { cardInfo, homeLink, homeHero, homeRows, focusRow } from './home'
+import {
+  cardInfo,
+  homeLink,
+  heroRow,
+  homeRows,
+  focusRow,
+  START_TASTE,
+} from './home'
 import { seenStamp, type SeenMark } from './title-card'
 import { heroAction, titleFacts } from './title-facts'
 
@@ -484,10 +491,12 @@ function Preview({ film }: { film: Film }) {
  * as the Continuar assistindo card does (#2101, #2103). The TV's is the
  * preview of the focused card. */
 function Hero({
+  title,
   film,
   open,
   resume,
 }: {
+  title: string
   film: Film
   open: () => void
   resume: () => void
@@ -498,7 +507,7 @@ function Hero({
     <View style={{ gap: 10 }}>
       <Artwork film={film} wide />
       <View style={{ paddingHorizontal: 18, gap: 6 }}>
-        <Text className="text-caption text-brand-ink">Para você</Text>
+        <Text className="text-caption text-brand-ink">{title}</Text>
         <Text accessibilityRole="header" className="text-display text-fg">
           {film.title}
         </Text>
@@ -531,6 +540,7 @@ function Hero({
 }
 
 export function Catalog({
+  dismissInvitation,
   recovery,
   retry,
   shelf,
@@ -541,6 +551,7 @@ export function Catalog({
   resume,
   menu,
 }: {
+  dismissInvitation?: () => void
   recovery?: 'pending' | 'failed'
   retry?: () => void
   shelf: ShelfData
@@ -584,7 +595,8 @@ export function Catalog({
           unfinished: continuing,
         })
   }, [shelf])
-  const hero = homeHero(rows)
+  const lead = heroRow(rows)
+  const hero = lead?.films[0]
   const initial = focusRow(rows, selected, selectedRow)
   const start =
     initial?.films.find((f) => f.id === selected) ?? initial?.films[0]
@@ -655,7 +667,7 @@ export function Catalog({
             <Text className={body}>
               Abra Explorar para buscar filmes e séries ou mude de perfil.
             </Text>
-            {recovery === 'failed' && (
+            {retry && recovery !== 'pending' && (
               <Pressable
                 accessibilityRole="button"
                 className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-brand px-4 focus:border-fg"
@@ -670,8 +682,24 @@ export function Catalog({
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
         >
-          {!tv && hero && (
+          {dismissInvitation && (
+            <View className="gap-2 rounded-md bg-raised p-4">
+              <Text accessibilityRole="header" className={heading}>
+                {START_TASTE.title}
+              </Text>
+              <Text className={body}>{START_TASTE.text}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={dismissInvitation}
+                className="min-h-12 justify-center rounded-md border-[3px] border-transparent px-4 focus:border-fg"
+              >
+                <Text className={ink}>{START_TASTE.dismiss}</Text>
+              </Pressable>
+            </View>
+          )}
+          {!tv && lead && hero && (
             <Hero
+              title={lead.title}
               film={hero}
               open={() => select(hero)}
               resume={() => resume(hero)}

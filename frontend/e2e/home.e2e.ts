@@ -204,6 +204,22 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 })
 
+test('the first keyboard action pages the home shelf without a mouse', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a finger scrolls the native list')
+  await homeWithShelves(page)
+  const shelf = page.getByRole('region', { name: 'Para você' })
+  const previous = shelf.getByRole('button', { name: 'Anteriores' })
+  await expect(previous).toBeDisabled()
+  const first = shelf.locator('a[href^="/filme/"]').first()
+  await first.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(previous).toBeEnabled()
+  await page.keyboard.press('ArrowLeft')
+  await expect(previous).toBeDisabled()
+})
+
 test('the top bar keeps one edge on every tab, wide page or narrow', async ({
   page,
 }, info) => {

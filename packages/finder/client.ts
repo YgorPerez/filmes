@@ -90,6 +90,7 @@ export type ShelfData = {
   /** The home's rows as the server ordered them, with their slugs, and in
    * a group its recommendation (#1953). */
   home?: {
+    invite?: boolean
     shelves: readonly { slug?: string; title: string; films: readonly Film[] }[]
     group?: readonly Film[]
   }
@@ -632,10 +633,11 @@ export function finderClient(request: Request) {
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
     async shelf(person: string, attendees?: readonly string[]) {
-      const { shelves, unfinished } = (await request('prateleiras', {
+      const { shelves, unfinished, invite } = (await request('prateleiras', {
         person,
         ...(attendees && { attendees }),
       })) as {
+        invite?: boolean
         shelves: ShelfData[]
         unfinished?: ShelfData['unfinished']
       }
@@ -644,14 +646,14 @@ export function finderClient(request: Request) {
       const rows = shelves.filter(
         (row) => row !== shelf && row !== series && row.films.length,
       )
-      if (!shelf && !unfinished?.length) return null
+      if (!shelf && !unfinished?.length && !invite) return null
       return {
         ...(rows.length && { rows }),
         title: shelf?.title ?? '',
         films: shelf?.films ?? [],
         ...(series && series !== shelf && { series: series.films }),
         ...(unfinished && { unfinished }),
-        home: { shelves },
+        home: { shelves, ...(invite && { invite }) },
       }
     },
   }

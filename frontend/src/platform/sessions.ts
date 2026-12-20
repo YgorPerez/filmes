@@ -1,4 +1,5 @@
 import { playbackFractions } from './playback-fractions'
+import { shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import type {
@@ -76,7 +77,6 @@ import {
   type StaleSession,
   type SetupStep,
   type SetupStepState,
-  fewRatings,
   shelfPage,
   shelves,
   type RecommendedFilm,
@@ -2289,10 +2289,8 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 }
 
 // The home's Prateleiras (#654): the engine's `shelves` (#653) for the logged-in Dono, each film with its cover
-// (`filmCovers`). A Dono with fewer Notas than `[rating_percentile] min_ratings` gets none: her Recomendação still
-// reads her on the population's scale, and the home leaves the rows out. Each film carries her Nota prevista, when
-// the taste neighbours give one (#1228). Each shelf keeps up to 100 films, and `shelfPageView` reads them a page at a
-// time, for the row that loads more and the shelf's own page (#1479). Server only.
+// and her Nota prevista when the taste neighbours give one (#1228). Each shelf keeps up to 100 films, and
+// `shelfPageView` reads them a page at a time for the row and the shelf's own page (#1479). Server only.
 
 /** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0017). */
 export type ShelfFilm = TitleCard
@@ -2323,12 +2321,11 @@ export type ShelfPageView = {
 }
 
 export type HomeShelves = {
-  /** She has fewer Notas than the minimum: the home shows no row. */
-  readonly hidden: boolean
+  readonly failed?: boolean
   readonly shelves: ReadonlyArray<ShelfView>
 }
 
-const NONE: HomeShelves = { hidden: false, shelves: [] }
+const NONE: HomeShelves = { failed: true, shelves: [] }
 
 /** Her shelves; none when the engine refused them (the log says why). */
 async function homeShelves(
@@ -2336,21 +2333,20 @@ async function homeShelves(
   person: string,
 ): Promise<HomeShelves> {
   const options = { owner: person }
-  const few = valueOf(await engine.run(fewRatings({ person }), options))
-  if (few === null) return NONE
-  if (few) return { hidden: true, shelves: [] }
   const out = valueOf(await engine.run(shelves({ person }), options))
   if (out === null) return NONE
-  const draw = await drawing(
-    engine,
-    out.person,
-    out.shelves.flatMap((s) => s.films),
-  )
+  const [context, draw] = await Promise.all([
+    shelfContext(engine, person),
+    drawing(
+      engine,
+      out.person,
+      out.shelves.flatMap((s) => s.films),
+    ),
+  ])
   return {
-    hidden: false,
     shelves: out.shelves.map((s) => ({
       key: s.key,
-      title: s.title,
+      title: context.title(s.slug, s.title),
       slug: s.slug,
       total: s.total,
       films: s.films.flatMap(draw),
@@ -2408,10 +2404,13 @@ async function shelfPageView(
     return null
   }
   const page = outcome.output
-  const draw = await drawing(engine, page.person, page.films)
+  const [context, draw] = await Promise.all([
+    shelfContext(engine, person),
+    drawing(engine, page.person, page.films),
+  ])
   return {
     key: page.shelf.key,
-    title: page.shelf.title,
+    title: context.title(page.shelf.slug, page.shelf.title),
     slug: page.shelf.slug,
     total: page.shelf.total,
     films: page.films.flatMap(draw),
