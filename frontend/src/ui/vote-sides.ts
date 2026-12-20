@@ -64,14 +64,6 @@ export const VOTES = {
   /** The "vi" gestures (#378): up and down. */
   like: 'Vi e gostei',
   dislike: 'Vi e não gostei',
-  /** On a recap row and on the stickers, the same words as the buttons
-   * (round 4 of #420). */
-  recapLiked: 'Vi e gostei',
-  recapDisliked: 'Vi e não gostei',
-  stampNo: 'Não',
-  stampYes: 'Sim',
-  stampLike: 'Vi e gostei',
-  stampDislike: 'Vi e não gostei',
   /** Undoes the last card's Voto and shows that card again. */
   back: 'Desfazer',
   /** The way out of the deck, to the link's list; her Votos not sent are
