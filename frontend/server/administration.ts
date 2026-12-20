@@ -279,16 +279,10 @@ export function administration(
       const device = body.device
       const active = () =>
         sessions.get(device) === entry && entry.expires > now()
-      const approved = await authorize(
-        engine,
-        owner,
-        entry.household,
-        device,
-        active,
+      if (
+        !(await grantApproval(state, engine, owner, { entry, device, active }))
       )
-      if (!approved || !active() || entry.approved) return forbidden()
-      entry.approved = approved
-      entry.expires = now() + adminIdle
+        return forbidden()
       return response({ ok: true })
     },
     approve: (request: Request, engine: Engine, owner?: Owner | null) =>
@@ -355,18 +349,9 @@ async function approve(
   const form = await request.formData().catch(() => null)
   const attempt = pending(state, form)
   if (!attempt) return forbidden()
-  const { entry, device, active } = attempt
+  const { entry } = attempt
   if (entry.personal && entry.personal !== owner.person) return forbidden()
-  const approved = await authorize(
-    engine,
-    owner,
-    entry.household,
-    device,
-    active,
-  )
-  if (!approved || !active() || entry.approved) return forbidden()
-  entry.approved = approved
-  entry.expires = state.now() + adminIdle
+  if (!(await grantApproval(state, engine, owner, attempt))) return forbidden()
   return new Response(null, {
     status: 303,
     headers: {
@@ -625,4 +610,23 @@ async function personalChange(
     saved,
     proof: entry.proof,
   } satisfies AccountPage & { proof: string })
+}
+
+async function grantApproval(
+  state: State,
+  engine: Engine,
+  owner: Owner,
+  { entry, device, active }: NonNullable<ReturnType<typeof pending>>,
+) {
+  const approved = await authorize(
+    engine,
+    owner,
+    entry.household,
+    device,
+    active,
+  )
+  if (!approved || !active() || entry.approved) return false
+  entry.approved = approved
+  entry.expires = state.now() + adminIdle
+  return true
 }
