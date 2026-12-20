@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   freshScreen,
+  predictionOrder,
   recoveringShelves,
   opening,
   shellAfter,
@@ -174,4 +175,17 @@ void test('shelf recovery keeps browsing available, retries once and honors revo
     }, 'browse'),
   )
   assert.equal(calls, 1)
+})
+
+void test('phone keeps the browsed order until she accepts computed predictions', () => {
+  const old = { films: [{ id: 'a' }, { id: 'b' }], computing: true }
+  const next = { films: [{ id: 'b' }, { id: 'a' }], computing: false }
+  assert.deepEqual(predictionOrder(old, next, false), {
+    results: old,
+    offered: next,
+  })
+  assert.deepEqual(predictionOrder(old, next, true), { results: next })
+  assert.deepEqual(predictionOrder(old, { ...next, films: old.films }, false), {
+    results: { ...next, films: old.films },
+  })
 })
