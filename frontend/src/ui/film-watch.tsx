@@ -203,7 +203,13 @@ function useAppearanceSave(props: FilmPlayerProps) {
       if (target.person === latest.current.person) setUnsaved(!ok)
     })
   }, [])
-  return { save, unsaved }
+  const notice = unsaved && (
+    <p role="status">
+      A aparência da legenda vale só para esta reprodução. Não foi possível
+      salvar no perfil.
+    </p>
+  )
+  return { save, notice }
 }
 
 export function FilmPlayer({
@@ -215,7 +221,7 @@ export function FilmPlayer({
   const removal = useRemoval(props)
   const { source } = player
   const markers = useAudioMarkers(props, source)
-  const { save: saveAppearance, unsaved } = useAppearanceSave(props)
+  const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
@@ -250,12 +256,7 @@ export function FilmPlayer({
           />
         </Suspense>
       )}
-      {unsaved && (
-        <p role="status">
-          A aparência da legenda vale só para esta reprodução. Não foi possível
-          salvar no perfil.
-        </p>
-      )}
+      {notice}
       <SourceActions
         fullWidth={fullWidth}
         player={player}

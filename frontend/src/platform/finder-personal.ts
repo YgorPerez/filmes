@@ -248,26 +248,19 @@ export async function personalRequest(
   })
 }
 
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
 async function saveAppearance(
   request: Request,
   engine: Engine,
   person: string,
 ) {
   const body: unknown = await request.json().catch(() => null)
-  if (
-    !body ||
-    typeof body !== 'object' ||
-    !('person' in body) ||
-    body.person !== person
-  )
+  if (!record(body) || body.person !== person)
     return reply({ error: 'forbidden' }, 403)
-  if (
-    !('appearance' in body) ||
-    !body.appearance ||
-    typeof body.appearance !== 'object' ||
-    Array.isArray(body.appearance)
-  )
-    return reply({ error: 'invalid_request' }, 400)
+  if (!record(body.appearance)) return reply({ error: 'invalid_request' }, 400)
   const saved = await engine.run(
     subtitleAppearanceSet({ person, appearance: { ...body.appearance } }),
   )
