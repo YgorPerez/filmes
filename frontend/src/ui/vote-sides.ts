@@ -42,43 +42,9 @@ export const VOTES = {
   /** The "?" in the deck's bar (#420), which opens the tutorial again
    * (#1341). */
   help: 'Como votar',
-  /** The first-time tutorial (#1341): the example card plays each move
-   * and the button of that side lights up; nothing is voted. */
   tutorial: {
-    /** For screen readers: the screen shows a dot per step (#1415). */
     of: (n: number, total: number) => `Dica ${n} de ${total}`,
     card: 'Filme de exemplo',
-    yes: {
-      title: 'Sim',
-      touch: 'Arraste o cartão para a direita, ou toque em Sim.',
-      keys: 'Seta para a direita, ou o botão Sim.',
-    },
-    no: {
-      title: 'Não',
-      touch: 'Para a esquerda, ou toque em Não.',
-      keys: 'Seta para a esquerda, ou o botão Não.',
-    },
-    like: {
-      title: 'Vi e gostei',
-      touch: 'Para cima, se você já viu e gostou.',
-      keys: 'Seta para cima, se você já viu e gostou.',
-    },
-    dislike: {
-      title: 'Vi e não gostei',
-      touch: 'Para baixo, se já viu e não gostou.',
-      keys: 'Seta para baixo, se já viu e não gostou.',
-    },
-    rule: {
-      title: 'Antes de começar',
-      touch: 'Toque no cartão para ver mais sobre o filme.',
-      keys: 'A tecla i mostra mais sobre o filme.',
-    },
-    /** The rule, said on the last step. Starts with "Um", as the old
-     * legend did (#967). */
-    ruleText:
-      'Um não tira o filme da noite para todo mundo. Quando todos dão sim ao mesmo filme, deu match.',
-    next: 'Próximo',
-    start: 'Começar',
     skip: 'Pular',
   },
   /** Her own Nota prevista on the card: "previsto 8,3". */
@@ -416,6 +382,7 @@ type SwipeOptions = {
   /** The card's film: a new card starts at rest. */
   card: string
   answer: (vote: Vote, from: Point) => void
+  short?: () => void
   tap: () => void
   /** Off while the card flies. */
   enabled: boolean
@@ -424,7 +391,7 @@ type SwipeOptions = {
 /** The card dragged: it follows the finger along its axis, gets the
  * sticker of the answer near the line, and answers past it or with a
  * flick (`answer`, with where the card is). A tap opens the sheet. */
-export function useSwipe({ card, answer, tap, enabled }: SwipeOptions) {
+export function useSwipe({ card, answer, tap, enabled, short }: SwipeOptions) {
   const [dragged, setDragged] = useState({ card, at: STILL })
   const drag = dragged.card === card ? dragged.at : STILL
   const setDrag = (at: Point) => setDragged({ card, at })
@@ -462,6 +429,7 @@ export function useSwipe({ card, answer, tap, enabled }: SwipeOptions) {
       return
     }
     if (!at.axis && Math.hypot(raw.x, raw.y) < TAP) tap()
+    else short?.()
   }
   const onPointerCancel = () => {
     gesture.current = null
