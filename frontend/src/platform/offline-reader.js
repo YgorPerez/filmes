@@ -8,7 +8,7 @@ const back = retry.cloneNode()
 back.textContent = 'Voltar'
 back.onclick = () => history.back()
 retry.after(back)
-function restore() {
+function authorized() {
   const path = location.pathname + location.search
   const grant = JSON.parse(sessionStorage.getItem(key) ?? 'null')
   sessionStorage.removeItem(key)
@@ -25,13 +25,24 @@ function restore() {
   const pages = shelf.pages.filter(
     (item) => Date.now() - item.at < 7 * 86400000,
   )
+  return { pages, person }
+}
+function restore() {
+  const path = location.pathname + location.search
+  const shelf = authorized()
+  if (!shelf) return
+  const { pages, person } = shelf
   const page = pages.find((item) => item.path === path)
   const source =
     page ??
     (/^\/(?:filme|serie)\//u.test(path) &&
       pages.find((item) => item.links.some(([href]) => href === path)))
   if (!source) return
-  const title = page?.title ?? source.links.find(([href]) => href === path)[1]
+  const title = page?.title ?? new Map(source.links).get(path)
+  if (!title) return
+  show(title, page, source, person)
+}
+function show(title, page, source, person) {
   document.title = title
   main.querySelector('h1').textContent = title.replace(/ · Finder$/u, '')
   main.querySelector('p').textContent =
@@ -39,6 +50,10 @@ function restore() {
     ' em ' +
     new Date(source.at).toLocaleString('pt-BR') +
     ' · Somente leitura'
+  renderContent(page, person)
+  monitor(source, person, page)
+}
+function renderContent(page, person) {
   const content = document.createElement('section')
   content.style.whiteSpace = 'pre-line'
   if (page) content.append(page.text)
@@ -61,6 +76,8 @@ function restore() {
     content.append(link)
   }
   main.append(content)
+}
+function monitor(source, person, page) {
   // Keep the reader's place when connectivity returns. Only an explicit
   // request replaces the saved order with today's results.
   if (page && location.pathname === '/explorar') {

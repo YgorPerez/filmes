@@ -142,7 +142,8 @@ ${reader}</script></body></html>`
 /** The service worker: web push handlers plus the minimal offline fallback
  * (`/sem-conexao`). Independent of CSS/asset hashes so deploys do not thrash
  * the cache (#1736). */
-const SERVICE_WORKER = `${workerPush}\n${worker}`
+import { APP_PAGE } from '#/content/offline-path'
+const SERVICE_WORKER = `const APP_PAGE = ${APP_PAGE.toString()};\n${workerPush}\n${worker}`
 
 /** A data URL's bytes (what `?inline` gives). */
 const pwaBytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> =>

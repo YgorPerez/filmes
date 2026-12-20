@@ -64,6 +64,20 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
+                // Keep the small routes that open the same settings or
+                // import screens together instead of repeating their imports.
+                {
+                  name: 'account-pages',
+                  test: /\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  name: 'transfer-pages',
+                  test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 {
                   // Pairing and Casa management both render the household UI.
                   name: 'household',
@@ -83,7 +97,7 @@ export default defineConfig({
                 },
                 {
                   name: 'vendor',
-                  test: /node_modules\/(?:tailwind-merge|@tanstack\/(?:react-router|router-core|history|react-store|store|react-query|query-core)|seroval|seroval-plugins|cookie-es|use-sync-external-store)\//,
+                  test: /node_modules\/(?:tailwind-merge|@tanstack\/(?:react-router|router-core|start-client-core|history|react-store|store|react-query|query-core)|seroval|seroval-plugins|cookie-es|use-sync-external-store)\//,
                   tags: ['$initial'],
                   priority: 20,
                 },
@@ -157,10 +171,10 @@ export default defineConfig({
                 },
                 {
                   // Friends and Explore share the list controls. Keep filters
-                  // and the rating scale here so Explore only adds its grid
+                  // and forms here so Explore only adds its grid
                   // and the carousel, which the Histórico Feed no longer uses.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

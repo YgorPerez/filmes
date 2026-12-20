@@ -61,9 +61,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(bounded(request, 10000))
     return
   }
-  if (request.mode !== 'navigate') return
+  if (request.mode !== 'navigate' || !APP_PAGE.test(url.pathname)) return
   event.respondWith(
-    bounded(request, 3000).catch(() =>
+    navigate(event).catch(() =>
       caches.match(OFFLINE).then((page) => page ?? Response.error()),
     ),
   )
@@ -127,4 +127,20 @@ function bounded(request, ms) {
   return fetch(request, {
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(ms)]),
   })
+}
+
+// Never put a deadline on a download, API, auth flow or arbitrary HTML.
+// APP_PAGE is shared with the outgoing document (pwa.ts).
+async function navigate({ request }) {
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  request.signal.addEventListener('abort', cancel, { once: true })
+  const deadline = setTimeout(cancel, 10000)
+  try {
+    return await fetch(request, { signal: controller.signal })
+  } finally {
+    // A timeout signal left attached here would also abort a successful stream.
+    clearTimeout(deadline)
+    request.signal.removeEventListener('abort', cancel)
+  }
 }

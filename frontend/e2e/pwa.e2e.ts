@@ -3,7 +3,22 @@
 // offline page a navigation without network gets. The manifest's fields
 // and icons are `src/platform/pwa.test.ts`'s.
 
+import type { Page } from '@playwright/test'
 import { expect, test, loginAsBruno, tab, snap } from './support'
+
+// Installing the worker and writing a page are independent. Disconnect
+// only after the browser has persisted the page under test.
+async function saved(page: Page) {
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await page.waitForFunction(() => {
+    const shelf = JSON.parse(
+      localStorage.getItem('finder.pages.v1') ?? 'null',
+    ) as { pages: { path: string }[] } | null
+    return shelf?.pages.some(
+      (item) => item.path === location.pathname + location.search,
+    )
+  })
+}
 
 test('Chrome finds nothing that keeps the app from being installed', async ({
   page,
@@ -51,7 +66,7 @@ test(
   { tag: '@layout' },
   async ({ page, context }, info) => {
     await page.goto('/explorar')
-    await page.evaluate(async () => navigator.serviceWorker.ready)
+    await saved(page)
     const film = page
       .locator('[aria-label="Filmes"] a[href^="/filme/"]')
       .first()
@@ -92,10 +107,11 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
 }) => {
   await loginAsBruno(page)
   await page.goto('/voce')
-  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await saved(page)
   await expect(page.locator('h1')).toContainText('Bruno')
   const response = await page.goto('/filme/tt9000601')
   expect(response?.headers()['cache-control']).toContain('no-store')
+  await saved(page)
   await context.setOffline(true)
   await tab(page, 'Você').click()
   await expect(page.getByText(/Cópia salva/)).toBeVisible()
@@ -111,7 +127,7 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
 
 test('a saved page expires after a week', async ({ page, context }) => {
   await page.goto('/explorar')
-  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await saved(page)
   await context.setOffline(true)
   await page.reload()
   await expect(page.getByText(/Cópia salva/)).toBeVisible()
@@ -140,4 +156,42 @@ test.describe('client navigation', () => {
     await page.getByRole('button', { name: 'Voltar', exact: true }).click()
     await expect(page).toHaveURL(/\/voce$/)
   })
+})
+
+test('a controlled document can still open after the warning', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/explorar')
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  const release = Promise.withResolvers<void>()
+  await context.route('**/filme/tt9000601', async (route) => {
+    await release.promise
+    await route.continue()
+  })
+  try {
+    // Playwright locators wait for the new document to commit. Observe
+    // the controls on the outgoing page while that request is pending.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const warning = document.querySelector('[role=alert]')?.textContent
+            if (
+              warning?.includes('A página está demorando.') &&
+              warning.includes('Tentar de novo') &&
+              warning.includes('Voltar')
+            ) {
+              observer.disconnect()
+              resolve()
+            }
+          })
+          observer.observe(document.body, { childList: true, subtree: true })
+          location.assign('/filme/tt9000601')
+        }),
+    )
+  } finally {
+    release.resolve()
+  }
+  await expect(page.locator('h1')).toContainText('Pequenos Milagres')
 })

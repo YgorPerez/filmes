@@ -865,6 +865,9 @@ describe('pwa', () => {
       return network(request.url, init?.signal ?? undefined)
     }
     runInNewContext(source, {
+      setTimeout,
+      clearTimeout,
+      AbortController,
       AbortSignal: {
         timeout,
         any: (signals: AbortSignal[]) => AbortSignal.any(signals),
@@ -941,18 +944,62 @@ describe('pwa', () => {
       ).not.toContain('reload')
     })
 
-    it('ends a stalled document at the recovery deadline and bounds loader reads', async () => {
+    it('accepts slow headers and leaves the stream alone', async () => {
+      vi.useFakeTimers()
+      try {
+        const pending = Promise.withResolvers<Response>()
+        const body = new TransformStream<Uint8Array, Uint8Array>()
+        const worker = await startWorker((_url, signal) => {
+          signal?.addEventListener('abort', () => {
+            pending.reject(signal.reason)
+            void body.writable.abort()
+          })
+          return pending.promise
+        })
+        const result = worker.get('/explorar', 'navigate')
+        await vi.advanceTimersByTimeAsync(6000)
+        pending.resolve(new Response(body.readable))
+        const response = await result
+        await vi.advanceTimersByTimeAsync(5000)
+        const text = response!.text()
+        const writer = body.writable.getWriter()
+        await writer.write(new TextEncoder().encode('complete'))
+        await writer.close()
+        expect(await text).toBe('complete')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('expires a document at ten seconds and ignores unrelated navigations', async () => {
+      vi.useFakeTimers()
+      try {
+        const worker = await startWorker(
+          (_url, signal) =>
+            new Promise((_resolve, reject) =>
+              signal?.addEventListener('abort', () => reject(signal.reason)),
+            ),
+        )
+        await worker.lifecycle('install')
+        expect(await worker.get('/meus-dados.zip', 'navigate')).toBeNull()
+        expect(await worker.get('/api/file', 'navigate')).toBeNull()
+        const result = worker.get('/explorar', 'navigate')
+        await vi.advanceTimersByTimeAsync(9999)
+        expect(await Promise.race([result, Promise.resolve('waiting')])).toBe(
+          'waiting',
+        )
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await (await result)?.text()).toContain('precached')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('bounds loader reads', async () => {
       const worker = await startWorker(
-        (_url, signal) => {
-          if (!signal) return new Response('unbounded')
-          return Promise.reject(signal.reason)
-        },
+        (_url, signal) => Promise.reject(signal?.reason),
         (ms) => AbortSignal.abort(ms),
       )
-      await worker.lifecycle('install')
-      expect(
-        await (await worker.get('/explorar', 'navigate'))?.text(),
-      ).toContain('precached')
       await expect(worker.get('/_serverFn/read')).rejects.toBe(10000)
     })
 

@@ -1,4 +1,3 @@
-import { NavigationRecovery } from '#/ui/navigation-recovery'
 import type { QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
@@ -14,12 +13,11 @@ import css from '../styles.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
 import { ownerQuery } from '#/content/owner'
-import { useSavedPages } from '#/ui/saved-pages'
+import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
-import { useServiceWorker } from '#/ui/page-pending'
-import { titleOf } from '#/ui/page-pending'
+import { useServiceWorker, titleOf } from '#/ui/page-pending'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -118,7 +116,6 @@ function Root() {
     pathname === '/explorar' ||
     pathname.startsWith('/filme/') ||
     pathname.startsWith('/serie/')
-  useSavedPages(Route.useRouteContext().owner?.person ?? null)
   useServiceWorker()
   useTrackCameFrom()
   return (
