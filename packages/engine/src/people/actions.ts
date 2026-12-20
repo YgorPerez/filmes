@@ -725,21 +725,15 @@ export const personSeen = (
     }),
   )
 
-// The swipe's first-time tutorial (#1341): the Link da Sessão shows each version once per Pessoa. Whoever finished or
-// skipped it has the day in her file (`swipe_tutorial:`), so no device nor Session shows it again. The link writes
-// it as it writes her Votos, signed by the Session's Dono (ADR 0005); a logged-in Dono writes her own.
-
-const swipeTutorialVersion = 'four-gestures'
+// The Link da Sessão remembers completion or skip per person and version.
+const tutorialVersion = 'four-gestures'
 const tutorialDate = (p: Person) =>
-  p.swipeTutorialVersion === swipeTutorialVersion
-    ? (p.swipeTutorial ?? null)
-    : null
+  p.swipeTutorialVersion === tutorialVersion ? (p.swipeTutorial ?? null) : null
 
 export interface SwipeTutorialInput {
   /** Slug, name or alias of who saw it. */
   readonly person: string
-  /** The slug of who signs the write: the Session's Dono on the link,
-   * herself when she is logged in; none, the engine. */
+  /** Signer slug: session owner on the Link, self when logged in, otherwise the engine. */
   readonly by?: string
 }
 
@@ -755,8 +749,7 @@ export interface SwipeTutorialResult {
 export const swipeTutorialSeen = (person: string) =>
   Effect.map(resolvePerson(person), tutorialDate)
 
-/** Keeps that she finished or skipped the tutorial; a second time
- * changes nothing. */
+/** Save only the first completion or skip of this version. */
 export const swipeTutorialDone = (
   input: SwipeTutorialInput,
 ): Effect.Effect<SwipeTutorialResult, PersonWriteError, PersonServices> =>
@@ -765,7 +758,7 @@ export const swipeTutorialDone = (
     const seen = tutorialDate(person)
     if (seen !== null) return { person: person.slug, date: seen, new: false }
     const date = yield* requestToday
-    const tutorial = { swipeTutorial: date, swipeTutorialVersion }
+    const mark = { swipeTutorial: date, swipeTutorialVersion: tutorialVersion }
     const author =
       input.by === undefined
         ? ENGINE_AUTHOR
@@ -776,7 +769,7 @@ export const swipeTutorialDone = (
     yield* writePerson(
       { author },
       `pessoa tutorial do swipe ${person.slug}`,
-      (db) => savePersonAndSync(db, { ...person, ...tutorial }),
+      (db) => savePersonAndSync(db, { ...person, ...mark }),
     )
     return { person: person.slug, date, new: true }
   })
