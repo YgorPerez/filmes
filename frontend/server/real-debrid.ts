@@ -1,5 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
-import { playbackFile, untried } from './playback-file'
+import { playbackFile, remainingFiles, untried } from './playback-file'
 import { addons as listed } from './addons/index'
 import {
   AddonFailure,
@@ -7,8 +7,9 @@ import {
   type Media,
   type Stream,
 } from './addons/stremio'
-import { AUTOMATIC_SOURCES } from '@filmes/finder/playback-recovery'
 import { browserPlays, discover, rank, type Ranking } from './sources'
+// Older clients cannot consume a continuation and expect a bounded batch.
+const LEGACY_BATCH = 2
 const api = 'https://api.real-debrid.com/rest/1.0/'
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -57,6 +58,7 @@ function rejectionReason(
 ) {
   if (status === 401) return 'invalid_key'
   if (status === 403) return 'provider_denied'
+  if (candidate && status === 451) return 'no_source'
   if (
     candidate &&
     status !== 429 &&
@@ -201,13 +203,14 @@ async function unrestricted(
     !/^https:\/\/real-debrid\.com\/d\/[a-z0-9_-]+$/i.test(link)
   )
     fail('no_source')
-  if (attempted.has(link)) fail('no_source')
-  attempted.add(link)
+  const id = playbackFile({ url: link })
+  if (attempted.has(id)) fail('no_source')
+  attempted.add(id)
   const { data: result } = await call(key, signal, 'link', 'unrestrict/link', {
     link,
     remote: '0',
   })
-  return result.download
+  return { url: result.download, linkId: id }
 }
 function availableFiles(data: Record<string, unknown>) {
   if (!Array.isArray(data.files) || !data.files.length) return
@@ -251,6 +254,12 @@ async function held(key: string, signal: AbortSignal) {
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + key },
     })
+    if ([401, 403, 429, 451].includes(reply.status) || reply.status >= 500)
+      throw new ProviderFailure(
+        rejectionReason(reply.status, undefined, false),
+        'account/rejected',
+        reply.status,
+      )
     const rows: unknown = reply.ok ? await reply.json() : []
     if (!Array.isArray(rows)) return new Set<string>()
     return new Set(
@@ -262,11 +271,16 @@ async function held(key: string, signal: AbortSignal) {
           : [],
       ),
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof ProviderFailure) throw error
     return new Set<string>()
   }
 }
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
+  signal?: AbortSignal
+  step?: boolean
+  links?: string[]
+  blocked?: ReadonlySet<string>
   manual?: boolean
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
@@ -318,7 +332,10 @@ function restrictedFile(error: ProviderFailure) {
 }
 
 function rejectedFile(error: unknown): error is ProviderFailure {
-  if (!(error instanceof ProviderFailure) || error.upstreamCode === undefined)
+  if (
+    !(error instanceof ProviderFailure) ||
+    (error.upstreamCode === undefined && error.upstreamStatus !== 451)
+  )
     return false
   console.warn(
     'Finder resolver no_source',
@@ -327,6 +344,23 @@ function rejectedFile(error: unknown): error is ProviderFailure {
     error.upstreamCode,
   )
   return true
+}
+
+function candidateFailure(
+  error: unknown,
+  selected: Stream,
+  rejected: Set<string>,
+  previous: string,
+) {
+  const why = reason(error)
+  if (why === 'preparing') return why
+  if (why !== 'no_source') throw error
+  if (rejectedFile(error)) {
+    rejected.add(playbackFile(selected))
+    if (previous !== 'preparing' && restrictedFile(error))
+      return 'file_restricted'
+  }
+  return previous
 }
 
 /** The first of `candidates` whose file Real-Debrid opens (#2092): a dead
@@ -338,28 +372,55 @@ async function firstOpening(
   candidates: (Stream & { next: number })[],
   key: string,
   signal: AbortSignal,
+  options: SourceOptions,
 ) {
-  const attempted = new Set<string>()
+  const attempted = new Set<string>(options.links)
   const rejected = new Set<string>()
-  let restricted = false
-  let preparing = false
+  let failure = 'no_source'
   for (const [skipped, selected] of candidates.entries()) {
     try {
-      const url = await readLink(selected, key, signal, attempted)
-      return { selected, url, skipped, rejected }
+      const { url, linkId } = await readLink(selected, key, signal, attempted)
+      return { selected, url, linkId, skipped, rejected }
     } catch (error) {
-      const why = reason(error)
-      if (why !== 'no_source' && why !== 'preparing') throw error
-      if (rejectedFile(error)) {
-        rejected.add(playbackFile(selected))
-        restricted ||= restrictedFile(error)
-      }
-      preparing ||= why === 'preparing'
+      failure = candidateFailure(error, selected, rejected, failure)
+      if (options.step)
+        return {
+          advance: {
+            fileId: playbackFile(selected),
+            next: selected.next,
+            reason: failure,
+            links: [...attempted],
+            remaining: remainingFiles(candidates),
+          },
+        }
     }
   }
-  if (preparing) fail('preparing')
-  throw new Tried(candidates.length, restricted)
+  if (failure === 'preparing') fail('preparing')
+  throw new Tried(candidates.length, failure === 'file_restricted')
 }
+async function rankedCandidates(
+  media: Media,
+  key: string,
+  options: SourceOptions,
+  from: readonly Addon[],
+) {
+  const deadline = AbortSignal.timeout(15000)
+  const signal = options.signal
+    ? AbortSignal.any([deadline, options.signal])
+    : deadline
+  const [streams, cached] = await Promise.all([
+    // The public listing can have other waiters. Only cancel this play’s private work.
+    discover(media, deadline, from),
+    held(key, signal),
+  ])
+  const choices = numbered(rank(streams, { ...options, debrid: true, cached }))
+  const allowed = options.blocked?.size
+    ? choices.filter((c) => !options.blocked?.has(playbackFile(c)))
+    : choices
+  const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
+  return { allowed, compatible, signal }
+}
+
 export async function resolveAddon(
   media: Media,
   key: string,
@@ -368,30 +429,33 @@ export async function resolveAddon(
   from: readonly Addon[] = listed,
 ) {
   try {
-    const signal = AbortSignal.timeout(15000)
-    const [streams, cached] = await Promise.all([
-      discover(media, signal, from),
-      held(key, signal),
-    ])
-    const choices = numbered(
-      rank(streams, { ...options, debrid: true, cached }),
-    )
-    const compatible = choices.filter((s) =>
-      compatibleTorrent(s, media, options),
+    const { allowed, compatible, signal } = await rankedCandidates(
+      media,
+      key,
+      options,
+      from,
     )
     if (!compatible.length) return fail('no_source')
     const denied = await authorize()
     if (denied) return denied
-    const { selected, url, skipped, rejected } = await firstOpening(
-      compatible.slice(0, media.from > 0 ? 1 : AUTOMATIC_SOURCES),
+    signal.throwIfAborted()
+    const opened = await firstOpening(
+      options.step
+        ? compatible
+        : compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH),
       key,
       signal,
+      options,
     )
+    if (opened.advance) return { advance: opened.advance }
+    const { selected, url, skipped, rejected } = opened
     return {
       url,
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+      linkId: options.step ? opened.linkId : undefined,
+      remaining: options.step ? remainingFiles(compatible) : undefined,
       fileId: options.failedFiles && playbackFile(selected),
       next: selected.next,
       /** Sources before it that did not open (#2092). */
@@ -401,20 +465,20 @@ export async function resolveAddon(
       /** A browser opens it as it is; otherwise it goes through the remux. */
       native: browserPlays(selected),
       choices: rejected.size
-        ? choices.filter((c) => !rejected.has(playbackFile(c)))
-        : choices,
+        ? allowed.filter((c) => !rejected.has(playbackFile(c)))
+        : allowed,
       rejectedFiles: rejected.size ? [...rejected] : undefined,
     }
   } catch (error) {
-    return {
-      error: reason(error),
-      diagnostic:
-        error instanceof ProviderFailure ? error.diagnostic : undefined,
-      upstreamCode:
-        error instanceof ProviderFailure ? error.upstreamCode : undefined,
-      upstreamStatus:
-        error instanceof ProviderFailure ? error.upstreamStatus : undefined,
-      tried: error instanceof Tried ? error.tried : undefined,
-    }
+    return { error: reason(error), ...resolutionDiagnostic(error) }
+  }
+}
+function resolutionDiagnostic(error: unknown) {
+  const provider = error instanceof ProviderFailure ? error : undefined
+  return {
+    diagnostic: provider?.diagnostic,
+    upstreamCode: provider?.upstreamCode,
+    upstreamStatus: provider?.upstreamStatus,
+    tried: error instanceof Tried ? error.tried : undefined,
   }
 }

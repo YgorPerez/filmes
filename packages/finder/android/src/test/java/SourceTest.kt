@@ -600,19 +600,19 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilTheLimitThenAsks() {
+    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilExhaustedThenAsks() {
         // #2092: a few files that do not open are switched on their own, then she chooses.
-        for (n in 1..PlaybackRecovery.AUTOMATIC_SOURCES) {
+        for (n in 1..3) {
             phone.answer(source(n).put("manualFallback", true).put("sources", org.json.JSONArray(listOf(1, 2, 3))))
             if (n > 1) assertTrue(screen.allViews.filterIsInstance<TextView>().any {
                 it.text.startsWith(PlaybackRecovery.switchedNote(n - 1)!!)
             })
             error()
-            assertEquals(minOf(n + 1, PlaybackRecovery.AUTOMATIC_SOURCES), phone.resolutions)
+            assertEquals(minOf(n + 1, 3), phone.resolutions)
         }
         assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.text == "Tentamos ${PlaybackRecovery.AUTOMATIC_SOURCES} fontes deste filme e nenhuma abriu."
+            it.text == "Tentamos 3 fontes deste filme e nenhuma abriu."
         })
         controller.destroy()
     }
@@ -1319,18 +1319,22 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun renderedReplacementUsesNormalFallbackInsteadOfReopeningTheOldSource() {
+    @Test fun phoneKeepsTheRenderedManualChoice() = manualChoice(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvKeepsTheRenderedManualChoice() = manualChoice(true)
+
+    private fun manualChoice(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         start()
         switch()
-        phone.answer(source(2))
+        assertTrue(phone.request.getBoolean("manual"))
+        phone.answer(source(2).put("sources", org.json.JSONArray("[1,2,3]")))
         ready()
         PlayerEvents.listener.onRenderedFirstFrame()
         error()
-        phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")))
-        assertEquals("https://fixture.test/3", player.url)
-        ready()
-        // The player says which source took over, and why (#2097).
-        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3", ShadowToast.getTextOfLatestToast())
+        assertEquals(2, phone.resolutions)
+        shownButton("Trocar fonte")
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -1366,7 +1370,7 @@ class SourceTest {
     private fun retryAfterMediaFailure(television: Boolean) {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
-        phone.answer(source(2).put("fileId", "broken").put("rejectedFiles", org.json.JSONArray("""["refused"]""")))
+        phone.answer(source(2).put("fileId", "broken").put("linkId", "opaque").put("rejectedFiles", org.json.JSONArray("""["refused"]""")))
         ready()
         player.seekTo(13000)
         error()
@@ -1374,6 +1378,7 @@ class SourceTest {
         phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
         shownButton("Tentar novamente").performClick()
         assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertEquals("""["opaque"]""", phone.request.getJSONArray("links").toString())
         phone.answer(source(1).put("fileId", "backup"))
         ready()
         assertEquals("https://fixture.test/1", player.url)
@@ -1444,14 +1449,65 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun automaticReplacementMayMoveBeforeTheFailedFileButStopsAtTheBound() {
-        phone.answer(source(2).put("fileId", "broken"))
+    @Test fun automaticReplacementMayMoveBeforeTheFailedFileAndReachAThirdFile() {
+        phone.answer(source(2).put("fileId", "broken").put("remaining", 2))
         ready()
         error()
-        phone.answer(source(1).put("fileId", "backup"))
+        phone.answer(source(1).put("fileId", "backup").put("remaining", 1))
         ready()
         assertEquals("https://fixture.test/1", player.url)
         error()
+        assertEquals(3, phone.resolutions)
+        phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")).put("fileId", "third").put("remaining", 0))
+        ready()
+        assertEquals("https://fixture.test/3", player.url)
+        error()
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Test fun phoneCancelDuringResolutionIgnoresTheLateAnswer() = cancelDuringResolution(false)
+
+    @Test fun tvCancelDuringResolutionIgnoresTheLateAnswer() = cancelDuringResolution(true)
+
+    private fun cancelDuringResolution(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        phone.answer(JSONObject("""{"advance":{"next":1,"fileId":"blocked","reason":"file_restricted","remaining":2}}"""))
+        assertEquals("""["blocked"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativa 2") })
+        val cancel = shownButton("Cancelar")
+        if (tv) {
+            assertTrue(cancel.hasFocus())
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                phone.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+        } else cancel.performClick()
+        phone.answer(source(2))
+        assertTrue(phone.isFinishing)
+        assertEquals(2, phone.resolutions)
+    }
+
+    @org.robolectric.annotation.Implements(StallWatch::class)
+    class Stalled {
+        @org.robolectric.annotation.Implementation
+        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean) = true
+    }
+
+    @org.robolectric.annotation.Implements(FinderRequests::class)
+    class PendingResolver {
+        companion object { var cancelled = false }
+        @org.robolectric.annotation.Implementation fun cancelResolution() { cancelled = true }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class, Stalled::class, PendingResolver::class])
+    @Test fun choosingDuringStallRecoveryCancelsTheReplacementAndIgnoresItsReply() {
+        PendingResolver.cancelled = false
+        start()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals(2, phone.resolutions)
+        shownButton("Escolher fonte").performClick()
+        assertTrue(PendingResolver.cancelled)
+        phone.answer(source(2))
+        assertTrue(views.isEmpty())
         assertEquals(2, phone.resolutions)
     }
 

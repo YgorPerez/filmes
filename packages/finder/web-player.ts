@@ -15,8 +15,7 @@ import {
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
   switchedNote,
-  AUTOMATIC_SOURCES,
-  tryNextSource,
+  attemptNote,
   stallWatch,
   type RecoveryAction,
 } from './playback-recovery'
@@ -565,6 +564,7 @@ export type Source = {
   nextEpisode?: { episode: string; code: string; title: string }
   url: string
   fileId?: string
+  linkId?: string
   rejectedFiles?: string[]
   next: number
   sources: number[]
@@ -586,14 +586,14 @@ export type Source = {
   needsEmbedded?: boolean
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
-   * is. Either falls back to the next source once on its own, then hands
-   * off. */
+   * is. */
   container?: 'remux' | 'direct'
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
   file?: string
-  /** The automatic budget is spent or the viewer picked this file. */
-  retried?: boolean
+  /** The viewer picked this file. */
+  manual?: boolean
+  remaining?: number
   /** Played in place of a source that would not open. */
   replaced?: boolean
   /** Sources the server skipped before this one: their files did not open
@@ -657,7 +657,10 @@ async function send(url: string, action: string, init: RequestInit) {
   try {
     return await fetch(url, {
       ...init,
-      signal: AbortSignal.timeout(RESOLVER_TIMEOUT_MS),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(RESOLVER_TIMEOUT_MS),
+        ...(init.signal ? [init.signal] : []),
+      ]),
     })
   } catch (error) {
     throw new PlaybackProblem(transportFailure(error))
@@ -675,6 +678,7 @@ async function post(
     | 'aparencia',
   data: object,
   trace?: ResolverTrace,
+  signal?: AbortSignal,
 ) {
   const response = await send(
     (shared ? '/api/casa/' : '/api/tv/') + action,
@@ -696,6 +700,7 @@ async function post(
               attendees: shared?.viewers.map((v) => v.person) ?? [person],
             }),
       }),
+      signal,
       keepalive: action === 'posicao',
     },
   ).catch((error: unknown) => {
@@ -939,7 +944,7 @@ function failureOf(
     others: (source?.sources.length ?? 0) > 1,
     status: answered ? error.status : undefined,
   })
-  console.warn('Playback failed', details, error)
+  console.warn('Playback failed', details)
   return { mediaFailed, message, actions, details }
 }
 
@@ -986,11 +991,28 @@ function useSource(
   /** Sources of this play that did not open in the browser (#2092). */
   const failedFiles = useRef(new Set<string>())
   const tried = useRef(0)
-  const stalled = useRef(0)
   const revision = useRef(0)
+  const controller = useRef<AbortController | null>(null)
+  const links = useRef<string[]>([])
+  const blocked = useRef(new Set<string>())
+  const preparing = useRef(new Set<string>())
+  useEffect(
+    () => () => {
+      revision.current++
+      controller.current?.abort()
+    },
+    [],
+  )
+  const stalled = useRef(0)
   const [recovering, setRecovering] = useState('')
   function stopRecovery(choose: boolean) {
-    if (!choose) failedFiles.current.clear()
+    controller.current?.abort()
+    if (!choose) {
+      failedFiles.current.clear()
+      links.current = []
+      blocked.current.clear()
+      preparing.current.clear()
+    }
     revision.current++
     setPending(false)
     setRecovering('')
@@ -1035,6 +1057,8 @@ function useSource(
   function mediaFailure(trigger: 'silent' | 'stalled' | 'error') {
     trace.media(trigger)
     if (source?.fileId) failedFiles.current.add(source.fileId)
+    if (source?.linkId && !links.current.includes(source.linkId))
+      links.current.push(source.linkId)
   }
   async function play(
     from: number,
@@ -1047,23 +1071,34 @@ function useSource(
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
     if (!mediaFailed) {
+      preparing.current.clear()
       stalled.current = 0
       setRecovering('')
     }
-    // Only a player failure rules out a file. A resolver error leaves the
-    // same candidates available for retry, even after the list changes.
-    const picked = manual && !!failure?.mediaFailed
+    // Preparation is temporary. Keep confirmed failures across explicit retries.
+    const work = new AbortController()
+    controller.current?.abort()
+    controller.current = work
     const recovery = {
-      failedFiles: manual ? [] : [...failedFiles.current],
-      manual: picked || undefined,
+      failedFiles: manual ? [] : [...failedFiles.current, ...preparing.current],
+      blocked: blocked.current,
+      manual: manual || undefined,
+      remaining: mediaFailed ? source?.remaining : undefined,
+      signal: work.signal,
+      links: manual ? [] : links.current,
+      progress: () => setRecovering(attemptNote(tried.current + 1)),
+      exclude: (id: string, reason: string) => {
+        if (reason === 'preparing') preparing.current.add(id)
+        else failedFiles.current.add(id)
+        if (reason === 'file_restricted') blocked.current.add(id)
+      },
+      skipped: () => {
+        tried.current++
+      },
     }
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
-    if (
-      mediaFailed &&
-      source &&
-      (source.retried || !tryNextSource(tried.current))
-    ) {
+    if (mediaFailed && source && (source.manual || source.remaining === 0)) {
       setFailure(handoff(props, source))
       return
     }
@@ -1093,7 +1128,7 @@ function useSource(
           )
         )
           throw error
-        if (picked || version !== revision.current) throw error
+        if (manual || version !== revision.current) throw error
         return engine.resolve(from, quality, {
           ...recovery,
           trace: trace.begin('retry'),
@@ -1104,7 +1139,7 @@ function useSource(
     try {
       chosen = {
         ...(await resolve()),
-        ...((picked || mediaFailed) && { retried: true }),
+        ...(manual && { manual: true }),
         // The player says the last one did not open (#2052), or that the
         // one she chose took over (#2097).
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
@@ -1120,6 +1155,8 @@ function useSource(
       return
     }
     if (version !== revision.current) return
+    stalled.current = 0
+    setRecovering('')
     for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
     await resume(chosen, quality, version)
     if (version === revision.current) setPending(false)
@@ -1157,7 +1194,7 @@ function useSource(
   function stalledVideo(video: HTMLVideoElement) {
     if (!source || pending || failure) return
     remember()
-    if (source.retried) {
+    if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
       return setFailure(handoff(props, source))
     }
@@ -1169,7 +1206,7 @@ function useSource(
       })
       setRecovering('Sem progresso. Tentando a mesma fonte novamente.')
       video.load()
-    } else if (attempt === 1 && source.sources.some((n) => n > source.next)) {
+    } else if (attempt === 1 && source.remaining !== 0) {
       setRecovering('Tentando outra fonte compatível.')
       void play(source.next, true, undefined, 'stalled')
     } else {
@@ -1196,13 +1233,11 @@ function useSource(
     stalledVideo,
     recovering,
     stopRecovery,
-    recovered: () => setRecovering(''),
+    recovered: () => {
+      if (!pending) setRecovering('')
+    },
   }
 }
-
-/** How many torrents a play tries before giving up: each one without peers
- * or metadata takes the engine a while. */
-const TORRENT_TRIES = AUTOMATIC_SOURCES
 
 /** The engine on this computer (#1938), asked only once a play needs it: a
  * torrent for a Casa without Real-Debrid, or a remux for a file the browser
@@ -1232,8 +1267,19 @@ function useEngineService() {
     else rememberLocalService(browserStorage(), found)
     return found
   }
-  async function open(local: LocalService, source: LocalSource) {
-    const url = await openLocal(local, source)
+  async function open(
+    local: LocalService,
+    source: LocalSource,
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted()
+    const url = await openLocal(local, source, (input, init) =>
+      fetch(input, { ...init, signal }),
+    )
+    if (signal.aborted) {
+      closeLocal(local, source)
+      signal.throwIfAborted()
+    }
     if (opened.current) closeLocal(opened.current.local, opened.current.source)
     opened.current = { local, source }
     return url
@@ -1241,7 +1287,26 @@ function useEngineService() {
   return { find, open }
 }
 
+type Advance = {
+  fileId: string
+  next: number
+  remaining: number
+  reason: string
+  links?: string[]
+}
+class AdvanceSource extends Error {
+  constructor(readonly step: Advance) {
+    super(step.reason)
+  }
+}
 type RecoveryOptions = {
+  remaining?: number
+  signal: AbortSignal
+  links: string[]
+  progress: () => void
+  blocked: Set<string>
+  exclude: (id: string, reason: string) => void
+  skipped: () => void
   failedFiles: string[]
   manual?: boolean
   trace: ResolverAttempt
@@ -1263,25 +1328,89 @@ function useLocalEngine(props: FilmPlayerProps) {
   })
   async function request<T>(
     data: object,
-    { trace, manual, failedFiles }: RecoveryOptions,
+    { trace, manual, failedFiles, links, signal, blocked }: RecoveryOptions,
   ) {
+    signal.throwIfAborted()
     const finish = trace()
     const response = await post(
       props,
       'resolver',
-      { ...data, manual, failedFiles },
+      {
+        ...data,
+        manual,
+        failedFiles,
+        step: true,
+        links,
+        blocked: [...blocked],
+      },
       finish,
+      signal,
     )
-    try {
-      const value = (await response.json()) as T
-      finish(response, undefined, true)
-      return value
-    } catch (error) {
+    const value = (await response.json().catch(() => {
       finish(response, 'malformed')
-      throw error
-    }
+      throw new PlaybackProblem('app_error')
+    })) as T & { advance?: Advance; fileId?: string }
+    signal.throwIfAborted()
+    finish(response, value.advance?.reason, true)
+    if (value.advance) throw new AdvanceSource(value.advance)
+    if (
+      value.fileId &&
+      (failedFiles.includes(value.fileId) || blocked.has(value.fileId))
+    )
+      throw new NoSource()
+    return value
   }
   async function resolve(
+    from: number,
+    quality: number,
+    recovery: RecoveryOptions,
+  ): Promise<Source> {
+    // Never grow the first list's budget when a refreshed ranking adds entries.
+    let remaining = recovery.remaining ?? Infinity
+    let reason = 'no_source'
+    while (true) {
+      recovery.signal.throwIfAborted()
+      recovery.progress()
+      try {
+        const source = await candidate(from, quality, recovery)
+        return {
+          ...source,
+          remaining: Math.min(
+            remaining - 1,
+            source.remaining ??
+              (source.fileId
+                ? source.sources.length - 1
+                : source.sources.filter((n) => n > source.next).length),
+          ),
+        }
+      } catch (error) {
+        if (!(error instanceof AdvanceSource)) throw error
+        const step = error.step
+        if (
+          recovery.manual ||
+          !step.fileId ||
+          recovery.failedFiles.includes(step.fileId) ||
+          !Number.isSafeInteger(step.remaining)
+        )
+          throw new NoSource()
+        recovery.failedFiles.push(step.fileId)
+        if (step.links)
+          recovery.links.splice(0, recovery.links.length, ...step.links)
+        recovery.exclude(step.fileId, step.reason)
+        if (step.reason === 'preparing' || reason === 'no_source')
+          reason = step.reason
+        recovery.skipped()
+        remaining = Math.min(remaining - 1, step.remaining)
+        if (remaining <= 0) {
+          if (reason === 'no_source')
+            throw new NoSource(recovery.failedFiles.length)
+          throw new PlaybackProblem(reason)
+        }
+        from = step.next
+      }
+    }
+  }
+  async function candidate(
     from: number,
     quality: number,
     recovery: RecoveryOptions,
@@ -1300,7 +1429,7 @@ function useLocalEngine(props: FilmPlayerProps) {
         },
         recovery,
       )
-      return remuxed(chosen)
+      return remuxed(chosen, recovery.signal)
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
       const found = await engine.find()
@@ -1311,17 +1440,17 @@ function useLocalEngine(props: FilmPlayerProps) {
   }
   /** A file the browser may not open plays through the remux when the
    * engine has one, else as it is. */
-  async function remuxed({
-    remux: needed,
-    ...source
-  }: Source & { remux?: boolean }): Promise<Source> {
+  async function remuxed(
+    { remux: needed, ...source }: Source & { remux?: boolean },
+    signal: AbortSignal,
+  ): Promise<Source> {
     if (!needed) return source
     const file = source.url
     const local = await engine.find()
     rememberRemux(browserStorage(), local?.remux === true)
     if (!local?.remux) return { ...source, file, container: 'direct' }
     const session = crypto.randomUUID().replaceAll('-', '')
-    const url = await engine.open(local, { remux: file, session })
+    const url = await engine.open(local, { remux: file, session }, signal)
     return { ...source, url, file, local: true, container: 'remux' }
   }
   async function playTorrent(
@@ -1330,46 +1459,28 @@ function useLocalEngine(props: FilmPlayerProps) {
     cap: number,
     recovery: RecoveryOptions,
   ): Promise<Source> {
-    let after = from
-    for (let tries = 0; tries < TORRENT_TRIES; tries++) {
-      const chosen = await request<
-        Omit<Source, 'url'> & { torrent: LocalTorrent }
-      >(
-        {
-          ...options(cap),
-          from: after,
-          torrents: true,
-        },
-        recovery,
+    const chosen = await request<
+      Omit<Source, 'url'> & { torrent: LocalTorrent }
+    >({ ...options(cap), from, torrents: true }, recovery)
+    try {
+      const url = await engine.open(
+        local,
+        { torrent: chosen.torrent },
+        recovery.signal,
       )
-      try {
-        const url = await engine.open(local, { torrent: chosen.torrent })
-        const { next, sources, sourceDetails, nextEpisode, audio, markers } =
-          chosen
-        return {
-          next,
-          fileId: chosen.fileId,
-          sources,
-          sourceDetails,
-          nextEpisode,
-          skipped: tries,
-          seasonEpisodes: chosen.seasonEpisodes,
-          audio,
-          markers,
-          url,
-          local: true,
-        }
-      } catch (error) {
-        if (
-          !(error instanceof TorrentUnavailable) ||
-          tries + 1 >= (recovery.manual || from ? 1 : TORRENT_TRIES)
-        )
-          throw error
-        if (chosen.fileId) recovery.failedFiles.push(chosen.fileId)
-        after = chosen.next
-      }
+      return { ...chosen, url, local: true }
+    } catch (error) {
+      recovery.signal.throwIfAborted()
+      if (!(error instanceof TorrentUnavailable) || recovery.manual) throw error
+      throw new AdvanceSource({
+        fileId: chosen.fileId ?? String(chosen.next),
+        next: chosen.next,
+        remaining:
+          chosen.remaining ??
+          chosen.sources.filter((n) => n > chosen.next).length,
+        reason: 'no_source',
+      })
     }
-    throw new Error('No compatible torrent')
   }
   return { resolve }
 }

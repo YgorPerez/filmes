@@ -560,3 +560,81 @@ test('two candidates pointing to a refused link exhaust the bound without sendin
     ['Finder resolver no_source', 'link/rejected', 400, 35],
   ])
 })
+
+test('a file that failed during playback cannot reopen through another torrent', async () => {
+  const asked = stub()
+  const options = { ...pt, step: true, failedFiles: new Set<string>() }
+  const first = await resolveAddon(film, 'duplicate', options, allow)
+  if (first instanceof Response || !first.linkId || !first.fileId)
+    throw new Error('missing identity')
+  expect(first.linkId).toMatch(/^[a-f0-9]{64}$/)
+  options.failedFiles.add(first.fileId)
+  const next = await resolveAddon(
+    film,
+    'duplicate',
+    { ...options, links: [first.linkId] },
+    allow,
+  )
+  expect(next).toMatchObject({
+    advance: { reason: 'no_source', remaining: first.remaining! - 1 },
+  })
+  expect(
+    asked.filter((path) => path.endsWith('/unrestrict/link')),
+  ).toHaveLength(1)
+})
+
+test('a stepped resolver opens one candidate per request and reaches the third file', async () => {
+  stub()
+  const base = globalThis.fetch
+  let calls = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input.endsWith('/addMagnet') && ++calls < 3)
+      return Response.json({ error_code: 35 }, { status: 400 })
+    return base(input, init)
+  })
+  const options = { ...pt, step: true, failedFiles: new Set<string>() }
+  for (const n of [1, 2]) {
+    const result = await resolveAddon(film, 'step', options, allow)
+    expect(calls).toBe(n)
+    if (result instanceof Response || !result.advance)
+      throw new Error('missing continuation')
+    expect(result.advance.reason).toBe('file_restricted')
+    options.failedFiles.add(result.advance.fileId)
+  }
+  expect(await resolveAddon(film, 'step', options, allow)).toMatchObject({
+    next: 3,
+  })
+  expect(calls).toBe(3)
+})
+
+test('a cancelled play never adds a magnet after the access check', async () => {
+  const asked = stub()
+  const controller = new AbortController()
+  await resolveAddon(
+    film,
+    'cancel',
+    { ...pt, step: true, signal: controller.signal },
+    async () => {
+      controller.abort()
+      return null
+    },
+  )
+  expect(magnets(asked)).toEqual([])
+})
+
+test.each([429, 451])(
+  'account listing HTTP %i stops before the first download',
+  async (status) => {
+    const asked = stub()
+    const base = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) =>
+      input.includes('/torrents?')
+        ? new Response(null, { status })
+        : base(input, init),
+    )
+    expect(
+      await resolveAddon(film, 'listing', { ...pt, step: true }, allow),
+    ).toMatchObject({ error: 'provider_unavailable', upstreamStatus: status })
+    expect(magnets(asked)).toEqual([])
+  },
+)

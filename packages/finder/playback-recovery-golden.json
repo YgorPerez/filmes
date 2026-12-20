@@ -1,6 +1,6 @@
 {
   "about": "What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).",
-  "automaticSources": 2,
+  "attempt": "Tentando fonte compatível · tentativa 3",
   "resolverTimeoutMs": 60000,
   "labels": {
     "sources": "Escolher outra fonte",

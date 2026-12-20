@@ -3,11 +3,10 @@ package cloud.temestudo.finder
 /**
  * What a failed play says and offers (#2092, map #2090), as packages/finder/playback-recovery.ts says it on the web:
  * PlaybackRecoveryTest.kt holds both to packages/finder/playback-recovery-golden.json. A file that does not open gives
- * way to the next compatible source up to [AUTOMATIC_SOURCES]; a provider outage or a refused account waits for her.
+ * way to the next compatible source; a provider outage or a refused account waits for her.
  */
 internal object PlaybackRecovery {
-    /** Sources one play tries on its own, the first included, before it asks. */
-    const val AUTOMATIC_SOURCES = 2
+    fun attemptNote(n: Int) = "Tentando fonte compatível · tentativa $n"
 
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
     const val RESOLVER_TIMEOUT_MS = 60_000L
@@ -115,9 +114,6 @@ internal object PlaybackRecovery {
             )
         }
     }
-
-    /** A file that did not open: the next source is tried on its own while the play tried fewer than [AUTOMATIC_SOURCES]. */
-    fun tryNextSource(tried: Int) = tried < AUTOMATIC_SOURCES
 
     /** What the loading screen says before its step when the play switched sources on its own. */
     fun switchedNote(skipped: Int): String? = when {

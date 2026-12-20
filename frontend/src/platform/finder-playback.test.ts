@@ -315,9 +315,17 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
     await premiumizePlayback(useFixture())
   const resolved = await api('resolver', deviceToken, playback)
   expect(await resolved.json()).toEqual({ url: link, next: 5 })
+  provider.mockClear()
+  provider.mockResolvedValueOnce(new Response(null, { status: 429 }))
+  expect(
+    await (
+      await api('resolver', deviceToken, { ...playback, step: true })
+    ).json(),
+  ).toEqual({ error: 'provider_unavailable' })
+  expect(provider).toHaveBeenCalledTimes(1)
   provider.mockRejectedValue(new Error(key))
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
-    error: 'no_source',
+    error: 'provider_unavailable',
   })
   const pin = (value: string | null) => setFinderPin(engine, 'iara', value)
   provider.mockImplementationOnce(async () => {
@@ -863,8 +871,14 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     (await post('resolver', { ...request, failedFiles: [fileId] })).status,
   ).toBe(404)
   expect(
-    await (await post('resolver', { ...request, failedFiles: [] })).json(),
-  ).toMatchObject({ fileId })
+    await (
+      await post('resolver', { ...request, failedFiles: [], step: true })
+    ).json(),
+  ).toMatchObject({
+    fileId,
+    remaining: 0,
+    linkId: expect.stringMatching(/^[a-f0-9]{64}$/),
+  })
   expect(selected()).toBe('files=7')
   expect(addonHeaders()).toBeUndefined()
   expect(calls).toContainEqual(
@@ -1170,6 +1184,7 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
     api('resolver', deviceToken, {
       ...playback,
       failedFiles,
+      step: true,
       from,
       maxResolution: 720,
     })
@@ -1186,6 +1201,7 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
     backup,
     direct,
   )
+  expect(await (await resolve([])).json()).toMatchObject({ remaining: 1 })
   // Source 1 is above the cap. A deliberate pick must not fall through to 2.
   expect(
     (
@@ -1198,7 +1214,7 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
     ).status,
   ).toBe(404)
   const next = (await (await resolve([fileId], 4)).json()) as { fileId: string }
-  expect(next).toMatchObject({ url: backup.url, next: 3 })
+  expect(next).toMatchObject({ url: backup.url, next: 3, remaining: 0 })
   expect((await resolve([fileId, next.fileId])).status).toBe(404)
   expect(await (await resolve([], 3)).json()).toMatchObject({
     url: direct.url,

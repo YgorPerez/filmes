@@ -1928,6 +1928,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
         backdrop={details?.backdrop ?? details?.poster}
         step="Procurando fonte"
       />
+      <RecoveryActions player={props.player} />
     </div>
   )
 }
