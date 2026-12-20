@@ -543,6 +543,14 @@ export function finderClient(request: Request) {
         ...fields,
       })) as TitleActionDone
     },
+    async rateShow(person: string, film: string, rating: number) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: 'nota',
+        rating,
+      })) as TitleActionDone
+    },
     async seasons(
       person: string,
       show: string,
