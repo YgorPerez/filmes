@@ -1,3 +1,4 @@
+import { episodeReceipt } from './episode-marks'
 import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
 import { titlePageOf } from './title-page'
@@ -1226,6 +1227,31 @@ async function act(
   return { kind: 'undone', show: action.show }
 }
 
+async function markOnce(
+  action: ShowAction,
+  owner: ShowProgressOwner,
+  shelf: ShowShelf,
+  requestId?: string,
+): Promise<ShowDone> {
+  if (
+    action.kind !== 'mark' ||
+    !requestId ||
+    !/^[a-zA-Z0-9-]{1,80}$/.test(requestId)
+  )
+    return act(action, owner, shelf)
+  const key = JSON.stringify([owner.person, action, requestId])
+  const episodes = await episodeReceipt(key, async () => {
+    const done = await act(action, owner, shelf)
+    return done.kind === 'marked' ? done.episodes.join(',') : undefined
+  })
+  if (episodes === undefined) return { kind: 'refused', show: action.show }
+  return {
+    kind: 'marked',
+    show: action.show,
+    episodes: episodes ? episodes.split(',') : [],
+  }
+}
+
 /** Where the list is on the page: the answer comes back there. On the
  * show's page, its seasons (#529). */
 const anchorOf = (where: ShowFormWhere) =>
@@ -1250,7 +1276,7 @@ async function showAction(
     showPagePath(where, who, who === poster.person, show)
   const action = parseShowAction(form)
   if (!action) return destination(person === undefined ? '/' : path(person))
-  const done = await act(action, poster, shelf)
+  const done = await markOnce(action, poster, shelf, form.requestId)
   const query = new URLSearchParams(showDoneQuery(done))
   return destination(
     `${path(action.person)}?${query.toString()}#${anchorOf(where)}`,

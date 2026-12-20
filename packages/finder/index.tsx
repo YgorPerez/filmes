@@ -108,6 +108,7 @@ import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { confirmEpisodes, episodeCounts } from './episode-marks'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
@@ -573,6 +574,7 @@ function PhoneRemote({
 }
 
 function ShowEpisodes({
+  chooser,
   show,
   seriesImage,
   resume,
@@ -584,6 +586,7 @@ function ShowEpisodes({
 }: {
   /** With no episode to continue, the TV's focus starts on the first one. */
   focusFirst?: boolean
+  chooser: Pick<Profile, 'person' | 'name'>
   show: string
   seriesImage?: string | null
   resume?: { episode?: Episode; position: number }
@@ -592,7 +595,24 @@ function ShowEpisodes({
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
 }) {
-  const history = useShowProgress(show, device.television ? undefined : account)
+  const [paired] = useState(() =>
+    personalClient(async (_, input) =>
+      network('acao', {
+        ...(input.body as Record<string, unknown> | undefined),
+        acao: input.path,
+        person: chooser.person,
+        film: show,
+      }),
+    ),
+  )
+  const history = useShowProgress(
+    show,
+    chooser.person,
+    chooser.name,
+    device.television ? undefined : liveAccount,
+    paired,
+  )
+  const [menu, setMenu] = useState<string>()
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number>()
@@ -681,6 +701,7 @@ function ShowEpisodes({
         }}
       />
     )
+  const counts = episodeCounts(seasons, new Set(progress?.watched))
   const chosen = selectedSeason
   return (
     <>
@@ -726,10 +747,16 @@ function ShowEpisodes({
           </View>
         </>
       )}
-      {history.failed ? (
+      {history.busy ? (
+        <Text accessibilityLiveRegion="polite" className={label}>
+          Salvando…
+        </Text>
+      ) : history.failed ? (
         <Choice quiet onPress={history.retry}>
           <Text className={label}>
-            Falha ao atualizar o progresso. Tentar de novo
+            {history.failed === 'refresh'
+              ? 'Falha ao atualizar o progresso. Atualizar novamente'
+              : 'Não foi possível confirmar a gravação. Tentar salvar de novo'}
           </Text>
         </Choice>
       ) : (
@@ -781,24 +808,54 @@ function ShowEpisodes({
           const watched = progress?.watched.includes(item.episode)
           const undo = history.undo === item.episode
           const next = progress ? progress.next === item.code : resumed
-          const mark = progress && !history.failed && (undo || !watched) && (
-            <Choice
-              quiet
-              compact
-              accessibilityLabel={
-                (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
-                item.code +
-                ', ' +
-                progress.name
-              }
-              onPress={() => {
-                setCurrent(item.season)
-                void history.change(item.episode)
-              }}
-            >
-              <Text className={label}>{undo ? 'Desfazer' : 'Vi até aqui'}</Text>
-            </Choice>
-          )
+          const count = counts.get(item.episode) ?? 0
+          const mark =
+            progress &&
+            !history.busy &&
+            !history.failed &&
+            (undo || !watched) &&
+            (!undo && !next && menu !== item.episode ? (
+              <Choice
+                quiet
+                compact
+                accessibilityLabel={'Mais sobre ' + item.code}
+                onPress={() => setMenu(item.episode)}
+              >
+                <Text className={label}>•••</Text>
+              </Choice>
+            ) : (
+              <Choice
+                quiet
+                compact
+                accessibilityLabel={
+                  (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
+                  item.code +
+                  ', ' +
+                  progress.name
+                }
+                onPress={() => {
+                  setCurrent(item.season)
+                  const change = () => {
+                    setMenu(undefined)
+                    void history.change(item.episode)
+                  }
+                  if (undo || count <= 1) change()
+                  else
+                    Alert.alert(
+                      'Vi até aqui',
+                      confirmEpisodes(progress.name, count),
+                      [
+                        { text: 'Cancelar', style: 'cancel' },
+                        { text: 'Confirmar', onPress: change },
+                      ],
+                    )
+                }}
+              >
+                <Text className={label}>
+                  {undo ? 'Desfazer' : 'Vi até aqui'}
+                </Text>
+              </Choice>
+            ))
           if (download)
             return (
               <PhoneEpisode
@@ -2250,7 +2307,8 @@ function Finder() {
               >
                 {film.kind === 'show' && (
                   <ShowEpisodes
-                    key={film.id}
+                    chooser={chooser}
+                    key={JSON.stringify([film.id, chooser.person])}
                     show={film.id}
                     seriesImage={film.backdrop || film.poster}
                     resume={resume}
