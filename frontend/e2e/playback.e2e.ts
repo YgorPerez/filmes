@@ -3669,6 +3669,7 @@ test('video cache reuses verified bytes only in the authorized profile', async (
 test('a playing sheet keeps its video through the title URL and Back @layout', async ({
   page,
 }, info) => {
+  await stubAudioTracks(page)
   await loginAsBruno(page)
   await page.goto('/explorar?tipo=serie&q=norte')
   const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
@@ -3687,24 +3688,37 @@ test('a playing sheet keeps its video through the title URL and Back @layout', a
     v.addTextTrack('subtitles', 'English', 'en')
     v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
   })
+  const audio = () =>
+    video.evaluate(
+      (v: HTMLVideoElement) =>
+        Array.from(
+          (
+            v as HTMLVideoElement & {
+              audioTracks: ArrayLike<{ enabled: boolean; language: string }>
+            }
+          ).audioTracks,
+        ).find((track) => track.enabled)?.language,
+    )
+  const language = await audio()
+  expect(language).toBeTruthy()
+  async function expectPausedEpisode() {
+    await expect(video).toHaveAttribute('data-preserved', 'yes')
+    await expect(video).toHaveJSProperty('paused', true)
+    await expect(video).toHaveJSProperty('currentTime', 12)
+    await expect(video).toHaveJSProperty('muted', true)
+    expect(await shownSubtitle(video)).toBe('pt-BR')
+    expect(await audio()).toBe(language)
+  }
   await sheet.getByRole('link', { name: 'Abrir página' }).click()
   await expect(page).toHaveURL(/\/serie\/tt9050703$/)
   await snap(page, info, 'title-episode')
   await expect(sheet).toHaveAttribute('data-size', 'page')
-  await expect(video).toHaveAttribute('data-preserved', 'yes')
-  await expect(video).toHaveJSProperty('paused', true)
-  await expect(video).toHaveJSProperty('currentTime', 12)
-  await expect(video).toHaveJSProperty('muted', true)
-  expect(await shownSubtitle(video)).toBe('pt-BR')
+  await expectPausedEpisode()
   await expect(video).toBeInViewport({ ratio: 0.99 })
   await snap(page, info, 'expanded-episode', sheet)
   await page.goBack()
   await expect(sheet).toHaveAttribute('data-size', 'tall')
-  await expect(video).toHaveAttribute('data-preserved', 'yes')
-  await expect(video).toHaveJSProperty('paused', true)
-  await expect(video).toHaveJSProperty('currentTime', 12)
-  await expect(video).toHaveJSProperty('muted', true)
-  expect(await shownSubtitle(video)).toBe('pt-BR')
+  await expectPausedEpisode()
   await page.goBack()
   await expect(video).toHaveCount(0)
 })
