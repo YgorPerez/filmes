@@ -74,5 +74,11 @@ export function playerEpisodes(
     if (!current && !available(season, e.number)) return []
     return [{ ...e, label: e.code + ' · ' + e.title, current }]
   })
+  const immediate = episodes[at + 1]
+  if (nextEpisode && immediate !== nextEpisode)
+    return {
+      nextEpisode: { ...nextEpisode, missing: immediate },
+      seasonEpisodes,
+    }
   return { nextEpisode, seasonEpisodes }
 }

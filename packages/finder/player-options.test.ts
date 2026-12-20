@@ -44,3 +44,30 @@ void test('Episódios marks the current row and keeps earlier playable episodes 
     { ...episodes[2], label: 'T2E3 · Parte 3', current: true },
   ])
 })
+
+void test('the immediate catalog successor can cross seasons but a later source carries the gap', () => {
+  const episodes = [
+    [1, 1],
+    [1, 2],
+    [2, 1],
+  ].map(([season, number]) => ({
+    episode: 'tt' + season + number,
+    season,
+    number,
+    code: 'T' + season + 'E' + number,
+    title: 'Parte ' + number,
+  }))
+  const onlySecondSeason = (season: number) => season === 2
+  assert.deepEqual(
+    playerEpisodes(episodes, 1, 1, onlySecondSeason).nextEpisode,
+    { ...episodes[2], missing: episodes[1] },
+  )
+  assert.deepEqual(
+    playerEpisodes(episodes, 1, 2, onlySecondSeason).nextEpisode,
+    episodes[2],
+  )
+  assert.equal(
+    playerEpisodes(episodes, 1, 1, () => false).nextEpisode,
+    undefined,
+  )
+})

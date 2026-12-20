@@ -556,7 +556,12 @@ export type Source = {
   /** ASS/SSA subtitles beside the file, when a source has them. */
   styledSubtitles?: StyledSubtitle[]
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
-  nextEpisode?: { episode: string; code: string; title: string }
+  nextEpisode?: {
+    episode: string
+    code: string
+    title: string
+    missing?: { episode: string; code: string }
+  }
   url: string
   next: number
   sources: number[]

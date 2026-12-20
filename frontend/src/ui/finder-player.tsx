@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  Fragment,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -1642,6 +1643,7 @@ function PlaybackControls({
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
   const next = source.nextEpisode
+  const [gapRequest, setGapRequest] = useState(0)
   const [panel, setPanel] = useState<PanelKind>()
   const opener = useRef<HTMLElement | null>(null)
   return (
@@ -1653,7 +1655,14 @@ function PlaybackControls({
         src={source.file ?? source.url}
         details={details}
         episode={episode}
-        next={next && advance ? () => advance(next.episode) : undefined}
+        next={
+          next && advance
+            ? () =>
+                next.missing
+                  ? setGapRequest((request) => request + 1)
+                  : advance(next.episode)
+            : undefined
+        }
         episodes={Boolean(advance && source.seasonEpisodes?.length)}
         open={(kind) => {
           opener.current = document.activeElement as HTMLElement | null
@@ -1664,9 +1673,11 @@ function PlaybackControls({
         video={video}
         markers={props.markers ?? source.markers}
         autoSkip={props.profile.autoSkip}
-        ended={ended}
+        ended={ended || gapRequest > 0}
       >
-        {panel !== 'episodes' && overlay}
+        {panel !== 'episodes' && overlay && (
+          <Fragment key={gapRequest}>{overlay}</Fragment>
+        )}
       </OverPicture>
       {panel && (
         <Panel

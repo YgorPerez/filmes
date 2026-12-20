@@ -457,7 +457,10 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
   expect(await resolved.json()).toEqual({
     url: direct.url,
     next: 1,
-    nextEpisode,
+    nextEpisode: {
+      ...nextEpisode,
+      missing: expect.objectContaining({ code: 'T1E2', episode: 'tt9050732' }),
+    },
     seasonEpisodes: [
       {
         episode: 'tt9050731',

@@ -599,6 +599,7 @@ function EpisodeRow({
   return (
     <li
       id={episode.episode}
+      tabIndex={-1}
       className="border-b border-line py-2 last:border-b-0"
     >
       <div className="flex min-h-11 items-center justify-between gap-3">

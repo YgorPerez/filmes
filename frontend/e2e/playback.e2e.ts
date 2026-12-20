@@ -2398,6 +2398,44 @@ async function preferOtherHouseholdForNextEpisode() {
   )
 }
 
+test('a gap requires a deliberate skip even with autoplay enabled @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.clock.install()
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (json.nextEpisode?.code === 'T2E1')
+      json.nextEpisode.missing = { code: 'T1E3', episode: 'tt9050799' }
+    await route.fulfill({ response, json })
+  })
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.currentTime = v.duration
+  })
+  const skip = page.getByRole('button', { name: 'Pular para T2E1' })
+  await expect(skip).toBeVisible()
+  await page.clock.runFor(11000)
+  await expect(video).toBeVisible()
+  await snap(page, info, 'episode-gap', video.locator('..'))
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(skip).toBeHidden()
+  const next = page.getByRole('button', { name: 'Próximo episódio' })
+  if (info.project.name === 'mobile') await next.tap()
+  else {
+    await video.hover()
+    await next.click()
+  }
+  await skip.click()
+  await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
+})
+
 test('episode countdown cancels, then advances once across seasons on replay', async ({
   page,
 }, info) => {
