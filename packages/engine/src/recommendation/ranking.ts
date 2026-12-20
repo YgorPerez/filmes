@@ -251,6 +251,11 @@ export interface Recommendation {
   readonly removed?: ReadonlyArray<RemovedFilm>
 }
 
+export type VotingRetry = {
+  unreviewed: readonly string[]
+  excluded: ReadonlySet<string>
+}
+
 export interface RankOptions {
   /** Slugs, already resolved, in the request's order. */
   readonly attendees: ReadonlyArray<string>
@@ -296,7 +301,7 @@ export interface RankOptions {
   readonly storedPredictions?: ReadonlyMap<string, BetOdds>
   /** Record what the tag Restrições took out of the top (#537): the Session's Recomendação asks for it. */
   readonly recordRemoved?: boolean
-  readonly forVoting?: boolean
+  readonly forVoting?: boolean | VotingRetry
   /** One Pessoa's elo at an unsaved weight (the preview, #544, #1300). */
   readonly linkWeight?: LinkWeightOverride
   /** Each Presente's elo weights off the default (#1300); `rank` reads them from the files. */
@@ -1653,6 +1658,26 @@ const rankingWarnings = Effect.fnUntraced(function* (
         yield* run.warn(keptWarning(options.regenerate, filmId, cause))
 })
 
+const retryFilms = Effect.fnUntraced(function* (
+  r: Ranking,
+  ordered: readonly Ordered[],
+  screen: readonly Ordered[],
+  retry: VotingRetry,
+  size: number,
+) {
+  const eligible = new Map(
+    [...ordered, ...screen]
+      .filter((item) => item.tier === 0 && !retry.excluded.has(item.id))
+      .map((item) => [item.id, item]),
+  )
+  const priority = new Set([...retry.unreviewed, ...screen.map(idOf)])
+  return yield* fill(
+    r,
+    [...priority].flatMap((id) => eligible.get(id) ?? []),
+    size,
+  )
+})
+
 // Keep the request's order on screen. For the extra places, maximize the
 // lowest individual utility, breaking ties in the recommendation order.
 const votingDeckOf = Effect.fnUntraced(function* (
@@ -1662,8 +1687,13 @@ const votingDeckOf = Effect.fnUntraced(function* (
 ) {
   const size = Math.min(20, 8 + 3 * (r.options.attendees.length - 2))
   const screen = placement.placed.map(([, item]) => item)
-  const first = screen.filter((item) => item.tier === 0).slice(0, size)
-  const shown = new Set(screen.map(idOf))
+  const retry = r.options.forVoting
+  const first =
+    typeof retry === 'object'
+      ? yield* retryFilms(r, ordered, screen, retry, size)
+      : screen.filter((item) => item.tier === 0).slice(0, size)
+  const shown = new Set([...screen, ...first].map(idOf))
+  if (typeof retry === 'object') for (const id of retry.excluded) shown.add(id)
   const pool =
     first.length === size
       ? []

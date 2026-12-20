@@ -544,6 +544,7 @@ export {
   type SeenBatchResult,
   type SeenFilm,
 } from './people/actions.ts'
+export { castVotes, castVotesNow } from './sessions/cast.ts'
 export {
   type Tonight,
   tonightOf,
@@ -551,7 +552,6 @@ export {
   sessionWaiting,
   sessionVotesOf,
   waitingOf,
-  castVotesNow,
   sharedTurnOf,
   sharedPlanOf,
   votingDeckOf,
@@ -562,7 +562,6 @@ export {
   confirmTonight,
   type ReopenVotes,
   reopenVotes,
-  castVotes,
   matchAmong,
   matchWaitsOn,
   mostYes,

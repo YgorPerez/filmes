@@ -248,7 +248,16 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
     willing: ['Iara'],
   })
   await act('bruno', 'answer', first, 'no')
-  expect((await read(profile)).shared?.films).toEqual([])
+  expect((await read(profile)).shared).toMatchObject({
+    films: [],
+    retry: ['bruno', 'iara'],
+  })
+  await act('bruno', 'retry')
+  const next = (await read(profile)).shared!
+  expect(next.person).toBe('bruno')
+  expect(next.films[0]).toBe(second)
+  expect(next.films).not.toContain(first)
+  expect(next.films).toHaveLength(8)
 })
 
 test('the TV receives a public extra card outside its five billboard cards', async () => {
