@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   inviteWords,
   sharedAnswer,
+  voteLabel,
   sharedSides,
   practiceSteps,
   practiceCue,
@@ -129,4 +130,15 @@ void test('a remote can back out of rewatch or complete one combined answer', ()
     sharedAnswer('rewatch', sharedSides.rewatch.right),
     'love-willing',
   )
+})
+
+void test('the phone and remote preview the proposed rating in each direction', () => {
+  const sides = sharedSides.proposal
+  assert.deepEqual(
+    [sides.up, sides.right, sides.left, sides.down].map((vote) =>
+      voteLabel(vote, 'proposal'),
+    ),
+    ['Gostei muito · 9', 'Gostei · 7', 'Não gostei · 4', 'Odiei · 2'],
+  )
+  assert.equal(voteLabel('love', 'reaction'), 'Gostei muito')
 })

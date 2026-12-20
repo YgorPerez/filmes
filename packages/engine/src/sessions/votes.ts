@@ -127,6 +127,7 @@ const StoredTurn = Schema.Struct({
       'never',
     ]),
   ),
+  rated: Schema.optionalKey(Schema.Array(Schema.String)),
   rewatch: Schema.Array(Schema.String),
   handoff: Schema.Boolean,
   choosing: Schema.optionalKey(Schema.Boolean),
@@ -260,7 +261,11 @@ function answerTurn(
     accepts(answer) && request.rewatch?.includes(film)
       ? [...turn.rewatch, film]
       : turn.rewatch
-  const next = { ...turn, answers, rewatch }
+  // Older saved turns may contain two-way reactions with no rating intent.
+  const rated = request.seen?.some((g) => g.film === film)
+    ? [...(turn.rated ?? []), film]
+    : (turn.rated ?? [])
+  const next = { ...turn, answers, rewatch, rated }
   if (answers.length === turn.films.length)
     return finishTurn(front, request, next)
   saveTurn(front, next)
@@ -306,6 +311,7 @@ function resumeTurn(
   return {
     ...turn,
     answers,
+    rated: turn.rated?.filter((id) => id !== turn.films[answers.length]) ?? [],
     rewatch: turn.rewatch.filter((id) => id !== turn.films[answers.length]),
   }
 }
@@ -343,7 +349,7 @@ function seenAnswer(answer: StoredTurn['answers'][number]) {
 function finishTurn(
   front: Map<string, YamlValue>,
   request: CastVotesRequest,
-  { films, order, answers, rewatch }: StoredTurn,
+  { films, order, answers, rewatch, rated }: StoredTurn,
 ) {
   const survivors = films.filter((_, i) => accepts(answers[i]))
   const choosing = order.length === 1 && survivors.length > 1
@@ -360,15 +366,17 @@ function finishTurn(
   const never: string[] = []
   answers.forEach((answer, i) => {
     const id = films[i]!
+    const proposed = rated?.includes(id) ?? false
     if (answer === 'love-want' || answer === 'love-willing') {
-      seen.push({ film: id, reaction: 'love' })
+      seen.push({ film: id, rated: proposed, reaction: 'love' })
       votes.push({
         film: id,
         vote: 'yes',
         response: answer === 'love-want' ? 'want' : 'willing',
       })
     } else if (answer === 'never') never.push(id)
-    else if (seenAnswer(answer)) seen.push({ film: id, reaction: answer })
+    else if (seenAnswer(answer))
+      seen.push({ film: id, rated: proposed, reaction: answer })
     else if (answer === 'want' || answer === 'willing')
       votes.push({ film: id, vote: 'yes', response: answer })
     else votes.push({ film: id, vote: answer })
@@ -655,8 +663,13 @@ const onTheScreen = (
   for (const film of request.rewatch ?? [])
     if (!onScreen.has(film)) off('reveria', film)
     else if (request.shared && seen.get(film)?.reaction === 'love') {
+      rewatch.set(film, {
+        film,
+        reaction: 'love',
+        rated: seen.get(film)?.rated ?? false,
+        rewatch: true,
+      })
       seen.delete(film)
-      rewatch.set(film, { film, reaction: 'love', rewatch: true })
     } else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
   const never = new Set<string>()
   for (const film of request.never ?? [])

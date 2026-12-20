@@ -1,6 +1,6 @@
 import {
   practiceSteps,
-  voteLabels,
+  voteLabel,
   sharedAnswer,
   sharedQuestion,
   type SharedStage,
@@ -1528,10 +1528,10 @@ function buttonsFor(shared: boolean, stage: SharedStage) {
     icon:
       stage === 'rewatch' && button.vote === 'dislike'
         ? ('undo' as const)
-        : stage === 'reaction' && button.vote === 'dislike'
+        : stage !== 'vote' && button.vote === 'dislike'
           ? ('thumbsDown' as const)
           : button.icon,
-    label: voteLabels[sharedChoice(button.vote, stage)],
+    label: voteLabel(sharedChoice(button.vote, stage), stage),
   }))
 }
 
@@ -3086,6 +3086,19 @@ function sharedAction(
   }
 }
 
+function ReactionPrompt({ keepRating }: { keepRating?: boolean }) {
+  return (
+    <strong role="status" className="text-center text-title-s">
+      <span>O que achou?</span>
+      {keepRating && (
+        <span className="block text-caption text-fg-2">
+          Sua nota será mantida
+        </span>
+      )}
+    </strong>
+  )
+}
+
 function useSharedControls(
   id: string,
   turn: SharedTurn,
@@ -3095,7 +3108,12 @@ function useSharedControls(
     id: string
     stage: 'reaction' | 'rewatch'
   }>()
-  const stage: SharedStage = pending?.id === id ? pending.stage : 'vote'
+  const stage: SharedStage =
+    pending?.id === id
+      ? pending.stage === 'reaction' && !turn.keepRating
+        ? 'proposal'
+        : pending.stage
+      : 'vote'
   const seen = stage !== 'vote'
   const cancel = () => setPending(undefined)
   const cast = (side: Vote) => {
@@ -3114,9 +3132,13 @@ function useSharedControls(
     cancel: seen ? cancel : undefined,
     back: !seen && turn.at ? () => act('undo') : null,
     status: seen ? (
-      <strong role="status" className="text-center text-title-s">
-        {sharedQuestion[stage]}
-      </strong>
+      stage === 'rewatch' ? (
+        <strong role="status" className="text-center text-title-s">
+          {sharedQuestion[stage]}
+        </strong>
+      ) : (
+        <ReactionPrompt keepRating={turn.keepRating} />
+      )
     ) : turn.goal !== undefined ? (
       <SharedProgress turn={turn} pass={() => act('pass')} />
     ) : null,

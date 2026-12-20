@@ -396,18 +396,24 @@ test('a stale rewatch selection cannot cancel Nunca mais', async () => {
   )
 })
 
-test.each(['want', 'willing'] as const)(
-  'a loved film can match with %s after undo',
-  async (response) => {
+test.each([
+  ['want', 8],
+  ['willing', 8],
+  ['want', null],
+] as const)(
+  'a loved film can match with %s after undo (prior rating %s)',
+  async (response, prior) => {
     const fixture = useFixture()
     const { send, session, ids } = await open(fixture, ['bruno', 'iara'])
     const film = ids[0]!
-    await fixture.ok(
-      personRate({ person: 'iara', ratings: [{ film, rating: 8 }] }),
-    )
-    expect(
-      await fixture.ok(personRatingOf({ person: 'iara', film })),
-    ).toMatchObject({ rating: 8 })
+    if (prior)
+      await fixture.ok(
+        personRate({ person: 'iara', ratings: [{ film, rating: prior }] }),
+      )
+    const rating = async () =>
+      (await fixture.ok(personRatingOf({ person: 'iara', film })))?.rating ??
+      null
+    expect(await rating()).toBe(prior)
     await send('iara', 'start')
     const answer = () =>
       fixture.ok(
@@ -441,6 +447,7 @@ test.each(['want', 'willing'] as const)(
         film
       ],
     ).toEqual({ iara: response, bruno: 'want' })
+    expect(await rating()).toBe(prior)
     await fixture.ok(decidePairwise({ session, person: 'iara', record: true }))
     const statements = (await fixture.ok(personView('iara'))).stated.filter(
       (s) => s.target === film,
@@ -448,9 +455,8 @@ test.each(['want', 'willing'] as const)(
     expect(statements.map((s) => s.text)).toEqual(
       expect.arrayContaining([REWATCH_TEXT, 'vi e gostei muito']),
     )
-    expect(
-      await fixture.ok(personRatingOf({ person: 'iara', film })),
-    ).toMatchObject({ rating: 8 })
+    expect(await rating()).toBe(prior ?? 9)
+    expect(statements.map((s) => s.reaction)).not.toContain('love')
   },
 )
 

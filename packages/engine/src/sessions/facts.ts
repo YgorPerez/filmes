@@ -374,7 +374,7 @@ export const sessionSeen = (
 // - The film leaves the group list at once, like the Cartaz's Já vi: the
 //   Fora da Sessão Restrição and the redo's `dropped` read every gesture of
 //   the Session, waiting or not, as a Já vi of that Presente.
-// - Each becomes a Já visto with no Nota and a specific Declarado with no
+// - Each becomes a Já visto with an optional Nota and a specific Declarado with no
 //   number of that Presente about the film, from the
 //   Cartaz's Fonte (`cartaz <session>`), so deleting the Session with
 //   Apagar tudo takes them too.
@@ -396,6 +396,7 @@ export type SeenReaction = 'love' | 'like' | 'dislike' | 'hate'
 export interface SeenGesture {
   readonly film: string
   readonly reaction: SeenReaction
+  readonly rated?: boolean
 }
 
 /** What the Session keeps: a gesture, or a Já vi, mas reveria. */
@@ -406,12 +407,14 @@ export interface StoredSeen {
   readonly rewatch?: boolean
   readonly film: string
   readonly reaction: GestureReaction
+  readonly rated?: boolean
 }
 
 const StoredGesture = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
   rewatch: Schema.optionalKey(Schema.Boolean),
+  rated: Schema.optionalKey(Schema.Boolean),
   reaction: Schema.Literals(['love', 'like', 'dislike', 'hate', 'rewatch']),
   date: Schema.String,
   recorded_on: Schema.optionalKey(Schema.String),
@@ -454,6 +457,7 @@ export const waitingGestures = (
   readonly person: string
   readonly film: string
   readonly reaction: GestureReaction
+  readonly rated?: boolean
 }> => gestureList.waiting(front).map(([, g]) => g)
 
 /** Keeps `person`'s gestures in `front`; `recordedOn` for the ones already
@@ -468,12 +472,13 @@ export const addGestures = (
   gestureList.append(
     front,
     gestures.map(
-      ({ film, reaction, rewatch }) =>
+      ({ film, reaction, rewatch, rated }) =>
         new Map<string, YamlValue>([
           ['person', person],
           ['film', film],
           ['reaction', reaction],
           ...(rewatch ? [['rewatch', true] as const] : []),
+          ...(rated ? ([['rated', true]] as const) : []),
           ['date', today],
           ...(recordedOn === null
             ? []
@@ -533,9 +538,24 @@ const statementOf = (
         label,
       }
 
-/** Writes the gestures into the Pessoa's file: a Já visto with no Nota,
- * unless the Session's Fonte already has one of the film, and a specific
- * Declarado that replaces the Session's earlier one about the film. */
+const gestureRatings = { love: 9, like: 7, dislike: 4, hate: 2 } as const
+
+/** Only new rated gestures propose a Nota. Check all sources inside the
+ * write transaction, including when a guest's gesture is approved later. */
+const proposedRating = Effect.fnUntraced(function* (
+  db: Connection,
+  person: string,
+  gesture: StoredSeen,
+) {
+  if (!gesture.rated || gesture.reaction === 'rewatch') return null
+  const prior = yield* db.get(
+    "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota' AND NOT par_a_par LIMIT 1",
+    person,
+    gesture.film,
+  )
+  return prior ? null : gestureRatings[gesture.reaction] / 2
+})
+
 export const recordGestures = (
   db: Connection | null,
   input: {
@@ -555,13 +575,17 @@ export const recordGestures = (
       const { film } = gesture
       const label = yield* targetLabel(connection, film)
       const seen = yield* items(person, 'seen')
-      if (!seen.some((s) => s.source === source && s.target === film))
+      const rating = yield* proposedRating(connection, person.slug, gesture)
+      if (
+        rating !== null ||
+        !seen.some((s) => s.source === source && s.target === film)
+      )
         person = (yield* addItem(person, 'seen', {
           date: today,
           source,
           target: film,
           label,
-          rating: null,
+          rating,
         })).person
       for (const s of yield* items(person, 'stated'))
         if (s.source === source && s.target === film)
