@@ -213,6 +213,8 @@ export const phoneVotesInput = input(
   {
     moods: 'pedir-clima',
     yes: 'sim',
+    want: 'quero',
+    willing: 'topo',
     no: 'nao',
     like: 'gostei',
     dislike: 'naogostei',

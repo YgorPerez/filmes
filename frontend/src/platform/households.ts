@@ -203,7 +203,7 @@ import {
   deviceSessionRead,
   deviceSessions,
   deviceVote,
-  voteAsked,
+  deviceVoteAsked,
 } from './device-sessions'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
@@ -2727,17 +2727,24 @@ const PLAY: Readonly<Record<string, Play>> = {
   // The Sessões of the Casa on its screen (#2156): the list, and one as
   // the Sessão's view model, `{same: true}` while its revision holds.
   sessoes: async (engine, token) => result(await deviceSessions(engine, token)),
-  'sessao-ler': async (engine, token, { session, revision, person }) =>
+  'sessao-ler': async (engine, token, { session, revision, person, shared }) =>
     typeof session === 'string' &&
     (revision === undefined || typeof revision === 'string') &&
     (person === undefined || typeof person === 'string')
       ? result(
-          await deviceSessionRead(engine, token, session, revision, person),
+          await deviceSessionRead(
+            engine,
+            token,
+            session,
+            revision,
+            person,
+            shared === true,
+          ),
         )
       : invalid(),
   // A Voto for the profile chosen on the device (#2172).
   'sessao-votar': async (engine, token, body) => {
-    const asked = voteAsked(body)
+    const asked = deviceVoteAsked(body)
     return asked && typeof body.person === 'string'
       ? result(await deviceVote(engine, token, body.person, asked))
       : invalid()

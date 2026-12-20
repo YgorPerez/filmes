@@ -33,11 +33,21 @@ export type SessionSource = {
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
   readonly canShareVoting?: boolean
+  readonly responses?: Record<string, Record<string, 'want' | 'willing'>>
   /** Who votes on this screen (#2172), her standing Votos by film, while
    * she may vote: a Presente, the Votos open. */
   readonly voter?: {
     readonly votes: Readonly<Record<string, SessionVote>>
   } | null
+}
+
+export const namedVotes = (
+  members: readonly { person: string; name: string }[],
+  responses?: Record<string, 'want' | 'willing'>,
+) => {
+  const names = (answer: 'want' | 'willing') =>
+    members.filter((m) => responses?.[m.person] === answer).map((m) => m.name)
+  return { want: names('want'), willing: names('willing') }
 }
 
 /** The request as the Cartaz's label says it, without the IMDb floor that
@@ -139,21 +149,27 @@ export async function sessionView(
   )
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
+  const members = billboard.attendees.map((p) => ({
+    person: p.slug,
+    name: p.name,
+    initial: p.initial,
+    color: p.color,
+    voted: !waitingSet.has(p.slug),
+  }))
   const view: Omit<SessionView, 'revision'> = {
     id: billboard.session,
     date,
     ...(billboard.kind === 'show' && { kind: 'show' as const }),
     open: billboard.open,
-    members: billboard.attendees.map((p) => ({
-      person: p.slug,
-      name: p.name,
-      initial: p.initial,
-      color: p.color,
-      voted: !waitingSet.has(p.slug),
-    })),
+    members,
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),
-    cards,
+    cards: source.responses
+      ? cards.map((card) => ({
+          ...card,
+          namedVotes: namedVotes(members, source.responses?.[card.id]),
+        }))
+      : cards,
     ...(tonight && { tonight }),
     ...(allYes.length > 0 && { allYes: [...allYes] }),
     ...(invite && billboard.open && !tonight?.confirmed && { invite }),

@@ -11,7 +11,11 @@ import {
   type Engine,
   type Outcome,
 } from '@filmes/engine'
-import type { SessionView, SessionVote } from '@filmes/finder/session-view'
+import type {
+  SessionView,
+  SessionVote,
+  SharedVote,
+} from '@filmes/finder/session-view'
 import { sessionInvite } from './session-link'
 import { sessionView, type SessionSource } from './session-view'
 import { voteNow } from './session-votes'
@@ -32,8 +36,9 @@ export async function deviceSessionRead(
   session: string,
   revision?: string,
   voter?: string,
+  shared = false,
 ): Promise<Outcome<SessionView | { same: true }>> {
-  const read = await engine.run(tvSessionRead(token, session, voter))
+  const read = await engine.run(tvSessionRead(token, session, voter, shared))
   if (read.exitCode !== 0) return read
   const { billboard, waiting, date, mine, votes, canVote } = read.output
   const open = billboard.open && !billboard.tonight?.confirmed
@@ -46,6 +51,7 @@ export async function deviceSessionRead(
       invite: open ? await sessionInvite(engine, session) : null,
       canConfirm: mine,
       canShareVoting: canVote,
+      ...(read.output.responses && { responses: read.output.responses }),
       voter: canVote ? { votes } : null,
     },
     { kind: 'casa' },
@@ -83,15 +89,50 @@ export const voted = (
 
 /** `sessao-votar`: the device votes for `person`, a Presente of a Sessão of
  * its Casa, and the Sessão is redone when a film left. */
+export function deviceVoteAsked(body: Record<string, unknown>) {
+  const { session, film, vote } = body
+  if (
+    typeof session === 'string' &&
+    typeof film === 'string' &&
+    (vote === 'want' ||
+      vote === 'willing' ||
+      vote === 'like' ||
+      vote === 'dislike' ||
+      vote === 'never')
+  )
+    return { session, film, vote } satisfies {
+      session: string
+      film: string
+      vote: SharedVote
+    }
+  return voteAsked(body)
+}
+
 export async function deviceVote(
   engine: Engine,
   token: string,
   person: string,
-  { session, film, vote }: VoteAsked,
+  { session, film, vote }: { session: string; film: string; vote: SharedVote },
 ) {
   return voted(
     await voteNow(engine, session, () =>
-      engine.run(tvVote(token, session, person, [{ film, vote }])),
+      engine.run(
+        tvVote(
+          token,
+          session,
+          person,
+          vote === 'want' || vote === 'willing'
+            ? [{ film, vote: 'yes', response: vote }]
+            : vote === 'yes' || vote === 'no'
+              ? [{ film, vote }]
+              : [],
+          vote === 'like' || vote === 'dislike'
+            ? { seen: [{ film, reaction: vote }] }
+            : vote === 'never'
+              ? { never: [film] }
+              : {},
+        ),
+      ),
     ),
   )
 }

@@ -1,4 +1,5 @@
-import { starterFirst } from '@filmes/finder/session-view'
+import { namedVotes } from './session-view'
+import { type NamedVotes, starterFirst } from '@filmes/finder/session-view'
 import type {
   PairwiseDecisionCommand,
   PhoneVotesCommand,
@@ -42,6 +43,7 @@ import {
   sessionRedoRequest,
   sessionVersions,
   shownFilms,
+  sharedResponses,
   swipeTutorialDone,
   swipeTutorialSeen,
   undoNo,
@@ -423,6 +425,7 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
  * it, so her yes ends the voting (#1511). */
 export type DeckFilm = SessionLinkView['films'][number] & {
   sheet: FilmSheet | null
+  namedVotes?: NamedVotes
   match?: true
 }
 
@@ -960,6 +963,7 @@ const phoneFilmOf =
   (
     cards: ReadonlyMap<string, SessionLinkView['films'][number]>,
     sheets: ReadonlyMap<string, FilmSheet>,
+    groups: ((film: string) => NamedVotes) | null,
   ) =>
   (
     film: { id: string; title?: string | null },
@@ -974,6 +978,7 @@ const phoneFilmOf =
       mine: null,
     }),
     sheet: sheets.get(film.id) ?? null,
+    ...(groups && { namedVotes: groups(film.id) }),
     yes,
   })
 
@@ -994,7 +999,17 @@ export async function phoneDeal(
   const front = read.output.frontmatter
   const { people, sheets, moods } = await filmSheets(engine, session, 'all')
   const cards = new Map(link.films.map((film) => [film.id, film]))
-  const asFilm = phoneFilmOf(cards, sheets)
+  const responses =
+    link.attendees.some((p) => p.person === ask.starter) &&
+    !ask.away.length &&
+    link.attendees.length > 1
+      ? sharedResponses(front)
+      : null
+  const asFilm = phoneFilmOf(
+    cards,
+    sheets,
+    responses ? (id) => namedVotes(link.attendees, responses[id]) : null,
+  )
   const turns = starterFirst(link.attendees, ask.starter ?? owner)
   const base = {
     people,
@@ -1035,10 +1050,17 @@ export async function phoneDeal(
 }
 
 function ballotOf(form: PhoneVotesCommand['data']) {
+  const want = new Set(form.want)
+  const willing = new Set(form.willing)
   return {
     votes: [
       ...form.yes.map((film) => ({
         film,
+        ...(want.has(film)
+          ? { response: 'want' as const }
+          : willing.has(film)
+            ? { response: 'willing' as const }
+            : {}),
         vote: 'yes' as const,
       })),
       ...form.no.map((film) => ({
