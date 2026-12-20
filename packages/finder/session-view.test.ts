@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   inviteWords,
+  voteLabel,
+  sharedSides,
   practiceSteps,
   practiceCue,
   tryPractice,
@@ -114,4 +116,15 @@ void test('starter summarizes the real deck without setting an impossible goal',
     sharedVoting.plan({ size: 1, goal: 3 }),
     '1 filme · aceite se quiser',
   )
+})
+
+void test('the phone and remote preview the proposed rating in each direction', () => {
+  const sides = sharedSides.proposal
+  assert.deepEqual(
+    [sides.up, sides.right, sides.left, sides.down].map((vote) =>
+      voteLabel(vote, 'proposal'),
+    ),
+    ['Gostei muito · 9', 'Gostei · 7', 'Não gostei · 4', 'Odiei · 2'],
+  )
+  assert.equal(voteLabel('love', 'reaction'), 'Gostei muito')
 })

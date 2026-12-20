@@ -7,6 +7,7 @@
 
 import {
   history,
+  personRate,
   readSession,
   recommendSession,
   votingReport,
@@ -153,7 +154,7 @@ async function swipeRight(page: Page) {
   else await page.keyboard.press('ArrowRight')
 }
 
-async function dragCard(page: Page, x: number, y: number) {
+async function dragCard(page: Page, x: number, y: number, stamp?: string) {
   const card = await phoneSwipe(page).getByRole('article').boundingBox()
   if (!card) throw new Error('Missing card')
   const touch = await page.context().newCDPSession(page)
@@ -173,6 +174,10 @@ async function dragCard(page: Page, x: number, y: number) {
     timestamp: end - 0.2,
     touchPoints: [point(0.5)],
   })
+  if (stamp)
+    await expect(
+      phoneSwipe(page).getByRole('article').getByText(stamp, { exact: true }),
+    ).toBeVisible()
   await touch.send('Input.dispatchTouchEvent', {
     type: 'touchEnd',
     timestamp: end,
@@ -309,7 +314,12 @@ async function reactOnSameCard(page: Page) {
   if (mobile) await dragCard(page, 0, 180)
   else await page.keyboard.press('ArrowDown')
   await expect(dialog.getByText('O que achou?')).toBeVisible()
-  for (const name of ['Gostei muito', 'Gostei', 'Não gostei', 'Odiei'])
+  for (const name of [
+    'Gostei muito · 9',
+    'Gostei · 7',
+    'Não gostei · 4',
+    'Odiei · 2',
+  ])
     await expect(control(name)).toBeInViewport()
   expect(await dialog.getByRole('article').innerText()).toBe(title)
   expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
@@ -321,8 +331,8 @@ async function reactOnSameCard(page: Page) {
   await snap(page, test.info(), 'reaction', dialog)
   await control('Voltar à votação').click()
   await control('Já vi').click()
-  if (mobile) await dragCard(page, 0, -180)
-  else await control('Gostei muito').press('Enter')
+  if (mobile) await dragCard(page, 0, -180, 'Gostei muito · 9')
+  else await control('Gostei muito · 9').press('Enter')
   await expect(
     dialog.getByText('Filme 2 de 8', { exact: true }).first(),
   ).toBeVisible()
@@ -332,7 +342,7 @@ async function reactOnSameCard(page: Page) {
   ).toBeVisible()
   expect(await dialog.getByRole('article').innerText()).toBe(title)
   await control('Já vi').click()
-  if (mobile) await control('Odiei').tap()
+  if (mobile) await control('Odiei · 2').tap()
   else await page.keyboard.press('ArrowDown')
   await expect(
     phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
@@ -694,3 +704,53 @@ test(
     }
   },
 )
+
+for (const own of [true, false])
+  test(
+    'a prior rating stays private when voting as ' +
+      (own ? 'the owner' : 'another attendee'),
+    { tag: '@layout' },
+    async ({ page }) => {
+      const host = await ownOwner('Sala')
+      await loginAs(page, host.email)
+      const guest = await ownPerson('Amiga', host.person)
+      const voter = own ? host : guest
+      const { session, films } = await engineRun((engine) =>
+        engine.run(
+          recommendSession({
+            attendees: [host.person, guest.person],
+            count: 5,
+          }),
+          { owner: host.person },
+        ),
+      )
+      await engineRun((engine) =>
+        engine.run(
+          personRate({
+            person: voter.person,
+            ratings: [{ film: films[0]!.id, rating: 10 }],
+          }),
+          { owner: host.person },
+        ),
+      )
+      await page.goto('/sessoes/' + session.id)
+      await expect(sessionMenuButton(page)).toBeVisible()
+      await page.getByRole('link', { name: 'Votar', exact: true }).click()
+      const dialog = phoneSwipe(page)
+      await dialog
+        .getByRole('button', { name: 'Começar com ' + voter.name })
+        .click()
+      await pastTutorial(page)
+      await dialog.getByRole('button', { name: 'Já vi', exact: true }).click()
+      await expect(
+        dialog.getByRole('button', {
+          name: own ? 'Gostei' : 'Gostei · 7',
+          exact: true,
+        }),
+      ).toBeVisible()
+      await expect(dialog.getByText('Sua nota será mantida')).toHaveCount(
+        own ? 1 : 0,
+      )
+      if (own) await snap(page, test.info(), 'preserved', dialog)
+    },
+  )

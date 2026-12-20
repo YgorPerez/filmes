@@ -125,6 +125,7 @@ const StoredTurn = Schema.Struct({
       'never',
     ]),
   ),
+  rated: Schema.optionalKey(Schema.Array(Schema.String)),
   rewatch: Schema.Array(Schema.String),
   handoff: Schema.Boolean,
   choosing: Schema.optionalKey(Schema.Boolean),
@@ -254,7 +255,11 @@ function answerTurn(
     accepts(answer) && request.rewatch?.includes(film)
       ? [...turn.rewatch, film]
       : turn.rewatch
-  const next = { ...turn, answers, rewatch }
+  // Older saved turns may contain two-way reactions with no rating intent.
+  const rated = request.seen?.some((g) => g.film === film)
+    ? [...(turn.rated ?? []), film]
+    : (turn.rated ?? [])
+  const next = { ...turn, answers, rewatch, rated }
   if (answers.length === turn.films.length)
     return finishTurn(front, request, next)
   saveTurn(front, next)
@@ -300,6 +305,7 @@ function resumeTurn(
   return {
     ...turn,
     answers,
+    rated: turn.rated?.filter((id) => id !== turn.films[answers.length]) ?? [],
     rewatch: turn.rewatch.filter((id) => id !== turn.films[answers.length]),
   }
 }
@@ -319,7 +325,7 @@ function answerFor(request: CastVotesRequest, film: string) {
 function finishTurn(
   front: Map<string, YamlValue>,
   request: CastVotesRequest,
-  { films, order, answers, rewatch }: StoredTurn,
+  { films, order, answers, rewatch, rated }: StoredTurn,
 ) {
   const survivors = films.filter((_, i) => accepts(answers[i]))
   const choosing = order.length === 1 && survivors.length > 1
@@ -343,7 +349,11 @@ function finishTurn(
       answer === 'like' ||
       answer === 'dislike'
     )
-      seen.push({ film: id, reaction: answer })
+      seen.push({
+        film: id,
+        reaction: answer,
+        rated: rated?.includes(id) ?? false,
+      })
     else if (answer === 'want' || answer === 'willing')
       votes.push({ film: id, vote: 'yes', response: answer })
     else votes.push({ film: id, vote: answer })

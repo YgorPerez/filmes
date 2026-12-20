@@ -43,6 +43,7 @@ import {
   castVotes,
   matchWaitsOn,
   nextDeck,
+  personRatingOf,
   sharedTurnOf,
   votingDeckOf,
   readRequest,
@@ -1117,8 +1118,23 @@ export async function phoneDeal(
         films[0] ??
         asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
-  if (shared)
-    return { ...base, shared, person: shared.person, films, tonight: null }
+  if (shared) {
+    const film = shared.films[shared.at]
+    const rating =
+      film && shared.person === owner && !shared.handoff && !shared.choosing
+        ? await engine.run(personRatingOf({ person: owner, film }))
+        : null
+    return {
+      ...base,
+      shared:
+        rating?.exitCode === 0 && rating.output
+          ? { ...shared, keepRating: true }
+          : shared,
+      person: shared.person,
+      films,
+      tonight: null,
+    }
+  }
   const order = turnOrder(
     turns.map((p) => p.person),
     ask,

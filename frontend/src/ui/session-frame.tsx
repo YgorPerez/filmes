@@ -24,7 +24,7 @@ import { pairwiseDecisionSubmit } from '#/content/session-mutations'
 import { MutationForm } from '#/ui/post-form'
 import type { WaitingAnswers } from '@filmes/engine'
 import { GROUP_PICK, PAIRWISE } from './request-summary'
-import { voteLabels, type SharedStage } from '@filmes/finder/session-view'
+import { voteLabel, type SharedStage } from '@filmes/finder/session-view'
 import { sharedChoice, VOTES, SIDE, type Vote, type Cue } from './vote-sides'
 
 // The marks of the Hoje screens in the Sala de cinema (#991, DESIGN.md), with the props of the Locadora's kit pieces
@@ -577,7 +577,7 @@ export function SwipeStamp({
         className={`inline-block rounded-sm px-3 py-1.5 text-title-l font-stretch-condensed uppercase whitespace-nowrap ${side.fill} ${side.on}`}
       >
         {shared && vote !== 'never'
-          ? voteLabels[sharedChoice(vote, stage)]
+          ? voteLabel(sharedChoice(vote, stage), stage)
           : STAMP_TEXT[vote]}
       </span>
     </span>

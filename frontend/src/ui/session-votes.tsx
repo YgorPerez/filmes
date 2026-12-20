@@ -1,6 +1,6 @@
 import {
   practiceSteps,
-  voteLabels,
+  voteLabel,
   type SharedStage,
   type SharedVote,
   firstPractice,
@@ -1523,10 +1523,10 @@ function buttonsFor(shared: boolean, stage: SharedStage) {
   return SHARED_BUTTONS.map((button) => ({
     ...button,
     icon:
-      stage === 'reaction' && button.vote === 'dislike'
+      stage !== 'vote' && button.vote === 'dislike'
         ? ('thumbsDown' as const)
         : button.icon,
-    label: voteLabels[sharedChoice(button.vote, stage)],
+    label: voteLabel(sharedChoice(button.vote, stage), stage),
   }))
 }
 
@@ -2994,7 +2994,11 @@ function useSharedControls(
 ) {
   const [reacting, setReacting] = useState<string>()
   const seen = reacting === id
-  const stage: SharedStage = seen ? 'reaction' : 'vote'
+  const stage: SharedStage = seen
+    ? turn.keepRating
+      ? 'reaction'
+      : 'proposal'
+    : 'vote'
   const cancel = () => setReacting(undefined)
   const cast = (side: Vote) => {
     const vote = side === 'never' ? side : sharedChoice(side, stage)
@@ -3010,7 +3014,12 @@ function useSharedControls(
     back: !seen && turn.at ? () => act('undo') : null,
     status: seen ? (
       <strong role="status" className="text-center text-title-s">
-        O que achou?
+        <span>O que achou?</span>
+        {turn.keepRating && (
+          <span className="block text-caption text-fg-2">
+            Sua nota será mantida
+          </span>
+        )}
       </strong>
     ) : turn.goal !== undefined ? (
       <SharedProgress turn={turn} pass={() => act('pass')} />
