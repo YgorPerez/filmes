@@ -55,6 +55,7 @@ export async function deviceSessionRead(
       canShareVoting: canVote,
       ...(read.output.responses && { responses: read.output.responses }),
       shared: read.output.shared,
+      sharedPlan: read.output.sharedPlan,
       voter: canVote ? { votes } : null,
     },
     { kind: 'casa' },

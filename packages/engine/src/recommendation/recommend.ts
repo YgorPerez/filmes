@@ -109,7 +109,10 @@ export const requestCount = (
   })
 
 type RankedRequest = RecommendRequest &
-  Pick<RankOptions, 'refillMoods' | 'relax' | 'recordRemoved' | 'directorCap'>
+  Pick<
+    RankOptions,
+    'refillMoods' | 'relax' | 'recordRemoved' | 'forVoting' | 'directorCap'
+  >
 
 type SeedOf = (
   db: Connection,
@@ -195,6 +198,7 @@ const rankOptionsOf = (
       relax: request.relax,
       directorCap: request.directorCap,
       recordRemoved: request.recordRemoved,
+      forVoting: request.forVoting,
       kind: request.kind,
       regenerate,
       seed,

@@ -402,6 +402,8 @@ export const recommendationFields = (
   // Its warnings, for the Cartaz's strip (#550).
   if (recommendation.warnings.length > 0)
     fields.push(['warnings', toYaml(recommendation.warnings)])
+  if (recommendation.votingDeck)
+    fields.push(['voting_deck', toYaml(recommendation.votingDeck)])
   return fields
 }
 

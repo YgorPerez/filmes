@@ -210,6 +210,11 @@ export interface RefusedNomination {
 }
 
 export interface Recommendation {
+  readonly votingDeck?: readonly {
+    id: string
+    title: string
+    position: number
+  }[]
   readonly attendees: ReadonlyArray<string>
   /** Only on a list of Séries de TV (#512); a list of films has none. */
   readonly kind?: 'show'
@@ -291,6 +296,7 @@ export interface RankOptions {
   readonly storedPredictions?: ReadonlyMap<string, BetOdds>
   /** Record what the tag Restrições took out of the top (#537): the Session's Recomendação asks for it. */
   readonly recordRemoved?: boolean
+  readonly forVoting?: boolean
   /** One Pessoa's elo at an unsaved weight (the preview, #544, #1300). */
   readonly linkWeight?: LinkWeightOverride
   /** Each Presente's elo weights off the default (#1300); `rank` reads them from the files. */
@@ -1647,6 +1653,41 @@ const rankingWarnings = Effect.fnUntraced(function* (
         yield* run.warn(keptWarning(options.regenerate, filmId, cause))
 })
 
+// Keep the request's order on screen. For the extra places, maximize the
+// lowest individual utility, breaking ties in the recommendation order.
+const votingDeckOf = Effect.fnUntraced(function* (
+  r: Ranking,
+  ordered: readonly Ordered[],
+  placement: Placement,
+) {
+  const size = Math.min(20, 8 + 3 * (r.options.attendees.length - 2))
+  const screen = placement.placed.map(([, item]) => item)
+  const first = screen.filter((item) => item.tier === 0).slice(0, size)
+  const shown = new Set(screen.map(idOf))
+  const pool =
+    first.length === size
+      ? []
+      : ordered.filter(
+          (item) => item.tier === 0 && !shown.has(item.id) && !r.kept(item.id),
+        )
+  const scored = pool.map((item) => ({
+    item,
+    floor: ruleKey(DEFAULT_RULE, item.utilities)?.[0] ?? -Infinity,
+  }))
+  scored.sort((a, b) => b.floor - a.floor)
+  const extras = yield* fill(
+    r,
+    scored.map((s) => s.item),
+    size - first.length,
+    first,
+  )
+  return [...first, ...extras].map(({ film }, i) => ({
+    id: film.id,
+    title: film.title,
+    position: i + 1,
+  }))
+})
+
 const finishRanking = (
   r: Ranking,
   signals: Effect.Success<ReturnType<typeof signalEvidence>>,
@@ -1681,13 +1722,15 @@ const finishRanking = (
     }
     const films = yield* placedFilms(r, finish, placement)
     yield* rankingWarnings(r, finish, films, removed)
-    return yield* recommendation(r, {
+    const result = yield* recommendation(r, {
       films,
       removed,
       group,
       warningsBefore,
       tagRemoved,
     })
+    if (!options.forVoting || options.attendees.length < 2) return result
+    return { ...result, votingDeck: yield* votingDeckOf(r, ordered, placement) }
   })
 
 const meetsCatalogDefaults = (film: Candidate, defaults: Weights['catalog']) =>
