@@ -176,7 +176,7 @@ import {
 import { spoiledOnFailure, visitorCache } from './open-page'
 import { MY_TASTE, personPath, RATINGS_PATH, movedPart } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
-import type { Owner } from './owners'
+import { confirmation, type Owner } from './owners'
 import type {
   ChoiceSettingsCommand,
   LinkSagaInput,
@@ -1840,6 +1840,21 @@ export const servePersonAction = async (
   person: string,
 ) => {
   const { owner, origin } = await identity(request.http)
+  const action = parseAction(request.data)
+  if (
+    owner &&
+    action &&
+    (isAccessAction(action) ||
+      action.kind === 'dropKeeper' ||
+      action.kind === 'delete')
+  ) {
+    const prompt = confirmation(
+      request.http,
+      action.kind === 'delete' ? 'excluir' : 'acesso',
+      person,
+    )
+    if (prompt) return destination(prompt)
+  }
   return personAction(request, person, owner, appPeople(), origin)
 }
 

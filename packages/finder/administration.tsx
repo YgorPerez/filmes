@@ -287,18 +287,27 @@ export function MemberList<T extends Member>({
   )
 }
 
-export type AccountPage = {
-  person: string
-  name: string
-  public: boolean
-  showHistory: boolean
-  /** Her playback preferences and whether a PIN guards her profile (#1952). */
-  playback: PlaybackPreferences
-  pin: boolean
-  /** Her Avatar's id (#1951); absent while she keeps her initial. */
-  avatar?: string
-  saved: boolean
-}
+export type AccountPage =
+  | {
+      keeper: string
+      person: string
+      name: string
+      pin: boolean
+      saved: boolean
+    }
+  | {
+      confirmPin?: boolean
+      person: string
+      name: string
+      public: boolean
+      showHistory: boolean
+      /** Her playback preferences and whether a PIN guards her profile (#1952). */
+      playback: PlaybackPreferences
+      pin: boolean
+      /** Her Avatar's id (#1951); absent while she keeps her initial. */
+      avatar?: string
+      saved: boolean
+    }
 
 export type VisibilityChange = {
   action: 'public' | 'history'

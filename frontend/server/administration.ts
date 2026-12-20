@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import {
+  claimLinkState,
   accountLogin,
   audioProfile,
   audioProfileSet,
@@ -52,6 +53,7 @@ type Administration = {
   code: string
   proof: string
   expires: number
+  confirmed?: boolean
   approved?: NonNullable<Awaited<ReturnType<typeof authorize>>>
 }
 const adminIdle = 5 * 60_000
@@ -330,13 +332,31 @@ function pending({ sessions, now }: State, form: FormData | null) {
   if (
     !entry ||
     !matches(entry, form, code) ||
-    entry.approved ||
+    entry.confirmed ||
     entry.expires <= now()
   )
     return null
   const active = () => sessions.get(device) === entry && entry.expires > now()
 
   return { entry, device, active }
+}
+
+async function canManagePin(engine: Engine, owner: Owner, person: string) {
+  const account = succeeded(await engine.run(accountIdByEmail(owner.email)))
+  if (!account) return false
+  const target = await engine.run(claimLinkState(person), {
+    owner: owner.person,
+    account,
+  })
+  return succeeded(target)?.claimable === true
+}
+
+function sameApproval(approved: Approved, owner: Owner) {
+  return (
+    approved.owner.person === owner.person &&
+    approved.owner.email === owner.email &&
+    approved.active()
+  )
 }
 
 async function approve(
@@ -350,8 +370,25 @@ async function approve(
   const attempt = pending(state, form)
   if (!attempt) return forbidden()
   const { entry } = attempt
-  if (entry.personal && entry.personal !== owner.person) return forbidden()
-  if (!(await grantApproval(state, engine, owner, attempt))) return forbidden()
+  if (entry.personal && entry.personal !== owner.person) {
+    if (form?.get('keeper') !== 'sim') return forbidden()
+    if (!(await canManagePin(engine, owner, entry.personal))) return forbidden()
+  } else if (form?.has('keeper')) return forbidden()
+  return confirmApproval(state, engine, owner, attempt)
+}
+
+async function confirmApproval(
+  state: State,
+  engine: Engine,
+  owner: Owner,
+  attempt: NonNullable<ReturnType<typeof pending>>,
+) {
+  const { entry } = attempt
+  if (entry.approved) {
+    if (!sameApproval(entry.approved, owner)) return forbidden()
+  } else if (!(await grantApproval(state, engine, owner, attempt)))
+    return forbidden()
+  entry.confirmed = true
   return new Response(null, {
     status: 303,
     headers: {
@@ -378,6 +415,27 @@ function current(
   return entry
 }
 
+function startForProfile(
+  state: State,
+  id: string,
+  household: string,
+  personal: unknown,
+  includes: (person: string) => boolean,
+) {
+  if (personal === undefined) return start(state, id, household)
+  return typeof personal === 'string' && includes(personal)
+    ? start(state, id, household, personal)
+    : forbidden()
+}
+
+function memberApproval(
+  entry: Administration,
+  includes: (person: string) => boolean,
+) {
+  const approved = entry.approved
+  return approved && includes(approved.owner.person) ? approved : null
+}
+
 async function run(
   state: State,
   engine: Engine,
@@ -387,20 +445,21 @@ async function run(
   const access = await engine.run(tvProfiles(token))
   if (access.exitCode !== 0) return forbidden()
   const { household, id, profiles } = access.output
-  if (body.action === 'start') {
-    if (body.personal === undefined) return start(state, id, household)
-    const self = profiles.find((p) => p.person === body.personal)
-    return self ? start(state, id, household, self.person) : forbidden()
-  }
+  const includes = (person: string) => profiles.some((p) => p.person === person)
+  if (body.action === 'start')
+    return startForProfile(state, id, household, body.personal, includes)
   const entry = current(state, id, household, body.proof)
   if (!entry) return forbidden()
   if (body.action === 'exit') {
     state.sessions.delete(id)
     return response({})
   }
-  const approved = entry.approved
-  if (!approved || !profiles.some((p) => p.person === approved.owner.person))
-    return forbidden()
+  const approved = memberApproval(entry, includes)
+  if (!approved) return forbidden()
+  if (entry.personal && entry.personal !== approved.owner.person) {
+    if (!includes(entry.personal)) return forbidden()
+    return keeperPin(entry, approved, entry.personal, body)
+  }
   return execute(state, engine, entry, approved, id, body)
 }
 
@@ -588,25 +647,97 @@ async function accountPage({
   }
 }
 
+function keeperChange(
+  { authorized, owner, profile }: Approved,
+  person: string,
+  { action, pin, person: target }: Body,
+): Save | null {
+  if (action === 'open') return async () => true
+  if (
+    action !== 'pin' ||
+    target !== person ||
+    (pin !== null && typeof pin !== 'string')
+  )
+    return null
+  return () =>
+    done(
+      authorized.run(profile(setProfilePin(person, pin)), {
+        owner: owner.person,
+      }),
+    )
+}
+
+async function keeperPin(
+  entry: Administration,
+  approved: Approved,
+  person: string,
+  body: Body,
+) {
+  const { authorized, owner, active } = approved
+  const change = keeperChange(approved, person, body)
+  if (!change) return forbidden()
+  entry.proof = newProof()
+  const as = { owner: owner.person }
+  const target = await authorized.run(claimLinkState(person), as)
+  if (target.exitCode !== 0 || !target.output.claimable || !active())
+    return forbidden()
+  return keeperPage(entry, approved, person, await change())
+}
+
+async function keeperPage(
+  entry: Administration,
+  { authorized, owner, verify, active }: Approved,
+  person: string,
+  saved: boolean,
+) {
+  const as = { owner: owner.person }
+  const playback = await authorized.run(audioProfile({ person }), as)
+  if (
+    playback.exitCode !== 0 ||
+    (await authorized.run(verify, as)).exitCode !== 0 ||
+    !active()
+  )
+    return forbidden()
+  return response({
+    keeper: owner.person,
+    person,
+    name: playback.output.name,
+    pin: playback.output.protected === true,
+    saved,
+    proof: entry.proof,
+  } satisfies AccountPage & { proof: string })
+}
+
 async function personalChange(
   entry: Administration,
   approved: Approved,
   body: Body,
   now: () => number,
 ) {
-  const { authorized, owner, account, active } = approved
+  if (body.action === 'pin' && !entry.confirmed) return forbidden()
   const change = profileChange(approved, body)
   if (!change) return forbidden()
   entry.proof = newProof()
+  const { authorized, owner, account, active } = approved
   if (!(await signedIn(authorized, account, owner)) || !active())
     return forbidden()
   const saved = await change()
   if (!saved && !RETRIED.has(String(body.action))) return forbidden()
+  return personalPage(entry, approved, saved, now)
+}
+
+async function personalPage(
+  entry: Administration,
+  approved: Approved,
+  saved: boolean,
+  now: () => number,
+) {
   const page = await accountPage(approved)
   if (!page) return forbidden()
   entry.expires = now() + adminIdle
   return response({
     ...page,
+    ...(!entry.confirmed && { confirmPin: true }),
     saved,
     proof: entry.proof,
   } satisfies AccountPage & { proof: string })
