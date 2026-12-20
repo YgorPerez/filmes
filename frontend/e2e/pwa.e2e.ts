@@ -375,13 +375,10 @@ test('desktop leaves installation to the browser', async ({ page }) => {
   await reactHydrated(
     page.getByRole('button', { name: 'Verificar atualizações' }),
   )
-  expect(
-    expect(
-      await page.evaluate(() =>
-        window.dispatchEvent(
-          new Event('beforeinstallprompt', { cancelable: true }),
-        ),
-      ),
-    ).toBe(false),
-  ).toBe(true)
+  const allowed = await page.evaluate(() =>
+    window.dispatchEvent(
+      new Event('beforeinstallprompt', { cancelable: true }),
+    ),
+  )
+  expect(allowed).toBe(true)
 })
