@@ -1,0 +1,122 @@
+import { Effect } from 'effect'
+import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import type { CatalogAddition } from '../data/catalog-additions.ts'
+import { AccountAccess, Run } from '../runtime/Run.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite } from '../sqlite/Sqlite.ts'
+import { TMDB_PT_BR_TITLE } from './film-details.ts'
+
+// The Filmes acrescentados (#2459, ADR 0018): a Lançamento with a tconst that the Catálogo lacks joins it when the
+// releases list is read, under the dumps' vote floor. One transaction writes its row into the served database,
+// through the engine's one write connection, and puts it on the durable list of the DataStore, so a rebuild keeps
+// it and a deploy's swap loses none. The row is the minimal one: the titles TMDB's list gave, the year of its
+// Brazilian date, no votes (so it is a Candidato only once a rebuild gives it the `[catalog]` votes), kind film;
+// TMDB's details come when its page opens. It is searchable at once.
+
+/** The Fonte of the original title TMDB gives a Filme acrescentado. */
+const TMDB_ORIGINAL_TITLE = 'TMDB original'
+
+/** A film to add: its tconst, TMDB's id, the titles of TMDB's list and the
+ * year of its date. */
+export interface FilmToAdd {
+  readonly tconst: string
+  readonly tmdbId: number
+  /** TMDB's title in pt-BR. */
+  readonly title: string
+  /** TMDB's original title; the same as `title` when TMDB gives only one. */
+  readonly originalTitle: string
+  readonly year: number | null
+}
+
+/** Writes the minimal Catálogo row of a Filme acrescentado, with its titles
+ * and its search keys. A tconst already in the Catálogo is left alone;
+ * false then. */
+const insertAddedFilm = (
+  db: Connection,
+  film: FilmToAdd,
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.gen(function* () {
+    const inserted = yield* db.run(
+      `INSERT OR IGNORE INTO filmes
+         (id, titulo, titulo_original, titulo_br, ano, votos, kind, chave_titulo)
+       VALUES (?1, ?2, ?2, ?3, ?4, 0, 'film', search_key(?2))`,
+      film.tconst,
+      film.originalTitle,
+      film.title === film.originalTitle ? null : film.title,
+      film.year,
+    )
+    if (Number(inserted.changes) === 0) return false
+    yield* db.runMany(
+      `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte, chave)
+       VALUES (?1, ?2, ?3, search_key(?2))`,
+      [
+        [film.tconst, film.title, TMDB_PT_BR_TITLE],
+        [film.tconst, film.originalTitle, TMDB_ORIGINAL_TITLE],
+      ],
+    )
+    const keys = yield* db.all(
+      `INSERT INTO titulos_busca (filme_id, chave, votos, ano)
+       SELECT DISTINCT filme_id, chave, 0, ?2 FROM titulos
+       WHERE filme_id = ?1 AND chave <> ''
+       RETURNING rowid, chave`,
+      film.tconst,
+      film.year,
+    )
+    yield* db.runMany(
+      'INSERT INTO titulos_busca_fts (rowid, chave) VALUES (?, ?)',
+      keys.map((row) => [Number(row['rowid']), String(row['chave'])]),
+    )
+    return true
+  })
+
+const missingFrom = (db: Connection, films: ReadonlyArray<FilmToAdd>) =>
+  Effect.map(
+    db.all(
+      'SELECT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM filmes)',
+      JSON.stringify(films.map((film) => film.tconst)),
+    ),
+    (rows) => {
+      const missing = new Set(rows.map((row) => String(row['value'])))
+      return films.filter((film) => missing.has(film.tconst))
+    },
+  )
+
+/** Adds to the Catálogo the films it lacks, and puts them on the list of
+ * the Filmes acrescentados, in one transaction by the engine (no Conta's
+ * write limit: reading a list is no write of hers). A write that fails
+ * (maintenance, a busy store) adds nothing and goes to the log: the list is
+ * read as it is, and the next reading adds them. */
+export const joinCatalog = (
+  films: ReadonlyArray<FilmToAdd>,
+): Effect.Effect<void, never, Sqlite | DataStore | Run> =>
+  Effect.gen(function* () {
+    if (films.length === 0) return
+    const missing = yield* (yield* Sqlite).read((db) => missingFrom(db, films))
+    if (missing.length === 0) return
+    const store = yield* DataStore
+    const { today } = yield* Run
+    yield* store
+      .transaction(
+        {
+          author: ENGINE_AUTHOR,
+          message: `catalog add ${missing.map((film) => film.tconst).join(' ')}`,
+        },
+        (db) =>
+          Effect.gen(function* () {
+            const added: CatalogAddition[] = []
+            for (const film of yield* missingFrom(db, missing))
+              if (yield* insertAddedFilm(db, film))
+                added.push({
+                  tconst: film.tconst,
+                  tmdbId: film.tmdbId,
+                  addedOn: today,
+                })
+            yield* store.addToCatalog(added)
+          }),
+      )
+      .pipe(Effect.provideService(AccountAccess, null))
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning('Lançamentos: no film joined the Catálogo', error),
+    ),
+  )

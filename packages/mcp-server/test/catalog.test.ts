@@ -249,7 +249,7 @@ describe('search tags', () => {
 })
 
 describe('releases', () => {
-  test('lists the window by popularity, the Catálogo films with their tconst', async () => {
+  test('lists the window by popularity, each film with an IMDb id with its tconst (#2459)', async () => {
     const c = await connect(useFixture(), 'bruno', RECORDED)
 
     const out = await c.ok('releases', {})
@@ -260,11 +260,11 @@ describe('releases', () => {
         item.filmId,
       ]),
       [
-        [64006, null],
+        [64006, 'tt9200601'],
         [64004, 'tt9000701'],
         [64001, 'tt9000601'],
         [64002, null],
-        [64005, null],
+        [64005, 'tt9200602'],
       ],
     )
     assert.equal(out.items[0].originalTitle, 'Guardians: Final Hour')

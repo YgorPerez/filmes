@@ -154,6 +154,46 @@ describe('data store sqlite', () => {
       ])
     })
 
+    test('keeps the Filmes acrescentados in their own table, each once, in tconst order, with a change naming the list', async () => {
+      const { fixture, usersDb, vars } = useSqlite()
+      const add = (tconst: string, tmdbId: number, addedOn: string) =>
+        store((s) =>
+          s.transaction(
+            { author: ENGINE_AUTHOR, message: `catalog add ${tconst}` },
+            () => s.addToCatalog([{ tconst, tmdbId, addedOn }]),
+          ),
+        )
+      await fixture.ok(add('tt9200602', 64005, '2026-11-20'), vars)
+      await fixture.ok(add('tt9200601', 64006, '2026-11-20'), vars)
+      await fixture.ok(add('tt9200602', 1, '2026-11-21'), vars)
+
+      expect(
+        await fixture.ok(
+          store((s) => s.catalogAdditions),
+          vars,
+        ),
+      ).toEqual([
+        { tconst: 'tt9200601', tmdbId: 64006, addedOn: '2026-11-20' },
+        { tconst: 'tt9200602', tmdbId: 64005, addedOn: '2026-11-20' },
+      ])
+      expect(
+        await fixture.ok(
+          store((s) => s.list('')),
+          vars,
+        ),
+      ).toEqual([])
+      expect(query(usersDb, 'SELECT message, paths FROM changes')).toEqual([
+        {
+          message: 'catalog add tt9200602',
+          paths: '["catalog/additions.csv"]',
+        },
+        {
+          message: 'catalog add tt9200601',
+          paths: '["catalog/additions.csv"]',
+        },
+      ])
+    })
+
     test('inside a transaction, a read sees what the transaction wrote', async () => {
       const { fixture, vars } = useSqlite()
       const seen = await fixture.ok(
@@ -385,6 +425,45 @@ describe('data transfer', () => {
 
       expect(tree(out)).toEqual(tree(fixture.data))
       expect(Object.keys(tree(out))).toContain('imports/bruno/letterboxd.zip')
+    })
+
+    test('the list of the Filmes acrescentados comes in as rows and goes back as the same CSV', async () => {
+      const fixture = useFixture()
+      const csv =
+        'tconst,tmdb_id,added_on\ntt9200601,64006,2026-11-20\ntt9200602,64005,2026-11-21\n'
+      put(fixture.data, 'catalog/additions.csv', csv)
+      committedData(fixture)
+      const vars = sqliteVars(fixture)
+      const out = join(fixture.root, 'exported')
+
+      await fixture.ok(importData(fixture.data), vars)
+      const additions = await fixture.ok(
+        Effect.flatMap(DataStore, (s) => s.catalogAdditions),
+        vars,
+      )
+      const documents = await fixture.ok(
+        Effect.flatMap(DataStore, (s) => s.list('catalog')),
+        vars,
+      )
+      await fixture.ok(exportData(out), vars)
+
+      expect(additions).toEqual([
+        { tconst: 'tt9200601', tmdbId: 64006, addedOn: '2026-11-20' },
+        { tconst: 'tt9200602', tmdbId: 64005, addedOn: '2026-11-21' },
+      ])
+      expect(documents).toEqual([])
+      expect(tree(out)).toEqual(tree(fixture.data))
+    })
+
+    test('a list of the Filmes acrescentados out of shape is invalid_data', async () => {
+      const fixture = useFixture()
+      put(fixture.data, 'catalog/additions.csv', 'tconst,tmdb_id,added_on\nx\n')
+      committedData(fixture)
+
+      const error = errorOf(
+        await fixture.run(importData(fixture.data), sqliteVars(fixture)),
+      )
+      expect(error.code).toBe('invalid_data')
     })
 
     test('records one change naming the HEAD it came from', async () => {
@@ -631,6 +710,36 @@ describe('nightly', () => {
           FILMES_USERS_DB: backup,
         }),
       ).toEqual(answer)
+    })
+
+    test('the copy and the export carry the list of the Filmes acrescentados', async () => {
+      const fixture = useFixture()
+      const { remote, vars } = await nightOn(fixture)
+      const addition = {
+        tconst: 'tt9200601',
+        tmdbId: 64006,
+        addedOn: '2026-11-20',
+      }
+      await fixture.ok(
+        Effect.flatMap(DataStore, (s) =>
+          s.transaction({ author: ENGINE_AUTHOR, message: 'catalog add' }, () =>
+            s.addToCatalog([addition]),
+          ),
+        ),
+        vars,
+      )
+
+      const { backup } = await fixture.ok(nightlyBackup, vars)
+
+      expect(
+        await fixture.ok(
+          Effect.flatMap(DataStore, (s) => s.catalogAdditions),
+          { ...vars, FILMES_USERS_DB: backup },
+        ),
+      ).toEqual([addition])
+      expect(git(remote, 'show', 'master:catalog/additions.csv')).toBe(
+        'tconst,tmdb_id,added_on\ntt9200601,64006,2026-11-20\n',
+      )
     })
 
     test('one commit that replaces the history, with the messages of both writes; nothing the second time', async () => {

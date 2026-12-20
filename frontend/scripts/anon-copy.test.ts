@@ -33,12 +33,17 @@ import {
   personReport,
   recommend,
   recommendSession,
+  releases,
   reloadData,
   SCHEMA_VERSION,
   type RunOptions,
   signIn,
 } from '@filmes/engine'
-import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
+import {
+  ROOT,
+  useFixture,
+  type Fixture,
+} from '../../packages/engine/test/fixture.ts'
 import { zipOf } from '../../packages/engine/test/imports/zip.ts'
 import { watch } from '../../packages/engine/test/social/watch.ts'
 import { appEnv, makeCopy, runAnonCopy } from './anon-copy.ts'
@@ -169,6 +174,12 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(createClaimLink({ person: 'teo' }), {}, vera)
+  // The Lançamentos that joined the Catálogo when the list was read (#2459):
+  // films, no one.
+  await fixture.ok(releases({}), {
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
+  })
   // What the Stremio add-on left in production before it was retired (#1818).
   fixture.docs.write('stremio/vera.json', '{"hash":"x","opened":[]}\n')
 }
@@ -225,6 +236,9 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
     .map((r) => String(r['path']))
   const claims = users.prepare('SELECT count(*) AS n FROM claim_links').get()
   const changes = users.prepare('SELECT count(*) AS n FROM changes').get()
+  const additions = users
+    .prepare('SELECT tconst, tmdb_id, added_on FROM catalog_additions')
+    .all()
   users.close()
   expect(accounts.map((a) => a['email'])).toEqual([
     'dono-1@example.test',
@@ -234,6 +248,10 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   expect(paths.some((path) => path.startsWith('stremio/'))).toBe(false)
   expect(claims?.['n']).toBe(0)
   expect(changes?.['n']).toBe(1)
+  expect(additions).toEqual([
+    { tconst: 'tt9200601', tmdb_id: 64006, added_on: '2026-11-20' },
+    { tconst: 'tt9200602', tmdb_id: 64005, added_on: '2026-11-20' },
+  ])
 
   const engine = makeEngine({
     FILMES_CONFIG: fixture.config,
