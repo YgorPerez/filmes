@@ -615,9 +615,23 @@ function accountReply(url: URL, valid: boolean) {
       : new Response(null, { status: 401 })
 }
 
+function torrentInfoReply(ready: boolean) {
+  return Response.json({
+    status: ready ? 'downloaded' : 'waiting_files_selection',
+    files: [
+      { id: 3, path: '/sample.mp4', selected: 0 },
+      { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+    ],
+    links: ['https://real-debrid.com/d/FILE'],
+  })
+}
+
 function stubRealDebrid(key: string, filename?: string) {
   const calls: string[] = []
-  const account = { valid: false, outage: false }
+  const account = {
+    valid: false,
+    reject: undefined as (() => Response) | undefined,
+  }
   let ready = false
   let selected = ''
   let addonHeaders: HeadersInit | undefined
@@ -632,17 +646,9 @@ function stubRealDebrid(key: string, filename?: string) {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     const about = accountReply(url, account.valid)
     if (about) return about
-    if (account.outage) return new Response(null, { status: 503 })
+    if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
-    if (url.pathname.endsWith('/info/ABC'))
-      return Response.json({
-        status: ready ? 'downloaded' : 'waiting_files_selection',
-        files: [
-          { id: 3, path: '/sample.mp4', selected: 0 },
-          { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
-        ],
-        links: ['https://real-debrid.com/d/FILE'],
-      })
+    if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
     if (url.pathname.endsWith('/selectFiles/ABC')) {
       selected = (init.body as URLSearchParams).toString()
       ready = true
@@ -673,7 +679,7 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   const { account } = stubRealDebrid(key)
   account.valid = true
   await post('verificar', { household, enabled: true })
-  account.outage = true
+  account.reject = () => new Response(null, { status: 503 })
   const result = await post('resolver', {
     household,
     film: 'tt9000102',
