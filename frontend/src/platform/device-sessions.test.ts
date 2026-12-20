@@ -62,6 +62,15 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card).not.toHaveProperty('predicted')
     expect(card).not.toHaveProperty('seen')
     expect(card).not.toHaveProperty('lines')
+    expect(card.groupTitle?.reasons).toContain(
+      'Passou pelas restrições da Sessão.',
+    )
+    expect(card.groupTitle?.reasons).toContainEqual(
+      expect.stringMatching(/\d{4} · /u),
+    )
+    expect(card.groupTitle?.about.imdbUrl).toContain(card.id)
+    expect(card.groupTitle).not.toHaveProperty('you')
+    expect(card.groupTitle).not.toHaveProperty('lines')
   }
   expect(view.invite?.code).toMatch(/^[A-Z2-9]{6}$/)
   expect(view.invite?.url).toContain('/participar?')

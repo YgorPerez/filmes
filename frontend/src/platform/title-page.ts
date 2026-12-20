@@ -243,6 +243,22 @@ async function relatedOf(
 }
 
 /** The Catálogo's part of the page, the same for anyone who looks. */
+export function catalogDetails(details: FilmDetails) {
+  return present({
+    ageRating: ageRatingOf(details),
+    backdrop: details.backdrop,
+    ficha: fichaOf(details),
+    cast: details.cast.map((member) =>
+      present({
+        id: member.id,
+        name: member.name,
+        photo: member.photo,
+        character: member.character,
+      }),
+    ) as TitleAbout['cast'],
+  })
+}
+
 async function aboutOf(
   engine: Engine,
   page: FilmPage,
@@ -253,19 +269,9 @@ async function aboutOf(
   return {
     imdbUrl: page.imdbUrl,
     ...present({
-      ageRating: ageRatingOf(details),
-      backdrop: details.backdrop,
+      ...catalogDetails(details),
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
-      ficha: fichaOf(details),
-      cast: details.cast.map((member) =>
-        present({
-          id: member.id,
-          name: member.name,
-          photo: member.photo,
-          character: member.character,
-        }),
-      ) as TitleAbout['cast'],
       related: await relatedOf(engine, page, person, allowed),
       distinctions: [...page.awards, ...page.curatedLists],
       critics: page.critics,

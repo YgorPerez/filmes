@@ -94,6 +94,17 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   expect(view).toMatchObject({ id, open: true, canConfirm: true })
   expect(view.canVote).toBe(true)
   expect(view).not.toHaveProperty('canShareVoting')
+  for (const card of view.cards) {
+    expect(card.groupTitle?.about.imdbUrl).toContain(card.id)
+    expect(card.groupTitle?.reasons).toContain(
+      'Passou pelas restrições da Sessão.',
+    )
+    expect(card.groupTitle?.reasons).toContainEqual(
+      expect.stringMatching(/\d{4} · /u),
+    )
+    expect(card.groupTitle).not.toHaveProperty('you')
+    expect(card.groupTitle).not.toHaveProperty('lines')
+  }
   const [first, second] = view.cards.map((card) => card.id)
   const voted = await post('sessao-votar', {
     session: id,

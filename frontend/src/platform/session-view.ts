@@ -9,6 +9,8 @@ import type {
   SessionVote,
 } from '@filmes/finder/session-view'
 import type { CardPrediction } from '@filmes/finder/title-card'
+import { groupReasons } from '@filmes/finder/session-view'
+import { catalogDetails } from './title-page'
 import { titleCards } from './title-cards'
 
 // The Sessão's view model (#2156, map #2146, ADR 0017): the one place the
@@ -93,6 +95,16 @@ async function cardsOf(
       {
         ...card,
         number: film.position,
+        groupTitle: {
+          reasons: groupReasons(film, billboard),
+          ...(film.synopsis && { synopsis: film.synopsis }),
+          ...(film.watchProviders && { watch: film.watchProviders }),
+          about: {
+            ...catalogDetails(film.details),
+            imdbUrl: film.imdbUrl,
+            ...(film.trailer && { trailer: film.trailer }),
+          },
+        },
         ...(film.new && { new: true as const }),
         ...(film.outsideRequest && { outsideRequest: film.outsideRequest }),
         ...(film.nomination && { nomination: film.nomination }),

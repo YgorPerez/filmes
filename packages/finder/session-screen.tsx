@@ -6,17 +6,21 @@ import {
   Animated,
   Easing,
   Image,
+  Modal,
   ScrollView,
   Share,
   Text,
   View,
 } from 'react-native'
 import { Choice, label, link } from './access'
-import { alert, body, codeStyle, heading, TitleCard } from './cinema'
+import { GroupDetails } from './title-sections'
+import { surface, alert, body, codeStyle, heading, TitleCard } from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
 import {
+  groupWhy,
+  type GroupTitle,
   firstPractice,
   practiceCue,
   repeatPractice,
@@ -478,16 +482,15 @@ function SessionBody({
       <ScrollView horizontal contentContainerClassName="gap-2">
         {view.cards.map((card, index) => (
           <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
-            <Choice
-              card
+            <CartazTitle
+              card={card}
+              tv={tv}
               preferred={
                 !choose && !view.shared && index === 0 && !view.tonight
               }
-              accessibilityLabel={`${card.number}. ${card.title}`}
-              onPress={() => open(card)}
-            >
-              <TitleCard film={card} tv={tv} />
-            </Choice>
+              open={open}
+              group={view.members.length > 1}
+            />
             {card.nomination && <Text className={body}>{card.nomination}</Text>}
             {card.outsideRequest && (
               <Text className={body}>
@@ -501,6 +504,133 @@ function SessionBody({
         ))}
       </ScrollView>
     </>
+  )
+}
+
+/** Keep both the film and the opener mounted while the room looks at its
+ * details. A refreshed list can reorder the film without changing its key. */
+function CartazTitle({
+  card,
+  tv,
+  preferred,
+  open,
+  group,
+}: {
+  card: SessionCard
+  tv: boolean
+  preferred: boolean
+  open: SessionScreenProps['open']
+  group: boolean
+}) {
+  const poster = useRef<View>(null)
+  const why = useRef<View>(null)
+  const [from, inspect] = useState<'poster' | 'why' | null>(null)
+  const title = card.groupTitle
+  const restore = useRef<View | null>(null)
+  const close = () => {
+    restore.current = from === 'poster' ? poster.current : why.current
+    inspect(null)
+  }
+  // Android accepts focus requests only after the modal window is gone.
+  useEffect(() => {
+    if (from || !restore.current) return
+    if (tv) restore.current.requestTVFocus()
+    else restore.current.focus()
+    restore.current = null
+  }, [from, tv])
+  return (
+    <>
+      <Choice
+        ref={poster}
+        card
+        preferred={preferred && !from}
+        accessibilityLabel={card.number + '. ' + card.title}
+        onPress={() => (group && title ? inspect('poster') : open(card))}
+      >
+        <TitleCard
+          film={
+            group
+              ? {
+                  id: card.id,
+                  title: card.title,
+                  poster: card.poster,
+                  year: card.year,
+                  imdbRating: card.imdbRating,
+                  kind: card.kind,
+                }
+              : card
+          }
+          tv={tv}
+        />
+      </Choice>
+      {group && title && (
+        <Choice ref={why} onPress={() => inspect('why')}>
+          <Text className={label}>{groupWhy}</Text>
+        </Choice>
+      )}
+      {title && from && (
+        <RoomTitle
+          card={card}
+          title={title}
+          tv={tv}
+          expanded={from === 'poster'}
+          close={close}
+        />
+      )}
+    </>
+  )
+}
+
+function RoomTitle({
+  card,
+  title,
+  tv,
+  expanded,
+  close,
+}: {
+  card: Pick<SessionCard, 'id' | 'title' | 'poster'>
+  title: GroupTitle
+  tv: boolean
+  expanded: boolean
+  close: () => void
+}) {
+  const [details, expand] = useState(expanded)
+  return (
+    <Modal onRequestClose={close}>
+      <ScrollView
+        style={{ backgroundColor: surface }}
+        contentContainerStyle={{ padding: tv ? 32 : 20, gap: 16 }}
+      >
+        <Choice preferred onPress={close}>
+          <Text className={label}>Voltar ao Cartaz</Text>
+        </Choice>
+        <Text className={heading} accessibilityRole="header">
+          {card.title}
+        </Text>
+        <Text className={label}>{groupWhy}</Text>
+        {title.reasons.map((line) => (
+          <Text key={line} className={body}>
+            {line}
+          </Text>
+        ))}
+        {!details ? (
+          <Choice primary onPress={() => expand(true)}>
+            <Text className={label}>Ver detalhes</Text>
+          </Choice>
+        ) : (
+          <>
+            {title.synopsis && <Text className={body}>{title.synopsis}</Text>}
+            <GroupDetails
+              page={{ id: card.id, about: title.about, watch: title.watch }}
+              television={tv}
+            />
+            <Choice onPress={close}>
+              <Text className={label}>Voltar ao Cartaz</Text>
+            </Choice>
+          </>
+        )}
+      </ScrollView>
+    </Modal>
   )
 }
 
