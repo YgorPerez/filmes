@@ -16,6 +16,8 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
+import { cx } from '#/ui/ds/cx'
+import { TabBar } from '#/ui/ds/segmented'
 import { Avatar } from '#/ui/ds/avatar'
 import { type ComponentProps, useState } from 'react'
 import { cardInfo } from '@filmes/finder/home'
@@ -115,15 +117,13 @@ function Profiles() {
   const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
   // After the picker, the home spans the screen under its hero (#1953).
-  const home = selected && explorar === undefined && !filme ? selected : null
+  const home = !!selected && explorar === undefined && !filme
   const frame = home ? FRAME.home : FRAME.page
   return (
-    <OutsideShell
-      dark
-      wide={!!home}
-      aside={data && <Bar data={data} home={!!home} />}
-    >
-      <div className={frame.page}>
+    <OutsideShell dark wide={home} aside={data && <Bar data={data} />}>
+      <div
+        className={cx(frame.page, selected && 'pb-tab-room min-[900px]:pb-0')}
+      >
         {stale && (
           <Alert>Mostrando dados salvos. Não foi possível atualizar.</Alert>
         )}
@@ -181,28 +181,41 @@ const FRAME = {
   },
 }
 
-/** The bar on every screen of the Casa (#1953): Explorar on the home, and
- * the avatars, whose menu has the Casa, Trocar de perfil and the settings. */
-function Bar({ data, home }: { data: View; home: boolean }) {
+/** A Casa session opens only the shared catalog and settings. */
+function Bar({ data }: { data: View }) {
   const search = Route.useSearch()
   const { selected } = data
   return (
-    <FinderBarActions
-      explore={home && selected ? homeLinks(selected).explore : undefined}
-      viewers={selected?.viewers ?? []}
-      label="Menu do perfil"
-    >
-      <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+    <>
       {selected && (
-        <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
-          Trocar de perfil
-        </AppLink>
+        <TabBar
+          shared
+          current={
+            search.ajustes
+              ? 'you'
+              : search.explorar !== undefined
+                ? 'explore'
+                : 'today'
+          }
+          hrefs={{
+            ...homeLinks(selected),
+            you: settingsPath(search, 'perfil'),
+          }}
+        />
       )}
-      <SettingsMenu
-        current={search.ajustes}
-        href={(area) => settingsPath(search, area)}
-      />
-    </FinderBarActions>
+      <FinderBarActions viewers={selected?.viewers ?? []}>
+        <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+        {selected && (
+          <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
+            Trocar de perfil
+          </AppLink>
+        )}
+        <SettingsMenu
+          current={search.ajustes}
+          href={(area) => settingsPath(search, area)}
+        />
+      </FinderBarActions>
+    </>
   )
 }
 

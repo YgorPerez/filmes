@@ -431,53 +431,31 @@ export const FINDER_MENU_ITEM =
   'flex min-h-11 items-center rounded-md px-3 text-body-m text-fg no-underline hover:bg-sunken aria-[current=page]:text-brand-ink ' +
   FOCUS
 
-/** The bar's actions: Explorar (search and filters) on the home, and the
- * viewers' avatars, which open the menu with what the caller puts in it:
- * Trocar de perfil and the settings. */
+/** The viewers' avatars open profile switching and settings. */
 export function FinderBarActions({
-  explore,
   viewers,
-  label,
   children,
 }: {
-  explore?: string
   viewers: readonly BarViewer[]
-  /** The menu's name for a screen reader. */
-  label: string
   children: ReactNode
 }) {
   const menu = useMenuClose()
   return (
-    <div className="flex items-center gap-1">
-      {explore && (
-        <a
-          data-reload
-          href={explore}
-          aria-label="Explorar"
-          className={cx(
-            'inline-flex size-11 items-center justify-center rounded-round text-fg hover:bg-sunken',
-            FOCUS,
-          )}
-        >
-          <Icon name="search" />
-        </a>
-      )}
-      <details ref={menu} className="relative">
-        <summary
-          aria-label={label}
-          className={cx(
-            'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken [&::-webkit-details-marker]:hidden',
-            FOCUS,
-          )}
-        >
-          <MenuFace viewers={viewers} />
-          <Icon name="chevronDown" size={16} className="text-fg-2" />
-        </summary>
-        <div className="absolute top-full right-0 z-20 mt-2 flex w-64 flex-col rounded-lg border border-line bg-raised p-2 text-fg">
-          {children}
-        </div>
-      </details>
-    </div>
+    <details ref={menu} className="relative">
+      <summary
+        aria-label="Menu do perfil"
+        className={cx(
+          'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken [&::-webkit-details-marker]:hidden',
+          FOCUS,
+        )}
+      >
+        <MenuFace viewers={viewers} />
+        <Icon name="chevronDown" size={16} className="text-fg-2" />
+      </summary>
+      <div className="absolute top-full right-0 z-20 mt-2 flex w-64 flex-col rounded-lg border border-line bg-raised p-2 text-fg">
+        {children}
+      </div>
+    </details>
   )
 }
 

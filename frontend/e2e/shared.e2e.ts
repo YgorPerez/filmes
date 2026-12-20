@@ -82,7 +82,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
-  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(page.locator('ol').getByRole('listitem').first()).toBeVisible()
   await snap(page, info, 'recommendations')
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
@@ -360,10 +360,24 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Prateleiras de Iara' }),
   ).toBeVisible()
-  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(page.locator('ol').getByRole('listitem').first()).toBeVisible()
   await expect(
     page.getByRole('heading', { name: 'Séries para você' }),
   ).toHaveCount(0)
+  const navigation = page.getByRole('navigation', { name: 'Principal' })
+  await expect(navigation.getByRole('link')).toHaveText([
+    'Início',
+    'Explorar',
+    'Você',
+  ])
+  await navigation.getByRole('link', { name: 'Explorar' }).click()
+  await expect(
+    navigation.getByRole('link', { name: 'Explorar' }),
+  ).toHaveAttribute('aria-current', 'page')
+  await page.goBack()
+  await expect(
+    navigation.getByRole('link', { name: 'Início' }),
+  ).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'shelves')
   await page.goto('/perfis')
   const iara = page.getByRole('link', { name: 'Iara', exact: true })
@@ -409,7 +423,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   const choose = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
   await page.getByRole('link', { name: 'Explorar' }).click()
-  const covers = page.getByRole('listitem').getByRole('link')
+  const covers = page.locator('ol').getByRole('link')
   await covers.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()
@@ -468,7 +482,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
 async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   const choose = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
-  const covers = page.getByRole('listitem').getByRole('link')
+  const covers = page.locator('ol').getByRole('link')
   if (info.project.name === 'mobile') {
     await page.goto('/perfis?pessoa=teo&explorar=ordem%3Dprevista')
     const pending = page.getByText(/Calculando suas Notas previstas/)

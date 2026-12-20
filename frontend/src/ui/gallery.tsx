@@ -97,6 +97,7 @@ import { weekdayDate } from './dates'
 import { Poster, PredictedFact, PosterCardSkeleton } from './ds/poster'
 import { takeSheet } from './came-from'
 import { Carousel, CarouselContent, CarouselItem } from './shadcn/carousel'
+import Embla from './shadcn/embla'
 import { CATALOG_SEARCH } from './film-search'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
@@ -1530,7 +1531,7 @@ function GalleryShelves({
   ]
   return (
     <nav aria-label={GALLERY.shelves} className="font-ui">
-      <Carousel wrapsWide>
+      <Carousel driver={Embla} wrapsWide>
         <CarouselContent variant="links">
           {shelves.map((shelf) => {
             const { href, current } = shelf

@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
+  type ComponentType,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -123,27 +125,20 @@ function showFocused(api: Api, on: boolean, target: Element) {
   if (page >= 0) api.scrollTo(page, true)
 }
 
-export function Carousel({
-  deferDrag = false,
-  wrapsWide = false,
-  children,
-}: {
+type CarouselProps = {
   /** Keep the catalog scrollable without loading the drag engine on entry. */
   deferDrag?: boolean
+  /** Explorar loads drag with its tab, before the first interaction. */
+  driver?: ComponentType<ComponentProps<typeof Embla>>
   /** The row wraps from 900px (the Galeria's links): Embla runs only for a
    * fine pointer below that. */
   wrapsWide?: boolean
   children: ReactNode
-}) {
-  const on = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
-  const [viewport, setViewport] = useState<HTMLElement | null>(null)
-  const [active, setActive] = useState(!deferDrag)
-  const [api, setApi] = useState<Api>()
+}
+
+/** Replay navigation that happened before the drag engine finished loading. */
+function usePendingScroll(api: Api | undefined, on: boolean) {
   const pending = useRef(false)
-  const { canPrev, canNext } = useEnds(api, on, viewport)
-  const activate = () => {
-    if (on) setActive(true)
-  }
   useEffect(() => {
     if (!api || !on) return
     const target = document.activeElement
@@ -152,11 +147,31 @@ export function Carousel({
       showFocused(api, on, target)
     pending.current = false
   }, [api, on])
+  return () => {
+    pending.current = true
+  }
+}
+
+export function Carousel({
+  driver: Driver = Embla,
+  deferDrag = false,
+  wrapsWide = false,
+  children,
+}: CarouselProps) {
+  const on = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
+  const [viewport, setViewport] = useState<HTMLElement | null>(null)
+  const [active, setActive] = useState(!deferDrag)
+  const [api, setApi] = useState<Api>()
+  const queueNext = usePendingScroll(api, on)
+  const { canPrev, canNext } = useEnds(api, on, viewport)
+  const activate = () => {
+    if (on) setActive(true)
+  }
   const prev = () => api?.scrollPrev()
   const next = () => {
     if (api) api.scrollNext()
     else {
-      pending.current = true
+      queueNext()
       activate()
     }
   }
@@ -173,7 +188,7 @@ export function Carousel({
     >
       {active && (
         <Suspense fallback={null}>
-          <Embla viewport={viewport} ref={setApi} />
+          <Driver viewport={viewport} ref={setApi} />
         </Suspense>
       )}
       <div

@@ -291,6 +291,7 @@ export const SlipWithHead: SlipStory = {
 const HREFS = {
   today: '#hoje',
   explore: '#explorar',
+  sessions: '#sessoes',
   friends: '#amigos',
   you: '#voce',
 }
@@ -305,7 +306,7 @@ const tabBarMeta = {
 
 type TabBarStory = StoryObj<typeof tabBarMeta>
 
-/** Four places; the current one is marked for the screen reader too. */
+/** Five places; the current one is marked for the screen reader too. */
 export const TabBarToday: TabBarStory = {
   render: (args) => <tabBarMeta.component {...args} />,
   parameters: tabBarMeta.parameters,
@@ -317,13 +318,14 @@ export const TabBarToday: TabBarStory = {
     })
     const links = within(within(nav).getByRole('list')).getAllByRole('link')
     await expect(links.map((l) => l.textContent)).toEqual([
-      'Hoje',
+      'Início',
       'Explorar',
+      'Sessões',
       'Amigos',
       'Você',
     ])
     await expect(
-      within(nav).getByRole('link', { name: 'Hoje' }),
+      within(nav).getByRole('link', { name: 'Início' }),
     ).toHaveAttribute('aria-current', 'page')
   },
 }
@@ -335,7 +337,7 @@ export const TabBarExploreDark: TabBarStory = {
   decorators: [dark],
 }
 
-/** A screen outside the four marks none. */
+/** A screen outside the five marks none. */
 export const TabBarNoneCurrent: TabBarStory = {
   render: (args) => <tabBarMeta.component {...args} />,
   parameters: tabBarMeta.parameters,

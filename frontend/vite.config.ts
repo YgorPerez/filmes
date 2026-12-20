@@ -191,6 +191,14 @@ export default defineConfig({
                   test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
                   priority: 7,
                 },
+                // Explorar uses drag immediately. Início can fetch it separately
+                // when the viewer interacts with a shelf.
+                {
+                  name: 'embla',
+                  test: /\/ui\/shadcn\/embla\.ts$/,
+                  priority: 7,
+                  includeDependenciesRecursively: true,
+                },
                 // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
                 {

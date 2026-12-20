@@ -273,8 +273,8 @@ export function homeLinks(selected: Selection) {
   const { viewers, session } = selected
   const first = viewers[0]!.person
   return {
+    today: address(first, undefined, undefined, session),
     explore: address(first, viewerFilters(viewers), undefined, session),
-    profiles: '/perfis',
   }
 }
 

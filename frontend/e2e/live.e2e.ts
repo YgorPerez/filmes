@@ -626,7 +626,7 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
       .toBeGreaterThan(last)
     await page
       .getByRole('navigation', { name: 'Principal' })
-      .getByRole('link', { name: 'Hoje', exact: true })
+      .getByRole('link', { name: 'Início', exact: true })
       .click()
     await expect.poll(persisted).toBeGreaterThan(last)
   } finally {

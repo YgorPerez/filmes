@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { deviceDestinations } from './navigation.ts'
 import {
   freshScreen,
   predictionOrder,
@@ -26,12 +27,46 @@ void test('the shell goes away at the picker, the login and the pairing', () => 
     assert.equal(shellAfter(shelf, { kind }), undefined)
 })
 
+void test('the phone limits the feed to its active account, while the TV has a search shortcut', () => {
+  const menu = { television: false, person: 'bruno', account: 'bruno' }
+  const phone = deviceDestinations(menu)
+  assert.deepEqual(
+    phone.map((item) => item.label),
+    ['Início', 'Explorar', 'Sessões', 'Amigos', 'Você'],
+  )
+  for (const restricted of [
+    { ...menu, person: 'teo' },
+    { ...menu, account: undefined },
+  ]) {
+    assert.deepEqual(
+      deviceDestinations(restricted).map((item) => item.label),
+      ['Início', 'Explorar', 'Sessões', 'Você'],
+    )
+  }
+  const tv = deviceDestinations({
+    ...menu,
+    television: true,
+    account: undefined,
+  })
+  assert.deepEqual(
+    tv.map((item) => item.label),
+    ['Início', 'Explorar', 'Sessões', 'Você', 'Buscar'],
+  )
+  assert.equal(screenTab({ kind: 'shelf', search: { query: '' } }), 'explore')
+  assert.equal(screenTab({ kind: 'shelf' }), 'today')
+})
+
 void test('each page lights its own tab', () => {
   assert.equal(screenTab({ kind: 'shelf' }), 'today')
   assert.equal(screenTab({ kind: 'shelf', search: {} }), 'explore')
   assert.equal(screenTab({ kind: 'downloads' }), 'download')
   assert.equal(screenTab({ kind: 'library' }), 'download')
   assert.equal(screenTab({ kind: 'menu' }), 'you')
+  assert.equal(screenTab({ kind: 'session' }), 'sessions')
+  for (const kind of ['sessions', 'friends'] as const) {
+    assert.equal(screenTab({ kind }), kind)
+    assert.equal(screenTab(opening({ kind }, {})), kind)
+  }
   assert.equal(screenTab({ kind: 'you' }), 'you')
   assert.equal(screenTab({ kind: 'social' }), 'you')
 })
