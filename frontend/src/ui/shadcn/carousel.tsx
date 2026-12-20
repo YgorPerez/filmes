@@ -103,6 +103,9 @@ function useEnds(api: Api, on: boolean, viewport: HTMLElement | null) {
  * to the card's page and the viewport's own scroll goes back to 0; with
  * the browser's scroll, the card's slot scrolls just enough (#1290). */
 function showFocused(api: Api, on: boolean, target: Element) {
+  // Pointer focus lands before mouseup. Moving a partially visible card
+  // then would send the click outside its link or menu.
+  if (!target.matches(':focus-visible')) return
   const slot = target.closest('[data-slot="carousel-item"]')
   if (!slot) return
   if (!api || !on) {

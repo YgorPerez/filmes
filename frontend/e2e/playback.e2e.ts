@@ -2950,59 +2950,72 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   await snap(page, info, 'handoff-mkv', page.locator('#player').locator('..'))
 })
 
-test('Remover de Continuar assistindo takes a film out of the home row and the ficha, and playing it again brings it back', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  const origin = new URL(page.url()).origin
-  const target = { household: 'casa-do-bruno', film: 'tt9000102' }
-  const pause = async (position: number) => {
-    const post = (data: object) =>
-      page.request.post('/api/tv/posicao', {
-        headers: { origin },
-        data: { ...target, person: 'bruno', ...data },
-      })
-    const { revisions } = await (await post({})).json()
-    const data = { position, duration: 6_000_000, revisions }
-    expect((await post(data)).ok()).toBe(true)
-  }
-  const card = page
-    .getByRole('region', { name: 'Continuar assistindo' })
-    .getByRole('link', { name: /^Maré Baixa \(2015\)/ })
-  await pause(2_400_000)
-  await page.goto('/')
-  await expect(card).toBeVisible()
-  const more = page.getByLabel('Opções: Maré Baixa')
-  await reactHydrated(more)
-  await more.click()
-  await snap(page, info, 'home-menu')
-  await page
-    .getByRole('button', { name: 'Remover de Continuar assistindo' })
-    .click()
-  await expect(card).toHaveCount(0)
-  await snap(page, info, 'home-removed')
-  await page.goto('/filme/tt9000102')
-  await expect(
-    page.getByRole('button', { name: 'Assistir filme' }),
-  ).toBeVisible()
-  await pause(1_800_000)
-  await page.reload()
-  const resume = page.getByRole('button', { name: 'Continuar de 30:00' })
-  await reactHydrated(resume)
-  await snap(page, info, 'ficha-continue')
-  await page
-    .getByRole('button', { name: 'Remover de Continuar assistindo' })
-    .click()
-  await expect(
-    page.getByRole('button', { name: 'Assistir filme' }),
-  ).toBeFocused()
-  await expect(
-    page.getByText('Removido de Continuar assistindo.'),
-  ).toBeVisible()
-  await snap(page, info, 'ficha-removed')
-  await page.goto('/')
-  await expect(card).toHaveCount(0)
-  await pause(600_000)
-  await page.reload()
-  await expect(card).toBeVisible()
-})
+const networkTest = test.extend({ serviceWorkers: 'block' })
+
+networkTest(
+  'Remover de Continuar assistindo takes a film out of the home row and the ficha, and playing it again brings it back',
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const origin = new URL(page.url()).origin
+    const target = { household: 'casa-do-bruno', film: 'tt9000102' }
+    const pause = async (position: number) => {
+      const post = (data: object) =>
+        page.request.post('/api/tv/posicao', {
+          headers: { origin },
+          data: { ...target, person: 'bruno', ...data },
+        })
+      const { revisions } = await (await post({})).json()
+      const data = { position, duration: 6_000_000, revisions }
+      expect((await post(data)).ok()).toBe(true)
+    }
+    const card = page
+      .getByRole('region', { name: 'Continuar assistindo' })
+      .getByRole('link', { name: /^Maré Baixa \(2015\)/ })
+    await pause(2_400_000)
+    // Leave the poster partly below the fold while drag is loading. Pointer
+    // focus must not scroll its menu away before mouseup.
+    await page.setViewportSize({ width: 1280, height: 440 })
+    const drag = Promise.withResolvers<void>()
+    await page.route('**/assets/embla-*.js', async (route) => {
+      await drag.promise
+      await route.continue()
+    })
+    await page.goto('/')
+    await expect(card).toBeVisible()
+    const more = page.getByLabel('Opções: Maré Baixa')
+    await reactHydrated(more)
+    await more.evaluate((menu) => menu.scrollIntoView({ block: 'end' }))
+    await more.click()
+    drag.resolve()
+    await snap(page, info, 'home-menu')
+    await page
+      .getByRole('button', { name: 'Remover de Continuar assistindo' })
+      .click()
+    await expect(card).toHaveCount(0)
+    await snap(page, info, 'home-removed')
+    await page.goto('/filme/tt9000102')
+    await expect(
+      page.getByRole('button', { name: 'Assistir filme' }),
+    ).toBeVisible()
+    await pause(1_800_000)
+    await page.reload()
+    const resume = page.getByRole('button', { name: 'Continuar de 30:00' })
+    await reactHydrated(resume)
+    await snap(page, info, 'ficha-continue')
+    await page
+      .getByRole('button', { name: 'Remover de Continuar assistindo' })
+      .click()
+    await expect(
+      page.getByRole('button', { name: 'Assistir filme' }),
+    ).toBeFocused()
+    await expect(
+      page.getByText('Removido de Continuar assistindo.'),
+    ).toBeVisible()
+    await snap(page, info, 'ficha-removed')
+    await page.goto('/')
+    await expect(card).toHaveCount(0)
+    await pause(600_000)
+    await page.reload()
+    await expect(card).toBeVisible()
+  },
+)
