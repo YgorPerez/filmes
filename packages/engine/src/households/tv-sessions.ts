@@ -96,7 +96,7 @@ export const tvVote = Effect.fnUntraced(function* (
   session: string,
   person: string,
   votes: CastVotesRequest['votes'],
-  extra: Pick<CastVotesRequest, 'seen' | 'never'> = {},
+  extra: Pick<CastVotesRequest, 'seen' | 'never' | 'rewatch'> = {},
   shared?: CastVotesRequest['shared'],
   deck?: string[],
 ) {
@@ -113,6 +113,7 @@ export const tvVote = Effect.fnUntraced(function* (
     votes,
     shared,
     deck,
+    rewatch: extra.rewatch ?? [],
     seen: extra.seen ?? [],
     never: extra.never ?? [],
   })

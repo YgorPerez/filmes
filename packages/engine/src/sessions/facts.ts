@@ -368,14 +368,14 @@ export const sessionSeen = (
   })
 }
 
-// Vi e gostei / Vi e não gostei [seen gestures] (#378): the group swipe's up and down, for a film the Presente
+// Seen gestures (#378, #2391) record the reaction to a film the Presente
 // already saw. They go with the Votos' submission (`castVotes`) but are no Voto.
 //
 // - The film leaves the group list at once, like the Cartaz's Já vi: the
 //   Fora da Sessão Restrição and the redo's `dropped` read every gesture of
 //   the Session, waiting or not, as a Já vi of that Presente.
-// - Each becomes a Já visto with no Nota and a specific Declarado with no
-//   number (`like` or `dislike`) of that Presente about the film, from the
+// - Each becomes a Já visto with an optional Nota and a specific Declarado with no
+//   number of that Presente about the film, from the
 //   Cartaz's Fonte (`cartaz <session>`), so deleting the Session with
 //   Apagar tudo takes them too.
 // - The Session's Dono's go into her file at once. A guest's wait in the
@@ -389,29 +389,31 @@ export const sessionSeen = (
 // The film sheet's Já vi, mas reveria (`people/rewatch.ts`, #401) waits and is recorded the same way, as `reaction:
 // rewatch`; it is no gesture of the swipe and takes no film out.
 
-/** How the Presente felt about the film she saw: up is `like`, down is
- * `dislike`. */
-export type SeenReaction = 'like' | 'dislike'
+/** How the Presente felt about the film she saw. */
+export type SeenReaction = 'love' | 'like' | 'dislike' | 'hate'
 
 /** A gesture as the swipe sends it. */
 export interface SeenGesture {
   readonly film: string
   readonly reaction: SeenReaction
+  readonly rated?: boolean
 }
 
 /** What the Session keeps: a gesture, or a Já vi, mas reveria. */
 export type GestureReaction = SeenReaction | 'rewatch'
 
 /** A gesture or a Reveria, as the Session keeps it. */
-export interface StoredSeen {
-  readonly film: string
-  readonly reaction: GestureReaction
-}
+export type StoredSeen = Pick<
+  StoredGesture,
+  'film' | 'reaction' | 'rated' | 'rewatch'
+>
 
 const StoredGesture = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
-  reaction: Schema.Literals(['like', 'dislike', 'rewatch']),
+  rewatch: Schema.optionalKey(Schema.Boolean),
+  rated: Schema.optionalKey(Schema.Boolean),
+  reaction: Schema.Literals(['love', 'like', 'dislike', 'hate', 'rewatch']),
   date: Schema.String,
   recorded_on: Schema.optionalKey(Schema.String),
   discarded_on: Schema.optionalKey(Schema.String),
@@ -425,7 +427,7 @@ export const gestureList = waitingList('seen_gestures', (item) =>
 )
 
 /** The Session's gestures, oldest first. */
-const storedGestures = (front: YamlMapping): StoredGesture[] =>
+export const storedGestures = (front: YamlMapping): StoredGesture[] =>
   gestureList.entries(front).map(([, g]) => g)
 
 /** Film → who gestured it in the Session, waiting or not: each one is out
@@ -434,8 +436,8 @@ export const gesturedFilms = (
   front: YamlMapping,
 ): ReadonlyMap<string, ReadonlyArray<string>> => {
   const out = new Map<string, string[]>()
-  for (const { film, person, reaction } of storedGestures(front)) {
-    if (reaction === 'rewatch') continue
+  for (const { film, person, reaction, rewatch } of storedGestures(front)) {
+    if (reaction === 'rewatch' || rewatch) continue
     const people = out.get(film) ?? []
     if (!people.includes(person)) out.set(film, [...people, person])
   }
@@ -447,13 +449,8 @@ export const gesturers = (front: YamlMapping): ReadonlySet<string> =>
   new Set(storedGestures(front).map((g) => g.person))
 
 /** The gestures that wait for the Dono's yes, with the Presente. */
-export const waitingGestures = (
-  front: YamlMapping,
-): ReadonlyArray<{
-  readonly person: string
-  readonly film: string
-  readonly reaction: GestureReaction
-}> => gestureList.waiting(front).map(([, g]) => g)
+export const waitingGestures = (front: YamlMapping) =>
+  gestureList.waiting(front).map(([, g]) => g)
 
 /** Keeps `person`'s gestures in `front`; `recordedOn` for the ones already
  * in her file. */
@@ -467,11 +464,13 @@ export const addGestures = (
   gestureList.append(
     front,
     gestures.map(
-      ({ film, reaction }) =>
+      ({ film, reaction, rewatch, rated }) =>
         new Map<string, YamlValue>([
           ['person', person],
           ['film', film],
           ['reaction', reaction],
+          ...(rewatch ? [['rewatch', true] as const] : []),
+          ...(rated ? ([['rated', true]] as const) : []),
           ['date', today],
           ...(recordedOn === null
             ? []
@@ -503,6 +502,8 @@ export const settleGestures = (
 
 /** What a gesture says, as the Declarado's text. */
 const SAID: Readonly<Record<SeenReaction, string>> = {
+  love: 'vi e gostei muito',
+  hate: 'vi e odiei',
   like: 'vi e gostei',
   dislike: 'vi e não gostei',
 }
@@ -521,14 +522,32 @@ const statementOf = (
         source,
         specific: true,
         text: SAID[reaction],
-        reaction,
+        // A love/hate Statement implies a numeric rating. Keep intensity
+        // in the gesture and its wording, never in a second rating.
+        reaction:
+          reaction === 'love' || reaction === 'like' ? 'like' : 'dislike',
         target: film,
         label,
       }
 
-/** Writes the gestures into the Pessoa's file: a Já visto with no Nota,
- * unless the Session's Fonte already has one of the film, and a specific
- * Declarado that replaces the Session's earlier one about the film. */
+const gestureRatings = { love: 9, like: 7, dislike: 4, hate: 2 } as const
+
+/** Only new rated gestures propose a Nota. Check all sources inside the
+ * write transaction, including when a guest's gesture is approved later. */
+const proposedRating = Effect.fnUntraced(function* (
+  db: Connection,
+  person: string,
+  gesture: StoredSeen,
+) {
+  if (!gesture.rated || gesture.reaction === 'rewatch') return null
+  const prior = yield* db.get(
+    "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota' AND NOT par_a_par LIMIT 1",
+    person,
+    gesture.film,
+  )
+  return prior ? null : gestureRatings[gesture.reaction] / 2
+})
+
 export const recordGestures = (
   db: Connection | null,
   input: {
@@ -548,13 +567,17 @@ export const recordGestures = (
       const { film } = gesture
       const label = yield* targetLabel(connection, film)
       const seen = yield* items(person, 'seen')
-      if (!seen.some((s) => s.source === source && s.target === film))
+      const rating = yield* proposedRating(connection, person.slug, gesture)
+      if (
+        rating !== null ||
+        !seen.some((s) => s.source === source && s.target === film)
+      )
         person = (yield* addItem(person, 'seen', {
           date: today,
           source,
           target: film,
           label,
-          rating: null,
+          rating,
         })).person
       for (const s of yield* items(person, 'stated'))
         if (s.source === source && s.target === film)
@@ -564,6 +587,12 @@ export const recordGestures = (
         'stated',
         statementOf(gesture, label, source, today),
       )).person
+      if (gesture.rewatch)
+        person = (yield* addItem(
+          person,
+          'stated',
+          rewatchStatement(film, label, source, today),
+        )).person
     }
     yield* savePersonAndSync(db, person)
     return person

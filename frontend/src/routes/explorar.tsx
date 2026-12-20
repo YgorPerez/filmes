@@ -171,6 +171,7 @@ function ExploreRoute() {
  * frame (`VisitorSignIn`) the posters and the sheet show Entrar instead of
  * what writes, and she has no Sessions to read. */
 function CatalogRoute() {
+  const { owner } = Route.useRouteContext()
   const visitor = useVisitorSignIn() !== null
   const router = useRouter()
   const film = useLocation({ select: (location) => location.state.searchFilm })
@@ -229,8 +230,8 @@ function CatalogRoute() {
       arrivals={arrivals}
       sessions={sessions}
       sendNominate={postNominate}
-      sendSeen={postSeen}
-      sendWatchlist={postWatchlist}
+      sendSeen={postSeen(owner?.person)}
+      sendWatchlist={postWatchlist(owner?.person)}
     />
   )
 }

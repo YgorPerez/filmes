@@ -16,6 +16,7 @@ import {
   type SharedAction,
   type SessionView,
   type SessionVote,
+  sharedResponse,
   type SharedVote,
 } from '@filmes/finder/session-view'
 import { sessionInvite } from './session-link'
@@ -97,6 +98,9 @@ export const voted = (
     ? { exitCode: 0, output: { ok: true, match: cast.output.match } }
     : cast
 
+const isReaction = (vote: unknown) =>
+  vote === 'love' || vote === 'like' || vote === 'dislike' || vote === 'hate'
+
 /** `sessao-votar`: the device votes for `person`, a Presente of a Sessão of
  * its Casa, and the Sessão is redone when a film left. */
 export function deviceVoteAsked(body: Record<string, unknown>) {
@@ -107,11 +111,19 @@ export function deviceVoteAsked(body: Record<string, unknown>) {
     typeof film === 'string' &&
     (vote === 'want' ||
       vote === 'willing' ||
-      vote === 'like' ||
-      vote === 'dislike' ||
+      (shared === 'answer' &&
+        (vote === 'love-want' || vote === 'love-willing')) ||
+      isReaction(vote) ||
       vote === 'never')
   )
-    return { session, film, vote, shared } satisfies {
+    return {
+      session,
+      film,
+      vote,
+      shared,
+      rated: shared === 'answer' && body.rated === true,
+    } satisfies {
+      rated: boolean
       shared?: SharedAction
       session: string
       film: string
@@ -128,9 +140,11 @@ export async function deviceVote(
     session,
     film,
     vote,
+    rated,
     shared,
-  }: Omit<VoteAsked, 'vote'> & { vote: SharedVote },
+  }: Omit<VoteAsked, 'vote'> & { vote: SharedVote; rated?: boolean },
 ) {
+  const { response, rewatch } = sharedResponse(vote)
   return voted(
     await voteNow(engine, session, () =>
       engine.run(
@@ -138,16 +152,18 @@ export async function deviceVote(
           token,
           session,
           person,
-          vote === 'want' || vote === 'willing'
-            ? [{ film, vote: 'yes', response: vote }]
+          response === 'want' || response === 'willing'
+            ? [{ film, vote: 'yes', response }]
             : vote === 'yes' || vote === 'no'
               ? [{ film, vote }]
               : [],
-          vote === 'like' || vote === 'dislike'
-            ? { seen: [{ film, reaction: vote }] }
-            : vote === 'never'
-              ? { never: [film] }
-              : {},
+          rewatch
+            ? { seen: [{ film, reaction: 'love', rated }], rewatch: [film] }
+            : isReaction(vote)
+              ? { seen: [{ film, reaction: vote, rated }] }
+              : vote === 'never'
+                ? { never: [film] }
+                : {},
           shared,
           [film],
         ),

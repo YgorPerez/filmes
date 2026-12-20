@@ -18,6 +18,7 @@ import org.json.JSONObject
 
 internal class ViewingLauncher(private val resume: () -> Unit = {}, private val returned: (String) -> Unit) : BaseActivityEventListener() {
     private var viewing = false
+    fun active() = viewing
 
     fun open(activity: Activity, body: String) {
         activity.runOnUiThread {
@@ -60,8 +61,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val downloads = PhoneDownloads(context, store, { event ->
         context.emitDeviceEvent("FinderDownload", event.toString())
     })
-    private val worker = Executors.newSingleThreadExecutor()
-    private val pages = SavedPages(context)
+    private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
+        java.util.concurrent.LinkedBlockingQueue())
+    private val pages = SavedPages(context, phone = !context.isTelevision())
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
     private val pageWorker = Executors.newSingleThreadExecutor()
@@ -69,7 +71,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) worker.execute { downloads.resume() }
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
-    private val requests = FinderRequests(client, store)
+    private val requests = FinderRequests(client, store, phone = !context.isTelevision())
     private val account = PersonalAccount(client, DeviceRecords(context))
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
@@ -122,11 +124,34 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         pageWorker.shutdownNow()
     }
 
+    @Volatile private var editing = false
+    @Volatile private var safeScreen = false
+    private var ready = false
+
+    @ReactMethod fun editingForm(active: Boolean) { editing = active }
+
+    @ReactMethod fun updateScreen(safe: Boolean, mounted: Boolean) {
+        safeScreen = safe
+        if (mounted && !ready) {
+            ready = true
+            (reactApplicationContext.applicationContext as FinderApplication).updates?.ready()
+            reactApplicationContext.currentActivity?.let { activity ->
+                activity.runOnUiThread { showNews(activity) }
+            }
+        }
+    }
+
     @ReactMethod fun updates(manual: Boolean) {
         val activity = reactApplicationContext.currentActivity ?: return
         activity.runOnUiThread {
-            if (manual) chooseChannel(activity) { checkUpdates(activity, it, true) }
-            else checkUpdates(activity, updateChannel(activity), false)
+            val safe = {
+                safeScreen && !editing && !remote.connected() && !playback.active() &&
+                    reactApplicationContext.currentActivity === activity &&
+                    reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED &&
+                    worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
+            }
+            if (manual) chooseChannel(activity) { checkUpdates(activity, it, true, safe) }
+            else checkUpdates(activity, updateChannel(activity), false, safe)
         }
     }
 
@@ -149,11 +174,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     @ReactMethod
     fun finishPractice() {
-        practice.edit().putBoolean("completed", true).apply()
+        practice.edit().putBoolean("four-gestures", true).apply()
     }
 
     override fun getConstants() = mutableMapOf<String, Any>(
-        "practiced" to practice.getBoolean("completed", false),
+        "practiced" to practice.getBoolean("four-gestures", false),
         "television" to reactApplicationContext.isTelevision(),
         "origin" to ORIGIN
     )
@@ -177,6 +202,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (status == 401) promise.reject("pair", "Sign in again")
                 else promise.resolve(JSONObject().put("ok", status == 200).toString())
             }
+            "edicoes" -> promise.resolve(account.edits(input).toString())
+            "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
             "entrar" -> promise.resolve(account.start().toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
@@ -201,7 +228,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 else promise.reject(
                     when (status) {
                         401 -> "pair"
-                        404 -> "missing"
+                        403, 404, 410 -> "missing"
                         else -> "offline"
                     },
                     "Personal read failed",
@@ -367,6 +394,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     promise.reject(when {
                         rejected -> "pair"
+                        !reactApplicationContext.isTelevision() && status in setOf(403, 404) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
                         else -> "offline"
                     }, "Device request failed")

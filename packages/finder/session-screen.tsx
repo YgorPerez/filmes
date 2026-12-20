@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  Alert,
+  BackHandler,
   AccessibilityInfo,
   Animated,
+  Easing,
   Image,
   ScrollView,
   Share,
@@ -9,18 +12,36 @@ import {
   View,
 } from 'react-native'
 import { Choice, label, link } from './access'
-import { alert, body, codeStyle, heading, TitleCard } from './cinema'
+import {
+  alert,
+  body,
+  codeStyle,
+  heading,
+  Artwork,
+  More,
+  TitleCard,
+} from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
 import {
   firstPractice,
   practiceCue,
-  voteLabels,
+  repeatPractice,
+  sharedSides,
+  sharedAnswer,
+  sharedQuestion,
+  currentReaction,
+  type PendingReaction,
+  reactionOptions,
+  type SharedStage,
+  type SharedChoice,
+  voteLabel,
   practiceSteps,
   tryPractice,
   followEvery,
   sharedVoting,
+  votingTransition,
   type SharedAction,
   inviteWords,
   missingOf,
@@ -62,11 +83,13 @@ export function SessionScreen(props: SessionScreenProps) {
   const [billboard, setBillboard] = useState(false)
   const shared = useRef(false)
   const read = access.read
+  const generation = useRef(0)
   const [view, setView] = useState<SessionView | null>(null)
   const [failed, fail] = useState(false)
   const revision = useRef<string | undefined>(undefined)
   const show = useCallback((next: SessionView) => {
     shared.current = !!next.shared
+    generation.current++
     revision.current = next.revision
     setView(next)
   }, [])
@@ -89,17 +112,24 @@ export function SessionScreen(props: SessionScreenProps) {
     if (person) {
       if (!access.sharedVote) throw new Error('Shared voting unavailable')
       shared.current = true
-      await access.sharedVote(id, person, film, value, action)
+      generation.current++
+      return access.sharedVote(id, person, film, value, action)
     } else if (value === 'yes' || value === 'no')
       await access.vote(id, film, value)
     await again()
   }
   useEffect(() => {
     shared.current = false
-    const follow = sessionFollow(
-      () => readSessionScreen(read, id, revision.current, shared.current),
-      show,
-    )
+    const follow = sessionFollow(async () => {
+      const before = generation.current
+      const next = await readSessionScreen(
+        read,
+        id,
+        revision.current,
+        shared.current,
+      )
+      return before === generation.current ? next : null
+    }, show)
     readSessionScreen(read, id).then(
       (first) => first && show(first),
       () => fail(true),
@@ -112,21 +142,40 @@ export function SessionScreen(props: SessionScreenProps) {
       clearInterval(timer)
     }
   }, [id, read, tv, show])
+  const [individual, setIndividual] = useState(false)
+  const choosing = !!view?.canShareVoting && !individual && !billboard
+  useEffect(() => {
+    if (!choosing) return
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      setBillboard(true)
+      return true
+    })
+    return () => handler.remove()
+  }, [choosing])
   return (
-    <ScrollView contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}>
-      {(!view?.shared || billboard || !view.canVote || view.matches) && (
-        <Choice quiet onPress={back}>
-          <Text className={link}>{backLabel}</Text>
-        </Choice>
-      )}
+    <ScrollView
+      scrollEnabled={!choosing}
+      contentContainerClassName={
+        choosing ? 'flex-1' : tv ? 'gap-4 p-7' : 'gap-4 p-4.5'
+      }
+    >
+      {!choosing &&
+        (!view?.shared || billboard || !view.canVote || view.matches) && (
+          <Choice quiet onPress={back}>
+            <Text className={link}>{backLabel}</Text>
+          </Choice>
+        )}
       {view ? (
         <SessionBody
           key={id}
           {...props}
+          individual={individual}
+          mixed={() => setIndividual(true)}
           billboard={billboard}
           setBillboard={setBillboard}
           confirm={confirm}
           vote={vote}
+          again={again}
           view={view}
         />
       ) : failed ? (
@@ -148,6 +197,9 @@ type Vote = (
 ) => Promise<void>
 
 function SessionBody({
+  again,
+  individual,
+  mixed,
   billboard,
   setBillboard,
   practiced,
@@ -159,44 +211,74 @@ function SessionBody({
   open,
   posterWidth,
 }: SessionScreenProps & {
+  again: () => Promise<void>
   view: SessionView
+  individual: boolean
+  mixed: () => void
   billboard: boolean
   setBillboard: (show: boolean) => void
   confirm: (film: string) => Promise<void>
   vote: Vote
 }) {
+  const [reacting, setReacting] = useState<PendingReaction>()
   const [training, train] = useState(!practiced)
   const replay = (
     <Choice onPress={() => train(true)}>
       <Text className={label}>Treinar</Text>
     </Choice>
   )
-  const [individual, setIndividual] = useState(false)
-  const [failed, fail] = useState(false)
-  const pending = useRef(false)
+  const [failed, fail] = useState<false | 'start' | 'turn'>(false)
+  const [transition] = useState(votingTransition)
   const turn = billboard ? undefined : view.shared
   const voter = view.members.find((m) => m.person === turn?.person)
-  const act = async (
+  const update = async (write?: () => Promise<void>) => {
+    try {
+      await transition.run(async () => {
+        await again()
+        fail(false)
+      }, write)
+    } catch {
+      // Polling may already have revealed the committed turn. Keep the
+      // read-only recovery action in focus until the explicit read succeeds.
+      fail(failed || (turn ? 'turn' : 'start'))
+    }
+  }
+  const active = currentReaction(turn, reacting)
+  if (reacting && !active) setReacting(undefined)
+  const stage = active?.stage ?? 'vote'
+  const seen = stage !== 'vote'
+  const backToCard = useCallback(() => {
+    setReacting((previous) =>
+      previous?.stage === 'rewatch'
+        ? { ...previous, stage: 'reaction' }
+        : undefined,
+    )
+  }, [])
+  useEffect(() => {
+    if (!seen || training) return
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      backToCard()
+      return true
+    })
+    return () => back.remove()
+  }, [seen, training, backToCard])
+  const act = (
     person: string,
     action: SharedAction,
     id = '',
     value: SharedVote = 'yes',
-  ) => {
-    if (pending.current) return
-    pending.current = true
-    fail(false)
-    try {
-      await vote(id, value, person, action)
-    } catch {
-      fail(true)
-    }
-    pending.current = false
-  }
+  ) => update(() => vote(id, value, person, action))
   const error = failed && (
-    <Text accessibilityRole="alert" className={alert}>
-      Não deu para atualizar a votação. Tente de novo.
-    </Text>
+    <View className="gap-2">
+      <Text accessibilityRole="alert" className={alert}>
+        {sharedVoting.failure}
+      </Text>
+      <Choice preferred onPress={() => void update()}>
+        <Text className={label}>{sharedVoting.refresh}</Text>
+      </Choice>
+    </View>
   )
+  if (failed === 'start' || (failed && !turn)) return error
   if (view.matches)
     return <SharedMatches view={view} films={view.matches} confirm={confirm} />
   if (turn && voter && view.canVote) {
@@ -264,8 +346,14 @@ function SessionBody({
             <Choice
               compact
               quiet
-              accessibilityLabel="Voltar ao Cartaz"
-              onPress={() => setBillboard(true)}
+              accessibilityLabel={
+                stage === 'rewatch'
+                  ? 'Voltar'
+                  : seen
+                    ? 'Voltar à votação'
+                    : 'Voltar ao Cartaz'
+              }
+              onPress={() => (seen ? backToCard() : setBillboard(true))}
             >
               <Text className={label}>←</Text>
             </Choice>
@@ -281,6 +369,29 @@ function SessionBody({
             >
               Vez de {voter.name}
             </Text>
+            {!seen && (
+              <Choice
+                quiet
+                compact
+                accessibilityLabel="Mais ações do filme"
+                onPress={() =>
+                  Alert.alert(
+                    film.title,
+                    'Quer vetar este filme nas próximas sessões?',
+                    [
+                      { text: 'Cancelar', style: 'cancel' },
+                      {
+                        text: 'Nunca mais',
+                        onPress: () =>
+                          void act(voter.person, 'answer', film.id, 'never'),
+                      },
+                    ],
+                  )
+                }
+              >
+                <More />
+              </Choice>
+            )}
             <Choice
               compact
               quiet
@@ -290,11 +401,33 @@ function SessionBody({
               <Text className={label}>?</Text>
             </Choice>
           </View>
-          <View className="min-h-12 flex-row items-center justify-between px-3">
+          <View className="min-h-12 flex-row flex-wrap items-center justify-between">
             <Text className={body}>
               Filme {turn.at + 1} de {turn.films.length}
             </Text>
-            {turn.at > 0 && (
+            {!seen && turn.canPass && (
+              <Choice
+                quiet
+                compact
+                onPress={() => {
+                  const pass = () => void act(voter.person, 'pass', film.id)
+                  const question = sharedVoting.passQuestion(turn)
+                  if (!question) return pass()
+                  Alert.alert(
+                    question,
+                    undefined,
+                    [
+                      { text: sharedVoting.continueVoting, style: 'cancel' },
+                      { text: sharedVoting.passAnyway, onPress: pass },
+                    ],
+                    { cancelable: true },
+                  )
+                }}
+              >
+                <Text className={link}>{sharedVoting.pass}</Text>
+              </Choice>
+            )}
+            {!seen && turn.at > 0 && (
               <Choice
                 compact
                 quiet
@@ -305,30 +438,41 @@ function SessionBody({
             )}
           </View>
         </View>
-        {turn.goal !== undefined && (
-          <Text className={body}>{sharedVoting.progress(turn)}</Text>
-        )}
-        {voteLines(film.namedVotes).map((line) => (
-          <Text key={line} className={body}>
-            {line}
-          </Text>
-        ))}
+        {!seen &&
+          voteLines(film.namedVotes).map((line) => (
+            <Text key={line} className={body}>
+              {line}
+            </Text>
+          ))}
         <CardVote
           key={voter.person + film.id}
           card={{ ...film, vote: undefined }}
-          shared={{ tv, posterWidth }}
-          vote={(id, value) => act(voter.person, 'answer', id, value)}
+          shared={{
+            tv,
+            posterWidth,
+            stage: stage === 'reaction' ? 'proposal' : stage,
+            ask: (next) => setReacting({ turn, stage: next }),
+          }}
+          vote={(id, value) => {
+            setReacting(undefined)
+            return act(voter.person, 'answer', id, value)
+          }}
         />
-        {turn.canPass && (
-          <Choice onPress={() => void act(voter.person, 'pass', film.id)}>
-            <Text className={label}>{sharedVoting.pass}</Text>
-          </Choice>
-        )}
         {error}
       </>
     )
   }
   const choose = view.canShareVoting && !individual
+  if (choose && !billboard)
+    return (
+      <Starter
+        view={view}
+        tv={tv}
+        back={() => setBillboard(true)}
+        mixed={mixed}
+        start={(person) => void act(person, 'start')}
+      />
+    )
   const missing = missingVotes(missingOf(view.members, null))
   return (
     <>
@@ -348,33 +492,15 @@ function SessionBody({
       {missing !== '' && <Text className={body}>{missing}</Text>}
       {billboard && view.shared && view.canVote && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
-          <Text className="text-title-s text-on-brand">Voltar à votação</Text>
+          <Text className="text-title-s text-on-brand">
+            {sharedVoting.resume}
+          </Text>
         </Choice>
       )}
       {choose && (
-        <View className="gap-2">
-          <Text accessibilityRole="header" className={heading}>
-            {sharedVoting.title}
-          </Text>
-          <Text className={body}>{sharedVoting.lead}</Text>
-          {view.sharedPlan && (
-            <Text className={body}>{sharedVoting.plan(view.sharedPlan)}</Text>
-          )}
-          {view.members.map((m, i) => (
-            <Choice
-              key={m.person}
-              preferred={i === 0}
-              onPress={() => void act(m.person, 'start')}
-            >
-              <Text className={label}>{sharedVoting.start(m.name)}</Text>
-            </Choice>
-          ))}
-          {error}
-          <Text className={body}>{sharedVoting.mixed}</Text>
-          <Choice onPress={() => setIndividual(true)}>
-            <Text className={label}>{sharedVoting.individual}</Text>
-          </Choice>
-        </View>
+        <Choice preferred primary onPress={() => setBillboard(false)}>
+          <Text className="text-title-s text-on-brand">Votar</Text>
+        </Choice>
       )}
       {view.invite && <Invite invite={view.invite} tv={tv} />}
       <ScrollView horizontal contentContainerClassName="gap-2">
@@ -403,6 +529,98 @@ function SessionBody({
         ))}
       </ScrollView>
     </>
+  )
+}
+
+function Starter({
+  view,
+  tv,
+  back,
+  mixed,
+  start,
+}: {
+  view: SessionView
+  tv: boolean
+  back: () => void
+  mixed: () => void
+  start: (person: string) => void
+}) {
+  const [help, showHelp] = useState(false)
+  return (
+    <View className="flex-1 justify-center bg-canvas px-4 py-6">
+      <View className="w-full max-w-[560px] shrink gap-3 self-center">
+        <View className="flex-row items-center justify-between">
+          <Choice
+            compact
+            quiet
+            accessibilityLabel="Voltar ao Cartaz"
+            onPress={back}
+          >
+            <Text className={link}>←</Text>
+          </Choice>
+          <Text
+            accessibilityRole="header"
+            className="shrink text-center text-title-l text-fg"
+          >
+            {sharedVoting.title}
+          </Text>
+          <Choice
+            compact
+            quiet
+            accessibilityLabel="Ajuda"
+            onPress={() => showHelp(!help)}
+          >
+            <Text className={link}>?</Text>
+          </Choice>
+        </View>
+        {view.sharedPlan && (
+          <Text className="text-center text-body-m text-fg-2">
+            {sharedVoting.plan(view.sharedPlan)}
+          </Text>
+        )}
+        <ScrollView
+          key={help ? 'help' : 'members'}
+          className="shrink grow-0"
+          contentContainerClassName="gap-2"
+        >
+          {help && <Text className={body}>{sharedVoting.help}</Text>}
+          <View className="flex-row flex-wrap">
+            {view.members.map((m, i) => (
+              <View key={m.person} className="w-1/2 p-1">
+                <Choice
+                  preferred={i === 0}
+                  accessibilityLabel={sharedVoting.start(m.name)}
+                  onPress={() => start(m.person)}
+                >
+                  <View
+                    className={
+                      tv
+                        ? 'size-16 items-center justify-center self-center rounded-full bg-brand-tint'
+                        : 'size-14 items-center justify-center self-center rounded-full bg-brand-tint'
+                    }
+                  >
+                    <Text
+                      accessible={false}
+                      className="text-title-l text-brand-ink"
+                    >
+                      {Array.from(m.initial)[0]}
+                    </Text>
+                  </View>
+                  <Text className="text-center text-title-s text-fg">
+                    {m.name}
+                  </Text>
+                </Choice>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+        <Choice quiet onPress={mixed}>
+          <Text className="text-center text-title-s text-brand-ink">
+            {sharedVoting.individual}
+          </Text>
+        </Choice>
+      </View>
+    </View>
   )
 }
 
@@ -560,28 +778,35 @@ function CardVote({
 }: {
   card: SessionCard
   vote: Vote
-  shared?: { tv: boolean; posterWidth: number }
+  shared?: {
+    tv: boolean
+    posterWidth: number
+    stage: SharedStage
+    ask: (stage: 'reaction' | 'rewatch') => void
+  }
 }) {
   const [saving, save] = useState<SharedVote>()
   const [failed, fail] = useState(false)
-  const choose = (value: SharedVote) => {
+  const choose = (choice: SharedVote | SharedChoice) => {
     if (saving) return
+    const value = sharedAnswer(shared?.stage ?? 'vote', choice)
+    if (value === 'reaction' || value === 'rewatch') return shared?.ask(value)
     save(value)
     fail(false)
     void vote(card.id, value)
       .catch(() => fail(true))
       .finally(() => save(undefined))
   }
-  const option = (value: SharedVote, words: string) => (
+  const option = (value: SharedVote | SharedChoice, words: string) => (
     <Choice
       key={value}
-      preferred={!!shared && value === 'willing'}
+      preferred={!!shared && value === sharedSides[shared.stage].right}
       selected={card.vote === value}
       accessibilityLabel={`${words}: ${card.title}`}
       onPress={() => choose(value)}
     >
       <Text className={label}>
-        {saving === value
+        {!shared && saving === value
           ? 'Salvando…'
           : card.vote === value
             ? '✓ ' + words
@@ -589,6 +814,8 @@ function CardVote({
       </Text>
     </Choice>
   )
+  if (shared && shared.stage !== 'vote')
+    return <ReactionPrompt stage={shared.stage} card={card} option={option} />
   return (
     <View
       className={
@@ -607,8 +834,7 @@ function CardVote({
                 : 'flex-row flex-wrap justify-center gap-2'
             }
           >
-            {sharedChoices(option)}
-            {option('never', 'Nunca mais')}
+            {sharedChoices(shared.stage, option)}
           </View>
         </>
       ) : (
@@ -626,20 +852,33 @@ function CardVote({
   )
 }
 
+function dragSide(x: number, y: number) {
+  if (Math.max(Math.abs(x), Math.abs(y)) < 48) return
+  if (Math.abs(x) > Math.abs(y)) return x > 0 ? 'right' : 'left'
+  return y < 0 ? 'up' : 'down'
+}
+
 function SwipeArea({
+  stage,
   tv,
   posterWidth,
   choose,
   short,
+  onHold,
   children,
 }: {
   tv: boolean
   posterWidth: number
-  choose: (vote: SharedVote) => void
+  stage: SharedStage
+  choose: (vote: SharedChoice) => void
   short?: () => void
+  onHold?: (held: boolean) => void
   children: React.ReactNode
 }) {
   const start = useRef({ pageX: 0, pageY: 0 })
+  const [preview, setPreview] = useState<ReturnType<typeof dragSide>>()
+  const direction = ({ pageX, pageY }: typeof start.current) =>
+    dragSide(pageX - start.current.pageX, pageY - start.current.pageY)
   return (
     <View
       className="self-center"
@@ -647,72 +886,131 @@ function SwipeArea({
       onStartShouldSetResponder={() => !tv}
       onResponderTerminationRequest={() => false}
       onResponderGrant={(event) => {
+        onHold?.(true)
         start.current = event.nativeEvent
       }}
+      onResponderMove={(event) => {
+        setPreview(direction(event.nativeEvent))
+      }}
+      onResponderTerminate={() => {
+        onHold?.(false)
+        setPreview(undefined)
+      }}
       onResponderRelease={(event) => {
-        const x = event.nativeEvent.pageX - start.current.pageX
-        const y = event.nativeEvent.pageY - start.current.pageY
-        if (Math.max(Math.abs(x), Math.abs(y)) >= 48)
-          choose(
-            Math.abs(x) > Math.abs(y)
-              ? x > 0
-                ? 'willing'
-                : 'no'
-              : y < 0
-                ? 'like'
-                : 'dislike',
-          )
+        onHold?.(false)
+        setPreview(undefined)
+        const side = direction(event.nativeEvent)
+        if (side) choose(sharedSides[stage][side])
         else short?.()
       }}
     >
       {children}
+      {preview && (
+        <Text
+          pointerEvents="none"
+          className={`absolute top-6 self-center rounded-md px-3 py-2 font-strong text-lg ${stamp[preview]}`}
+        >
+          {voteLabel(sharedSides[stage][preview], stage)}
+        </Text>
+      )}
+    </View>
+  )
+}
+
+function ReactionPrompt({
+  stage,
+  card,
+  option,
+}: {
+  stage: Exclude<SharedStage, 'vote'>
+  card: Pick<SessionCard, 'id' | 'title' | 'poster'>
+  option: (vote: SharedChoice, words: string) => React.ReactNode
+}) {
+  const options = reactionOptions(stage)
+  const rows =
+    stage === 'rewatch' ? [options] : [options.slice(0, 2), options.slice(2)]
+  return (
+    <View className="w-full max-w-lg self-center gap-4 py-4">
+      <View className="flex-row items-center gap-4">
+        <View className="w-20">
+          <Artwork film={card} />
+        </View>
+        <View className="flex-1 gap-1">
+          <Text className={body}>{card.title}</Text>
+          <Text
+            accessibilityRole="header"
+            accessibilityLiveRegion="polite"
+            className={heading}
+          >
+            {sharedQuestion(stage)}
+          </Text>
+        </View>
+      </View>
+      <View key={stage} className="gap-2">
+        {rows.map((row) => (
+          <View key={row[0]?.choice} className="flex-row gap-2">
+            {row.map(({ choice, label: words }) => (
+              <View key={choice} className="flex-1">
+                {option(choice, words)}
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
     </View>
   )
 }
 
 function sharedChoices(
-  option: (vote: SharedVote, words: string) => React.ReactNode,
+  stage: SharedStage,
+  option: (vote: SharedChoice, words: string) => React.ReactNode,
 ) {
-  return (['willing', 'want', 'no', 'like', 'dislike'] as const).map((vote) =>
-    option(vote, voteLabels[vote]),
+  return Object.values(sharedSides[stage]).map((vote) =>
+    option(vote, voteLabel(vote, stage)),
   )
 }
 
 const stamp = {
-  willing: 'bg-swipe-yes text-on-swipe-yes',
-  yes: 'bg-swipe-yes text-on-swipe-yes',
-  no: 'bg-swipe-no text-on-swipe-no',
-  like: 'bg-swipe-like text-on-swipe-like',
-  dislike: 'bg-swipe-dislike text-on-swipe-dislike',
-  want: 'bg-swipe-yes text-on-swipe-yes',
+  down: 'bg-swipe-dislike text-on-swipe-dislike',
+  right: 'bg-swipe-yes text-on-swipe-yes',
+  left: 'bg-swipe-no text-on-swipe-no',
+  up: 'bg-swipe-like text-on-swipe-like',
 }
 
 function PracticeCard({
-  tv,
   step,
-  state,
+  cue,
 }: {
-  tv: boolean
-  step: ReturnType<typeof practiceSteps>[number]
-  state: typeof firstPractice
+  step: Extract<(typeof practiceSteps)[number], { arrow: string }>
+  cue: ReturnType<typeof practiceCue>
 }) {
   const [offset] = useState(() => new Animated.Value(0))
+  const [reduced, setReduced] = useState(false)
   const arrow = step.arrow
-  const cue = practiceCue(state, tv || !arrow)
   useEffect(() => {
-    if (cue !== 'demonstrate') return
+    if (cue === 'still') return
+    let stop: ReturnType<typeof repeatPractice>
     let active = true
     const move = (toValue: number) =>
-      Animated.timing(offset, { toValue, duration: 350, useNativeDriver: true })
+      Animated.timing(offset, {
+        toValue,
+        duration: toValue ? 220 : 340,
+        easing: toValue ? Easing.out(Easing.cubic) : Easing.inOut(Easing.cubic),
+        useNativeDriver: true,
+      })
     const motion = Animated.sequence([
       move(arrow === '↑' || arrow === '←' ? -44 : 44),
+      Animated.delay(120),
       move(0),
     ])
     void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (active && !reduced) motion.start()
+      if (!active) return
+      setReduced(reduced)
+      if (!reduced) stop = repeatPractice(cue, () => motion.start())
     })
     return () => {
       active = false
+      stop?.()
       motion.stop()
       offset.setValue(0)
     }
@@ -723,15 +1021,21 @@ function PracticeCard({
       style={{
         transform: [
           horizontal ? { translateX: offset } : { translateY: offset },
+          {
+            rotate: offset.interpolate({
+              inputRange: [-44, 44],
+              outputRange: horizontal ? ['-6deg', '6deg'] : ['-3deg', '3deg'],
+            }),
+          },
         ],
       }}
     >
       <View className="rounded-md bg-sunken p-4 gap-2">
         <Text className={body}>Filme de exemplo</Text>
         <Text
-          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[step.vote]}`}
+          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[step.side]}`}
         >
-          {tv || !arrow ? step.title : arrow + ' ' + step.title}
+          {reduced ? arrow + ' ' + step.title : step.title}
         </Text>
       </View>
     </Animated.View>
@@ -748,54 +1052,82 @@ function Practice({
   close: () => void
 }) {
   const [state, setState] = useState(firstPractice)
-  const steps = practiceSteps(true)
-  const step = steps[state.at]!
-  const attempt = (value: SharedVote | 'short') => {
-    const next = tryPractice(state, steps, value, tv ? 'remote' : 'swipe')
+  const [held, setHeld] = useState(false)
+  const step = practiceSteps[state.at]!
+
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      close()
+      return true
+    })
+    return () => back.remove()
+  }, [close])
+  const attempt = (value: SharedChoice | 'short') => {
+    const next = tryPractice(state, value, tv ? 'remote' : 'swipe')
     if (next) setState(next)
     else close()
   }
+  const option = (vote: SharedChoice, words: string) => (
+    <Choice
+      key={vote}
+      accessibilityLabel={
+        state.errors >= 2 && vote === step.vote ? 'Escolha ' + words : words
+      }
+      preferred={tv && vote === step.vote}
+      selected={state.errors >= 2 && vote === step.vote}
+      onPress={() => attempt(vote)}
+    >
+      <Text className={label}>{words}</Text>
+    </Choice>
+  )
   return (
-    <>
-      <Text accessibilityRole="header" className={heading}>
-        Treino · {state.at + 1} de {steps.length}
-      </Text>
-      <SwipeArea
-        tv={tv}
-        posterWidth={posterWidth}
-        choose={attempt}
-        short={() => attempt('short')}
-      >
-        <PracticeCard tv={tv} step={step} state={state} />
-      </SwipeArea>
-      <Text accessibilityLiveRegion="polite" className={body}>
-        {state.hint ||
-          (tv || !step.direction
-            ? 'Selecione ' + step.title + '.'
-            : 'Arraste ' + step.direction + ' ou toque em ' + step.title + '.')}
-      </Text>
-      <Choice quiet onPress={close}>
-        <Text className={link}>Pular</Text>
-      </Choice>
-      <View className="flex-row flex-wrap justify-center gap-2">
-        {sharedChoices((vote, words) => (
-          <Choice
-            key={vote}
-            accessibilityLabel={
-              state.errors >= 2 && vote === step.vote
-                ? 'Escolha ' + words
-                : words
-            }
-            preferred={vote === 'willing'}
-            selected={state.errors >= 2 && vote === step.vote}
-            onPress={() => attempt(vote)}
-          >
-            <Text className={label}>
-              {state.errors >= 2 && vote === step.vote ? '→ ' + words : words}
-            </Text>
-          </Choice>
-        ))}
+    <View className="flex-1 justify-center gap-4 px-4">
+      <View className="flex-row items-center justify-between">
+        <Text accessibilityRole="header" className={heading}>
+          Treino · {state.at + 1} de {practiceSteps.length}
+        </Text>
+        <Choice quiet onPress={close}>
+          <Text className={link}>Pular</Text>
+        </Choice>
       </View>
-    </>
+      {'stage' in step ? (
+        <ReactionPrompt
+          stage={step.stage}
+          card={{ id: 'practice', title: 'Filme de exemplo' }}
+          option={option}
+        />
+      ) : (
+        <>
+          <SwipeArea
+            tv={tv}
+            posterWidth={posterWidth}
+            stage="vote"
+            choose={attempt}
+            onHold={setHeld}
+            short={() => attempt('short')}
+          >
+            <PracticeCard step={step} cue={practiceCue(state, held)} />
+          </SwipeArea>
+          <View
+            key={step.vote}
+            className="flex-row flex-wrap justify-center gap-2"
+          >
+            {sharedChoices('vote', option)}
+          </View>
+        </>
+      )}
+      <Text accessibilityLiveRegion="polite" className={body + ' text-center'}>
+        {state.hint ||
+          (tv
+            ? 'Pressione Select em ' + step.title + '.'
+            : 'stage' in step
+              ? 'Toque em ' + step.title + '.'
+              : 'Arraste ' +
+                step.direction +
+                ' ou toque em ' +
+                step.title +
+                '.')}
+      </Text>
+    </View>
   )
 }

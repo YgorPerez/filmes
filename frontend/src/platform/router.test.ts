@@ -722,7 +722,7 @@ describe('pwa', () => {
       expect(html).toContain('Sem conexão')
       expect(html).toContain('O Finder volta quando a internet voltar.')
       expect(html).toContain('href="/fonts/fonts.css"')
-      expect(html).not.toContain('<script')
+      expect(html).not.toContain('<script src=')
     })
   })
 
@@ -738,10 +738,10 @@ describe('pwa', () => {
       expect(response?.headers.get('service-worker-allowed')).toBe('/')
     })
 
-    it('keeps only the offline fallback and push handlers, without precaching assets or fonts', async () => {
+    it('ships push handlers and the offline fallback', async () => {
       const source = await get('/sw.js')!.text()
 
-      expect(source).toContain("const CACHE = 'filmes-offline'")
+      expect(source).toContain('const ASSETS = ')
       expect(source).toContain("'/sem-conexao'")
       expect(source).not.toContain('SHELL')
       expect(source).not.toContain("cache: 'reload'")
@@ -837,9 +837,23 @@ describe('pwa', () => {
 
   /** Runs the worker's source; `network` answers its fetches and counts
    * them. */
-  async function startWorker(network: (url: string) => Response) {
-    const source = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
+  async function startWorker(
+    network: (
+      url: string,
+      signal?: AbortSignal,
+    ) => Response | Promise<Response>,
+    timeout = (ms: number) => AbortSignal.timeout(ms),
+    update?: string[],
+  ) {
+    const script = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
+    const source = update
+      ? script.replace(
+          /const ASSETS = .*?;/u,
+          'const ASSETS = ' + JSON.stringify(update) + ';',
+        )
+      : script
     const handlers = new Map<string, Handler>()
+    let skipped = false
     const fetched: string[] = []
     const caches = fakeCaches()
     const self = {
@@ -848,17 +862,27 @@ describe('pwa', () => {
           estimate: async () => ({ quota: 10 * 1024 ** 2, usage: 0 }),
         },
       },
+      registration: { active: !!update },
       location: { origin: ORIGIN },
       addEventListener: (type: string, handler: Handler) =>
         handlers.set(type, handler),
-      skipWaiting: async () => undefined,
+      skipWaiting: async () => {
+        skipped = true
+      },
       clients: { claim: async () => undefined },
     }
-    const fetch = async (request: Request) => {
+    const fetch = async (request: Request, init?: RequestInit) => {
       fetched.push(new URL(request.url).pathname)
-      return network(request.url)
+      return network(request.url, init?.signal ?? undefined)
     }
     runInNewContext(source, {
+      setTimeout,
+      clearTimeout,
+      AbortController,
+      AbortSignal: {
+        timeout,
+        any: (signals: AbortSignal[]) => AbortSignal.any(signals),
+      },
       self,
       caches: caches.api,
       fetch,
@@ -889,7 +913,7 @@ describe('pwa', () => {
       return answer === null ? null : await (answer as Promise<Response>)
     }
     const image = (url: string) => requestImage(handlers.get('fetch')!, url)
-    return { lifecycle, get, fetched, caches, image }
+    return { lifecycle, get, fetched, caches, image, skipped: () => skipped }
   }
 
   const ok = (url: string) => new Response(`from the network ${url}`)
@@ -916,12 +940,27 @@ describe('pwa', () => {
       ])
     })
 
+    it('stages public bundles before activation without changing the active cache', async () => {
+      const asset = '/assets/app-Ab12Cd34.js'
+      const worker = await startWorker(ok, undefined, [asset])
+      worker.caches.stores.set('filmes-old', new Map([['old', 'active']]))
+      await worker.lifecycle('install')
+      expect(worker.caches.stores.get('filmes-old')?.get('old')).toBe('active')
+      expect(await (await worker.get(asset))?.text()).toContain('precached')
+      expect(await worker.get(asset + '?private')).toBeNull()
+      await worker.lifecycle('activate')
+      expect(worker.caches.stores.has('filmes-old')).toBe(false)
+    })
+
     it('precaches only the offline fallback on install, without forcing cache reload', async () => {
       const worker = await startWorker(ok)
       await worker.lifecycle('install')
+      expect(worker.skipped()).toBe(false)
 
-      expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
-      expect([...worker.caches.stores.get('filmes-offline')!.keys()]).toEqual([
+      expect([...worker.caches.stores.keys()]).toEqual([
+        expect.stringMatching(/^filmes-offline-/),
+      ])
+      expect([...[...worker.caches.stores.values()][0]!.keys()]).toEqual([
         `${ORIGIN}/sem-conexao`,
       ])
       expect(
@@ -929,6 +968,65 @@ describe('pwa', () => {
           entry instanceof Request ? entry.cache : 'default',
         ),
       ).not.toContain('reload')
+    })
+
+    it('accepts slow headers and leaves the stream alone', async () => {
+      vi.useFakeTimers()
+      try {
+        const pending = Promise.withResolvers<Response>()
+        const body = new TransformStream<Uint8Array, Uint8Array>()
+        const worker = await startWorker((_url, signal) => {
+          signal?.addEventListener('abort', () => {
+            pending.reject(signal.reason)
+            void body.writable.abort()
+          })
+          return pending.promise
+        })
+        const result = worker.get('/explorar', 'navigate')
+        await vi.advanceTimersByTimeAsync(6000)
+        pending.resolve(new Response(body.readable))
+        const response = await result
+        await vi.advanceTimersByTimeAsync(5000)
+        const text = response!.text()
+        const writer = body.writable.getWriter()
+        await writer.write(new TextEncoder().encode('complete'))
+        await writer.close()
+        expect(await text).toBe('complete')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('expires a document at ten seconds and ignores unrelated navigations', async () => {
+      vi.useFakeTimers()
+      try {
+        const worker = await startWorker(
+          (_url, signal) =>
+            new Promise((_resolve, reject) =>
+              signal?.addEventListener('abort', () => reject(signal.reason)),
+            ),
+        )
+        await worker.lifecycle('install')
+        expect(await worker.get('/meus-dados.zip', 'navigate')).toBeNull()
+        expect(await worker.get('/api/file', 'navigate')).toBeNull()
+        const result = worker.get('/explorar', 'navigate')
+        await vi.advanceTimersByTimeAsync(9999)
+        expect(await Promise.race([result, Promise.resolve('waiting')])).toBe(
+          'waiting',
+        )
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await (await result)?.text()).toContain('precached')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('bounds loader reads', async () => {
+      const worker = await startWorker(
+        (_url, signal) => Promise.reject(signal?.reason),
+        (ms) => AbortSignal.abort(ms),
+      )
+      await expect(worker.get('/_serverFn/read')).rejects.toBe(10000)
     })
 
     it('serves the cached offline page when a navigation fails', async () => {
@@ -975,7 +1073,9 @@ describe('pwa', () => {
       await worker.lifecycle('install')
       await worker.lifecycle('activate')
 
-      expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
+      expect([...worker.caches.stores.keys()]).toEqual([
+        expect.stringMatching(/^filmes-offline-/),
+      ])
     })
   })
 })

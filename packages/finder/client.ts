@@ -538,6 +538,7 @@ export function finderClient(request: Request) {
         person,
         film,
         vote,
+        ...(shared === 'answer' && { rated: true }),
         ...(shared && { shared }),
       })
     },

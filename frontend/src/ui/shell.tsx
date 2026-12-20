@@ -1,3 +1,4 @@
+import { PendingEdits } from './pending-edits'
 import { AppLink } from './ds/button'
 import { useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
@@ -122,6 +123,7 @@ export function AppShell({
   return (
     <div className="group/shell flex min-h-dvh flex-col">
       <SkipLink />
+      <PendingEdits key={owner.person} person={owner.person} />
       <div
         data-tab-bar=""
         className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden"

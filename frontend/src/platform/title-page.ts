@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { filmVersion } from '@filmes/finder/edits'
 import {
   favoritedBy,
   filmPage,
@@ -304,6 +306,8 @@ function youOf(
 ): TitleYou {
   const { predicted } = viewer
   return {
+    version: createHash('sha256').update(filmVersion(viewer)).digest('hex'),
+    watched: !!(viewer.rating || viewer.seen),
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
       text: line.text,

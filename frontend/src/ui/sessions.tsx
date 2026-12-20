@@ -857,9 +857,7 @@ const voting = (page: CartazPage) =>
  * the layer outlives the menu that closed. */
 type HeadLayer = 'menu' | 'call' | 'nominate' | null
 
-/** The page's head (#272): one row on top, the day, Votar (#376: the group swipe, as her; "Voltar à votação" while turns are
- * kept, #1530), the screen's one primary (#1453), and the ⋯, which holds everything else (#1533); under it, who was there,
- * each name a link to her page (#1090). */
+/** Keep the date and menu together, then the Presentes and the optional vote. */
 function SessionHead({
   page,
   onNominated,
@@ -878,21 +876,19 @@ function SessionHead({
         <h1 className="min-w-0 text-display font-stretch-condensed">
           <SessionDate date={s.date} />
         </h1>
-        <div className="flex shrink-0 items-center gap-sm">
-          {page.voteLink && voting(page) && (
-            <VoteButton session={s.id} href={page.voteLink} />
-          )}
-          <SessionMenu
-            page={page}
-            open={layer === 'menu'}
-            onOpen={() => setLayer('menu')}
-            onClose={close}
-            onCall={() => setLayer('call')}
-            onNominate={() => setLayer('nominate')}
-          />
-        </div>
+        <SessionMenu
+          page={page}
+          open={layer === 'menu'}
+          onOpen={() => setLayer('menu')}
+          onClose={close}
+          onCall={() => setLayer('call')}
+          onNominate={() => setLayer('nominate')}
+        />
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
+      {page.voteLink && voting(page) && (
+        <VoteButton session={s.id} href={page.voteLink} />
+      )}
       {layer === 'call' && page.sessionLink && (
         <QrLayer
           url={page.sessionLink}
@@ -919,9 +915,7 @@ function SessionHead({
   )
 }
 
-/** Votar (#1530): with the JavaScript, the same-phone turns over the Cartaz, and "Voltar à votação" while this browser keeps
- * unfinished ones, which it reopens where they stopped; before it, her swipe on the link. "Voltar à votação" is an outline,
- * not the velvet (#1589): the films are what the page leads with. */
+/** Before hydration the link opens her swipe. Kept turns resume on this device. */
 function VoteButton({ session, href }: { session: string; href: string }) {
   const kept = useVotingKept(session)
   return (
@@ -931,7 +925,10 @@ function VoteButton({ session, href }: { session: string; href: string }) {
         event.preventDefault()
         openVoting(session)
       }}
-      className={buttonVariants(kept ? { variant: 'option' } : {})}
+      className={buttonVariants({
+        variant: kept ? 'option' : 'primary',
+        className: 'mt-xs self-start',
+      })}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
     </AppLink>

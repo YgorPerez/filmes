@@ -689,6 +689,17 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   })
   await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
   await snap(page, info, 'galeria-ja-vi')
+  await page.context().setOffline(true)
+  await poster.getByRole('button', { name: 'Desfazer' }).click()
+  const pending = page.getByRole('complementary', {
+    name: 'Alterações pendentes',
+  })
+  await expect(pending).toContainText('Desfazer')
+  await page.context().setOffline(false)
+  await page.reload()
+  await expect(pending).toContainText('Desfazer')
+  await pending.getByRole('button', { name: 'Descartar' }).click()
+  await expect(pending).toHaveCount(0)
 
   await page.reload()
   await expect(page.getByRole('link', { name: label })).toHaveCount(0)
@@ -839,6 +850,38 @@ test('a poster nominates a film for her open Session', async ({
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })
 
+  test(
+    'the first 125 kB of HTML include quick filters and a film link',
+    { tag: '@layout' },
+    async ({ page }, info) => {
+      await loginAsBruno(page)
+      // One second of uncompressed HTML at 1 Mbps. Hold the rest back
+      // to exercise the controls independently of the full filter form.
+      await page.route('**/explorar', async (route) => {
+        const html = await (await route.fetch()).body()
+        await route.fulfill({
+          contentType: 'text/html',
+          body: html.subarray(0, 125_000),
+        })
+      })
+      await page.goto('/explorar')
+      await snap(page, info, 'early')
+      await expect(
+        page.locator('details[name="explorar-filtros"] > summary').first(),
+      ).toBeVisible()
+      await expect(
+        posters(page).first().locator('a[href^="/filme/"]').first(),
+      ).toBeVisible()
+      await page
+        .locator('details[name="explorar-filtros"] > summary')
+        .first()
+        .click()
+      await expect(
+        page.getByRole('link', { name: 'Drama', exact: true }),
+      ).toBeVisible()
+    },
+  )
+
   test('the filters are a form', async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/explorar')
@@ -912,6 +955,56 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   ).toBeVisible()
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(view.ratings).toHaveLength(1)
+})
+
+test('two offline gallery tabs preserve both ratings and require a choice after a conflicting retry', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'two tabs')
+  await addOwner('Raissa', 'raissa-tabs@example.org')
+  await loginAs(page, 'raissa-tabs@example.org')
+  const other = await context.newPage()
+  for (const tab of [page, other]) {
+    await tab.goto('/explorar?visto=nao')
+    const seen = posters(tab)
+      .first()
+      .getByRole('button', { name: /^Já vi/ })
+    await reactHydrated(seen)
+    await expect(async () => {
+      await seen.click()
+      await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass()
+  }
+  await context.setOffline(true)
+  await Promise.all([
+    page.getByRole('button', { name: 'Nota 8', exact: true }).click(),
+    other.getByRole('button', { name: 'Nota 6', exact: true }).click(),
+  ])
+  const pending = page.getByRole('complementary', {
+    name: 'Alterações pendentes',
+  })
+  const retry = pending.getByRole('button', { name: 'Enviar alteração' })
+  await expect(retry).toHaveCount(2)
+  await context.setOffline(false)
+  await other.close()
+  await page.reload()
+  await expect(retry).toHaveCount(2)
+  await snap(page, info, 'galeria-duas-pendentes')
+  await pending
+    .locator('div')
+    .filter({ hasText: 'Nota 8' })
+    .getByText('Enviar alteração')
+    .click()
+  await expect(retry).toHaveCount(1)
+  await retry.click()
+  await expect(pending).toContainText('Nota 6')
+  await expect(pending).toContainText('No servidor · Nota 8')
+  await snap(page, info, 'galeria-conflito')
+  await pending.getByText('Manter a do servidor').click()
+  await expect(pending).toHaveCount(0)
 })
 
 test(

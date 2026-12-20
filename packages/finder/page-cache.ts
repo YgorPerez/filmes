@@ -25,9 +25,11 @@ export type PageStore = {
 export type PageEvent =
   /** A newer copy of a page came: read the page again. */
   | { kind: 'fresh'; key: string }
+  | { kind: 'saved'; key: string; savedAt: string }
   /** The server did not answer: what she sees was saved on `savedAt`. */
   | { kind: 'offline'; savedAt: string }
   | { kind: 'online' }
+  | { kind: 'revoked'; key: string }
   /** The server refused the Casa (`personal: false`) or her Conta: its
    * pages are gone. */
   | { kind: 'refused'; personal: boolean }
@@ -52,9 +54,23 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
 }
 
 /** The key a page is kept under, or nothing for a read that is not one. */
-export function pageKey(action: string, body?: Body) {
+export function pageKey(action: string, body?: Body, phone = false) {
+  if (
+    phone &&
+    (action === 'buscar' || (action === 'explorar' && body?.filters))
+  )
+    return action + ':' + JSON.stringify(body)
   if (!PAGES[action]?.(body)) return undefined
   return `${action}:${JSON.stringify(body ?? {})}`
+}
+
+function readers(body: Body): unknown[] {
+  const group = (body?.filters as { grupo?: unknown } | undefined)?.grupo
+  return [
+    ...(body?.person ? [body.person] : []),
+    ...(Array.isArray(body?.attendees) ? body.attendees : []),
+    ...(typeof group === 'string' && group ? group.split(',') : []),
+  ]
 }
 
 /** Whether the page kept under `key` was read for `person`: hers, or a
@@ -63,10 +79,7 @@ export function pageOf(key: string, person: string) {
   try {
     const body: unknown = JSON.parse(key.slice(key.indexOf(':') + 1))
     if (!(body instanceof Object)) return false
-    const { person: own, attendees } = body as Record<string, unknown>
-    return (
-      own === person || (Array.isArray(attendees) && attendees.includes(person))
-    )
+    return readers(body as Body).includes(person)
   } catch {
     return false
   }
@@ -74,6 +87,17 @@ export function pageOf(key: string, person: string) {
 
 /** A copy fetched this recently is shown as it is, without asking again. */
 export const FRESH_MS = 60_000
+
+function namespace(key: string) {
+  const body = JSON.parse(key.slice(key.indexOf(':') + 1)) as {
+    account?: string
+    person?: string
+    attendees?: string[]
+  }
+  return body.account
+    ? 'account:' + body.account
+    : 'profile:' + (body.person ?? body.attendees?.[0] ?? '')
+}
 
 const codeOf = (error: unknown) =>
   error instanceof Object && 'code' in error ? error.code : undefined
@@ -85,8 +109,12 @@ export function savedPages(
   request: Request,
   store: PageStore,
   now: () => Date = () => new Date(),
+  phone = false,
 ) {
-  const fetched = new Map<string, { page: unknown; at: number }>()
+  const fetched = new Map<
+    string,
+    { page: unknown; at: number; owner: string }
+  >()
   const asking = new Set<string>()
   // A title read begun before a viewing was saved can still arrive afterwards.
   let viewingRevision = 0
@@ -98,10 +126,22 @@ export function savedPages(
 
   async function keep(key: string, page: unknown, revision: number) {
     if (key.startsWith('titulo:') && revision !== viewingRevision) return false
+    if (
+      phone &&
+      key.startsWith('explorar:') &&
+      page instanceof Object &&
+      'computing' in page &&
+      page.computing
+    )
+      return false
     const savedAt = now().toISOString()
     fetched.delete(key)
-    if (fetched.size >= 120) fetched.delete(fetched.keys().next().value!)
-    fetched.set(key, { page, at: now().getTime() })
+    const owner = phone ? namespace(key) : ''
+    if (phone) {
+      const keys = [...fetched].filter(([, value]) => value.owner === owner)
+      if (keys.length >= 50) fetched.delete(keys[0][0])
+    } else if (fetched.size >= 120) fetched.delete(fetched.keys().next().value!)
+    fetched.set(key, { page, owner, at: now().getTime() })
     void store.write(key, { page, savedAt }).catch(() => undefined)
     if (offline) {
       offline = false
@@ -138,6 +178,11 @@ export function savedPages(
       const kept = await keep(key, page, revision)
       if (kept && changed) emit({ kind: 'fresh', key })
     } catch (error) {
+      if (phone && ['missing', 'refused'].includes(String(codeOf(error)))) {
+        await forget(key)
+        emit({ kind: 'revoked', key })
+        return
+      }
       if (codeOf(error) === 'pair') return await refused(key)
       if (error instanceof Error && error.message === 'Profile changed') return
       offline = true
@@ -148,9 +193,21 @@ export function savedPages(
   }
 
   return {
+    rememberProfile: (account: string, page: unknown) =>
+      keep(
+        pageKey('conta', { op: 'ler', path: 'perfil', account })!,
+        page,
+        viewingRevision,
+      ),
     invalidate: () => fetched.clear(),
-    clear: () => forget(''),
-    clearAccount: () => forget('conta:'),
+    clear: () => {
+      offline = false
+      return forget('')
+    },
+    clearAccount: () => {
+      offline = false
+      return forget('conta:')
+    },
     forgetTitle(person: string, film: string) {
       viewingRevision++
       return forget(pageKey('titulo', { person, film })!)
@@ -158,11 +215,22 @@ export function savedPages(
     async request(this: void, action: string, body?: Body, fresh = false) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
+        if (phone && offline && body.path !== 'editar')
+          throw Object.assign(new Error('Read only'), { code: 'offline' })
         const done = await request(action, body)
+        if (body.path === 'editar') {
+          const edit = body.body as { film?: string; person: string }
+          if (edit.film) viewingRevision++
+          if (edit.film)
+            await forget(
+              pageKey('titulo', { person: edit.person, film: edit.film })!,
+            )
+          offline = false
+        }
         await forget('conta:')
         return done
       }
-      const key = pageKey(action, body)
+      const key = pageKey(action, body, phone)
       if (!key) return request(action, body)
       if (fresh) {
         const revision = viewingRevision
@@ -178,11 +246,15 @@ export function savedPages(
           throw error
         return null
       })
-      if (!saved) {
+      if (
+        !saved ||
+        (phone && !(now().getTime() - Date.parse(saved.savedAt) < 7 * 86400000))
+      ) {
         const page = await request(action, body)
         await keep(key, page, revision)
         return page
       }
+      if (phone) emit({ kind: 'saved', key, savedAt: saved.savedAt })
       void refresh(key, saved, action, body, revision)
       return saved.page
     },
@@ -230,7 +302,11 @@ export function devicePageStore(
 
 /** A disk hit cannot establish access. Verify the Casa first and do not reuse
  * a PIN proof or the personal account across launches. */
-export function authorizedPages(request: Request, store: PageStore) {
+export function authorizedPages(
+  request: Request,
+  store: PageStore,
+  phone = false,
+) {
   let unlocked = new Set<string>()
   let generation = 0
   let account: string | undefined
@@ -252,6 +328,8 @@ export function authorizedPages(request: Request, store: PageStore) {
         return result
       },
     },
+    undefined,
+    phone,
   )
   function reset() {
     generation++
@@ -260,9 +338,11 @@ export function authorizedPages(request: Request, store: PageStore) {
     return cache.clear()
   }
   cache.listen((event) => {
-    if (event.kind === 'refused' && event.personal) account = undefined
-    if (event.kind === 'refused' && !event.personal) {
+    if (event.kind === 'refused') {
       generation++
+      account = undefined
+    }
+    if (event.kind === 'refused' && !event.personal) {
       unlocked.clear()
     }
   })
@@ -278,14 +358,18 @@ export function authorizedPages(request: Request, store: PageStore) {
     const query = body?.query as Record<string, unknown> | undefined
     try {
       const result =
-        account && !query?.de
+        account && (phone || !query?.de)
           ? await cache.request('conta', { ...body, account })
           : await request('conta', body)
       if (version !== generation) throw new Error('Profile changed')
       if (body?.op === 'ler' && body.path === 'perfil' && !query) {
         const handle = (result as { profile?: { handle?: unknown } })?.profile
           ?.handle
-        if (typeof handle === 'string' && handle) account = handle
+        if (typeof handle === 'string' && handle) {
+          if (phone && !account) await cache.rememberProfile(handle, result)
+          if (version !== generation) throw new Error('Profile changed')
+          account = handle
+        }
       }
       return result
     } catch (error) {
@@ -348,10 +432,7 @@ export function authorizedPages(request: Request, store: PageStore) {
           throw error
         }
       }
-      const people: unknown[] = [
-        ...(body?.person ? [body.person] : []),
-        ...(Array.isArray(body?.attendees) ? body.attendees : []),
-      ]
+      const people = readers(body)
       if (
         !people.length ||
         !people.every((p) => typeof p === 'string' && unlocked.has(p))
@@ -368,4 +449,22 @@ export function authorizedPages(request: Request, store: PageStore) {
       }
     },
   }
+}
+
+/** Let the reader retry before the hard deadline. A late response cannot
+ * replace the screen opened by a second tap. */
+export function phoneRead<T>(read: Promise<T>, slow: () => void) {
+  const warning = setTimeout(slow, 3000)
+  let deadline: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => {
+    deadline = setTimeout(
+      () =>
+        reject(Object.assign(new Error('Page timed out'), { code: 'timeout' })),
+      10000,
+    )
+  })
+  return Promise.race([read, timeout]).finally(() => {
+    clearTimeout(warning)
+    clearTimeout(deadline)
+  })
 }

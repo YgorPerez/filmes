@@ -1,3 +1,5 @@
+import { PhoneEdits } from './phone-edits'
+import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
@@ -82,10 +84,9 @@ function HistorySection({
 async function signedInState(account: PersonalClient): Promise<State> {
   try {
     if (!(await account.signedIn())) return { kind: 'out' }
-    const [profile, history] = await Promise.all([
-      account.profile(),
-      account.history(),
-    ])
+    // Only the verified profile unlocks this reader's saved history.
+    const profile = await account.profile()
+    const history = await account.history()
     return { kind: 'in', profile, history }
   } catch (error) {
     const code =
@@ -230,6 +231,8 @@ export function PersonalArea({
   useEffect(
     () =>
       listen?.((event) => {
+        if (event.kind === 'revoked' && event.key.startsWith('conta:'))
+          setState({ kind: 'error' })
         if (event.kind === 'refused' && event.personal) {
           accountChanged()
           setState({ kind: 'out' })
@@ -372,7 +375,12 @@ export function PersonalArea({
           account={account}
           state={state}
           change={setState}
-          signOut={signOut}
+          signOut={() =>
+            void leaveAccount(
+              account.edits(state.profile.profile.handle),
+              signOut,
+            ).catch(storageFailed)
+          }
           backButton={backButton}
         />
       )
@@ -422,6 +430,7 @@ function SignedIn({
   return (
     <>
       {backButton}
+      <PhoneEdits account={account} person={nav.me} />
       <View
         accessibilityRole="tablist"
         style={{ flexDirection: 'row', gap: 8 }}

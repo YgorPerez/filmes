@@ -1,3 +1,4 @@
+import { newList, listVersion, type Edit } from './edits.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -327,6 +328,63 @@ await test('she opens a page of the site signed in: the native side asks for the
       ['/meu-gosto/dados', 'Baixar meus dados'],
     ],
   )
+})
+
+await test('phone persists before sending and leaves edits pending on refused authentication', async () => {
+  let rows: unknown[] = []
+  let online = false
+  const account = personalClient(async (_, body) => {
+    if (body.op === 'edicoes') {
+      if (body.rows) rows = body.rows as unknown[]
+      return { rows, id: '12345678-1234-1234-1234-123456789012' }
+    }
+    if (online) return { to: '/filme/tt9000403' }
+    throw Object.assign(Error('expired'), { code: 'pair' })
+  })
+  const edits = account.edits('bruno')
+  assert.deepEqual(
+    await edits.save({
+      film: 'tt9000403',
+      input: { action: 'registrar' },
+      version: 'v',
+    }),
+    { locked: true },
+  )
+  const [edit] = await edits.pending()
+  assert.ok(edit)
+  online = true
+  await edits.retry(edit)
+  assert.deepEqual(await edits.pending(), [])
+})
+
+await test('a phone restart keeps list creation and deletion separate until manual send or discard', async () => {
+  let rows: Edit[] = []
+  let online = false
+  const open = () =>
+    personalClient(async (_, body) => {
+      if (body.op === 'edicoes') {
+        if (body.rows) rows = body.rows as Edit[]
+        return { rows, id: crypto.randomUUID() }
+      }
+      if (!online) throw new Error('offline')
+      return { to: '/listas', listId: 'abc' }
+    }).edits('bruno')
+  await open().save(newList('Inverno'))
+  await open().save({
+    operation: 'delete',
+    list: listSaveBody(list),
+    version: listVersion(list),
+  })
+  online = true
+  const edits = open()
+  const [create, remove] = await edits.pending()
+  assert.ok(create && remove)
+  assert.equal(create.operation, 'create')
+  assert.equal(remove.operation, 'delete')
+  assert.equal((await edits.retry(create)).listId, 'abc')
+  assert.deepEqual(await edits.pending(), [remove])
+  await edits.discard(remove.id)
+  assert.deepEqual(await open().pending(), [])
 })
 
 await test('opening a profile only uses an existing personal session and requires device approval', async () => {

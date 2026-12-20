@@ -13,6 +13,12 @@ export type Submit = (address: string, form: FormData) => Promise<object>
 
 // A screen can own its busy state and answer handler, while the form supplies the operation. External submit buttons
 // pass it directly.
+let sending = 0
+function count(delta: number) {
+  sending += delta
+}
+export const submitting = () => sending > 0
+
 export const submissions = new WeakMap<HTMLFormElement, Submit>()
 
 /** What `onAnswer` says of an answer: true when it took care of it (a
@@ -108,14 +114,25 @@ export function useMutationSubmit(
     running.current = true
     setBusy(submitter?.getAttribute('name') ?? '')
     setFailed(false)
-    void submit(form.action, new FormData(form, submitter))
+    const data = new FormData(form, submitter)
+    const scope = form.closest<HTMLElement>('[data-edit-person]')
+    if (scope?.dataset.editPerson && scope.dataset.editVersion) {
+      data.set('_reader', scope.dataset.editPerson)
+      data.set('_title', scope.dataset.editTitle ?? '')
+      data.set('_version', scope.dataset.editVersion)
+    }
+    count(1)
+    void submit(form.action, data)
       .then((result) => {
+        if ('pending' in result || 'conflict' in result || 'locked' in result)
+          return
         if ('to' in result && typeof result.to === 'string' && result.to)
           return go(result.to, form)
         setFailed(true)
       })
       .catch(() => setFailed(true))
       .finally(() => {
+        count(-1)
         running.current = false
         setBusy(null)
       })

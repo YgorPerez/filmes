@@ -1,10 +1,10 @@
 import { homeLink } from '@filmes/finder/home-link'
 import { cx } from './ds/cx'
-import type { ReactNode, ComponentProps, MouseEvent } from 'react'
+import type { ReactNode, ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
-import { SHELL, goesBack } from './came-from'
+import { SHELL, goesBack, plainClick } from './came-from'
 import { Link, useRouter } from '@tanstack/react-router'
 
 type Props = ComponentProps<'a'> & {
@@ -12,11 +12,6 @@ type Props = ComponentProps<'a'> & {
   'data-back'?: boolean | string
   'data-reload'?: boolean | string
 }
-
-const plainClick = (event: MouseEvent<HTMLAnchorElement>) =>
-  !event.defaultPrevented &&
-  event.button === 0 &&
-  ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)
 
 /** Use the browser for downloads, external links, and pages that reset their
  * local state on a new query. Standalone pieces also render outside a router. */

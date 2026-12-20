@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { votingTransition } from './session-view.ts'
 import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
 import {
@@ -113,6 +114,24 @@ void test('a listed Sessão says its day, and Pedir filme waits for enough Prese
 void test('passing the remote changes only the shared vote, never the profile or confirmation', async () => {
   const { calls, request } = recorder(() => ({ ok: true, match: null }))
   const access = casaSessions(finderClient(request), 'bruno')
+  for (const vote of [
+    'love-want',
+    'love-willing',
+    'love',
+    'like',
+    'dislike',
+    'hate',
+  ] as const) {
+    await access.sharedVote!('s1', 'iara', 'tt1', vote, 'answer')
+    assert.deepEqual(calls.pop()?.body, {
+      session: 's1',
+      person: 'iara',
+      film: 'tt1',
+      vote,
+      rated: true,
+      shared: 'answer',
+    })
+  }
   await access.sharedVote!('s1', 'iara', 'tt1', 'want')
   assert.equal(calls[0]?.body?.vote, 'want')
   await access.read('s1', undefined, true)
@@ -163,3 +182,53 @@ void test('a normal profile update stays private until a shared card arrives', a
     sharedCard,
   )
 })
+
+void test('the remote cannot repeat a vote while saving or recovering a failed read', async () => {
+  const { calls, request } = recorder(({ action }) => {
+    if (action === 'sessao-votar') return { ok: true }
+    if (calls.length === 2) throw new Error('offline')
+    return { shared: { at: 1 } }
+  })
+  const access = casaSessions(finderClient(request), 'iara')
+  const turn = votingTransition()
+  const answer = () => access.sharedVote!('s1', 'iara', 'tt1', 'want', 'answer')
+  const read = () => readSessionScreen(access.read, 's1', undefined, true)
+  const first = turn.run(read, answer)
+  await turn.run(read, answer)
+  await assert.rejects(first)
+  await turn.run(read, answer)
+  assert.equal((await turn.run(read))?.shared?.at, 1)
+  assert.deepEqual(
+    calls.map((c) => c.action),
+    ['sessao-votar', 'sessao-ler', 'sessao-ler'],
+  )
+})
+
+for (const committed of [false, true]) {
+  void test(`a failed start reads the current turn before retrying (committed: ${committed})`, async () => {
+    const { calls, request } = recorder(({ action }) => {
+      if (action === 'sessao-votar' && calls.length === 1)
+        throw new Error('offline')
+      return committed
+        ? { shared: { person: 'iara' } }
+        : { canShareVoting: true }
+    })
+    const access = casaSessions(finderClient(request), 'bruno')
+    const turn = votingTransition()
+    const start = () => access.sharedVote!('s1', 'iara', '', 'yes', 'start')
+    const read = () => readSessionScreen(access.read, 's1', undefined, true)
+    await assert.rejects(turn.run(read, start))
+    await turn.run(read, start)
+    const latest = await turn.run(read)
+    assert.equal(latest?.shared?.person, committed ? 'iara' : undefined)
+    if (latest?.canShareVoting) await turn.run(read, start)
+    assert.deepEqual(
+      calls.map((c) => c.action),
+      [
+        'sessao-votar',
+        'sessao-ler',
+        ...(committed ? [] : ['sessao-votar', 'sessao-ler']),
+      ],
+    )
+  })
+}

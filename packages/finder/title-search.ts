@@ -8,12 +8,13 @@ export type Search = {
   memory?: CatalogMemory
   filters?: Filters
   results?: Discovery
+  offered?: Discovery
   editing?: boolean
   focusSearch?: boolean
   fromHome?: boolean
   query: string
   films?: readonly Film[]
-  status?: 'pending' | 'failed' | 'short'
+  status?: 'pending' | 'slow' | 'failed' | 'short'
 }
 
 export type TitleSearchField = {

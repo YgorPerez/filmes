@@ -257,6 +257,8 @@ export const reactHydrated = (target: Locator) =>
  * for one who did, "?" shows in its place. Taps Pular when it shows, and
  * says whether it did. */
 export async function pastTutorial(page: Page): Promise<boolean> {
+  // The starter grid keeps its own help button until the deck arrives.
+  await expect(page.getByRole('heading', { name: 'Quem começa?' })).toBeHidden()
   const skip = page.getByRole('button', { name: 'Pular', exact: true })
   const help = page.getByRole('button', { name: 'Como votar', exact: true })
   await expect(skip.or(help)).toBeVisible()
@@ -368,6 +370,8 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
     page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
     page
       .getByRole('alert')
+      // The choice is an alert too. It still needs a click before the form posts.
+      .filter({ hasNotText: 'Continuar nela ou abrir outra?' })
       .first()
       .waitFor()
       .then(() => false),

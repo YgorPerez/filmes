@@ -37,6 +37,7 @@ import {
   reopenVotes,
   sessionTonight,
   personView,
+  personRate,
   readHouseholdList,
   comment,
   publicComments,
@@ -2587,6 +2588,70 @@ describe('session-votes', () => {
     // Cartaz's, Nota prevista included.
     for (const f of dono?.films ?? [])
       expect(f.sheet).toEqual(cartaz.sheets.get(f.id))
+  })
+
+  test('the mixed phone only signals a prior rating during the owner’s turn', async () => {
+    const fixture = SessionVotesuseFixture()
+    const { session, engine, database, ids } = await linkedSession(fixture)
+    const film = ids[0]!
+    for (const person of ['bruno', 'iara']) {
+      await fixture.ok(personRate({ person, ratings: [{ film, rating: 8 }] }))
+    }
+    const deal = (after: string | null) =>
+      phoneDeal(
+        session,
+        'bruno',
+        { after, again: false, away: [] },
+        engine,
+        database,
+      )
+    const mine = await deal(null)
+    const guest = await deal('bruno')
+    expect(mine?.films.find((f) => f.id === film)?.keepRating).toBe(true)
+    expect(guest?.person).toBe('iara')
+    expect(guest?.films.find((f) => f.id === film)).not.toHaveProperty(
+      'keepRating',
+    )
+  })
+
+  test('the Link only signals a prior rating to its owner', async () => {
+    const fixture = SessionVotesuseFixture()
+    const { ids, deck } = await linkedSession(fixture)
+    const film = ids[0]!
+    const person = 'bruno'
+    await fixture.ok(personRate({ person, ratings: [{ film, rating: 8 }] }))
+    expect(
+      (await deck(person))?.films.find((f) => f.id === film)?.keepRating,
+    ).toBe(true)
+    expect(
+      (await deck('iara', person))?.films.find((f) => f.id === film)
+        ?.keepRating,
+    ).toBeUndefined()
+  })
+
+  test('the Link maps a guest rewatch to a private yes and a pending reaction', async () => {
+    const fixture = SessionVotesuseFixture()
+    const { session, ids, post, deck, engine } = await linkedSession(fixture)
+    const film = ids[0]!
+    const person = 'iara'
+    await post(
+      person,
+      `versao=1&sim=${film}&gosteimuito=${film}&reveria=${film}`,
+    )
+    expect((await deck('bruno'))?.films.find((f) => f.id === film)?.match).toBe(
+      true,
+    )
+    expect((await pairwiseWaiting(session, engine))[0]?.seen).toMatchObject([
+      { film: { id: film }, reaction: 'love' },
+    ])
+    await fixture.ok(personRate({ person, ratings: [{ film, rating: 8 }] }))
+    expect(
+      (await deck(person, person))?.films.find((f) => f.id === film)
+        ?.keepRating,
+    ).toBe(true)
+    expect(
+      (await deck(person))?.films.find((f) => f.id === film)?.keepRating,
+    ).toBeUndefined()
   })
 
   test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lands at once', async () => {

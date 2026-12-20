@@ -5,6 +5,7 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   addHouseholdMember,
   personCreate,
+  personRate,
   recommendSession,
 } from '@filmes/engine'
 import type { SessionView } from '@filmes/finder/session-view'
@@ -210,7 +211,8 @@ test('only the shared Casa read names explicit votes, including the confirmed ma
 })
 
 test('Finder TV resumes a shared turn without repeating the handoff', async () => {
-  const { call, read } = await casaSessions(useFixture())
+  const fixture = useFixture()
+  const { call, read } = await casaSessions(fixture)
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
   const { session } = (await opened.json()) as { session: string }
   const profile = { session, person: 'bruno' }
@@ -222,10 +224,26 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
         .status,
     ).toBe(200)
   await act('iara', 'start')
-  await act('iara', 'answer', first, 'want')
+  const before = await read({ ...profile, shared: true })
+  await fixture.ok(
+    personRate({ person: 'iara', ratings: [{ film: first!, rating: 8 }] }),
+  )
+  const after = await read({ ...profile, shared: true })
+  expect(after.shared).toEqual(before.shared)
+  expect(after.shared).not.toHaveProperty('keepRating')
+  expect(after.cards[0]).toEqual(before.cards[0])
+  for (const reaction of ['love', 'like', 'dislike', 'hate']) {
+    await act('iara', 'answer', first, reaction)
+    expect((await read(profile)).shared).toMatchObject({
+      at: 1,
+      canPass: false,
+    })
+    await act('iara', 'undo', second)
+  }
+  await act('iara', 'answer', first, 'love-want')
   await act('iara', 'undo', second)
   expect((await read(profile)).shared?.at).toBe(0)
-  await act('iara', 'answer', first, 'willing')
+  await act('iara', 'answer', first, 'love-willing')
   expect((await read(profile)).shared).toMatchObject({
     person: 'iara',
     at: 1,

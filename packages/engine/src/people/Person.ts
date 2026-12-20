@@ -153,6 +153,7 @@ export interface Person {
   readonly avatar?: string
   readonly birthYear?: number
   readonly swipeTutorial?: string
+  readonly swipeTutorialVersion?: string
   /** Receipts and progress commit with her history (ADR 0014). */
   readonly playbackRatings?: ReadonlyMap<string, number>
   readonly playbackEvents?: readonly string[]

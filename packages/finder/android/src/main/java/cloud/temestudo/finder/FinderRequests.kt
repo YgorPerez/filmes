@@ -13,7 +13,11 @@ import org.json.JSONObject
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
-internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
+internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false) {
+    private val browsing by lazy {
+        client.newBuilder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
     // A cold recommendation query can outlast OkHttp's default ten-second read.
     private val recommendations by lazy {
         client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
@@ -131,6 +135,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             "resolver" -> resolver
             "prateleiras", "sessao" -> recommendations
             "legendas" -> subtitles
+            "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client
         }
         return transport.newCall(builder.build()).execute().use {

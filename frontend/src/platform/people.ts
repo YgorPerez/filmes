@@ -543,7 +543,7 @@ export type PosterMark = Pick<GalleryFilm, 'seen' | 'watchlist'>
 
 /** The mark of film `id`'s poster for `person`, as a page of the Galeria stamps it, read after an action in the film's sheet
  * or page changed it; null when the engine cannot run here. */
-async function posterMark(
+export async function posterMark(
   engine: Engine,
   person: string,
   id: string,
@@ -768,7 +768,7 @@ const undoOf = (
 ): UndoToken[] => (written.new ? [`${kind}:${written.factId}`] : [])
 
 /** The Já visto, and for a Reveria her Declarado after it. */
-async function mark(
+export async function mark(
   engine: Engine,
   by: { person: string; author: { name: string; email: string } },
   { film, said }: Mark,
@@ -814,7 +814,7 @@ async function mark(
 }
 
 /** Takes the tokens' Fatos out of her file, one by one. */
-async function undo(
+export async function undoGalleryMark(
   engine: Engine,
   by: { person: string; author: { name: string; email: string } },
   tokens: readonly UndoToken[],
@@ -854,7 +854,7 @@ async function markSeenAction(
   const outcome =
     asked.kind === 'mark'
       ? await mark(engine, by, asked)
-      : await undo(engine, by, asked.tokens)
+      : await undoGalleryMark(engine, by, asked.tokens)
   return answer(
     outcome.exitCode === 0
       ? outcome.output
@@ -883,7 +883,7 @@ function galleryWatchlistRefusalOf(outcome: {
 }
 
 /** Writes the toggle, then reads the list the film is on now. */
-async function toggle(
+export async function toggle(
   engine: Engine,
   by: { person: string; author: { name: string; email: string } },
   { film, on }: WatchlistRequest,
