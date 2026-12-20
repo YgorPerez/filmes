@@ -1320,89 +1320,131 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
   ])
 })
 
-test('Finder playback gives the preferred file five seconds from an authorized backup link', async () => {
-  const { api, deviceToken, provider, link } =
-    await premiumizePlayback(useFixture())
-  const preferred = Promise.withResolvers<Response>()
-  const backup = Promise.withResolvers<Response>()
-  const started = Promise.withResolvers<void>()
-  provider
-    .mockImplementationOnce(() => preferred.promise)
-    .mockImplementationOnce(() => {
-      started.resolve()
-      return backup.promise
+test.each([4000, 42000])(
+  'Finder playback gives the preferred file five seconds from an authorized backup link at %i ms',
+  async (elapsed) => {
+    const { api, deviceToken, provider, link } =
+      await premiumizePlayback(useFixture())
+    const preferred = Promise.withResolvers<Response>()
+    const backup = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<void>()
+    provider
+      .mockImplementationOnce(() => preferred.promise)
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return backup.promise
+      })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // Node's native AbortSignal.timeout otherwise uses the real clock.
+    const deadlines = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation((ms) => {
+        const controller = new AbortController()
+        setTimeout(() => controller.abort(), ms)
+        return controller.signal
+      })
+    onTestFinished(() => {
+      deadlines.mockRestore()
+      vi.useRealTimers()
     })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  onTestFinished(() => {
-    vi.useRealTimers()
-  })
-  const done = vi.fn<(answer: Response) => void>()
-  const playing = api('resolver', deviceToken, {
+    const done = vi.fn<(answer: Response) => void>()
+    const playing = api('resolver', deviceToken, {
+      ...playback,
+      step: true,
+      failedFiles: ['previous'],
+    }).then(done)
+    await started.promise
+    await vi.advanceTimersByTimeAsync(elapsed)
+    backup.resolve(
+      Response.json({
+        status: 'success',
+        content: [{ type: 'file', id: 'approved', link }],
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await playing
+    expect(await done.mock.calls[0]![0].json()).toMatchObject({
+      url: link,
+      next: 5,
+      remaining: 1,
+    })
+    expect(provider.mock.calls[0]![1].signal?.aborted).toBe(true)
+    preferred.resolve(new Response(null, { status: 429 }))
+    expect(done).toHaveBeenCalledTimes(1)
+  },
+)
+
+async function initialRejection(fixture: ReturnType<typeof useFixture>) {
+  const { provider, engine, deviceToken, link, api } =
+    await premiumizePlayback(fixture)
+  const file = {
     ...playback,
-    step: true,
-    failedFiles: ['previous'],
-  }).then(done)
-  await started.promise
-  await vi.advanceTimersByTimeAsync(4000)
-  backup.resolve(
+    service: 'premiumize',
+    folder: 'library',
+    verifiedCrossNetwork: true,
+  }
+  sources(
+    ...['bad', 'first', 'first', 'second', 'third'].map((id) => ({
+      ...file,
+      file: id,
+    })),
+  )
+  const missing = () => Response.json({ status: 'success', content: [] })
+  const ready = (id: string) =>
     Response.json({
       status: 'success',
-      content: [{ type: 'file', id: 'approved', link }],
-    }),
-  )
-  await vi.advanceTimersByTimeAsync(4999)
-  expect(done).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(1)
-  await playing
-  expect(await done.mock.calls[0]![0].json()).toMatchObject({
-    url: link,
-    next: 5,
-    remaining: 1,
+      content: [{ id, type: 'file', link: link + '?' + id }],
+    })
+  const preferred = Promise.withResolvers<Response>()
+  const authorized = Promise.withResolvers<void>()
+  provider
+    .mockResolvedValueOnce(missing())
+    .mockImplementationOnce(() => preferred.promise)
+    .mockImplementationOnce(async () => {
+      const run = engine.run
+      vi.spyOn(engine, 'run').mockImplementationOnce(async (...args) => {
+        const grant = await run(...args)
+        authorized.resolve()
+        return grant
+      })
+      return ready('second')
+    })
+  const first = await api('resolver', deviceToken, {
+    ...playback,
+    step: true,
+    failedFiles: [],
   })
-  expect(provider.mock.calls[0]![1].signal?.aborted).toBe(true)
-  preferred.resolve(new Response(null, { status: 429 }))
-  expect(done).toHaveBeenCalledTimes(1)
-})
+  const { advance } = (await first.json()) as { advance: { fileId: string } }
+  expect(provider).toHaveBeenCalledTimes(1)
+  return {
+    engine,
+    deviceToken,
+    provider,
+    link,
+    preferred,
+    authorized,
+    ready,
+    missing,
+    advance,
+  }
+}
 
 test.each(['preferred', 'missing', 'throttled', 'cancelled'] as const)(
   'Finder playback after an initial rejection with a ready backup and a %s first choice',
   async (outcome) => {
-    const { provider, engine, deviceToken, link, api } =
-      await premiumizePlayback(useFixture())
-    const file = {
-      ...playback,
-      service: 'premiumize',
-      folder: 'library',
-      verifiedCrossNetwork: true,
-    }
-    sources(
-      ...['bad', 'first', 'first', 'second', 'third'].map((id) => ({
-        ...file,
-        file: id,
-      })),
-    )
-    const missing = () => Response.json({ status: 'success', content: [] })
-    const ready = (id: string) =>
-      Response.json({
-        status: 'success',
-        content: [{ id, type: 'file', link: link + '?' + id }],
-      })
-    const preferred = Promise.withResolvers<Response>()
-    const started = Promise.withResolvers<void>()
-    provider
-      .mockResolvedValueOnce(missing())
-      .mockImplementationOnce(() => preferred.promise)
-      .mockImplementationOnce(async () => {
-        started.resolve()
-        return ready('second')
-      })
-    const first = await api('resolver', deviceToken, {
-      ...playback,
-      step: true,
-      failedFiles: [],
-    })
-    const { advance } = (await first.json()) as { advance: { fileId: string } }
-    expect(provider).toHaveBeenCalledTimes(1)
+    const {
+      engine,
+      deviceToken,
+      provider,
+      link,
+      preferred,
+      authorized,
+      ready,
+      missing,
+      advance,
+    } = await initialRejection(useFixture())
     const controller = new AbortController()
     const playing = tvRequest(
       new Request(tvOrigin + '/api/tv/resolver', {
@@ -1424,8 +1466,7 @@ test.each(['preferred', 'missing', 'throttled', 'cancelled'] as const)(
       tvPairing(() => 0),
       tvOrigin,
     )
-    await started.promise
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    await authorized.promise
     if (outcome === 'cancelled') controller.abort()
     else
       preferred.resolve(
@@ -1447,3 +1488,55 @@ test.each(['preferred', 'missing', 'throttled', 'cancelled'] as const)(
     expect(provider.mock.calls[1]![1].signal?.aborted).toBe(true)
   },
 )
+
+test('a throttled provider cancels its peer before grant revalidation can stall', async () => {
+  const { provider, engine, deviceToken, api } =
+    await premiumizePlayback(useFixture())
+  sources(
+    ...['first', 'second', 'third'].map((file) => ({
+      ...playback,
+      service: 'premiumize',
+      folder: 'folder',
+      verifiedCrossNetwork: true,
+      file,
+    })),
+  )
+  const preferred = Promise.withResolvers<Response>()
+  const peer = Promise.withResolvers<Response>()
+  const started = Promise.withResolvers<void>()
+  provider
+    .mockImplementationOnce(() => preferred.promise)
+    .mockImplementationOnce(() => {
+      started.resolve()
+      return peer.promise
+    })
+  const playing = api('resolver', deviceToken, {
+    ...playback,
+    step: true,
+    failedFiles: ['previous'],
+  })
+  await started.promise
+  const run = engine.run
+  const checking = Promise.withResolvers<void>()
+  const grant = Promise.withResolvers<void>()
+  const access = vi
+    .spyOn(engine, 'run')
+    .mockImplementationOnce(async (...args) => {
+      checking.resolve()
+      await grant.promise
+      return run(...args)
+    })
+  onTestFinished(() => {
+    access.mockRestore()
+  })
+  preferred.resolve(new Response(null, { status: 429 }))
+  await checking.promise
+  const cancelled = provider.mock.calls[1]![1].signal?.aborted
+  peer.resolve(Response.json({ status: 'success', content: [] }))
+  grant.resolve()
+  expect(await (await playing).json()).toMatchObject({
+    error: 'provider_unavailable',
+  })
+  expect(cancelled).toBe(true)
+  expect(provider).toHaveBeenCalledTimes(2)
+})

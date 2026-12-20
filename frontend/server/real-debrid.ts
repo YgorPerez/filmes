@@ -262,25 +262,29 @@ async function held(key: string, signal: AbortSignal) {
         reply.status,
       )
     const rows: unknown = reply.ok ? await reply.json() : []
-    const downloaded = new Map<string, string>()
-    if (Array.isArray(rows))
-      for (const row of rows) {
-        if (
-          record(row) &&
-          row.status === 'downloaded' &&
-          typeof row.hash === 'string'
-        )
-          downloaded.set(
-            row.hash.toLowerCase(),
-            typeof row.id === 'string' && /^\w+$/.test(row.id) ? row.id : '',
-          )
-      }
-    return downloaded
+    return downloadedTorrents(rows)
   } catch (error) {
     if (error instanceof ProviderFailure) throw error
     return new Map<string, string>()
   }
 }
+function downloadedTorrents(rows: unknown) {
+  const downloaded = new Map<string, string>()
+  if (Array.isArray(rows))
+    for (const row of rows) {
+      if (
+        record(row) &&
+        row.status === 'downloaded' &&
+        typeof row.hash === 'string'
+      )
+        downloaded.set(
+          row.hash.toLowerCase(),
+          typeof row.id === 'string' && /^\w+$/.test(row.id) ? row.id : '',
+        )
+    }
+  return downloaded
+}
+
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   signal?: AbortSignal
   failures?: Map<string, string>
@@ -394,6 +398,23 @@ async function inspectHeld(
   return { files, file, links: data.links as unknown[] }
 }
 
+function advanceFile(
+  selected: Candidate,
+  reason: string,
+  attempted: Set<string>,
+  remaining: number,
+) {
+  return {
+    advance: {
+      fileId: playbackFile(selected),
+      next: selected.next,
+      reason,
+      links: [...attempted],
+      remaining,
+    },
+  }
+}
+
 async function recoveryOpening(
   candidates: Candidate[],
   key: string,
@@ -403,7 +424,7 @@ async function recoveryOpening(
 ) {
   const rejected = new Set<string>()
   const attempted = new Set(options.links)
-  let failure = 'no_source'
+  const failures = options.failures ?? new Map<string, string>()
   const { candidate, result } = await rankedRecovery(
     candidates,
     signal,
@@ -412,8 +433,8 @@ async function recoveryOpening(
         return await inspectHeld(source, cached.get(source.hash), key, work)
       } catch (error) {
         work.throwIfAborted()
-        failure = candidateFailure(error, source, rejected, 'no_source')
-        options.failures?.set(playbackFile(source), failure)
+        const reason = candidateFailure(error, source, rejected, 'no_source')
+        failures.set(playbackFile(source), reason)
         rejected.add(playbackFile(source))
         return null
       }
@@ -436,22 +457,37 @@ async function recoveryOpening(
         : await readLink(selected, key, signal, attempted)
       return { ...opened, selected, skipped: rejected.size, rejected }
     } catch (error) {
-      failure = candidateFailure(error, selected, rejected, 'no_source')
+      const reason = candidateFailure(error, selected, rejected, 'no_source')
+      failures.set(playbackFile(selected), reason)
+      rejected.add(playbackFile(selected))
     }
   }
-  const fileId = playbackFile(selected)
-  failure = options.failures?.get(fileId) ?? failure
-  options.failures?.delete(fileId)
-  rejected.delete(fileId)
-  return {
-    advance: {
-      fileId,
-      next: selected.next,
-      reason: failure,
-      links: [...attempted],
-      remaining: remainingFiles(candidates) - rejected.size,
-    },
-  }
+  return advanceRecovery(candidates, selected, failures, attempted)
+}
+
+function advanceRecovery(
+  candidates: Candidate[],
+  selected: Candidate,
+  failures: Map<string, string>,
+  attempted: Set<string>,
+) {
+  // Hosts take their terminal diagnosis from advance. Keep the reason
+  // attached to the file that received it, regardless of response order.
+  const primary =
+    candidates.find((c) => failures.get(playbackFile(c)) === 'preparing') ??
+    candidates.find(
+      (c) => failures.get(playbackFile(c)) === 'file_restricted',
+    ) ??
+    selected
+  const fileId = playbackFile(primary)
+  const failure = failures.get(fileId) ?? 'no_source'
+  failures.delete(fileId)
+  return advanceFile(
+    primary,
+    failure,
+    attempted,
+    remainingFiles(candidates) - failures.size,
+  )
 }
 
 /** The first of `candidates` whose file Real-Debrid opens (#2092): a dead
@@ -475,15 +511,12 @@ async function firstOpening(
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
       if (options.step)
-        return {
-          advance: {
-            fileId: playbackFile(selected),
-            next: selected.next,
-            reason: failure,
-            links: [...attempted],
-            remaining: remainingFiles(candidates),
-          },
-        }
+        return advanceFile(
+          selected,
+          failure,
+          attempted,
+          remainingFiles(candidates),
+        )
     }
   }
   if (failure === 'preparing') fail('preparing')
@@ -546,7 +579,7 @@ export async function resolveAddon(
             signal,
             options,
           )
-    if (opened.advance) return { advance: opened.advance }
+    if ('advance' in opened) return { advance: opened.advance }
     const { selected, url, skipped, rejected } = opened
     return {
       url,

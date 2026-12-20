@@ -2132,14 +2132,18 @@ function unavailableFile({
   )
 }
 
+type PlaybackRecovery = {
+  failures: Map<string, string>
+  signal: AbortSignal | undefined
+}
+
 async function addonPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
   key: string,
   authorize: () => Promise<Outcome<PlaybackCredential>>,
-  failures: Map<string, string>,
-  signal?: AbortSignal,
+  recovery: PlaybackRecovery,
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
@@ -2147,7 +2151,7 @@ async function addonPlayback(
   const resolved = await resolveAddon(
     request,
     key,
-    { ...sourceOptions(body), failures, signal },
+    { ...sourceOptions(body), ...recovery },
     check,
   )
   if (resolved instanceof Response) return resolved
@@ -2414,7 +2418,13 @@ async function resolvePlayback(
   signal?: AbortSignal,
 ) {
   const failures = new Map<string, string>()
-  let answer = await sourceAnswer(engine, token, body, failures, owner, signal)
+  let answer = await sourceAnswer(
+    engine,
+    token,
+    body,
+    { failures, signal },
+    owner,
+  )
   // A concurrent read may have ruled out a file even when its peer
   // ends the request with a service error. Keep it out of explicit retries.
   if (failures.size) {
@@ -2458,9 +2468,8 @@ async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
-  failures: Map<string, string>,
+  recovery: PlaybackRecovery,
   owner?: Owner,
-  signal?: AbortSignal,
 ) {
   const request = playbackRequest(body)
   if (!request) return invalid()
@@ -2483,8 +2492,7 @@ async function sourceAnswer(
           body,
           access.output.key,
           authorizePlayback,
-          failures,
-          signal,
+          recovery,
         )
       : torrentPlayback(engine, request, body)
   const options = playbackSources(request, request.quality)
@@ -2497,8 +2505,7 @@ async function sourceAnswer(
     options,
     access.output,
     authorizePlayback,
-    failures,
-    signal,
+    recovery,
   )
 }
 /** The file the device plays, by the hash it read from the bytes, when it
@@ -2651,6 +2658,18 @@ async function sharedSubtitles(
   return translatedSubtitles(appEngine(), wanted, household, body)
 }
 
+function curatedAuthorization(
+  authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
+) {
+  return async (key?: string) => {
+    const current = await authorizePlayback()
+    if (current.exitCode !== 0) return playbackDenied(current.output.error)
+    return key === undefined || sameService(current.output, key)
+      ? null
+      : response({ error: 'unauthorized' }, 401)
+  }
+}
+
 async function curatedPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -2659,8 +2678,7 @@ async function curatedPlayback(
   options: PlaybackSource[],
   credential: PlaybackCredential,
   authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
-  failures: Map<string, string>,
-  signal?: AbortSignal,
+  recovery: PlaybackRecovery,
 ) {
   const { from } = request
   const { cap, failedFiles, step, preparingOnly } = sourceOptions(body)
@@ -2676,22 +2694,15 @@ async function curatedPlayback(
       body.manual === true
         ? choices.filter((c) => c.next === from + 1)
         : choices,
-      failures,
+      recovery,
       {
         from,
         failedFiles,
         step,
         preparingOnly,
-        signal,
         resolution: body.resolution,
       },
-      async (key) => {
-        const current = await authorizePlayback()
-        if (current.exitCode !== 0) return playbackDenied(current.output.error)
-        return key === undefined || sameService(current.output, key)
-          ? null
-          : response({ error: 'unauthorized' }, 401)
-      },
+      curatedAuthorization(authorizePlayback),
     ),
   ])
   if (selected instanceof Response) return selected
@@ -2785,11 +2796,13 @@ async function authorizedLink(
   authorized: ReturnType<typeof playbackChoices>[number]['authorized'],
   signal: AbortSignal,
   revalidate: (key?: string) => Promise<Response | null>,
+  stop?: (error: Response, key: string) => never,
 ) {
   if (!('key' in authorized)) return authorized.url
   if (signal.aborted) return addonFailure('provider_unavailable')
   const result = await premiumize(authorized, signal)
   if (signal.aborted) return addonFailure('provider_unavailable')
+  if (result instanceof Response && stop) stop(result, authorized.key)
   // A provider round trip can outlive the grant or a service change.
   return (await revalidate(authorized.key)) ?? result
 }
@@ -2817,37 +2830,68 @@ function playbackDeadline(cancel?: AbortSignal, ms = 8000) {
   return cancel ? AbortSignal.any([cancel, deadline]) : deadline
 }
 
-async function recoverCurated(
-  choices: ReturnType<typeof playbackChoices>,
-  failures: Map<string, string>,
-  cancel: AbortSignal | undefined,
-  revalidate: (key?: string) => Promise<Response | null>,
-) {
+function distinctChoices(choices: ReturnType<typeof playbackChoices>) {
   const seen = new Set<string>()
-  const candidates = choices.filter(({ authorized }) => {
+  return choices.filter(({ authorized }) => {
     const id = playbackFile(authorized)
     if (seen.has(id)) return false
     seen.add(id)
     return true
   })
-  // Leave the host time for the final access check and episode extras.
-  const signal = playbackDeadline(cancel, 45000)
+}
+
+function curatedProbe(
+  { failures, signal: cancel }: PlaybackRecovery,
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
+  // Stop both reads before checking the grant again on a service failure.
+  const outage = new AbortController()
+  const signal = AbortSignal.any([
+    playbackDeadline(cancel, 55000),
+    outage.signal,
+  ])
+  let failedKey: string | undefined
+  function stop(error: Response, key: string): never {
+    failedKey = key
+    outage.abort(error)
+    throw error
+  }
+  async function probe(
+    { authorized }: ReturnType<typeof playbackChoices>[number],
+    work: AbortSignal,
+  ) {
+    const url = await authorizedLink(authorized, work, revalidate, stop)
+    work.throwIfAborted()
+    if (url instanceof Response) throw url
+    if (!url) failures.set(playbackFile(authorized), 'no_source')
+    return url
+  }
+  async function failure(error: unknown) {
+    if (!(error instanceof Response))
+      return addonFailure('provider_unavailable')
+    if (failedKey === undefined) return error
+    return (await revalidate(failedKey)) ?? error
+  }
+  return { signal, probe, failure }
+}
+
+async function recoverCurated(
+  choices: ReturnType<typeof playbackChoices>,
+  recovery: PlaybackRecovery,
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
+  const candidates = distinctChoices(choices)
+  const { signal, probe, failure } = curatedProbe(recovery, revalidate)
   try {
     const { candidate, result, failed } = await rankedRecovery(
       candidates,
       signal,
-      async ({ authorized }, work) => {
-        const url = await authorizedLink(authorized, work, revalidate)
-        work.throwIfAborted()
-        if (url instanceof Response) throw url
-        if (!url) failures.set(playbackFile(authorized), 'no_source')
-        return url
-      },
+      probe,
       'link',
     )
     if (!candidate) {
       const fileId = playbackFile(candidates[0]!.authorized)
-      failures.delete(fileId)
+      recovery.failures.delete(fileId)
       return unavailableFile({
         fileId,
         next: candidates[0]!.next,
@@ -2870,28 +2914,24 @@ async function recoverCurated(
         : undefined,
     }
   } catch (error) {
-    return error instanceof Response
-      ? error
-      : addonFailure('provider_unavailable')
+    return failure(error)
   }
 }
 
 async function nextSource(
   choices: ReturnType<typeof playbackChoices>,
-  failures: Map<string, string>,
+  recovery: PlaybackRecovery,
   {
     from,
     failedFiles,
     step,
     preparingOnly,
-    signal: cancel,
     resolution,
   }: {
     from: number
     failedFiles: ReadonlySet<string> | undefined
     step: boolean
     preparingOnly: boolean
-    signal: AbortSignal | undefined
     resolution: unknown
   },
   revalidate: (key?: string) => Promise<Response | null>,
@@ -2899,8 +2939,21 @@ async function nextSource(
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
   const candidates = eligibleSources(choices, from, failedFiles, resolution)
   if (step && !preparingOnly && failedFiles?.size && candidates.length > 1)
-    return recoverCurated(candidates, failures, cancel, revalidate)
-  const signal = playbackDeadline(cancel)
+    return recoverCurated(candidates, recovery, revalidate)
+  return openCurated(
+    candidates,
+    playbackDeadline(recovery.signal),
+    step,
+    revalidate,
+  )
+}
+
+async function openCurated(
+  candidates: ReturnType<typeof playbackChoices>,
+  signal: AbortSignal,
+  step: boolean,
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
   const remaining = step
     ? remainingFiles(candidates.map((c) => c.authorized))
     : undefined

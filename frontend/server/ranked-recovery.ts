@@ -8,33 +8,15 @@ export async function rankedRecovery<C, T>(
 ) {
   const stop = new AbortController()
   const work = AbortSignal.any([signal, stop.signal])
-  const pending = new Map<
-    number,
-    Promise<{ index: number; result: T | null }>
-  >()
+  const { pending, fill } = probeQueue(candidates, work, probe)
   const failed: C[] = []
-  let next = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const cancelled = Promise.withResolvers<never>()
-  const cancel = () => cancelled.reject(signal.reason)
-  signal.throwIfAborted()
-  signal.addEventListener('abort', cancel, { once: true })
+  const clock = recoveryClock(signal, kind)
   try {
-    // Insertion order is recommendation order, even after refilling a slot.
-    const fill = () => {
-      while (pending.size < 2 && next < candidates.length) {
-        const index = next++
-        pending.set(
-          index,
-          probe(candidates[index]!, work).then((result) => ({ index, result })),
-        )
-      }
-    }
     fill()
     while (pending.size) {
       const { index, result } = await Promise.race([
         ...pending.values(),
-        cancelled.promise,
+        clock.cancelled,
       ])
       signal.throwIfAborted()
       pending.delete(index)
@@ -46,12 +28,10 @@ export async function rankedRecovery<C, T>(
       const winner = { candidate: candidates[index]!, result, failed }
       const preferred = pending.entries().next().value
       if (!preferred || preferred[0] > index) return winner
-      const grace = Promise.withResolvers<null>()
-      if (kind === 'link') timer = setTimeout(() => grace.resolve(null), 5000)
       const earlier = await Promise.race([
         preferred[1],
-        grace.promise,
-        cancelled.promise,
+        clock.grace(),
+        clock.cancelled,
       ])
       signal.throwIfAborted()
       if (!earlier) return winner
@@ -64,8 +44,58 @@ export async function rankedRecovery<C, T>(
     }
     return { candidate: undefined, result: undefined, failed }
   } finally {
-    clearTimeout(timer)
-    signal.removeEventListener('abort', cancel)
+    clock.dispose()
     stop.abort()
+  }
+}
+
+function probeQueue<C, T>(
+  candidates: readonly C[],
+  work: AbortSignal,
+  probe: (candidate: C, signal: AbortSignal) => Promise<T | null>,
+) {
+  let next = 0
+  const pending = new Map<
+    number,
+    Promise<{ index: number; result: T | null }>
+  >()
+  // Insertion order is recommendation order, even after refilling a slot.
+  const fill = () => {
+    while (pending.size < 2 && next < candidates.length) {
+      const index = next++
+      pending.set(
+        index,
+        probe(candidates[index]!, work).then((result) => ({ index, result })),
+      )
+    }
+  }
+  return { pending, fill }
+}
+
+function recoveryClock(signal: AbortSignal, kind: 'metadata' | 'link') {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const cancelled = Promise.withResolvers<never>()
+  const cancel = () => cancelled.reject(signal.reason)
+  signal.throwIfAborted()
+  signal.addEventListener('abort', cancel, { once: true })
+  // The search budget ends once an authorized link is ready. External
+  // cancellation still applies throughout the full preference window.
+  const budget =
+    kind === 'link'
+      ? setTimeout(() => cancelled.reject(new Error('Search expired')), 45000)
+      : undefined
+  return {
+    cancelled: cancelled.promise,
+    grace() {
+      clearTimeout(budget)
+      const grace = Promise.withResolvers<null>()
+      if (kind === 'link') timer = setTimeout(() => grace.resolve(null), 5000)
+      return grace.promise
+    },
+    dispose() {
+      clearTimeout(budget)
+      clearTimeout(timer)
+      signal.removeEventListener('abort', cancel)
+    },
   }
 }
