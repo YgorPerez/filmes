@@ -28,6 +28,7 @@ import {
   tryPractice,
   followEvery,
   sharedVoting,
+  votingTransition,
   type SharedAction,
   inviteWords,
   missingOf,
@@ -69,11 +70,13 @@ export function SessionScreen(props: SessionScreenProps) {
   const [billboard, setBillboard] = useState(false)
   const shared = useRef(false)
   const read = access.read
+  const generation = useRef(0)
   const [view, setView] = useState<SessionView | null>(null)
   const [failed, fail] = useState(false)
   const revision = useRef<string | undefined>(undefined)
   const show = useCallback((next: SessionView) => {
     shared.current = !!next.shared
+    generation.current++
     revision.current = next.revision
     setView(next)
   }, [])
@@ -96,17 +99,24 @@ export function SessionScreen(props: SessionScreenProps) {
     if (person) {
       if (!access.sharedVote) throw new Error('Shared voting unavailable')
       shared.current = true
-      await access.sharedVote(id, person, film, value, action)
+      generation.current++
+      return access.sharedVote(id, person, film, value, action)
     } else if (value === 'yes' || value === 'no')
       await access.vote(id, film, value)
     await again()
   }
   useEffect(() => {
     shared.current = false
-    const follow = sessionFollow(
-      () => readSessionScreen(read, id, revision.current, shared.current),
-      show,
-    )
+    const follow = sessionFollow(async () => {
+      const before = generation.current
+      const next = await readSessionScreen(
+        read,
+        id,
+        revision.current,
+        shared.current,
+      )
+      return before === generation.current ? next : null
+    }, show)
     readSessionScreen(read, id).then(
       (first) => first && show(first),
       () => fail(true),
@@ -152,6 +162,7 @@ export function SessionScreen(props: SessionScreenProps) {
           setBillboard={setBillboard}
           confirm={confirm}
           vote={vote}
+          again={again}
           view={view}
         />
       ) : failed ? (
@@ -173,6 +184,7 @@ type Vote = (
 ) => Promise<void>
 
 function SessionBody({
+  again,
   individual,
   mixed,
   billboard,
@@ -186,6 +198,7 @@ function SessionBody({
   open,
   posterWidth,
 }: SessionScreenProps & {
+  again: () => Promise<void>
   view: SessionView
   individual: boolean
   mixed: () => void
@@ -205,9 +218,19 @@ function SessionBody({
     </Choice>
   )
   const [failed, fail] = useState(false)
-  const pending = useRef(false)
+  const [transition] = useState(votingTransition)
   const turn = billboard ? undefined : view.shared
   const voter = view.members.find((m) => m.person === turn?.person)
+  const update = async (write?: () => Promise<void>) => {
+    try {
+      await transition.run(async () => {
+        await again()
+        fail(false)
+      }, write)
+    } catch {
+      fail(true)
+    }
+  }
   const current = turn?.films[turn.at]
   const stage = current && reacting?.id === current ? reacting.stage : 'vote'
   const seen = stage !== 'vote'
@@ -219,26 +242,22 @@ function SessionBody({
     })
     return () => back.remove()
   }, [seen, training])
-  const act = async (
+  const act = (
     person: string,
     action: SharedAction,
     id = '',
     value: SharedVote = 'yes',
-  ) => {
-    if (pending.current) return
-    pending.current = true
-    fail(false)
-    try {
-      await vote(id, value, person, action)
-    } catch {
-      fail(true)
-    }
-    pending.current = false
-  }
+  ) => update(() => vote(id, value, person, action))
   const error = failed && (
-    <Text accessibilityRole="alert" className={alert}>
-      Não deu para atualizar a votação. Tente de novo.
-    </Text>
+    <View className="gap-2">
+      <Text accessibilityRole="alert" className={alert}>
+        Não deu para atualizar a votação. Confira onde parou antes de votar de
+        novo.
+      </Text>
+      <Choice preferred onPress={() => void update()}>
+        <Text className={label}>Atualizar votação</Text>
+      </Choice>
+    </View>
   )
   if (view.matches)
     return <SharedMatches view={view} films={view.matches} confirm={confirm} />
@@ -762,7 +781,7 @@ function CardVote({
       onPress={() => choose(value)}
     >
       <Text className={label}>
-        {saving === value
+        {!shared && saving === value
           ? 'Salvando…'
           : card.vote === value
             ? '✓ ' + words
