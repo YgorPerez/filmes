@@ -2403,6 +2403,13 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
 }, info) => {
   await loginAsBruno(page)
   await page.clock.install()
+  // Keep this synthetic gap out of Bruno's shared history across browser projects.
+  await page.route('**/api/tv/posicao', (route) => {
+    const { position, revisions } = route.request().postDataJSON()
+    return position === undefined
+      ? route.continue()
+      : route.fulfill({ json: { position, revisions } })
+  })
   await page.route('**/api/tv/resolver', async (route) => {
     const response = await route.fetch()
     const json = await response.json()
