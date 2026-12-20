@@ -48,7 +48,11 @@ async function brunoHandsOff(page: Page, guest: string) {
   })
   if (test.info().project.name === 'mobile') await start.tap()
   else await start.press('Enter')
-  await pastTutorial(page)
+  await expect(
+    phoneSwipe(page).getByRole('article').getByText('Filme de exemplo'),
+  ).toBeVisible()
+  await snap(page, test.info(), 'practice')
+  await practice(page)
   // Replace Topo with Quero before handing off the sole survivor.
   if (test.info().project.name === 'mobile')
     await answerButton(page, 'Topo').tap()
@@ -58,6 +62,15 @@ async function brunoHandsOff(page: Page, guest: string) {
       .getByText('Filme ' + at + ' de 8', { exact: true })
       .first()
   await expect(position(2)).toBeVisible()
+  const film = await phoneSwipe(page).getByRole('article').innerText()
+  await page.getByRole('button', { name: 'Como votar' }).click()
+  await vote(page, 'Topo')
+  await expect(
+    page.getByRole('heading', { name: 'Não', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Pular', exact: true }).click()
+  await expect(position(2)).toBeVisible()
+  expect(await phoneSwipe(page).getByRole('article').innerText()).toBe(film)
   const undo = phoneSwipe(page).getByRole('button', { name: 'Desfazer' })
   if (test.info().project.name === 'mobile') await undo.tap()
   else await undo.click()
@@ -75,33 +88,74 @@ async function brunoHandsOff(page: Page, guest: string) {
   await expect(position(4)).toBeVisible()
   await phoneSwipe(page).getByRole('button', { name: 'Passar a vez' }).click()
   await expect(handOff).toBeVisible()
+  await snap(page, test.info(), 'handoff')
   await expect(page.getByText('1 filme em comum')).toBeVisible()
+  await page.getByRole('button', { name: 'Treinar', exact: true }).click()
+  await expect(
+    phoneSwipe(page).getByRole('article').getByText('Filme de exemplo'),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Pular', exact: true }).click()
+  await expect(handOff).toBeVisible()
   await page.getByRole('button', { name: `Sou ${guest}, começar` }).click()
 }
 
+async function practice(page: Page) {
+  const heading = (name: string) =>
+    page.getByRole('heading', { name, exact: true })
+  const mobile = test.info().project.name === 'mobile'
+  await expect(heading('Topo')).toBeVisible()
+  if (mobile) {
+    await dragCard(page, 20, 0)
+    await expect(page.getByText('Arraste um pouco mais')).toBeVisible()
+  } else await page.keyboard.press('ArrowUp')
+  await vote(page, 'Não')
+  await expect(page.getByText('Tente para a direita.')).toBeVisible()
+  await expect(page.getByRole('article').getByText('Topo')).toBeVisible()
+  await expect(heading('Topo')).toBeVisible()
+  await swipeRight(page)
+  for (const [name, key, x, y] of [
+    ['Não', 'ArrowLeft', -160, 0],
+    ['Vi e gostei', 'ArrowUp', 0, -180],
+    ['Vi e não gostei', 'ArrowDown', 0, 180],
+  ] as const) {
+    await expect(heading(name)).toBeVisible()
+    if (mobile) await dragCard(page, x, y)
+    else await page.keyboard.press(key)
+  }
+  await expect(heading('Quero')).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('Use o botão Quero.')).toBeVisible()
+  if (mobile) await answerButton(page, 'Quero').tap()
+  else await answerButton(page, 'Quero').press('Enter')
+  await expect(page.getByRole('button', { name: 'Como votar' })).toBeVisible()
+}
+
 async function swipeRight(page: Page) {
-  if (test.info().project.name === 'mobile') {
-    const card = await phoneSwipe(page).getByRole('article').boundingBox()
-    if (!card) throw new Error('Missing card')
-    const touch = await page.context().newCDPSession(page)
-    const point = (fraction: number) => ({
-      x: card.x + card.width * fraction,
-      y: card.y + card.height / 2,
-    })
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [point(0.2)],
-    })
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [point(0.85)],
-    })
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchEnd',
-      touchPoints: [],
-    })
-    await touch.detach()
-  } else await page.keyboard.press('ArrowRight')
+  if (test.info().project.name === 'mobile') await dragCard(page, 160, 0)
+  else await page.keyboard.press('ArrowRight')
+}
+
+async function dragCard(page: Page, x: number, y: number) {
+  const card = await phoneSwipe(page).getByRole('article').boundingBox()
+  if (!card) throw new Error('Missing card')
+  const touch = await page.context().newCDPSession(page)
+  const point = (fraction: number) => ({
+    x: card.x + card.width / 2 + x * fraction,
+    y: card.y + card.height / 2 + y * fraction,
+  })
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [point(-0.5)],
+  })
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [point(0.5)],
+  })
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  })
+  await touch.detach()
 }
 
 test(
@@ -142,10 +196,13 @@ test(
 
 test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
   const dona = await ownOwner('Sozinha')
+  await page.addInitScript(() =>
+    localStorage.setItem('filmes-swipe-tutorial', 'visto'),
+  )
   await loginAs(page, dona.email)
   await page.goto('/sessoes/nova')
   await recommendWithSwipe(page, '3')
-  await pastTutorial(page)
+  expect(await pastTutorial(page)).toBe(false)
   await expect(page.getByText('Quem começa?')).toHaveCount(0)
   await vote(page, 'Não')
   await vote(page, 'Sim')
@@ -371,5 +428,94 @@ test(
       dialog.getByRole('button', { name: /Tentar de novo/ }),
     ).toHaveCount(0)
     await snap(page, test.info(), 'shared-exhausted', dialog)
+  },
+)
+
+async function threeSurvivors(page: Page) {
+  const guest = await ownPerson('Escolha')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await callPresente(page, guest.name)
+  await recommendWithSwipe(page, '5')
+  const dialog = phoneSwipe(page)
+  await dialog.getByRole('button', { name: 'Começar com Bruno' }).click()
+  await pastTutorial(page)
+  const position = (at: number) =>
+    dialog.getByText(new RegExp('^Filme ' + at + ' de ')).first()
+  for (const at of [1, 2, 3]) {
+    await expect(position(at)).toBeVisible()
+    await vote(page, 'Topo')
+  }
+  await expect(position(4)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Passar a vez' }).click()
+  await dialog
+    .getByRole('button', { name: 'Sou ' + guest.name + ', começar' })
+    .click()
+  return { dialog, position, guest }
+}
+
+test(
+  'the only all-Topo match is confirmed after the resumed final turn',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const { dialog, position, guest } = await threeSurvivors(page)
+    await expect(position(1)).toBeVisible()
+    await vote(page, 'Topo')
+    await expect(position(2)).toBeVisible()
+    await dialog.getByRole('link', { name: 'Sair e ver a lista' }).click()
+    await page.reload()
+    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    for (const at of [2, 3]) {
+      await expect(position(at)).toBeVisible()
+      await vote(page, 'Não')
+    }
+    await expect(
+      dialog.getByRole('heading', { name: 'Deu match!' }),
+    ).toBeVisible()
+    await expect(dialog.getByText('Topo: Bruno e ' + guest.name)).toBeVisible()
+    await snap(page, test.info(), 'automatic', dialog)
+  },
+)
+
+test(
+  'compare all matches after the final turn and resume the choice',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const { dialog, position, guest } = await threeSurvivors(page)
+    const titles = []
+    for (const at of [1, 2, 3]) {
+      await expect(position(at)).toBeVisible()
+      const status = await dialog
+        .getByRole('status')
+        .filter({ hasText: 'filme ' + at + ' de 3' })
+        .innerText()
+      titles.push(
+        status.slice(status.indexOf(': ') + 2, status.lastIndexOf(', filme')),
+      )
+      await vote(page, at === 1 ? 'Topo' : 'Quero')
+    }
+    const choices = dialog.getByRole('button', { name: /Hoje é este/ })
+    await expect(choices).toHaveCount(3)
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([
+      titles[1]!,
+      titles[2]!,
+      titles[0]!,
+    ])
+    await expect(dialog.getByText('Quero: ' + guest.name)).toHaveCount(2)
+    await expect(dialog.getByText('Topo: Bruno e ' + guest.name)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Ver o Cartaz' }).click()
+    await page.reload()
+    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await expect(choices).toHaveCount(3)
+    await snap(page, test.info(), 'matches', dialog)
+    if (test.info().project.name === 'mobile') await choices.last().tap()
+    else await choices.last().press('Enter')
+    await expect(
+      dialog.getByRole('heading', { name: 'Deu match!' }),
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole('paragraph').filter({ hasText: titles[0]! }),
+    ).toHaveText(titles[0]!)
+    await snap(page, test.info(), 'chosen', dialog)
   },
 )

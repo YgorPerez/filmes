@@ -89,6 +89,7 @@ export type SharedPlan = { size: number; goal: number }
 export type SharedTurn = {
   retry?: string[]
   goal?: number
+  choosing?: true
   person: string
   films: string[]
   at: number
@@ -99,6 +100,7 @@ export type SharedTurn = {
 export type SessionView = {
   sharedPlan?: SharedPlan
   sharedCard?: SessionCard
+  matches?: SessionCard[]
   shared?: SharedTurn
   id: string
   /** The day it was opened, ISO. */
@@ -204,6 +206,9 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  results: 'Todos toparam',
+  choose: 'Hoje é este',
+  discuss: 'Escolham juntos qual filme ver hoje.',
   title: 'Quem começa?',
   plan: ({ size, goal }: SharedPlan) =>
     size < goal
@@ -237,4 +242,53 @@ export const sharedVoting = {
     'Se alguém votar pelo link ou em outro aparelho, sigam com a votação normal.',
   individual: 'Votação normal',
   start: (name: string) => 'Começar com ' + name,
+}
+
+export const practiceSteps = (shared: boolean) =>
+  [
+    shared
+      ? {
+          vote: 'willing' as const,
+          title: 'Topo',
+          direction: 'para a direita',
+          arrow: '→',
+        }
+      : {
+          vote: 'yes' as const,
+          title: 'Sim',
+          direction: 'para a direita',
+          arrow: '→',
+        },
+    { vote: 'no', title: 'Não', direction: 'para a esquerda', arrow: '←' },
+    { vote: 'like', title: 'Vi e gostei', direction: 'para cima', arrow: '↑' },
+    {
+      vote: 'dislike',
+      title: 'Vi e não gostei',
+      direction: 'para baixo',
+      arrow: '↓',
+    },
+    ...(shared
+      ? [{ vote: 'want', title: 'Quero', direction: '', arrow: '' } as const]
+      : []),
+  ] as const
+
+export const firstPractice = { at: 0, errors: 0, hint: '' }
+
+export function tryPractice(
+  state: typeof firstPractice,
+  steps: ReturnType<typeof practiceSteps>,
+  action: SharedVote | 'short',
+) {
+  const step = steps[state.at]!
+  if (action === step.vote)
+    return state.at + 1 === steps.length
+      ? null
+      : { ...firstPractice, at: state.at + 1 }
+  const hint =
+    action === 'short'
+      ? 'Arraste um pouco mais'
+      : step.direction
+        ? 'Tente ' + step.direction + '.'
+        : 'Use o botão Quero.'
+  return { ...state, errors: state.errors + 1, hint }
 }

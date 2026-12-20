@@ -1,4 +1,7 @@
 import {
+  practiceSteps,
+  firstPractice,
+  tryPractice,
   voteLines,
   sharedVoting,
   type SharedAction,
@@ -64,7 +67,7 @@ import {
   type KeptPhone,
   type SavedTurns,
 } from './vote-sides'
-import { SwipeTint, SwipeTutorial, useTutorial } from './session-frame'
+import { SwipeTint, SwipeStamp } from './session-frame'
 import {
   votePath,
   type VoteNotice,
@@ -458,15 +461,21 @@ function useDeckState(tutorial: TutorialProp) {
   const [sheet, setSheet] = useState(false)
   const [quitting, setQuitting] = useState(false)
   const live = useHydrated()
-  const guide = useTutorial(tutorial.due, tutorial.done)
+  const [training, train] = useState(tutorial.due)
   return {
     sheet,
     setSheet,
     quitting,
     setQuitting,
     // Before the JavaScript, nothing moves: no tutorial (#1038).
-    guide: live && guide.step !== null ? guide : null,
-    showGuide: guide.show,
+    guide:
+      live && training
+        ? () => {
+            train(false)
+            tutorial.done()
+          }
+        : null,
+    showGuide: () => train(true),
   }
 }
 
@@ -566,7 +575,7 @@ function useCardStep(
     due: tutorial.due,
     // The card is back under it: its title takes the focus.
     done: () => {
-      tutorial.done()
+      if (tutorial.due) tutorial.done()
       window.setTimeout(() => heading.current?.focus(), 0)
     },
   })
@@ -615,13 +624,12 @@ function CardStep({
     heading,
   )
   const { sheet, setSheet, quitting, guide } = state
-  // The tutorial lights the button of the move its card plays (#1341).
-  const cue = guide ? guide.pose.cue : cueOf(swipe, toss)
+  const cue = cueOf(swipe, toss)
   return (
     <>
-      <DeckDialog heading={heading} said={said}>
+      <DeckDialog heading={heading} said={guide ? VOTES.tutorial.card : said}>
         {guide ? (
-          <SwipeTutorial tutorial={guide} />
+          <SwipeTutorial shared={!!film.namedVotes} close={guide} />
         ) : (
           <>
             {/* The whole screen takes the colour of the side the card
@@ -653,17 +661,16 @@ function CardStep({
               dim={quitting}
               open={() => !quitting && setSheet(true)}
             />
+            <DeckButtons
+              shared={!!film.namedVotes}
+              cast={answer}
+              cue={cue}
+              held={swipe.held}
+              busy={toss.leaving}
+              quitting={quitting}
+            />
           </>
         )}
-        <DeckButtons
-          shared={!!film.namedVotes}
-          cast={answer}
-          cue={cue}
-          held={guide !== null || swipe.held}
-          busy={toss.leaving}
-          quitting={quitting}
-          shown={guide !== null}
-        />
       </DeckDialog>
       {sheet && (
         <CardSheet
@@ -738,7 +745,6 @@ function DeckButtons({
   held,
   busy,
   quitting,
-  shown,
 }: {
   cast: (vote: Vote) => void
   cue: Cue | null
@@ -746,16 +752,11 @@ function DeckButtons({
   busy: boolean
   quitting: boolean
   shared: boolean
-  /** The tutorial shows them (#1341): they light up, and take no tap. */
-  shown: boolean
 }) {
   return (
-    <div
-      inert={shown}
-      className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe"
-    >
+    <div className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
       <VoteButtons
-        shared={shared && !shown}
+        shared={shared}
         labelled
         cast={cast}
         cue={cue}
@@ -1058,6 +1059,7 @@ function HelpButton({ show }: { show: () => void }) {
     <button
       type="button"
       onClick={show}
+      aria-description="Treinar"
       aria-label={VOTES.help}
       className="grid size-touch cursor-pointer place-items-center rounded-full text-control-m text-fg"
     >
@@ -2638,7 +2640,7 @@ function useSharedDeal({
 
 function SharedPhone(props: PhoneSwipeProps) {
   const state = useSharedDeal(props)
-  const { current, busy, failed } = state
+  const { current, busy } = state
   const { close } = props
   if (busy) return <PhoneLoading close={close} />
   if (current?.tonight)
@@ -2653,6 +2655,28 @@ function SharedPhone(props: PhoneSwipeProps) {
         status={null}
       />
     )
+  if (current?.shared?.choosing)
+    return (
+      <SharedMatches
+        films={current.films}
+        close={close}
+        choose={async (film) => {
+          await props.confirm(film)
+          await state.refresh()
+        }}
+      />
+    )
+  return <SharedTurnCard state={state} session={props.session} close={close} />
+}
+
+function SharedTurnCard({
+  state,
+  session,
+  close,
+}: Pick<PhoneSwipeProps, 'session' | 'close'> & {
+  state: ReturnType<typeof useSharedDeal>
+}) {
+  const { current, failed } = state
   const card = current && sharedCardOf(current)
   if (!card || failed)
     return (
@@ -2675,7 +2699,7 @@ function SharedPhone(props: PhoneSwipeProps) {
     )
   return (
     <SharedCard
-      session={props.session}
+      session={session}
       close={close}
       state={state}
       current={card.current}
@@ -2712,6 +2736,76 @@ function SharedPause({
           >
             {sharedVoting.retry(member.name)}
           </button>
+        ))}
+      </div>
+      <ToCartaz close={close} />
+    </Between>
+  )
+}
+
+function MatchPoster({ film }: { film: PhoneFilm }) {
+  return (
+    <div className="w-20 shrink-0">
+      <TapeCase
+        cover={
+          <PosterCover
+            src={film.card?.poster ?? null}
+            title={film.title}
+            alt=""
+            sizes="80px"
+          />
+        }
+      />
+    </div>
+  )
+}
+
+function SharedMatches({
+  films,
+  choose,
+  close,
+}: {
+  films: PhoneFilm[]
+  choose: (film: string) => Promise<void>
+  close: () => void
+}) {
+  const [saving, save] = useState(false)
+  const [failed, fail] = useState(false)
+  const select = async (id: string) => {
+    if (saving) return
+    save(true)
+    try {
+      await choose(id)
+    } catch {
+      fail(true)
+      save(false)
+    }
+  }
+  return (
+    <Between title={sharedVoting.results} lead={sharedVoting.discuss}>
+      {failed && <p role="alert">Não deu para confirmar. Tente de novo.</p>}
+      <div className="flex w-full max-w-[28rem] flex-col gap-lg text-left">
+        {films.map((film) => (
+          <div key={film.id} className="flex items-center gap-md">
+            <MatchPoster film={film} />
+            <div className="flex flex-col items-start gap-xs">
+              <h3 className="text-title-m">{film.title}</h3>
+              {voteLines(film.namedVotes).map((line) => (
+                <p className="text-body-m text-fg-2" key={line}>
+                  {line}
+                </p>
+              ))}
+              <button
+                disabled={saving}
+                type="button"
+                className={buttonVariants()}
+                aria-label={sharedVoting.choose + ' · ' + film.title}
+                onClick={() => void select(film.id)}
+              >
+                {sharedVoting.choose}
+              </button>
+            </div>
+          </div>
         ))}
       </div>
       <ToCartaz close={close} />
@@ -3227,7 +3321,20 @@ type HandOffProps = {
 }
 
 /** Between turns: whose turn it is, and nothing of the votes so far. */
-function HandOff({
+function HandOff(props: HandOffProps) {
+  const [training, train] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  if (training)
+    return (
+      <DeckDialog heading={heading} said={VOTES.tutorial.card}>
+        <SwipeTutorial shared={!!props.shared} close={() => train(false)} />
+      </DeckDialog>
+    )
+  return <HandOffActions {...props} practice={() => train(true)} />
+}
+
+function HandOffActions({
+  practice,
   shared,
   name,
   films,
@@ -3235,7 +3342,7 @@ function HandOff({
   start,
   away,
   out,
-}: HandOffProps) {
+}: HandOffProps & { practice: () => void }) {
   const { handoff } = PHONE_SWIPE
   return (
     <PhoneDialog>
@@ -3260,6 +3367,13 @@ function HandOff({
           className={buttonVariants({ variant: 'big' })}
         >
           {handoff.start(name)}
+        </button>
+        <button
+          type="button"
+          onClick={practice}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          Treinar
         </button>
         {away && (
           <>
@@ -3452,4 +3566,187 @@ function Between({
       {children}
     </PhoneDialog>
   )
+}
+
+/** Where she is in the tutorial: a dot per step, the current one filled,
+ * read as "Dica 1 de 5", so it never reads as the deck's film count
+ * (#1415). */
+function StepDots({ place, total }: { place: number; total: number }) {
+  return (
+    <p className="flex flex-1 items-center gap-xs">
+      <span className="sr-only">{VOTES.tutorial.of(place, total)}</span>
+      {Array.from({ length: total }, (_, at) => (
+        <span
+          key={at}
+          aria-hidden="true"
+          className={`size-2 rounded-full border border-fg ${at + 1 === place ? 'bg-fg' : ''}`}
+        />
+      ))}
+    </p>
+  )
+}
+
+function useDemonstration(demo: boolean, expected: Exclude<Vote, 'never'>) {
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (
+      !demo ||
+      expected === 'want' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    const move = {
+      yes: 'translateX(35%)',
+      no: 'translateX(-35%)',
+      like: 'translateY(-23%)',
+      dislike: 'translateY(23%)',
+    }[expected]
+    const animation = card.current?.animate(
+      [{ transform: 'none' }, { transform: move }, { transform: 'none' }],
+      { duration: 1100, easing: 'ease-in-out' },
+    )
+    return () => animation?.cancel()
+  }, [demo, expected])
+  return card
+}
+
+function usePractice(shared: boolean, close: () => void) {
+  const [state, setState] = useState(firstPractice)
+  const steps = practiceSteps(shared)
+  const step = steps[state.at]!
+  const expected = step.vote === 'willing' ? 'yes' : step.vote
+  const attempt = (action: Vote | 'short') => {
+    const next = tryPractice(
+      state,
+      steps,
+      shared && action === 'yes' ? 'willing' : action,
+    )
+    if (next) setState(next)
+    else close()
+  }
+  const toss = useThrow(attempt)
+  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) => {
+    if (vote === expected) toss.fling(vote, from)
+    else attempt(vote)
+  }
+  const swipe = useSwipe({
+    card: expected,
+    answer,
+    enabled: !toss.leaving,
+    tap: () => {},
+    short: () => attempt('short'),
+  })
+  useArrowKeys(!toss.leaving, answer, () => {})
+  const demo = state.errors >= 2 && !swipe.held && !toss.leaving
+  const card = useDemonstration(demo, expected)
+  const cue: Cue | null =
+    cueOf(swipe, toss) ?? (demo ? { vote: expected, near: 1 } : null)
+  return {
+    swipe,
+    toss,
+    card,
+    expected,
+    answer,
+    cue,
+    state,
+    step,
+    total: steps.length,
+  }
+}
+
+function ExampleCard({
+  shared,
+  practice: { card, expected, swipe, toss, cue },
+}: {
+  shared: boolean
+  practice: ReturnType<typeof usePractice>
+}) {
+  return (
+    <div className="grid min-h-0 flex-1 place-items-center overflow-hidden px-sm py-xs [container-type:size]">
+      <article
+        key={expected}
+        ref={card}
+        {...swipe.handlers}
+        onTransitionEnd={(event) => {
+          if (event.target === event.currentTarget) toss.finish()
+        }}
+        style={{
+          width: 'min(100cqw, 460px, calc(100cqh * 2 / 3))',
+          ...(toss.style ?? {
+            transform: placed(swipe.drag),
+            transition: resting(swipe.held),
+          }),
+        }}
+        className="relative grid aspect-[2/3] touch-none cursor-grab place-items-center overflow-hidden rounded-md border border-line-strong bg-sunken text-fg-2 select-none"
+      >
+        <InlineIcon name="film" className="size-16" />
+        <span className="absolute inset-x-0 bottom-0 px-lg pb-lg text-title-m text-fg">
+          {VOTES.tutorial.card}
+        </span>
+        {cue && <SwipeStamp shared={shared} {...cue} />}
+      </article>
+    </div>
+  )
+}
+
+function SwipeTutorial({
+  shared,
+  close,
+}: {
+  shared: boolean
+  close: () => void
+}) {
+  const practice = usePractice(shared, close)
+  const { expected, answer, cue, state, step, total, swipe, toss } = practice
+  return (
+    <>
+      <SwipeTint cue={cue} held={swipe.held} />
+      <div className="mx-auto flex w-full max-w-page items-center gap-xs px-4 pt-top-safe">
+        <StepDots place={state.at + 1} total={total} />
+        <button
+          type="button"
+          onClick={close}
+          className={buttonVariants({
+            variant: 'link',
+            className: 'min-h-touch px-sm text-fg',
+          })}
+        >
+          {VOTES.tutorial.skip}
+        </button>
+      </div>
+      <ExampleCard shared={shared} practice={practice} />
+      <div className="mx-auto flex w-full max-w-page flex-col gap-xs px-4 pb-sm">
+        <h2
+          key={expected}
+          ref={focusPractice}
+          tabIndex={-1}
+          className="text-title-l font-stretch-condensed outline-none"
+        >
+          {step.title}
+        </h2>
+        <p role="status" className="text-body text-fg-2">
+          {state.hint ||
+            (step.direction
+              ? 'Arraste ' +
+                step.direction +
+                ' ' +
+                step.arrow +
+                ' ou use o botão.'
+              : 'Toque em Quero para mostrar entusiasmo.')}
+        </p>
+      </div>
+      <DeckButtons
+        shared={shared}
+        cast={answer}
+        cue={cue}
+        held={swipe.held}
+        busy={toss.leaving}
+        quitting={false}
+      />
+    </>
+  )
+}
+
+function focusPractice(title: HTMLHeadingElement | null) {
+  title?.focus()
 }

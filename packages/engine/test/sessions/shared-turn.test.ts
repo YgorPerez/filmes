@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test'
 import {
   castVotesNow,
+  confirmTonight,
   sessionTonight,
   billboardModel,
   personCreate,
@@ -284,4 +285,68 @@ test('a paused pass waits for Teo to retry with unreviewed films first and fresh
   expect(new Set(next.films)).toHaveLength(11)
   for (const id of first.slice(0, 2)) expect(next.films).not.toContain(id)
   expect(sharedResponses(await read())).toEqual({})
+})
+
+test('finish the last turn, resume ranked matches and choose the least enthusiastic one', async () => {
+  const fixture = useFixture()
+  const { send, session, ids } = await open(fixture, ['bruno', 'iara'])
+  const resume = async () =>
+    sharedTurnOf((await fixture.ok(readSession(session))).frontmatter)
+  await send('bruno', 'start')
+  for (const film of ids.slice(0, 3))
+    await send('bruno', 'answer', film, 'yes', 'willing')
+  await send('bruno', 'pass', ids[3])
+  await send('iara', 'begin', ids[0])
+  expect(
+    (await send('iara', 'answer', ids[0], 'yes', 'willing')).match,
+  ).toBeNull()
+  expect(await resume()).toMatchObject({ person: 'iara', at: 1 })
+  await send('iara', 'answer', ids[1], 'yes', 'want')
+  expect((await send('iara', 'answer', ids[2], 'yes', 'want')).match).toBeNull()
+  expect(await resume()).toMatchObject({
+    choosing: true,
+    films: [ids[1], ids[2], ids[0]],
+  })
+  const choose = (film: string) => confirmTonight({ session, film })
+  const owner = { owner: 'bruno' }
+  expect(
+    (await fixture.run(choose(ids[3]!), undefined, owner)).exitCode,
+  ).not.toBe(0)
+  expect(
+    (await fixture.run(choose(ids[0]!), undefined, { owner: 'vera' })).exitCode,
+  ).not.toBe(0)
+  await fixture.ok(choose(ids[0]!), undefined, owner)
+  expect(await fixture.ok(sessionTonight(session))).toMatchObject({
+    film: ids[0],
+    confirmed: true,
+  })
+  expect(await resume()).toBeUndefined()
+})
+
+test('a retry ranks multiple matches and lets the group choose an extra', async () => {
+  const fixture = useFixture()
+  const { send, session, ids } = await open(fixture, ['bruno', 'iara'], 1)
+  const first = (await send('bruno', 'start')).shared!.films
+  for (const film of first) await send('bruno', 'answer', film, 'no')
+  const [a, b, c] = (await send('iara', 'retry')).shared!.films
+  expect(ids).not.toContain(a)
+  await send('iara', 'answer', a, 'yes', 'willing')
+  await send('iara', 'answer', b, 'yes', 'want')
+  await send('iara', 'pass', c)
+  await send('bruno', 'begin', a)
+  await send('bruno', 'answer', a, 'yes', 'willing')
+  await send('bruno', 'answer', b, 'yes', 'willing')
+  const { frontmatter } = await fixture.ok(readSession(session))
+  expect(sharedTurnOf(frontmatter)).toMatchObject({
+    choosing: true,
+    films: [b, a],
+  })
+  expect(sharedResponses(frontmatter)[b!]).toEqual({
+    iara: 'want',
+    bruno: 'willing',
+  })
+  await fixture.ok(confirmTonight({ session, film: a! }), undefined, {
+    owner: 'bruno',
+  })
+  expect((await fixture.ok(sessionTonight(session)))?.film).toBe(a)
 })

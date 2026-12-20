@@ -123,6 +123,7 @@ const StoredTurn = Schema.Struct({
   ),
   rewatch: Schema.Array(Schema.String),
   handoff: Schema.Boolean,
+  choosing: Schema.optionalKey(Schema.Boolean),
 })
 type StoredTurn = typeof StoredTurn.Type
 const isTurn = Schema.is(StoredTurn)
@@ -172,6 +173,7 @@ export function sharedTurnOf(front: YamlMapping) {
     ...(turn.order.length === sessionAttendees(front).length && {
       goal: sharedPlanOf(front).goal,
     }),
+    ...(turn.choosing && { choosing: true as const }),
     canPass:
       turn.order.length === sessionAttendees(front).length &&
       turn.answers.some(accepts),
@@ -198,7 +200,7 @@ function advanceShared(
     saveTurn(front, first)
     return pendingVotes(request)
   }
-  if (!turn || turn.order[0] !== person) return null
+  if (turn?.order[0] !== person || turn.choosing) return null
   const film = turn.films[turn.answers.length]
   if (!film || film !== request.deck?.[0]) return null
   return updateTurn(front, request, turn, film)
@@ -303,12 +305,14 @@ function finishTurn(
   { films, order, answers, rewatch }: StoredTurn,
 ) {
   const survivors = films.filter((_, i) => accepts(answers[i]))
+  const choosing = order.length === 1 && survivors.length > 1
   saveTurn(front, {
-    order: survivors.length ? order.slice(1) : order,
+    ...(choosing && { choosing: true }),
+    order: survivors.length && !choosing ? order.slice(1) : order,
     films: survivors,
     answers: [],
     rewatch: [],
-    handoff: survivors.length > 0,
+    handoff: !choosing && survivors.length > 0,
   })
   const votes: Array<CastVotesRequest['votes'][number]> = []
   const seen: SeenGesture[] = []
@@ -869,7 +873,7 @@ function submissionDone(
   shared: SharedTurn | undefined,
 ) {
   return request.shared
-    ? !shared || shared.handoff || shared.films.length === 0
+    ? !shared || shared.choosing || shared.handoff || shared.films.length === 0
     : turnDone(request.deck ?? answered(request), {
         votes: [...latestVotes(front, request.person)].map(([film, vote]) => ({
           film,
@@ -881,6 +885,24 @@ function submissionDone(
       })
 }
 
+function resolveMatch(
+  front: Map<string, YamlValue>,
+  ballot: CastVotesRequest,
+  keep: readonly string[],
+) {
+  const turn = ballot.shared && readTurn(front)
+  if (!turn?.choosing) return matchOf(front, keep)
+  const responses = sharedResponses(front)
+  const wants = (id: string) =>
+    Object.values(responses[id] ?? {}).filter((v) => v === 'want').length
+  // The survivors are still in deck order. Stable sorting preserves ties.
+  saveTurn(front, {
+    ...turn,
+    films: [...turn.films].sort((a, b) => wants(b) - wants(a)),
+  })
+  return undefined
+}
+
 function applyVotes(
   front: Map<string, YamlValue>,
   ballot: CastVotesRequest,
@@ -890,7 +912,7 @@ function applyVotes(
 ) {
   if (cast.size > 0) addVotes(front, ballot, cast, today)
   const { dropped, keep } = leaving(front, screen)
-  const match = cast.size ? matchOf(front, keep) : undefined
+  const match = cast.size ? resolveMatch(front, ballot, keep) : undefined
   const matched = screen.find((film) => film.id === match)
   if (matched !== undefined) recordMatch(front, matched, ballot.person, today)
   return {
@@ -1522,9 +1544,16 @@ export const confirmOpenTonight = Effect.fnUntraced(function* (
 ) {
   const id = request.session
   const { today } = yield* Run
-  const screen = shownFilms(currentVersion(front))
+  const turn = readTurn(front)
+  const screen = turn?.choosing
+    ? votingDeckOf(front)
+    : shownFilms(currentVersion(front))
   const film = screen.find((f) => f.id === request.film)
-  if (film === undefined || !leaving(front, screen).keep.includes(film.id))
+  if (
+    film === undefined ||
+    !leaving(front, screen).keep.includes(film.id) ||
+    (turn?.choosing && !turn.films.includes(film.id))
+  )
     return yield* engineError(
       'invalid_usage',
       `${request.film} não está mais na lista da Sessão ${id}`,

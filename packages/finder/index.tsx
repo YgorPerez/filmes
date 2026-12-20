@@ -135,12 +135,19 @@ import { devicePageStore, offlineNote, authorizedPages } from './page-cache'
 
 const device: {
   origin: string
+  practiced: boolean
+  finishPractice(): void
   television: boolean
   updates(manual: boolean): void
   view(body: string): void
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
 } = NativeModules.FinderDevice
+let practiced = device.practiced
+function finishPractice() {
+  practiced = true
+  device.finishPractice()
+}
 async function network(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
@@ -1764,6 +1771,8 @@ function Finder() {
       case 'session':
         return (
           <SessionScreen
+            practiced={practiced}
+            finishPractice={finishPractice}
             id={screen.id}
             tv={device.television}
             access={screen.access}

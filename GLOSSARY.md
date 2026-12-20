@@ -505,7 +505,7 @@ Os dois gestos do swipe do grupo para um filme que o Presente já viu: para cima
 _Evitar_: superlike, já vi do swipe
 
 **Tutorial do swipe** [swipe tutorial, `swipe_tutorial`]:
-O que o swipe do Link da Sessão mostra antes do primeiro cartão, no lugar do texto que explicava os botões: um cartão de exemplo, que não é filme da Sessão, faz cada gesto (Sim, Não, Vi e gostei, Vi e não gostei) com a cor e o carimbo do lado, e o botão daquele lado acende; o último passo diz a regra. Nada é votado. Aparece uma vez por Pessoa: quem terminou ou pulou tem o dia em `swipe_tutorial:` no arquivo dela, gravado pelo link e assinado pelo Dono da Sessão, e não o vê de novo em aparelho nem Sessão nenhuma; o "?" do swipe o abre outra vez (#1341).
+O treino antes do primeiro cartão. Cada Presente experimenta os quatro gestos ou os botões no filme de exemplo. À direita vale Sim no Link da Sessão e Topo na Votação compartilhada, que tem ainda o botão Quero. Terminar ou pular dispensa a próxima apresentação automática por aparelho, ou por Pessoa no Link (`swipe_tutorial:`). Treinar abre de novo sem mudar a Vez nem gravar Votos (#2235).
 
 **Votação compartilhada** [shared voting, `SharedTurn`, `shared_turn`, `canShareVoting`, `starter`]:
 Todos os Presentes votam no mesmo aparelho, um de cada vez. O grupo escolhe quem começa e os demais seguem na ordem da Sessão (#2226). Cada Presente tem no máximo uma Vez. Só passam os filmes aceitos por todos até ali (#2228).
@@ -527,6 +527,8 @@ Um filme da lista atual de uma Sessão aberta a que todos os Presentes mandaram 
 _Evitar_: unanimidade
 
 **Match** [match, `match`, `matchOf`, `reopenVotes`]:
+Na Votação compartilhada, cada filme que todos aceitaram ao fim da última Vez. Com vários Matches, a escolha fica pendente (`choosing`) até a confirmação de um deles. Com um só, ele vira Hoje é este (#2230). Nos demais modos vale a regra a seguir.
+
 O primeiro filme da lista atual, na ordem da tela, a que todos os Presentes deram sim nos Votos de agora; numa Sessão de um Presente, o primeiro sim dela. O envio que o faz o grava como Hoje é este na hora (`tonight` com `match: true`) e fecha os Votos; o Cartaz e o Link dizem "Deu match". Um Dono entre os Presentes o desfaz pelo ⋯ do Cartaz, e o filme nunca mais dá Match (`match_undone`). Sem Match quando os filmes acabam, vale o filme com mais sins, no empate o que vem antes na lista (#1511, #1529).
 _Evitar_: escolha do grupo
 

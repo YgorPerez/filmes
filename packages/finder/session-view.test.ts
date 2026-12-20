@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   inviteWords,
+  practiceSteps,
+  tryPractice,
   starterFirst,
   keepsFollowing,
   missingOf,
@@ -73,4 +75,22 @@ void test('choosing Teo first keeps the remaining Presentes in order and cannot 
     ['teo', 'bruno', 'iara'],
   )
   assert.deepEqual(starterFirst(members, 'other'), members)
+})
+
+void test('practice only advances on the requested action and clears mistakes between steps', () => {
+  const steps = practiceSteps(true)
+  const first = { at: 0, errors: 0, hint: '' }
+  const wrong = tryPractice(first, steps, 'no')!
+  assert.equal(wrong.hint, 'Tente para a direita.')
+  const short = tryPractice(wrong, steps, 'short')!
+  assert.deepEqual(short, { at: 0, errors: 2, hint: 'Arraste um pouco mais' })
+  assert.deepEqual(tryPractice(short, steps, 'willing'), { ...first, at: 1 })
+  assert.deepEqual(
+    steps.map((step) => step.vote),
+    ['willing', 'no', 'like', 'dislike', 'want'],
+  )
+  assert.equal(tryPractice({ ...first, at: 4 }, steps, 'want'), null)
+  const link = practiceSteps(false)
+  assert.equal(link[0]?.vote, 'yes')
+  assert.equal(tryPractice({ ...first, at: 3 }, link, 'dislike'), null)
 })
