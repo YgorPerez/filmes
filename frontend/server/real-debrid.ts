@@ -217,15 +217,17 @@ async function held(key: string, signal: AbortSignal) {
   }
 }
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
+  manual?: boolean
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
 }
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
-  { resolution, failedFiles }: SourceOptions,
+  { resolution, failedFiles, manual }: SourceOptions,
 ) {
   return (
+    (!manual || source.next === media.from + 1) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution) &&
     untried(source.next, media.from, failedFiles, playbackFile(source))

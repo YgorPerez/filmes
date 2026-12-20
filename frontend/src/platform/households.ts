@@ -2124,6 +2124,7 @@ function addonSource(
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
+    manual: body.manual === true,
     failedFiles: strings(body.failedFiles)
       ? new Set(body.failedFiles)
       : undefined,
@@ -2562,13 +2563,21 @@ async function curatedPlayback(
   )
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
-    nextSource(choices, from, failedFiles, body.resolution, async (key) => {
-      const current = await authorizePlayback()
-      if (current.exitCode !== 0) return playbackDenied(current.output.error)
-      return sameService(current.output, key)
-        ? null
-        : response({ error: 'unauthorized' }, 401)
-    }),
+    nextSource(
+      body.manual === true
+        ? choices.filter((c) => c.next === from + 1)
+        : choices,
+      from,
+      failedFiles,
+      body.resolution,
+      async (key) => {
+        const current = await authorizePlayback()
+        if (current.exitCode !== 0) return playbackDenied(current.output.error)
+        return sameService(current.output, key)
+          ? null
+          : response({ error: 'unauthorized' }, 401)
+      },
+    ),
   ])
   if (selected instanceof Response) return selected
   const title =

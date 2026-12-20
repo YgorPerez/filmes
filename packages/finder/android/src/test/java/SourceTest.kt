@@ -1369,6 +1369,57 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneExhaustion() = boundary(false, true)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvExhaustion() = boundary(true, true)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneAttemptLimit() = boundary(false, false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvAttemptLimit() = boundary(true, false)
+
+    private fun boundary(tv: Boolean, exhausted: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val packages = shadowOf(app.packageManager)
+        packages.setSystemFeature("amazon.hardware.fire_tv", tv)
+        if (!exhausted) {
+            val component = android.content.ComponentName("org.videolan.vlc", "Player")
+            packages.addActivityIfNotPresent(component)
+            packages.addIntentFilterForActivity(component, android.content.IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("https")
+                addDataType("video/*")
+            })
+        }
+        start()
+        error()
+        if (exhausted) phone.answer(JSONObject("""{"error":"no_source"}"""))
+        else {
+            phone.answer(source(2))
+            ready()
+            error()
+            shownButton("Abrir no VLC").performClick()
+            assertEquals("https://fixture.test/2", shadowOf(app).nextStartedActivity.dataString)
+        }
+        if (exhausted) assertFalse(shownButtons().contains("Abrir no VLC"))
+        assertEquals(2, phone.resolutions)
+        shownButton("Trocar fonte").performClick()
+        val n = if (exhausted) 1 else 2
+        screen.allViews.filterIsInstance<Button>().single {
+            it.isShown && it.text.lines().first() == "Fonte $n"
+        }.performClick()
+        assertTrue(phone.request.getBoolean("manual"))
+        assertEquals(n - 1, phone.request.getInt("from"))
+        phone.answer(source(n))
+        ready()
+        assertEquals(13000L, player.currentPosition)
+        error()
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun resolverFailureLeavesEveryFileEligible() {
         phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
         shownButton("Tentar novamente").performClick()
