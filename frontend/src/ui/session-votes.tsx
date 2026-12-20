@@ -106,11 +106,15 @@ import { SessionFilmSheet } from './film-view'
 import { takeSheet } from './came-from'
 import { SheetWantedToggle } from './guest-link'
 import { LinkFilmList, VotedOptions } from './session-link'
-import { VoteCard } from './vote-card'
+import { CARD_WIDTH, VoteCard } from './vote-card'
 import type { LinkPerson } from '#/platform/session-link'
 import { PosterCover, TapeCase } from './ds/film-cover'
 import { openStorage } from './billboard-marks'
 import { WatchProvidersBlock } from './explore-tabs'
+
+const OPTION_BUTTON = buttonVariants({ variant: 'option' })
+const LINK_BUTTON = buttonVariants({ variant: 'link' })
+const BIG_BUTTON = buttonVariants({ variant: 'big' })
 
 // Já vi, mas reveria in the swipe's film sheet (#401): a pill that stays pressed. It is no answer of the deck: it
 // goes with her Voto on the film, the film stays on the list, and her Já visto of it weighs nothing against it. A Vi
@@ -333,8 +337,10 @@ function useVotes(
 }
 
 /** The films she saw and would rewatch (#401), from their sheets. */
-function useRewatch() {
-  const [films, setFilms] = useState<ReadonlySet<string>>(new Set())
+function useRewatch(initial?: readonly string[]) {
+  const [films, setFilms] = useState<ReadonlySet<string>>(
+    () => new Set(initial),
+  )
   return {
     films,
     /** Back from the draft, after a reload (#1211). */
@@ -477,11 +483,18 @@ type CardStepProps = {
 /** The deck's own state: the sheet open, Sair asking, and the
  * first-time tutorial (#1341), open by itself while `due` and again on
  * "?". */
-function useDeckState(tutorial: TutorialProp) {
+function useDeckState({ tutorial, heading, film }: CardStepProps) {
   const [sheet, setSheet] = useState(false)
   const [quitting, setQuitting] = useState(false)
   const live = useHydrated()
   const [training, train] = useState(tutorial.due)
+  // Back from a name in the sheet (#1534) opens it again on this card.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (takeSheet(film.id)) setSheet(true)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [film.id, setSheet])
   return {
     sheet,
     setSheet,
@@ -492,7 +505,9 @@ function useDeckState(tutorial: TutorialProp) {
       live && training
         ? () => {
             train(false)
-            tutorial.done()
+            if (tutorial.due) tutorial.done()
+            // The card is back under it: its title takes the focus.
+            window.setTimeout(() => heading.current?.focus(), 0)
           }
         : null,
     showGuide: () => train(true),
@@ -502,8 +517,6 @@ function useDeckState(tutorial: TutorialProp) {
 /** The tutorial a deck gets: whether it is still due for her, and what
  * keeps that she finished or skipped it. */
 type TutorialProp = { due: boolean; done: () => void }
-
-const NO_TUTORIAL: TutorialProp = { due: false, done: () => {} }
 
 /** The deck's bar and Sair's question. */
 function deckTop(
@@ -546,68 +559,18 @@ function deckTop(
  * tap opens the sheet (`open`). Nothing votes while a card flies or
  * while Sair asks: a Voto would change what it asks about (round 4 of
  * #420); the keys wait while the sheet is open too. */
-function useDeckMotion({
-  film,
-  cast,
-  open,
-  sheet,
-  quitting,
-  stage,
-}: {
-  stage?: SharedStage
-  film: string
-  cast: (vote: Vote) => void
-  open: () => void
-  sheet: boolean
-  quitting: boolean
-}) {
+function useCardStep(step: CardStepProps) {
+  const { film, cast, stage } = step
+  const state = useDeckState(step)
+  const { sheet, setSheet, quitting, guide } = state
+  const open = () => setSheet(true)
   const toss = useThrow(cast)
   const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
     stage ? cast(vote) : toss.fling(vote, from)
-  const swipe = useSwipe({
-    card: film,
-    answer,
-    tap: open,
-    enabled: !toss.leaving && !quitting,
-  })
-  useArrowKeys(!sheet && !quitting && !toss.leaving, answer, open)
-  return { toss, swipe, answer }
-}
-
-/** The deck's state and the top card's motion. Nothing votes while the
- * tutorial shows (#1341): it covers the card. */
-function useCardStep(
-  film: Film,
-  cast: (vote: Vote) => void,
-  tutorial: TutorialProp,
-  heading: RefObject<HTMLHeadingElement | null>,
-  stage?: SharedStage,
-) {
-  const state = useDeckState({
-    due: tutorial.due,
-    // The card is back under it: its title takes the focus.
-    done: () => {
-      if (tutorial.due) tutorial.done()
-      window.setTimeout(() => heading.current?.focus(), 0)
-    },
-  })
-  const { sheet, setSheet, quitting, guide } = state
-  // Back from a name in the sheet (#1534) opens it again on this card.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (takeSheet(film.id)) setSheet(true)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [film.id, setSheet])
-  const motion = useDeckMotion({
-    film: film.id,
-    cast,
-    stage,
-    open: () => setSheet(true),
-    sheet,
-    quitting: quitting || guide !== null,
-  })
-  return { state, ...motion }
+  const enabled = !toss.leaving && !quitting && guide === null
+  const swipe = useSwipe({ card: film.id, answer, tap: open, enabled })
+  useArrowKeys(!sheet && enabled, answer, open)
+  return { state, toss, swipe, answer, stage, cue: cueOf(swipe, toss) }
 }
 
 /** A card up, the next one behind it, and its full sheet when she opens
@@ -617,42 +580,19 @@ function useCardStep(
  * does Desfazer wait, or it would undo the card before the one flying. */
 
 function CardStep(props: CardStepProps) {
-  const {
-    film,
-    cast,
-    tutorial,
-    heading,
-    said,
-    people,
-    stage,
-    rewatch,
-    onRewatch,
-    keep,
-  } = props
-  const motion = useCardStep(film, cast, tutorial, heading, stage)
-  const { sheet, setSheet, guide } = motion.state
+  const { heading, said } = props
+  const motion = useCardStep(props)
+  const { sheet, guide } = motion.state
   return (
     <>
-      <DeckDialog heading={heading} said={guide ? VOTES.tutorial.card : said}>
+      <VotingDialog heading={heading} said={guide ? VOTES.tutorial.card : said}>
         {guide ? (
           <SwipeTutorial close={guide} />
         ) : (
           <VotingCard step={props} motion={motion} />
         )}
-      </DeckDialog>
-      {sheet && (
-        <CardSheet
-          stage={stage}
-          film={film}
-          people={people}
-          heading={heading}
-          close={() => setSheet(false)}
-          fling={motion.answer}
-          rewatch={rewatch}
-          onRewatch={onRewatch}
-          keep={keep}
-        />
-      )}
+      </VotingDialog>
+      {sheet && <DeckSheet step={props} motion={motion} />}
     </>
   )
 }
@@ -664,17 +604,15 @@ function VotingCard({
   step: CardStepProps
   motion: ReturnType<typeof useCardStep>
 }) {
-  const { stage, film, next, people, heading, cancel, status } = step
-  const { state, swipe, toss, answer } = motion
-  const { quitting, setSheet } = state
-  const cue = cueOf(swipe, toss)
+  const { film, cancel, status } = step
+  const { state, swipe, toss, cue } = motion
+  const { quitting } = state
+  const { bar, leave } = deckTop(step, state, toss.leaving || quitting)
   return (
     <>
       <SwipeTint cue={cue} held={swipe.held} />
-      <DeckTop
-        cancel={toss.leaving ? undefined : cancel}
-        {...deckTop(step, state, toss.leaving || quitting)}
-      />
+      <DeckBar {...bar} cancel={toss.leaving ? undefined : cancel} />
+      {leave && <DeckLeave {...leave} />}
       {voteLines(film.namedVotes).map((line) => (
         <p
           key={line}
@@ -683,113 +621,45 @@ function VotingCard({
           {line}
         </p>
       ))}
-      {status && <DeckStatus status={status} />}
+      {status && (
+        <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 pb-xs">
+          {status}
+        </div>
+      )}
       {/* While Sair asks, the deck waits, and looks it (round 5). */}
-      <DeckStage
-        stage={stage}
-        film={film}
-        next={next}
-        viewer={people.find((p) => p.owner)?.slug ?? null}
-        heading={heading}
-        swipe={swipe}
-        toss={toss}
-        cue={cue}
-        dim={quitting}
-        open={() => !quitting && setSheet(true)}
-      />
-      <DeckButtons
-        stage={stage}
-        shared={!!stage}
-        cast={answer}
-        cue={cue}
-        held={swipe.held}
-        busy={toss.leaving}
-        quitting={quitting}
-      />
+      <DeckStage step={step} motion={motion} />
+      <DeckButtons motion={motion} quitting={quitting} />
     </>
   )
 }
 
-/** What the last post did, on the deck. */
-function DeckStatus({ status }: { status: ReactNode }) {
-  return (
-    <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 pb-xs">
-      {status}
-    </div>
-  )
-}
+type CardMotion = Omit<ReturnType<typeof useCardStep>, 'state'>
 
-/** The card's sheet: closing it gives the focus back to the deck's
- * heading, and a Voto in it closes it and flings the card. */
-function CardSheet({
-  stage,
-  film,
-  people,
-  heading,
-  close,
-  fling,
-  rewatch,
-  onRewatch,
-  keep,
-}: {
-  film: Film
-  people: VoteDeck['people']
-  heading: RefObject<HTMLHeadingElement | null>
-  close: () => void
-  stage?: SharedStage
-  fling: (vote: Vote) => void
-  rewatch: boolean
-  onRewatch: (on: boolean) => void
-  keep?: () => unknown
-}) {
+function motionStyle({ swipe, toss }: CardMotion) {
   return (
-    <DeckSheet
-      stage={stage}
-      keep={keep}
-      film={film}
-      people={people}
-      onClose={() => {
-        close()
-        heading.current?.focus()
-      }}
-      rewatch={rewatch}
-      onRewatch={onRewatch}
-      cast={(vote) => {
-        close()
-        fling(vote)
-      }}
-    />
+    toss.style ?? {
+      transform: placed(swipe.drag),
+      transition: resting(swipe.held),
+    }
   )
 }
 
 /** The round buttons under the stage. */
 function DeckButtons({
-  stage,
-  shared,
-  cast,
-  cue,
-  held,
-  busy,
-  quitting,
+  motion: { stage, answer, cue, swipe, toss },
+  quitting = false,
 }: {
-  cast: (vote: Vote) => void
-  cue: Cue | null
-  held: boolean
-  busy: boolean
-  quitting: boolean
-  stage?: SharedStage
-  shared: boolean
+  motion: CardMotion
+  quitting?: boolean
 }) {
   return (
     <div className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
       <VoteButtons
         stage={stage}
-        shared={shared}
-        labelled
-        cast={cast}
+        cast={answer}
         cue={cue}
-        held={held}
-        busy={busy || quitting}
+        held={swipe.held}
+        busy={toss.leaving || quitting}
         dim={quitting}
       />
     </div>
@@ -800,32 +670,18 @@ function DeckButtons({
  * card measures (`[container-type:size]`): the top card, dragged or
  * thrown, and the next one growing behind it. */
 function DeckStage({
-  stage,
-  film,
-  next,
-  viewer,
-  heading,
-  swipe,
-  toss,
-  cue,
-  dim,
-  open,
+  step: { film, next, heading, people },
+  motion,
 }: {
-  film: Film
-  next: Film | undefined
-  stage?: SharedStage
-  viewer: string | null
-  heading: RefObject<HTMLHeadingElement | null>
-  swipe: ReturnType<typeof useSwipe>
-  toss: ReturnType<typeof useThrow>
-  /** The answer the card shows: its stamp (#1340). */
-  cue: Cue | null
-  dim: boolean
-  open: () => void
+  step: CardStepProps
+  motion: ReturnType<typeof useCardStep>
 }) {
+  const { swipe, toss, cue, stage, state } = motion
+  const viewer = people.find((p) => p.owner)?.slug ?? null
+  const { quitting, setSheet } = state
   return (
     <div
-      className={`grid min-h-64 flex-1 place-items-center px-sm py-xs [container-type:size] ${dim ? 'opacity-50' : ''}`}
+      className={`grid min-h-64 flex-1 place-items-center px-sm py-xs [container-type:size] ${quitting ? 'opacity-50' : ''}`}
     >
       {next && (
         <VoteCard
@@ -841,15 +697,11 @@ function DeckStage({
         viewer={viewer}
         top={{
           heading,
-          open,
+          open: () => !quitting && setSheet(true),
           stage,
-          stamp: cue?.vote ?? null,
-          near: cue?.near ?? 0,
+          cue,
           handlers: swipe.handlers,
-          style: toss.style ?? {
-            transform: placed(swipe.drag),
-            transition: resting(swipe.held),
-          },
+          style: motionStyle(motion),
         }}
         onTransitionEnd={toss.finish}
       />
@@ -860,13 +712,13 @@ function DeckStage({
 /** The deck's modal dialog, open from the start, with the title focused
  * and its own live region: the dialog makes the page under it inert, its
  * live region too (round 3 of #420). */
-function DeckDialog({
+function VotingDialog({
   heading,
   said,
   children,
 }: {
-  heading: RefObject<HTMLHeadingElement | null>
-  said: string
+  heading?: RefObject<HTMLHeadingElement | null>
+  said?: string
   children: ReactNode
 }) {
   return (
@@ -875,18 +727,21 @@ function DeckDialog({
         if (!dialog || dialog.open) return
         if (typeof dialog.showModal === 'function') dialog.showModal()
         else dialog.open = true
-        heading.current?.focus()
+        if (heading) heading.current?.focus()
+        else dialog.querySelector<HTMLElement>('h2')?.focus()
       }}
-      aria-label={VOTES.title}
+      aria-label={heading ? VOTES.title : PHONE_SWIPE.title}
       // Esc closes the sheet over it, never the deck.
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
       // Before the JavaScript opens it, it still covers the page (#1038).
-      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-x-hidden overflow-y-auto border-0 bg-canvas p-0 font-ui text-fg"
+      className={`fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto border-0 bg-canvas p-0 font-ui text-fg ${heading ? 'overflow-x-hidden' : ''}`}
     >
-      <p role="status" className="sr-only">
-        {said}
-      </p>
+      {heading && (
+        <p role="status" className="sr-only">
+          {said}
+        </p>
+      )}
       {children}
     </dialog>
   )
@@ -899,28 +754,25 @@ function DeckDialog({
  * account's own screen: only the Link's part of it shows. A Voto closes
  * it. */
 function DeckSheet({
-  stage,
-  film,
-  people,
-  onClose,
-  rewatch,
-  onRewatch,
-  cast,
-  keep,
+  step,
+  motion,
 }: {
-  film: Film
-  stage?: SharedStage
-  people: VoteDeck['people']
-  onClose: () => void
-  rewatch: boolean
-  onRewatch: (on: boolean) => void
-  cast: (vote: Vote) => void
-  keep?: () => unknown
+  step: CardStepProps
+  motion: ReturnType<typeof useCardStep>
 }) {
+  const close = () => motion.state.setSheet(false)
+  const { stage, film, people, heading, rewatch, onRewatch, keep } = step
+  const cast = (vote: Vote) => {
+    close()
+    motion.answer(vote)
+  }
   return (
     <SessionFilmSheet
       id={film.id}
-      onClose={onClose}
+      onClose={() => {
+        close()
+        heading.current?.focus()
+      }}
       presentes={{
         people,
         sheet: film.sheet,
@@ -936,7 +788,7 @@ function DeckSheet({
         <>
           <RewatchToggle on={rewatch} onChange={onRewatch} />
           <SheetWantedToggle film={film.id} />
-          <VoteButtons stage={stage} shared={!!stage} labelled cast={cast} />
+          <VoteButtons stage={stage} cast={cast} />
           <NeverAgainButton onPress={() => cast('never')} />
         </>
       }
@@ -944,24 +796,7 @@ function DeckSheet({
   )
 }
 
-/** The deck's top: the bar, and under it Sair's question while it asks.
- * No text explains the gestures: the tutorial does (#1341). */
-function DeckTop({
-  cancel,
-  bar,
-  leave,
-}: {
-  cancel?: () => void
-  bar: Parameters<typeof DeckBar>[0]
-  leave: Parameters<typeof DeckLeave>[0] | null
-}) {
-  return (
-    <>
-      <DeckBar {...bar} cancel={cancel} />
-      {leave && <DeckLeave {...leave} />}
-    </>
-  )
-}
+const BACK_ARROW = <InlineIcon name="arrow" className="size-6 rotate-180" />
 
 /** On top of the deck: the way out to the link's list, where she is, "?"
  * for the tutorial again (#1341), and Desfazer, which takes back the last
@@ -1002,7 +837,7 @@ function DeckBar({
             className="-ml-sm grid size-touch shrink-0 place-items-center"
             onClick={cancel}
           >
-            <InlineIcon name="arrow" className="size-6 rotate-180" />
+            {BACK_ARROW}
           </button>
         ) : (
           exit && <DeckExit {...exit} voted={exit.voted && live} />
@@ -1084,7 +919,7 @@ function DeckExit({
       aria-label={VOTES.leaveUnsent}
       className={look}
     >
-      <InlineIcon name="arrow" className="size-6 rotate-180" />
+      {BACK_ARROW}
     </button>
   ) : (
     <AppLink
@@ -1093,7 +928,7 @@ function DeckExit({
       aria-label={close ? 'Voltar ao Cartaz' : VOTES.leave}
       className={look}
     >
-      <InlineIcon name="arrow" className="size-6 rotate-180" />
+      {BACK_ARROW}
     </AppLink>
   )
 }
@@ -1158,34 +993,49 @@ function DeckLeave({
 }) {
   return (
     <div className="mx-auto w-full max-w-[492px] px-4 pb-xs">
-      <div
-        role="group"
-        aria-label={VOTES.leaveAsk(voted)}
-        className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-fg"
+      <DiscardVotes
+        question={VOTES.leaveAsk(voted)}
+        keep={stay}
+        label={VOTES.leaveNo}
       >
-        <p
-          ref={(question) => question?.focus()}
-          tabIndex={-1}
-          className="font-bold outline-none"
-        >
-          {VOTES.leaveAsk(voted)}
-        </p>
-        <div className="flex flex-wrap items-center gap-md">
-          <button
-            type="button"
-            onClick={stay}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {VOTES.leaveNo}
-          </button>
-          <AppLink
-            href={href}
-            onClick={inPlace(close)}
-            className={buttonVariants({ variant: 'link' })}
-          >
-            {VOTES.leaveYes}
-          </AppLink>
-        </div>
+        <AppLink href={href} onClick={inPlace(close)} className={LINK_BUTTON}>
+          {VOTES.leaveYes}
+        </AppLink>
+      </DiscardVotes>
+    </div>
+  )
+}
+
+/** Focus the question and put the safe action first, both on exit and on restart. */
+function DiscardVotes({
+  question,
+  keep,
+  label,
+  children,
+}: {
+  question: string
+  keep: () => void
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={question}
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-fg"
+    >
+      <p
+        ref={(element) => element?.focus()}
+        tabIndex={-1}
+        className="font-bold outline-none"
+      >
+        {question}
+      </p>
+      <div className="flex flex-wrap items-center gap-md">
+        <button type="button" onClick={keep} className={OPTION_BUTTON}>
+          {label}
+        </button>
+        {children}
       </div>
     </div>
   )
@@ -1195,32 +1045,32 @@ type VoteCardsProps = {
   deck: VoteDeck
   /** Every film of the screen again, not only the ones she has not voted
    * on. */
-  revote?: boolean
+  revote: boolean
   action: string
-  onSubmit?: FormEventHandler<HTMLFormElement>
-  sending?: boolean
+  onSubmit: FormEventHandler<HTMLFormElement>
+  sending: boolean
   /** What goes above the cards, told the step she is on, so the page's
    * title can say so. */
-  header?: (step: Step) => ReactNode
+  header: (step: Step) => ReactNode
   /** The link's film list, the deck's way out. */
-  exit?: string | null
+  exit: string | null
   /** Who votes, named on the deck's bar. */
-  voter?: Voter | null
+  voter: Voter | null
   /** Where her swipe in progress is kept across a reload (#967), until
    * she sends; null keeps nothing. */
-  draft?: string | null
+  draft: string | null
   /** What the last post did, said over the cards (`CardStep`). */
-  status?: ReactNode
-  answered?: ReadonlyMap<string, Vote>
+  status: ReactNode
+  answered: ReadonlyMap<string, Vote>
   /** The first-time tutorial (#1341): whether the deck opens on it, and
    * what keeps that she finished or skipped it. */
-  tutorial?: TutorialProp
+  tutorial: TutorialProp
   /** The link the deck reads again after each card (#1511), to follow
    * the screen; null follows nothing. */
-  follow?: LinkSearch | null
+  follow: LinkSearch | null
   /** Saves each não at once and deals her batch (#1586); null sends the
    * nãos with the rest. */
-  live?: LiveVotes<Film> | null
+  live: LiveVotes<Film> | null
 }
 
 type LinkSearch = { sessao?: string; chave?: string; presente?: string }
@@ -1322,30 +1172,22 @@ function useDeck(
   return { films, setFilms, voting, step, rewatch }
 }
 
-const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
-
-function VoteCards({
-  deck,
-  revote = false,
-  action,
-  onSubmit,
-  sending = false,
-  header,
-  exit = null,
-  voter = null,
-  draft = null,
-  status,
-  answered = NONE_ANSWERED,
-  tutorial = NO_TUTORIAL,
-  follow = null,
-  live = null,
-}: VoteCardsProps) {
-  const { films, setFilms, voting, step, rewatch } = useDeck(
+function VoteCards(props: VoteCardsProps) {
+  const {
     deck,
     revote,
+    action,
+    onSubmit,
+    sending,
+    header,
+    exit,
     draft,
     answered,
-  )
+    follow,
+    live,
+  } = props
+  const state = useDeck(deck, revote, draft, answered)
+  const { films, setFilms, voting, step, rewatch } = state
   const { votes, film } = voting
   const form = useRef<HTMLFormElement>(null)
   useDeckFollow({
@@ -1358,7 +1200,7 @@ function VoteCards({
   const now = useLiveVotes(revote ? null : live, { films, setFilms, votes })
   return (
     <>
-      {header?.(step)}
+      {header(step)}
       <MutationForm
         submit={votesSubmit}
         values={deckValues({
@@ -1369,28 +1211,17 @@ function VoteCards({
           saved: now.saved,
         })}
         ref={form}
-
         action={action}
         onSubmit={(event) => {
           // Sent: the swipe is no longer in progress.
           if (draft) writeDraft(draft, [], [])
-          onSubmit?.(event)
+          onSubmit(event)
         }}
         aria-busy={sending}
         className="flex flex-col gap-lg"
       >
         {film ? (
-          <DeckCard
-            film={film}
-            films={films}
-            people={deck.people}
-            voting={voting}
-            exit={exit}
-            voter={voter}
-            rewatch={rewatch}
-            status={status}
-            tutorial={tutorial}
-          />
+          <DeckCard film={film} state={state} options={props} />
         ) : now.dealing ? (
           <p role="status" className="text-caption">
             {VOTE_ASK.dealing}
@@ -1400,13 +1231,7 @@ function VoteCards({
             {now.asking && (
               <VoteAsk moods={deck.moods ?? []} sending={sending} />
             )}
-            <AfterCards
-              films={films}
-              voting={voting}
-              sending={sending}
-              revote={revote}
-              rewatch={rewatch.films}
-            />
+            <VoteRecap state={state} sending={sending} revote={revote} />
           </>
         )}
       </MutationForm>
@@ -1414,27 +1239,17 @@ function VoteCards({
   )
 }
 
+type DeckState = ReturnType<typeof useDeck>
+
 /** The card she is on, with what comes next under it. */
 function DeckCard({
   film,
-  films,
-  people,
-  voting,
-  exit,
-  voter,
-  rewatch,
-  status,
-  tutorial,
+  state: { films, voting, rewatch },
+  options: { deck, exit, voter, status, tutorial },
 }: {
   film: Film
-  films: readonly Film[]
-  people: VoteDeck['people']
-  voting: ReturnType<typeof useVotes>
-  exit: string | null
-  voter: Voter | null
-  rewatch: ReturnType<typeof useRewatch>
-  status: ReactNode
-  tutorial: TutorialProp
+  state: DeckState
+  options: VoteCardsProps
 }) {
   const { votes, heading, cast, back, said } = voting
   const controls = useGestureControls(film.id, film.keepRating, (vote) =>
@@ -1446,7 +1261,7 @@ function DeckCard({
       next={films[votes.length + 1]}
       place={votes.length + 1}
       total={films.length}
-      people={people}
+      people={deck.people}
       heading={heading}
       {...controls}
       back={!controls.cancel && votes.length > 0 ? back : null}
@@ -1459,40 +1274,6 @@ function DeckCard({
       status={controls.status ?? status}
       tutorial={tutorial}
     />
-  )
-}
-
-/** Once the cards are done: the recap of her votes. */
-function AfterCards({
-  films,
-  voting,
-  sending,
-  revote,
-  rewatch,
-}: {
-  films: readonly Film[]
-  voting: ReturnType<typeof useVotes>
-  sending: boolean
-  revote: boolean
-  rewatch: ReadonlySet<string>
-}) {
-  return (
-    <>
-      {/* While a card is up, the deck says it (`CardStep`). */}
-      <p role="status" className="sr-only">
-        {sending ? VOTES.sending : voting.said}
-      </p>
-      <VoteRecap
-        films={films}
-        votes={voting.votes}
-        sending={sending}
-        heading={voting.recap}
-        change={voting.change}
-        restart={voting.restart}
-        revote={revote}
-        rewatch={rewatch}
-      />
-    </>
   )
 }
 
@@ -1524,8 +1305,8 @@ const SHARED_BUTTONS = [
   { vote: 'yes', icon: 'check', ink: 'text-fg', arrow: '→' },
 ] as const
 
-function buttonsFor(shared: boolean, stage: SharedStage) {
-  if (!shared) return BUTTONS
+function buttonsFor(stage?: SharedStage) {
+  if (!stage) return BUTTONS
   return SHARED_BUTTONS.map((button) => ({
     ...button,
     icon:
@@ -1539,18 +1320,15 @@ function buttonsFor(shared: boolean, stage: SharedStage) {
 }
 
 function VoteButtons({
-  stage = 'vote',
-  shared = false,
+  stage,
   cast,
   cue = null,
   held = false,
   busy = false,
   dim = false,
-  labelled = false,
 }: {
   cast: (vote: Vote) => void
   stage?: SharedStage
-  shared?: boolean
   /** The answer a card on the deck goes toward: its button lights up. */
   cue?: Cue | null
   /** Under the finger, the button follows at once. */
@@ -1558,18 +1336,16 @@ function VoteButtons({
   busy?: boolean
   /** Waiting for longer than a card's flight: they look off too. */
   dim?: boolean
-  labelled?: boolean
 }) {
   const live = useHydrated()
   return (
     <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-xs">
-      {buttonsFor(shared, stage).map((button) => (
+      {buttonsFor(stage).map((button) => (
         <button
           key={button.vote}
           type="button"
           disabled={!live || busy}
           onClick={() => cast(button.vote)}
-          aria-label={labelled ? undefined : button.label}
           className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
         >
           <ButtonFace
@@ -1580,16 +1356,14 @@ function VoteButtons({
             held={held}
             off={!live || dim}
           />
-          {labelled && (
-            <span className="text-center">
-              {'arrow' in button && (
-                <span aria-hidden="true" className="block">
-                  {button.arrow}
-                </span>
-              )}
-              {button.label}
-            </span>
-          )}
+          <span className="text-center">
+            {'arrow' in button && (
+              <span aria-hidden="true" className="block">
+                {button.arrow}
+              </span>
+            )}
+            {button.label}
+          </span>
         </button>
       ))}
     </div>
@@ -1620,7 +1394,7 @@ function ButtonFace({
   return (
     <span
       style={{ scale: String(1 + BUTTON_GROW * lit) }}
-      className={`relative grid aspect-square w-full max-w-16 place-items-center rounded-full border border-fg/15 bg-fg/8 motion-reduce:scale-none! ${held ? '' : 'transition-[scale] duration-(--duration-sheet) ease-house'} ${off ? 'opacity-60' : ''}`}
+      className={`relative grid aspect-square w-full place-items-center rounded-full border border-fg/15 bg-fg/8 motion-reduce:scale-none! ${held ? '' : 'transition-transform duration-(--duration-sheet) ease-(--ease-house)'} ${off ? 'opacity-60' : ''}`}
     >
       <span
         aria-hidden="true"
@@ -1635,32 +1409,19 @@ function ButtonFace({
   )
 }
 
-type VoteRecapProps = {
-  films: readonly Film[]
-  votes: readonly LinkVote[]
-  sending: boolean
-  heading: RefObject<HTMLHeadingElement | null>
-  change: (i: number, to: Vote) => void
-  restart: () => void
-  /** Mudar votos: her earlier Votos are the ones chosen. */
-  revote: boolean
-  /** The films she would rewatch, marked on their rows (#1100). */
-  rewatch: ReadonlySet<string>
-}
-
 /** After the last film: the recap, where each film's switch shows her
  * answer and changes it, and Enviar votos. Recomeçar asks first: it
  * erases every answer. */
 function VoteRecap({
-  films,
-  votes,
+  state: { films, voting, rewatch },
   sending,
-  heading,
-  change,
-  restart,
   revote,
-  rewatch,
-}: VoteRecapProps) {
+}: {
+  state: DeckState
+  sending: boolean
+  revote: boolean
+}) {
+  const { votes, recap, change, restart, said } = voting
   const [asking, setAsking] = useState(false)
   // Manter gives the focus back to Recomeçar, which the question replaced.
   const kept = useRef(false)
@@ -1669,8 +1430,12 @@ function VoteRecap({
     .map((f) => f.title)
   return (
     <>
+      {/* While a card is up, the deck says it (CardStep). */}
+      <p role="status" className="sr-only">
+        {sending ? VOTES.sending : said}
+      </p>
       <div className="flex flex-col gap-xs">
-        <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
+        <h2 ref={recap} tabIndex={-1} className="text-title-m outline-none">
           {VOTES.summary(...tally(votes))}
         </h2>
         {/* The page's title already says "Revise": the line says only
@@ -1686,7 +1451,8 @@ function VoteRecap({
             title={f.title}
             vote={votes[i] ?? 'yes'}
             rewatch={
-              votes[i] === 'again' || (rewatch.has(f.id) && !isSeen(votes[i]))
+              votes[i] === 'again' ||
+              (rewatch.films.has(f.id) && !isSeen(votes[i]))
             }
             sending={sending}
             onChange={(to) => change(i, to)}
@@ -1697,17 +1463,25 @@ function VoteRecap({
         <p className="font-bold">{VOTES.leaving(leaving)}</p>
       )}
       {asking ? (
-        <RestartAsk
-          answers={votes.length}
+        <DiscardVotes
+          question={VOTES.restartAsk(votes.length)}
+          label={VOTES.restartNo}
           keep={() => {
             kept.current = true
             setAsking(false)
           }}
-          erase={() => {
-            setAsking(false)
-            restart()
-          }}
-        />
+        >
+          <button
+            type="button"
+            className={LINK_BUTTON}
+            onClick={() => {
+              setAsking(false)
+              restart()
+            }}
+          >
+            {VOTES.restartYes}
+          </button>
+        </DiscardVotes>
       ) : (
         <RecapActions
           sending={sending}
@@ -1746,84 +1520,13 @@ function RecapActions({
         type="button"
         onClick={ask}
         disabled={sending}
-        className={buttonVariants({ variant: 'link' })}
+        className={LINK_BUTTON}
       >
         {VOTES.restart}
       </button>
     </div>
   )
 }
-
-/** Recomeçar's question, which takes the focus: the safe answer first
- * and as the button, as Sair's question has it (round 4 of #420). */
-function RestartAsk({
-  answers,
-  keep,
-  erase,
-}: {
-  answers: number
-  keep: () => void
-  erase: () => void
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={VOTES.restartAsk(answers)}
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg"
-    >
-      <p
-        ref={(question) => question?.focus()}
-        tabIndex={-1}
-        className="font-bold outline-none"
-      >
-        {VOTES.restartAsk(answers)}
-      </p>
-      <div className="flex flex-wrap items-center gap-md">
-        <button
-          type="button"
-          onClick={keep}
-          className={buttonVariants({ variant: 'option' })}
-        >
-          {VOTES.restartNo}
-        </button>
-        <button
-          type="button"
-          onClick={erase}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {VOTES.restartYes}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-/** The options of a recap row, in the buttons' order and with their
- * glyphs. The chosen one has the one chosen look (`ds/chosen.ts`, #1283):
- * it is her answer, not an action, so the foot stays the one velvet
- * button. */
-const CHOICES = [
-  {
-    vote: 'no',
-    label: VOTES.no,
-    icon: 'close',
-  },
-  {
-    vote: 'dislike',
-    label: VOTES.recapDisliked,
-    icon: 'thumbsDown',
-  },
-  {
-    vote: 'like',
-    label: VOTES.recapLiked,
-    icon: 'eyeCheck',
-  },
-  {
-    vote: 'yes',
-    label: VOTES.yes,
-    icon: 'heart',
-  },
-] as const
 
 const recapVote = {
   yes: 'yes',
@@ -1882,7 +1585,7 @@ function RecapRow({
 }) {
   const { open, group, turn } = useRecapSwitch()
   const selected = recapVote[vote]
-  const chosen = (choice: (typeof CHOICES)[number]) => choice.vote === selected
+  const chosen = (choice: (typeof BUTTONS)[number]) => choice.vote === selected
   return (
     <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
       <RecapTitle title={title} never={vote === 'never'} rewatch={rewatch} />
@@ -1893,7 +1596,7 @@ function RecapRow({
         className={open ? SWITCH_OPEN : 'flex flex-wrap items-center gap-sm'}
       >
         {open ? (
-          CHOICES.map((choice) => (
+          BUTTONS.map((choice) => (
             <RecapChoice
               key={choice.vote}
               choice={choice}
@@ -1907,7 +1610,7 @@ function RecapRow({
           ))
         ) : (
           <RecapAnswer
-            answer={CHOICES.find(chosen) ?? CHOICES[3]}
+            answer={BUTTONS.find(chosen) ?? BUTTONS[3]}
             title={title}
             sending={sending}
             change={() => turn(true)}
@@ -1949,7 +1652,7 @@ function RecapAnswer({
   sending,
   change,
 }: {
-  answer: (typeof CHOICES)[number]
+  answer: (typeof BUTTONS)[number]
   title: string
   sending: boolean
   change: () => void
@@ -1984,7 +1687,7 @@ function RecapChoice({
   sending,
   onChange,
 }: {
-  choice: (typeof CHOICES)[number]
+  choice: (typeof BUTTONS)[number]
   chosen: boolean
   sending: boolean
   onChange: (to: Vote) => void
@@ -1995,7 +1698,7 @@ function RecapChoice({
       aria-pressed={chosen}
       disabled={sending}
       onClick={() => onChange(choice.vote)}
-      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 aria-pressed:hover:text-fg ${CHOSEN_PRESSED}`}
+      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 ${CHOSEN_PRESSED}`}
     >
       <InlineIcon name={choice.icon} className="size-[18px]" />
       {choice.label}
@@ -2186,11 +1889,11 @@ type VoteScreenProps = {
   /** The link's film list, or null without a link. */
   home: string | null
   /** Who opened the Session, named in what to do after a failure. */
-  owner?: string | null
+  owner: string | null
   /** The Perguntas par a par's address, when some are left for her. */
-  questions?: string | null
+  questions: string | null
   /** Who votes, named on the deck. */
-  voter?: Voter | null
+  voter: Voter | null
 }
 
 /** What the last post did, if anything: sent (`done`), refused, or
@@ -2278,9 +1981,9 @@ export function VoteScreen({
   deck,
   search,
   home,
-  owner = null,
-  questions = null,
-  voter = null,
+  owner,
+  questions,
+  voter,
 }: VoteScreenProps) {
   const { feito, erro, mudar = false } = search
   const { retry: failed, onSubmit, busy, lost } = useVotePost()
@@ -2605,9 +2308,7 @@ function usePhoneTurns({
     people: resume?.people ?? [],
     voters: resume?.voters ?? [],
   }))
-  const [rewatch, setRewatch] = useState<ReadonlySet<string>>(
-    () => new Set(resume?.rewatch),
-  )
+  const rewatch = useRewatch(resume?.rewatch)
   const [moods, setMoods] = useState<readonly string[]>([])
   const posts = usePosts(send)
   const apply = (step: ReturnType<typeof answer<PhoneFilm>>) => {
@@ -2619,7 +2320,7 @@ function usePhoneTurns({
       const { person, yes } = step.post
       posts.post({
         ...step.post,
-        rewatch: yes.filter((f) => rewatch.has(`${person} ${f}`)),
+        rewatch: yes.filter((f) => rewatch.films.has(`${person} ${f}`)),
       })
     }
   }
@@ -2635,8 +2336,8 @@ function usePhoneTurns({
       ),
     )
   })
-  useKeepTurns(session, turns, rewatch, meta)
-  return { turns, setTurns, meta, rewatch, setRewatch, posts, apply, moods }
+  useKeepTurns(session, turns, rewatch.films, meta)
+  return { turns, setTurns, meta, rewatch, posts, apply, moods }
 }
 
 type PhoneState = ReturnType<typeof usePhoneTurns>
@@ -2707,7 +2408,12 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
   const [starter, choose] = useState<string | null>()
   const state = useSharedDeal({ ...props, starter: starter ?? undefined })
   if (state.current || props.shared)
-    return <SharedPhone {...props} state={state} />
+    return (
+      <>
+        <SharedScreen {...props} state={state} />
+        {state.recovery}
+      </>
+    )
   if (!props.resume && props.members && starter !== null)
     return (
       <PhoneDialog compact>
@@ -2846,11 +2552,7 @@ function VotingRecovery({
         novo.
       </p>
       <div className="flex flex-col gap-sm">
-        <button
-          type="button"
-          className={buttonVariants({ variant: 'option' })}
-          onClick={retry}
-        >
+        <button type="button" className={OPTION_BUTTON} onClick={retry}>
           Atualizar votação
         </button>
         <ToCartaz close={close} />
@@ -2863,24 +2565,13 @@ function showRecovery(dialog: HTMLDialogElement | null) {
   if (dialog && !dialog.open) dialog.showModal()
 }
 
-function SharedPhone({
-  state,
-  ...props
-}: PhoneSwipeProps & { state: ReturnType<typeof useSharedDeal> }) {
-  return (
-    <>
-      <SharedScreen {...props} state={state} />
-      {state.recovery}
-    </>
-  )
-}
-
 function SharedScreen({
   state,
-  ...props
+  session,
+  close,
+  confirm,
 }: PhoneSwipeProps & { state: ReturnType<typeof useSharedDeal> }) {
   const { current } = state
-  const { close } = props
   if (!current) return null
   if (current.tonight)
     return (
@@ -2900,23 +2591,12 @@ function SharedScreen({
         films={current.films}
         close={close}
         choose={async (film) => {
-          await props.confirm(film)
+          await confirm(film)
           await state.refresh()
         }}
       />
     )
-  return <SharedTurnCard state={state} session={props.session} close={close} />
-}
-
-function SharedTurnCard({
-  state,
-  session,
-  close,
-}: Pick<PhoneSwipeProps, 'session' | 'close'> & {
-  state: ReturnType<typeof useSharedDeal>
-}) {
-  const { current } = state
-  const card = current && sharedCardOf(current)
+  const card = sharedCardOf(current)
   if (!card)
     return (
       <Between
@@ -2931,7 +2611,7 @@ function SharedTurnCard({
     return (
       <SharedPause
         turn={turn}
-        current={card.current}
+        current={current}
         close={close}
         refresh={state.refresh}
       />
@@ -2941,7 +2621,7 @@ function SharedTurnCard({
       session={session}
       close={close}
       state={state}
-      current={card.current}
+      current={current}
       film={film}
       voter={voter}
       turn={turn}
@@ -2963,12 +2643,12 @@ function SharedPause({
   const { lead, starters } = sharedVoting.pause(turn, current.turns)
   return (
     <Between title={sharedVoting.lost} lead={lead}>
-      <div className="flex w-full max-w-[28rem] flex-col gap-sm">
+      <div className="flex w-full flex-col gap-sm">
         {starters.map((member) => (
           <button
             type="button"
             key={member.person}
-            className={buttonVariants({ variant: 'option' })}
+            className={OPTION_BUTTON}
             onClick={() =>
               void refresh(bare(member.person, { shared: 'retry' }))
             }
@@ -2982,16 +2662,26 @@ function SharedPause({
   )
 }
 
-function MatchPoster({ film }: { film: PhoneFilm }) {
+function MatchPoster({
+  film,
+  featured = false,
+}: {
+  film: PhoneFilm
+  featured?: boolean
+}) {
   return (
-    <div className="w-20 shrink-0">
+    <div
+      ref={featured ? rise : undefined}
+      className={featured ? 'w-[min(56vw,32dvh,240px)]' : 'w-20 shrink-0'}
+    >
       <TapeCase
         cover={
           <PosterCover
             src={film.card?.poster ?? null}
             title={film.title}
             alt=""
-            sizes="80px"
+            sizes={featured ? '240px' : '80px'}
+            load={featured ? 'priority' : undefined}
           />
         }
       />
@@ -3078,7 +2768,7 @@ function sharedCardOf(current: PhoneDeal) {
   const turn = current.shared
   if (!turn) return null
   const voter = current.turns.find((p) => p.person === turn.person)
-  return voter ? { current, voter, turn, film: current.films[turn.at] } : null
+  return voter ? { voter, turn, film: current.films[turn.at] } : null
 }
 
 function sharedAction(
@@ -3200,15 +2890,13 @@ function SharedCard({
   voter: LinkPerson
   turn: SharedTurn
 }) {
-  const { rewatch, setRewatch } = state
+  const { rewatch, setRewatch, heading, tutorial } = state
   const { at } = turn
-  const { heading, tutorial } = state
   const act = sharedAction(state, voter.person, film.id)
   const controls = useSharedControls(film.id, turn, act)
   if (turn.handoff)
     return (
       <HandOff
-        name={voter.name}
         films={turn.films.length}
         voter={voter}
         start={() => act('begin')}
@@ -3252,11 +2940,7 @@ function SharedProgress({
         {sharedVoting.progress(turn)}
       </p>
       {turn.canPass && (
-        <button
-          type="button"
-          onClick={pass}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <button type="button" onClick={pass} className={OPTION_BUTTON}>
           {sharedVoting.pass}
         </button>
       )}
@@ -3264,18 +2948,10 @@ function SharedProgress({
   )
 }
 
+/** The screen the turns are on. */
 function PhoneVoting(props: PhoneSwipeProps) {
   const state = usePhoneTurns(props)
-  return <PhoneScreen {...props} state={state} />
-}
-
-/** The screen the turns are on. */
-function PhoneScreen({
-  session,
-  state,
-  close,
-  confirm,
-}: PhoneSwipeProps & { state: PhoneState }) {
+  const { session, close, confirm } = props
   const { turns, setTurns, posts, meta } = state
   const status = posts.failed ? <Alert>{PHONE_SWIPE.failed}</Alert> : null
   switch (turns.screen) {
@@ -3380,7 +3056,6 @@ function TurnCards({
       session={session}
       state={state}
       voter={person}
-      cartaz={sessionPath(session)}
       close={close}
       status={status ?? <Again turns={state.turns} />}
     />
@@ -3400,7 +3075,6 @@ function TurnHandOff({
   if (!person) return null
   return (
     <HandOff
-      name={person.name}
       films={turns.waiting === true ? null : turns.deck.length}
       voter={person}
       start={() => setTurns(begin)}
@@ -3465,11 +3139,7 @@ function PassTurn({
         {copy.title}
       </h2>
       <p className="text-body-l text-balance text-fg-2">{copy.lead(name)}</p>
-      <button
-        type="button"
-        onClick={pass}
-        className={buttonVariants({ variant: 'big' })}
-      >
+      <button type="button" onClick={pass} className={BIG_BUTTON}>
         {copy.button(name)}
       </button>
       <ToCartaz close={close} />
@@ -3497,11 +3167,7 @@ function Ended({
 }) {
   return (
     <Between title={PHONE_SWIPE[screen].title} lead={PHONE_SWIPE[screen].lead}>
-      <button
-        type="button"
-        onClick={close}
-        className={buttonVariants({ variant: 'big' })}
-      >
+      <button type="button" onClick={close} className={BIG_BUTTON}>
         {PHONE_SWIPE.cartaz}
       </button>
     </Between>
@@ -3521,21 +3187,13 @@ type PhoneCardsProps = {
   session: string
   state: PhoneState
   voter: Voter & { person: string }
-  cartaz: string
   close: () => void
   status: ReactNode
 }
 
 /** Her deck: the Link's card, named for her. */
-function PhoneCards({
-  session,
-  state,
-  voter,
-  cartaz,
-  close,
-  status,
-}: PhoneCardsProps) {
-  const { turns, meta, rewatch, setRewatch, apply, setTurns } = state
+function PhoneCards({ session, state, voter, close, status }: PhoneCardsProps) {
+  const { turns, meta, rewatch, apply, setTurns } = state
   const heading = useRef<HTMLHeadingElement>(null)
   const tutorial = useDeviceTutorial()
   const at = turns.answers.length
@@ -3562,22 +3220,15 @@ function PhoneCards({
             }
           : null
       }
-      exit={cartaz}
+      exit={sessionPath(session)}
       close={close}
       // The phone keeps her answers until the match ("Voltar à votação"),
       // so Sair never asks whether to lose them.
       voted={0}
       voter={voter}
       said={PHONE_SWIPE.card(voter.name, film.title, at + 1, turns.deck.length)}
-      rewatch={rewatch.has(key)}
-      onRewatch={(on) =>
-        setRewatch((films) => {
-          const next = new Set(films)
-          if (on) next.add(key)
-          else next.delete(key)
-          return next
-        })
-      }
+      rewatch={rewatch.films.has(key)}
+      onRewatch={(on) => rewatch.set(key, on)}
       status={status}
       tutorial={tutorial}
       keep={(): KeptPhone => ({ phone: session })}
@@ -3608,25 +3259,13 @@ function PhoneDialog({
   compact?: boolean
 }) {
   return (
-    <dialog
-      ref={(dialog) => {
-        if (!dialog || dialog.open) return
-        if (typeof dialog.showModal === 'function') dialog.showModal()
-        else dialog.open = true
-        dialog.querySelector<HTMLElement>('h2')?.focus()
-      }}
-      aria-label={PHONE_SWIPE.title}
-      // Esc never drops the turns: the way out is the Cartaz's link.
-      onCancel={(event) => event.preventDefault()}
-      data-theme="dark"
-      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto border-0 bg-canvas p-0 font-ui text-fg"
-    >
+    <VotingDialog>
       <div
         className={`mx-auto flex w-full max-w-[30rem] flex-1 flex-col items-center justify-center px-4 pt-top-safe pb-tab-safe text-center wrap-anywhere ${compact ? 'min-h-0 gap-sm' : 'gap-md'}`}
       >
         {children}
       </div>
-    </dialog>
+    </VotingDialog>
   )
 }
 
@@ -3634,7 +3273,6 @@ const HEADING = 'text-display font-stretch-condensed text-balance outline-none'
 
 type HandOffProps = {
   shared?: boolean
-  name: string
   /** How many films her turn has; null while her deck is on the way. */
   films: number | null
   voter: Voter
@@ -3651,9 +3289,9 @@ function HandOff(props: HandOffProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   if (training)
     return (
-      <DeckDialog heading={heading} said={VOTES.tutorial.card}>
+      <VotingDialog heading={heading} said={VOTES.tutorial.card}>
         <SwipeTutorial close={() => train(false)} />
-      </DeckDialog>
+      </VotingDialog>
     )
   return <HandOffActions {...props} practice={() => train(true)} />
 }
@@ -3661,13 +3299,13 @@ function HandOff(props: HandOffProps) {
 function HandOffActions({
   practice,
   shared,
-  name,
   films,
   voter,
   start,
   away,
   out,
 }: HandOffProps & { practice: () => void }) {
+  const { name } = voter
   const { handoff } = PHONE_SWIPE
   return (
     <PhoneDialog>
@@ -3686,27 +3324,15 @@ function HandOffActions({
       )}
       {!shared && <p className="text-body-l text-fg-2">{handoff.lead}</p>}
       <div className="flex w-full flex-col gap-sm">
-        <button
-          type="button"
-          onClick={start}
-          className={buttonVariants({ variant: 'big' })}
-        >
+        <button type="button" onClick={start} className={BIG_BUTTON}>
           {handoff.start(name)}
         </button>
-        <button
-          type="button"
-          onClick={practice}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <button type="button" onClick={practice} className={OPTION_BUTTON}>
           Treinar
         </button>
         {away && (
           <>
-            <button
-              type="button"
-              onClick={away}
-              className={buttonVariants({ variant: 'option' })}
-            >
+            <button type="button" onClick={away} className={OPTION_BUTTON}>
               {handoff.away(name)}
             </button>
             <p className="text-caption text-fg-2">{handoff.awayNote(name)}</p>
@@ -3803,19 +3429,7 @@ function Match({
         {most ? match.most : names ? match.title : match.alone}
       </h2>
       {most && <p className="text-body-l text-fg-2">{match.mostLead}</p>}
-      <div ref={rise} className="w-[min(56vw,32dvh,240px)]">
-        <TapeCase
-          cover={
-            <PosterCover
-              src={film.card?.poster ?? null}
-              title={film.title}
-              alt=""
-              sizes="240px"
-              load="priority"
-            />
-          }
-        />
-      </div>
+      <MatchPoster film={film} featured />
       <p className="text-title-l text-balance">{film.title}</p>
       {film.namedVotes && (
         <div className="flex flex-col gap-xs text-body-m">
@@ -3832,11 +3446,7 @@ function Match({
       </div>
       {status}
       <p className="text-caption text-fg-2">{match.closed}</p>
-      <button
-        type="button"
-        onClick={leave}
-        className={buttonVariants({ variant: 'big' })}
-      >
+      <button type="button" onClick={leave} className={BIG_BUTTON}>
         {PHONE_SWIPE.cartaz}
       </button>
     </PhoneDialog>
@@ -3863,12 +3473,10 @@ function ToCartaz({ close }: { close: () => void }) {
 function Between({
   title,
   lead,
-  busy = false,
   children,
 }: {
   title: string
   lead: string
-  busy?: boolean
   children?: ReactNode
 }) {
   return (
@@ -3876,7 +3484,7 @@ function Between({
       <h2 tabIndex={-1} className={HEADING}>
         {title}
       </h2>
-      <p role="status" aria-busy={busy} className="text-body-l text-fg-2">
+      <p role="status" aria-busy={false} className="text-body-l text-fg-2">
         {lead}
       </p>
       {children}
@@ -3975,10 +3583,11 @@ function usePractice(close: () => void) {
 }
 
 function ExampleCard({
-  practice: { card, expected, swipe, toss, cue, stage },
+  practice,
 }: {
   practice: ReturnType<typeof usePractice>
 }) {
+  const { card, expected, swipe, toss, cue, stage } = practice
   return (
     <div className="grid min-h-64 flex-1 place-items-center overflow-hidden px-sm py-xs [container-type:size]">
       <article
@@ -3989,11 +3598,8 @@ function ExampleCard({
           if (event.target === event.currentTarget) toss.finish()
         }}
         style={{
-          width: 'min(100cqw, 460px, calc(100cqh * 2 / 3))',
-          ...(toss.style ?? {
-            transform: placed(swipe.drag),
-            transition: resting(swipe.held),
-          }),
+          width: CARD_WIDTH,
+          ...motionStyle(practice),
         }}
         className="relative grid aspect-[2/3] touch-none cursor-grab place-items-center overflow-hidden rounded-md border border-line-strong bg-sunken text-fg-2 select-none"
       >
@@ -4001,7 +3607,7 @@ function ExampleCard({
         <span className="absolute inset-x-0 bottom-0 px-lg pb-lg text-title-m text-fg">
           {VOTES.tutorial.card}
         </span>
-        {cue && <SwipeStamp stage={stage} shared {...cue} />}
+        {cue && <SwipeStamp stage={stage} {...cue} />}
       </article>
     </div>
   )
@@ -4009,7 +3615,7 @@ function ExampleCard({
 
 function SwipeTutorial({ close }: { close: () => void }) {
   const practice = usePractice(close)
-  const { expected, answer, cue, state, step, total, swipe, toss } = practice
+  const { expected, cue, state, step, total, swipe } = practice
   return (
     <>
       <SwipeTint cue={cue} held={swipe.held} />
@@ -4045,15 +3651,7 @@ function SwipeTutorial({ close }: { close: () => void }) {
           <p className="text-body text-fg">{practiceRewatch}</p>
         )}
       </div>
-      <DeckButtons
-        stage={practice.stage}
-        shared
-        cast={answer}
-        cue={cue}
-        held={swipe.held}
-        busy={toss.leaving}
-        quitting={false}
-      />
+      <DeckButtons motion={practice} />
     </>
   )
 }
