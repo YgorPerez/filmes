@@ -2696,7 +2696,7 @@ function VotingRecovery({
       aria-label="Falha na votação"
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-canvas/60"
+      className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
     >
       <p role="alert" className="mb-md text-body">
         Não deu para atualizar a votação. Confira onde parou antes de votar de
