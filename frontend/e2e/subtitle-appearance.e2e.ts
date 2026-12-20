@@ -5,6 +5,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  ownOwner,
   reactHydrated,
   snap,
   test,
@@ -48,13 +49,15 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
   // Saving a height changes the account across films, even while the
   // clearance test is starting playback in another browser.
-  const person = 'vera'
+  const { person, email } = await ownOwner('Legenda')
   await engineRun((engine) =>
     engine.run(addHouseholdMember({ household: 'casa-do-bruno', person }), {
       owner: 'bruno',
+      // Seed playback access even if Bruno signed in before this owner existed.
+      account: null,
     }),
   )
-  await loginAs(page, 'vera@example.org')
+  await loginAs(page, email)
   const { video, cue } = await playWithCue(page, 'tt9000601')
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   // Padrão: white, outlined, no box.
