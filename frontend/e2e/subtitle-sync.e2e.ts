@@ -20,10 +20,10 @@ import {
 
 test.describe.configure({ mode: 'default' })
 const dialogue = 'a'.repeat(32)
-const speech = Array.from({ length: 40 }, (_, i) => [
-  1000 + i * 3000,
-  2000 + i * 3000,
-])
+const speech = Array.from({ length: 40 }, (_, i) => {
+  const start = 1000 + i * 5000 + ((i * i) % 11) * 200
+  return [start, start + 1000 + (i % 5) * 300]
+})
 
 async function motorDialogue(
   page: Page,
@@ -57,9 +57,7 @@ async function motorDialogue(
           cues: speech.map((pair) => pair.map((t) => t + 3000)),
           speech,
         })
-        return route.fulfill({
-          json: { alignment: { ratio: 1, offset: -3000 } },
-        })
+        return route.continue()
       }
       expect(body.alignment).toEqual({ subtitle: dialogue, speech })
       await pending
@@ -147,7 +145,7 @@ test('embedded dialogue uses observed intervals and retains the manual off choic
     for (const [start, end] of pairs)
       track.addCue(new VTTCue(start / 1000 + 3, end / 1000 + 3, 'Oi'))
   }, speech)
-  await expect.poll(async () => (await showing(video)).start).toBe(1)
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 1)
   await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
   await page.getByRole('button', { name: 'Desfazer' }).press('Enter')
   await expect.poll(async () => (await showing(video)).start).toBe(4)

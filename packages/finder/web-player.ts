@@ -1287,24 +1287,6 @@ function useLocalEngine(props: FilmPlayerProps) {
   return { resolve }
 }
 
-/** Each Motor read belongs to one playback effect. Stop polling as soon
- * as the file changes, including while the Motor is being discovered. */
-function pollMotor(
-  ms: number,
-  read: (motor: LocalService, signal: AbortSignal) => Promise<boolean | void>,
-) {
-  const stop = new AbortController()
-  const { signal } = stop
-  void knownLocalService(browserStorage())
-    .then(async (motor) => {
-      if (!motor) return
-      while (!signal.aborted && (await read(motor, signal)))
-        await pause(ms, signal)
-    })
-    .catch(() => undefined)
-  return () => stop.abort()
-}
-
 /** How long the player waits before asking the Motor again for the frames
  * it is still making. */
 const THUMBNAIL_POLL = 5_000
@@ -1322,12 +1304,20 @@ export function useSeekThumbnails(
   const [found, setFound] = useState({ key: '', frames: [] as SeekThumbnail[] })
   useEffect(() => {
     if (!url || length <= 0) return
-    return pollMotor(THUMBNAIL_POLL, async (motor, signal) => {
-      const sheet = await seekThumbnails(motor, url, length)
-      if (signal.aborted || !sheet) return
-      setFound({ key: `${length} ${url}`, frames: sheet.frames })
-      return !sheet.done
+    const stop = new AbortController()
+    async function poll(service: LocalService) {
+      for (;;) {
+        const sheet = await seekThumbnails(service, url as string, length)
+        if (stop.signal.aborted || !sheet) return
+        setFound({ key: `${length} ${url}`, frames: sheet.frames })
+        if (sheet.done) return
+        await pause(THUMBNAIL_POLL, stop.signal)
+      }
+    }
+    void knownLocalService(browserStorage()).then((service) => {
+      if (service && !stop.signal.aborted) void poll(service)
     })
+    return () => stop.abort()
   }, [url, length])
   return found.key === key ? found.frames : []
 }
@@ -1357,15 +1347,28 @@ export function useAudioMarkers(
   })
   useEffect(() => {
     if (!audioFile || !src) return
-    return pollMotor(FINGERPRINT_POLL, async (motor, signal) => {
-      const reading = await audioFingerprint(motor, src)
-      if (signal.aborted || !reading) return
-      if (!reading.done) return true
-      if (!reading.points) return
-      const markers = await upload(audioFile, reading.points)
-      if (!signal.aborted && markers && Object.keys(markers).length)
-        setFound({ key: audioFile, markers })
-    })
+    const stop = new AbortController()
+    async function read(service: LocalService) {
+      for (;;) {
+        const reading = await audioFingerprint(service, src as string)
+        if (stop.signal.aborted || !reading) return
+        if (reading.done) {
+          if (!reading.points) return
+          const markers = await upload(audioFile as string, reading.points)
+          if (!stop.signal.aborted && markers && Object.keys(markers).length)
+            setFound({ key: audioFile as string, markers })
+          return
+        }
+        await pause(FINGERPRINT_POLL, stop.signal)
+        if (stop.signal.aborted) return
+      }
+    }
+    void knownLocalService(browserStorage())
+      .then((service) => {
+        if (service && !stop.signal.aborted) return read(service)
+      })
+      .catch(() => undefined)
+    return () => stop.abort()
   }, [audioFile, src])
   const detected = found?.key === audioFile ? found?.markers : undefined
   return source?.markers ?? detected
