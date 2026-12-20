@@ -463,8 +463,8 @@ open class ViewingActivity : Activity() {
                 refreshControls()
                 followMarkers()
                 loadingStep()
-                checkStall()
                 main.postDelayed(this, 500)
+                checkStall()
             }
         })
         if (phone != null) {
@@ -1481,9 +1481,9 @@ open class ViewingActivity : Activity() {
         playback: TitlePlayback, id: String, version: Int, source: Source, ready: (LivePlayer) -> Unit,
         fallback: () -> Unit, rendered: () -> Unit
     ) {
-        val view = titleView(this, playback)
         stallWatch = StallWatch()
         playingSource = source
+        val view = titleView(this, playback)
         val media = view.createTitlePlayer(playback)
         attach(view)
         val phone = phone
