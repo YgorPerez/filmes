@@ -671,6 +671,25 @@ function stubRealDebrid(key: string, filename?: string) {
   }
 }
 
+test('a resolver outage carries the reason outside the legacy JSON as well', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'outage-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  account.reject = () => new Response(null, { status: 503 })
+  const result = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+  })
+  expect(result.status).toBe(502)
+  expect(await result.json()).toEqual({ error: 'provider_unavailable' })
+  expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+})
+
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'details-real-debrid-fixture'

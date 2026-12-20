@@ -142,7 +142,19 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
             if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
-            it.code to if (it.isSuccessful || action == "resolver") it.body?.string().orEmpty() else ""
+            if (action == "resolver" && !it.isSuccessful) {
+                val header = it.header("X-Finder-Error")
+                val raw = try { it.body?.string().orEmpty() } catch (_: java.io.IOException) { "" }
+                val answer = runCatching { JSONObject(raw) }.getOrNull()
+                val reason = answer?.opt("error") as? String
+                // A gateway may replace the body. Only accept known provider or account codes here.
+                val error = if (reason != null && (PlaybackRecovery.kind(reason) != "unknown" || reason == "torrent_only"))
+                    reason
+                else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
+                    header else PlaybackRecovery.httpFailure(it.code)
+                throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null)
+            }
+            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }
     }
 
@@ -155,11 +167,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null): JSONObject {
         val (status, source) = request(action, token, body.toString(), trace)
-        if (action == "resolver" && status !in 200..299) {
-            val answer = runCatching { JSONObject(source) }.getOrNull()
-            val error = answer?.optString("error").takeUnless { it.isNullOrEmpty() } ?: PlaybackRecovery.httpFailure(status)
-            throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, status, answer != null)
-        }
+        if (action == "resolver" && status !in 200..299)
+            throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
         check(status in 200..299)
         return JSONObject(source)
     }

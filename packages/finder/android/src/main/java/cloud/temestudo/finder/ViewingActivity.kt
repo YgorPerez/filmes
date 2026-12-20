@@ -435,7 +435,7 @@ open class ViewingActivity : Activity() {
                 val (_, second) = loadingChoice ?: return@setOnClickListener
                 loadingChoice = null
                 alternative.visibility = View.GONE
-                second()
+                second?.invoke()
             }
         }
         val television = isTelevision()
@@ -976,7 +976,7 @@ open class ViewingActivity : Activity() {
     /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
     /** The callbacks for a pair of choices on the loading screen. */
-    private var loadingChoice: Pair<() -> Unit, () -> Unit>? = null
+    private var loadingChoice: Pair<() -> Unit, (() -> Unit)?>? = null
 
     private fun savePosition(completed: Boolean = false) = checkpointPosition(completed, null)
 
@@ -1110,7 +1110,7 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    private fun sourceFailure(response: JSONObject?, from: Int) {
+    private fun sourceFailure(response: JSONObject?, from: Int, choice: Int?) {
         recovering = false
         val error = response?.optString("error")?.takeIf { it.isNotEmpty() }
         val status = response?.optInt("status") ?: 0
@@ -1124,11 +1124,10 @@ open class ViewingActivity : Activity() {
             "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
             else -> recovery.message
         }, recovery.details)
-        // Keep both actions available when a replacement request fails.
-        if (failedFiles.isNotEmpty() && choices.size > 1 && recovery.actions == listOf("retry")) {
-            loadingChoice = Pair(::chooseSource, ::retrySource)
-            loading.offer("Trocar fonte", PlaybackRecovery.LABELS.getValue("retry"))
-            if (isTelevision()) loading.action.requestFocus()
+        if (recovery.actions == listOf("retry")) {
+            sourceAction(failed = true)
+            loading.action.text = PlaybackRecovery.LABELS.getValue("retry")
+            loadingChoice = Pair({ retrySource(from, choice) }, null)
             return
         }
         // The step that leaves the player comes first, then the same request again, as the web offers it (#2171).
@@ -1147,11 +1146,13 @@ open class ViewingActivity : Activity() {
             finish()
         } }
 
-    private fun retrySource() {
+    private fun retrySource() = retrySource(0, null)
+
+    private fun retrySource(from: Int, choice: Int?) {
         operation = "retry"
         deviceTried = 0
         stalls = 0
-        resolve(titleId, 0)
+        resolve(titleId, from, choice)
     }
 
     private fun rememberFailure(data: JSONObject) {
@@ -1197,11 +1198,11 @@ open class ViewingActivity : Activity() {
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
-                    if (choice != null) return resolve(id, 0)
+                    if (choice != null && response?.optString("error") == "no_source") return resolve(id, 0)
                     active = 0
                     exhausted = true
                     report()
-                    sourceFailure(response, from)
+                    sourceFailure(response, from, choice)
                 } else {
                     unavailable()
                     sourceAction(failed = false)
