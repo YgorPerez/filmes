@@ -4,8 +4,10 @@ import {
   groupReasons,
   inviteWords,
   sharedAnswer,
+  currentReaction,
   voteLabel,
   sharedSides,
+  reactionOptions,
   practiceSteps,
   practiceCue,
   tryPractice,
@@ -103,9 +105,17 @@ void test('practice only advances on the requested action and clears mistakes be
   assert.deepEqual(tryPractice(short, 'willing'), { ...first, at: 1 })
   assert.deepEqual(
     steps.map((step) => step.vote),
-    ['willing', 'no', 'want', 'seen', 'like'],
+    ['willing', 'no', 'want', 'seen', 'love', 'willing'],
   )
-  assert.equal(tryPractice({ ...first, at: 4 }, 'like'), null)
+  const reaction = { ...first, at: 4 }
+  assert.equal(tryPractice(reaction, 'like')?.hint, 'Toque em Gostei muito.')
+  const rewatch = tryPractice(reaction, 'love')!
+  assert.equal(rewatch.at, 5)
+  assert.equal(
+    tryPractice(rewatch, 'want', 'remote')?.hint,
+    'Selecione Topo com o controle.',
+  )
+  assert.equal(tryPractice(rewatch, 'willing'), null)
 })
 
 void test('starter summarizes the real deck without setting an impossible goal', () => {
@@ -175,4 +185,49 @@ void test('Por que para nós includes only catalog facts and the shared exceptio
     'na Criterion Collection',
     '92% no Rotten Tomatoes',
   ])
+})
+
+void test('direct answers run from hate to love, with a separate rewatch decision', () => {
+  assert.deepEqual(
+    reactionOptions('proposal').map((o) => o.label),
+    ['Odiei · 2', 'Não gostei · 4', 'Gostei · 7', 'Gostei muito · 9'],
+  )
+  assert.deepEqual(
+    reactionOptions('reaction').map((o) => o.label),
+    ['Odiei', 'Não gostei', 'Gostei', 'Gostei muito'],
+  )
+  assert.deepEqual(
+    reactionOptions('rewatch').map((o) => o.label),
+    ['Hoje não', 'Topo', 'Quero'],
+  )
+})
+
+void test('only an early handoff asks how many options to leave', () => {
+  const ask = (accepted: number) =>
+    sharedVoting.passQuestion({ accepted, goal: 3 })
+  assert.equal(ask(1), 'Passar a vez com só 1 opção?')
+  assert.equal(ask(2), 'Passar a vez com só 2 opções?')
+  assert.equal(ask(3), null)
+  assert.equal(ask(4), null)
+})
+
+void test('a poll keeps a reaction only on the same active card of the same Vez', () => {
+  const turn = {
+    person: 'bruno',
+    films: ['tt1', 'tt2'],
+    at: 0,
+    accepted: 0,
+    handoff: false,
+    canPass: false,
+  }
+  const pending = { turn, stage: 'rewatch' as const }
+  assert.equal(currentReaction({ ...turn }, pending), pending)
+  const next = { ...turn, person: 'iara' }
+  assert.equal(currentReaction(next, pending), undefined)
+  assert.equal(currentReaction({ ...turn, handoff: true }, pending), undefined)
+  assert.equal(currentReaction({ ...next, handoff: true }, pending), undefined)
+  const advanced = currentReaction({ ...turn, at: 1 }, pending)
+  assert.equal(advanced, undefined)
+  assert.equal(currentReaction(turn, advanced), undefined)
+  assert.equal(currentReaction({ ...turn, films: ['tt2'] }, pending), undefined)
 })

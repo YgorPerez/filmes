@@ -161,6 +161,22 @@ export type SharedTurn = {
   handoff: boolean
   canPass: boolean
 }
+export type PendingReaction = {
+  turn: SharedTurn
+  stage: 'reaction' | 'rewatch'
+}
+
+export function currentReaction(turn?: SharedTurn, pending?: PendingReaction) {
+  if (!pending || !turn || turn.handoff || turn.choosing) return
+  const previous = pending.turn
+  if (
+    turn.person === previous.person &&
+    turn.at === previous.at &&
+    turn.films[turn.at] === previous.films[previous.at]
+  )
+    return pending
+}
+
 export type SessionView = {
   sharedPlan?: SharedPlan
   sharedCard?: SessionCard
@@ -278,6 +294,7 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  resume: 'Retomar votação',
   failure:
     'Não deu para atualizar a votação. Confira onde parou antes de votar de novo.',
   refresh: 'Atualizar votação',
@@ -291,11 +308,12 @@ export const sharedVoting = {
       : size < goal
         ? `${size === 1 ? '1 filme' : size + ' filmes'} · aceite se quiser`
         : `${size} filmes · meta de ${goal} aceites`,
-  progress: ({ accepted, goal }: SharedTurn) =>
-    `${accepted} de ${goal} aceites sugeridos` +
-    (accepted > 0 && goal && accepted < goal
-      ? ' · Passar agora deixa poucas opções.'
-      : ''),
+  passQuestion: ({ accepted, goal }: Pick<SharedTurn, 'accepted' | 'goal'>) =>
+    goal && accepted < goal
+      ? `Passar a vez com só ${accepted} ${accepted === 1 ? 'opção' : 'opções'}?`
+      : null,
+  continueVoting: 'Continuar votando',
+  passAnyway: 'Passar mesmo assim',
   pass: 'Passar a vez',
   lost: 'Nenhum filme em comum',
   pause: (
@@ -350,25 +368,33 @@ export const practiceSteps = [
     vote: 'willing',
     title: voteLabels.willing,
     direction: 'para a direita',
+    side: 'right',
     arrow: '→',
   },
   {
     vote: 'no',
     title: voteLabels.no,
     direction: 'para a esquerda',
+    side: 'left',
     arrow: '←',
   },
-  { vote: 'want', title: voteLabels.want, direction: 'para cima', arrow: '↑' },
-  { vote: 'seen', title: voteLabels.seen, direction: 'para baixo', arrow: '↓' },
   {
-    vote: 'like',
-    title: voteLabels.like,
-    direction: 'para a direita',
-    arrow: '→',
+    vote: 'want',
+    title: voteLabels.want,
+    direction: 'para cima',
+    side: 'up',
+    arrow: '↑',
   },
+  {
+    vote: 'seen',
+    title: voteLabels.seen,
+    direction: 'para baixo',
+    side: 'down',
+    arrow: '↓',
+  },
+  { vote: 'love', title: voteLabels.love, stage: 'proposal' },
+  { vote: 'willing', title: voteLabels.willing, stage: 'rewatch' },
 ] as const
-
-export const practiceRewatch = 'Gostei muito permite rever hoje'
 
 export function sharedResponse(vote: SharedVote) {
   if (vote === 'love-want') return { response: 'want', rewatch: true } as const
@@ -377,10 +403,8 @@ export function sharedResponse(vote: SharedVote) {
   return { response: vote, rewatch: false } as const
 }
 
-export const sharedQuestion = {
-  reaction: 'O que achou?',
-  rewatch: 'Veria de novo hoje?',
-} as const
+export const sharedQuestion = (stage: Exclude<SharedStage, 'vote'>) =>
+  stage === 'rewatch' ? 'Veria de novo hoje?' : 'O que achou?'
 
 export function sharedAnswer(
   stage: SharedStage,
@@ -437,9 +461,11 @@ export function tryPractice(
       hint: 'Selecione ' + step.title + ' com o controle.',
     }
   const hint =
-    action === 'short'
-      ? 'Arraste um pouco mais'
-      : 'Tente ' + step.direction + '.'
+    'stage' in step
+      ? 'Toque em ' + step.title + '.'
+      : action === 'short'
+        ? 'Arraste um pouco mais'
+        : 'Tente ' + step.direction + '.'
   return { ...state, errors: state.errors + 1, hint }
 }
 
@@ -479,4 +505,20 @@ export type BillboardChange = {
   moods: readonly string[]
   marks: Record<string, BillboardMark>
   bringBack?: string[]
+}
+
+export function reactionOptions(stage: Exclude<SharedStage, 'vote'>) {
+  const sides = sharedSides[stage]
+  const directions =
+    stage === 'rewatch'
+      ? (['left', 'right', 'up'] as const)
+      : (['down', 'left', 'right', 'up'] as const)
+  return directions.map((direction) => {
+    const choice = sides[direction]
+    return {
+      direction,
+      choice,
+      label: choice === 'no' ? 'Hoje não' : voteLabel(choice, stage),
+    }
+  })
 }

@@ -63,19 +63,16 @@ async function send(page: Page, id: string, done: string, says: string) {
   await expect(page.locator('html')).toHaveAttribute('data-cartaz', 'original')
 }
 
-/** "Fatos de cada um" turns from a link into a button once the page has
- * hydrated: a click before that is lost when the machine is busy. */
 const hydrated = (page: Page) =>
   expect(
-    card(page, 1).getByRole('button', { name: /^Fatos de cada um sobre/ }),
+    card(page, 1).getByRole('button', { name: /^Já vi( · \d+)?$/ }),
   ).toBeVisible()
 
 const cards = (page: Page) => page.getByRole('article')
-/** Opens film `n`'s sheet from its "Fatos de cada um" (#1533): the stars
- * and Comentar live there. */
 async function openSheet(page: Page, n: number) {
   await card(page, n)
-    .getByRole('button', { name: /^Fatos de cada um sobre/ })
+    .getByRole('heading', { level: 3 })
+    .getByRole('link')
     .click()
   return page.getByRole('dialog', { name: 'Filme' })
 }
@@ -586,3 +583,65 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
     { rating: 8 },
   ])
 })
+
+test(
+  'title and poster open individual facts and keep a pending rating',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    if (info.project.name === 'mobile')
+      await page.setViewportSize({ width: 320, height: 740 })
+    const id = await openSession('iara', 4)
+    await loginAsBruno(page)
+    await page.goto(`/sessoes/${id}`)
+    await hydrated(page)
+    const film = card(page, 1)
+    await snap(page, info, 'card', film)
+    await expect(
+      film.getByRole('button', { name: /Fatos de cada um/ }),
+    ).toHaveCount(0)
+    await markSeen(page, 1, 'Iara')
+    const title = film.getByRole('heading').first().getByRole('link')
+    expect((await title.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    const poster = film.locator('a').first()
+    for (const trigger of [title, poster]) {
+      if (trigger === title) await trigger.press('Enter')
+      else if (info.project.name === 'mobile') await trigger.tap()
+      else await trigger.click()
+      const sheet = page.getByRole('dialog', { name: 'Filme' })
+      await expect(
+        sheet.getByRole('heading', { name: 'Fatos de cada um' }),
+      ).toBeInViewport()
+      await sheet.getByRole('tab', { name: 'Iara' }).click()
+      await closeSheet(page)
+      await expect(
+        film.getByRole('button', { name: 'Nota 7', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true')
+      await expect(film).toBeInViewport()
+    }
+  },
+)
+
+test(
+  'a solo attendee without ratings still gets direct marks on sparse cards',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const name = info.project.name === 'mobile' ? 'Lina' : 'Lino'
+    await addPerson(name)
+    const opened = await engineRun((engine) =>
+      engine.run(
+        recommendSession({ attendees: [name.toLowerCase()], count: 3 }),
+        { owner: 'bruno' },
+      ),
+    )
+    await loginAsBruno(page)
+    await page.goto(`/sessoes/${opened.session.id}`)
+    const film = card(page, 1)
+    await expect(film.getByRole('button', { name: 'Trocar' })).toBeVisible()
+    await expect(film.getByText(/previsto ·/)).toHaveCount(0)
+    await snap(page, info, 'sparse', film)
+    await film.getByRole('button', { name: 'Já vi' }).click()
+    await expect(
+      film.getByRole('button', { name: 'Nota 7', exact: true }),
+    ).toBeVisible()
+  },
+)

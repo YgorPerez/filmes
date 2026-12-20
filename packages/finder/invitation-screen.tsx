@@ -366,7 +366,7 @@ function Round({ view, post, tv, posterWidth, go }: Page) {
     <>
       <Text className={body}>
         {answers.length + 1} de {view.films.length} •{' '}
-        {stage === 'vote' ? 'Quer ver hoje?' : sharedQuestion[stage]}
+        {stage === 'vote' ? 'Quer ver hoje?' : sharedQuestion(stage)}
       </Text>
       <CardVote
         key={card.id}
