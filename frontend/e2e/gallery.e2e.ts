@@ -689,6 +689,17 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   })
   await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
   await snap(page, info, 'galeria-ja-vi')
+  await page.context().setOffline(true)
+  await poster.getByRole('button', { name: 'Desfazer' }).click()
+  const pending = page.getByRole('complementary', {
+    name: 'Alterações pendentes',
+  })
+  await expect(pending).toContainText('Desfazer')
+  await page.context().setOffline(false)
+  await page.reload()
+  await expect(pending).toContainText('Desfazer')
+  await pending.getByRole('button', { name: 'Descartar' }).click()
+  await expect(pending).toHaveCount(0)
 
   await page.reload()
   await expect(page.getByRole('link', { name: label })).toHaveCount(0)

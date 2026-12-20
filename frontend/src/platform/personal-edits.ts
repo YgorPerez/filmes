@@ -1,7 +1,14 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
-import { filmPage, type FilmPageViewer, type Engine } from '@filmes/engine'
 import {
+  editReceipt,
+  saveEditReceipt,
+  filmPage,
+  type FilmPageViewer,
+  type Engine,
+} from '@filmes/engine'
+import {
+  personalAction,
   filmVersion,
   listVersion,
   listSummary,
@@ -17,7 +24,13 @@ import {
 } from './lists'
 import { makeUnseenSends } from './unsee'
 import { applyFilmAction } from './film-page'
-import { mark, toggle, posterMark, peopleFromEngine } from './people'
+import {
+  undoGalleryMark,
+  mark,
+  toggle,
+  posterMark,
+  peopleFromEngine,
+} from './people'
 import { listEditorPath, MY_LISTS } from '#/content/session-request'
 import { parseFilmAction } from '#/content/person-action'
 import { parseSeen } from '#/content/gallery-search'
@@ -30,10 +43,9 @@ const writing = new Map<string, Promise<Answer>>()
 // The caller has authenticated the cookie and origin or the phone's finder grant.
 export async function applyEdit(
   edit: Edit,
-  owner: Owner,
-  engine: Engine,
-  path: string,
+  caller: Caller & { path: string },
 ): Promise<Answer> {
+  const { owner, path } = caller
   if (
     !edit ||
     edit.person !== owner.person ||
@@ -42,7 +54,7 @@ export async function applyEdit(
   )
     return { locked: true }
   const previous = writing.get(path)
-  const run = () => commit(edit, owner, engine, path)
+  const run = () => commit(edit, caller)
   const result = previous ? previous.then(run, run) : run()
   writing.set(path, result)
   try {
@@ -53,22 +65,13 @@ export async function applyEdit(
 }
 async function commit(
   edit: Edit,
-  owner: Owner,
-  engine: Engine,
-  path: string,
+  caller: Caller & { path: string },
 ): Promise<Answer> {
-  // A transaction on a separate lock file releases automatically on process
-  // death. A retry without a receipt checks the current state or the
-  // durable operation key written with the new list.
-  const lock = new DatabaseSync(path + '.lock')
+  // This database holds no data. SQLite releases the process lock on exit.
+  const lock = new DatabaseSync(caller.path)
   try {
     lock.exec('BEGIN IMMEDIATE')
-    const db = new DatabaseSync(path)
-    try {
-      return await receipt(db, edit, { owner, engine })
-    } finally {
-      db.close()
-    }
+    return await receipt(edit, caller)
   } finally {
     lock.close()
   }
@@ -77,49 +80,47 @@ async function commit(
 type Caller = { owner: Owner; engine: Engine }
 type FilmEdit = Extract<Edit, { film: string }>
 type ListEdit = Extract<Edit, { list: unknown }>
-async function receipt(
-  db: DatabaseSync,
-  edit: Edit,
-  caller: Caller,
-): Promise<Answer> {
-  db.exec(
-    'CREATE TABLE IF NOT EXISTS receipts (reader TEXT PRIMARY KEY, payload TEXT, destination TEXT)',
-  )
-  const { owner } = caller
+async function receipt(edit: Edit, caller: Caller): Promise<Answer> {
+  const { owner, engine } = caller
+  const identity = {
+    person: owner.person,
+    email: owner.email,
+    operation: edit.id,
+  }
   const key = digest(JSON.stringify([owner.person, owner.email, edit.id]))
   const payload = digest(
     JSON.stringify(
       'film' in edit ? [edit.film, edit.input] : [edit.operation, edit.list],
     ),
   )
-  const old = db
-    .prepare('SELECT payload,destination FROM receipts WHERE reader=?')
-    .get(key)
-  const done = completed(old, payload)
-  if (done) return done
-  const save = (value: string) =>
-    db
-      .prepare('INSERT OR REPLACE INTO receipts VALUES (?,?,?)')
-      .run(key, payload, value)
+  const old = await engine.run(editReceipt(identity))
+  if (old.exitCode !== 0) return { pending: true }
+  if (old.output)
+    return old.output.payload === payload
+      ? (JSON.parse(old.output.destination) as Answer)
+      : { pending: true }
   const result =
     'film' in edit
       ? await filmChange(edit, caller)
       : await listChange(edit, caller, key)
-  if (result.to?.includes('?erro='))
-    db.prepare('DELETE FROM receipts WHERE reader=?').run(key)
-  else if (result.to) save(JSON.stringify(result))
-  return result
+  return remember(engine, identity, payload, result)
 }
-function completed(
-  old: Record<string, unknown> | undefined,
+async function remember(
+  engine: Engine,
+  identity: Parameters<typeof editReceipt>[0],
   payload: string,
-): Answer | undefined {
-  if (!old) return
-  if (old.payload !== payload) return { pending: true }
-  const value = old.destination
-  if (typeof value !== 'string') return
-  if (value.startsWith('/')) return { to: value }
-  if (value.startsWith('{')) return JSON.parse(value) as Answer
+  result: Answer,
+): Promise<Answer> {
+  if (result.to && !result.to.includes('?erro=')) {
+    const saved = await engine.run(
+      saveEditReceipt(identity, {
+        payload,
+        destination: JSON.stringify(result),
+      }),
+    )
+    if (saved.exitCode !== 0 || !saved.output) return { pending: true }
+  }
+  return result
 }
 function matches(edit: Edit, current: string) {
   return edit.version === current || edit.version === digest(current)
@@ -195,14 +196,6 @@ function changeExisting(
   })
   return applyListEdit(data, owner, engine)
 }
-const actions = new Set([
-  'nota',
-  'registrar',
-  'vez',
-  'nao-vi',
-  'quero-ver',
-  'tirar-da-lista',
-])
 function watchApplied(input: FilmEdit['input'], viewer: FilmPageViewer) {
   if (input.action === 'vez') return sameWatch(input, viewer)
   return (
@@ -291,7 +284,7 @@ async function filmPageChange(
   { engine, owner }: Caller,
 ): Promise<Answer> {
   const { film, input } = edit
-  if (!actions.has(input.action ?? '')) return { pending: true }
+  if (!personalAction(input)) return { pending: true }
   const page = await engine.run(filmPage({ id: film, viewer: owner.person }), {
     owner: owner.person,
   })
@@ -329,8 +322,12 @@ async function galleryChange(
     person: owner.person,
     author: { name: owner.name, email: owner.email },
   }
-  if (input.gallery === 'list')
+  if (
+    input.gallery === 'list' &&
+    (input.action === 'quero-ver' || input.action === 'tirar-da-lista')
+  )
     return galleryList(edit, engine, by, state.watchlist ?? null)
+  if (input.gallery !== 'seen') return { pending: true }
   return gallerySeen(edit, engine, by, state.seen ?? null)
 }
 type Author = Parameters<typeof mark>[1]
@@ -346,7 +343,11 @@ async function galleryList(
   if ((watchlist === 'filmes') === on) return { to, gallery: { watchlist } }
   const version = JSON.stringify(watchlist)
   if (!matches(edit, version))
-    return { conflict: digest(version), current: watchlist ?? 'Fora da lista' }
+    return {
+      conflict: digest(version),
+      current:
+        watchlist === 'filmes' ? 'Finder' : (watchlist ?? 'Fora da lista'),
+    }
   return galleryAnswer(to, await toggle(engine, by, { film, on }))
 }
 function galleryAnswer(
@@ -365,6 +366,8 @@ async function gallerySeen(
 ): Promise<Answer> {
   const { film, input } = edit
   const to = '/filme/' + film
+  if (input.action === 'desfazer')
+    return undoSeen(edit, engine, by, seen, input.undo)
   const asked = parseSeen({ film, rating: input.rating, undo: [] })
   if (asked?.kind !== 'mark') return { pending: true }
 
@@ -386,4 +389,26 @@ function sameMark(
 }
 function stamp(seen: number | 'seen' | null) {
   return typeof seen === 'number' ? 'Nota ' + seen : seen ? 'Já vi' : 'Não vi'
+}
+
+async function undoSeen(
+  edit: FilmEdit,
+  engine: Engine,
+  by: Author,
+  seen: number | 'seen' | null,
+  tokens: string,
+): Promise<Answer> {
+  const { film } = edit
+  const to = '/filme/' + film
+
+  const request = parseSeen({
+    film,
+    rating: undefined,
+    undo: tokens?.split(',') ?? [],
+  })
+  if (request?.kind !== 'undo') return { pending: true }
+  const version = JSON.stringify(seen)
+  if (!matches(edit, version))
+    return { conflict: digest(version), current: stamp(seen) }
+  return galleryAnswer(to, await undoGalleryMark(engine, by, request.tokens))
 }

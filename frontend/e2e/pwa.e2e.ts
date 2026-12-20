@@ -86,6 +86,7 @@ test(
       .click()
     await expect(page.getByText(/Dados do cartão/)).toBeVisible()
     await snap(page, info, 'offline-card')
+    await expect(page.locator('main section')).toContainText('2019')
     await expect(page.getByRole('button', { name: 'Voltar' })).toBeVisible()
     await context.setOffline(false)
     await page.getByRole('button', { name: 'Tentar de novo' }).click()
@@ -147,7 +148,11 @@ test.describe('client navigation', () => {
     await loginAsBruno(page)
     await page.goto('/voce')
     await page.clock.install()
-    await page.route('**/_serverFn/**', () => {})
+    const stalled = Promise.withResolvers<void>()
+    await page.route('**/_serverFn/**', async (route) => {
+      await stalled.promise
+      await route.continue()
+    })
     const request = page.waitForRequest('**/_serverFn/**')
     await tab(page, 'Explorar').click()
     await request
@@ -155,6 +160,8 @@ test.describe('client navigation', () => {
     await page.clock.fastForward(3000)
     await expect(page.getByText('A página está demorando.')).toBeVisible()
     await page.clock.fastForward(7000)
+    await expect(page).toHaveURL(/\/voce$/)
+    stalled.resolve()
     await expect(page.getByText('O tempo de espera acabou.')).toBeVisible()
     await page.getByRole('button', { name: 'Voltar', exact: true }).click()
     await expect(page).toHaveURL(/\/voce$/)
@@ -381,4 +388,37 @@ test('desktop leaves installation to the browser', async ({ page }) => {
     ),
   )
   expect(allowed).toBe(true)
+})
+
+test('locked edits require a logout decision without showing their content', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  await reactHydrated(page.getByRole('button', { name: 'Sair', exact: true }))
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'finder.edits.v1.private',
+      JSON.stringify({
+        person: 'bruno',
+        id: 'private',
+        film: 'tt9000601',
+        input: { title: 'Segredo', action: 'registrar' },
+      }),
+    )
+    localStorage.setItem('finder.edits.locked', 'bruno')
+    window.dispatchEvent(new Event('finder-edits'))
+  })
+  const leave = page.getByRole('button', { name: 'Sair', exact: true })
+  await leave.click()
+  await expect(page.getByText('Cancelar', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Segredo/)).toHaveCount(0)
+  await snap(page, info, 'locked-logout')
+  await page.getByText('Cancelar', { exact: true }).click()
+  await leave.click()
+  await page.getByText('Descartar e sair').click()
+  await expect(page).not.toHaveURL(/\/voce$/)
+  expect(
+    await page.evaluate(() => localStorage.getItem('finder.edits.v1.private')),
+  ).toBeNull()
 })

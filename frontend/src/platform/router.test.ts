@@ -738,10 +738,10 @@ describe('pwa', () => {
       expect(response?.headers.get('service-worker-allowed')).toBe('/')
     })
 
-    it('keeps only the offline fallback and push handlers, without precaching assets or fonts', async () => {
+    it('ships push handlers and the offline fallback', async () => {
       const source = await get('/sw.js')!.text()
 
-      expect(source).toContain("const CACHE = 'filmes-offline'")
+      expect(source).toContain('const ASSETS = ')
       expect(source).toContain("'/sem-conexao'")
       expect(source).not.toContain('SHELL')
       expect(source).not.toContain("cache: 'reload'")
@@ -843,8 +843,15 @@ describe('pwa', () => {
       signal?: AbortSignal,
     ) => Response | Promise<Response>,
     timeout = (ms: number) => AbortSignal.timeout(ms),
+    update?: string[],
   ) {
-    const source = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
+    const script = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
+    const source = update
+      ? script.replace(
+          /const ASSETS = .*?;/u,
+          'const ASSETS = ' + JSON.stringify(update) + ';',
+        )
+      : script
     const handlers = new Map<string, Handler>()
     let skipped = false
     const fetched: string[] = []
@@ -855,6 +862,7 @@ describe('pwa', () => {
           estimate: async () => ({ quota: 10 * 1024 ** 2, usage: 0 }),
         },
       },
+      registration: { active: !!update },
       location: { origin: ORIGIN },
       addEventListener: (type: string, handler: Handler) =>
         handlers.set(type, handler),
@@ -932,13 +940,27 @@ describe('pwa', () => {
       ])
     })
 
+    it('stages public bundles before activation without changing the active cache', async () => {
+      const asset = '/assets/app-Ab12Cd34.js'
+      const worker = await startWorker(ok, undefined, [asset])
+      worker.caches.stores.set('filmes-old', new Map([['old', 'active']]))
+      await worker.lifecycle('install')
+      expect(worker.caches.stores.get('filmes-old')?.get('old')).toBe('active')
+      expect(await (await worker.get(asset))?.text()).toContain('precached')
+      expect(await worker.get(asset + '?private')).toBeNull()
+      await worker.lifecycle('activate')
+      expect(worker.caches.stores.has('filmes-old')).toBe(false)
+    })
+
     it('precaches only the offline fallback on install, without forcing cache reload', async () => {
       const worker = await startWorker(ok)
       await worker.lifecycle('install')
       expect(worker.skipped()).toBe(false)
 
-      expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
-      expect([...worker.caches.stores.get('filmes-offline')!.keys()]).toEqual([
+      expect([...worker.caches.stores.keys()]).toEqual([
+        expect.stringMatching(/^filmes-offline-/),
+      ])
+      expect([...[...worker.caches.stores.values()][0]!.keys()]).toEqual([
         `${ORIGIN}/sem-conexao`,
       ])
       expect(
@@ -1051,7 +1073,9 @@ describe('pwa', () => {
       await worker.lifecycle('install')
       await worker.lifecycle('activate')
 
-      expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
+      expect([...worker.caches.stores.keys()]).toEqual([
+        expect.stringMatching(/^filmes-offline-/),
+      ])
     })
   })
 })

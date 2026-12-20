@@ -22,6 +22,12 @@ export function OfflinePage() {
           <button type="submit" className={formButtonClass()}>
             {OFFLINE.retry}
           </button>
+          <button
+            type="button"
+            className={formButtonClass({ variant: 'option' })}
+          >
+            Voltar
+          </button>
         </form>
       </main>
     </OutsideShell>

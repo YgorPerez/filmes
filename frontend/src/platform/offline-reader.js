@@ -4,10 +4,9 @@ const main = document.querySelector('main')
 const retry = main.querySelector('button')
 retry.type = 'button'
 retry.onclick = () => location.reload()
-const back = retry.cloneNode()
-back.textContent = 'Voltar'
+const back = main.querySelector('button[type=button]:last-child')
 back.onclick = () => history.back()
-retry.after(back)
+
 function authorized() {
   const path = location.pathname + location.search
   const grant = JSON.parse(sessionStorage.getItem(key) ?? 'null')
@@ -38,11 +37,12 @@ function restore() {
     (/^\/(?:filme|serie)\//u.test(path) &&
       pages.find((item) => item.links.some(([href]) => href === path)))
   if (!source) return
-  const title = page?.title ?? new Map(source.links).get(path)
+  const card = source.links.find(([href]) => href === path)
+  const title = page?.title ?? card?.[1]
   if (!title) return
-  show(title, page, source, person)
+  show(title, page, source, person, card)
 }
-function show(title, page, source, person) {
+function show(title, page, source, person, card) {
   document.title = title
   main.querySelector('h1').textContent = title.replace(/ · Finder$/u, '')
   main.querySelector('p').textContent =
@@ -50,13 +50,14 @@ function show(title, page, source, person) {
     ' em ' +
     new Date(source.at).toLocaleString('pt-BR') +
     ' · Somente leitura'
-  renderContent(page, person)
+  renderContent(page, person, card)
   monitor(source, person, page)
 }
-function renderContent(page, person) {
+function renderContent(page, person, card) {
   const content = document.createElement('section')
   content.style.whiteSpace = 'pre-line'
   if (page) content.append(page.text)
+  else if (card?.[2]) content.append(card[2])
   content.style.overflowWrap = 'anywhere'
   for (const [href, label] of page?.links ?? []) {
     const url = new URL(href, location.origin)

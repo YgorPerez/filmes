@@ -98,6 +98,7 @@ const USERS_TABLES = new Set([
   'household_deepl',
   'household_opensubtitles',
   'household_access',
+  'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',
   'schema_migrations',
 ])

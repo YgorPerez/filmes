@@ -1396,25 +1396,29 @@ type GalleryPosterProps = {
   /** The Indicação's rows (#567); none, no rows. */
   nominate?: NominateMenu
 }
+function posterFacts(film: GalleryFilm) {
+  // Under the Nota prevista order, her previsto takes the IMDb's place
+  // (#1703).
+  return [
+    film.year === undefined ? null : String(film.year),
+    film.imdbRating === undefined || film.predicted !== undefined
+      ? null
+      : GALLERY.imdb(decimalText(film.imdbRating)),
+  ].filter((fact) => fact !== null)
+}
 function GalleryPosterLink({
   film,
   n,
   mark,
   open,
 }: Pick<GalleryPosterProps, 'film' | 'n' | 'mark' | 'open'>) {
-  // Under the Nota prevista order, her previsto takes the IMDb's place
-  // (#1703).
-  const facts = [
-    film.year === undefined ? null : String(film.year),
-    film.imdbRating === undefined || film.predicted !== undefined
-      ? null
-      : GALLERY.imdb(decimalText(film.imdbRating)),
-  ].filter((fact) => fact !== null)
+  const facts = posterFacts(film)
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
       href={filmPath(film.id)}
       onClick={onOpen}
+      data-card-title={film.title}
       aria-label={GALLERY.poster(film.title, film.year ?? null)}
       className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
     >
@@ -1438,12 +1442,15 @@ function GalleryPosterLink({
         {film.title}
       </span>
       {facts.length > 0 && (
-        <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">
+        <span
+          data-card-fact
+          className="mt-0.5 block text-caption text-fg-2 tabular-nums"
+        >
           {facts.join(' · ')}
         </span>
       )}
       {film.predicted && (
-        <span className="mt-0.5 block text-caption tabular-nums">
+        <span data-card-fact className="mt-0.5 block text-caption tabular-nums">
           <PredictedFact
             value={film.predicted.value}
             confidence={film.predicted.confidence}

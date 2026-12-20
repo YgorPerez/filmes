@@ -8,29 +8,32 @@ const key = 'finder.pages.v1'
 const week = 7 * 86400000
 const eligible =
   /^\/(?:$|(?:explorar|filme|serie|nome|u|listas|sessoes|casas|lancamentos|amigos|voce)(?:\/|$))/u
-type Saved = {
+type SavedPage = {
   path: string
   at: number
   title: string
   text: string
-  links: [string, string][]
+  links: [string, string, string?][]
 }
-type Shelf = { person: string | null; pages: Saved[] }
+type Shelf = { person: string | null; pages: SavedPage[] }
 
 function destinations(main: Element) {
-  const links = new Map<string, string>()
+  const links = new Map<string, [string, string, string?]>()
   for (const link of main.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (!localPage(link)) continue
-    const label =
-      link.innerText.trim() ||
-      link.getAttribute('aria-label') ||
-      link.querySelector('img')?.alt
-    if (label) links.set(link.pathname + link.search, label)
+    const label = cardLabel(link)
+    const href = link.pathname + link.search
+    const facts = [...link.querySelectorAll<HTMLElement>('[data-card-fact]')]
+      .map((node) => node.innerText.trim())
+      .filter(Boolean)
+      .join(' · ')
+    if (label && (facts || !links.has(href)))
+      links.set(href, facts ? [href, label, facts] : [href, label])
   }
-  return [...links].slice(0, 150)
+  return [...links.values()].slice(0, 150)
 }
 
-function capture(path: string): Saved | null {
+function capture(path: string): SavedPage | null {
   const main =
     document.querySelector('main') ?? document.querySelector('#conteudo')
   if (!main || !eligible.test(location.pathname)) return null
@@ -54,7 +57,7 @@ function capture(path: string): Saved | null {
 }
 
 type Router = ReturnType<typeof useRouter>
-function update(pages: Saved[], router: Router) {
+function update(pages: SavedPage[], router: Router) {
   const { matches } = router.state
   if (matches.some((match) => match.status === 'notFound'))
     return pages.filter((item) => item.path.split('?')[0] !== location.pathname)
@@ -141,4 +144,13 @@ export function listen(router: Router, person: string | null) {
     { signal, capture: true },
   )
   return stop
+}
+
+function cardLabel(link: HTMLAnchorElement) {
+  return (
+    link.dataset.cardTitle ||
+    link.innerText.trim() ||
+    link.getAttribute('aria-label') ||
+    link.querySelector('img')?.alt
+  )
 }
