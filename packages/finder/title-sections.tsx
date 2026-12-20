@@ -63,7 +63,7 @@ export function TitleSections({
   title: string
   registration: ReactNode
   account: PersonalClient
-  children: ReactNode
+  children: (journey: TitlePage['journey']) => ReactNode
   name: string
   person: string
   film: string
@@ -164,6 +164,7 @@ export function TitleSections({
   }
   return (
     <>
+      {children(page?.journey)}
       {(group || !personal || !page?.you?.version) && registration}
       {personal && page?.you?.version && page.kind !== 'show' && (
         <Choice
@@ -184,7 +185,6 @@ export function TitleSections({
             save={run}
           />
         )}
-      {children}
       {!page && failedAttempt === attempt && (
         <View className="gap-2">
           <Text className={quiet}>

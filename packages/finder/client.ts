@@ -77,6 +77,7 @@ export function updateLibrary(
 }
 
 export type Episode = {
+  playable?: boolean
   still?: string
   synopsis?: string
   episode: string

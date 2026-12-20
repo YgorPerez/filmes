@@ -1318,6 +1318,7 @@ export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
         {
           household: p.household,
           position: p.position,
+          ...(p.episode && { episode: p.episode }),
           // The poster's bar: only strictly between 0 and 1, and none once
           // she removed the title from Continuar assistindo (#2030).
           ...(fraction !== undefined && !p.dismissed && { fraction }),

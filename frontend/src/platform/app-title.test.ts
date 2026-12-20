@@ -168,3 +168,14 @@ test('a series rating requires the chosen profile unlock and an integer on the s
   ).toBe(400)
   expect((await api('acao', token, body)).status).toBe(200)
 })
+
+test('the paired title follows the chosen profile’s watched episodes', async () => {
+  const { api, deviceToken, show, report } = await pairedEpisodes(useFixture())
+  const read = async () =>
+    (await api('titulo', deviceToken, { person: 'iara', film: show })).json()
+  expect(await read()).toMatchObject({ journey: { next: 'T1E1', watched: [] } })
+  await report(['iara'])
+  expect(await read()).toMatchObject({
+    journey: { next: 'T2E2', watched: ['tt9050713'] },
+  })
+})

@@ -1,3 +1,4 @@
+import { readShowJourney } from './title-page'
 import {
   resolveAddon,
   torrentSources,
@@ -2669,6 +2670,35 @@ function syncDetails(body: Record<string, unknown>) {
   return { at, completed, rating, membership }
 }
 
+/** Keep the whole catalog for marking history. Only the initial list
+ * needs availability, a season refresh just adds stills and synopses. */
+async function pairedEpisodes(
+  engine: Engine,
+  token: string,
+  person: string,
+  show: string,
+  season?: number,
+) {
+  const catalog = await engine.run(tvEpisodes(token, person, show, season))
+  if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
+  const profiles = await engine.run(tvProfiles(token))
+  if (profiles.exitCode !== 0) return result(profiles)
+  const { household } = profiles.output
+  const grant = await engine.run(playbackCredential(household, [person], token))
+  const available = episodeAvailability()
+  return response({
+    ...catalog.output,
+    episodes: catalog.output.episodes.map((item) => ({
+      ...item,
+      playable:
+        grant.exitCode === 0 &&
+        !!item.season &&
+        !!item.number &&
+        available(household, show, item.season, item.number, grant.output),
+    })),
+  })
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
@@ -2680,7 +2710,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof show === 'string' &&
     (season === undefined ||
       (typeof season === 'number' && Number.isSafeInteger(season)))
-      ? result(await engine.run(tvEpisodes(token, person, show, season)))
+      ? pairedEpisodes(engine, token, person, show, season)
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&
@@ -3656,6 +3686,12 @@ async function browserSeries(
   return { rows, seasons, enabled: false }
 }
 
+function browserFilters(explore: string, group?: StoredGroup) {
+  const filters = Object.fromEntries(new URLSearchParams(explore))
+  if (!group && filters.grupo && filters.tipo !== 'serie') return
+  return filters
+}
+
 /** Explorar on a shared browser: the page of the filters, with what the
  * chooser left half watched for the cards (#1973). */
 async function exploreView<
@@ -3663,24 +3699,27 @@ async function exploreView<
   S extends object,
 >(
   entry: SharedSession,
-  ask: { person: string; session: string; explore: string; chooser: string },
+  ask: {
+    person: string
+    session: string
+    explore: string
+    chooser: string
+    film?: string
+  },
   casa: C,
   { group, selection }: { group: StoredGroup | undefined; selection: S },
 ) {
   const engine = appEngine()
   const picker = { ...casa, selected: null }
-  const filters = Object.fromEntries(new URLSearchParams(ask.explore))
-  if (!group && filters.grupo && filters.tipo !== 'serie') return picker
+  const filters = browserFilters(ask.explore, group)
+  if (!filters) return picker
   const page = await discovery(engine, ask.person, filters, casa, group)
   if (page === false) return picker
   if (page && 'locked' in page) return { ...picker, locked: page.locked }
   const ids = discoveryAttendees(group, ask.person, filters.grupo)
   entry.discovery = { attendees: ids, session: ask.session }
   const groupShelf = group !== undefined && group.explore === undefined
-  const progress = await engine.run(
-    sharedProgress(entry.access, ask.chooser, episodeAvailability()),
-  )
-  const unfinished = progress.exitCode === 0 ? progress.output : []
+  const unfinished = await unfinishedTitles(engine, entry, ask.chooser)
   return {
     ...casa,
     selected: {
@@ -3688,9 +3727,30 @@ async function exploreView<
       shelves: [],
       page,
       groupShelf,
+      journey: await browserJourney(ask.film, ask.chooser, page?.films ?? []),
       home: { unfinished },
     },
   }
+}
+
+async function unfinishedTitles(
+  engine: Engine,
+  entry: SharedSession,
+  chooser: string,
+) {
+  const progress = await engine.run(
+    sharedProgress(entry.access, chooser, episodeAvailability()),
+  )
+  return progress.exitCode === 0 ? progress.output : []
+}
+
+async function browserJourney(
+  film: string | undefined,
+  person: string,
+  titles: readonly BrowserTitle[],
+) {
+  if (!film || !titles.some((t) => t.id === film && t.kind === 'show')) return
+  return readShowJourney(appEngine(), film, person)
 }
 
 export async function householdView(
@@ -3734,20 +3794,75 @@ export async function householdView(
   )
   const selection = { viewers, session, chooser, page: undefined, seasons }
   if (explore !== undefined)
-    return exploreView(entry, { person, session, explore, chooser }, casa, {
-      group,
-      selection,
-    })
-  const useSaved = mode === 'saved' && !film
-  const home = { scope, chooser, enabled, group }
+    return exploreView(
+      entry,
+      { person, session, explore, chooser, film },
+      casa,
+      {
+        group,
+        selection,
+      },
+    )
+  return homeView(entry, casa, selection, {
+    home: { scope, chooser, enabled, group },
+    rows,
+    film,
+    useSaved: mode === 'saved' && !film,
+  })
+}
+
+async function homeView<C extends object, S extends object>(
+  entry: SharedSession,
+  casa: C,
+  selection: S,
+  {
+    home,
+    rows,
+    film,
+    useSaved,
+  }: {
+    home: Parameters<typeof sessionHome>[1]
+    rows: Awaited<ReturnType<typeof browserSeries>>['rows']
+    film?: string
+    useSaved: boolean
+  },
+) {
   const { own, cached } = await sessionHome(entry, home, useSaved)
   if (!own) return null
   const shelves = [...own.shelves, ...rows]
   return {
     ...casa,
     ...(cached && { refreshId: crypto.randomUUID() }),
-    selected: { ...selection, shelves, home: own.home },
+    selected: {
+      ...selection,
+      shelves,
+      home: own.home,
+      journey: await homeJourney(
+        film,
+        home.chooser,
+        shelves,
+        own.home.unfinished,
+        home.group,
+      ),
+    },
   }
+}
+
+type BrowserTitle = { id: string; kind?: string }
+
+function homeJourney(
+  film: string | undefined,
+  chooser: string,
+  shelves: readonly { films: readonly BrowserTitle[] }[],
+  unfinished: readonly BrowserTitle[],
+  group: StoredGroup | undefined,
+) {
+  if (!film) return
+  return browserJourney(film, chooser, [
+    ...shelves.flatMap((row) => row.films),
+    ...unfinished,
+    ...(group?.films ?? []),
+  ])
 }
 
 async function sessionHome(
