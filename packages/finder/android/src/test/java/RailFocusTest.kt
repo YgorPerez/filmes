@@ -62,4 +62,19 @@ class RailFocusTest {
         assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
         assertSame(first, root.findFocus())
     }
+
+    @Test fun rightFromKeyboardEdgeFindsIncomingResultsAndLeftReturnsToThatKey() {
+        val key = item("keyboard/edge/F")
+        val right = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(key.requestFocus())
+        assertFalse(rail.dispatchKeyEvent(right))
+        val result = item("search/first")
+        assertSame(key, root.findFocus())
+        assertTrue(rail.dispatchKeyEvent(right))
+        assertSame(result, root.findFocus())
+        val next = item("search/result")
+        assertTrue(next.requestFocus())
+        assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertSame(key, root.findFocus())
+    }
 }

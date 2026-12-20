@@ -48,3 +48,12 @@ export function searchEntry(search: Search, television: boolean) {
   if (search.filters) return search.fromHome ? 'focus' : 'field'
   return !search.films?.length && !search.query ? 'focus' : 'field'
 }
+
+export function pressSearchKey(field: TitleSearchField, key: string) {
+  if (key === 'Buscar') return field.search()
+  if (key === 'Limpar') return field.change('')
+  if (key === 'Apagar')
+    return field.change(Array.from(field.value).slice(0, -1).join(''))
+  if (field.value.length < 120)
+    field.change(field.value + (key === 'Espaço' ? ' ' : key))
+}
