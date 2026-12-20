@@ -184,47 +184,6 @@ function CopyLink({ href }: { href: string }) {
   )
 }
 
-/** What the sheet holds for a path: the way out first, then the steps. */
-function InstallSteps({
-  path,
-  href,
-}: {
-  path: StepsPath
-  /** This page's address, opened or copied from an in-app browser. */
-  href: string
-}) {
-  return (
-    <div className="flex flex-col gap-6">
-      {path === 'in-app-ios' && <CopyLink href={href} />}
-      <StepList steps={STEPS[path]} />
-    </div>
-  )
-}
-
-/** The sheet with the steps of a path. */
-function InstallSheet({
-  path,
-  href,
-  open,
-  onClose,
-}: {
-  path: StepsPath
-  href: string
-  open: boolean
-  onClose: () => void
-}) {
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={COPY.sheet.title}
-      description={LEADS[path]}
-    >
-      <InstallSteps path={path} href={href} />
-    </Sheet>
-  )
-}
-
 function useInstall(): {
   path: InstallPath
   start: () => void
@@ -235,12 +194,17 @@ function useInstall(): {
   const start = () => setHref(window.location.href)
   const sheet =
     path !== 'ios' && path !== 'in-app-ios' ? null : (
-      <InstallSheet
-        path={path}
-        href={href}
+      <Sheet
         open={!!href}
         onClose={() => setHref('')}
-      />
+        title={COPY.sheet.title}
+        description={LEADS[path]}
+      >
+        <div className="flex flex-col gap-6">
+          {path === 'in-app-ios' && <CopyLink href={href} />}
+          <StepList steps={STEPS[path]} />
+        </div>
+      </Sheet>
     )
   return { path, start, sheet }
 }
@@ -282,7 +246,7 @@ function AndroidInstall({
 }) {
   const hidden = useSyncExternalStore(subscribe, blocked, () => true)
   const [later, setLater] = useState(false)
-  const { data: ready, isSuccess } = useQuery({
+  const { data: ready } = useQuery({
     queryKey: [apk],
     retry: false,
     staleTime: 0,
@@ -293,17 +257,16 @@ function AndroidInstall({
         redirect: 'error',
         cache: 'no-store',
         signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      })
+      }).catch(() => null)
       return (
-        response.status === 200 &&
+        response?.status === 200 &&
         response.headers.get('content-type')?.split(';')[0] ===
           'application/vnd.android.package-archive' &&
         Number(response.headers.get('content-length')) > 0
       )
     },
   })
-  if (!isSuccess || !ready || later || ((migration || !row) && hidden))
-    return null
+  if (!ready || later || ((migration || !row) && hidden)) return null
   const Tag = row ? 'li' : 'aside'
   return (
     <Tag className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">

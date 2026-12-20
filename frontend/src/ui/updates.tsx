@@ -3,7 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import { syncingEdits, hasPendingEdits } from '#/content/edits'
 import { submitting } from './mutation-submit'
 import { buttonClass } from './ds/button-class'
-import { WebVersion, History, News } from './releases'
+import { WebVersion, News } from './releases'
 
 const failed = 'Não foi possível verificar. Tente de novo com conexão.'
 const blocked =
@@ -48,13 +48,14 @@ export function Updates() {
     void navigator.serviceWorker?.ready.then((reg) => {
       if (signal.aborted) return
       function observe() {
+        const worker = reg.installing ?? reg.waiting
         const refresh = () => {
           setWaiting(reg.waiting)
           if (reg.waiting) setMessage('')
+          else if (worker?.state === 'redundant') setMessage(failed)
         }
         refresh()
-        reg.installing?.addEventListener('statechange', refresh, { signal })
-        reg.waiting?.addEventListener('statechange', refresh, { signal })
+        worker?.addEventListener('statechange', refresh, { signal })
       }
       observe()
       reg.addEventListener('updatefound', observe, { signal })
@@ -67,17 +68,12 @@ export function Updates() {
   async function check() {
     const reg = await navigator.serviceWorker.register('/sw.js')
     await reg.update()
-    if (reg.installing) {
-      const worker = reg.installing
-      await new Promise<void>((resolve, reject) => {
-        worker.addEventListener('statechange', () => {
-          if (worker.state === 'redundant') reject(Error('Install failed'))
-          else if (worker.state !== 'installing') resolve()
-        })
-      })
-    }
-    setWaiting(reg.waiting)
-    if (!reg.waiting) setMessage('Você está na versão mais recente.')
+    if (!reg.waiting)
+      setMessage(
+        reg.installing
+          ? 'Preparando atualização…'
+          : 'Você está na versão mais recente.',
+      )
   }
   async function apply(worker: ServiceWorker) {
     const path = location.href
@@ -100,10 +96,6 @@ export function Updates() {
     <section aria-label="Atualizações" className="grid gap-sm text-body-m">
       <News />
       <WebVersion />
-      <details>
-        <summary className="cursor-pointer py-2">Histórico de versões</summary>
-        <History />
-      </details>
       {waiting && (
         <p>
           Atualização pronta. Ela será aplicada quando você fechar todas as abas

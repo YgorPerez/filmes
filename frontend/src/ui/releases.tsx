@@ -12,9 +12,15 @@ const current = releases.length
 
 export function WebVersion() {
   return (
-    <h2 className="text-title-s">
-      Finder Web · Versão {current} ({import.meta.env.FINDER_BUILD})
-    </h2>
+    <>
+      <h2 className="text-title-s">
+        Finder Web · Versão {current} ({import.meta.env.FINDER_BUILD})
+      </h2>
+      <details>
+        <summary className="cursor-pointer py-2">Histórico de versões</summary>
+        <History />
+      </details>
+    </>
   )
 }
 
@@ -43,7 +49,7 @@ function subscribe(refresh: () => void) {
   }
 }
 
-export function History({ since = 0 }: { since?: number }) {
+function History({ since = 0 }: { since?: number }) {
   return (
     <ul className="grid gap-sm text-body-m">
       {releases
