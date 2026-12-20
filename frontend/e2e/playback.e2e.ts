@@ -3318,3 +3318,121 @@ test('a legally restricted file offers neither retry nor external playback', asy
   await expect(page.getByRole('link', { name: /VLC/ })).toHaveCount(0)
   expect(calls).toBe(1)
 })
+
+for (const cancel of [false, true]) {
+  test(`initial recovery ${cancel ? 'cancels during the second resolver request' : 'opens only the third compatible file'}`, async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    const requests: string[][] = []
+    let release = () => {}
+    const held = new Promise<void>((done) => {
+      release = done
+    })
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { failedFiles } = route.request().postDataJSON() as {
+        failedFiles: string[]
+      }
+      requests.push(failedFiles)
+      const n = requests.length
+      if (n === 2 && cancel) await held
+      return route.fulfill({
+        json:
+          n < 3
+            ? {
+                advance: {
+                  next: n,
+                  fileId: String(n),
+                  reason: n === 1 ? 'file_restricted' : 'no_source',
+                  remaining: 3 - n,
+                },
+              }
+            : {
+                next: 3,
+                fileId: 'third',
+                remaining: 0,
+                sources: [2, 3],
+                url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=third`,
+              },
+      })
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    if (cancel) {
+      await expect(page.getByText(/tentativa 2/)).toBeVisible()
+      await snap(page, info, 'cancel-resolver')
+      const aborted = page.waitForEvent('requestfailed', (req) =>
+        req.url().endsWith('/resolver'),
+      )
+      await page
+        .getByRole('button', { name: 'Cancelar', exact: true })
+        .press('Enter')
+      release()
+      await aborted
+      await expect(video).toHaveCount(0)
+      expect(requests).toEqual([[], ['1']])
+    } else {
+      await expect(video).toHaveAttribute('src', /file=third/)
+      await video.dispatchEvent('error')
+      await expect(
+        page.getByRole('link', { name: 'Abrir no VLC' }),
+      ).toHaveAttribute('href', /file=third/)
+      expect(requests).toEqual([[], ['1'], ['1', '2']])
+    }
+  })
+}
+
+test('two media errors keep the position on the third file and exhaust without another request', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const requests: string[][] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { failedFiles } = route.request().postDataJSON() as {
+      failedFiles: string[]
+    }
+    requests.push(failedFiles)
+    const order = requests.length === 1 ? ['a', 'b', 'c'] : ['b', 'c', 'a']
+    const fileId = order.find((id) => !failedFiles.includes(id))!
+    return route.fulfill({
+      json: {
+        fileId,
+        next: order.indexOf(fileId) + 1,
+        remaining: 3 - requests.length,
+        sources: [1, 2, 3],
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+      },
+    })
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  for (const file of ['a', 'b', 'c']) {
+    await expect(video).toHaveAttribute('src', new RegExp('file=' + file))
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThan(0)
+    if (file === 'a')
+      await video.evaluate((v: HTMLVideoElement) => {
+        v.pause()
+        v.currentTime = 13
+      })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThanOrEqual(13)
+    await video.dispatchEvent('error')
+  }
+  await expect(
+    page.getByRole('link', { name: 'Abrir no VLC' }),
+  ).toHaveAttribute('href', /file=c/)
+  expect(requests).toEqual([[], ['a'], ['a', 'b']])
+})

@@ -138,6 +138,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client
         }
+        if (action == "resolver") builder.tag(this)
         return transport.newCall(builder.build()).execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
@@ -155,6 +156,13 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null)
             }
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
+        }
+    }
+
+    fun cancelResolution() {
+        val dispatcher = resolver.dispatcher
+        for (call in dispatcher.runningCalls() + dispatcher.queuedCalls()) {
+            if (call.request().tag() === this) call.cancel()
         }
     }
 

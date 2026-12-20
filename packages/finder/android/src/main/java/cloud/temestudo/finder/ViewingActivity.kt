@@ -97,7 +97,7 @@ open class ViewingActivity : Activity() {
     private var trace = PlaybackTrace()
     internal fun diagnostics() = trace.read()
     private var operation = "start"
-    private var resolution = 0
+    @Volatile private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
     private val nextEpisode = NextEpisode(this, main, ::report)
@@ -231,6 +231,7 @@ open class ViewingActivity : Activity() {
         if (recovering) return
         if (ahead > 0) loading.buffer(percent.toInt(), sourceNote)
         else loading.connect(sourceNote)
+        cancelAction()
     }
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
@@ -273,7 +274,7 @@ open class ViewingActivity : Activity() {
         }
         if (replacing) return
         // Her own choice starts the count of files that did not open again.
-        deviceTried = 0
+        resetAttempts()
         stalls = 0
         recovering = false
         if (choices.none { it != active }) return retrySource()
@@ -788,6 +789,9 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
+        if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus()) &&
+            event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
+            return super.dispatchKeyEvent(event)
         if (loading.startupKey(event, overlay.locked || overlay.panel.isOpen || nextEpisode.offered)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
@@ -946,6 +950,34 @@ open class ViewingActivity : Activity() {
     /** Sources of this play that did not open on the device (#2092). */
     private val failedFiles = mutableSetOf<String>()
     private var deviceTried = 0
+    private var remaining = Int.MAX_VALUE
+    private var attemptedLinks = JSONArray()
+    @Volatile private var opening: okhttp3.Call? = null
+    private val preparingFiles = mutableSetOf<String>()
+    private val blockedFiles = mutableSetOf<String>()
+    private var terminalReason = "no_source"
+
+    private fun resetAttempts() {
+        deviceTried = 0
+        remaining = Int.MAX_VALUE
+        preparingFiles.clear()
+        terminalReason = "no_source"
+    }
+
+    private fun countCandidate(data: JSONObject) {
+        val available = data.optInt("remaining", data.optJSONArray("sources")?.length()?.minus(1) ?: 0)
+        remaining = minOf(remaining - 1, available)
+    }
+
+    private fun cancelAction() {
+        loadingChoice = Pair({
+            ++resolution
+            finish()
+        }, null)
+        loading.action.text = "Cancelar"
+        loading.action.visibility = View.VISIBLE
+        if (isTelevision()) loading.action.requestFocus()
+    }
     private var stalls = 0
     private var stallWatch = StallWatch()
     private var playingSource: Source? = null
@@ -979,7 +1011,7 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         trace.media(stalled = true)
-        if (manualRecovery || !PlaybackRecovery.tryNextSource(deviceTried + 1)) {
+        if (manualRecovery || (remaining <= 0 && deviceTried > 0)) {
             savePosition()
             rememberFailure(source.data)
             stopSource()
@@ -996,7 +1028,7 @@ open class ViewingActivity : Activity() {
             return
         }
         stopSource()
-        if (stalls == 2 && deviceTried == 0 && choices.any { it > source.next }) {
+        if (remaining > 0) {
             fellBack = true
             deviceTried++
             rememberFailure(source.data)
@@ -1004,6 +1036,7 @@ open class ViewingActivity : Activity() {
             resolve(titleId, source.next)
             recoveryActions()
         } else {
+            rememberFailure(source.data)
             active = source.next
             loading.message("A reprodução parou de avançar.")
             recoveryActions()
@@ -1123,9 +1156,11 @@ open class ViewingActivity : Activity() {
         checkpoint = null
         unsaved = false
         failedFiles.clear()
+        blockedFiles.clear()
+        attemptedLinks = JSONArray()
         external = null
         manualRecovery = false
-        deviceTried = 0
+        resetAttempts()
         stalls = 0
         recovering = false
         sourceNote = null
@@ -1196,7 +1231,7 @@ open class ViewingActivity : Activity() {
 
     private fun retrySource(from: Int, choice: Int?) {
         operation = "retry"
-        deviceTried = 0
+        resetAttempts()
         stalls = 0
         resolve(titleId, from, choice)
     }
@@ -1208,6 +1243,7 @@ open class ViewingActivity : Activity() {
 
     private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
         if (ended) return
+        if (manual) resetAttempts()
         nextEpisode.clear()
         val request = ++resolution
         val phone = phone
@@ -1215,15 +1251,18 @@ open class ViewingActivity : Activity() {
         if (controls.prepared == null) {
             showTransport()
             stopSource()
-            loading.search()
+            loading.search(PlaybackRecovery.attemptNote(deviceTried + 1))
+            cancelAction()
         }
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
             .put("from", from)
         manualRecovery = manual && controls.prepared == null
-        if (manualRecovery) body.put("manual", true)
-        val excluded = if (manual) emptySet() else failedFiles.toSet()
-        body.put("failedFiles", JSONArray(excluded))
+        if (manual) body.put("manual", true)
+        val excluded = if (manual) emptySet() else failedFiles + preparingFiles
+        body.put("failedFiles", JSONArray(excluded)).put("step", true)
+        body.put("blocked", JSONArray(blockedFiles))
+        if (!manual) body.put("links", attemptedLinks)
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
@@ -1243,13 +1282,16 @@ open class ViewingActivity : Activity() {
                     for (i in 0 until files.length()) failedFiles.add(files.getString(i))
                 }
                 // The play says what it switched on its own (#2092).
-                deviceTried += response?.optInt("skipped") ?: 0
+                deviceTried += response.optInt("skipped")
                 if (sourceNote != PlaybackRecovery.Position.FROM_START)
                     sourceNote = PlaybackRecovery.switchedNote(deviceTried)
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
-                    if (choice != null && response?.optString("error") == "no_source") return resolve(id, 0)
+                    if (choice != null && response?.optString("error") == "no_source") {
+                        remaining = Int.MAX_VALUE
+                        return resolve(id, 0)
+                    }
                     active = 0
                     exhausted = true
                     report()
@@ -1273,8 +1315,36 @@ open class ViewingActivity : Activity() {
                 }
                 return@requestSource
             }
+            val advance = response?.optJSONObject("advance")
+            if (advance != null) {
+                val file = advance.optString("fileId")
+                if (manual || file.isBlank() || file in excluded) return@requestSource accept(JSONObject().put("error", "no_source"))
+                countCandidate(advance)
+                deviceTried++
+                attemptedLinks = advance.optJSONArray("links") ?: attemptedLinks
+                when (advance.optString("reason")) {
+                    "preparing" -> {
+                        preparingFiles.add(file)
+                        terminalReason = "preparing"
+                    }
+                    "file_restricted" -> {
+                        blockedFiles.add(file)
+                        failedFiles.add(file)
+                        if (terminalReason != "preparing") terminalReason = "file_restricted"
+                    }
+                    else -> failedFiles.add(file)
+                }
+                if (remaining <= 0) return@requestSource accept(JSONObject().put("error", terminalReason))
+                operation = "replacement"
+                return@requestSource resolve(id, advance.getInt("next"), choice)
+            }
             val torrent = response?.optJSONObject("torrent")
             if (response == null || !response.has("url") && torrent == null) return@requestSource accept(response)
+            val fileId = response.optString("fileId")
+            if (fileId in blockedFiles || fileId in excluded || (fileId.isBlank() && response.optInt("next") <= from))
+                return@requestSource accept(JSONObject().put("error", "no_source"))
+            countCandidate(response)
+            stalls = 0
             if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
             openTorrent(response, torrent) { opened ->
                 if (!current()) return@openTorrent false
@@ -1284,7 +1354,8 @@ open class ViewingActivity : Activity() {
                     // A dead torrent: the next source may have peers.
                     else -> {
                         rememberFailure(response)
-                        if (PlaybackRecovery.tryNextSource(++deviceTried) && !manualRecovery) resolve(id, response.getInt("next"))
+                        deviceTried++
+                        if (remaining > 0 && !manual) resolve(id, response.getInt("next"), choice)
                         else accept(JSONObject().put("error", "no_source"))
                     }
                 }
@@ -1306,10 +1377,19 @@ open class ViewingActivity : Activity() {
         }
         if (controls.prepared == null) {
             loading.sourceType = "torrent"
-            loading.connect()
+            loading.connect(PlaybackRecovery.attemptNote(deviceTried + 1))
+            cancelAction()
         }
+        val version = resolution
         torrentWorker.execute {
-            val url = runCatching { engine.open(torrent) }
+            if (ended || version != resolution) return@execute
+            val url = runCatching {
+                engine.open(torrent) { call ->
+                    opening = call
+                    if (ended || version != resolution) call.cancel()
+                }
+            }
+            opening = null
             main.post {
                 if (url.isSuccess) heldTorrents += torrent.getString("infoHash").lowercase()
                 val opened: Any = url.map { JSONObject(response.toString()).put("url", it) }.getOrElse { it }
@@ -1430,7 +1510,7 @@ open class ViewingActivity : Activity() {
         if (controls.prepared != null) stopSource()
         loading.sourceType = if (source.torrent != null) "torrent" else "direct"
         loading.connect(sourceNote)
-        recoveryActions()
+        if (recovering) recoveryActions() else cancelAction()
         val version = generation
         val next = source.next
         choices = source.choices
@@ -1460,7 +1540,10 @@ open class ViewingActivity : Activity() {
                     return@post
                 }
                 val direct = source.direct
-                if (direct == null) rememberFailure(source.data)
+                if (direct == null) {
+                    rememberFailure(source.data)
+                    deviceTried++
+                }
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
                     val plain = JSONObject(source.data.toString()).put("url", direct)
@@ -1469,9 +1552,9 @@ open class ViewingActivity : Activity() {
                     stopSource()
                     load(id, source.copy(data = plain, url = direct), restore)
                 } else if (restore == null &&
-                    (!PlaybackRecovery.tryNextSource(++deviceTried) || manualRecovery)
+                    (remaining <= 0 || manualRecovery)
                 ) {
-                    // A few files that did not open are switched on their own; then she chooses (#2092).
+
                     stopSource()
                     val recovery = PlaybackRecovery.resolver(
                         "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
@@ -1558,11 +1641,13 @@ open class ViewingActivity : Activity() {
         operation = "selection"
         val restore = checkpoint == null && !unsaved
         worker.execute {
-            if (revoked) return@execute
+            if (ended || request != resolution) return@execute
             fun attempt(step: String): JSONObject {
                 val diagnostic = journey.Attempt(step)
                 return runCatching {
-                    requests.resolve(requireNotNull(token), body, diagnostic).also { diagnostic.finish() }
+                    requests.resolve(requireNotNull(token), body, diagnostic).also {
+                        diagnostic.finish(it.optJSONObject("advance")?.optString("reason"))
+                    }
                 }.getOrElse { failure ->
                     val answer = failedSource(failure)
                     diagnostic.finish(answer.optString("error"), failure is PlaybackFailure && failure.parsed)
@@ -1589,6 +1674,7 @@ open class ViewingActivity : Activity() {
             }
             val source = if (!revoked && !ended && request == resolution &&
                 !body.optBoolean("manual") && first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt("retry") else first
+            if (ended || request != resolution) return@execute
             val found = local || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
@@ -1652,7 +1738,11 @@ open class ViewingActivity : Activity() {
 
     override fun finish() {
         if (isFinishing) return
-        if (::loading.isInitialized) loading.cancel()
+        if (::loading.isInitialized) {
+            opening?.cancel()
+            requests.cancelResolution()
+            loading.cancel()
+        }
         resultPosition()?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", chooser)

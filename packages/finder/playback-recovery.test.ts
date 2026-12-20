@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  AUTOMATIC_SOURCES,
+  attemptNote,
   stallWatch,
   httpFailure,
   RESOLVER_TIMEOUT_MS,
@@ -10,7 +10,6 @@ import {
   RECOVERY_LABELS,
   resolverRecovery,
   switchedNote,
-  tryNextSource,
 } from './playback-recovery.ts'
 
 // The cases the Android player reads too (PlaybackRecoveryTest.kt): what each
@@ -63,7 +62,7 @@ function current() {
   return {
     about:
       'What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).',
-    automaticSources: AUTOMATIC_SOURCES,
+    attempt: attemptNote(3),
     resolverTimeoutMs: RESOLVER_TIMEOUT_MS,
     labels: RECOVERY_LABELS,
     position: POSITION_FAILURE,
@@ -99,8 +98,6 @@ void test('A bad file gives way to the next source; an outage or a refused accou
     ['retry'],
   )
   assert.deepEqual(resolverRecovery('invalid_key').actions, ['casa'])
-  assert.equal(tryNextSource(AUTOMATIC_SOURCES - 1), true)
-  assert.equal(tryNextSource(AUTOMATIC_SOURCES), false)
 })
 
 void test('The switch is said only when a source was skipped', () => {

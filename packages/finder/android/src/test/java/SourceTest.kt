@@ -600,19 +600,19 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilTheLimitThenAsks() {
+    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilExhaustedThenAsks() {
         // #2092: a few files that do not open are switched on their own, then she chooses.
-        for (n in 1..PlaybackRecovery.AUTOMATIC_SOURCES) {
+        for (n in 1..3) {
             phone.answer(source(n).put("manualFallback", true).put("sources", org.json.JSONArray(listOf(1, 2, 3))))
             if (n > 1) assertTrue(screen.allViews.filterIsInstance<TextView>().any {
                 it.text.startsWith(PlaybackRecovery.switchedNote(n - 1)!!)
             })
             error()
-            assertEquals(minOf(n + 1, PlaybackRecovery.AUTOMATIC_SOURCES), phone.resolutions)
+            assertEquals(minOf(n + 1, 3), phone.resolutions)
         }
         assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.text == "Tentamos ${PlaybackRecovery.AUTOMATIC_SOURCES} fontes deste filme e nenhuma abriu."
+            it.text == "Tentamos 3 fontes deste filme e nenhuma abriu."
         })
         controller.destroy()
     }
@@ -1444,14 +1444,40 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun automaticReplacementMayMoveBeforeTheFailedFileButStopsAtTheBound() {
-        phone.answer(source(2).put("fileId", "broken"))
+    @Test fun automaticReplacementMayMoveBeforeTheFailedFileAndReachAThirdFile() {
+        phone.answer(source(2).put("fileId", "broken").put("remaining", 2))
         ready()
         error()
-        phone.answer(source(1).put("fileId", "backup"))
+        phone.answer(source(1).put("fileId", "backup").put("remaining", 1))
         ready()
         assertEquals("https://fixture.test/1", player.url)
         error()
+        assertEquals(3, phone.resolutions)
+        phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")).put("fileId", "third").put("remaining", 0))
+        ready()
+        assertEquals("https://fixture.test/3", player.url)
+        error()
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Test fun phoneCancelDuringResolutionIgnoresTheLateAnswer() = cancelDuringResolution(false)
+
+    @Test fun tvCancelDuringResolutionIgnoresTheLateAnswer() = cancelDuringResolution(true)
+
+    private fun cancelDuringResolution(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        phone.answer(JSONObject("""{"advance":{"next":1,"fileId":"blocked","reason":"file_restricted","remaining":2}}"""))
+        assertEquals("""["blocked"]""", phone.request.getJSONArray("failedFiles").toString())
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativa 2") })
+        val cancel = shownButton("Cancelar")
+        if (tv) {
+            assertTrue(cancel.hasFocus())
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                phone.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+        } else cancel.performClick()
+        phone.answer(source(2))
+        assertTrue(phone.isFinishing)
         assertEquals(2, phone.resolutions)
     }
 

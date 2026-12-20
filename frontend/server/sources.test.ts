@@ -560,3 +560,56 @@ test('two candidates pointing to a refused link exhaust the bound without sendin
     ['Finder resolver no_source', 'link/rejected', 400, 35],
   ])
 })
+
+test('a stepped resolver opens one candidate per request and reaches the third file', async () => {
+  stub()
+  const base = globalThis.fetch
+  let calls = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input.endsWith('/addMagnet') && ++calls < 3)
+      return Response.json({ error_code: 35 }, { status: 400 })
+    return base(input, init)
+  })
+  const options = { ...pt, step: true, failedFiles: new Set<string>() }
+  for (const n of [1, 2]) {
+    const result = await resolveAddon(film, 'step', options, allow)
+    expect(calls).toBe(n)
+    if (result instanceof Response || !result.advance)
+      throw new Error('missing continuation')
+    expect(result.advance.reason).toBe('file_restricted')
+    options.failedFiles.add(result.advance.fileId)
+  }
+  expect(await resolveAddon(film, 'step', options, allow)).toMatchObject({
+    next: 3,
+  })
+  expect(calls).toBe(3)
+})
+
+test('a cancelled play never adds a magnet after the access check', async () => {
+  const asked = stub()
+  const controller = new AbortController()
+  await resolveAddon(
+    film,
+    'cancel',
+    { ...pt, step: true, signal: controller.signal },
+    async () => {
+      controller.abort()
+      return null
+    },
+  )
+  expect(magnets(asked)).toEqual([])
+})
+
+test('a throttled account listing stops before the first download', async () => {
+  const asked = stub()
+  const base = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) =>
+    input.includes('/torrents?')
+      ? new Response(null, { status: 429 })
+      : base(input, init),
+  )
+  expect(
+    await resolveAddon(film, 'listing', { ...pt, step: true }, allow),
+  ).toMatchObject({ error: 'provider_unavailable', upstreamStatus: 429 })
+  expect(magnets(asked)).toEqual([])
+})

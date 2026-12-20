@@ -315,9 +315,17 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
     await premiumizePlayback(useFixture())
   const resolved = await api('resolver', deviceToken, playback)
   expect(await resolved.json()).toEqual({ url: link, next: 5 })
+  provider.mockClear()
+  provider.mockResolvedValueOnce(new Response(null, { status: 429 }))
+  expect(
+    await (
+      await api('resolver', deviceToken, { ...playback, step: true })
+    ).json(),
+  ).toEqual({ error: 'provider_unavailable' })
+  expect(provider).toHaveBeenCalledTimes(1)
   provider.mockRejectedValue(new Error(key))
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
-    error: 'no_source',
+    error: 'provider_unavailable',
   })
   const pin = (value: string | null) => setFinderPin(engine, 'iara', value)
   provider.mockImplementationOnce(async () => {
