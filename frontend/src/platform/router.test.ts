@@ -846,6 +846,7 @@ describe('pwa', () => {
   ) {
     const source = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
     const handlers = new Map<string, Handler>()
+    let skipped = false
     const fetched: string[] = []
     const caches = fakeCaches()
     const self = {
@@ -857,7 +858,9 @@ describe('pwa', () => {
       location: { origin: ORIGIN },
       addEventListener: (type: string, handler: Handler) =>
         handlers.set(type, handler),
-      skipWaiting: async () => undefined,
+      skipWaiting: async () => {
+        skipped = true
+      },
       clients: { claim: async () => undefined },
     }
     const fetch = async (request: Request, init?: RequestInit) => {
@@ -902,7 +905,7 @@ describe('pwa', () => {
       return answer === null ? null : await (answer as Promise<Response>)
     }
     const image = (url: string) => requestImage(handlers.get('fetch')!, url)
-    return { lifecycle, get, fetched, caches, image }
+    return { lifecycle, get, fetched, caches, image, skipped: () => skipped }
   }
 
   const ok = (url: string) => new Response(`from the network ${url}`)
@@ -932,6 +935,7 @@ describe('pwa', () => {
     it('precaches only the offline fallback on install, without forcing cache reload', async () => {
       const worker = await startWorker(ok)
       await worker.lifecycle('install')
+      expect(worker.skipped()).toBe(false)
 
       expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
       expect([...worker.caches.stores.get('filmes-offline')!.keys()]).toEqual([

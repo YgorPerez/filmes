@@ -141,7 +141,7 @@ function browserPanel(
       </div>
     )
   return (
-    <div className="flex w-full flex-col gap-sm">
+    <div data-casting="" className="flex w-full flex-col gap-sm">
       {frame.type === 'waiting' &&
         message('Confirme o controle ' + suffix(frame.controller) + ' na TV.')}
       {frame.type === 'idle' && message('Sem reprodução na TV.')}

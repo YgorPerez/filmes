@@ -61,8 +61,11 @@ const send = async (edit: Edit): Promise<Answer> => {
   if (result.locked) storage().setItem(locked, edit.person)
   return result
 }
+let syncing = 0
+export const syncingEdits = () => syncing > 0
 async function changeEdits(person: string, run: () => Promise<Answer | void>) {
   try {
+    syncing++
     const work = () => run()
     return (
       (await (navigator.locks
@@ -70,6 +73,7 @@ async function changeEdits(person: string, run: () => Promise<Answer | void>) {
         : work())) ?? { pending: true }
     )
   } finally {
+    syncing--
     window.dispatchEvent(new CustomEvent(editEvent, { detail: person }))
   }
 }

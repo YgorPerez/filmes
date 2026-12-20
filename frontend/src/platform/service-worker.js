@@ -13,11 +13,21 @@ const OFFLINE = '/sem-conexao'
 const UNTOUCHED = /^\/(?:mcp|oauth|auth|\.well-known)(?:\/|$)/u
 
 self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(OFFLINE)))
+})
+
+// Normally the browser activates after the last controlled tab closes.
+// Even an unresponsive or older tab must veto an early takeover.
+self.addEventListener('message', (event) => {
+  if (event.data !== 'finder-update') return
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.add(OFFLINE))
-      .then(() => self.skipWaiting()),
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then(async (tabs) => {
+        const alone = tabs.length === 1 && tabs[0].id === event.source.id
+        if (alone) await self.skipWaiting()
+        event.ports[0].postMessage(alone)
+      }),
   )
 })
 
