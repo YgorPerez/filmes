@@ -1342,6 +1342,7 @@ function Row({
 }
 
 function GalleryPoster({
+  caption,
   film,
   n,
   anchor,
@@ -1358,7 +1359,13 @@ function GalleryPoster({
       id={anchor}
       className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
     >
-      <GalleryPosterLink film={film} n={n} mark={mark} open={open} />
+      <GalleryPosterLink
+        caption={caption}
+        film={film}
+        n={n}
+        mark={mark}
+        open={open}
+      />
       <Row
         film={film}
         n={n}
@@ -1375,6 +1382,7 @@ function GalleryPoster({
 }
 
 type GalleryPosterProps = {
+  caption?: { date: string; originalTitle: string | null }
   film: GalleryFilm
   /** Its place in the grid, from 1. */
   n: number
@@ -1407,12 +1415,13 @@ function posterFacts(film: GalleryFilm) {
   ].filter((fact) => fact !== null)
 }
 function GalleryPosterLink({
+  caption,
   film,
   n,
   mark,
   open,
-}: Pick<GalleryPosterProps, 'film' | 'n' | 'mark' | 'open'>) {
-  const facts = posterFacts(film)
+}: Pick<GalleryPosterProps, 'caption' | 'film' | 'n' | 'mark' | 'open'>) {
+  const facts = caption ? [caption.date] : posterFacts(film)
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
@@ -1441,6 +1450,11 @@ function GalleryPosterLink({
       <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
         {film.title}
       </span>
+      {caption?.originalTitle && (
+        <span className="mt-0.5 line-clamp-2 text-caption text-fg-2">
+          {caption.originalTitle}
+        </span>
+      )}
       {facts.length > 0 && (
         <span
           data-card-fact
@@ -1789,6 +1803,55 @@ function useFocusPoster(films: readonly unknown[], focusOn: number | null) {
   }, [films, focusOn])
 }
 
+type PosterActions = Pick<GridProps, 'seen' | 'lists' | 'live'>
+
+function posterButtons(
+  film: GalleryFilm,
+  { seen, lists, live }: PosterActions,
+) {
+  return {
+    mark: seen.markOf(film),
+    open: seen.open?.id === film.id,
+    list: lists.listOf(film),
+    onSeen: live.seen ? () => seen.setOpen(film) : undefined,
+    onList: live.list ? () => void lists.toggle(film) : undefined,
+    onUndo:
+      seen.undoOf(film).length > 0 ? () => void seen.undo(film) : undefined,
+  }
+}
+
+const ReleaseActions = createContext<PosterActions | null>(null)
+
+export function ReleasePosters({
+  children,
+  sendSeen,
+  sendWatchlist,
+}: Pick<GalleryScreenProps, 'sendSeen' | 'sendWatchlist'> & {
+  children: ReactNode
+}) {
+  const actions = usePosterActions(sendSeen, sendWatchlist, undefined)
+  return (
+    <FilmSheetHost>
+      <ReleaseActions.Provider value={actions}>
+        {children}
+      </ReleaseActions.Provider>
+      <Sheet {...actions} />
+    </FilmSheetHost>
+  )
+}
+
+export function ReleasePoster({
+  film,
+  n,
+  caption,
+}: Pick<GalleryPosterProps, 'film' | 'n' | 'caption'>) {
+  const actions = useContext(ReleaseActions)
+  const buttons = actions
+    ? posterButtons(film, actions)
+    : { mark: film.seen ?? null, list: film.watchlist ?? null }
+  return <GalleryPoster film={film} n={n} caption={caption} {...buttons} />
+}
+
 function Grid({
   films,
   label,
@@ -1815,11 +1878,7 @@ function Grid({
           film={film}
           n={i + 1}
           anchor={posterAnchor(i + 1)}
-          mark={seen.markOf(film)}
-          open={seen.open?.id === film.id}
-          list={lists.listOf(film)}
-          onSeen={live.seen ? () => seen.setOpen(film) : undefined}
-          onList={live.list ? () => void lists.toggle(film) : undefined}
+          {...posterButtons(film, { seen, lists, live })}
           nominate={
             sessions && {
               sessions,
@@ -1827,11 +1886,6 @@ function Grid({
                 ? (session) => void nominations.nominate(film, session)
                 : undefined,
             }
-          }
-          onUndo={
-            seen.undoOf(film).length > 0
-              ? () => void seen.undo(film)
-              : undefined
           }
         />
       )}

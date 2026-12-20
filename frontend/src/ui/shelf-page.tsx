@@ -1,10 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { FilmCard } from './home'
 import { AppLink } from './ds/button'
 import {
-  filmPath,
   listOf,
   RELEASE_MINIMUMS,
   releasesHref,
@@ -25,7 +24,7 @@ import { SHELF_PAGE } from './session-actions'
 import type { ReleasesPage } from '#/platform/open-releases'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { QuickMenu, type Choice } from './gallery'
+import { ReleasePoster, QuickMenu, type Choice } from './gallery'
 import { TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
@@ -425,17 +424,49 @@ type Section = 'now' | 'coming'
 
 /** The same width as the Galeria's cards, for the `srcset`. */
 const GRID =
-  'grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
+  'relative grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
 
 function ReleaseItem({
   item,
   year,
+  n,
   first,
 }: {
-  item: Release
+  n: number
+  item: ReleasesPage['items'][number]
   year: number
   first: boolean
 }) {
+  const film = useMemo(
+    () =>
+      item.filmId === null
+        ? null
+        : {
+            id: item.filmId,
+            title: item.title,
+            poster: item.poster ?? undefined,
+            seen: item.seen,
+            watchlist: item.watchlist,
+            predicted:
+              item.predicted === null
+                ? undefined
+                : { value: item.predicted, confidence: item.confidence ?? 0 },
+          },
+    [item],
+  )
+  if (film)
+    return (
+      <li>
+        <ReleasePoster
+          film={film}
+          n={n}
+          caption={{
+            date: shortDate(item.date, year),
+            originalTitle: item.originalTitle,
+          }}
+        />
+      </li>
+    )
   const card = (
     <PosterCard
       film={{
@@ -446,11 +477,9 @@ function ReleaseItem({
         confidence: item.confidence,
       }}
       facts={shortDate(item.date, year)}
-      href={item.filmId === null ? undefined : filmPath(item.filmId)}
       priority={first}
     />
   )
-  if (item.filmId !== null) return <li>{card}</li>
   return (
     <li className="flex flex-col">
       {card}
@@ -471,7 +500,7 @@ function ReleaseSection({
   year,
 }: {
   section: Section
-  items: readonly Release[]
+  items: ReleasesPage['items']
   year: number
 }) {
   const id = `lancamentos-${section}`
@@ -493,6 +522,7 @@ function ReleaseSection({
         <ul className={GRID}>
           {items.map((item, i) => (
             <ReleaseItem
+              n={i + 1}
               key={item.tmdbId}
               item={item}
               year={year}

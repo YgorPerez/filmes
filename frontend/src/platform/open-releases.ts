@@ -13,7 +13,12 @@ import {
   type ReleasesSearch,
 } from '#/content/paths'
 import { visitorCache } from './open-page'
-import { galleryServiceRow, type GalleryService } from './people'
+import {
+  galleryServiceRow,
+  posterMarks,
+  type PosterMark,
+  type GalleryService,
+} from './people'
 
 // The Lançamentos page (#641): the engine's `releases` (#640) for the logged-in Dono, her Nota prevista on the
 // Catálogo's films, and Today, so the page splits what is in cinemas from what is coming. With the filters of the
@@ -28,7 +33,7 @@ type Log = (outcome: { readonly output: ErrorOutput }) => void
 export type ReleasesPage = {
   /** `YYYY-MM-DD`: a release on it or before is in cinemas. */
   readonly today: string
-  readonly items: ReadonlyArray<Release>
+  readonly items: ReadonlyArray<Release & PosterMark>
   readonly warnings: ReadonlyArray<string>
   /** The genres of the window, the Gênero filter's choices. */
   readonly genres: ReadonlyArray<string>
@@ -70,10 +75,16 @@ async function releasesPage(
     log(listed)
     return null
   }
+  const ids = listed.output.items.flatMap((item) => item.filmId ?? [])
+  const marks =
+    viewer && ids.length ? await posterMarks(engine, viewer, ids) : null
   // Today never fails: it only reads `FILMES_HOJE` or the clock.
   return {
     today: today.exitCode === 0 ? today.output : '',
     ...listed.output,
+    items: listed.output.items.map((item) =>
+      item.filmId && marks ? { ...item, ...marks[item.filmId] } : item,
+    ),
     services,
   }
 }
