@@ -26,6 +26,14 @@ void test('the shell goes away at the picker, the login and the pairing', () => 
     assert.equal(shellAfter(shelf, { kind }), undefined)
 })
 
+void test('switching profiles drops the viewer before the new roster loads or fails', () => {
+  const picker = opening({ kind: 'menu' }, { switching: true })
+  assert.equal(screenTab(picker), undefined)
+  const cleared = shellAfter(shelf, picker)
+  assert.equal(cleared, undefined)
+  assert.equal(shellAfter(cleared, { kind: 'error' }), undefined)
+})
+
 void test('each page lights its own tab', () => {
   assert.equal(screenTab({ kind: 'shelf' }), 'today')
   assert.equal(screenTab({ kind: 'shelf', search: {} }), 'explore')

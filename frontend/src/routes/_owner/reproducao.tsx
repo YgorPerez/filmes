@@ -19,6 +19,7 @@ import { SubtitleLanguages } from '#/ui/subtitle-languages'
 import {
   LANGUAGES,
   PREFERRED_AUDIO,
+  SETTINGS,
   THEME_OPTIONS,
   PLAYBACK_QUALITIES,
 } from '@filmes/finder/settings'
@@ -140,7 +141,7 @@ function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
     <Section
       id="avatar"
       title="Avatar"
-      lead="Aparece em “Quem está assistindo?” e no menu, no navegador, no celular e na TV."
+      lead="Aparece em “Quem vai assistir?” e no menu, no navegador, no celular e na TV."
     >
       {feito === 'avatar' && <PlainNotice>Avatar salvo.</PlainNotice>}
       <ValidatedForm
@@ -298,8 +299,14 @@ function PinSettings({ profile }: { profile: PlaybackProfileJson }) {
     <Section
       id="pin"
       title="PIN do perfil"
-      lead="No acesso compartilhado, o Finder pede quatro dígitos para abrir este perfil. Você pode trocar o PIN aqui."
+      lead={
+        profile.protected
+          ? 'Este perfil pede um PIN de quatro dígitos para abrir na Casa.'
+          : SETTINGS.withoutPin
+      }
     >
+      <p>{SETTINGS.pinAccess}</p>
+      {profile.protected && <p>{SETTINGS.withoutPin}</p>}
       {feito === 'pin' && <PlainNotice>PIN atualizado.</PlainNotice>}
       {feito === 'removido' && <PlainNotice>PIN removido.</PlainNotice>}
       <form

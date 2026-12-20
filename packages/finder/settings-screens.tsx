@@ -339,8 +339,9 @@ export function PinSettings({
       <Text className={body}>
         {pin
           ? 'Este perfil pede um PIN de quatro dígitos para abrir.'
-          : 'Sem PIN, qualquer pessoa da Casa abre este perfil.'}
+          : SETTINGS.withoutPin}
       </Text>
+      <Text className={hint}>{SETTINGS.pinAccess}</Text>
       <Credential
         limit={4}
         title={pin ? 'Novo PIN' : 'PIN de quatro dígitos'}
@@ -362,7 +363,7 @@ export function PinSettings({
         <Choice
           quiet
           onPress={() =>
-            Alert.alert('Remover o PIN?', 'O perfil abre sem PIN.', [
+            Alert.alert('Remover o PIN?', SETTINGS.withoutPin, [
               { text: 'Cancelar', style: 'cancel' },
               {
                 text: 'Remover',

@@ -3,6 +3,7 @@ import {
   forgetLastViewers,
   homeLinks,
   WebProfilePicker,
+  useRememberViewers,
 } from '@filmes/finder/web-discovery'
 import {
   FINDER_MENU_ITEM,
@@ -142,6 +143,7 @@ function Casa({ data, settings }: { data: View; settings: string }) {
   const router = useRouter()
   const { pessoa, explorar, filme } = Route.useSearch()
   const { selected } = data
+  useRememberViewers(data.household, selected)
   return (
     <>
       <Settings data={data} className={settings} />
@@ -182,7 +184,7 @@ const FRAME = {
 }
 
 /** The bar on every screen of the Casa (#1953): Explorar on the home, and
- * the avatars, whose menu has the Casa, Trocar de perfil and the settings. */
+ * the avatars, whose menu has the Casa, Trocar perfil and the settings. */
 function Bar({ data, home }: { data: View; home: boolean }) {
   const search = Route.useSearch()
   const { selected } = data
@@ -195,7 +197,7 @@ function Bar({ data, home }: { data: View; home: boolean }) {
       <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
       {selected && (
         <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
-          Trocar de perfil
+          Trocar perfil
         </AppLink>
       )}
       <SettingsMenu
@@ -503,7 +505,7 @@ function Unlock({ person, name }: { person: string; name: string }) {
         Desbloquear
       </button>
       <AppLink data-reload href="/perfis" className={quiet}>
-        Trocar perfil
+        Cancelar
       </AppLink>
     </form>
   )

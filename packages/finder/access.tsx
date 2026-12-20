@@ -3,6 +3,7 @@ import { useColors } from './palette'
 import { theme } from './theme'
 import { ink, body, heading, alert } from './cinema'
 import {
+  BackHandler,
   DeviceEventEmitter,
   Image,
   Modal,
@@ -295,12 +296,14 @@ export function Login({
 }
 
 export function PinPrompt({
+  backToPicker = false,
   profile,
   unlock,
   done,
   cancel,
   television,
 }: {
+  backToPicker?: boolean
   profile: Pick<Profile, 'person' | 'name'>
   unlock: (person: string, pin: string) => Promise<void>
   done: () => void
@@ -309,6 +312,14 @@ export function PinPrompt({
 }) {
   const [pin, setPin] = useState('')
   const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
+  useEffect(() => {
+    if (!backToPicker) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (status !== 'busy') cancel()
+      return true
+    })
+    return () => listener.remove()
+  }, [backToPicker, cancel, status])
   return (
     <>
       <Text accessibilityRole="header" className={heading}>
@@ -358,6 +369,7 @@ export function Viewers({
   origin,
   profiles,
   last,
+  pinProfile,
   choose,
   reveal,
 }: {
@@ -367,6 +379,7 @@ export function Viewers({
   origin: string
   profiles: Profile[]
   last?: LastViewers
+  pinProfile?: Profile
   choose: (viewers: Profile[], chooser: Profile) => void
   // Scrolls the page to its end. On a TV, the native focus scroll leaves the
   // focused Continuar flush with the screen's edge, outside the safe area.
@@ -380,20 +393,30 @@ export function Viewers({
     })
     return () => sub.remove()
   }, [television, reveal])
-  const [pending, setPending] = useState<{
-    viewers: Profile[]
-    chooser: Profile
-  }>()
+  const [pending, setPending] = useState<
+    | {
+        viewers: Profile[]
+        chooser: Profile
+      }
+    | undefined
+  >(() =>
+    pinProfile ? { viewers: [pinProfile], chooser: pinProfile } : undefined,
+  )
   const { width, fontScale } = useViewport()
   const locked = pending?.viewers.find((p) => p.locked)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) setPending({ viewers, chooser })
-    else choose(viewers, chooser)
+    else
+      choose(
+        viewers,
+        viewers.find((p) => p.person === chooser.person) ?? chooser,
+      )
   }
   if (locked && pending)
     return (
       <PinPrompt
         key={locked.person}
+        backToPicker
         profile={locked}
         unlock={unlock}
         television={television}

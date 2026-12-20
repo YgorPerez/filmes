@@ -4,6 +4,11 @@ import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
  * the web: Perfil is hers, Conta e aparelho is this device and its Casa. */
 export const SETTINGS = {
   menu: 'Configurações',
+  withoutPin:
+    'Sem PIN, qualquer pessoa com acesso à Casa pode ver o histórico e agir em nome deste perfil, por exemplo, dando notas e editando listas.',
+  pinAccess:
+    'O PIN abre o perfil. Para mudar o PIN ou administrar a Casa, é preciso confirmar uma Conta com permissão.',
+
   profile: {
     title: 'Perfil',
     lead: 'Avatar, áudio, legendas, próximo episódio e PIN deste perfil.',

@@ -86,26 +86,26 @@ function useLastViewers(household: string) {
     () => (stored ? readLastViewers(stored, household) : undefined),
     [stored, household],
   )
-  const remember = useCallback(
-    (people: readonly string[], chooser: string) => {
-      try {
-        localStorage.setItem(
-          LAST_VIEWERS,
-          JSON.stringify(
-            rememberedViewers(
-              household,
-              people.map((person) => ({ person })),
-              { person: chooser },
-            ),
-          ),
-        )
-      } catch {
-        // A browser that refuses storage starts on the first profile.
-      }
-    },
-    [household],
-  )
-  return { last, remember }
+  return last
+}
+
+/** Remember only a choice that the Casa accepted, after every required PIN.
+ * A cancelled challenge leaves this browser's previous suggestion intact. */
+export function useRememberViewers(
+  household: string,
+  selected: Pick<Selection, 'viewers' | 'chooser'> | null,
+) {
+  useEffect(() => {
+    if (!selected) return
+    try {
+      const choice = rememberedViewers(household, selected.viewers, {
+        person: selected.chooser,
+      })
+      localStorage.setItem(LAST_VIEWERS, JSON.stringify(choice))
+    } catch {
+      // A browser that refuses storage starts on the first profile.
+    }
+  }, [household, selected])
 }
 
 export function WebProfilePicker<
@@ -132,7 +132,7 @@ export function WebProfilePicker<
   secondary: string
   children: React.ReactNode
 }) {
-  const { last, remember } = useLastViewers(household)
+  const last = useLastViewers(household)
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (!last) return
@@ -146,12 +146,6 @@ export function WebProfilePicker<
       method="post"
       action="/api/casa/escolher"
       className="flex flex-col items-start gap-4"
-      onSubmit={(event) => {
-        const data = new FormData(event.currentTarget)
-        const text = (value: FormDataEntryValue | null) =>
-          typeof value === 'string' ? value : ''
-        remember(data.getAll('pessoa').map(text), text(data.get('escolha')))
-      }}
     >
       {children}
       <ProfilePicker
@@ -191,7 +185,6 @@ export function WebProfilePicker<
               data-reload
               data-last={preferred && last ? '' : undefined}
               href={address(person)}
-              onClick={() => remember([person], person)}
             >
               {content}
             </a>
@@ -268,7 +261,7 @@ type Selection = {
 }
 
 /** Where the home's bar leads: Explorar, with the viewers already in its
- * filters, and back to "Quem está assistindo?". */
+ * filters, and back to "Quem vai assistir?". */
 export function homeLinks(selected: Selection) {
   const { viewers, session } = selected
   const first = viewers[0]!.person

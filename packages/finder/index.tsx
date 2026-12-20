@@ -1374,9 +1374,16 @@ function Finder() {
     setSelected(undefined)
     showShelf(returnToShelf(shelfShell))
   }
-  // The shelf she last left, where Back from Downloads, a failed load or
-  // a profile switch returns: never to the login or the picker (#2149).
+  // Downloads can return to her shelf until a profile switch (#2338).
   const [lastShelf] = useState(lastShelfMemory)
+  function switchProfile() {
+    // A failed roster refresh or Back must not restore the previous viewer.
+    lastShelf.keep(undefined)
+    setSelected(undefined)
+    setSelectedRow(undefined)
+    setPlayback(undefined)
+    void open(home, { switching: true })
+  }
   function accountChanged() {
     lastShelf.keep(undefined)
     setSavedThemes({})
@@ -1386,6 +1393,8 @@ function Finder() {
   const [exit] = useState(exitGuard)
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
+    else if (screen.kind === 'profiles' || screen.kind === 'login')
+      lastShelf.keep(undefined)
     if (screen.kind !== 'shelf' || screen.film || screen.search) exit.reset()
   }, [screen, exit, lastShelf])
   function leave() {
@@ -1415,7 +1424,8 @@ function Finder() {
       goHome()
       return true
     }
-    if (['error', 'downloads', 'profiles'].includes(screen.kind)) return leave()
+    if (screen.kind === 'profiles') return false // The PIN prompt handles Back.
+    if (screen.kind === 'error' || screen.kind === 'downloads') return leave()
     if (screen.kind === 'menu' && screen.back) showShelf(screen.back)
     else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
     else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
@@ -1848,6 +1858,9 @@ function Finder() {
               origin={device.origin}
               profiles={screen.profiles}
               last={screen.last}
+              pinProfile={
+                'pinProfile' in screen ? screen.pinProfile : undefined
+              }
               reveal={() => scroll.current?.scrollToEnd()}
               choose={(viewers, chooser) => {
                 const people = viewers.map((v) => v.person)
@@ -1974,15 +1987,14 @@ function Finder() {
               button('No celular', () =>
                 setScreen({ kind: 'site', menu: screen }),
               )}
-            {screen.back && button('Trocar de perfil', () => void open(home))}
+            {screen.back && button('Trocar perfil', switchProfile)}
             {screen.back &&
               !device.television &&
               button('Sair do perfil', () => {
-                lastShelf.keep(undefined)
                 void client.forget(screen.home.household).catch(() => {})
                 // The next person on a shared phone sees none of it (#2170).
                 void pages.forgetPerson(screen.back?.chooser.person ?? '')
-                void open(home)
+                switchProfile()
               })}
             <Choice quiet onPress={back}>
               <Text className={label}>Voltar</Text>
