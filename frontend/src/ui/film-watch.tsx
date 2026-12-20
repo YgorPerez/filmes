@@ -655,8 +655,8 @@ function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
         ))}
       </div>
       <p className="text-caption text-fg-2">
-        Se o player não abrir, confira se está instalado ou tente novamente no
-        navegador.
+        O Finder mantém sua posição. O progresso no VLC não volta ao Finder. Se
+        o VLC não abrir, confira se está instalado.
       </p>
     </div>
   )
@@ -674,7 +674,7 @@ function SourceChoices({
   const { pending, play } = player
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {source.sources.length > 1 &&
+      {source.sources.length > 0 &&
         source.sources.map((n) => (
           <Button
             key={n}

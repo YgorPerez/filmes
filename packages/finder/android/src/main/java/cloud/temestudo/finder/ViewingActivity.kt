@@ -235,6 +235,24 @@ open class ViewingActivity : Activity() {
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
     private var active = 0
+    private var manualRecovery = false
+    private var external: Intent? = null
+
+    private fun fileActions(message: String, details: String) {
+        active = 0
+        recovering = false
+        sourceAction(failed = true)
+        loading.action.text = when (choices.size) {
+            0 -> "Tentar novamente"
+            1 -> "Escolher fonte"
+            else -> "Trocar fonte"
+        }
+        val vlc = external?.takeIf { it.resolveActivity(packageManager) != null }
+        val hint = if (vlc == null) details else "$details\nO Finder mantém sua posição. O progresso no VLC não volta ao Finder."
+        loading.message(message, hint)
+        if (vlc != null) loading.offer(loading.action.text.toString(), "Abrir no VLC")
+        if (isTelevision()) loading.action.requestFocus()
+    }
     /** She chose the source on its way, or its quality: its notice says so (#2097). */
     private var chosenSource = false
     /** The source on its way replaces one that did not open. */
@@ -432,6 +450,17 @@ open class ViewingActivity : Activity() {
         loading = PlayerLoading(this, LiveSocket.http).apply {
             action.setOnClickListener { chooseSource() }
             alternative.setOnClickListener {
+                if (loadingChoice == null) {
+                    val intent = external ?: return@setOnClickListener
+                    if (!revoked && !ended) try {
+                        startActivity(intent)
+                    } catch (_: SecurityException) {
+                        alternative.visibility = View.GONE
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        alternative.visibility = View.GONE
+                    }
+                    return@setOnClickListener
+                }
                 val (_, second) = loadingChoice ?: return@setOnClickListener
                 loadingChoice = null
                 alternative.visibility = View.GONE
@@ -950,6 +979,13 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         trace.media(stalled = true)
+        if (manualRecovery || !PlaybackRecovery.tryNextSource(deviceTried + 1)) {
+            savePosition()
+            rememberFailure(source.data)
+            stopSource()
+            fileActions("A reprodução parou de avançar.", "As tentativas automáticas terminaram.")
+            return
+        }
         if (stalls++ == 0) {
             loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
             recoveryActions()
@@ -1087,6 +1123,8 @@ open class ViewingActivity : Activity() {
         checkpoint = null
         unsaved = false
         failedFiles.clear()
+        external = null
+        manualRecovery = false
         deviceTried = 0
         stalls = 0
         recovering = false
@@ -1118,6 +1156,7 @@ open class ViewingActivity : Activity() {
             error, episode = episode != null, from = from,
             tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1, status = status
         )
+        if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message, recovery.details)
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
             "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
@@ -1174,6 +1213,8 @@ open class ViewingActivity : Activity() {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
             .put("from", from)
+        manualRecovery = manual && controls.prepared == null
+        if (manualRecovery) body.put("manual", true)
         val excluded = if (manual) emptySet() else failedFiles.toSet()
         body.put("failedFiles", JSONArray(excluded))
         body.put("chooser", chooser).put("sources", true)
@@ -1233,7 +1274,7 @@ open class ViewingActivity : Activity() {
                     // A dead torrent: the next source may have peers.
                     else -> {
                         rememberFailure(response)
-                        if (PlaybackRecovery.tryNextSource(++deviceTried)) resolve(id, response.getInt("next"))
+                        if (PlaybackRecovery.tryNextSource(++deviceTried) && !manualRecovery) resolve(id, response.getInt("next"))
                         else accept(JSONObject().put("error", "no_source"))
                     }
                 }
@@ -1383,6 +1424,12 @@ open class ViewingActivity : Activity() {
         val version = generation
         val next = source.next
         choices = source.choices
+        external = source.url.toHttpUrlOrNull()?.takeIf {
+            !source.local && source.torrent == null && it.isHttps && it.username.isEmpty() && it.password.isEmpty()
+        }?.let {
+            Intent(Intent.ACTION_VIEW).setPackage("org.videolan.vlc")
+                .setDataAndType(android.net.Uri.parse(source.url), "video/*")
+        }
         // Prepared media can still fail before rendering a single frame.
         var rollback = previous
         fun failed() {
@@ -1412,16 +1459,14 @@ open class ViewingActivity : Activity() {
                     stopSource()
                     load(id, source.copy(data = plain, url = direct), restore)
                 } else if (restore == null &&
-                    !PlaybackRecovery.tryNextSource(++deviceTried)
+                    (!PlaybackRecovery.tryNextSource(++deviceTried) || manualRecovery)
                 ) {
                     // A few files that did not open are switched on their own; then she chooses (#2092).
                     stopSource()
-                    active = next
                     val recovery = PlaybackRecovery.resolver(
                         "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
                     )
-                    loading.message(recovery.message, recovery.details)
-                    sourceAction(failed = true)
+                    fileActions(recovery.message, recovery.details)
                     showTransport()
                 } else if (restore == null) {
                     fellBack = true
@@ -1533,7 +1578,7 @@ open class ViewingActivity : Activity() {
                 data
             }
             val source = if (!revoked && !ended && request == resolution &&
-                first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt("retry") else first
+                !body.optBoolean("manual") && first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt("retry") else first
             val found = local || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
@@ -1688,6 +1733,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 if (ended || titleView !== view) return
                 remember()
+                savePosition()
                 fallback()
             }
 

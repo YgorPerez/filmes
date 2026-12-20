@@ -294,3 +294,54 @@ it('preserves the unreadable format when a header identifies the provider failur
     }),
   ])
 })
+
+it.each([true, false])(
+  'returns control at the file boundary (exhausted=%s)',
+  async (exhausted) => {
+    const calls: number[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      calls.push(from)
+      if (exhausted && calls.length === 2)
+        return Response.json({ error: 'no_source' }, { status: 404 })
+      return Response.json({
+        url: 'https://fixture.test/' + from,
+        next: from + 1,
+        sources: exhausted ? [1] : [1, 2, 3],
+        manualFallback: true,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(() => result.current.play(1, true))
+    if (!exhausted) await act(() => result.current.play(2, true))
+    expect(calls).toEqual([0, 1])
+    expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
+    expect(result.current.failure?.message).toContain('fonte')
+    await act(() => result.current.chooseSource(1))
+    await act(() => result.current.play(1, true))
+    expect(calls).toEqual([0, 1, 0])
+  },
+)
+
+it('keeps a local torrent inside the Finder', async () => {
+  vi.stubGlobal('fetch', async (url: string) =>
+    url.endsWith('resolver')
+      ? Response.json({
+          url: 'http://127.0.0.1:11471/movie',
+          local: true,
+          next: 1,
+          sources: [1],
+          skipped: 1,
+        })
+      : Response.json({ position: 13 }),
+  )
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  expect(result.current.failure?.message).toContain('fonte')
+  expect(result.current.failure?.links).toBeUndefined()
+})

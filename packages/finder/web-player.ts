@@ -591,7 +591,7 @@ export type Source = {
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
   file?: string
-  /** It came from a fallback that was already automatic. */
+  /** The automatic budget is spent or the viewer picked this file. */
   retried?: boolean
   /** Played in place of a source that would not open. */
   replaced?: boolean
@@ -914,7 +914,7 @@ function failureOf(
     }
   }
   if (error instanceof NoSource && mediaFailed && source)
-    return handoff(props, source, mediaFailed)
+    return handoff(props, source)
   if (error instanceof TorrentUnavailable)
     return {
       mediaFailed,
@@ -945,51 +945,28 @@ function failureOf(
 /** The browser cannot play the title: an external player (or the app) gets
  * the file itself, and a file it could not open as it is offers the Motor,
  * which remuxes it (#1940). */
-function handoff(
-  props: FilmPlayerProps,
-  source: Source,
-  mediaFailed: boolean,
-): Failure {
-  const links = playbackLinks(playbackTarget(props), source.file ?? source.url)
-  if (source.container !== 'direct') return { mediaFailed, links }
-  const installers = motorInstallers()
+function handoff(props: FilmPlayerProps, source: Source): Failure {
+  const file = source.file ?? (source.local ? undefined : source.url)
+  const links =
+    file && /^https?:\/\/[^#]+$/i.test(file)
+      ? playbackLinks(playbackTarget(props), file)
+      : undefined
+  const installers = source.container === 'direct' ? motorInstallers() : []
+  const message = source.sources.length
+    ? 'As tentativas automáticas terminaram. Escolha uma fonte para continuar.'
+    : 'As tentativas automáticas terminaram. Tente novamente.'
   return {
-    mediaFailed,
+    mediaFailed: true,
     links,
     installers,
     message: installers.length
-      ? 'Este navegador não toca o formato ou o áudio deste arquivo. Instale o Motor do filmes neste computador e toque em Tentar novamente, ou abra em outro player.'
-      : undefined,
+      ? message +
+        ' Este navegador não toca o formato ou o áudio deste arquivo. Você pode instalar o Motor do filmes e tentar novamente.'
+      : message,
   }
 }
 
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
-
-/** After a media error: where the next attempt starts, or the failure that
- * ends this play. An MP4 that will not open waits for a choice; a remuxed or
- * as-is MKV tries the next source once on its own, then hands off. */
-function afterMediaError(
-  props: FilmPlayerProps,
-  source: Source | undefined,
-  tried: number,
-): { retried: boolean } | Failure {
-  if (source?.container)
-    return source.retried || !tryNextSource(tried)
-      ? handoff(props, source, true)
-      : { retried: true }
-  // A file that does not open gives way to the next compatible source, a few
-  // times on its own, then she chooses (#2092).
-  if (source && !tryNextSource(tried)) {
-    if (!source.manualFallback) return handoff(props, source, true)
-    const { message, actions } = resolverRecovery('no_source', {
-      episode: Boolean(props.episode),
-      tried,
-      others: source.sources.length > 1,
-    })
-    return { mediaFailed: true, message, actions }
-  }
-  return { retried: false }
-}
 
 function useSource(
   props: FilmPlayerProps,
@@ -1061,7 +1038,7 @@ function useSource(
     trigger: 'silent' | 'stalled' | 'error' = 'error',
     manual = false,
   ) {
-    if (pending) return
+    if (pending || (mediaFailed && failure?.mediaFailed)) return
     if (mediaFailed) trace.media(trigger)
     const version = ++revision.current
     if (!mediaFailed) {
@@ -1071,14 +1048,16 @@ function useSource(
     // Only a player failure rules out a file. A resolver error leaves the
     // same candidates available for retry, even after the list changes.
     if (mediaFailed && source?.fileId) failedFiles.current.add(source.fileId)
+    const picked = manual && !!failure?.mediaFailed
     const excluded = manual ? [] : [...failedFiles.current]
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
-    const next = mediaFailed
-      ? afterMediaError(props, source, tried.current)
-      : undefined
-    if (next && 'mediaFailed' in next) {
-      setFailure(next)
+    if (
+      mediaFailed &&
+      source &&
+      (source.retried || !tryNextSource(tried.current))
+    ) {
+      setFailure(handoff(props, source))
       return
     }
     setPending(true)
@@ -1100,6 +1079,7 @@ function useSource(
                   ? 'selection'
                   : 'start',
           ),
+          picked,
         )
       } catch (error) {
         if (
@@ -1109,15 +1089,21 @@ function useSource(
           )
         )
           throw error
-        if (version !== revision.current) throw error
-        return engine.resolve(from, quality, excluded, trace.begin('retry'))
+        if (picked || version !== revision.current) throw error
+        return engine.resolve(
+          from,
+          quality,
+          excluded,
+          trace.begin('retry'),
+          picked,
+        )
       }
     }
     let chosen: Source
     try {
       chosen = {
         ...(await resolve()),
-        ...(next?.retried && { retried: true }),
+        ...((picked || mediaFailed) && { retried: true }),
         // The player says the last one did not open (#2052), or that the
         // one she chose took over (#2097).
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
@@ -1125,7 +1111,10 @@ function useSource(
     } catch (error) {
       if (version !== revision.current) return
       setRecovering('')
-      setFailure(failureOf(error, props, { from, mediaFailed, source }))
+      if (failure?.mediaFailed && source && error instanceof NoSource) {
+        setSource(source)
+        setFailure(handoff(props, source))
+      } else setFailure(failureOf(error, props, { from, mediaFailed, source }))
       setPending(false)
       return
     }
@@ -1166,6 +1155,7 @@ function useSource(
   function stalledVideo(video: HTMLVideoElement) {
     if (!source || pending || failure) return
     remember()
+    if (source.retried) return setFailure(handoff(props, source))
     const attempt = stalled.current++
     if (attempt === 0) {
       setSource({
@@ -1276,15 +1266,17 @@ function useLocalEngine(props: FilmPlayerProps) {
     quality: number,
     failedFiles: string[],
     trace: ResolverAttempt,
+    manual: boolean,
   ): Promise<Source> {
     const device = readMaxQuality(browserStorage())
     const cap = Math.min(device, quality || device)
     const local = torrentOnly.current ? await engine.find() : null
-    if (local) return playTorrent(local, from, cap, failedFiles, trace)
+    if (local) return playTorrent(local, from, cap, failedFiles, trace, manual)
     try {
       const chosen = await request<Source & { remux?: boolean }>(
         {
           ...options(cap),
+          manual: manual || undefined,
           failedFiles,
           from,
           browser: true,
@@ -1298,7 +1290,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       const found = await engine.find()
       if (!found) throw error
       torrentOnly.current = true
-      return playTorrent(found, from, cap, failedFiles, trace)
+      return playTorrent(found, from, cap, failedFiles, trace, manual)
     }
   }
   /** A file the browser may not open plays through the remux when the
@@ -1322,6 +1314,7 @@ function useLocalEngine(props: FilmPlayerProps) {
     cap: number,
     failedFiles: string[],
     trace: ResolverAttempt,
+    manual: boolean,
   ): Promise<Source> {
     let after = from
     for (let tries = 0; tries < TORRENT_TRIES; tries++) {
@@ -1330,6 +1323,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       >(
         {
           ...options(cap),
+          manual: manual || undefined,
           failedFiles,
           from: after,
           torrents: true,
@@ -1356,7 +1350,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||
-          tries + 1 >= (from ? 1 : TORRENT_TRIES)
+          tries + 1 >= (manual || from ? 1 : TORRENT_TRIES)
         )
           throw error
         if (chosen.fileId) failedFiles.push(chosen.fileId)

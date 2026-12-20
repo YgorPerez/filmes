@@ -1219,7 +1219,9 @@ test('an unplayable last source offers an external player and becomes eligible o
     'handoff',
     page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
   )
-  await expect(page.getByText(/Se o player não abrir/)).toBeVisible()
+  await expect(
+    page.getByText(/O progresso no VLC não volta ao Finder/),
+  ).toBeVisible()
   const retry = page.waitForResponse('**/api/tv/resolver')
   await page.getByRole('button', { name: 'Tentar novamente' }).click()
   expect((await retry).status()).toBe(404)
@@ -3041,6 +3043,17 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
     page.getByRole('link', { name: 'Baixar para Windows' }),
   ).toBeVisible()
   await snap(page, info, 'handoff-mkv', page.locator('#player').locator('..'))
+  const pick = page.waitForRequest('**/api/tv/resolver')
+  await page.getByRole('button', { name: 'Fonte 1', exact: true }).click()
+  expect((await pick).postDataJSON()).toMatchObject({
+    from: 0,
+    manual: true,
+    failedFiles: [],
+  })
+  await expect(
+    page.getByRole('link', { name: 'Abrir no VLC' }),
+  ).toHaveAttribute('href', 'vlc://' + files[0])
+  expect(asked.map((a) => a.from)).toEqual([0, 1, 0])
 })
 
 test('Remover de Continuar assistindo takes a film out of the home row and the ficha, and playing it again brings it back', async ({

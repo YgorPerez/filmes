@@ -1177,6 +1177,17 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
     backup,
     direct,
   )
+  // Source 1 is above the cap. A deliberate pick must not fall through to 2.
+  expect(
+    (
+      await api('resolver', deviceToken, {
+        ...playback,
+        from: 0,
+        manual: true,
+        maxResolution: 720,
+      })
+    ).status,
+  ).toBe(404)
   const next = (await (await resolve([fileId], 4)).json()) as { fileId: string }
   expect(next).toMatchObject({ url: backup.url, next: 3 })
   expect((await resolve([fileId, next.fileId])).status).toBe(404)
