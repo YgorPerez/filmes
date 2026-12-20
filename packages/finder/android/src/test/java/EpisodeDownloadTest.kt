@@ -45,7 +45,7 @@ class EpisodeDownloadTest {
             request.body!!.writeTo(buffer)
             val body = JSONObject(buffer.readUtf8())
             requests.add(body)
-            """{"url":"https://media.example/${body.getInt("episode")}"}"""
+            """{"url":"https://media.example/${body.optInt("episode")}"}"""
         } else {
             assertNull(request.header("Authorization"))
             "clip" + request.url.encodedPath
@@ -57,6 +57,52 @@ class EpisodeDownloadTest {
         assertFalse(cellular)
         client
     }, { tasks.add(it) })
+
+    @Test fun filmWaitsForWifiThenUsesSavedQualityAfterReopening() {
+        pair(token)
+        val first = PhoneDownloads(app, device, { events.add(it) }, { if (it) client else null }, { it.run() })
+        assertNull(first.preferences())
+        first.configure(JSONObject("""{"quality":1080}"""))
+        first.enqueue(JSONObject("""{"person":"bruno","name":"Bruno","household":"casa","id":"tt9050700","title":"Luz"}"""), token)
+        assertTrue(requests.isEmpty())
+        assertEquals("wifi", events.last().getString("progress"))
+        first.close()
+        val restarted = phone()
+        assertFalse(restarted.preferences()!!.getBoolean("cellular"))
+        restarted.resume()
+        tasks.single().run()
+        assertEquals(1080, requests.single().getInt("quality"))
+        assertEquals("tt9050700", requests.single().getString("film"))
+        assertTrue(events.any { it.optString("progress") == "100%" })
+        assertEquals("Luz", device.library("bruno").single().title)
+        device.signOut()
+    }
+
+    @Test fun switchingBackToWifiStopsMobileDataAndReopeningKeepsTheSeasonWaiting() {
+        pair(token)
+        lateinit var downloads: PhoneDownloads
+        downloads = PhoneDownloads(app, device, { event ->
+            events.add(event)
+            if (event.optString("progress").startsWith("Etapa 2") && downloads.preferences()!!.getBoolean("cellular")) {
+                downloads.configure(JSONObject("""{"quality":720,"cellular":false}"""))
+            }
+        }, { if (it) client else null }, { tasks.add(it) })
+        downloads.configure(JSONObject("""{"quality":1080,"cellular":true}"""))
+        downloads.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertTrue(device.library("bruno").isEmpty())
+        val rows = JSONArray(downloads.list("""{"person":"bruno"}"""))
+        assertEquals("wifi", rows.getJSONObject(0).getString("progress"))
+        assertEquals("wifi", rows.getJSONObject(1).getString("progress"))
+        downloads.close()
+        val restarted = PhoneDownloads(app, device, {}, { if (it) client else null }, { it.run() })
+        restarted.resume()
+        assertEquals(1, requests.size)
+        restarted.configure(JSONObject("""{"quality":720,"cellular":true}"""))
+        assertEquals(2, device.library("bruno").size)
+        assertEquals(listOf(1080, 1080, 1080), requests.map { it.getInt("quality") })
+        device.signOut()
+    }
 
     @Test fun aSeasonSurvivesRestartAndOverlappingRequestsResolveOnlyOncePerProfile() {
         pair(token)

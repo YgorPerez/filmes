@@ -51,6 +51,22 @@ class PersonalAccountTest {
         "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
     ))
 
+    @Test fun personalProgressRequiresThePhoneGrant() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        val show = mapOf("id" to "tt9050701")
+        assertEquals(401, account.read("progresso", show).first)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/progresso"] = mutableListOf(200 to """{"next":"T1E2"}""")
+        site.routes["/api/pessoal/marcar"] = mutableListOf(200 to """{"undo":"receipt"}""")
+        assertEquals(200, account.read("progresso", show).first)
+        assertEquals("tt9050701", site.urls.last().queryParameter("id"))
+        assertEquals(200, account.act("marcar", """{"upTo":"tt9050713"}""").first)
+        assertEquals("Bearer access-1", site.seen.last().second)
+    }
+
     @Test fun signsInWithTheFinderScopeAndKeepsTokensOutOfTheBridge() {
         val site = site()
         val account = PersonalAccount(site.client, records)
