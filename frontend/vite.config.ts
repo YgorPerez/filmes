@@ -131,6 +131,27 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
+                  // Film and series wrappers share the same title screen.
+                  name: 'title-pages',
+                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Keep the steps reached through a guest link together.
+                  name: 'guest-pages',
+                  test: /\/routes\/(?:participar\/(?:index|votar|(?:perguntas|indicar|importar)\/index)|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Public profile tabs reuse the same social views and imports.
+                  name: 'profile-pages',
+                  test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
                   // Pairing and Casa management both render the household UI.
                   name: 'household',
                   test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,

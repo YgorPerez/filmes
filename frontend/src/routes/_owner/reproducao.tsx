@@ -85,20 +85,10 @@ function Unreadable({ title, back }: ReturnType<typeof headOf>) {
 
 /** Capture after React has written the ordered languages and preset fields.
  * A slow response must never overwrite a more recent choice. */
-function PreferencesForm({
-  person,
-  avatar = false,
-  label,
-  children,
-}: {
-  person: string
-  avatar?: boolean
-  label: string
-  children: (changed: () => void) => ReactNode
-}) {
+function usePreferenceSave(avatar: boolean) {
   const router = useRouter()
   const form = useRef<HTMLFormElement>(null)
-  const pending = useRef<Promise<void>>(Promise.resolve())
+  const pending = useRef<Promise<void> | null>(null)
   const latest = useRef(0)
   const [revision, setRevision] = useState(0)
   const [status, setStatus] = useState<'saving' | 'saved' | 'failed'>()
@@ -110,7 +100,7 @@ function PreferencesForm({
     if (!revision || !form.current) return
     latest.current = revision
     const fields = new FormData(form.current)
-    pending.current = pending.current.then(async () => {
+    pending.current = (pending.current ?? Promise.resolve()).then(async () => {
       if (revision !== latest.current) return
       try {
         const result = avatar
@@ -130,6 +120,21 @@ function PreferencesForm({
       }
     })
   }, [avatar, revision, router])
+  return { form, changed, status }
+}
+
+function PreferencesForm({
+  person,
+  avatar = false,
+  label,
+  children,
+}: {
+  person: string
+  avatar?: boolean
+  label: string
+  children: (changed: () => void) => ReactNode
+}) {
+  const { form, changed, status } = usePreferenceSave(avatar)
   return (
     <form
       ref={form}
@@ -137,10 +142,6 @@ function PreferencesForm({
       aria-label={label}
       className="flex flex-col gap-xl"
       onChange={changed}
-      onSubmit={(event) => {
-        event.preventDefault()
-        changed()
-      }}
     >
       <input type="hidden" name="pessoa" value={person} />
       {children(changed)}
@@ -149,7 +150,7 @@ function PreferencesForm({
           {status === 'failed' ? (
             <div role="alert" className="flex flex-wrap items-center gap-2">
               Não foi possível salvar. Confira a conexão.
-              <button type="submit" className={buttonClass()}>
+              <button type="button" onClick={changed} className={buttonClass()}>
                 Tentar novamente
               </button>
             </div>
