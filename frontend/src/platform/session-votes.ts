@@ -1006,16 +1006,22 @@ function phoneGroups(
 
 function sharedDeck(
   front: Parameters<typeof nextDeck>[0],
-  shared: NonNullable<PhoneDeal['shared']>,
   asFilm: ReturnType<typeof phoneFilmOf>,
 ) {
+  const shared = sharedTurnOf(front)
+  if (!shared) return null
   const byId = new Map(
     nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((film) => [
       film.id,
       film.yes,
     ]),
   )
-  return shared.films.map((id) => asFilm({ id }, byId.get(id)))
+  return {
+    shared,
+    person: shared.person,
+    tonight: null,
+    films: shared.films.map((id) => asFilm({ id }, byId.get(id))),
+  }
 }
 
 /** The next turn of the open `session` on the phone of `owner`, a Dono
@@ -1052,15 +1058,8 @@ export async function phoneDeal(
       turns: link.attendees,
       tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
-  const shared = sharedTurnOf(front)
-  if (shared)
-    return {
-      ...base,
-      shared,
-      person: shared.person,
-      tonight: null,
-      films: sharedDeck(front, shared, asFilm),
-    }
+  const shared = sharedDeck(front, asFilm)
+  if (shared) return { ...base, ...shared }
   const order = turnOrder(
     turns.map((p) => p.person),
     ask,

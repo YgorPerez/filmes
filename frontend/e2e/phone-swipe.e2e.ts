@@ -38,6 +38,67 @@ const answerButton = (page: Page, name: 'Sim' | 'Não' | 'Quero' | 'Topo') =>
 const vote = (page: Page, name: 'Sim' | 'Não' | 'Quero' | 'Topo') =>
   answerButton(page, name).click()
 
+async function brunoHandsOff(page: Page, guest: string) {
+  await expect(page.getByText('Quem começa?')).toBeVisible()
+  const start = phoneSwipe(page).getByRole('button', {
+    name: 'Começar com Bruno',
+  })
+  if (test.info().project.name === 'mobile') await start.tap()
+  else await start.press('Enter')
+  await pastTutorial(page)
+  // Replace Topo with Quero before handing off the sole survivor.
+  if (test.info().project.name === 'mobile')
+    await answerButton(page, 'Topo').tap()
+  else await vote(page, 'Topo')
+  const position = (at: number) =>
+    phoneSwipe(page)
+      .getByText('Filme ' + at + ' de 3', { exact: true })
+      .first()
+  await expect(position(2)).toBeVisible()
+  const undo = phoneSwipe(page).getByRole('button', { name: 'Desfazer' })
+  if (test.info().project.name === 'mobile') await undo.tap()
+  else await undo.click()
+  await expect(position(1)).toBeVisible()
+  if (test.info().project.name === 'mobile')
+    await answerButton(page, 'Quero').tap()
+  else await answerButton(page, 'Quero').press('Enter')
+  const handOff = page.getByRole('heading', {
+    name: `Passe o celular para ${guest}`,
+  })
+  for (const at of [2, 3]) {
+    await expect(position(at)).toBeVisible()
+    await vote(page, 'Não')
+  }
+  await expect(handOff).toBeVisible()
+  await expect(page.getByText('1 filme em comum')).toBeVisible()
+  await page.getByRole('button', { name: `Sou ${guest}, começar` }).click()
+}
+
+async function swipeRight(page: Page) {
+  if (test.info().project.name === 'mobile') {
+    const card = await phoneSwipe(page).getByRole('article').boundingBox()
+    if (!card) throw new Error('Missing card')
+    const touch = await page.context().newCDPSession(page)
+    const point = (fraction: number) => ({
+      x: card.x + card.width * fraction,
+      y: card.y + card.height / 2,
+    })
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [point(0.2)],
+    })
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [point(0.85)],
+    })
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await touch.detach()
+  } else await page.keyboard.press('ArrowRight')
+}
+
 test(
   'two Presentes pass the phone until a match',
   { tag: '@layout' },
@@ -47,41 +108,7 @@ test(
     await page.goto('/sessoes/nova')
     await callPresente(page, guest.name)
     await recommendWithSwipe(page, '3')
-    await expect(page.getByText('Quem começa?')).toBeVisible()
-    const start = phoneSwipe(page).getByRole('button', {
-      name: 'Começar com Bruno',
-    })
-    if (test.info().project.name === 'mobile') await start.tap()
-    else await start.press('Enter')
-    await pastTutorial(page)
-    // Bruno: yes to the first film, no to the rest, then the hand-off.
-    if (test.info().project.name === 'mobile')
-      await answerButton(page, 'Topo').tap()
-    else await vote(page, 'Topo')
-    const position = (at: number) =>
-      phoneSwipe(page)
-        .getByText('Filme ' + at + ' de 3', { exact: true })
-        .first()
-    await expect(position(2)).toBeVisible()
-    const undo = phoneSwipe(page).getByRole('button', { name: 'Desfazer' })
-    if (test.info().project.name === 'mobile') await undo.tap()
-    else await undo.click()
-    await expect(position(1)).toBeVisible()
-    if (test.info().project.name === 'mobile')
-      await answerButton(page, 'Quero').tap()
-    else await answerButton(page, 'Quero').press('Enter')
-    const handOff = page.getByRole('heading', {
-      name: `Passe o celular para ${guest.name}`,
-    })
-    for (const at of [2, 3]) {
-      await expect(position(at)).toBeVisible()
-      await vote(page, 'Não')
-    }
-    await expect(handOff).toBeVisible()
-    await expect(page.getByText('1 filme em comum')).toBeVisible()
-    await page
-      .getByRole('button', { name: `Sou ${guest.name}, começar` })
-      .click()
+    await brunoHandsOff(page, guest.name)
     // Only Bruno's accepted film reaches her.
     await expect(phoneSwipe(page).getByText('Quero: Bruno')).toBeVisible()
     await phoneSwipe(page)
@@ -91,28 +118,7 @@ test(
     await page.getByRole('link', { name: 'Voltar à votação' }).click()
     await expect(phoneSwipe(page).getByText('Quero: Bruno')).toBeVisible()
     await snap(page, test.info(), 'card')
-    if (test.info().project.name === 'mobile') {
-      const card = await phoneSwipe(page).getByRole('article').boundingBox()
-      if (!card) throw new Error('Missing card')
-      const touch = await page.context().newCDPSession(page)
-      const point = (fraction: number) => ({
-        x: card.x + card.width * fraction,
-        y: card.y + card.height / 2,
-      })
-      await touch.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: [point(0.2)],
-      })
-      await touch.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [point(0.85)],
-      })
-      await touch.send('Input.dispatchTouchEvent', {
-        type: 'touchEnd',
-        touchPoints: [],
-      })
-      await touch.detach()
-    } else await page.keyboard.press('ArrowRight')
+    await swipeRight(page)
     await expect(
       page.getByRole('heading', { name: 'Deu match!' }),
     ).toBeVisible()
