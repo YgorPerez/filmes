@@ -98,7 +98,9 @@ function RootNotFound() {
 
 // A direct visit to Entrar only needs ordinary links. Keep the head (including
 // the manifest and CSS) and register the worker without booting the SPA.
-function LoginHead() {
+// On Explore and title pages, start scripts from the end of the document.
+// Module preloads compete with the stylesheet and the first usable links.
+function ContentFirstHead() {
   return useTags().map((tag) =>
     tag.tag === 'link' && tag.attrs?.rel === 'modulepreload' ? null : (
       <Asset {...tag} key={JSON.stringify(tag)} />
@@ -109,12 +111,17 @@ function LoginHead() {
 function Root() {
   const { pathname } = useLocation()
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
+  const contentFirst =
+    staticLogin ||
+    pathname === '/explorar' ||
+    pathname.startsWith('/filme/') ||
+    pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
     <html lang="pt-BR" suppressHydrationWarning>
-      <head>{staticLogin ? <LoginHead /> : <HeadContent />}</head>
+      <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
         <Intro />
         <Outlet />
