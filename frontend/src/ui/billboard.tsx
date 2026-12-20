@@ -1383,7 +1383,7 @@ function TitleRow({
       onClick={onOpen}
       before={<span className="sr-only">{film.position} </span>}
       className="wrap-anywhere"
-      titleClassName="scroll-mt-24 text-title-m text-balance [&_a]:decoration-brand-ink/50 [&_a]:decoration-1 [&_a]:underline-offset-4 [&_a:hover]:text-brand-ink [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2 [&_a:focus-visible]:outline-brand-ink"
+      titleClassName="scroll-mt-24 text-title-m text-balance [&_a]:decoration-rule [&_a]:underline-offset-3 [&_a:hover]:decoration-ink"
     />
   )
   if (!film.new) return title
