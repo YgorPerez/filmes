@@ -298,15 +298,9 @@ export const practiceSteps = [
   },
   { vote: 'want', title: voteLabels.want, direction: 'para cima', arrow: '↑' },
   { vote: 'seen', title: voteLabels.seen, direction: 'para baixo', arrow: '↓' },
-  {
-    vote: 'like',
-    title: voteLabels.like,
-    direction: 'para a direita',
-    arrow: '→',
-  },
+  { vote: 'love', title: voteLabels.love, stage: 'proposal' },
+  { vote: 'willing', title: voteLabels.willing, stage: 'rewatch' },
 ] as const
-
-export const practiceRewatch = 'Gostei muito permite rever hoje'
 
 export function sharedResponse(vote: SharedVote) {
   if (vote === 'love-want') return { response: 'want', rewatch: true } as const
@@ -375,9 +369,11 @@ export function tryPractice(
       hint: 'Selecione ' + step.title + ' com o controle.',
     }
   const hint =
-    action === 'short'
-      ? 'Arraste um pouco mais'
-      : 'Tente ' + step.direction + '.'
+    'stage' in step
+      ? 'Toque em ' + step.title + '.'
+      : action === 'short'
+        ? 'Arraste um pouco mais'
+        : 'Tente ' + step.direction + '.'
   return { ...state, errors: state.errors + 1, hint }
 }
 

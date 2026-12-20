@@ -1373,10 +1373,14 @@ async function firstTutorial(participant: Page, info: TestInfo) {
   expect(await pastTutorial(participant)).toBe(false)
   await participant.getByRole('button', { name: 'Como votar' }).click()
   await expect(tutorial('Topo')).toBeVisible()
-  for (const name of ['Topo', 'Não', 'Quero', 'Já vi', 'Gostei']) {
+  for (const name of ['Topo', 'Não', 'Quero', 'Já vi']) {
     await expect(tutorial(name)).toBeVisible()
     await participant.getByRole('button', { name, exact: true }).click()
   }
+  await expect(tutorial('O que achou?')).toBeVisible()
+  await participant.getByRole('button', { name: 'Gostei muito · 9' }).click()
+  await expect(tutorial('Veria de novo hoje?')).toBeVisible()
+  await participant.getByRole('button', { name: 'Topo' }).click()
   await expect(participant.getByRole('article').first()).toBeVisible()
 }
 

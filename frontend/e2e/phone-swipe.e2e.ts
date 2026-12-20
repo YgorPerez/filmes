@@ -152,7 +152,6 @@ async function practice(page: Page) {
     ['Não', 'ArrowLeft', -160, 0, 'rgb(255, 122, 110)'],
     ['Quero', 'ArrowUp', 0, -180, 'rgb(127, 178, 255)'],
     ['Já vi', 'ArrowDown', 0, 180, 'rgb(245, 154, 60)'],
-    ['Gostei', 'ArrowRight', 160, 0, 'rgb(111, 211, 154)'],
   ] as const) {
     // Observe the short demonstration on animation frames, across the previous card's exit.
     await page.waitForFunction(
@@ -168,15 +167,25 @@ async function practice(page: Page) {
       .getByText(name, { exact: true })
     await expect(stamp).toBeVisible()
     await expect(stamp).toHaveCSS('background-color', color)
-    if (name === 'Gostei') {
-      await expect(
-        page.getByText('Gostei muito permite rever hoje'),
-      ).toBeVisible()
-      await snap(page, test.info(), 'practice-reaction', phoneSwipe(page))
-    }
     if (mobile) await dragCard(page, x, y)
     else await page.keyboard.press(key)
   }
+  const choose = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  await expect(heading('O que achou?')).toBeVisible()
+  await expect(phoneSwipe(page).getByRole('article')).toHaveCount(0)
+  await choose('Gostei · 7')
+  await choose('Odiei · 2')
+  await expect(page.getByText('Toque em Gostei muito.')).toBeVisible()
+  await snap(page, test.info(), 'practice-reaction', phoneSwipe(page))
+  if (mobile) await choose('Gostei muito · 9')
+  else await page.keyboard.press('ArrowUp')
+  await expect(heading('Veria de novo hoje?')).toBeVisible()
+  await choose('Quero')
+  await expect(page.getByText('Toque em Topo.')).toBeVisible()
+  await snap(page, test.info(), 'practice-rewatch', phoneSwipe(page))
+  if (mobile) await choose('Topo')
+  else await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: 'Como votar' })).toBeVisible()
 }
 
