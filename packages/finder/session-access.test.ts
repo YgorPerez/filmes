@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { guideFields } from './request-guide.ts'
 import { votingTransition } from './session-view.ts'
 import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
@@ -232,3 +233,37 @@ for (const committed of [false, true]) {
     )
   })
 }
+
+void test('the remote keeps the displayed attendees, words and guided choices together (#2357)', async () => {
+  const { calls, request } = recorder(() => ({ session: 'nova', films: [] }))
+  const access = casaSessions(finderClient(request), 'iara')
+  const guide = guideFields({
+    regra: [{ value: 'de:iara', label: 'De Iara' }],
+    parecido: [
+      { value: 'tt1', label: 'Um' },
+      { value: 'tt2', label: 'Dois' },
+    ],
+    servico: [{ value: '9', label: 'Canal' }],
+    duracao: [{ value: '120', label: '120' }],
+    climas: [],
+  })
+  const attendees = ['bruno', 'iara']
+  await access.ask(attendees, ' algo leve ', guide)
+  assert.deepEqual(calls, [
+    {
+      action: 'sessao',
+      body: {
+        attendees,
+        request: 'algo leve',
+        guide: {
+          regra: ['de'],
+          de: ['iara'],
+          parecido: ['tt1,tt2'],
+          servico: ['9'],
+          'so-o-que-temos': ['sim'],
+          duracao: ['120'],
+        },
+      },
+    },
+  ])
+})

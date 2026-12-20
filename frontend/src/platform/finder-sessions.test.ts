@@ -24,7 +24,16 @@ async function brunoPhone(fixture: Fixture) {
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.unstubAllEnvs()
-    rmSync(auth, { recursive: true, force: true })
+    try {
+      rmSync(auth, { recursive: true, force: true })
+    } catch (error) {
+      // The auth pool may still hold the temporary SQLite file on Windows.
+      if (
+        process.platform !== 'win32' ||
+        (error as NodeJS.ErrnoException).code !== 'EPERM'
+      )
+        throw error
+    }
   })
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
@@ -126,5 +135,35 @@ test('Sessões no celular: Pedir filme opens a Sessão with the Presentes and he
   expect((await post('sessao-pedir', { attendees: [] })).status).toBe(400)
   expect(
     (await post('sessao-pedir', { attendees: ['ninguem-assim'] })).status,
+  ).toBe(400)
+})
+
+test('Pedir filme reopens with the same visible request from words or the guide (#2357)', async () => {
+  const { post, read } = await brunoPhone(useFixture())
+  const attendees = ['bruno', 'iara']
+  const ask = async (fields: object) => {
+    const response = await post('sessao-pedir', { attendees, ...fields })
+    expect(response.status).toBe(200)
+    const { id } = (await response.json()) as { id: string }
+    return read(id)
+  }
+  const quick = await ask({ request: 'algo leve' })
+  const guided = await ask({ guide: { climas: ['leve'] } })
+  expect(guided.request).toContain('leve')
+  expect(quick.request).toBe(guided.request)
+  // A repeat of the exact words within ten minutes reopens the first Session (#547).
+  const refined = await ask({
+    request: 'leve',
+    guide: { quantos: ['1'], duracao: ['120'] },
+  })
+  expect(refined.cards).toHaveLength(1)
+  expect(refined.request).toContain('leve')
+  expect(
+    (await post('sessao-pedir', { attendees, guide: { duracao: ['-1'] } }))
+      .status,
+  ).toBe(400)
+  expect(
+    (await post('sessao-pedir', { attendees, guide: { casa: ['outra'] } }))
+      .status,
   ).toBe(400)
 })

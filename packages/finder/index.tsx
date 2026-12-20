@@ -2041,7 +2041,8 @@ function Finder() {
           <SessionsScreen
             tv={device.television}
             access={screen.access}
-            profiles={screen.back.profiles}
+            profiles={screen.back.profiles.filter((p) => !p.locked)}
+            viewers={screen.back.viewers.map((v) => v.person)}
             chosen={screen.back.chooser.person}
             back={back}
             open={(id) =>
