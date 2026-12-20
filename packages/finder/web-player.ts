@@ -45,7 +45,7 @@ export { delayLabel } from './subtitle-delay'
 export { subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { useSpeechSync } from './speech-sync'
-import { useLocalReading, type LocalNeed } from './local-reading'
+import { pause, readLocally } from './local-reading'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -282,7 +282,7 @@ async function listedSubtitles(
     const data = (await response.json()) as {
       subtitles?: ExternalSubtitle[]
       delay?: number
-      local?: LocalNeed[]
+      local?: string[]
     }
     const subtitles = data.subtitles ?? []
     if (!file || typeof data.delay !== 'number') return { subtitles }
@@ -291,7 +291,7 @@ async function listedSubtitles(
       subtitles,
       subtitleFile: file,
       subtitleDelay: data.delay,
-      localNeeds: data.local ?? [],
+      needsEmbedded: data.local?.includes('embedded'),
     }
   } catch {
     return { subtitles: [] }
@@ -301,7 +301,7 @@ async function listedSubtitles(
 type SubtitleFile = { hash: string; size: number }
 type FoundSubtitles = Pick<
   Source,
-  'subtitles' | 'subtitleFile' | 'subtitleDelay' | 'localNeeds'
+  'subtitles' | 'subtitleFile' | 'subtitleDelay' | 'needsEmbedded'
 >
 
 /** Saves the subtitle delay of the file `source` plays, for every device
@@ -568,7 +568,7 @@ export type Source = {
   /** The delay saved for that file, in ms. */
   subtitleDelay?: number
   /** What the server asks the Motor to read of that file (#1945). */
-  localNeeds?: LocalNeed[]
+  needsEmbedded?: boolean
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
    * is. Either falls back to the next source once on its own, then hands
@@ -1367,21 +1367,6 @@ export function useAudioMarkers(
   return source?.markers ?? detected
 }
 
-/** Waits `ms`, or less when `signal` aborts. */
-function pause(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
-  })
-}
-
 export function usePlayer(
   props: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
@@ -1428,21 +1413,33 @@ export function usePlayer(
   }, [video])
   const { fit, ...subtitleSync } = useSubtitleSync(props, shown, video)
   const subtitleDelay = useSubtitleDelay(props, shown, video, fit)
-  // What the Motor reads of the file comes back as a new list (#1945).
-  const file = shown?.subtitleFile
-  useLocalReading(
-    file && !props.shared ? `${file.hash}-${file.size}` : undefined,
-    shown && (shown.file ?? shown.url),
-    shown?.localNeeds,
-    () => knownLocalService(browserStorage()),
-    async (reading) => {
-      if (shown) found(shown, await listedSubtitles(props, file, reading))
+  const embedded = useEffectEvent(
+    async (source: Source, signal: AbortSignal) => {
+      if (props.shared || !source.needsEmbedded) return
+      const motor = await knownLocalService(browserStorage())
+      if (!motor) return
+      const track = await readLocally(motor, source.file ?? source.url, signal)
+      if (track !== undefined && !signal.aborted)
+        found(
+          source,
+          await listedSubtitles(props, source.subtitleFile, {
+            embedded: track,
+          }),
+        )
     },
   )
   useEffect(() => {
     selection.current.hint = audioHint(shown)
     if (!video || !shown) return
-    if (shown.subtitles) return addSubtitles(video, shown.subtitles)
+    if (shown.subtitles) {
+      const remove = addSubtitles(video, shown.subtitles)
+      const stop = new AbortController()
+      void embedded(shown, stop.signal).catch(() => undefined)
+      return () => {
+        stop.abort()
+        remove()
+      }
+    }
     if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
       lookUp(shown)
       return

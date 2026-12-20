@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { knownLocalService } from './local-service'
+import { listenTo } from './local-reading'
 import { browserStorage } from './settings'
 import { languageBase } from './subtitles'
 import { cueIntervals } from './subtitle-delay'
@@ -26,23 +27,12 @@ async function measure(
 ) {
   const motor = await knownLocalService(browserStorage())
   if (!motor || signal.aborted) return
-  const query = new URLSearchParams({
-    src: source.file ?? source.url,
+  const result = await listenTo(motor, source.file ?? source.url, signal, {
     language,
     scene: String(Math.floor(seconds)),
   })
-  const response = await fetch(motor.base + 'filmes/listen?' + query, {
-    signal,
-    cache: 'no-store',
-  })
-  if (!response.ok) return
-  const result = (await response.json()) as {
-    audio?: string
-    streams?: number
-    speech?: number[][]
-  }
   // Older Motors return the first audio stream without identifying it.
-  if (typeof result.audio !== 'string' || !result.streams) return
+  if (typeof result?.audio !== 'string' || !result.streams) return
   if (result.streams !== 1 && !language) return
   if (language && language !== result.audio) return
   return result.speech?.slice(0, 300)
