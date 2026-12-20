@@ -1,4 +1,10 @@
-import { type CSSProperties, type RefObject, Fragment, useId } from 'react'
+import {
+  type CSSProperties,
+  type RefObject,
+  Fragment,
+  useEffect,
+  useId,
+} from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
@@ -44,7 +50,7 @@ function ownReason(film: Film): string | null {
  * and the buttons, at most 460px. */
 const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
 
-/** The card's place: the top one where the drag or the throw puts it,
+/** The card's place: the top one where the drag puts it,
  * the one behind smaller, growing as the top one goes. */
 const cardStyle = (
   top: Top | undefined,
@@ -64,9 +70,8 @@ export type Top = {
   heading?: RefObject<HTMLHeadingElement | null>
   open?: () => void
   example?: RefObject<HTMLElement | null>
-  /** The answer the card shows (`Cue`, #1340): from a drag, a throw or
+  /** The answer the card shows (`Cue`, #1340): from a drag or
    * a tutorial. */
-  stage: import('@filmes/finder/session-view').SharedStage
   cue: Cue | null
   handlers: ReturnType<typeof useSwipe>['handlers']
   style: CSSProperties
@@ -81,14 +86,12 @@ export function VoteCard({
   viewer,
   top,
   behind,
-  onTransitionEnd,
 }: {
   film: Film
   /** Whoever looks, whose Nota prevista the card shows. */
   viewer: string | null
   top?: Top
   behind?: { progress: number }
-  onTransitionEnd?: () => void
 }) {
   const titleId = useId()
   const style = cardStyle(top, behind)
@@ -101,9 +104,6 @@ export function VoteCard({
       {...top?.handlers}
       // A mouse drag on the poster would drag the image away instead.
       onDragStart={(event) => event.preventDefault()}
-      onTransitionEnd={(event) => {
-        if (event.target === event.currentTarget) onTransitionEnd?.()
-      }}
       style={style}
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
@@ -112,7 +112,7 @@ export function VoteCard({
       ) : (
         <CardPoster film={film} top={top !== undefined} />
       )}
-      {top?.cue && <SwipeStamp stage={top.stage} {...top.cue} />}
+      {top?.cue && <SwipeStamp {...top.cue} />}
       {/* The card behind keeps its words out of sight until it comes up:
           a drag shows its poster at the edge, not a second title and
           reason through the gap (#1298). */}
@@ -196,6 +196,10 @@ function CardText({
   synopsis,
   reason,
 }: CardTextProps) {
+  // A card gains the heading ref when it moves from behind to the front.
+  useEffect(() => {
+    heading?.current?.focus()
+  }, [heading])
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2xs">
       {/* A film that came in after her last Voto (#380), over the
