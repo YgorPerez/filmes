@@ -80,6 +80,7 @@ export function Brand({ onHome }: { onHome?: () => void }) {
 }
 /** `image`: her Avatar on the avatar menu's entry (#1951), in the icon's place. */
 type Destination = {
+  id?: string
   icon: string
   name: string
   go: () => void
@@ -129,7 +130,7 @@ export function Navigation({
     handles[
       Math.max(
         0,
-        items.findIndex((i) => i.icon === current),
+        items.findIndex((i) => (i.id ?? i.icon) === current),
       )
     ]
   return (
@@ -152,8 +153,8 @@ export function Navigation({
             }
       }
     >
-      {items.map(({ name, go, icon, image }, index) => {
-        const here = current === icon
+      {items.map(({ name, go, icon, image, id }, index) => {
+        const here = current === (id ?? icon)
         const focus = active === icon
         const tint = focus ? color.fg : here ? color.brandInk : color.fg2
         return (
@@ -637,14 +638,12 @@ export function Catalog({
           <Navigation
             vertical
             labels={expanded}
-            current={start ? 'today' : ''}
+            current="today"
             onEnter={() => expand(true)}
             onLeave={() => expand(false)}
-            items={
-              start
-                ? [{ name: 'Início', icon: 'today', go: restore }, ...menu]
-                : menu
-            }
+            items={menu.map((item) =>
+              item.id === 'today' && start ? { ...item, go: restore } : item,
+            )}
           />
         </View>
       )}

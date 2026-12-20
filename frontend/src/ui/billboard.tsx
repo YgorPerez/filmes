@@ -3062,7 +3062,7 @@ const EXAMPLE = {
     lead: 'Entre, diga quem vai ver e o clima, e o Finder responde assim, com o gosto de vocês.',
     signIn: 'Entrar com Google',
     /** For a Dono who opened the example logged in. */
-    home: 'Ir para Hoje',
+    home: 'Ir para o Início',
   },
 } as const
 

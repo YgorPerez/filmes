@@ -1,10 +1,11 @@
+import type { Destination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
 
 // The app's shell while a page opens (#2148): the header and the tabs of her
 // last shelves stay, and only the content area shows the page's skeleton.
 
 /** A tab of the phone's bar and the TV's rail. */
-export type Tab = 'today' | 'explore' | 'download' | 'you'
+export type Tab = Destination | 'download'
 
 type Screen = {
   switching?: boolean
@@ -28,6 +29,9 @@ export type Opening = {
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
+  sessions: 'sessions',
+  session: 'sessions',
+  friends: 'friends',
   downloads: 'download',
   library: 'download',
   unlock: 'download',

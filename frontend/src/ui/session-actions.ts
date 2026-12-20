@@ -329,7 +329,7 @@ export const SHELVES = {
 
 /** The shelf's own page (#1479). */
 export const SHELF_PAGE = {
-  back: 'Hoje',
+  back: 'Início',
   lead: (total: number) =>
     total === 1
       ? '1 filme, na ordem do seu gosto.'
@@ -343,7 +343,7 @@ export const SHELF_PAGE = {
   },
   unknown: {
     title: 'Esta Prateleira não está aqui hoje',
-    lead: 'As Prateleiras de Clima mudam com as suas Sessões. As de hoje estão em Hoje.',
+    lead: 'As Prateleiras de Clima mudam com as suas Sessões. As de hoje estão no Início.',
     home: 'Ver as Prateleiras',
   },
 }

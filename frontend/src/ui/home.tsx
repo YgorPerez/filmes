@@ -34,13 +34,12 @@ import { ROW_MAX, shelfPath } from '#/content/paths'
 import { PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
+import { LinkList } from './ds/fold-row'
 import type { HomeFilm } from './ds/finder-home'
 import { cardInfo, homeRows } from '@filmes/finder/home'
 import { seenStamp } from '@filmes/finder/title-card'
 import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from './social-labels'
-import { LinkList } from './ds/fold-row'
-import { TAB_LANDINGS } from './dates'
 import { useInstallPath } from './page-pending'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
@@ -766,7 +765,7 @@ function ShelvesLoading() {
 // under it (#654), the latest Sessão she was in with its pending Feedback (or, with none, where it will show) and her
 // shows in progress (Continuar assistindo, #520). Before all, "Como foi?" for each open Sessão from before today
 // (#546); then, when she is in tonight's open Sessão, its card with the way back, above the question, and no latest
-// Sessão further down (#1417). It ends with the list of what lives under Hoje (`TodayMore`, #987).
+// Sessão further down (#1417).
 
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({
@@ -942,6 +941,11 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
   )
 }
 
+const PENDING_FEEDBACK = {
+  label: 'Para contar',
+  hint: 'Sessões que esperam o Como foi',
+}
+
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
@@ -978,50 +982,26 @@ export function Home({
   const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
-    <>
-      <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-        <HomeStaleSessions home={home} />
-        {tonight && (
-          <TonightSession
-            session={tonight.session}
-            person={home.person}
-            today={tonight.today}
-          />
-        )}
-        <Ask another={tonight !== null} />
-        {continuing}
-        {catalog}
-        {/* Tonight's card above already shows it (#1417). */}
-        {!tonight && <LatestOrNone home={home} />}
-        {showRow}
-        <News />
-        <HomeInstallInvite />
-      </main>
-      {toTell !== undefined && <TodayMore toTell={told ? toTell : null} />}
-    </>
-  )
-}
-
-const { today } = TAB_LANDINGS
-/** The end of Hoje (the home): the Sessões no card there leads to. */
-function TodayMore({
-  toTell,
-}: {
-  /** The Sessões waiting for their Como foi; null leaves "Para contar"
-   * out, for a Dono with no Nota yet (#1109). */
-  toTell: string | null
-}) {
-  return (
-    <div className="bg-canvas font-ui">
-      <div className="mx-auto max-w-page px-4 py-6">
-        <LinkList
-          title={today.title}
-          items={[
-            { href: '/sessoes', ...today.sessions },
-            ...(toTell === null ? [] : [{ href: toTell, ...today.toTell }]),
-          ]}
+    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
+      <HomeStaleSessions home={home} />
+      {tonight && (
+        <TonightSession
+          session={tonight.session}
+          person={home.person}
+          today={tonight.today}
         />
-      </div>
-    </div>
+      )}
+      <Ask another={tonight !== null} />
+      {continuing}
+      {catalog}
+      {/* Tonight's card above already shows it (#1417). */}
+      {!tonight && <LatestOrNone home={home} />}
+      {showRow}
+      <News />
+      <HomeInstallInvite />
+      {toTell && told && (
+        <LinkList items={[{ href: toTell, ...PENDING_FEEDBACK }]} />
+      )}
+    </main>
   )
 }

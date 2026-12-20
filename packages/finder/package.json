@@ -23,6 +23,7 @@
     "./title-card": "./title-card.ts",
     "./session-view": "./session-view.ts",
     "./title-page": "./title-page.ts",
+    "./navigation": "./navigation.ts",
     "./home-link": "./home-link.ts",
     "./title-facts": "./title-facts.ts",
     "./web-player": "./web-player.ts",

@@ -190,12 +190,14 @@ function YouTab({
 /** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
  * Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
+  friendsOf,
   account,
   openUrl,
   back,
   listen,
   accountChanged,
 }: {
+  friendsOf?: string
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -368,8 +370,11 @@ export function PersonalArea({
         </>
       )
     case 'in':
+      if (friendsOf && friendsOf !== state.profile.profile.handle)
+        return backButton
       return (
         <SignedIn
+          friendsOnly={!!friendsOf}
           account={account}
           state={state}
           change={setState}
@@ -388,6 +393,7 @@ export function PersonalArea({
 /** Signed in: Você and Amigos as tabs, and the screens a tap opens over them (a Perfil, a Lista, the comments), each
  * closed by Voltar back to where she was. Coming back to the tabs reads Você again, so a Lista she changed shows. */
 function SignedIn({
+  friendsOnly,
   account,
   state,
   change,
@@ -398,6 +404,7 @@ function SignedIn({
   state: Extract<State, { kind: 'in' }>
   change: (state: State) => void
   signOut: () => void
+  friendsOnly: boolean
   backButton: ReactNode
 }) {
   const [stack, setStack] = useState<SocialRoute[]>([])
@@ -425,6 +432,14 @@ function SignedIn({
   }
   if (top)
     return <RouteScreen key={stack.length} route={top} nav={nav} back={back} />
+  if (friendsOnly)
+    return (
+      <>
+        {backButton}
+        <Heading>Amigos</Heading>
+        <FriendsSection nav={nav} />
+      </>
+    )
   return (
     <>
       {backButton}

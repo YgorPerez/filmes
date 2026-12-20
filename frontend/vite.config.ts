@@ -116,7 +116,7 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The session steps and the two title list routes each
+                // The session steps and the list routes each
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
@@ -126,7 +126,7 @@ export default defineConfig({
                 },
                 {
                   name: 'title-lists',
-                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas|_owner\/listas\/(?:index|\$id))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -190,6 +190,14 @@ export default defineConfig({
                   name: 'imports',
                   test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
                   priority: 7,
+                },
+                // Explorar uses drag immediately. Início can fetch it separately
+                // when the viewer interacts with a shelf.
+                {
+                  name: 'embla',
+                  test: /\/ui\/shadcn\/embla\.ts$/,
+                  priority: 7,
+                  includeDependenciesRecursively: true,
                 },
                 // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
                 // in a chunk that imports this one, breaking initialization.

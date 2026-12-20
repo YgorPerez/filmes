@@ -190,14 +190,12 @@ export const Empty: Story = {
   args: { rows: [] },
 }
 
-/** The bar's search and the avatars, whose menu holds Trocar de perfil and the
+/** The viewers' avatars, whose menu holds Trocar de perfil and the
  * settings: they show only once the avatars are tapped. */
 export const BarActions: StoryObj<typeof FinderBarActions> = {
   render: () => (
     <div className="flex justify-end pb-48">
       <FinderBarActions
-        explore="#explorar"
-        label="Menu do perfil"
         viewers={[
           { name: 'Iara', avatar: { initial: 'I', color: 2 } },
           { name: 'Teo', avatar: { initial: 'T', color: 4 } },
@@ -215,7 +213,6 @@ export const BarActions: StoryObj<typeof FinderBarActions> = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('link', { name: 'Explorar' })).toBeVisible()
     const perfil = page.getByRole('link', { name: 'Perfil', hidden: true })
     await expect(perfil).not.toBeVisible()
     await userEvent.click(page.getByLabelText('Menu do perfil'))
