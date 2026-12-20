@@ -156,6 +156,13 @@ test('a TV viewing receipt survives another rating without changing authors', as
     manual: true,
   }
   const send = (body: object) => api('sincronizar', deviceToken, body)
+  for (const invalid of [
+    { manual: false },
+    { completed: false },
+    { episodeId: 'tt9000404' },
+  ]) {
+    expect((await send({ ...event, ...invalid })).status).toBe(400)
+  }
   expect((await send({ ...event, membership: 'revoked' })).ok).toBe(false)
   expect((await send(event)).ok).toBe(true)
   expect(

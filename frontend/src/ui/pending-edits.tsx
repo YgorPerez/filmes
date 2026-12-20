@@ -4,11 +4,10 @@ import { editLabel, type Edit } from '@filmes/finder/edits'
 import {
   discardEdit,
   hasPendingEdits,
-  editEvent,
+  subscribeEdits,
   pendingEdits,
   retryEdit,
   syncEdits,
-  unlockEdits,
 } from '#/content/edits'
 import { buttonClass } from './ds/button-class'
 
@@ -27,16 +26,17 @@ export function PendingEdits({ person }: { person: string }) {
         setError(true)
       }
     }
-    let active = true
+    const controller = new AbortController()
+    const { signal } = controller
     const reconnect = () => {
       void syncEdits(person, client).then((author) => {
-        if (active && author === person) setSynced(true)
+        if (!signal.aborted && author === person) setSynced(true)
       }, refresh)
     }
-    void unlockEdits(person).then(refresh, refresh)
+    refresh()
     reconnect()
-    window.addEventListener('online', reconnect)
-    window.addEventListener('focus', reconnect)
+    window.addEventListener('online', reconnect, { signal })
+    window.addEventListener('focus', reconnect, { signal })
     const leaving = (event: SubmitEvent) => {
       const form = event.target
       if (
@@ -50,19 +50,11 @@ export function PendingEdits({ person }: { person: string }) {
         setLogout(form)
       }
     }
-    window.addEventListener('submit', leaving, true)
-    window.addEventListener(editEvent, refresh)
-    function external(event: StorageEvent) {
-      if (event.key?.startsWith('finder.edits.')) refresh()
-    }
-    window.addEventListener('storage', external)
+    window.addEventListener('submit', leaving, { capture: true, signal })
+    const stop = subscribeEdits(refresh)
     return () => {
-      active = false
-      window.removeEventListener('online', reconnect)
-      window.removeEventListener('focus', reconnect)
-      window.removeEventListener('submit', leaving, true)
-      window.removeEventListener(editEvent, refresh)
-      window.removeEventListener('storage', external)
+      stop()
+      controller.abort()
     }
   }, [person, client])
   function resolve(send: boolean, one?: Edit) {
@@ -72,22 +64,12 @@ export function PendingEdits({ person }: { person: string }) {
       .finally(() => setBusy(false))
   }
   async function apply(send: boolean, one?: Edit) {
-    if (!send)
-      return discardEdit(person, one?.id).then(() => {
-        if (!one) logout?.requestSubmit()
-      })
-    if (one)
-      return retryEdit(one).then((result) => {
-        if (result.to && !result.pending) location.assign(result.to)
-      })
-    await sendAll()
-  }
-  async function sendAll() {
-    for (const row of rows ?? []) {
-      const result = await retryEdit(row)
-      if (!result.to || result.pending) return
-    }
-    if (!hasPendingEdits(person)) logout?.requestSubmit()
+    if (!send) await discardEdit(person, one?.id)
+    else if (one) {
+      const result = await retryEdit(one)
+      if (result.to && !result.pending) location.assign(result.to)
+    } else await syncEdits(person, client)
+    if (!one && !hasPendingEdits(person)) logout?.requestSubmit()
   }
   const button = buttonClass({ variant: 'secondary' })
   if (error)

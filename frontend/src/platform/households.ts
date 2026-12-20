@@ -2651,18 +2651,25 @@ type Play = (
   body: Record<string, unknown>,
 ) => Promise<Response>
 
-function syncDetails(body: Record<string, unknown>) {
-  const { at, completed, rating, membership, manual } = body
+function viewingDetails(body: Record<string, unknown>) {
+  const details = syncDetails(body)
+  if (!details || body.manual === undefined) return details
   if (
-    manual !== undefined &&
-    (manual !== true || completed !== true || body.episodeId !== undefined)
+    body.manual !== true ||
+    !details.completed ||
+    body.episodeId !== undefined
   )
     return null
+  return { ...details, manual: true }
+}
+
+function syncDetails(body: Record<string, unknown>) {
+  const { at, completed, rating, membership } = body
   if (at !== undefined && typeof at !== 'number') return null
   if (membership !== undefined && typeof membership !== 'string') return null
   if (rating !== undefined && typeof rating !== 'number') return null
   if (completed !== undefined && typeof completed !== 'boolean') return null
-  return { at, completed, rating, membership, manual }
+  return { at, completed, rating, membership }
 }
 
 /** The POST operations of a paired TV, by the last segment of the path. */
@@ -2688,7 +2695,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       : invalid(),
   sincronizar: async (engine, token, body) => {
     const { id, person, film, day, position } = body
-    const details = syncDetails(body)
+    const details = viewingDetails(body)
     if (
       typeof id !== 'string' ||
       typeof person !== 'string' ||
