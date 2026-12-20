@@ -31,71 +31,62 @@ const COPY = {
     inApp:
       'Dentro do Instagram, do WhatsApp ou do Facebook o celular não instala apps. Abra esta página no navegador e instale de lá.',
   },
-  /** Each step: what to tap, and where it is. */
-  steps: {
-    share: {
-      title: 'Toque em Compartilhar',
-      detail: 'O quadrado com a seta para cima, na barra do Safari.',
-      picture: 'Compartilhar',
-    },
-    addToHome: {
-      title: 'Escolha Adicionar à Tela de Início',
-      detail: 'Se não estiver na lista, role para baixo.',
-      picture: 'Adicionar à Tela de Início',
-    },
-    confirmIos: {
-      title: 'Toque em Adicionar',
-      detail: 'O Finder aparece entre os seus apps.',
-      picture: 'Adicionar',
-    },
-    inAppMenu: {
-      title: 'Abra o menu do app',
-      detail: 'Os três pontos, no canto de cima ou de baixo da tela.',
-      picture: 'Menu',
-    },
-    inAppOpen: {
-      title: 'Escolha Abrir no navegador',
-      detail: 'Ou Abrir no Safari. Lá, toque de novo em Instalar o app.',
-      picture: 'Abrir no navegador',
-    },
-  },
   copyLink: 'Copiar o link',
   copied: 'Link copiado. Cole no Safari e instale de lá.',
 } as const
 
-type StepKey = keyof typeof COPY.steps
-
-/** How a step's drawing shows what she taps: in the browser's bar, as a
- * row of a menu, or as the button of the last question. */
-type Picture = 'bar' | 'row' | 'button'
-
 interface Step {
-  readonly key: StepKey
-  readonly picture: Picture
-  readonly icon?: IconName
+  title: string
+  detail: string
+  label: string
+  picture: 'bar' | 'row' | 'button'
+  icon?: IconName
 }
 
 const STEPS: Record<StepsPath, readonly Step[]> = {
   ios: [
-    { key: 'share', picture: 'bar', icon: 'share' },
-    { key: 'addToHome', picture: 'row', icon: 'addToHome' },
-    { key: 'confirmIos', picture: 'button' },
+    {
+      title: 'Toque em Compartilhar',
+      detail: 'O quadrado com a seta para cima, na barra do Safari.',
+      label: 'Compartilhar',
+      picture: 'bar',
+      icon: 'share',
+    },
+    {
+      title: 'Escolha Adicionar à Tela de Início',
+      detail: 'Se não estiver na lista, role para baixo.',
+      label: 'Adicionar à Tela de Início',
+      picture: 'row',
+      icon: 'addToHome',
+    },
+    {
+      title: 'Toque em Adicionar',
+      detail: 'O Finder aparece entre os seus apps.',
+      label: 'Adicionar',
+      picture: 'button',
+    },
   ],
   'in-app-ios': [
-    { key: 'inAppMenu', picture: 'bar', icon: 'more' },
-    { key: 'inAppOpen', picture: 'row' },
+    {
+      title: 'Abra o menu do app',
+      detail: 'Os três pontos, no canto de cima ou de baixo da tela.',
+      label: 'Menu',
+      picture: 'bar',
+      icon: 'more',
+    },
+    {
+      title: 'Escolha Abrir no navegador',
+      detail: 'Ou Abrir no Safari. Lá, toque de novo em Instalar o app.',
+      label: 'Abrir no navegador',
+      picture: 'row',
+    },
   ],
-}
-
-const LEADS: Record<StepsPath, string> = {
-  ios: COPY.sheet.ios,
-  'in-app-ios': COPY.sheet.inApp,
 }
 
 /** The drawing of a step: a strip of the phone with what she taps marked
  * in the brand's ink. Decoration: the step's words say it. */
-function StepPicture({ step }: { step: Step }) {
-  const label = COPY.steps[step.key].picture
+function stepPicture(step: Step) {
+  const label = step.label
   const mark =
     'rounded-sm border-(length:--border-width-stroke) border-brand-ink text-brand-ink'
   return (
@@ -135,11 +126,11 @@ function StepPicture({ step }: { step: Step }) {
 }
 
 /** The steps, numbered: what to tap, where it is, and its drawing. */
-function StepList({ steps }: { steps: readonly Step[] }) {
+function stepList(steps: readonly Step[]) {
   return (
     <ol className="flex flex-col gap-5">
       {steps.map((step, index) => (
-        <li key={step.key} className="flex gap-3">
+        <li key={step.title} className="flex gap-3">
           <span
             aria-hidden="true"
             className="grid size-7 shrink-0 place-items-center rounded-full border border-line-strong text-control-s tabular-nums"
@@ -147,16 +138,21 @@ function StepList({ steps }: { steps: readonly Step[] }) {
             {index + 1}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-title-s">{COPY.steps[step.key].title}</p>
+            <p className="text-title-s">{step.title}</p>
             <p className="mt-0.5 text-body-m text-pretty text-fg-2">
-              {COPY.steps[step.key].detail}
+              {step.detail}
             </p>
-            <StepPicture step={step} />
+            {stepPicture(step)}
           </div>
         </li>
       ))}
     </ol>
   )
+}
+
+const instructions = {
+  ios: stepList(STEPS.ios),
+  'in-app-ios': stepList(STEPS['in-app-ios']),
 }
 
 /** On the iPhone inside another app: the link copied, to paste in Safari. */
@@ -198,11 +194,11 @@ function useInstall(): {
         open={!!href}
         onClose={() => setHref('')}
         title={COPY.sheet.title}
-        description={LEADS[path]}
+        description={path === 'ios' ? COPY.sheet.ios : COPY.sheet.inApp}
       >
         <div className="flex flex-col gap-6">
           {path === 'in-app-ios' && <CopyLink href={href} />}
-          <StepList steps={STEPS[path]} />
+          {instructions[path]}
         </div>
       </Sheet>
     )
@@ -393,17 +389,20 @@ export function InstallInvite() {
 
 // "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e aparelhos": the same options as on Início.
 
-/** The row, run against the browser; nothing where it has no use. */
-export function InstallRow() {
-  const { path, start, sheet } = useInstall()
-  if (path === 'android' || path === 'migration')
-    return <AndroidInstall migration={path === 'migration'} row />
-  if (path === 'none') return null
+/** The row as it shows; `InstallRow` runs it. A `<li>` of the list, with
+ * the sheet it opens inside. */
+function InstallRowButton({
+  onInstall,
+  children,
+}: {
+  onInstall: () => void
+  children?: ReactNode
+}) {
   return (
     <li className="not-first:border-t not-first:border-line">
       <button
         type="button"
-        onClick={start}
+        onClick={onInstall}
         className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
       >
         <span className="min-w-0 flex-1">
@@ -414,9 +413,18 @@ export function InstallRow() {
         </span>
         <Icon name="install" size={20} className="shrink-0 text-fg-2" />
       </button>
-      {sheet}
+      {children}
     </li>
   )
+}
+
+/** The row, run against the browser; nothing where it has no use. */
+export function InstallRow() {
+  const { path, start, sheet } = useInstall()
+  if (path === 'android' || path === 'migration')
+    return <AndroidInstall migration={path === 'migration'} row />
+  if (path === 'none') return null
+  return <InstallRowButton onInstall={start}>{sheet}</InstallRowButton>
 }
 
 // "Traga o seu gosto" (#1512) and "Traga o gosto de <nome>" (#1538): every source the import reads as its own card,
