@@ -74,6 +74,9 @@ export function TitleSections({
     )
   return (
     <View className="gap-6">
+      {!television && page.kind !== 'show' && page.you?.rating != null && (
+        <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
+      )}
       <About page={page} />
       {page.you && <Actions you={page.you} run={run} notice={notice} />}
       {page.watch && <Watch page={page} television={television} />}
