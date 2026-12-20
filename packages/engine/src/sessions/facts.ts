@@ -403,6 +403,7 @@ export type GestureReaction = SeenReaction | 'rewatch'
 
 /** A gesture or a Reveria, as the Session keeps it. */
 export interface StoredSeen {
+  readonly rewatch?: boolean
   readonly film: string
   readonly reaction: GestureReaction
 }
@@ -410,6 +411,7 @@ export interface StoredSeen {
 const StoredGesture = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
+  rewatch: Schema.optionalKey(Schema.Boolean),
   reaction: Schema.Literals(['love', 'like', 'dislike', 'hate', 'rewatch']),
   date: Schema.String,
   recorded_on: Schema.optionalKey(Schema.String),
@@ -433,8 +435,8 @@ export const gesturedFilms = (
   front: YamlMapping,
 ): ReadonlyMap<string, ReadonlyArray<string>> => {
   const out = new Map<string, string[]>()
-  for (const { film, person, reaction } of storedGestures(front)) {
-    if (reaction === 'rewatch') continue
+  for (const { film, person, reaction, rewatch } of storedGestures(front)) {
+    if (reaction === 'rewatch' || rewatch) continue
     const people = out.get(film) ?? []
     if (!people.includes(person)) out.set(film, [...people, person])
   }
@@ -466,11 +468,12 @@ export const addGestures = (
   gestureList.append(
     front,
     gestures.map(
-      ({ film, reaction }) =>
+      ({ film, reaction, rewatch }) =>
         new Map<string, YamlValue>([
           ['person', person],
           ['film', film],
           ['reaction', reaction],
+          ...(rewatch ? [['rewatch', true] as const] : []),
           ['date', today],
           ...(recordedOn === null
             ? []
@@ -522,7 +525,10 @@ const statementOf = (
         source,
         specific: true,
         text: SAID[reaction],
-        reaction,
+        // A love/hate Statement implies a numeric rating. Keep intensity
+        // in the gesture and its wording, never in a second rating.
+        reaction:
+          reaction === 'love' || reaction === 'like' ? 'like' : 'dislike',
         target: film,
         label,
       }
@@ -565,6 +571,12 @@ export const recordGestures = (
         'stated',
         statementOf(gesture, label, source, today),
       )).person
+      if (gesture.rewatch)
+        person = (yield* addItem(
+          person,
+          'stated',
+          rewatchStatement(film, label, source, today),
+        )).person
     }
     yield* savePersonAndSync(db, person)
     return person

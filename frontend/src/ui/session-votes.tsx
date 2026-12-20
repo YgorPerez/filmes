@@ -1,7 +1,10 @@
 import {
   practiceSteps,
   voteLabels,
+  sharedAnswer,
+  sharedQuestion,
   type SharedStage,
+  sharedResponse,
   type SharedVote,
   firstPractice,
   tryPractice,
@@ -426,7 +429,6 @@ function deckParts(deck: VoteDeck, revote: boolean) {
 
 type CardStepProps = {
   stage?: SharedStage
-  see?: () => void
   cancel?: () => void
   film: Film
   /** The film behind it, if any. */
@@ -540,9 +542,9 @@ function useDeckMotion({
   open,
   sheet,
   quitting,
-  see,
+  stage,
 }: {
-  see?: () => void
+  stage?: SharedStage
   film: string
   cast: (vote: Vote) => void
   open: () => void
@@ -550,11 +552,14 @@ function useDeckMotion({
   quitting: boolean
 }) {
   const toss = useThrow(cast)
-  // Down opens reactions in place. Only a completed answer leaves the deck.
-  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
-    see && vote !== 'never' && sharedChoice(vote, 'vote') === 'seen'
-      ? see()
-      : toss.fling(vote, from)
+  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) => {
+    if (stage && vote !== 'never') {
+      const choice = sharedChoice(vote, stage)
+      if (choice === 'seen' || choice === 'love' || choice === 'back')
+        return cast(vote)
+    }
+    toss.fling(vote, from)
+  }
   const swipe = useSwipe({
     card: film,
     answer,
@@ -572,7 +577,7 @@ function useCardStep(
   cast: (vote: Vote) => void,
   tutorial: TutorialProp,
   heading: RefObject<HTMLHeadingElement | null>,
-  see?: () => void,
+  stage?: SharedStage,
 ) {
   const state = useDeckState({
     due: tutorial.due,
@@ -593,7 +598,7 @@ function useCardStep(
   const motion = useDeckMotion({
     film: film.id,
     cast,
-    see,
+    stage,
     open: () => setSheet(true),
     sheet,
     quitting: quitting || guide !== null,
@@ -613,7 +618,6 @@ function CardStep(props: CardStepProps) {
     cast,
     tutorial,
     heading,
-    see,
     said,
     people,
     stage,
@@ -621,7 +625,7 @@ function CardStep(props: CardStepProps) {
     onRewatch,
     keep,
   } = props
-  const motion = useCardStep(film, cast, tutorial, heading, see)
+  const motion = useCardStep(film, cast, tutorial, heading, stage)
   const { sheet, setSheet, guide } = motion.state
   return (
     <>
@@ -1523,9 +1527,11 @@ function buttonsFor(shared: boolean, stage: SharedStage) {
   return SHARED_BUTTONS.map((button) => ({
     ...button,
     icon:
-      stage === 'reaction' && button.vote === 'dislike'
-        ? ('thumbsDown' as const)
-        : button.icon,
+      stage === 'rewatch' && button.vote === 'dislike'
+        ? ('undo' as const)
+        : stage === 'reaction' && button.vote === 'dislike'
+          ? ('thumbsDown' as const)
+          : button.icon,
     label: voteLabels[sharedChoice(button.vote, stage)],
   }))
 }
@@ -1602,7 +1608,7 @@ function ButtonFace({
   held,
   off,
 }: {
-  icon: 'thumbsDown' | (typeof SHARED_BUTTONS)[number]['icon']
+  icon: 'undo' | 'thumbsDown' | (typeof SHARED_BUTTONS)[number]['icon']
   ink: string
   side: { fill: string; on: string }
   lit: number
@@ -2971,20 +2977,23 @@ function sharedAction(
   person: string,
   id: string,
 ) {
-  return (shared: SharedAction, vote?: SharedVote) =>
+  return (shared: SharedAction, vote?: SharedVote) => {
+    const response = sharedResponse(vote)
+    const again = vote !== response
     void refresh(
       bare(person, {
         shared,
         deck: [id],
-        ...(vote === 'want' || vote === 'willing'
-          ? {
-              yes: [id],
-              [vote === 'want' ? 'want' : 'willing']: [id],
-            }
-          : vote && { [vote]: [id] }),
-        rewatch: rewatch && (vote === 'want' || vote === 'willing') ? [id] : [],
+        ...(response === 'want' || response === 'willing'
+          ? { yes: [id], [response]: [id], ...(again && { love: [id] }) }
+          : response && { [response]: [id] }),
+        rewatch:
+          (again || rewatch) && (response === 'want' || response === 'willing')
+            ? [id]
+            : [],
       }),
     )
+  }
 }
 
 function useSharedControls(
@@ -2992,25 +3001,31 @@ function useSharedControls(
   turn: SharedTurn,
   act: ReturnType<typeof sharedAction>,
 ) {
-  const [reacting, setReacting] = useState<string>()
-  const seen = reacting === id
-  const stage: SharedStage = seen ? 'reaction' : 'vote'
-  const cancel = () => setReacting(undefined)
+  const [pending, setPending] = useState<{
+    id: string
+    stage: 'reaction' | 'rewatch'
+  }>()
+  const stage: SharedStage = pending?.id === id ? pending.stage : 'vote'
+  const seen = stage !== 'vote'
+  const cancel = () => setPending(undefined)
   const cast = (side: Vote) => {
-    const vote = side === 'never' ? side : sharedChoice(side, stage)
-    if (vote === 'seen') return
+    const vote = sharedAnswer(
+      stage,
+      side === 'never' ? side : sharedChoice(side, stage),
+    )
+    if (vote === 'reaction' || vote === 'rewatch')
+      return setPending({ id, stage: vote })
     cancel()
     act('answer', vote)
   }
   return {
     stage,
     cast,
-    see: seen ? undefined : () => setReacting(id),
     cancel: seen ? cancel : undefined,
     back: !seen && turn.at ? () => act('undo') : null,
     status: seen ? (
       <strong role="status" className="text-center text-title-s">
-        O que achou?
+        {sharedQuestion[stage]}
       </strong>
     ) : turn.goal !== undefined ? (
       <SharedProgress turn={turn} pass={() => act('pass')} />

@@ -93,7 +93,7 @@ import { num, text } from '../sqlite/row.ts'
 //   the Dono's yes (a guest). A gesture wins over a Voto on the same film.
 // - And her Já vi, mas reveria (`rewatch`, `people/rewatch.ts`, #401) from
 //   the film sheet: written or waiting like a gesture, but the film stays
-//   and her Voto on it counts. A gesture on the same film wins over it.
+//   and her Voto on it counts. Only a shared love with an explicit rewatch response keeps both.
 //
 // It regenerates nothing. Like the Cartaz's reply (`answerBillboard`), it returns `regenerate`, `keep` and
 // `dropped`, and whoever asked redoes the Session with `recommendSession({ session, keep })`.
@@ -121,6 +121,8 @@ const StoredTurn = Schema.Struct({
       'like',
       'dislike',
       'love',
+      'love-want',
+      'love-willing',
       'hate',
       'never',
     ]),
@@ -138,7 +140,11 @@ function readTurn(front: YamlMapping) {
 }
 
 const accepts = (answer: StoredTurn['answers'][number] | undefined) =>
-  answer === 'yes' || answer === 'want' || answer === 'willing'
+  answer === 'yes' ||
+  answer === 'want' ||
+  answer === 'willing' ||
+  answer === 'love-want' ||
+  answer === 'love-willing'
 
 function votingProgress(turn: StoredTurn | undefined) {
   if (!turn) return undefined
@@ -304,15 +310,33 @@ function resumeTurn(
   }
 }
 
+function reactionAnswer(
+  reaction: SeenGesture['reaction'],
+  rewatch: boolean,
+  vote: CastVotesRequest['votes'][number] | undefined,
+) {
+  if (reaction !== 'love' || !rewatch) return reaction
+  if (vote?.vote !== 'yes') return 'love'
+  if (vote.response === 'want') return 'love-want'
+  if (vote.response === 'willing') return 'love-willing'
+  return 'love'
+}
+
 function answerFor(request: CastVotesRequest, film: string) {
   const vote = request.votes.find((v) => v.film === film)
+  const reaction = request.seen?.find((g) => g.film === film)?.reaction
+  if (reaction)
+    return reactionAnswer(reaction, !!request.rewatch?.includes(film), vote)
+  if (request.never?.includes(film)) return 'never'
+  return vote?.vote === 'yes' ? (vote.response ?? 'yes') : vote?.vote
+}
+
+function seenAnswer(answer: StoredTurn['answers'][number]) {
   return (
-    request.seen?.find((g) => g.film === film)?.reaction ??
-    (request.never?.includes(film)
-      ? 'never'
-      : vote?.vote === 'yes'
-        ? (vote.response ?? 'yes')
-        : vote?.vote)
+    answer === 'love' ||
+    answer === 'hate' ||
+    answer === 'like' ||
+    answer === 'dislike'
   )
 }
 
@@ -336,14 +360,15 @@ function finishTurn(
   const never: string[] = []
   answers.forEach((answer, i) => {
     const id = films[i]!
-    if (answer === 'never') never.push(id)
-    else if (
-      answer === 'love' ||
-      answer === 'hate' ||
-      answer === 'like' ||
-      answer === 'dislike'
-    )
-      seen.push({ film: id, reaction: answer })
+    if (answer === 'love-want' || answer === 'love-willing') {
+      seen.push({ film: id, reaction: 'love' })
+      votes.push({
+        film: id,
+        vote: 'yes',
+        response: answer === 'love-want' ? 'want' : 'willing',
+      })
+    } else if (answer === 'never') never.push(id)
+    else if (seenAnswer(answer)) seen.push({ film: id, reaction: answer })
     else if (answer === 'want' || answer === 'willing')
       votes.push({ film: id, vote: 'yes', response: answer })
     else votes.push({ film: id, vote: answer })
@@ -629,7 +654,10 @@ const onTheScreen = (
   const rewatch = new Map<string, StoredSeen>()
   for (const film of request.rewatch ?? [])
     if (!onScreen.has(film)) off('reveria', film)
-    else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
+    else if (request.shared && seen.get(film)?.reaction === 'love') {
+      seen.delete(film)
+      rewatch.set(film, { film, reaction: 'love', rewatch: true })
+    } else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
   const never = new Set<string>()
   for (const film of request.never ?? [])
     if (!onScreen.has(film)) off('nunca mais em', film)
