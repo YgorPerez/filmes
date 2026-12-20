@@ -166,6 +166,50 @@ test.describe('client navigation', () => {
     await page.getByRole('button', { name: 'Voltar', exact: true }).click()
     await expect(page).toHaveURL(/\/voce$/)
   })
+
+  test('retry leaves the stalled request behind without reloading the document @layout', async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/voce')
+    await page.clock.install()
+    await page.evaluate(() => {
+      document.documentElement.dataset.sameDocument = 'yes'
+    })
+    const release = Promise.withResolvers<void>()
+    let stalled = true
+    await page.route('**/_serverFn/**', async (route) => {
+      if (stalled) await release.promise
+      await route.continue()
+    })
+    try {
+      const first = page.waitForRequest('**/_serverFn/**')
+      await tab(page, 'Explorar').click()
+      const initial = await first
+      await page.clock.fastForward(3000)
+      const retry = page.getByRole('button', { name: 'Tentar de novo' })
+      await expect(retry).toBeVisible()
+      await snap(page, info, 'retry')
+      stalled = false
+      const fresh = page.waitForRequest(
+        (request) =>
+          new URL(request.url()).pathname === new URL(initial.url()).pathname,
+      )
+      await retry.click()
+      await fresh
+      await expect(
+        page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+      ).toBeVisible({ timeout: 6000 })
+      await page.clock.fastForward(10000)
+      await expect(page).toHaveURL(/\/explorar$/)
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-same-document',
+        'yes',
+      )
+    } finally {
+      release.resolve()
+    }
+  })
 })
 
 test('a controlled document can still open after the warning', async ({

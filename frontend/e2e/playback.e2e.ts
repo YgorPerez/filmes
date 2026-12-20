@@ -171,6 +171,59 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   ).toBeVisible()
 })
 
+test.describe('navigation during playback', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('cancel keeps the playing sheet and Explore filters @layout', async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?q=farol&ordem=nota')
+    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    await sheet
+      .getByRole('button', { name: /^(Assistir filme|Continuar de)/ })
+      .click()
+    const video = sheet.getByLabel('Reprodução do filme')
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(time).toBeGreaterThan(0)
+    const origin = page.url()
+    const release = Promise.withResolvers<void>()
+    await page.clock.install()
+    await page.route('**/_serverFn/**', async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    try {
+      const started = await time()
+      const request = page.waitForRequest('**/_serverFn/**')
+      await sheet
+        .getByRole('link', { name: 'Helena Prado' })
+        .first()
+        .click({ timeout: 4000 })
+      await request
+      await page.clock.fastForward(3000)
+      await snap(page, info, 'playing-recovery')
+      const alert = sheet
+        .getByRole('alert')
+        .filter({ hasText: 'A página está demorando.' })
+      const again = page.waitForRequest('**/_serverFn/**', { timeout: 5000 })
+      await alert.getByRole('button', { name: 'Tentar de novo' }).click()
+      await again
+      await page.clock.fastForward(10000)
+      await expect.poll(time).toBeGreaterThan(started)
+      const before = await time()
+      await alert.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(page).toHaveURL(origin)
+      await expect(alert).toHaveCount(0)
+      await expect.poll(time).toBeGreaterThan(before)
+    } finally {
+      release.resolve()
+    }
+  })
+})
+
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({
   page,
 }) => {
