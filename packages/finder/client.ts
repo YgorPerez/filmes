@@ -7,8 +7,8 @@ import type { PlaybackPreferences } from './settings'
 import {
   keepsFollowing,
   type SessionView,
+  type SharedVote,
   type SharedAction,
-  type SessionVote,
 } from './session-view.ts'
 import {
   readLastViewers,
@@ -464,8 +464,10 @@ export function finderClient(request: Request) {
       id: string,
       revision?: string,
       person?: string,
+      shared = false,
     ): Promise<SessionView | null> {
       const read = (await request('sessao-ler', {
+        ...(shared && { shared }),
         session: id,
         ...(revision && { revision }),
         ...(person && { person }),
@@ -478,7 +480,7 @@ export function finderClient(request: Request) {
       session: string,
       person: string,
       film: string,
-      vote: SessionVote,
+      vote: SharedVote,
       shared?: SharedAction,
     ) {
       await request('sessao-votar', {

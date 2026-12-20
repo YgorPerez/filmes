@@ -541,6 +541,7 @@ export function SwipeTint({
 /** The written answer on the card: SIM, NÃO, VI E GOSTEI, VI E NÃO
  * GOSTEI, in the side's colour. */
 const STAMP_TEXT: Readonly<Record<Vote, string>> = {
+  want: 'Quero',
   yes: VOTES.stampYes,
   no: VOTES.stampNo,
   never: VOTES.stampNo,
@@ -552,6 +553,7 @@ const STAMP_TEXT: Readonly<Record<Vote, string>> = {
  * leaves to the right, NÃO on the right, the two "vi" in the middle,
  * away from the edge the card leaves by. */
 const STAMP_PLACE: Readonly<Record<Vote, string>> = {
+  want: 'top-2xl left-2xl',
   yes: 'top-2xl left-2xl',
   no: 'top-2xl right-2xl',
   never: 'top-2xl right-2xl',
@@ -562,14 +564,14 @@ const STAMP_PLACE: Readonly<Record<Vote, string>> = {
 /** The stamp of the answer the card goes toward, faint where it shows and
  * whole at the line. A stamp the size of the card it marks, read at arm's
  * length (#1238). */
-export function SwipeStamp({ vote, near }: Cue) {
+export function SwipeStamp({ vote, near, shared }: Cue & { shared?: boolean }) {
   const side = SIDE[vote]
   return (
     <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
       <span
         className={`inline-block rounded-sm px-3 py-1.5 text-title-l font-stretch-condensed uppercase whitespace-nowrap ${side.fill} ${side.on}`}
       >
-        {STAMP_TEXT[vote]}
+        {shared && vote === 'yes' ? 'Topo' : STAMP_TEXT[vote]}
       </span>
     </span>
   )

@@ -7,6 +7,7 @@ import { readAnySession, sessionAttendees } from '../sessions/file.ts'
 import {
   castVotesNow,
   latestVotes,
+  sharedResponses,
   sharedTurnOf,
   waitingOf,
   type CastVotesRequest,
@@ -62,6 +63,7 @@ export const tvSessionRead = Effect.fnUntraced(function* (
   token: GroupAccess,
   session: string,
   voter?: string,
+  shared?: boolean,
 ) {
   const group = yield* groupMembers(token)
   const { front, attendees } = yield* casaSession(group, session)
@@ -72,6 +74,9 @@ export const tvSessionRead = Effect.fnUntraced(function* (
       ...model,
       attendees: model.attendees.map((p) => ({ ...p, label: p.name })),
     },
+    ...(shared &&
+      votes &&
+      attendees.length > 1 && { responses: sharedResponses(front) }),
     waiting: waitingOf(front),
     shared: votes ? sharedTurnOf(front) : undefined,
     date: pyStrValue(front.get('date') ?? ''),
@@ -89,6 +94,7 @@ export const tvVote = Effect.fnUntraced(function* (
   session: string,
   person: string,
   votes: CastVotesRequest['votes'],
+  extra: Pick<CastVotesRequest, 'seen' | 'never'> = {},
   shared?: CastVotesRequest['shared'],
   deck?: string[],
 ) {
@@ -99,7 +105,15 @@ export const tvVote = Effect.fnUntraced(function* (
       'invalid_usage',
       'Esta Pessoa não está entre os Presentes da Sessão.',
     )
-  return yield* castVotesNow({ session, person, votes, shared, deck })
+  return yield* castVotesNow({
+    session,
+    person,
+    votes,
+    shared,
+    deck,
+    seen: extra.seen ?? [],
+    never: extra.never ?? [],
+  })
 })
 
 /** How many Sessões the device lists: the latest of its Casa. */

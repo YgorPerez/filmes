@@ -1,5 +1,7 @@
+import { namedVotes } from './session-view'
 import {
   starterFirst,
+  type NamedVotes,
   isSharedAction,
   type SharedTurn,
 } from '@filmes/finder/session-view'
@@ -47,6 +49,7 @@ import {
   sessionRedoRequest,
   sessionVersions,
   shownFilms,
+  sharedResponses,
   swipeTutorialDone,
   swipeTutorialSeen,
   undoNo,
@@ -428,6 +431,7 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
  * it, so her yes ends the voting (#1511). */
 export type DeckFilm = SessionLinkView['films'][number] & {
   sheet: FilmSheet | null
+  namedVotes?: NamedVotes
   match?: true
 }
 
@@ -966,6 +970,7 @@ const phoneFilmOf =
   (
     cards: ReadonlyMap<string, SessionLinkView['films'][number]>,
     sheets: ReadonlyMap<string, FilmSheet>,
+    groups: ((film: string) => NamedVotes) | null,
   ) =>
   (
     film: { id: string; title?: string | null },
@@ -980,8 +985,44 @@ const phoneFilmOf =
       mine: null,
     }),
     sheet: sheets.get(film.id) ?? null,
+    ...(groups && { namedVotes: groups(film.id) }),
     yes,
   })
+
+function phoneGroups(
+  link: SessionLinkView,
+  ask: DealAsk,
+  front: Parameters<typeof sharedResponses>[0],
+) {
+  if (
+    ask.away.length ||
+    link.attendees.length < 2 ||
+    !link.attendees.some((p) => p.person === ask.starter)
+  )
+    return null
+  const responses = sharedResponses(front)
+  return (id: string) => namedVotes(link.attendees, responses[id])
+}
+
+function sharedDeck(
+  front: Parameters<typeof nextDeck>[0],
+  asFilm: ReturnType<typeof phoneFilmOf>,
+) {
+  const shared = sharedTurnOf(front)
+  if (!shared) return null
+  const byId = new Map(
+    nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((film) => [
+      film.id,
+      film.yes,
+    ]),
+  )
+  return {
+    shared,
+    person: shared.person,
+    tonight: null,
+    films: shared.films.map((id) => asFilm({ id }, byId.get(id))),
+  }
+}
 
 /** The next turn of the open `session` on the phone of `owner`, a Dono
  * among its Presentes; null when the Session does not open for her. */
@@ -1000,7 +1041,7 @@ export async function phoneDeal(
   const front = read.output.frontmatter
   const { people, sheets, moods } = await filmSheets(engine, session, 'all')
   const cards = new Map(link.films.map((film) => [film.id, film]))
-  const asFilm = phoneFilmOf(cards, sheets)
+  const asFilm = phoneFilmOf(cards, sheets, phoneGroups(link, ask, front))
   const turns = starterFirst(link.attendees, ask.starter ?? owner)
   const base = {
     people,
@@ -1014,24 +1055,11 @@ export async function phoneDeal(
   if (link.tonight?.confirmed)
     return {
       ...base,
+      turns: link.attendees,
       tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
-  const shared = sharedTurnOf(front)
-  if (shared) {
-    const byId = new Map(
-      nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map((f) => [
-        f.id,
-        f,
-      ]),
-    )
-    return {
-      ...base,
-      shared,
-      person: shared.person,
-      tonight: null,
-      films: shared.films.map((id) => asFilm({ id }, byId.get(id)?.yes)),
-    }
-  }
+  const shared = sharedDeck(front, asFilm)
+  if (shared) return { ...base, ...shared }
   const order = turnOrder(
     turns.map((p) => p.person),
     ask,
@@ -1057,10 +1085,17 @@ export async function phoneDeal(
 }
 
 function ballotOf(form: PhoneVotesCommand['data']) {
+  const want = new Set(form.want)
+  const willing = new Set(form.willing)
   return {
     votes: [
       ...form.yes.map((film) => ({
         film,
+        ...(want.has(film)
+          ? { response: 'want' as const }
+          : willing.has(film)
+            ? { response: 'willing' as const }
+            : {}),
         vote: 'yes' as const,
       })),
       ...form.no.map((film) => ({

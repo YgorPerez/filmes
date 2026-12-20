@@ -3760,6 +3760,7 @@ describe('join-code', () => {
         ['presente', 'bruno'],
         ['nao', a],
         ['sim', b],
+        ['quero', b],
       ]
       expect((await post(bruno, 'https://x')).status).toBe(403)
       expect(
@@ -3782,6 +3783,18 @@ describe('join-code', () => {
       )
       expect(next?.person).toBe('iara')
       expect(next?.films[0]).toMatchObject({ id: b, yes: ['bruno'] })
+      expect(next?.films[0]).not.toHaveProperty('namedVotes')
+      const resumed = await phoneDeal(
+        session,
+        'bruno',
+        { ...START, starter: 'bruno', after: 'bruno' },
+        engine,
+        database,
+      )
+      expect(resumed?.films[0]?.namedVotes).toEqual({
+        want: ['Bruno'],
+        willing: [],
+      })
       expect(next?.films.map((f) => f.id)).not.toContain(a)
 
       // Iara away: Bruno is the one here, and his sim is the match.

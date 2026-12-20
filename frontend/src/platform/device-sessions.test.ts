@@ -108,6 +108,8 @@ test('Finder TV: a Sessão the web opened for the Casa is read, but not its to c
   ).toBe(200)
   const after = await read({ session: view.id, person: 'bruno' })
   expect(after).not.toHaveProperty('canShareVoting')
+  const shared = await read({ session: view.id, person: 'bruno', shared: true })
+  expect(shared.cards[0]?.namedVotes).toEqual({ want: [], willing: [] })
   expect(after).not.toHaveProperty('canConfirm')
   expect(after.members.find((m) => m.person === 'iara')?.voted).toBe(true)
   expect(after.members.find((m) => m.person === 'bruno')?.voted).toBe(false)
@@ -165,6 +167,44 @@ test('Finder TV: does not vote for a member who is not among the Presentes (#217
   expect(refused.status).toBe(400)
 })
 
+test('only the shared Casa read names explicit votes, including the confirmed match', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const { session } = (await (
+    await call('sessao', { attendees: ['bruno', 'iara'] })
+  ).json()) as { session: string }
+  const profile = { session, person: 'bruno' }
+  const film = (await read(profile)).cards[0]!.id
+  const shared = { ...profile, shared: true }
+  expect(
+    (await call('sessao-votar', { ...profile, film, vote: 'want' })).status,
+  ).toBe(200)
+  expect((await read(profile)).cards[0]).not.toHaveProperty('namedVotes')
+  expect(
+    (await read({ ...shared, person: 'teo' })).cards[0],
+  ).not.toHaveProperty('namedVotes')
+  expect((await read(shared)).cards[0]?.namedVotes).toEqual({
+    want: ['Bruno'],
+    willing: [],
+  })
+  expect(
+    (
+      await call('sessao-votar', {
+        session,
+        person: 'iara',
+        film,
+        vote: 'willing',
+      })
+    ).status,
+  ).toBe(200)
+  const result = await read(shared)
+  expect(result.tonight?.confirmed).toBe(true)
+  expect(result.cards[0]?.namedVotes).toEqual({
+    want: ['Bruno'],
+    willing: ['Iara'],
+  })
+  expect((await read(profile)).cards[0]).not.toHaveProperty('namedVotes')
+})
+
 test('Finder TV resumes a shared turn without repeating the handoff', async () => {
   const { call, read } = await casaSessions(useFixture())
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
@@ -177,7 +217,10 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
         .status,
     ).toBe(200)
   await act('iara', 'start')
-  await act('iara', 'answer', first)
+  await act('iara', 'answer', first, 'want')
+  await act('iara', 'undo', second)
+  expect((await read(profile)).shared?.at).toBe(0)
+  await act('iara', 'answer', first, 'willing')
   expect((await read(profile)).shared).toMatchObject({
     person: 'iara',
     at: 1,
@@ -195,6 +238,13 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
     person: 'bruno',
     handoff: false,
     films: [first],
+  })
+  expect((await read(profile)).cards[0]).not.toHaveProperty('namedVotes')
+  expect(
+    (await read({ ...profile, shared: true })).cards[0]?.namedVotes,
+  ).toEqual({
+    want: [],
+    willing: ['Iara'],
   })
   await act('bruno', 'answer', first, 'no')
   expect((await read(profile)).shared?.films).toEqual([])

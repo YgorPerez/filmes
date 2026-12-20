@@ -1,6 +1,8 @@
 import { expect, test } from 'vite-plus/test'
 import {
   castVotesNow,
+  readSession,
+  sharedResponses,
   recommendSession,
   type CastVotesRequest,
 } from '../../src/index.ts'
@@ -16,6 +18,7 @@ async function open(
     shared: CastVotesRequest['shared'],
     film = '',
     vote?: 'yes' | 'no',
+    response?: 'want' | 'willing',
   ) =>
     fixture.ok(
       castVotesNow({
@@ -23,7 +26,7 @@ async function open(
         person,
         shared,
         deck: [film],
-        votes: vote ? [{ film, vote }] : [],
+        votes: vote ? [{ film, vote, response }] : [],
       }),
     )
   return { send, session: session.id, ids: films.map((f) => f.id) }
@@ -117,3 +120,33 @@ test('a stale answer or a pass without acceptance cannot move a shared turn', as
   expect(next.shared?.films).toEqual([ids[1]])
   expect(next.dropped).toContainEqual(expect.objectContaining({ id: ids[0] }))
 })
+
+test.each(['want', 'willing'] as const)(
+  'a shared %s survives undo, early handoff and the match',
+  async (response) => {
+    const fixture = useFixture()
+    const { send, session, ids } = await open(fixture, ['bruno', 'iara'])
+    const [film, next] = ids
+    await send('bruno', 'start')
+    await send(
+      'bruno',
+      'answer',
+      film,
+      'yes',
+      response === 'want' ? 'willing' : 'want',
+    )
+    await send('bruno', 'undo', next)
+    await send('bruno', 'answer', film, 'yes', response)
+    await send('bruno', 'pass', next)
+    const names = async () =>
+      sharedResponses((await fixture.ok(readSession(session))).frontmatter)[
+        film!
+      ]
+    expect(await names()).toEqual({ bruno: response })
+    await send('iara', 'begin', film)
+    expect(
+      (await send('iara', 'answer', film, 'yes', 'willing')).match?.film,
+    ).toBe(film)
+    expect(await names()).toEqual({ bruno: response, iara: 'willing' })
+  },
+)
