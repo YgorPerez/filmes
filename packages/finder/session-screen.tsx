@@ -12,7 +12,15 @@ import {
   View,
 } from 'react-native'
 import { Choice, label, link } from './access'
-import { alert, body, codeStyle, heading, More, TitleCard } from './cinema'
+import {
+  alert,
+  body,
+  codeStyle,
+  heading,
+  Artwork,
+  More,
+  TitleCard,
+} from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
@@ -24,6 +32,7 @@ import {
   sharedSides,
   sharedAnswer,
   sharedQuestion,
+  reactionOptions,
   type SharedStage,
   type SharedChoice,
   voteLabel,
@@ -239,14 +248,21 @@ function SessionBody({
   const current = turn?.films[turn.at]
   const stage = current && reacting?.id === current ? reacting.stage : 'vote'
   const seen = stage !== 'vote'
+  const backToCard = useCallback(() => {
+    setReacting((previous) =>
+      previous?.stage === 'rewatch'
+        ? { ...previous, stage: 'reaction' }
+        : undefined,
+    )
+  }, [])
   useEffect(() => {
     if (!seen || training) return
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setReacting(undefined)
+      backToCard()
       return true
     })
     return () => back.remove()
-  }, [seen, training])
+  }, [seen, training, backToCard])
   const act = (
     person: string,
     action: SharedAction,
@@ -332,11 +348,13 @@ function SessionBody({
               compact
               quiet
               accessibilityLabel={
-                seen ? 'Voltar à votação' : 'Voltar ao Cartaz'
+                stage === 'rewatch'
+                  ? 'Voltar'
+                  : seen
+                    ? 'Voltar à votação'
+                    : 'Voltar ao Cartaz'
               }
-              onPress={() =>
-                seen ? setReacting(undefined) : setBillboard(true)
-              }
+              onPress={() => (seen ? backToCard() : setBillboard(true))}
             >
               <Text className={label}>←</Text>
             </Choice>
@@ -421,16 +439,12 @@ function SessionBody({
             )}
           </View>
         </View>
-        {seen && (
-          <Text accessibilityRole="header" className={heading}>
-            {sharedQuestion[stage]}
-          </Text>
-        )}
-        {voteLines(film.namedVotes).map((line) => (
-          <Text key={line} className={body}>
-            {line}
-          </Text>
-        ))}
+        {!seen &&
+          voteLines(film.namedVotes).map((line) => (
+            <Text key={line} className={body}>
+              {line}
+            </Text>
+          ))}
         <CardVote
           key={voter.person + film.id}
           card={{ ...film, vote: undefined }}
@@ -799,6 +813,42 @@ function CardVote({
       </Text>
     </Choice>
   )
+  if (shared && shared.stage !== 'vote') {
+    const stage = shared.stage
+    const options = reactionOptions(stage)
+    const rows =
+      stage === 'rewatch' ? [options] : [options.slice(0, 2), options.slice(2)]
+    return (
+      <View className="w-full max-w-lg self-center gap-4 py-4">
+        <View className="flex-row items-center gap-4">
+          <View className="w-20">
+            <Artwork film={card} />
+          </View>
+          <View className="flex-1 gap-1">
+            <Text className={body}>{card.title}</Text>
+            <Text
+              accessibilityRole="header"
+              accessibilityLiveRegion="polite"
+              className={heading}
+            >
+              {sharedQuestion[stage === 'proposal' ? 'reaction' : stage]}
+            </Text>
+          </View>
+        </View>
+        <View key={stage} className="gap-2">
+          {rows.map((row) => (
+            <View key={row[0]?.choice} className="flex-row gap-2">
+              {row.map(({ choice, label: words }) => (
+                <View key={choice} className="flex-1">
+                  {option(choice, words)}
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      </View>
+    )
+  }
   return (
     <View
       className={

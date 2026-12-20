@@ -402,3 +402,19 @@ export function votingTransition() {
     },
   }
 }
+
+export function reactionOptions(stage: Exclude<SharedStage, 'vote'>) {
+  const sides = sharedSides[stage]
+  const directions =
+    stage === 'rewatch'
+      ? (['left', 'right', 'up'] as const)
+      : (['down', 'left', 'right', 'up'] as const)
+  return directions.map((direction) => {
+    const choice = sides[direction]
+    return {
+      direction,
+      choice,
+      label: choice === 'no' ? 'Hoje não' : voteLabel(choice, stage),
+    }
+  })
+}
