@@ -1,4 +1,4 @@
-import type { finderClient, Profile } from './client'
+import type { Episode, finderClient, Profile } from './client'
 
 type Target = { film: string } & (
   | { season?: never; episode?: never }
@@ -150,6 +150,21 @@ export function playbackChooser(
   return attendees.includes(chooser.person) ? chooser : primary
 }
 
+export function viewingSelection(
+  viewers: readonly Profile[],
+  chooser: Profile,
+  episode?: Episode,
+  attendees = viewers.map((viewer) => viewer.person),
+) {
+  const selected = playbackChooser(attendees, chooser, viewers[0])
+  return {
+    attendees,
+    chooser: selected.person,
+    playbackProfile: selected.playbackProfile,
+    ...(episode && { episode }),
+  }
+}
+
 export async function handoffViewing(
   target: Target,
   household: string,
@@ -157,22 +172,14 @@ export async function handoffViewing(
   client: ReturnType<typeof finderClient>,
   chooser = viewers[0],
 ) {
-  const attendees = viewers.map((viewer) => viewer.person)
-  const { person, playbackProfile } = playbackChooser(
-    attendees,
-    chooser,
-    viewers[0],
-  )
   const viewing = {
     film: target.film,
     household,
-    chooser: person,
-    attendees,
     films: [],
-    playbackProfile,
+    ...viewingSelection(viewers, chooser),
   }
   if (target.episode === undefined) return viewing
-  const seasons = await client.seasons(person, target.film)
+  const seasons = await client.seasons(viewing.chooser, target.film)
   const episode = seasons
     .find((season) => season.number === target.season)
     ?.episodes.find((entry) => entry.number === target.episode)

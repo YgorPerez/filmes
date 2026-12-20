@@ -207,9 +207,6 @@ open class ViewingActivity : Activity() {
         if (failed && isTelevision()) loading.action.requestFocus()
     }
 
-    /** The loading step after what the play switched on its own, or its start over (#2092). */
-    private fun noted(step: String) = sourceNote?.let { "$it · $step" } ?: step
-
     /**
      * The step before the first frame: once the source opened, how much of the buffer Media3
      * wants before it plays (its default 2.5 s) is in.
@@ -220,7 +217,9 @@ open class ViewingActivity : Activity() {
         if (player.playbackState != Player.STATE_BUFFERING) return
         val ahead = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0)
         val percent = (ahead * 100 / androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS).coerceIn(0, 99)
-        if (!recovering) loading.progress(noted(if (ahead > 0) "Carregando $percent%" else "Conectando"))
+        if (recovering) return
+        if (ahead > 0) loading.buffer(percent.toInt(), sourceNote)
+        else loading.connect(sourceNote)
     }
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
@@ -258,6 +257,18 @@ open class ViewingActivity : Activity() {
     }
 
     private var download: Download? = null
+    // Only this activity can produce this marker. Never accept a file path from the resolver.
+    private val localSource = JSONObject()
+    private var localFailed = false
+
+    private fun availableCopy(body: JSONObject): java.io.File? {
+        if (phone == null || localFailed || chosenSource || body.optInt("from") != 0 || body.has("resolution") ||
+            body.getJSONArray("attendees").length() != 1 || body.getJSONArray("attendees").getString(0) != chooser)
+            return null
+        val id = body.optString("episodeId", body.getString("film"))
+        return store.localFile(chooser, id)?.takeIf { it.length() > 0 }
+    }
+
     private var completion: Long? = null
     private var lastPosition: Int? = null
     private var ratePrevious: Button? = null
@@ -505,7 +516,14 @@ open class ViewingActivity : Activity() {
         episodesButton = overlay.action(episodes, R.drawable.player_list) {
             openEpisodes(episodes)
         }.apply { visibility = View.GONE }
-        overlay.action(tracks, R.drawable.player_tracks) { openPanel("audio") }
+        if (phone == null) {
+            overlay.action(tracks, R.drawable.player_tracks) {
+                if (!ended && !replacing) overlay.openPanel(tracks, ::panelSections, "audio")
+            }
+        } else {
+            trackAction("Áudio", R.drawable.player_audio, "audio")
+            trackAction("Legendas", R.drawable.player_tracks, "subtitles")
+        }
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
         }
@@ -547,10 +565,25 @@ open class ViewingActivity : Activity() {
             }
     }
 
-    /** Opens the side panel on [section]: audio, subtitles, source, quality, remote controls. */
-    private fun openPanel(section: String) {
-        if (ended || replacing) return
-        overlay.openPanel("Áudio e legendas", ::panelSections, section)
+    private fun trackAction(title: String, icon: Int, key: String) = overlay.action(title, icon) {
+        if (ended || replacing) return@action
+        overlay.openMenu(title) {
+            val sections = panelSections()
+            val tracks = sections.firstOrNull { it.key == key }
+                ?: PanelSection(key, title, note = "O vídeo ainda está abrindo.")
+            val audio = key == "audio"
+            buildList {
+                add(MenuRow(if (audio) "Faixa" else "Idioma e faixa", icon,
+                    tracks.chosen() ?: tracks.note, list = tracks))
+                if (!audio) {
+                    appearanceMenu()?.let { add(it) }
+                    for (section in sections) when (section.key) {
+                        "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
+                        "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
+                    }
+                }
+            }
+        }
     }
 
     /** What plays now: the online title's Media3, or the download's. */
@@ -595,7 +628,7 @@ open class ViewingActivity : Activity() {
     /** Personalizar was opened in Aparência da legenda. */
     private var customizing = false
 
-    /** Opções › Aparência da legenda (#2057): the profile's look, changed for this viewing. */
+    /** Aparência da legenda (#2057): the profile's look, changed for this viewing. */
     private fun appearanceMenu(): MenuRow? {
         val playback = media ?: return null
         return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
@@ -649,7 +682,7 @@ open class ViewingActivity : Activity() {
         }) else null
         val settings = if (online) playbackSettings() else null
         return optionRows(source, sourceSummary(details, active),
-            speedPanel(), quality, appearanceMenu(), float, settings,
+            speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
             receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
             picture = titleView?.let { picture().section(it) })
     }
@@ -904,7 +937,7 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         if (stalls++ == 0) {
-            loading.progress("Sem progresso. Tentando a mesma fonte novamente.")
+            loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
             recoveryActions()
             tell("Sem progresso. Tentando a mesma fonte novamente.")
             player.stop()
@@ -1025,6 +1058,7 @@ open class ViewingActivity : Activity() {
         }
         overlay.panel.close()
         titleId = id
+        localFailed = false
         overlay.reset()
         filmTitle = if (item == null && isTelevision()) {
             (0 until films.length()).asSequence().map { films.getJSONObject(it) }
@@ -1093,7 +1127,7 @@ open class ViewingActivity : Activity() {
         if (controls.prepared == null) {
             showTransport()
             stopSource()
-            loading.progress("Procurando fonte")
+            loading.search()
         }
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
@@ -1131,6 +1165,16 @@ open class ViewingActivity : Activity() {
         fun current() = !ended && request == resolution
         requestSource(body) { response ->
             if (!current()) return@requestSource
+            if (response === localSource) {
+                val file = availableCopy(body)
+                if (file == null) {
+                    localFailed = true
+                    resolve(id, 0)
+                } else {
+                    load(id, Source(localSource, file.absolutePath, 0, emptyList()), null)
+                }
+                return@requestSource
+            }
             val torrent = response?.optJSONObject("torrent")
             if (response == null || !response.has("url") && torrent == null) return@requestSource accept(response)
             if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
@@ -1160,7 +1204,8 @@ open class ViewingActivity : Activity() {
             return
         }
         if (controls.prepared == null) {
-            loading.progress("Conectando")
+            loading.sourceType = "torrent"
+            loading.connect()
         }
         torrentWorker.execute {
             val url = runCatching { engine.open(torrent) }
@@ -1272,7 +1317,7 @@ open class ViewingActivity : Activity() {
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
         loading.sourceType = if (source.torrent != null) "torrent" else "direct"
-        loading.progress(noted("Conectando"))
+        loading.connect(sourceNote)
         recoveryActions()
         val version = generation
         val next = source.next
@@ -1289,6 +1334,12 @@ open class ViewingActivity : Activity() {
             report()
             main.post {
                 if (version != generation || ended) return@post
+                if (source.data === localSource) {
+                    localFailed = true
+                    stopSource()
+                    resolve(id, 0)
+                    return@post
+                }
                 val direct = source.direct
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
@@ -1387,10 +1438,10 @@ open class ViewingActivity : Activity() {
         worker.execute {
             if (revoked) return@execute
             fun attempt() = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
-            val first = attempt()
+            val first = if (availableCopy(body) != null) localSource else attempt()
             val source = if (!revoked && !ended && request == resolution &&
                 first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt() else first
-            val found = source != null && (source.has("url") || source.has("torrent"))
+            val found = source === localSource || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
                 retryPositions()
@@ -1435,7 +1486,7 @@ open class ViewingActivity : Activity() {
         } else Toast.makeText(this, PlaybackRecovery.Position.MESSAGE, Toast.LENGTH_LONG).show()
         val request = resolution
         loadingChoice = Pair({
-            loading.progress("Procurando fonte")
+            loading.search()
             requestSource(body, done)
         }, {
             unsaved = true
@@ -1515,7 +1566,13 @@ open class ViewingActivity : Activity() {
         stallWatch = StallWatch()
         playingSource = source
         val view = titleView(this, playback)
-        val media = view.createTitlePlayer(playback, source.url)
+        val direct = if (phone != null && !source.data.has("torrent") && source.url.toHttpUrlOrNull() != null) {
+            val scope = JSONArray().put(token).put(session.getString("household")).put(session.getJSONArray("attendees"))
+                .put(id).put(episode?.resolve(0)?.getString("episodeId")).put(playingResolution(source.data, source.next))
+                .put(source.data.optJSONObject("file")).toString()
+            VideoCache.direct(this, source.url, scope, link = source.direct ?: source.url)
+        } else null
+        val media = view.createTitlePlayer(playback, source.url, direct)
         attach(view)
         val phone = phone
         var initialized = false

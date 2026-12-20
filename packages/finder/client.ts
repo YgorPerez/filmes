@@ -10,6 +10,7 @@ import {
   type SessionVote,
 } from './session-view.ts'
 import {
+  launchViewers,
   readLastViewers,
   rememberedViewers,
   type LastViewers,
@@ -406,9 +407,30 @@ export function finderClient(request: Request) {
     },
     /** Where the phone starts (#2149): its Casa online; offline, what it
      * downloaded. */
-    async startPhone() {
+    async startPhone(
+      account?: {
+        signedIn(): Promise<boolean>
+        profile(): Promise<{ profile: { handle: string } }>
+      },
+      paired?: Extract<Home, { kind: 'profiles' }>,
+    ) {
       try {
-        return await onlinePhone()
+        const screen = paired ?? (await onlinePhone())
+        if (screen.kind !== 'profiles') return screen
+        // The remembered Casa choice can seed the picker, never identify the account.
+        if (!account || !(await account.signedIn().catch(() => false)))
+          return screen
+        const self = await account.profile().then(
+          (page) => page.profile.handle,
+          () => undefined,
+        )
+        if (
+          !self ||
+          !screen.profiles.some((profile) => profile.person === self)
+        )
+          return screen
+        const last = { people: [self], chooser: self }
+        return { ...screen, last, start: launchViewers(screen.profiles, last) }
       } catch (error) {
         const local = await downloads().catch(() => null)
         if (local?.profiles.length) return local
@@ -539,6 +561,14 @@ export function finderClient(request: Request) {
         person,
         film,
         ...fields,
+      })) as TitleActionDone
+    },
+    async rateShow(person: string, film: string, rating: number) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: 'nota',
+        rating,
       })) as TitleActionDone
     },
     async seasons(person: string, show: string): Promise<Season[]> {
