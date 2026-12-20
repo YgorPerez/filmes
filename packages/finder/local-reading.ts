@@ -23,7 +23,7 @@ export async function listenTo(
     cache: 'no-store',
     signal,
   })
-  return response.ok ? response.json() : null
+  return response.ok ? (response.json() as Promise<Reading>) : null
 }
 
 /** Waits `ms`, or less when `signal` aborts. */

@@ -286,10 +286,17 @@ func FFmpegSpeech(bin string) Decode {
 }
 
 func decodeScene(ctx context.Context, bin, input, stream string, start, duration int) (io.ReadCloser, error) {
-	cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
-		"-protocol_whitelist", "http,https,tcp,tls", "-ss", fmt.Sprint(start), "-i", input,
+	args := []string{"-nostdin", "-loglevel", "error", "-protocol_whitelist", "http,https,tcp,tls"}
+	// Let ffmpeg decode across the seek and keep any gap before the
+	// selected stream's first sample on the media clock.
+	seek := max(0, start-10)
+	if seek > 0 {
+		args = append(args, "-ss", fmt.Sprint(seek))
+	}
+	args = append(args, "-i", input, "-ss", fmt.Sprint(start-seek), "-af", "aresample=async=1:first_pts=0",
 		"-map", stream, "-vn", "-t", fmt.Sprint(duration),
 		"-ac", "1", "-ar", fmt.Sprint(SpeechRate), "-f", "s16le", "-")
+	cmd := exec.CommandContext(ctx, bin, args...)
 	hideChild(cmd)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
