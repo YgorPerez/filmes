@@ -3319,43 +3319,48 @@ test('a legally restricted file offers neither retry nor external playback', asy
   expect(calls).toBe(1)
 })
 
+async function holdSecondCandidate(page: Page, cancel: boolean) {
+  const requests: string[][] = []
+  let release = () => {}
+  const held = new Promise<void>((done) => {
+    release = done
+  })
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { failedFiles } = route.request().postDataJSON() as {
+      failedFiles: string[]
+    }
+    requests.push(failedFiles)
+    const n = requests.length
+    if (n === 2 && cancel) await held
+    return route.fulfill({
+      json:
+        n < 3
+          ? {
+              advance: {
+                next: n,
+                fileId: String(n),
+                reason: n === 1 ? 'file_restricted' : 'no_source',
+                remaining: 3 - n,
+              },
+            }
+          : {
+              next: 3,
+              fileId: 'third',
+              remaining: 0,
+              sources: [2, 3],
+              url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=third`,
+            },
+    })
+  })
+  return { requests, release }
+}
+
 for (const cancel of [false, true]) {
   test(`initial recovery ${cancel ? 'cancels during the second resolver request' : 'opens only the third compatible file'}`, async ({
     page,
   }, info) => {
     await loginAsBruno(page)
-    const requests: string[][] = []
-    let release = () => {}
-    const held = new Promise<void>((done) => {
-      release = done
-    })
-    await page.route('**/api/tv/resolver', async (route) => {
-      const { failedFiles } = route.request().postDataJSON() as {
-        failedFiles: string[]
-      }
-      requests.push(failedFiles)
-      const n = requests.length
-      if (n === 2 && cancel) await held
-      return route.fulfill({
-        json:
-          n < 3
-            ? {
-                advance: {
-                  next: n,
-                  fileId: String(n),
-                  reason: n === 1 ? 'file_restricted' : 'no_source',
-                  remaining: 3 - n,
-                },
-              }
-            : {
-                next: 3,
-                fileId: 'third',
-                remaining: 0,
-                sources: [2, 3],
-                url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=third`,
-              },
-      })
-    })
+    const { requests, release } = await holdSecondCandidate(page, cancel)
     await page.goto('/filme/tt9000303')
     const start = page.getByRole('button', {
       name: /Assistir filme|Continuar de/,

@@ -2109,6 +2109,24 @@ function addonAuthorization(
   }
 }
 
+/** A continuation is not a successful play. Only clients that requested
+ * one file at a time understand it. */
+function unavailableFile({
+  fileId,
+  next,
+  remaining,
+}: {
+  fileId?: string
+  next: number
+  remaining?: number
+}) {
+  if (remaining === undefined) return response({ error: 'no_source' }, 404)
+  return response(
+    { advance: { fileId, next, reason: 'no_source', remaining } },
+    202,
+  )
+}
+
 async function addonPlayback(
   engine: Engine,
   request: PlaybackRequest,
@@ -2128,22 +2146,10 @@ async function addonPlayback(
   )
   if (resolved instanceof Response) return resolved
   if (resolved.advance) return response({ advance: resolved.advance }, 202)
-  if (resolved.error !== undefined)
+  if ('error' in resolved)
     return addonFailure(resolved.error, resolved.tried, resolved)
   const url = directLink(resolved.url, key)
-  if (!url && resolved.remaining !== undefined)
-    return response(
-      {
-        advance: {
-          fileId: resolved.fileId,
-          next: resolved.next,
-          reason: 'no_source',
-          remaining: resolved.remaining,
-        },
-      },
-      202,
-    )
-  if (!url) return response({ error: 'no_source' }, 404)
+  if (!url) return unavailableFile(resolved)
   const [extras, denied] = await Promise.all([
     episodeExtras(engine, request, body, {
       service: 'real-debrid',
@@ -2158,7 +2164,6 @@ async function addonPlayback(
     remaining: resolved.remaining,
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
-    skipped: resolved.skipped || undefined,
     ...addonSource(resolved, body),
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
@@ -2171,6 +2176,7 @@ function addonSource(
   resolved: {
     next: number
     native: boolean
+    skipped: number
     resolution?: unknown
     choices: Choice[]
   },
@@ -2178,6 +2184,7 @@ function addonSource(
 ) {
   return {
     manualFallback: true,
+    skipped: resolved.skipped || undefined,
     // A browser plays it through the remux on its computer, or tries it as
     // it is and falls back (#1940).
     remux: body.browser === true && !resolved.native ? true : undefined,
@@ -2748,6 +2755,41 @@ function playbackChoices(
   })
 }
 
+async function authorizedLink(
+  authorized: ReturnType<typeof playbackChoices>[number]['authorized'],
+  signal: AbortSignal,
+  revalidate: (key: string) => Promise<Response | null>,
+) {
+  if (!('key' in authorized)) return authorized.url
+  if (signal.aborted) return addonFailure('provider_unavailable')
+  const result = await premiumize(authorized, signal)
+  // A provider round trip can outlive the grant or a service change.
+  return (await revalidate(authorized.key)) ?? result
+}
+
+function eligibleSources(
+  choices: ReturnType<typeof playbackChoices>,
+  from: number,
+  failedFiles: ReadonlySet<string> | undefined,
+  resolution: unknown,
+) {
+  return choices.filter(
+    (choice) =>
+      untried(
+        choice.next,
+        from,
+        failedFiles,
+        playbackFile(choice.authorized),
+      ) &&
+      (resolution === undefined || choice.resolution === resolution),
+  )
+}
+
+function playbackDeadline(cancel?: AbortSignal) {
+  const deadline = AbortSignal.timeout(8000)
+  return cancel ? AbortSignal.any([cancel, deadline]) : deadline
+}
+
 async function nextSource(
   choices: ReturnType<typeof playbackChoices>,
   from: number,
@@ -2758,46 +2800,21 @@ async function nextSource(
   revalidate: (key: string) => Promise<Response | null>,
 ) {
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
-  const deadline = AbortSignal.timeout(8000)
-  const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
-  const candidates = choices.filter(
-    (choice) =>
-      untried(
-        choice.next,
-        from,
-        failedFiles,
-        playbackFile(choice.authorized),
-      ) &&
-      (resolution === undefined || choice.resolution === resolution),
-  )
+  const signal = playbackDeadline(cancel)
+  const candidates = eligibleSources(choices, from, failedFiles, resolution)
   const remaining = step
     ? new Set(candidates.map((c) => playbackFile(c.authorized))).size - 1
     : undefined
   for (const source of candidates) {
     const { authorized } = source
-    let url: string | null
-    if ('key' in authorized) {
-      if (signal.aborted) return addonFailure('provider_unavailable')
-      const result = await premiumize(authorized, signal)
-
-      // A provider round trip can outlive the grant or a service change.
-      const denied = await revalidate(authorized.key)
-      if (denied) return denied
-      if (result instanceof Response) return result
-      url = result
-    } else url = authorized.url
+    const url = await authorizedLink(authorized, signal, revalidate)
+    if (url instanceof Response) return url
     if (!url && step)
-      return response(
-        {
-          advance: {
-            fileId: playbackFile(authorized),
-            next: source.next,
-            reason: 'no_source',
-            remaining,
-          },
-        },
-        202,
-      )
+      return unavailableFile({
+        fileId: playbackFile(authorized),
+        next: source.next,
+        remaining,
+      })
     if (url)
       return {
         url,
@@ -4283,9 +4300,8 @@ async function resolveShared(
     undefined,
     request.signal,
   )
-  if (!source.ok || sharedSession(request) !== entry)
-    return source.ok ? invalid() : source
-  if (source.status === 202) return source
+  if (source.status !== 200) return source
+  if (sharedSession(request) !== entry) return invalid()
   if (session && typeof episode !== 'object') {
     const confirmed = await engine.run(
       tvTonight(entry.access, session, film, selection.attendees),
