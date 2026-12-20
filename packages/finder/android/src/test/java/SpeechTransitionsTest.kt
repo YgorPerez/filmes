@@ -14,10 +14,6 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
-import androidx.media3.common.text.Cue
-import androidx.media3.common.text.CueGroup
-import androidx.media3.exoplayer.BaseRenderer
-import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.ui.PlayerView
 import javax.crypto.KeyGenerator
 import org.json.JSONObject
@@ -134,21 +130,8 @@ class SpeechTransitionsTest {
         assertEquals(10_500L, screen.sent.last().getJSONArray("speech").getJSONArray(0).getLong(0))
         main.idle()
 
-        var visible = ""
-        val output = PlacedCues({ visible = it.cues.firstOrNull()?.text.toString() }) { playback }
-        val track = object : BaseRenderer(C.TRACK_TYPE_TEXT) {
-            override fun getName() = "Late"
-            override fun isReady() = true
-            override fun isEnded() = false
-            override fun supportsFormat(format: Format) = RendererCapabilities.create(C.FORMAT_HANDLED)
-            override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
-                val cues = if (positionUs in 50_000_000L until 51_000_000L) listOf(Cue.Builder().setText("Oi").build()) else emptyList()
-                output.onCues(CueGroup(cues, positionUs))
-            }
-        }
-        val renderer = DelayedText(track, playback) { playback.subtitleDelayMs }
-        renderer.render(47_010_000, 0)
-        assertEquals("Oi", visible)
+        val dialogue = RecordedDialogue(playback, 50_000)
+        assertEquals("Oi", dialogue.at(47_010_000))
         assertEquals(20_000L, player.currentPosition)
         assertFalse(player.playWhenReady)
         fun openTracks(title: String, row: String) {
@@ -176,8 +159,7 @@ class SpeechTransitionsTest {
             assertTrue(SimulatedTracks.tracks.groups.last().mediaTrackGroup in player.trackSelectionParameters.overrides)
         }
         checkChoice()
-        renderer.render(47_010_000, 0)
-        assertNotEquals("Oi", visible)
+        assertNotEquals("Oi", dialogue.at(47_010_000))
         val original = collect()
         if (!tv) {
             views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
@@ -195,15 +177,13 @@ class SpeechTransitionsTest {
         original.run()
         main.idle()
         assertEquals("b".repeat(32), screen.sent.last().getString("subtitle"))
-        renderer.render(49_010_000, 0)
-        assertEquals("Oi", visible)
+        assertEquals("Oi", dialogue.at(49_010_000))
         assertTrue(player.playWhenReady)
 
         // Neither cut has a file hash. Even identical track IDs need fresh timing.
         pick("Faixa 1")
         tracks(false, true)
-        renderer.render(49_010_000, 0)
-        assertNotEquals("Oi", visible)
+        assertNotEquals("Oi", dialogue.at(49_010_000))
         player.pause()
         player.seekTo(30_000)
         events.onPositionDiscontinuity(place(20_000), place(30_000), Player.DISCONTINUITY_REASON_SEEK)
@@ -223,8 +203,7 @@ class SpeechTransitionsTest {
         screen.offset = -1000
         firstCut.run()
         main.idle()
-        renderer.render(47_010_000, 0)
-        assertEquals("Oi", visible)
+        assertEquals("Oi", dialogue.at(47_010_000))
         assertEquals(beforeFallback, player.currentPosition)
         assertFalse(player.playWhenReady)
         controller.pause().stop().destroy()

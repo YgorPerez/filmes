@@ -19,7 +19,9 @@ export async function listenTo(
 ): Promise<Reading | null> {
   if (service.kind !== 'motor') return null
   const query = new URLSearchParams({ src, ...scene })
-  const response = await fetcher(service.base + 'filmes/listen?' + query, {
+  // A separate path keeps old Motors from silently decoding the first audio stream.
+  const path = scene ? 'filmes/listen?' : 'filmes/embedded?'
+  const response = await fetcher(service.base + path + query, {
     cache: 'no-store',
     signal,
   })
@@ -46,7 +48,7 @@ export async function readLocally(
 ) {
   while (!signal.aborted) {
     const read = await listenTo(service, src, signal, undefined, fetcher)
-    if (!read || signal.aborted) return
+    if (typeof read?.done !== 'boolean' || signal.aborted) return
     if (read.done)
       return read.track?.vtt ? read.track : read.noTrack ? false : undefined
     await pause(poll, signal)

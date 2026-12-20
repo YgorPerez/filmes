@@ -197,23 +197,19 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
-    internal fun undoSync(media: Player, formatId: String?) {
-        val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
-        if (subtitle == null) {
-            speechSync?.let { if (it.state(formatId) != null) it.reset(true) }
-            return
-        }
-        retime(media, subtitle, subtitle.raw!!, true)
-    }
+    internal fun undoSync(media: Player, formatId: String?) = resetSync(media, formatId, undo = true)
 
-    /** Sincronizar de novo: aligned again on the lines around the second the film is at, not saved. */
-    internal fun syncAgain(media: Player, formatId: String?) {
+    /** Sincronizar de novo: align around the current position without saving. */
+    internal fun syncAgain(media: Player, formatId: String?) = resetSync(media, formatId, undo = false)
+
+    private fun resetSync(media: Player, formatId: String?, undo: Boolean) {
         val subtitle = subtitleOf(formatId)?.takeIf { it.synced }
         if (subtitle == null) {
-            speechSync?.let { if (it.state(formatId) != null) it.reset(false) }
+            speechSync?.takeIf { it.state(formatId) != null }?.reset(undo)
             return
         }
-        retime(media, subtitle, subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000, false)
+        val file = if (undo) subtitle.raw!! else subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000
+        retime(media, subtitle, file, undo)
     }
 
     /**

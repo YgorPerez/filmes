@@ -257,3 +257,26 @@ func TestFfmpegListensToALink(t *testing.T) {
 		t.Fatalf("track %+v", listened.Track)
 	}
 }
+
+func TestEmbeddedLookupNeverReadsSpeech(t *testing.T) {
+	l := &listens{tracks: []TextTrack{{Index: 4, Language: "en"}}}
+	g := listenGate(t, engineStub(t), l)
+	src := "http://127.0.0.1:11471" + torrentPath
+	path := "/filmes/embedded?" + url.Values{"src": {src}}.Encode()
+	check := func() {
+		w := request(g, "GET", path, map[string]string{"Origin": site})
+		var result Listened
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil || !result.Done || result.Track == nil || result.Speech != nil {
+			t.Fatalf("unexpected text reading %d %s", w.Code, w.Body)
+		}
+	}
+	check()
+	if len(l.inputs) != 0 {
+		t.Fatal("decoded speech for embedded text")
+	}
+	_, combined := listenedOf(t, g, src)
+	if len(combined.Speech) == 0 {
+		t.Fatal("shared cache with text-only lookup")
+	}
+	check()
+}

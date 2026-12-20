@@ -150,7 +150,10 @@ const held = (s: Stream, { debrid, cached }: Ranking) =>
 export function rank(streams: readonly Stream[], ranking: Ranking) {
   const key = (s: Stream) => [
     plays(s, ranking) ? 0 : 1,
-    s.audio.includes(ranking.language) ? 0 : 1,
+    s.audio.includes(ranking.language) ||
+    (ranking.language === 'en' && s.assumedEnglish)
+      ? 0
+      : 1,
     -(s.resolution ?? 0),
     held(s, ranking) ? 0 : 1,
     -(s.seeds ?? 0),
@@ -165,5 +168,9 @@ export function rank(streams: readonly Stream[], ranking: Ranking) {
       if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]
     return 0
   })
-  return keyed.map(({ stream }) => stream)
+  return keyed.map(({ stream: { assumedEnglish, ...stream } }) =>
+    assumedEnglish && !stream.audio.length
+      ? { ...stream, audio: ['en'], ambiguousAudio: true }
+      : stream,
+  )
 }

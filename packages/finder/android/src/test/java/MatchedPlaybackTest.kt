@@ -11,8 +11,6 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
-import androidx.media3.exoplayer.BaseRenderer
-import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.ui.PlayerView
 import javax.crypto.KeyGenerator
 import org.json.JSONObject
@@ -60,6 +58,7 @@ class MatchedPlaybackTest {
 
     @Test fun embeddedOffset() = viewing(SubtitleOrigin.EMBEDDED, 1.0)
     @Test fun hashDrift() = viewing(SubtitleOrigin.HASH, 0.96)
+    @Test fun translatedDialogue() = viewing(SubtitleOrigin.TRANSLATED, 1.0)
     @Test fun inaccurateReference() = viewing(SubtitleOrigin.IMDB, 0.96)
     @Test fun disabled() = viewing(SubtitleOrigin.EMBEDDED, 1.0, false)
 
@@ -143,29 +142,15 @@ class MatchedPlaybackTest {
             assertEquals(((1000 + late) / ratio).toLong(), evidence.getJSONArray("cues").getJSONArray(0).getLong(0))
             assertEquals(20, evidence.getJSONArray("cues").length())
         }
-        var visible = ""
-        val display = PlacedCues({ visible = it.cues.firstOrNull()?.text.toString() }) { playback }
-        val track = object : BaseRenderer(C.TRACK_TYPE_TEXT) {
-            override fun getName() = "Late"
-            override fun isReady() = true
-            override fun isEnded() = false
-            override fun supportsFormat(format: Format) = RendererCapabilities.create(C.FORMAT_HANDLED)
-            override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
-                val showing = listOf(120_000L, 600_000L).any { positionUs / 1000 in it until it + 1000 }
-                display.onCues(CueGroup(if (showing) line else emptyList(), positionUs))
-            }
-        }
-        val renderer = DelayedText(track, playback) { playback.subtitleDelayMs }
+        val dialogue = RecordedDialogue(playback, 120_000, 600_000)
         val times = when {
             late == 0 || count < 20 -> listOf(120000L, 600000L)
             ratio == 1.0 -> listOf(116800L, 596800L)
             else -> listOf(112000L, 572800L)
         }
         for (time in times) {
-            renderer.render((time - 150) * 1000, 0)
-            assertNotEquals("Oi", visible)
-            renderer.render((time + 150) * 1000, 0)
-            assertEquals("Oi", visible)
+            assertNotEquals("Oi", dialogue.at((time - 150) * 1000))
+            assertEquals("Oi", dialogue.at((time + 150) * 1000))
         }
         assertEquals(1f, player.playbackParameters.speed)
         assertEquals(position, player.currentPosition)

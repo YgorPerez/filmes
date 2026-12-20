@@ -80,6 +80,25 @@ async function motorDialogue(
   return video
 }
 
+test('seeking into silence keeps the confirmed dialogue correction', async ({
+  page,
+}) => {
+  const video = await motorDialogue(page, 1)
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  await page.route(/filmes\/listen\?.*scene=3[0-9]/, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { audio: 'en', streams: 1, speech: [] },
+    }),
+  )
+  const quiet = page.waitForResponse(/filmes\/listen\?.*scene=3[0-9]/)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 31
+  })
+  await (await quiet).finished()
+  expect((await showing(video)).start).toBeCloseTo(1, 3)
+})
+
 test('first playback corrects file dialogue in place and keeps one keyboard delay', async ({
   page,
 }) => {
@@ -284,12 +303,35 @@ test('with the automatic sync off in Reprodução, the subtitle keeps its own ti
     engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
   )
   expect(saved.profile.subtitleAutosync).toBe(false)
+  // A legacy Motor knows only the combined endpoint, which always decodes audio.
+  const readings: string[] = []
+  await page.addInitScript(() => localStorage.setItem('finder-motor', '1'))
+  await page.route(/^http:\/\/127\.0\.0\.1:11471\//, (route) => {
+    const path = new URL(route.request().url()).pathname
+    const headers = { 'access-control-allow-origin': '*' }
+    if (path === '/filmes')
+      return route.fulfill({
+        headers,
+        json: { service: 'filmes-motor', ready: true },
+      })
+    if (path === '/filmes/embedded' || path === '/filmes/listen')
+      readings.push(path)
+    return route.fulfill({ headers, status: 404 })
+  })
+  await page.route('**/api/tv/legendas', async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    await route.fulfill({ response, json: { ...data, local: ['embedded'] } })
+  })
+  const lookup = page.waitForResponse(/filmes\/embedded\?/)
   await loginAsBruno(page)
   const { body } = await playSal(page)
   expect(body).toMatchObject({ autosync: false })
+  await lookup
   const { panel, byTitle } = await chooseByTitle(page)
   await expect(byTitle).not.toHaveAccessibleName(/sincronizada/)
   await expect(
     panel.getByRole('heading', { name: 'Sincronização' }),
   ).toHaveCount(0)
+  expect(readings).toEqual(['/filmes/embedded'])
 })

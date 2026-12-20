@@ -52,14 +52,18 @@ export function chooseSubtitle(
 ): number | null {
   const primary = languageBase(subtitleLanguage)
   const dubbed = Boolean(audio) && languageBase(audio!) === primary
+  const languages = [primary, ...subtitleFallbacks.map(languageBase)]
+  const firstLanguage = (full: boolean) =>
+    languages.find((code) =>
+      candidates.some(
+        (track) =>
+          (!full || !track.forced) && languageBase(track.language) === code,
+      ),
+    )
   const wanted =
     dubbed && onlyWhenAudioDiffers
       ? primary
-      : [subtitleLanguage, ...subtitleFallbacks]
-          .map(languageBase)
-          .find((code) =>
-            candidates.some((track) => languageBase(track.language) === code),
-          )
+      : (firstLanguage(true) ?? firstLanguage(false))
   if (!wanted) return null
   const inLanguage = candidates
     .map((candidate, index) => ({ candidate, index }))

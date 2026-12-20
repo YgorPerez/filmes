@@ -9,7 +9,7 @@ const motor: LocalService = {
   remux: true,
 }
 const src = 'https://28.download.real-debrid.com/d/ABC/Film.mkv'
-const asked = motor.base + 'filmes/listen?src=' + encodeURIComponent(src)
+const asked = motor.base + 'filmes/embedded?src=' + encodeURIComponent(src)
 
 /** The Motor answers its readings in turn: no network. */
 function listening(...answers: object[]) {
@@ -69,4 +69,19 @@ void test('a player that closes stops asking', async () => {
   stop.abort()
   assert.equal(await reading, undefined)
   assert.equal(calls.length, 1)
+})
+
+void test('a legacy Motor never falls back to the combined speech endpoint', async () => {
+  const calls: string[] = []
+  const track = await readLocally(
+    motor,
+    src,
+    new AbortController().signal,
+    async (input) => {
+      calls.push(input instanceof Request ? input.url : input.toString())
+      return new Response(null, { status: 404 })
+    },
+  )
+  assert.equal(track, undefined)
+  assert.deepEqual(calls, [asked])
 })
