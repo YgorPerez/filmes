@@ -729,7 +729,11 @@ export const personSeen = (
 // skipped it has the day in her file (`swipe_tutorial:`), so no device nor Session shows it again. The link writes
 // it as it writes her Votos, signed by the Session's Dono (ADR 0005); a logged-in Dono writes her own.
 
-const tutorialVersion = 'four-gestures'
+const swipeTutorialVersion = 'four-gestures'
+const tutorialDate = (p: Person) =>
+  p.swipeTutorialVersion === swipeTutorialVersion
+    ? (p.swipeTutorial ?? null)
+    : null
 
 export interface SwipeTutorialInput {
   /** Slug, name or alias of who saw it. */
@@ -749,11 +753,7 @@ export interface SwipeTutorialResult {
 
 /** The day she saw the tutorial, or null: the link shows it while null. */
 export const swipeTutorialSeen = (person: string) =>
-  Effect.map(resolvePerson(person), (p) =>
-    p.swipeTutorialVersion === tutorialVersion
-      ? (p.swipeTutorial ?? null)
-      : null,
-  )
+  Effect.map(resolvePerson(person), tutorialDate)
 
 /** Keeps that she finished or skipped the tutorial; a second time
  * changes nothing. */
@@ -762,12 +762,10 @@ export const swipeTutorialDone = (
 ): Effect.Effect<SwipeTutorialResult, PersonWriteError, PersonServices> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    if (
-      person.swipeTutorialVersion === tutorialVersion &&
-      person.swipeTutorial !== undefined
-    )
-      return { person: person.slug, date: person.swipeTutorial, new: false }
+    const seen = tutorialDate(person)
+    if (seen !== null) return { person: person.slug, date: seen, new: false }
     const date = yield* requestToday
+    const tutorial = { swipeTutorial: date, swipeTutorialVersion }
     const author =
       input.by === undefined
         ? ENGINE_AUTHOR
@@ -778,12 +776,7 @@ export const swipeTutorialDone = (
     yield* writePerson(
       { author },
       `pessoa tutorial do swipe ${person.slug}`,
-      (db) =>
-        savePersonAndSync(db, {
-          ...person,
-          swipeTutorial: date,
-          swipeTutorialVersion: tutorialVersion,
-        }),
+      (db) => savePersonAndSync(db, { ...person, ...tutorial }),
     )
     return { person: person.slug, date, new: true }
   })
