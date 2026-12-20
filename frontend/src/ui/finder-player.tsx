@@ -1634,6 +1634,19 @@ function Loading({
   )
 }
 
+function useNextEpisode(
+  next: Source['nextEpisode'],
+  advance: Props['advance'],
+) {
+  const [gapRequest, setGapRequest] = useState(0)
+  if (!next || !advance) return { gapRequest }
+  const requestNext = () => {
+    if (next.missing) setGapRequest((request) => request + 1)
+    else advance(next.episode)
+  }
+  return { gapRequest, requestNext }
+}
+
 function PlaybackControls({
   frame,
   ...props
@@ -1642,8 +1655,10 @@ function PlaybackControls({
     frame: HTMLElement | null
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
-  const next = source.nextEpisode
-  const [gapRequest, setGapRequest] = useState(0)
+  const { gapRequest, requestNext } = useNextEpisode(
+    source.nextEpisode,
+    advance,
+  )
   const [panel, setPanel] = useState<PanelKind>()
   const opener = useRef<HTMLElement | null>(null)
   return (
@@ -1655,14 +1670,7 @@ function PlaybackControls({
         src={source.file ?? source.url}
         details={details}
         episode={episode}
-        next={
-          next && advance
-            ? () =>
-                next.missing
-                  ? setGapRequest((request) => request + 1)
-                  : advance(next.episode)
-            : undefined
-        }
+        next={requestNext}
         episodes={Boolean(advance && source.seasonEpisodes?.length)}
         open={(kind) => {
           opener.current = document.activeElement as HTMLElement | null

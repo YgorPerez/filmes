@@ -96,7 +96,13 @@ export function OverPicture({
         <SkipButton label={skip.label} onSkip={() => jump(video, skip.to)} />
       )}
       {countdown && (
-        <div className="absolute right-4 bottom-2 z-30 max-h-[calc(100%-1rem)] w-[22rem] max-w-[calc(100%-2rem)] overflow-y-auto @2xl:bottom-32 @2xl:max-h-[calc(100%-9rem)]">
+        <div
+          className="absolute right-4 z-30 w-[22rem] max-w-[calc(100%-2rem)] overflow-y-auto"
+          style={{
+            bottom: 'clamp(0.5rem, 100% - 16rem, 8rem)',
+            maxHeight: 'min(15.5rem, 100% - 1rem)',
+          }}
+        >
           {children}
         </div>
       )}

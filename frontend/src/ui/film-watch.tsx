@@ -670,12 +670,52 @@ function SourceChoices({
   )
 }
 
+type Next = NonNullable<Source['nextEpisode']>
+
+function EpisodeGap({
+  missing,
+  next,
+  start,
+}: {
+  missing: NonNullable<Next['missing']>
+  next: Next
+  start: () => void
+}) {
+  const [dismissed, setDismissed] = useState(false)
+  return dismissed ? null : (
+    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
+      <p role="status">
+        {missing.code} indisponível nesta Casa. O próximo disponível é{' '}
+        {next.code} · {next.title}.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          onClick={() => {
+            const row = document.getElementById(missing.episode)
+            row?.scrollIntoView({ block: 'center' })
+            row?.focus({ preventScroll: true })
+            setDismissed(true)
+          }}
+        >
+          Procurar {missing.code}
+        </Button>
+        <Button variant="secondary" onClick={start}>
+          Pular para {next.code}
+        </Button>
+        <Button variant="secondary" onClick={() => setDismissed(true)}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function NextEpisode({
   next,
   autoplay,
   advance,
 }: {
-  next: NonNullable<Source['nextEpisode']>
+  next: Next
   autoplay: boolean
   advance: (id: string) => void
 }) {
@@ -684,35 +724,8 @@ function NextEpisode({
     autoplay && !next.missing,
     advance,
   )
-  const [dismissed, setDismissed] = useState(false)
-  const missing = next.missing
-  if (missing)
-    return dismissed ? null : (
-      <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
-        <p role="status">
-          {missing.code} indisponível nesta Casa. O próximo disponível é{' '}
-          {next.code} · {next.title}.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={() => {
-              const row = document.getElementById(missing.episode)
-              row?.scrollIntoView({ block: 'center' })
-              row?.focus({ preventScroll: true })
-              setDismissed(true)
-            }}
-          >
-            Procurar {missing.code}
-          </Button>
-          <Button variant="secondary" onClick={start}>
-            Pular para {next.code}
-          </Button>
-          <Button variant="secondary" onClick={() => setDismissed(true)}>
-            Cancelar
-          </Button>
-        </div>
-      </div>
-    )
+  if (next.missing)
+    return <EpisodeGap missing={next.missing} next={next} start={start} />
   const running = seconds > 0
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
