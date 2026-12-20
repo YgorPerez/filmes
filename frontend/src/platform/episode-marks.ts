@@ -1,3 +1,5 @@
+import { serverEnv } from './server-env'
+import { signingKey } from './session-link'
 import {
   createCipheriv,
   createDecipheriv,
@@ -126,3 +128,6 @@ export async function episodeReceipt(id: string, save: () => Saved) {
     if (saved === undefined && recent.get(id) === pending) recent.delete(id)
   }
 }
+
+export const episodeKey = () =>
+  signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)

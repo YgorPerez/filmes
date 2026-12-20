@@ -6,7 +6,12 @@
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
 
-import { changeEpisodes, openCursor, sealCursor } from './episode-marks'
+import {
+  episodeKey,
+  changeEpisodes,
+  openCursor,
+  sealCursor,
+} from './episode-marks'
 import { subtitleAppearanceSet, type Engine } from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
@@ -31,8 +36,6 @@ import {
   sessionAction,
   SESSION_READERS,
 } from './finder-sessions'
-import { serverEnv } from './server-env'
-import { signingKey } from './session-link'
 
 export type PersonalDeps = {
   /** The OAuth server's check: a live access token and its Conta. */
@@ -260,7 +263,7 @@ export function servePersonal(
 ) {
   const auth = authFromEnvironment()
   const { oauth } = auth
-  const cursorKey = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
+  const cursorKey = episodeKey()
   if (!oauth || !cursorKey) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
     verify: (token) => oauth.verifyAccessToken(token),

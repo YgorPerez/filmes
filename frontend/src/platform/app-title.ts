@@ -2,9 +2,7 @@ import { filmPage, tvTitles, type Engine, type Outcome } from '@filmes/engine'
 import type { TitleActionDone, TitlePage } from '@filmes/finder/title-page'
 import { parseFilmAction, type FilmAction } from '#/content/person-action'
 import { FILM_ACTIONS } from '#/ui/film-declared'
-import { changeEpisodes } from './episode-marks'
-import { serverEnv } from './server-env'
-import { signingKey } from './session-link'
+import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { peopleFromEngine, type Acting } from './people'
@@ -135,21 +133,7 @@ export async function appTitleAction(
     name: asked.person,
     email: '',
   }
-  if (!action) {
-    if (body.acao === 'progresso') {
-      const page = await personalShowProgress(engine, asked.film, profile)
-      return page ? reply(page) : missing()
-    }
-    const key = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
-    if (!key) return unavailable()
-    return changeEpisodes(
-      { ...body, show: asked.film },
-      engine,
-      profile,
-      'tv:' + token,
-      key,
-    )
-  }
+  if (!action) return episodeAction(engine, token, profile, asked.film, body)
   if (action.kind === 'rate') {
     // Resolve the editable fact from this profile and series, never from a device-supplied id.
     const current = await engine.run(
@@ -179,5 +163,27 @@ export async function appTitleAction(
     await pageFor(engine, token, asked, log),
     refused,
     (page): TitleActionDone => ({ notice, page }),
+  )
+}
+
+async function episodeAction(
+  engine: Engine,
+  token: string,
+  profile: Acting,
+  film: string,
+  body: Record<string, unknown>,
+) {
+  if (body.acao === 'progresso') {
+    const page = await personalShowProgress(engine, film, profile)
+    return page ? reply(page) : missing()
+  }
+  const key = episodeKey()
+  if (!key) return unavailable()
+  return changeEpisodes(
+    { ...body, show: film },
+    engine,
+    profile,
+    'tv:' + token,
+    key,
   )
 }

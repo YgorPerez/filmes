@@ -541,6 +541,25 @@ function Where({ progress }: { progress: ShowPageProgress }) {
   )
 }
 
+function useEpisodeSubmit() {
+  const requestId = useRef<string | null>(null)
+  const [saved, setSaved] = useState<string>()
+
+  const submit = async (address: string, form: FormData) => {
+    if (!requestId.current) requestId.current = crypto.randomUUID()
+    form.set('operacao', requestId.current)
+    const result = await showActionSubmit(address, form)
+    if (
+      'to' in result &&
+      typeof result.to === 'string' &&
+      result.to.includes('resultado=marcado')
+    )
+      setSaved(result.to)
+    return result
+  }
+  return { saved, submit }
+}
+
 /** The form that marks every episode up to `episode` for `person`. */
 function MarkUpTo({
   episode,
@@ -559,8 +578,7 @@ function MarkUpTo({
   inMenu?: boolean
 }) {
   const [confirm, setConfirm] = useState(false)
-  const requestId = useRef<string | null>(null)
-  const [saved, setSaved] = useState<string>()
+  const { saved, submit } = useEpisodeSubmit()
   if (saved)
     return (
       <a className={MENU_ROW} href={saved}>
@@ -569,18 +587,7 @@ function MarkUpTo({
     )
   return (
     <ValidatedForm
-      submit={async (address, form) => {
-        if (!requestId.current) requestId.current = crypto.randomUUID()
-        form.set('operacao', requestId.current)
-        const result = await showActionSubmit(address, form)
-        if (
-          'to' in result &&
-          typeof result.to === 'string' &&
-          result.to.includes('resultado=marcado')
-        )
-          setSaved(result.to)
-        return result
-      }}
+      submit={submit}
       check={() => {
         if (count < 2 || confirm) return true
         setConfirm(true)
@@ -595,41 +602,91 @@ function MarkUpTo({
       className={inMenu ? undefined : 'shrink-0'}
     >
       {(busy) => (
+        <MarkButtons
+          busy={busy}
+          cancel={() => setConfirm(false)}
+          message={
+            confirm ? confirmEpisodes(viewerName ?? person, count) : undefined
+          }
+          label={SHOW_SEASONS.markLabel(episode.code, page.title)}
+          inMenu={inMenu}
+        />
+      )}
+    </ValidatedForm>
+  )
+}
+
+function MarkButtons({
+  busy,
+  cancel,
+  message,
+  label,
+  inMenu,
+}: {
+  busy: boolean
+  cancel: () => void
+  message?: string
+  label: string
+  inMenu: boolean
+}) {
+  return (
+    <>
+      {message && (
         <>
-          {confirm && (
-            <>
-              <p role="status" className="text-body-m">
-                {confirmEpisodes(viewerName ?? person, count)}
-              </p>
-              <button
-                type="button"
-                className={MENU_ROW}
-                disabled={busy}
-                onClick={() => setConfirm(false)}
-              >
-                Cancelar
-              </button>
-            </>
-          )}
+          <p role="status" className="text-body-m">
+            {message}
+          </p>
           <button
-            type="submit"
+            type="button"
+            className={MENU_ROW}
             disabled={busy}
-            aria-label={
-              confirm
-                ? 'Confirmar'
-                : SHOW_SEASONS.markLabel(episode.code, page.title)
-            }
-            className={inMenu ? MENU_ROW : buttonClass({ variant: 'quiet' })}
+            onClick={cancel}
           >
-            <BusyLabel
-              busy={busy}
-              label={confirm ? 'Confirmar' : SHOW_SEASONS.mark}
-              pending={SHOW_SEASONS.marking}
-            />
+            Cancelar
           </button>
         </>
       )}
-    </ValidatedForm>
+      <button
+        type="submit"
+        disabled={busy}
+        aria-label={message ? 'Confirmar' : label}
+        className={inMenu ? MENU_ROW : buttonClass({ variant: 'quiet' })}
+      >
+        <BusyLabel
+          busy={busy}
+          label={message ? 'Confirmar' : SHOW_SEASONS.mark}
+          pending={SHOW_SEASONS.marking}
+        />
+      </button>
+    </>
+  )
+}
+
+function EpisodeSummary({
+  episode,
+  seen,
+}: {
+  episode: PageEpisode
+  seen: boolean
+}) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="shrink-0 text-control-s tabular-nums">
+          {episode.code}
+        </span>
+        <span className="truncate text-body-m">{episode.title}</span>
+        {seen && (
+          <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-2">
+            <Icon name="check" size={14} />
+            {SHOW_SEASONS.watched}
+          </span>
+        )}
+      </span>
+      <span className="text-caption text-fg-2 tabular-nums">
+        {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
+      </span>
+    </div>
   )
 }
 
@@ -649,6 +706,16 @@ function EpisodeRow({
   mark: 'next' | 'later' | null
 }) {
   const { page } = playback
+  const button = mark && page.viewer && (
+    <MarkUpTo
+      viewerName={viewerName}
+      count={count}
+      episode={episode}
+      person={page.viewer.person}
+      page={page}
+      inMenu={mark === 'later'}
+    />
+  )
   return (
     <li
       id={episode.episode}
@@ -656,43 +723,13 @@ function EpisodeRow({
       className="border-b border-line py-2 last:border-b-0"
     >
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 text-control-s tabular-nums">
-              {episode.code}
-            </span>
-            <span className="truncate text-body-m">{episode.title}</span>
-            {seen && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-2">
-                <Icon name="check" size={14} />
-                {SHOW_SEASONS.watched}
-              </span>
-            )}
-          </span>
-          <span className="text-caption text-fg-2 tabular-nums">
-            {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
-          </span>
-        </div>
-        {mark === 'next' && page.viewer && (
-          <MarkUpTo
-            viewerName={viewerName}
-            count={count}
-            episode={episode}
-            person={page.viewer.person}
-            page={page}
-          />
-        )}
-        {mark === 'later' && page.viewer && (
+        <EpisodeSummary episode={episode} seen={seen} />
+        {mark === 'later' ? (
           <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
-            <MarkUpTo
-              viewerName={viewerName}
-              count={count}
-              episode={episode}
-              person={page.viewer.person}
-              page={page}
-              inMenu
-            />
+            {button}
           </RowMenu>
+        ) : (
+          button
         )}
       </div>
       <EpisodePlayback episode={episode} {...playback} />
