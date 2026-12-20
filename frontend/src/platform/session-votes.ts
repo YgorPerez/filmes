@@ -1,3 +1,11 @@
+import { namedVotes, sharedVotingCards } from './session-view'
+import {
+  starterFirst,
+  type NamedVotes,
+  isSharedAction,
+  type SharedTurn,
+  type SharedVotingCard,
+} from '@filmes/finder/session-view'
 import type {
   PairwiseDecisionCommand,
   PhoneVotesCommand,
@@ -35,12 +43,15 @@ import {
   castVotes,
   matchWaitsOn,
   nextDeck,
+  sharedTurnOf,
+  votingDeckOf,
   readRequest,
   readSession,
   recommendSession,
   sessionRedoRequest,
   sessionVersions,
   shownFilms,
+  sharedResponses,
   swipeTutorialDone,
   swipeTutorialSeen,
   undoNo,
@@ -422,6 +433,7 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
  * it, so her yes ends the voting (#1511). */
 export type DeckFilm = SessionLinkView['films'][number] & {
   sheet: FilmSheet | null
+  namedVotes?: NamedVotes
   match?: true
 }
 
@@ -894,13 +906,15 @@ export async function voteAction(
 // Presentes take turns in order, the logged-in Dono first.
 
 /** A film of a turn: the link's, its sheet, and who said yes to it. */
-export type PhoneFilm = DeckFilm & { yes: readonly string[] }
+export type PhoneFilm = DeckFilm &
+  Partial<SharedVotingCard> & { yes: readonly string[] }
 
 /** What the phone asks for after a turn: whose turn came before
  * (`after`, null at the start), whether she goes again (her turn had no
  * sim, #1529), who is away tonight (she votes by the Link), and whether
  * her deck is a batch of 5 (#1586). */
 export type DealAsk = {
+  starter?: string
   after: string | null
   again: boolean
   away: readonly string[]
@@ -913,6 +927,7 @@ export type DealAsk = {
  * sins here, once the films ran out (null with no sim). `tonight`: the
  * film is already confirmed (a match on the Link, a Dono). */
 export type PhoneDeal = {
+  shared?: SharedTurn
   people: BillboardPerson[]
   /** The Climas her Nada agradou? offers (#1586). */
   moods?: readonly string[]
@@ -958,6 +973,7 @@ const phoneFilmOf =
   (
     cards: ReadonlyMap<string, SessionLinkView['films'][number]>,
     sheets: ReadonlyMap<string, FilmSheet>,
+    groups: ((film: string) => NamedVotes) | null,
   ) =>
   (
     film: { id: string; title?: string | null },
@@ -972,8 +988,93 @@ const phoneFilmOf =
       mine: null,
     }),
     sheet: sheets.get(film.id) ?? null,
+    ...(groups && { namedVotes: groups(film.id) }),
     yes,
   })
+
+function phoneResponses(
+  link: SessionLinkView,
+  ask: DealAsk,
+  front: Parameters<typeof sharedResponses>[0],
+) {
+  if (
+    ask.away.length ||
+    link.attendees.length < 2 ||
+    !link.attendees.some((p) => p.person === ask.starter)
+  )
+    return undefined
+  return sharedResponses(front)
+}
+
+async function phoneCardsWithExtras(
+  engine: Engine,
+  front: Parameters<typeof votingDeckOf>[0],
+  link: SessionLinkView,
+  deck: readonly { id: string }[],
+) {
+  const cards = new Map(link.films.map((film) => [film.id, film]))
+  const missing = new Set(
+    deck.filter((card) => !cards.has(card.id)).map((card) => card.id),
+  )
+  if (missing.size) {
+    const details = await cardsById(engine, [...missing])
+    for (const film of votingDeckOf(front)) {
+      if (!missing.has(film.id)) continue
+      const card = details.get(film.id) ?? null
+      cards.set(film.id, {
+        ...film,
+        title: card?.title ?? film.title ?? film.id,
+        card,
+        new: false,
+        mine: null,
+      })
+    }
+  }
+  return cards
+}
+
+// The web adds the link's full card and sheet beside the shared projection.
+async function phoneSharedCards(
+  engine: Engine,
+  front: Parameters<typeof nextDeck>[0],
+  link: SessionLinkView,
+  ask: DealAsk,
+  sheets: ReadonlyMap<string, FilmSheet>,
+) {
+  const shared = sharedTurnOf(front)
+  const responses = phoneResponses(link, ask, front)
+  const { deck } = await sharedVotingCards(
+    engine,
+    link.attendees,
+    responses,
+    shared,
+    link.tonight?.confirmed ? link.tonight.film : undefined,
+  )
+  const cards = await phoneCardsWithExtras(engine, front, link, deck)
+  const asFilm = phoneFilmOf(
+    cards,
+    sheets,
+    !shared && responses
+      ? (id) => namedVotes(link.attendees, responses[id])
+      : null,
+  )
+  const yes = new Map(
+    shared
+      ? nextDeck(front, shared.person, Number.MAX_SAFE_INTEGER).map(
+          (f) => [f.id, f.yes] as const,
+        )
+      : [],
+  )
+  const films = deck.map((card) => ({
+    ...asFilm(card, yes.get(card.id)),
+    ...card,
+    title:
+      card.title === card.id
+        ? (cards.get(card.id)?.title ?? card.title)
+        : card.title,
+  }))
+  return { shared, films, asFilm, cards }
+}
 
 /** The next turn of the open `session` on the phone of `owner`, a Dono
  * among its Presentes; null when the Session does not open for her. */
@@ -991,12 +1092,14 @@ export async function phoneDeal(
   if (!link || read.exitCode !== 0) return null
   const front = read.output.frontmatter
   const { people, sheets, moods } = await filmSheets(engine, session, 'all')
-  const cards = new Map(link.films.map((film) => [film.id, film]))
-  const asFilm = phoneFilmOf(cards, sheets)
-  const turns = [
-    ...link.attendees.filter((p) => p.person === owner),
-    ...link.attendees.filter((p) => p.person !== owner),
-  ]
+  const { shared, films, asFilm, cards } = await phoneSharedCards(
+    engine,
+    front,
+    link,
+    ask,
+    sheets,
+  )
+  const turns = starterFirst(link.attendees, ask.starter ?? owner)
   const base = {
     people,
     moods,
@@ -1009,8 +1112,13 @@ export async function phoneDeal(
   if (link.tonight?.confirmed)
     return {
       ...base,
-      tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
+      turns: link.attendees,
+      tonight:
+        films[0] ??
+        asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
+  if (shared)
+    return { ...base, shared, person: shared.person, films, tonight: null }
   const order = turnOrder(
     turns.map((p) => p.person),
     ask,
@@ -1036,10 +1144,17 @@ export async function phoneDeal(
 }
 
 function ballotOf(form: PhoneVotesCommand['data']) {
+  const want = new Set(form.want)
+  const willing = new Set(form.willing)
   return {
     votes: [
       ...form.yes.map((film) => ({
         film,
+        ...(want.has(film)
+          ? { response: 'want' as const }
+          : willing.has(film)
+            ? { response: 'willing' as const }
+            : {}),
         vote: 'yes' as const,
       })),
       ...form.no.map((film) => ({
@@ -1092,6 +1207,8 @@ export async function phoneVoteAction(
     )
       return answer(404)
     // Desfazer on a não saved at once (#1586).
+    const shared = form.shared
+    if (shared && !isSharedAction(shared)) return answer(400)
     const undone = form.undo
     if (typeof undone === 'string') {
       const out = await engine.run(undoNo({ session, person, film: undone }))
@@ -1112,6 +1229,7 @@ export async function phoneVoteAction(
         person,
         version: link.version,
         ...ballotOf(form),
+        ...(isSharedAction(shared) && { shared }),
       }),
     )
     if (cast.exitCode !== 0) {

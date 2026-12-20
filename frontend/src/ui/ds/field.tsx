@@ -150,6 +150,7 @@ export function TextArea({
 }
 
 export function Select({
+  clearOnReselect = false,
   label,
   hint,
   error,
@@ -157,6 +158,7 @@ export function Select({
   className,
   ...select
 }: SelectHTMLAttributes<HTMLSelectElement> & {
+  clearOnReselect?: boolean
   label: string
   hint?: string
   error?: string
@@ -173,8 +175,18 @@ export function Select({
           className={cx(BOX, 'cursor-pointer appearance-none pr-10', className)}
           {...select}
         >
+          {/* Native selects emit no change for the selected option. Keep its
+              label in the closed control and offer a distinct reset action. */}
+          {clearOnReselect && select.value && (
+            <option hidden value={select.value}>
+              {options.find((o) => o.value === select.value)?.label}
+            </option>
+          )}
           {options.map((o) => (
-            <option key={o.value} value={o.value}>
+            <option
+              key={o.value}
+              value={clearOnReselect && o.value === select.value ? '' : o.value}
+            >
               {o.label}
             </option>
           ))}

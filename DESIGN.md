@@ -230,7 +230,7 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 
 Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
 
-São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, azul e âmbar valem só aqui, porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O tutorial do swipe usa as mesmas: a cor do lado, baixada pela luz baixa (scrim), com o cartão de exemplo por cima, que vai até o lado e volta; os passos são pontos ("Dica 1 de 5" para o leitor de tela), e Próximo e Começar são de tinta (fg, texto canvas) sobre a cor, nunca de veludo.
+São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, azul e âmbar valem só aqui, porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O treino usa as mesmas cores, o carimbo e os botões do swipe. Os pontos indicam o passo e Pular fica sempre à vista. Depois de dois erros o cartão demonstra o gesto uma vez, com uma indicação fixa para quem reduz o movimento.
 
 ### Named Rules
 
@@ -299,7 +299,7 @@ O desenho original é `frontend/public/brand/mark.svg`. Depois de editar a fita,
 
 ### Chip de três estados (assinatura): `tri-chip.tsx`
 
-A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`TRI_STATE_WORDS`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). A lógica dos estados está em `filter-state.ts`, sem tela.
+A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. Em Explorar, o segundo toque solta e o controle Incluir ou Excluir define a próxima marca. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`TRI_STATE_WORDS`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). A lógica dos estados está em `filter-state.ts`, sem tela.
 
 ### Folha: `sheet.tsx`
 
@@ -307,7 +307,7 @@ A única folha do app: a do filme (no swipe e na Galeria), Indicar, Surpreenda-m
 
 ### Folha de filtros: `filter-sheet.tsx`
 
-Tela cheia no celular, painel à direita a partir de 900px. No topo, Fechar, o título e "Limpar tudo". Cada grupo tem o nome, quantos estão escolhidos e o próprio "Limpar"; um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
+Tela cheia no celular, painel à direita a partir de 900px. No topo, Fechar, o título e "Limpar tudo". Cada grupo tem o nome, quantos estão escolhidos e o próprio "Limpar"; um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Em Explorar, a dica passa a ser “Toque de novo para desmarcar”. Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
 
 ### Faixa de filtros: `filter-band.tsx`
 

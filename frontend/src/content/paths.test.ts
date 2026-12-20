@@ -625,7 +625,7 @@ describe('paths', () => {
         })
 
         expect(browseRequestOf(won, 'ygor')).toMatchObject({
-          include: { awards: ['Q179808'] },
+          requiredAwards: ['Q179808'],
           awardStatus: 'won',
           topRated: true,
         })
@@ -637,6 +637,19 @@ describe('paths', () => {
           '/explorar?premio=Q179808-indicado&curadoria=Q42369',
         )
         expect(filtersOn(won)).toBe(2)
+        expect(
+          browseRequestOf(
+            gallerySearch({
+              premio: 'Q179808,Q102427,Q209459',
+              curadoria: 'Q1204187,Q42369',
+            }),
+            'ygor',
+          ),
+        ).toMatchObject({
+          requiredAwards: ['Q179808', 'Q102427'],
+          requiredCuratedList: 'Q1204187',
+          include: { awards: ['Q209459'], curatedLists: ['Q42369'] },
+        })
       })
     })
 

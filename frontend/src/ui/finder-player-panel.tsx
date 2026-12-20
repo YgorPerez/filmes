@@ -62,6 +62,10 @@ function ChoiceRow({
         value={choice.value}
         checked={choice.value === group.value}
         onChange={() => group.choose(choice.value)}
+        onKeyDownCapture={(event) => {
+          // Space selects the focused radio before the player can toggle pause.
+          if (event.key === ' ') event.stopPropagation()
+        }}
         className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
       />
       <InlineIcon

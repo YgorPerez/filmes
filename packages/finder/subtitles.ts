@@ -31,7 +31,11 @@ const ORDER: Record<SubtitleOrigin, number> = {
   translated: 3,
 }
 
-const base = (tag: string) => tag.toLowerCase().split('-')[0]
+export function languageBase(tag: string) {
+  const code = tag.trim().toLowerCase().split(/[-_]/)[0]
+  if (!code || code === 'und') return ''
+  return /^[a-z]{3}$/.test(code) ? Intl.getCanonicalLocales(code)[0] : code
+}
 
 /** Which subtitle starts showing, or null for none. With the audio in the
  * profile's language, only a forced track, unless the profile asks for
@@ -46,20 +50,24 @@ export function chooseSubtitle(
     onlyWhenAudioDiffers,
   }: SubtitleWish,
 ): number | null {
-  const primary = base(subtitleLanguage)
-  const dubbed = Boolean(audio) && base(audio!) === primary
+  const primary = languageBase(subtitleLanguage)
+  const dubbed = Boolean(audio) && languageBase(audio!) === primary
+  const languages = [primary, ...subtitleFallbacks.map(languageBase)]
+  const firstLanguage = (full: boolean) =>
+    languages.find((code) =>
+      candidates.some(
+        (track) =>
+          (!full || !track.forced) && languageBase(track.language) === code,
+      ),
+    )
   const wanted =
     dubbed && onlyWhenAudioDiffers
       ? primary
-      : [subtitleLanguage, ...subtitleFallbacks]
-          .map(base)
-          .find((code) =>
-            candidates.some((track) => base(track.language) === code),
-          )
+      : (firstLanguage(true) ?? firstLanguage(false))
   if (!wanted) return null
   const inLanguage = candidates
     .map((candidate, index) => ({ candidate, index }))
-    .filter(({ candidate }) => base(candidate.language) === wanted)
+    .filter(({ candidate }) => languageBase(candidate.language) === wanted)
   const forced = inLanguage.find(({ candidate }) => candidate.forced)
   if (dubbed && onlyWhenAudioDiffers) return forced?.index ?? null
   const full = inLanguage
@@ -77,6 +85,7 @@ export type ExternalSubtitle = {
   id: string
   provider?: string
   release?: string
+  fps?: number
   hearingImpaired?: boolean
   url: string
   language: string
@@ -163,10 +172,10 @@ export function subtitleSections(
   tracks: readonly ListedTrack[],
   languages: readonly string[],
 ): SubtitleSection[] {
-  const hers = languages.map(base)
+  const hers = languages.map(languageBase)
   const groups = new Map<string, ListedTrack[]>()
   for (const track of tracks) {
-    const code = base(track.language) ?? ''
+    const code = languageBase(track.language) ?? ''
     groups.set(code, [...(groups.get(code) ?? []), track])
   }
   const rank = (code: string) =>

@@ -1,6 +1,6 @@
 // The Oxlint `state` plugin, from pesquisa-relacionamentos'
 // `frontend/lint/state.ts`. There the owner is `stored()`; here it is
-// `openStorage()` (`src/ui/billboard-marks.ts`).
+// `openStorage()` (`src/ui/open-storage.ts`).
 //
 // `localstorage-through-open-storage`: localStorage only goes through
 // `openStorage()`, which tries it before handing it over and gives `null`
@@ -21,7 +21,7 @@ const localstorageThroughOpenStorage = defineRule({
     },
     messages: {
       throughOpenStorage:
-        'Use `openStorage()` from `#/ui/billboard-marks.ts`: it gives `null` where the browser blocks localStorage (the T3 Code frame).',
+        'Use `openStorage()` from `#/ui/open-storage.ts`: it gives `null` where the browser blocks localStorage (the T3 Code frame).',
     },
     schema: [],
   },

@@ -80,6 +80,9 @@ export function Manage({
   signedOut,
   television,
 }: Props) {
+  const [checkingSession, setCheckingSession] = useState(
+    Boolean(personal && !television),
+  )
   const [manual, setManual] = useState(false)
   const [pairing, setPairing] = useState<PersonalPairing>()
   const checking = useRef(false)
@@ -118,12 +121,19 @@ export function Manage({
       const next = await send(command)
       if (!hooks.active()) return
       if ('kind' in next) return signedOut(next)
+      if (personal && !next.saved && command.action !== 'open')
+        Alert.alert(
+          'Não foi possível salvar',
+          'Confira os dados e tente novamente.',
+        )
       setMessage(
-        !next.saved
-          ? 'Não foi possível salvar. Confira os dados.'
-          : command.action === 'open'
-            ? ''
-            : 'Alteração salva.',
+        personal && command.action !== 'open'
+          ? ''
+          : !next.saved
+            ? 'Não foi possível salvar. Confira os dados.'
+            : command.action === 'open'
+              ? ''
+              : 'Alteração salva.',
       )
       setDeadline(() => Date.now() + 300_000)
       setData(next)
@@ -131,13 +141,40 @@ export function Manage({
       if (!('person' in next)) void showStatus(page)
     } catch {
       if (!hooks.active()) return
-      if (data) hooks.exit()
-      else
+      if (data) {
+        if (personal)
+          Alert.alert(
+            'Alteração não confirmada',
+            'Abra o perfil novamente para conferir se a alteração foi salva.',
+          )
+        hooks.exit()
+      } else
         setMessage(
           'Confira a autorização. Se o código expirou, saia e peça outro.',
         )
     }
-    setBusy(false)
+    if (hooks.active()) setBusy(false)
+  }
+  async function handleApproval(
+    result: Awaited<ReturnType<PersonalClient['authorizeProfile']>>,
+    automatic: boolean,
+  ) {
+    if (!hooks.active()) return
+    if (result === 'absent') {
+      if (automatic) return
+      const next = await account.start()
+      if (!hooks.active()) return
+      setPairing(next)
+      await Linking.openURL(next.url)
+      return
+    }
+    if (result === 'denied') {
+      setMessage(
+        'Não foi possível confirmar este perfil. Confira a Conta ou use o código.',
+      )
+      return
+    }
+    if (hooks.active()) await change({ action: 'open' }, true)
   }
   async function confirmSelf() {
     if (pairing) {
@@ -152,25 +189,12 @@ export function Manage({
         )
         return
       }
-    } else if (!(await account.signedIn())) {
-      const next = await account.start()
-      if (!hooks.active()) return
-      setPairing(next)
-      await Linking.openURL(next.url)
-      return
     }
-    if (!(await account.approveProfile(id))) {
-      setMessage(
-        'Não foi possível confirmar este perfil. Confira a Conta ou use o código.',
-      )
-      return
-    }
-    if (hooks.active()) await change({ action: 'open' }, true)
+    await handleApproval(await account.authorizeProfile(id), false)
   }
   async function verifySelf() {
     if (checking.current || !hooks.active()) return
     checking.current = true
-    setBusy(true)
     try {
       await confirmSelf()
     } catch {
@@ -179,45 +203,100 @@ export function Manage({
     checking.current = false
     setBusy(false)
   }
+  function retryVerification() {
+    if (busy) return
+    setMessage('')
+    setBusy(true)
+    void verifySelf()
+  }
+  // Replaying an effect must not consume the single-use device proof twice.
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!checkingSession || checking.current) return
+    checking.current = true
+    void account
+      .authorizeProfile(id)
+      .then((result) => {
+        if (mounted.current) return handleApproval(result, true)
+      })
+      .catch(() => {
+        if (mounted.current)
+          setMessage('Não foi possível verificar a Conta. Tente de novo.')
+      })
+      .finally(() => {
+        checking.current = false
+        if (mounted.current) setCheckingSession(false)
+      })
+  })
   useEffect(() => {
     if (!pairing) return
     const listener = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void verifySelf()
+      if (state === 'active') retryVerification()
     })
     return () => listener.remove()
   })
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        {personal
-          ? 'Perfil · @' + personal
-          : (data?.name ?? 'Administrar a Casa')}
-      </Text>
+      {personal && (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Choice quiet onPress={hooks.exit}>
+            <Text className={link}>‹ Voltar</Text>
+          </Choice>
+          {data && busy && (
+            <Text accessibilityRole="progressbar" className={body}>
+              Salvando…
+            </Text>
+          )}
+        </View>
+      )}
+      {!personal || !data ? (
+        <Text accessibilityRole="header" className={heading}>
+          {personal
+            ? 'Perfil · @' + personal
+            : (data?.name ?? 'Administrar a Casa')}
+        </Text>
+      ) : null}
       {message !== '' && (
         <Text accessibilityRole="alert" className={label}>
           {message}
         </Text>
       )}
-      {!data ? (
+      {checkingSession ? (
+        <Text accessibilityRole="progressbar" className={body}>
+          Abrindo perfil…
+        </Text>
+      ) : !data ? (
         <>
           {personal && !television && (
             <>
               <Text className={body}>
-                Confirme sua Conta para editar apenas o seu perfil neste
-                celular.
+                Entre na conta de @{personal} para editar este perfil ou
+                autorize com um código.
               </Text>
               {pairing && (
                 <Text selectable className={codeStyle}>
                   {pairing.code}
                 </Text>
               )}
-              <Choice primary preferred onPress={() => void verifySelf()}>
+              <Choice primary preferred onPress={retryVerification}>
                 <Text className={label}>
                   {busy
                     ? 'Verificando…'
                     : pairing
                       ? 'Já entrei'
-                      : 'Usar minha Conta'}
+                      : 'Entrar na conta'}
                 </Text>
               </Choice>
               <Choice quiet onPress={() => setManual(!manual)}>
@@ -257,17 +336,23 @@ export function Manage({
             </>
           )}
         </>
-      ) : (
+      ) : personal ? null : (
         <Text className={body}>
           Acesso temporário · até 5 minutos sem salvar.
         </Text>
       )}
-      <Choice quiet onPress={hooks.exit}>
-        <Text className={link}>Sair da administração</Text>
-      </Choice>
+      {!personal && (
+        <Choice quiet onPress={hooks.exit}>
+          <Text className={link}>Sair da administração</Text>
+        </Choice>
+      )}
       {data &&
         ('person' in data ? (
-          <>
+          <View
+            style={{ gap: 24 }}
+            pointerEvents={busy ? 'none' : 'auto'}
+            accessibilityState={{ busy }}
+          >
             <AvatarSettings
               person={data.person}
               name={data.name}
@@ -276,7 +361,6 @@ export function Manage({
               save={(command) => void change(command)}
             />
             <PlaybackSettings
-              key={JSON.stringify(data.playback)}
               person={data.person}
               playback={data.playback}
               save={(command) => void change(command)}
@@ -287,13 +371,16 @@ export function Manage({
               television={television}
               save={(command) => void change(command)}
             />
+            <Text accessibilityRole="header" className={label}>
+              Privacidade
+            </Text>
             <AccountAdministration
               person={data.person}
               open={data.public}
               showHistory={data.showHistory}
               save={(command) => void change(command)}
             />
-          </>
+          </View>
         ) : (
           <Settings
             data={data}

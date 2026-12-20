@@ -99,12 +99,18 @@ export function cycle(
   filters: FilterState,
   group: string,
   value: string,
+  selection?: 'include' | 'exclude',
 ): FilterState {
+  const current = stateOf(filters, group, value)
   return setState(
     filters,
     group,
     value,
-    nextTriState(stateOf(filters, group, value)),
+    selection
+      ? current === 'none'
+        ? selection
+        : 'none'
+      : nextTriState(current),
   )
 }
 

@@ -246,6 +246,8 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
     private var channels = 0
     private var rate = 0
     private var offsetUs = 0L
+    private var anchorUs = 0L
+    private var frames = 0L
     private var started: Heard? = null
     private var lastBuffer: ByteBuffer? = null
     private var lastTimeUs = C.TIME_UNSET
@@ -292,13 +294,19 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
             C.ENCODING_PCM_FLOAT -> 4
             else -> return restart()
         }
-        if (started !== target) {
+        // Buffer timestamps can jump without a flush. Allow decoder jitter,
+        // but never count the missing audio as part of a continuous stretch.
+        val expectedUs = anchorUs + frames * 1_000_000L / rate
+        if (started !== target || abs(mediaUs - expectedUs) > 100_000) {
+            anchorUs = mediaUs
+            frames = 0
             started?.stop()
             target.start(mediaUs, rate)
             started = target
         }
         val data = buffer.duplicate().order(ByteOrder.nativeOrder())
         val frame = width * channels
+        frames += data.remaining() / frame
         while (data.remaining() >= frame) {
             var sum = 0f
             repeat(channels) {

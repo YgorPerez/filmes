@@ -1,4 +1,4 @@
-import type { Recommendation } from '../recommendation/ranking.ts'
+import type { Recommendation, VotingRetry } from '../recommendation/ranking.ts'
 import { Effect } from 'effect'
 import { readCollection } from '../households/collection-file.ts'
 import { requestedHousehold } from '../households/households.ts'
@@ -544,7 +544,8 @@ const redoFront = (
   for (const field of VERSION_EXTRAS) front.delete(field)
   front.delete('refill_comments')
   for (const [key, value] of recommendationFields(recommendation, context))
-    front.set(key, value)
+    if (key !== 'voting_deck' || !front.has('shared_turn'))
+      front.set(key, value)
   front.set('redone_on', today)
   front.set('versions', versions)
   return versions.length + 1
@@ -888,6 +889,7 @@ const rankingOf = (
   household: string | undefined,
   count: number,
   session: string | undefined,
+  forVoting: VotingRetry | true = true,
 ) =>
   Effect.gen(function* () {
     const { asking, asked, regenerate, refillMoods, refillOnly } = ask
@@ -904,6 +906,7 @@ const rankingOf = (
         relax: true,
         directorCap: true,
         recordRemoved: true,
+        forVoting,
       },
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
@@ -924,6 +927,7 @@ const rankInSession = (
   given: RecommendSessionRequest,
   expectedVersion: number | undefined,
   dry: boolean,
+  retry?: VotingRetry,
 ) =>
   Effect.gen(function* () {
     const { household, request } = yield* householdRequest(given)
@@ -947,7 +951,7 @@ const rankInSession = (
       today,
     )
     const count = ask.asking.count ?? requested
-    const ranking = rankingOf(ask, household?.slug, count, session)
+    const ranking = rankingOf(ask, household?.slug, count, session, retry)
     const { ranked, reused } = yield* rankOnce(session, request, ranking)
     return {
       ...ask,
@@ -960,6 +964,23 @@ const rankInSession = (
       reused,
     }
   })
+
+/** Rank against the saved request without writing another billboard version. */
+export const retryDeck = Effect.fnUntraced(function* (
+  session: string,
+  version: number,
+  keep: string[],
+  retry: VotingRetry,
+) {
+  const request = yield* sessionRedoRequest(session)
+  const { ranked } = yield* rankInSession(
+    { ...request, keep },
+    version,
+    false,
+    retry,
+  )
+  return ranked.votingDeck ?? []
+})
 
 /** A new Session shares its read with an identical one in flight; a redo
  * does not, nor an open from a paired TV, whose device id goes in the new
@@ -984,6 +1005,15 @@ const syncedTrakt = (attendees: ReadonlyArray<string>) =>
       yield* authorFor((yield* Owner) ?? undefined),
     )
   })
+
+// Only the recommendation's own warnings go into the version (#550).
+function storedRecommendation(
+  recommendation: Omit<SessionRecommendation, 'session'>,
+  votingDeck: Recommendation['votingDeck'],
+  warnings: Recommendation['warnings'],
+) {
+  return { ...recommendation, votingDeck, warnings: versionWarnings(warnings) }
+}
 
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
@@ -1010,7 +1040,7 @@ const recommendInSession = (
       ranked: rankedWithRelaxed,
       reused,
     } = yield* rankInSession(given, expectedVersion, false)
-    const { relaxed, ...ranked } = rankedWithRelaxed
+    const { relaxed, votingDeck, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
     const shortfall = shortfallOf(ranked, count, relaxed)
     const recommendation: Omit<SessionRecommendation, 'session'> = {
@@ -1026,11 +1056,11 @@ const recommendInSession = (
       recommendation.panel,
       recommendation.settings,
     )
-    // The version keeps only the Recomendação's own warnings (#550).
-    const stored = {
-      ...recommendation,
-      warnings: versionWarnings(ranked.warnings),
-    }
+    const stored = storedRecommendation(
+      recommendation,
+      votingDeck,
+      ranked.warnings,
+    )
     const ref =
       session !== undefined && regenerate !== undefined
         ? yield* redoSession(

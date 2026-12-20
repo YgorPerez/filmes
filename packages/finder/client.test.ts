@@ -671,6 +671,7 @@ await test('discovery combines genres, excludes one and clears the query for a f
       ],
     },
   ]
+  let excluding = false
   let filters: Record<string, string> = { q: 'Mar', cursor: 'page2' }
   const choose = (label: string) => {
     const choices = new Map<string, () => void>()
@@ -681,6 +682,10 @@ await test('discovery combines genres, excludes one and clears the query for a f
         filters = next
       },
       active: 'genero',
+      excluding,
+      setExcluding: (value) => {
+        excluding = value
+      },
       open: () => {},
       button: (_key, text, action, _on, state) => {
         choices.set(state ? text + ':' + state : text, action)
@@ -694,6 +699,9 @@ await test('discovery combines genres, excludes one and clears the query for a f
   choose('Comédia:none')
   assert.deepEqual(filters, { q: 'Mar', genero: 'Drama,Comedy' })
   choose('Drama:include')
+  assert.deepEqual(filters, { q: 'Mar', genero: 'Comedy' })
+  choose('Excluir')
+  choose('Drama:none')
   assert.deepEqual(filters, {
     q: 'Mar',
     genero: 'Comedy',

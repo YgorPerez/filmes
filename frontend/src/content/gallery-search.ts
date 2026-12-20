@@ -924,6 +924,31 @@ export function visitorSearch(search: GallerySearch): GallerySearch {
   return ordem === undefined || ordem === 'prevista' ? rest : { ...rest, ordem }
 }
 
+export const HIGHLIGHTS = [
+  { label: 'Palma de Ouro', group: 'awards', value: 'Q179808' },
+  { label: 'Criterion', group: 'curatedLists', value: 'Q1204187' },
+  { label: 'Oscar de melhor filme', group: 'awards', value: 'Q102427' },
+] as const
+
+/** Editorial picks are mandatory. Other values still use OR within a group. */
+function browseLists(state: ListState) {
+  const remaining = { ...state }
+  const requiredAwards: string[] = []
+  let requiredCuratedList: string | undefined
+  for (const { group, value } of HIGHLIGHTS) {
+    if (state[group]?.[value] !== 'include') continue
+    const { [value]: _selected, ...rest } = remaining[group] ?? {}
+    remaining[group] = rest
+    if (group === 'awards') requiredAwards.push(value)
+    else requiredCuratedList = value
+  }
+  return {
+    ...listFiltersOf(remaining),
+    ...(requiredAwards.length > 0 && { requiredAwards }),
+    ...(requiredCuratedList && { requiredCuratedList }),
+  }
+}
+
 /** `browseCatalog`'s request for the query, about the Pessoa `person`
  * (whoever looks; null for a visitor, who gets `visitorSearch`), with no
  * page: the platform walks the pages. */
@@ -933,11 +958,10 @@ export function browseRequestOf(
 ): BrowseRequest {
   const search = person === null ? visitorSearch(asked) : asked
   const state = galleryListState(search)
-  const lists = listFiltersOf(state)
   return {
     ...(search.tipo === 'serie' && { kind: 'show' as const }),
     ...(search.q !== undefined && { q: search.q }),
-    ...lists,
+    ...browseLists(state),
     ...(state.awards !== undefined && {
       awardStatus: asksNominees(state)
         ? ('nominated' as const)

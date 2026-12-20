@@ -147,6 +147,8 @@ import {
 
 const device: {
   origin: string
+  practiced: boolean
+  finishPractice(): void
   television: boolean
   updates(manual: boolean): void
   updateScreen(safe: boolean, ready: boolean): void
@@ -155,6 +157,11 @@ const device: {
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
 } = NativeModules.FinderDevice
+let practiced = device.practiced
+function finishPractice() {
+  practiced = true
+  device.finishPractice()
+}
 async function network(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
@@ -2016,6 +2023,8 @@ function Finder() {
       case 'session':
         return (
           <SessionScreen
+            practiced={practiced}
+            finishPractice={finishPractice}
             id={screen.id}
             tv={device.television}
             access={screen.access}
@@ -3082,6 +3091,8 @@ function FiltersPanel({
     term,
     setTerm,
     submit,
+    excluding,
+    setExcluding,
   } = useDiscovery(applied, page, (field, query) =>
     client.options(person, field, query),
   )
@@ -3122,11 +3133,13 @@ function FiltersPanel({
         />
       )}
       <Text className="text-body-m text-fg-2">
-        {device.television ? 'Use OK' : 'Toque'} uma vez para incluir, duas para
-        excluir e três para limpar.
+        {device.television ? 'Use OK' : 'Toque'} de novo para desmarcar. Ative
+        Excluir para deixar opções de fora.
       </Text>
       <DiscoveryFilters
         groups={page.groups}
+        excluding={excluding}
+        setExcluding={setExcluding}
         active={active}
         filters={filters}
         change={select}

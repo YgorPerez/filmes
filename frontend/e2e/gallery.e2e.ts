@@ -145,6 +145,12 @@ test(
     await farolIsOut(page)
 
     await page.goto('/explorar')
+    await expect(page).toHaveURL(/genero=Drama&visto=nao$/)
+    await unseen.click()
+    await expect(page).toHaveURL(/genero=Drama$/)
+    await page.getByRole('button', { name: 'Tirar Drama' }).click()
+    await expect(page).toHaveURL(/\/explorar$/)
+    await expect(resultCount(page)).toHaveText('120')
     await expect(posters(page).first()).toBeVisible()
     // Nothing loads past the screen until its end comes on it, so "Mais
     // filmes" follows the last poster drawn, with no blank gap (#931).
@@ -264,7 +270,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/explorar')
+  await page.goto('/explorar?ordem=nota')
   const shelves = page.getByRole('navigation', { name: 'Destaques' })
 
   await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
@@ -277,9 +283,14 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
     shelves.getByRole('link', { name: 'Os 250 de maior nota' }),
   ).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'galeria-prateleira')
+  await shelves.getByRole('link', { name: 'Criterion' }).click()
+  await expect(page).toHaveURL(/curadoria=Q1204187&maior_nota=sim&ordem=nota$/)
+  await shelves.getByRole('link', { name: 'Criterion' }).click()
 
   await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
-  await expect(page).toHaveURL(/\/explorar\?premio=Q179808$/)
+  await expect(page).toHaveURL(/premio=Q179808&maior_nota=sim&ordem=nota$/)
+  await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
+  await expect(page).toHaveURL(/premio=Q179808&ordem=nota$/)
   await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Tirar Palma de Ouro' }),
@@ -983,4 +994,89 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   await snap(page, info, 'galeria-conflito')
   await pending.getByText('Manter a do servidor').click()
   await expect(pending).toHaveCount(0)
+})
+
+test(
+  'catalog remembers each kind and ignores links and title searches',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?q=ca&ordem=nota')
+    const criterion = page.getByRole('link', { name: 'Criterion', exact: true })
+    await reactHydrated(criterion)
+    await criterion.click()
+    await expect(page).toHaveURL(/curadoria=Q1204187/)
+    await page.goto('/explorar?genero=Comedy')
+    await openSheet(page, 'Mais filtros')
+    const more = sheet(page, 'Mais filtros')
+    await more.getByRole('button', { name: /^Ver \d+ filmes?$/ }).click()
+    await expect(more).toBeHidden()
+    await page.goto('/explorar')
+    await expect(page).toHaveURL(/explorar\?curadoria=Q1204187&ordem=nota$/)
+    await page.getByRole('link', { name: 'Séries', exact: true }).click()
+    await expect(page).toHaveURL(/explorar\?tipo=serie$/)
+    const unseen = page.getByRole('link', { name: 'Não vi', exact: true })
+    await unseen.click()
+    await expect(page).toHaveURL(/visto=nao/)
+    await page.goto('/explorar')
+    await expect(page).toHaveURL(/tipo=serie&visto=nao$/)
+    await unseen.click()
+    await expect(page).toHaveURL(/tipo=serie$/)
+    await page.getByRole('link', { name: 'Filmes', exact: true }).click()
+    await expect(page).toHaveURL(/curadoria=Q1204187&ordem=nota$/)
+  },
+)
+
+test(
+  'the sheet clears a repeated choice and still allows exclusion',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar')
+    await openSheet(page, 'Mais filtros')
+    const more = sheet(page, 'Mais filtros')
+    const award = more.getByRole('button', { name: /^Palma de Ouro/ })
+    await award.click()
+    await expect(award).toHaveAttribute('data-state', 'include')
+    await award.click()
+    await expect(award).toHaveAttribute('data-state', 'none')
+    await more.getByText('Excluir', { exact: true }).click()
+    await award.click()
+    await expect(award).toHaveAttribute('data-state', 'exclude')
+    await award.click()
+    await expect(award).toHaveAttribute('data-state', 'none')
+    const age = more.getByLabel('Classificação até')
+    await age.selectOption('12')
+    await expect(age).toHaveValue('12')
+    await age.selectOption({ label: '12 anos', value: '' })
+    await expect(age).toHaveValue('')
+    const year = more.getByText('Ano passado', { exact: true })
+    await year.click()
+    await year.click()
+    await more.getByRole('button', { name: 'Ver 120 filmes' }).click()
+    await expect(more).toBeHidden()
+    await expect(page).toHaveURL(/\/explorar$/)
+  },
+)
+
+test('catalog preferences survive a new tab and stay with their owner', async ({
+  page,
+  context,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar')
+  const criterion = page.getByRole('link', { name: 'Criterion', exact: true })
+  await reactHydrated(criterion)
+  await criterion.click()
+  await expect(page).toHaveURL(/curadoria=Q1204187$/)
+  const other = await context.newPage()
+  await other.goto('/explorar')
+  await expect(other).toHaveURL(/curadoria=Q1204187$/)
+  await other.close()
+  await context.clearCookies()
+  await loginAs(page, 'vera@example.org')
+  await tab(page, 'Explorar').click()
+  await expect(resultCount(page)).toHaveText('120')
+  await expect(criterion).toBeVisible()
+  await expect(page).toHaveURL(/\/explorar$/)
 })

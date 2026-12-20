@@ -103,6 +103,7 @@ test('with no pt-BR on v3, OpenSubtitles.com answers: the file matched by its ha
   expect(found[0]).toMatchObject({
     provider: 'OpenSubtitles',
     release: 'Leon.1994.1080p.BluRay.x264',
+    fps: 23.976,
     hearingImpaired: false,
   })
 
@@ -191,6 +192,7 @@ test('with none on OpenSubtitles.com, Subdl answers, pt-BR first, and its ZIP in
   expect(found[0]).toMatchObject({
     provider: 'Subdl',
     release: 'Goodfellas.1990.REMASTERED.1080p.BluRay',
+    fps: 24,
     hearingImpaired: false,
   })
 
@@ -217,6 +219,7 @@ test('with none on Subdl either, SubSource answers by the season: the episode na
   expect(found[0]).toMatchObject({
     provider: 'SubSource',
     release: 'Breaking.Bad.S02E03.720p.BluRay',
+    fps: 23.976,
     hearingImpaired: false,
   })
 

@@ -1,3 +1,4 @@
+import { frameRate } from './frame-rate'
 // SubSource (map #1932, #1956), the last subtitle source: the app's key
 // (`FILMES_SUBSOURCE_CHAVE`, header `X-API-Key`). It knows a title by its own
 // id, found by the IMDb id (one per season for a series), lists its
@@ -66,6 +67,7 @@ type Listed = {
   subtitleId?: unknown
   language?: unknown
   releaseInfo?: unknown
+  framerate?: unknown
   hearingImpaired?: unknown
 }
 
@@ -112,6 +114,7 @@ function ranked(
   const other = forOtherEpisode(s.releaseInfo, query) ? 1 : 0
   const offer: Offer = {
     provider: 'SubSource',
+    fps: frameRate(s.framerate),
     release: releaseName(
       ...(Array.isArray(s.releaseInfo) ? s.releaseInfo : [s.releaseInfo]),
     ),

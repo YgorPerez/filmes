@@ -120,6 +120,7 @@ export function Choice({
   accessibilityLabel,
   excluded,
   selected,
+  checked,
   compact = false,
   quiet = false,
   card = false,
@@ -135,6 +136,7 @@ export function Choice({
   accessibilityLabel?: string
   excluded?: boolean
   selected?: boolean
+  checked?: boolean
   compact?: boolean
   quiet?: boolean
   card?: boolean
@@ -146,8 +148,8 @@ export function Choice({
     <Pressable
       focusable
       accessibilityLabel={accessibilityLabel}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityRole={checked === undefined ? 'button' : 'switch'}
+      accessibilityState={checked === undefined ? { selected } : { checked }}
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}

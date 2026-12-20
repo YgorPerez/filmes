@@ -75,6 +75,15 @@ export type ShowProgress = {
 
 export function personalClient(request: Request) {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
+  async function signedIn() {
+    const state = await request('conta', { op: 'estado' })
+    return (
+      !!state &&
+      typeof state === 'object' &&
+      'signedIn' in state &&
+      state.signedIn === true
+    )
+  }
   const read = (
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
@@ -167,21 +176,17 @@ export function personalClient(request: Request) {
         (v) => v.ok === true,
       )
     },
-    async approveProfile(this: void, device: string) {
+    async authorizeProfile(this: void, device: string) {
+      if (!(await signedIn())) return 'absent' as const
       const result = await request('conta', { op: 'autorizar-perfil', device })
-      return (
-        !!result &&
+      return !!result &&
         typeof result === 'object' &&
         'ok' in result &&
         result.ok === true
-      )
+        ? ('approved' as const)
+        : ('denied' as const)
     },
-    async signedIn(this: void) {
-      const { signedIn } = (await request('conta', { op: 'estado' })) as {
-        signedIn?: boolean
-      }
-      return signedIn === true
-    },
+    signedIn,
     async start(this: void): Promise<PersonalPairing> {
       const { code, url } = (await request('conta', {
         op: 'entrar',

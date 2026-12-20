@@ -35,7 +35,10 @@ import {
   withAddition,
   type Billboard,
   sessionDeletion,
-  sessionWaiting,
+  readSession,
+  sharedTurnOf,
+  sharedPlanOf,
+  waitingOf,
   type WaitingAnswers,
   readVisiblePeople,
   markEpisodes,
@@ -911,18 +914,21 @@ async function personSessionView(
   viewer: string,
 ): Promise<SessionView | null> {
   if (!page.billboard) return null
-  const waiting = await engine.run(sessionWaiting(page.session.id), {
+  const read = await engine.run(readSession(page.session.id), {
     owner: viewer,
   })
-  if (waiting.exitCode !== 0) return null
+  if (read.exitCode !== 0) return null
   const attends = page.session.attendees.some((p) => p.person === viewer)
   return sessionView(
     engine,
     {
       billboard: page.billboard,
-      waiting: waiting.output,
+      waiting: waitingOf(read.output.frontmatter),
+      sharedPlan: sharedPlanOf(read.output.frontmatter),
+      shared: sharedTurnOf(read.output.frontmatter),
       date: page.session.date,
       canConfirm: attends,
+      canShareVoting: attends,
     },
     { kind: 'person', person: viewer },
   )

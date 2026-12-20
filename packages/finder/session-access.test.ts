@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
 import {
+  readSessionScreen,
   askHint,
   casaSessions,
   personalSessions,
@@ -107,4 +108,58 @@ void test('a listed Sessão says its day, and Pedir filme waits for enough Prese
   assert.equal(askHint(['iara'], true), null)
   assert.equal(askHint(['iara'], false), 'Escolha duas pessoas ou mais.')
   assert.equal(askHint(['iara', 'teo'], false), null)
+})
+
+void test('passing the remote changes only the shared vote, never the profile or confirmation', async () => {
+  const { calls, request } = recorder(() => ({ ok: true, match: null }))
+  const access = casaSessions(finderClient(request), 'bruno')
+  await access.sharedVote!('s1', 'iara', 'tt1', 'want')
+  assert.equal(calls[0]?.body?.vote, 'want')
+  await access.read('s1', undefined, true)
+  assert.equal(calls.pop()?.body?.shared, true)
+  await access.vote('s1', 'tt2', 'no')
+  assert.deepEqual(
+    calls.map((c) => c.body?.person),
+    ['iara', 'bruno'],
+  )
+  assert.equal(
+    personalSessions(personalClient(request), finderClient(request)).sharedVote,
+    undefined,
+  )
+})
+
+void test('a TV already following a session reads named results when the shared turn appears', async () => {
+  const matches = [{ id: 'a', namedVotes: { want: ['Iara'] } }, { id: 'b' }]
+  const { calls, request } = recorder(({ body }) =>
+    body?.shared ? { matches } : { shared: { choosing: true } },
+  )
+  const access = casaSessions(finderClient(request), 'iara')
+  assert.deepEqual(
+    (await readSessionScreen(access.read, 's1', 'previous'))?.matches,
+    matches,
+  )
+  assert.deepEqual(calls[1]?.body, {
+    session: 's1',
+    person: 'iara',
+    shared: true,
+  })
+})
+
+void test('a normal profile update stays private until a shared card arrives', async () => {
+  const sharedCard = { id: 'a', namedVotes: { willing: ['Bruno'] } }
+  const { calls, request } = recorder(({ body }) => {
+    if (body?.revision === 'first') return { revision: 'second' }
+    if (body?.shared) return { sharedCard }
+    return { shared: { at: 0, films: ['a'] } }
+  })
+  const { read } = casaSessions(finderClient(request), 'iara')
+  assert.equal(
+    (await readSessionScreen(read, 's1', 'first'))?.sharedCard,
+    undefined,
+  )
+  assert.equal(calls.length, 1)
+  assert.deepEqual(
+    (await readSessionScreen(read, 's1', 'second'))?.sharedCard,
+    sharedCard,
+  )
 })

@@ -56,6 +56,10 @@ void test('the quick chips say what is on, and a choice toggles its value', () =
       ['seen', 'Já vi', false],
     ],
   )
+  assert.deepEqual(
+    quick(chrome, 'rating')?.choices.find((choice) => choice.on)?.next,
+    { genero: 'Drama' },
+  )
   const genres = quick(chrome, 'genres')!
   assert.equal(genres.choices[0]?.label, 'Tanto faz')
   const horror = genres.choices.find((c) => c.key === 'Horror')

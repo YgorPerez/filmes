@@ -170,7 +170,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    private val practice by lazy { reactApplicationContext.getSharedPreferences("finder_voting", 0) }
+
+    @ReactMethod
+    fun finishPractice() {
+        practice.edit().putBoolean("completed", true).apply()
+    }
+
     override fun getConstants() = mutableMapOf<String, Any>(
+        "practiced" to practice.getBoolean("completed", false),
         "television" to reactApplicationContext.isTelevision(),
         "origin" to ORIGIN
     )

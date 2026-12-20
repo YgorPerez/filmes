@@ -386,3 +386,24 @@ await test('a phone restart keeps list creation and deletion separate until manu
   await edits.discard(remove.id)
   assert.deepEqual(await open().pending(), [])
 })
+
+await test('opening a profile only uses an existing personal session and requires device approval', async () => {
+  const calls: unknown[] = []
+  const answers = [
+    { signedIn: false },
+    { signedIn: true },
+    { ok: false },
+    { signedIn: true },
+    { ok: true },
+  ]
+  const account = personalClient(async (action, body) => {
+    calls.push([action, body])
+    return answers.shift()
+  })
+  assert.equal(await account.authorizeProfile('phone'), 'absent')
+  assert.equal(await account.authorizeProfile('phone'), 'denied')
+  assert.equal(await account.authorizeProfile('phone'), 'approved')
+  const state = ['conta', { op: 'estado' }]
+  const approval = ['conta', { op: 'autorizar-perfil', device: 'phone' }]
+  assert.deepEqual(calls, [state, state, approval, state, approval])
+})
