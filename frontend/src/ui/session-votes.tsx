@@ -3086,11 +3086,11 @@ function sharedAction(
   }
 }
 
-function ReactionPrompt({ keepRating }: { keepRating?: boolean }) {
+function ReactionPrompt({ stage }: { stage: Exclude<SharedStage, 'vote'> }) {
   return (
     <strong role="status" className="text-center text-title-s">
-      <span>O que achou?</span>
-      {keepRating && (
+      <span>{sharedQuestion[stage === 'proposal' ? 'reaction' : stage]}</span>
+      {stage === 'reaction' && (
         <span className="block text-caption text-fg-2">
           Sua nota será mantida
         </span>
@@ -3099,21 +3099,26 @@ function ReactionPrompt({ keepRating }: { keepRating?: boolean }) {
   )
 }
 
+type PendingReaction = { id: string; stage: 'reaction' | 'rewatch' }
+
+function currentStage(
+  pending: PendingReaction | undefined,
+  id: string,
+  keepRating?: boolean,
+): SharedStage {
+  if (pending?.id !== id) return 'vote'
+  return pending.stage === 'reaction' && !keepRating
+    ? 'proposal'
+    : pending.stage
+}
+
 function useSharedControls(
   id: string,
   turn: SharedTurn,
   act: ReturnType<typeof sharedAction>,
 ) {
-  const [pending, setPending] = useState<{
-    id: string
-    stage: 'reaction' | 'rewatch'
-  }>()
-  const stage: SharedStage =
-    pending?.id === id
-      ? pending.stage === 'reaction' && !turn.keepRating
-        ? 'proposal'
-        : pending.stage
-      : 'vote'
+  const [pending, setPending] = useState<PendingReaction>()
+  const stage = currentStage(pending, id, turn.keepRating)
   const seen = stage !== 'vote'
   const cancel = () => setPending(undefined)
   const cast = (side: Vote) => {
@@ -3132,13 +3137,7 @@ function useSharedControls(
     cancel: seen ? cancel : undefined,
     back: !seen && turn.at ? () => act('undo') : null,
     status: seen ? (
-      stage === 'rewatch' ? (
-        <strong role="status" className="text-center text-title-s">
-          {sharedQuestion[stage]}
-        </strong>
-      ) : (
-        <ReactionPrompt keepRating={turn.keepRating} />
-      )
+      <ReactionPrompt stage={stage} />
     ) : turn.goal !== undefined ? (
       <SharedProgress turn={turn} pass={() => act('pass')} />
     ) : null,
