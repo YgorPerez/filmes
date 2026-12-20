@@ -17,7 +17,14 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { type ComponentProps, useState } from 'react'
+import { type ComponentProps, useState, useEffect } from 'react'
+import {
+  actionLabel,
+  offerGroups,
+  TITLE_PAGE,
+  titleShortcuts,
+  type TitlePage,
+} from '@filmes/finder/title-page'
 import { cardInfo } from '@filmes/finder/home'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import { EpisodeAction, FilmPlayer } from '#/ui/film-watch'
@@ -50,8 +57,9 @@ const readProfiles = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const { householdView } = await import('#/platform/households')
-    return householdView(
+    const { householdView, householdTitle } =
+      await import('#/platform/households')
+    const view = await householdView(
       getRequest(),
       data.person,
       data.session,
@@ -59,6 +67,47 @@ const readProfiles = createServerFn({ method: 'GET' })
       data.film,
       data.refresh ? 'refresh' : 'saved',
     )
+    return (
+      view && { ...view, title: await householdTitle(view.selected, data.film) }
+    )
+  })
+
+const changeTitle = createServerFn({ method: 'POST' })
+  .validator(
+    (value: {
+      person: string
+      session: string
+      explore?: string
+      film: string
+      chooser: string
+      action: string
+    }) => ({
+      person: searchText(value?.person) ?? '',
+      session: searchText(value?.session) ?? '',
+      explore: searchText(value?.explore)?.slice(0, 8000),
+      film: searchText(value?.film),
+      chooser: searchText(value?.chooser),
+      action: searchText(value?.action),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { householdView, householdTitle } =
+      await import('#/platform/households')
+    const view = await householdView(
+      getRequest(),
+      data.person,
+      data.session,
+      data.explore,
+      data.film,
+      'refresh',
+    )
+    if (
+      !view?.selected ||
+      view.selected.chooser !== data.chooser ||
+      !data.action
+    )
+      return null
+    return householdTitle(view.selected, data.film, data.action)
   })
 
 function searchText(value: unknown) {
@@ -110,10 +159,114 @@ function useVerifiedHome() {
   return { data, stale: !!id && update.isError }
 }
 
+/** A Casa uses full document links. Restore only among links rendered
+ * for the newly verified selection, even if a shelf changed meanwhile. */
+function useTitleOrigin(scope: string | undefined) {
+  useEffect(() => {
+    if (!scope) return
+    const key = 'finder:title-origin'
+    const cards = () =>
+      Array.from(
+        document.querySelectorAll<HTMLAnchorElement>(
+          'a[data-reload][href*="filme="]',
+        ),
+      )
+    const rowOf = (card: HTMLAnchorElement) =>
+      card
+        .closest('section[aria-labelledby]')
+        ?.getAttribute('aria-labelledby') ?? card.dataset.homeRow
+    function remember(event: MouseEvent) {
+      if (
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return
+      const link =
+        event.target instanceof Element ? event.target.closest('a') : null
+      if (!link) return
+      const row = rowOf(link)
+      const links = cards().filter((card) => rowOf(card) === row)
+      const index = links.indexOf(link)
+      if (index < 0) return
+      try {
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({
+            scope,
+            row,
+            index,
+            id: new URL(link.href).searchParams.get('filme'),
+            x: link.closest('ol')?.scrollLeft,
+            y: window.scrollY,
+          }),
+        )
+      } catch {
+        /* Storage may be disabled. */
+      }
+    }
+    function restore() {
+      try {
+        const saved = sessionStorage.getItem(key)
+        if (!saved) return
+        sessionStorage.removeItem(key)
+        const origin = JSON.parse(saved)
+        if (
+          !origin ||
+          typeof origin !== 'object' ||
+          !('scope' in origin) ||
+          origin.scope !== scope ||
+          !('index' in origin) ||
+          typeof origin.index !== 'number' ||
+          !('id' in origin) ||
+          !('y' in origin) ||
+          typeof origin.y !== 'number'
+        )
+          return
+        const savedRow = 'row' in origin ? origin.row : undefined
+        const row = cards().filter((card) => rowOf(card) === savedRow)
+        const target =
+          row.find(
+            (card) =>
+              new URL(card.href).searchParams.get('filme') === origin.id,
+          ) ?? row[Math.min(origin.index, row.length - 1)]
+        if (!target) return
+        const track = target.closest('ol')
+        if (track && 'x' in origin && typeof origin.x === 'number')
+          track.scrollLeft = origin.x
+        window.scrollTo(0, origin.y)
+        target.focus({ preventScroll: true })
+      } catch {
+        /* A direct visit has no return target. */
+      }
+    }
+    restore()
+    window.addEventListener('pageshow', restore)
+    document.addEventListener('click', remember, true)
+    return () => {
+      window.removeEventListener('pageshow', restore)
+      document.removeEventListener('click', remember, true)
+    }
+  }, [scope])
+}
+
 function Profiles() {
   const { data, stale } = useVerifiedHome()
   const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
+  useTitleOrigin(
+    selected && !filme
+      ? JSON.stringify([
+          data?.household,
+          selected.chooser,
+          selected.session,
+          selected.viewers.map((viewer) => viewer.person),
+          explorar,
+        ])
+      : undefined,
+  )
   // After the picker, the home spans the screen under its hero (#1953).
   const home = selected && explorar === undefined && !filme ? selected : null
   const frame = home ? FRAME.home : FRAME.page
@@ -155,6 +308,7 @@ function Casa({ data, settings }: { data: View; settings: string }) {
           play={(item) => (
             <CasaPlayer
               key={selected.session + selected.chooser + item.id}
+              title={data.title}
               household={data.household}
               selected={selected}
               item={item}
@@ -233,11 +387,100 @@ function Settings({ data, className }: { data: View; className: string }) {
   )
 }
 
+function CasaTitle({
+  initial,
+  chooser,
+  name,
+}: {
+  initial: TitlePage
+  chooser: string
+  name: string
+}) {
+  const [page, update] = useState(initial)
+  const [status, setStatus] = useState('')
+  const deps = Route.useLoaderDeps()
+  async function save(action: string) {
+    setStatus('Salvando…')
+    const result = await changeTitle({
+      data: { ...deps, film: page.id, chooser, action },
+    }).catch(() => null)
+    if (result) update(result)
+    setStatus(result ? 'Salvo.' : TITLE_PAGE.failed)
+  }
+  const { you, watch, about } = page
+  const groups = watch ? offerGroups(watch) : []
+  return (
+    <section aria-label="Sobre o título" className="flex flex-col gap-3">
+      <h2 className="text-title-s">Para {name}</h2>
+      {you?.rating != null && (
+        <p>
+          Nota de {name} · {you.rating}/10
+        </p>
+      )}
+      {you?.predicted && <p>{you.predicted.caption}</p>}
+      <div className="flex flex-wrap gap-2">
+        {you?.actions.map((item) => {
+          const key =
+            item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind
+          return (
+            <button
+              key={key}
+              className={buttonClass({ variant: 'secondary' })}
+              disabled={status === 'Salvando…'}
+              onClick={() => void save(key)}
+            >
+              {actionLabel(item)}
+            </button>
+          )
+        })}
+      </div>
+      {status && <p role="status">{status}</p>}
+      {titleShortcuts(page).map((key) => (
+        <details key={key}>
+          <summary className="cursor-pointer py-2 text-control-m text-brand-ink">
+            {TITLE_PAGE[key]}
+          </summary>
+          {key === 'why' &&
+            (you?.why.length
+              ? you.why.map((line) => <p key={line.text}>{line.text}</p>)
+              : TITLE_PAGE.noReasons)}
+          {key === 'watch' &&
+            (!watch
+              ? TITLE_PAGE.unavailable
+              : groups.length
+                ? groups.map((group) => (
+                    <p key={group.label}>
+                      {group.label} ·{' '}
+                      {group.offers.map((offer) => offer.name).join(', ')}
+                    </p>
+                  ))
+                : TITLE_PAGE.noOffer)}
+          {key === 'watch' && watch && (
+            <p className="text-caption text-fg-2">
+              {TITLE_PAGE.checked(watch.checkedOn)}
+            </p>
+          )}
+          {key === 'cast' &&
+            about.cast?.map((person) => person.name).join(', ')}
+          {key === 'ficha' &&
+            about.ficha?.map((row) => (
+              <p key={row.label}>
+                {row.label} · {row.value}
+              </p>
+            ))}
+        </details>
+      ))}
+    </section>
+  )
+}
+
 function CasaPlayer({
+  title,
   household,
   selected,
   item,
 }: {
+  title: TitlePage | null
   household: string
   selected: NonNullable<View['selected']>
   item: Film
@@ -245,6 +488,9 @@ function CasaPlayer({
   const { continuar } = Route.useSearch()
   const chooser = selected.viewers.find((p) => p.person === selected.chooser)
   if (!chooser) return null
+  const details = title && (
+    <CasaTitle initial={title} chooser={chooser.person} name={chooser.name} />
+  )
   const continuing = cardInfo(item).continuing
   // `continuar=sim` plays at once: where she stopped, or a film from the
   // start, as the hero's Assistir asks (#2103).
@@ -267,6 +513,7 @@ function CasaPlayer({
       <>
         <FilmPlayer {...playback} />
         {remove}
+        {details}
       </>
     )
   if (!selected.seasons.length)
@@ -274,11 +521,13 @@ function CasaPlayer({
       <>
         <p>Nenhum episódio disponível nesta Casa.</p>
         {remove}
+        {details}
       </>
     )
   return (
     <>
       {remove}
+      {details}
       <CasaEpisodes
         playback={playback}
         seasons={selected.seasons}
@@ -352,8 +601,25 @@ function CasaEpisodes({
   seasons: NonNullable<View['selected']>['seasons']
   resume: string | undefined
 }) {
+  const saved = playback.details.episode
+  const interrupted = seasons
+    .flatMap((season) => season.episodes)
+    .find((item) => item.episode === saved?.episode)
+  const start = interrupted ?? seasons[0]?.episodes[0]
   return (
     <EpisodePicker
+      lead={(select) =>
+        !resume &&
+        start && (
+          <button
+            type="button"
+            className={buttonClass({ className: 'self-start' })}
+            onClick={() => select(start.episode)}
+          >
+            {interrupted ? 'Continuar' : 'Assistir'} · {start.code}
+          </button>
+        )
+      }
       resume={resume}
       seasons={seasons}
       season={(number, children) => (

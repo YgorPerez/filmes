@@ -802,6 +802,12 @@ export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const marking = episodeMarking(page, watched)
+  const start = progress?.next ?? page.seasons[0]?.episodes[0]
+  const playable =
+    start?.number &&
+    start.season &&
+    start.code &&
+    page.viewer?.episodePlayback?.households[`${start.season}:${start.number}`]
   return (
     <section
       id={SEASONS_ANCHOR}
@@ -826,6 +832,17 @@ export function ShowSeasons({ viewerProgress, page, done }: ShowSeasonsProps) {
       <FinderEpisodePicker
         key={page.id}
         resume={resume}
+        lead={(select) =>
+          playable && start ? (
+            <button
+              type="button"
+              className={buttonClass({ className: 'self-start' })}
+              onClick={() => select(start.episode)}
+            >
+              Assistir · {start.code}
+            </button>
+          ) : null
+        }
         seasons={page.seasons}
         season={(number, children) => (
           <div key={number} className="flex flex-col gap-1">

@@ -1302,6 +1302,34 @@ async function startGroupFilm(
   return video
 }
 
+test('Bruno returns from Casa title details to the same filtered result', async ({
+  page,
+}, info) => {
+  await enterCasa(page)
+  const query = new URLSearchParams({ tipo: 'serie', q: 'Norte' })
+  await page.goto(
+    '/perfis?' +
+      new URLSearchParams({ pessoa: 'bruno', explorar: query.toString() }),
+  )
+  const card = page.getByRole('link', { name: /Estação Norte/ }).first()
+  await expect(card).toBeVisible()
+  await card.click()
+  await expect(
+    page
+      .getByRole('region', { name: 'Sobre o título' })
+      .getByText('Para Bruno'),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /^(Assistir|Continuar) · T/ }),
+  ).toBeVisible()
+  await snap(page, info, 'casa-title-bruno')
+  await page.getByRole('link', { name: 'Voltar a Explorar' }).click()
+  await expect(card).toBeFocused()
+  expect(new URL(page.url()).searchParams.get('explorar')).toBe(
+    query.toString(),
+  )
+})
+
 test('Casa series playback resumes for each viewer and binds progress to the resolved episode', async ({
   page,
 }, info) => {
@@ -1320,6 +1348,22 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .click()
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
+  const actions = page.getByRole('region', { name: 'Sobre o título' })
+  await expect(
+    actions.getByRole('button', { name: /Nunca mais|Tirar o Veto/ }),
+  ).toBeVisible()
+  await expect(
+    actions.getByText('Onde assistir', { exact: true }),
+  ).toBeVisible()
+  expect(
+    await actions.evaluate(
+      (node, play) =>
+        Boolean(
+          node.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      await start.elementHandle(),
+    ),
+  ).toBe(true)
   await snap(page, info, 'casa-episodes')
   const read = page.waitForResponse('**/api/casa/posicao')
   await start.click()
@@ -2067,6 +2111,11 @@ test('a search result leads to a playable episode on the series ficha', async ({
   const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
   await reactHydrated(poster)
   await poster.click()
+  await expect(
+    page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Por que', exact: true }),
+  ).toBeVisible()
   await page
     .getByRole('dialog')
     .getByRole('link', { name: 'Abrir página' })

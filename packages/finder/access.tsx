@@ -126,6 +126,7 @@ export function Choice({
   card = false,
   primary = false,
   preferred = false,
+  restore = false,
   width,
   testID,
 }: {
@@ -142,6 +143,7 @@ export function Choice({
   card?: boolean
   primary?: boolean
   preferred?: boolean
+  restore?: boolean
   width?: number
 }) {
   return (
@@ -150,6 +152,7 @@ export function Choice({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
       accessibilityState={checked === undefined ? { selected } : { checked }}
+      ref={restore ? (node) => node?.focus() : undefined}
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}

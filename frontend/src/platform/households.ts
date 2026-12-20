@@ -199,6 +199,9 @@ import {
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
+import { titlePage } from './title-page'
+import { peopleFromEngine } from './people'
+import { runFilmAction } from './film-action'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
 import {
@@ -3724,7 +3727,7 @@ export async function householdView(
     session,
     film,
   )
-  const selection = { viewers, session, chooser, page: undefined, seasons }
+  const selection = { viewers, session, chooser, seasons }
   if (explore !== undefined)
     return exploreView(entry, { person, session, explore, chooser }, casa, {
       group,
@@ -3738,8 +3741,61 @@ export async function householdView(
   return {
     ...casa,
     ...(cached && { refreshId: crypto.randomUUID() }),
-    selected: { ...selection, shelves, home: own.home },
+    selected: { ...selection, page: undefined, shelves, home: own.home },
   }
+}
+
+/** Only a title in this browser's freshly authorized selection. Related
+ * titles are not implicitly part of the selection. */
+export async function householdTitle(
+  selected: {
+    chooser: string
+    page?: { films: readonly { id: string }[] } | null
+    shelves: readonly { films: readonly { id: string }[] }[]
+    home: {
+      unfinished?: readonly { id: string }[]
+      group?: readonly { id: string }[]
+    }
+  } | null,
+  film?: string,
+  action?: string,
+) {
+  if (!selected || !film) return null
+  const cards = selected.page?.films ?? [
+    ...selected.shelves.flatMap<{ id: string }>((row) => row.films),
+    ...(selected.home.group ?? []),
+    ...(selected.home.unfinished ?? []),
+  ]
+  if (!cards.some((card) => card.id === film)) return null
+  const person = selected.chooser
+  const engine = appEngine()
+  const read = () =>
+    titlePage(engine, film, person, {
+      log: logEngineError,
+      allowed: async (ids) => ids.filter((id) => id === film),
+    })
+  const page = await read()
+  if (!page || page === 'unknown') return null
+  if (!action) return page
+  const choice = page.you?.actions.find(
+    (item) =>
+      (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
+      action,
+  )
+  if (!choice) return null
+  const done = await runFilmAction(
+    peopleFromEngine(engine),
+    { person, name: person, email: '' },
+    choice.kind === 'veto'
+      ? { kind: 'veto', text: 'nunca mais' }
+      : choice.kind === 'unveto'
+        ? choice
+        : { kind: choice.kind },
+    film,
+  )
+  if (done.exitCode !== 0) return null
+  const updated = await read()
+  return updated === 'unknown' ? null : updated
 }
 
 async function sessionHome(
@@ -4182,7 +4238,9 @@ async function discoveryResults(
     ? groupResults(stored)
     : await groupFilms(engine, person, group, household, search, kind, unseen)
   if (!results) return null
-  const cards = await groupCards(engine, person, results.films)
+  const cards = (await groupCards(engine, person, results.films)).map(
+    (card) => ({ ...card, title: card.title ?? card.id }),
+  )
   const key = searchKey(search.q ?? '')
   const films =
     key.length < 2
