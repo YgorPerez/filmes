@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import {
+  InitialSshTimeout,
   followThePlan,
   overSsh,
   type SshCommandResult,
@@ -295,6 +296,28 @@ describe('overSsh connection retries (#1835)', () => {
 })
 
 describe('overSsh retry limits, pre-connect logs, and cleanup (#1835)', () => {
+  it('only allows a fresh runner before the first remote step succeeds', () => {
+    const timeout = {
+      status: 255,
+      sshLog: 'Connection timed out during banner exchange\n',
+    }
+    const failures = [timeout, timeout, timeout, timeout]
+    expect(() => scriptedVps(failures).vps.run('first')).toThrow(
+      InitialSshTimeout,
+    )
+    const { vps } = scriptedVps([{ status: 0 }, ...failures])
+    vps.run('first')
+    expect(() => vps.run('next')).not.toThrow(InitialSshTimeout)
+    for (const outcome of [
+      { ...timeout, stdout: 'started' },
+      { status: 255, sshLog: 'Permission denied' },
+    ]) {
+      expect(() => scriptedVps([outcome]).vps.run('first')).not.toThrow(
+        InitialSshTimeout,
+      )
+    }
+  })
+
   it('stops after 3 retries (4 attempts) when every connection attempt fails', () => {
     const timedOut = {
       status: 255,
