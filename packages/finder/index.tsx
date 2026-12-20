@@ -1,7 +1,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { cardInfo, returnToShelf, withProgress } from './home'
-import { SeasonSelector, confirmSeason } from './phone-episodes'
+import { PhoneEpisode, SeasonSelector, confirmSeason } from './phone-episodes'
 import { episodePlayLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
@@ -555,6 +555,7 @@ function PhoneRemote({
 
 function ShowEpisodes({
   show,
+  seriesImage,
   resume,
   watched,
   download,
@@ -566,6 +567,7 @@ function ShowEpisodes({
   /** With no episode to continue, the TV's focus starts on the first one. */
   focusFirst?: boolean
   show: string
+  seriesImage?: string | null
   resume?: { episode?: Episode; position: number }
   watched?: readonly string[]
   download?: (target: Season | Episode) => ReactNode
@@ -603,6 +605,29 @@ function ShowEpisodes({
       active = false
     }
   }, [person, show, seasons])
+  const selectedSeason =
+    seasons?.find((row) => row.number === current) ?? seasons?.[0]
+  const seasonNumber = download ? selectedSeason?.number : undefined
+  const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
+  useEffect(() => {
+    if (seasonNumber === undefined) return
+    let active = true
+    void client.seasons(person, show, seasonNumber).then(
+      (rows) => {
+        const season = rows.find((row) => row.number === seasonNumber)
+        if (active && season)
+          setDetails(
+            new Map(season.episodes.map((item) => [item.episode, item])),
+          )
+      },
+      () => {
+        /* The catalog rows stay playable without TMDB. */
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [person, show, seasonNumber])
   if (seasons === undefined)
     return <View style={{ height: 90, backgroundColor: theme.color.sunken }} />
   if (seasons === null)
@@ -615,7 +640,7 @@ function ShowEpisodes({
         <Text className={label}>Tentar buscar episódios novamente</Text>
       </Choice>
     )
-  if (!seasons.length)
+  if (!selectedSeason)
     return <Text className={label}>Sem episódios numerados no Catálogo.</Text>
   if (locked)
     return (
@@ -630,7 +655,7 @@ function ShowEpisodes({
         }}
       />
     )
-  const chosen = seasons.find((row) => row.number === current) ?? seasons[0]
+  const chosen = selectedSeason
   return (
     <>
       <Text className={label}>Quem está assistindo?</Text>
@@ -707,61 +732,73 @@ function ShowEpisodes({
             {chosen.number === number && rows}
           </View>
         )}
-        row={(item, resumed) => (
-          // One press plays the episode, as on the web and Netflix (#2103):
-          // the row is the play button, and the one she stopped in has the
-          // TV's focus.
-          <View
-            key={item.episode}
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 8,
-              paddingLeft: download ? 0 : 16,
-            }}
-          >
-            <View style={{ flexGrow: 1, flexBasis: download ? 150 : 200 }}>
-              <Choice
-                selected={resumed}
-                preferred={
-                  laidOut &&
-                  (resumed || (focusFirst && item === chosen.episodes[0]))
-                }
-                accessibilityLabel={episodePlayLabel(item, {
-                  watched: watched?.includes(item.episode),
-                  position: resumed ? resume?.position : undefined,
-                })}
-                onPress={() => play(item, attendees)}
-              >
-                <Text
-                  className={label}
-                  style={{
-                    color: resumed ? theme.color.brandInk : theme.color.fg,
-                  }}
+        row={(item, resumed) =>
+          download ? (
+            <PhoneEpisode
+              key={item.episode}
+              item={details?.get(item.episode) ?? item}
+              seriesImage={seriesImage}
+              watched={watched?.includes(item.episode)}
+              resumed={resumed}
+              position={resumed ? resume?.position : undefined}
+              play={() => play(item, attendees)}
+              download={download(item)}
+            />
+          ) : (
+            // One press plays the episode, as on the web and Netflix (#2103):
+            // the row is the play button, and the one she stopped in has the
+            // TV's focus.
+            <View
+              key={item.episode}
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 8,
+                paddingLeft: 16,
+              }}
+            >
+              <View style={{ flexGrow: 1, flexBasis: 200 }}>
+                <Choice
+                  selected={resumed}
+                  preferred={
+                    laidOut &&
+                    (resumed || (focusFirst && item === chosen.episodes[0]))
+                  }
+                  accessibilityLabel={episodePlayLabel(item, {
+                    watched: watched?.includes(item.episode),
+                    position: resumed ? resume?.position : undefined,
+                  })}
+                  onPress={() => play(item, attendees)}
                 >
-                  ▶ {item.code} · {item.title}
-                </Text>
-                {resumed && (
                   <Text
                     className={label}
-                    style={{ color: theme.color.brandInk }}
+                    style={{
+                      color: resumed ? theme.color.brandInk : theme.color.fg,
+                    }}
                   >
-                    {resume?.position
-                      ? 'Continuar · ' + clockText(resume.position)
-                      : 'A seguir'}
+                    ▶ {item.code} · {item.title}
                   </Text>
-                )}
-                {watched?.includes(item.episode) && (
-                  <Text className={label} style={{ color: theme.color.ok }}>
-                    Já visto
-                  </Text>
-                )}
-              </Choice>
+                  {resumed && (
+                    <Text
+                      className={label}
+                      style={{ color: theme.color.brandInk }}
+                    >
+                      {resume?.position
+                        ? 'Continuar · ' + clockText(resume.position)
+                        : 'A seguir'}
+                    </Text>
+                  )}
+                  {watched?.includes(item.episode) && (
+                    <Text className={label} style={{ color: theme.color.ok }}>
+                      Já visto
+                    </Text>
+                  )}
+                </Choice>
+              </View>
             </View>
-            {download?.(item)}
-          </View>
-        )}
+          )
+        }
       />
     </>
   )
@@ -2026,6 +2063,7 @@ function Finder() {
               {film.kind === 'show' && (
                 <ShowEpisodes
                   show={film.id}
+                  seriesImage={film.backdrop || film.poster}
                   resume={resume}
                   download={
                     device.television

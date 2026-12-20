@@ -1374,10 +1374,24 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   token: string,
   person: string,
   show: string,
+  season?: number,
 ) {
   const { members } = yield* paired(token)
   if (!includesAll(members, [person])) return yield* invalid()
-  return yield* showEpisodes({ show })
+  const catalog = yield* showEpisodes({ show })
+  if (season === undefined) return catalog
+  const episodes = catalog.episodes.filter((item) => item.season === season)
+  if (!episodes.length) return { ...catalog, episodes }
+  const details = yield* (yield* Tmdb)
+    .season(show, season)
+    .pipe(Effect.orElseSucceed(() => undefined))
+  return {
+    ...catalog,
+    episodes: episodes.map((item) => ({
+      ...item,
+      ...(item.number === null ? undefined : details?.get(item.number)),
+    })),
+  }
 })
 
 /** Of the titles `ids`, the ones the TV may show `person` (#2153): she is

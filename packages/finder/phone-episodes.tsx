@@ -1,7 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Modal, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
-import type { Season } from './client'
+import { Alert, Image, Modal, ScrollView, Text, View } from 'react-native'
+import { Choice, label, link } from './access'
+import { clockText } from './clock'
+import { episodePlayLabel } from './play-labels'
+import { useViewport } from './viewport-root'
+import type { Episode, Season } from './client'
 import { theme } from './theme'
 
 export function confirmSeason(season: number) {
@@ -29,6 +32,7 @@ export function SeasonSelector({
   select: (number: number) => void
   download: ReactNode
 }) {
+  const { fontScale } = useViewport()
   const [choosing, open] = useState(false)
   return (
     <>
@@ -40,7 +44,9 @@ export function SeasonSelector({
           gap: 8,
         }}
       >
-        <View style={{ flexGrow: 1, flexBasis: 150 }}>
+        <View
+          style={{ flexGrow: 1, flexBasis: 170 * fontScale, maxWidth: '100%' }}
+        >
           <Choice
             accessibilityLabel={
               'Escolher temporada. Temporada ' + chosen.number
@@ -117,5 +123,108 @@ export function SeasonSelector({
         </View>
       </Modal>
     </>
+  )
+}
+
+export function PhoneEpisode({
+  item,
+  seriesImage,
+  play,
+  download,
+  watched,
+  resumed,
+  position,
+}: {
+  item: Episode
+  seriesImage?: string | null
+  play: () => void
+  download: ReactNode
+  watched?: boolean
+  resumed: boolean
+  position?: number
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const uri = item.still && failed !== item.still ? item.still : seriesImage
+  const { width, fontScale } = useViewport()
+  const stack = width / fontScale < 360
+  return (
+    <View style={{ gap: 4 }}>
+      <Choice
+        selected={resumed}
+        accessibilityLabel={episodePlayLabel(item, { watched, position })}
+        onPress={play}
+      >
+        <View
+          style={{
+            flexDirection: stack ? 'column' : 'row',
+            gap: 12,
+            alignItems: stack ? 'stretch' : 'center',
+          }}
+        >
+          {uri && (
+            <Image
+              accessible={false}
+              source={{ uri }}
+              onError={() => setFailed(uri)}
+              style={{
+                width: stack ? '100%' : 108,
+                aspectRatio: 16 / 9,
+                borderRadius: theme.radius.sm,
+              }}
+            />
+          )}
+          <View style={{ flexShrink: 1, gap: 4 }}>
+            <Text
+              className={label}
+              style={{ color: resumed ? theme.color.brandInk : theme.color.fg }}
+            >
+              ▶ {item.number} · {item.title}
+            </Text>
+            {resumed && (
+              <Text className={link}>
+                {position ? 'Continuar · ' + clockText(position) : 'A seguir'}
+              </Text>
+            )}
+            {watched && (
+              <Text className={label} style={{ color: theme.color.ok }}>
+                Já visto
+              </Text>
+            )}
+          </View>
+        </View>
+      </Choice>
+      {item.synopsis && (
+        <Text
+          className="text-body-m text-fg-2"
+          numberOfLines={expanded ? undefined : 2}
+        >
+          {item.synopsis}
+        </Text>
+      )}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 8,
+        }}
+      >
+        {item.synopsis && (
+          <Choice
+            quiet
+            accessibilityLabel={
+              (expanded ? 'Recolher' : 'Ler') + ' sinopse de ' + item.code
+            }
+            onPress={() => setExpanded(!expanded)}
+          >
+            <Text className={link}>
+              {expanded ? 'Recolher' : 'Ler sinopse'}
+            </Text>
+          </Choice>
+        )}
+        {download}
+      </View>
+    </View>
   )
 }

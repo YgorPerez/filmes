@@ -72,6 +72,8 @@ export function updateLibrary(
 }
 
 export type Episode = {
+  still?: string
+  synopsis?: string
   episode: string
   season: number
   number: number
@@ -519,8 +521,16 @@ export function finderClient(request: Request) {
         ...fields,
       })) as TitleActionDone
     },
-    async seasons(person: string, show: string): Promise<Season[]> {
-      const result = (await request('episodios', { person, show })) as {
+    async seasons(
+      person: string,
+      show: string,
+      season?: number,
+    ): Promise<Season[]> {
+      const result = (await request('episodios', {
+        person,
+        show,
+        ...(season !== undefined && { season }),
+      })) as {
         show: string
         episodes: Episode[]
       }
