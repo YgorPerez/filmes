@@ -31,7 +31,11 @@ import type {
 /** A Sessão in a list (#2172). */
 export type SessionListed = { id: string; date: string }
 
-type SessionAction = 'sessao-votar' | 'sessao-hoje' | 'sessao-pedir'
+type SessionAction =
+  | 'sessao-editar'
+  | 'sessao-votar'
+  | 'sessao-hoje'
+  | 'sessao-pedir'
 
 export type PersonalPairing = { code: string; url: string }
 

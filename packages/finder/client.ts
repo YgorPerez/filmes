@@ -8,6 +8,8 @@ import type { PlaybackPreferences } from './settings'
 import {
   keepsFollowing,
   type SessionView,
+  type BillboardChange,
+  type RequestChange,
   type SharedVote,
   type SharedAction,
 } from './session-view.ts'
@@ -135,6 +137,7 @@ type Request = (
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
+    | 'sessao-editar'
     | 'sessao-votar'
     | 'hoje'
     | 'assistida'
@@ -524,6 +527,12 @@ export function finderClient(request: Request) {
         ...(person && { person }),
       })) as SessionView | { same: true }
       return 'same' in read ? null : read
+    },
+    async editBillboard(
+      person: string,
+      change: BillboardChange | RequestChange,
+    ) {
+      await request('sessao-editar', { ...change, person })
     },
     /** A Voto for `person`, a Presente, the moment she taps it (#2172). */
     async vote(

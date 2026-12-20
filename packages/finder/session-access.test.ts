@@ -267,3 +267,34 @@ void test('the remote keeps the displayed attendees, words and guided choices to
     },
   ])
 })
+
+void test('a failed Cartaz edit retries the same draft and only the Casa supplies a profile (#2359)', async () => {
+  const draft = {
+    session: 's1',
+    version: 1,
+    moods: ['leve'],
+    marks: {
+      tt1: { swap: false, ratings: { iara: 8 } },
+      tt2: { swap: true, ratings: {} },
+    },
+  }
+  const { calls, request } = recorder(() => {
+    if (calls.length === 1) throw Error('connection dropped')
+    return { ok: true }
+  })
+  const client = finderClient(request)
+  const tv = casaSessions(client, 'bruno')
+  await assert.rejects(tv.edit(draft))
+  await tv.edit(draft)
+  const phone = personalSessions(personalClient(request), client)
+  await phone.edit(draft)
+  assert.deepEqual(calls[0], {
+    action: 'sessao-editar',
+    body: { ...draft, person: 'bruno' },
+  })
+  assert.deepEqual(calls[1], calls[0])
+  assert.deepEqual(calls[2], {
+    action: 'conta',
+    body: { op: 'agir', path: 'sessao-editar', body: draft },
+  })
+})

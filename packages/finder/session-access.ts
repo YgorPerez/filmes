@@ -1,6 +1,8 @@
 import type { finderClient } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
 import type {
+  BillboardChange,
+  RequestChange,
   SharedAction,
   SessionView,
   SessionVote,
@@ -26,6 +28,7 @@ export type SessionAccess = {
     revision?: string,
     shared?: boolean,
   ) => Promise<SessionView | null>
+  edit: (change: BillboardChange | RequestChange) => Promise<void>
   vote: (session: string, film: string, vote: SessionVote) => Promise<void>
   sharedVote?: (
     session: string,
@@ -72,6 +75,7 @@ export function casaSessions(
     read: (id, revision, shared) => client.session(id, revision, voter, shared),
     vote: (session, film, vote) => client.vote(session, voter, film, vote),
     sharedVote: client.vote,
+    edit: (change) => client.editBillboard(voter, change),
     confirmTonight: client.confirmTonight,
     async ask(attendees, words, guide) {
       const request = words?.trim()
@@ -105,6 +109,9 @@ export function personalSessions(
       return [...hers, ...casa.filter((s) => !ids.has(s.id))]
     },
     read: account.session,
+    async edit(change) {
+      await account.sessionAct('sessao-editar', change)
+    },
     async vote(session, film, vote) {
       await account.sessionAct('sessao-votar', { session, film, vote })
     },

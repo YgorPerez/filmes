@@ -35,6 +35,7 @@ export type SessionSource = {
   readonly invite?: SessionInvite | null
   /** Whoever looks may confirm Hoje é este. */
   readonly canConfirm: boolean
+  readonly editor?: SessionView['editor']
   readonly canShareVoting?: boolean
   readonly sharedPlan?: SessionView['sharedPlan']
   readonly responses?: Record<string, Record<string, 'want' | 'willing'>>
@@ -238,6 +239,7 @@ export async function sessionView(
 function votingOptions(source: SessionSource, waiting: ReadonlySet<string>) {
   const { invite, canConfirm, voter } = source
   return {
+    ...(source.editor && { editor: source.editor }),
     ...(invite && { invite }),
     ...(canConfirm &&
       (!source.shared || source.shared.choosing) && {

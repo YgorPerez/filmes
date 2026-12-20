@@ -202,6 +202,7 @@ import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
+import { editBillboard, deviceCriteria } from './billboard-actions'
 import {
   deviceSessionRead,
   deviceSessions,
@@ -1788,28 +1789,7 @@ async function submitDeviceRequest(
   const read = await engine.run(
     readRequest({
       text: options.request,
-      fields: [
-        'moods',
-        'duration',
-        'child',
-        'year',
-        'language',
-        'unseen',
-        'noSlow',
-        'noViolence',
-        'noSad',
-        'noMoods',
-        'onlyMoods',
-        'tags',
-        'minRating',
-        'withPeople',
-        'onlyOurs',
-        'watchlistOnly',
-        'similar',
-        'count',
-        'panel',
-        'filters',
-      ],
+      fields: deviceCriteria,
     }),
   )
   if (read.exitCode !== 0) return result(read)
@@ -2853,6 +2833,10 @@ const PLAY: Readonly<Record<string, Play>> = {
             shared === true,
           ),
         )
+      : invalid(),
+  'sessao-editar': async (engine, token, body) =>
+    typeof body.person === 'string'
+      ? editBillboard(engine, body, body.person, token)
       : invalid(),
   // A Voto for the profile chosen on the device (#2172).
   'sessao-votar': async (engine, token, body) => {

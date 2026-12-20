@@ -167,6 +167,7 @@ function AskFilm({
 }
 
 type GuideProps = {
+  editing?: boolean
   access: SessionAccess
   chosen: string
   people: Option[]
@@ -174,7 +175,7 @@ type GuideProps = {
   change: (next: Picks) => void
   close: () => void
 }
-function Guide(props: GuideProps) {
+export function Guide(props: GuideProps) {
   const { access, people, picks, close } = props
   const menu = useRead(access.guide)
   const [selected, select] = useState<RequestGroup | null>(null)
@@ -203,26 +204,28 @@ function Guide(props: GuideProps) {
             </Text>
           </Choice>
         ) : (
-          requestGroups(menu.value, people).map((g) => {
-            const values = [
-              ...(picks[g.key] ?? []),
-              ...(picks[g.exclude ?? ''] ?? []).map((item) => ({
-                ...item,
-                label: 'Sem ' + item.label,
-              })),
-            ]
-            return (
-              <Choice
-                key={g.key}
-                selected={values.length > 0}
-                onPress={() => select(g)}
-              >
-                <Text className={label}>
-                  {[g.title, ...values.map((v) => v.label)].join(' · ')}
-                </Text>
-              </Choice>
-            )
-          })
+          requestGroups(menu.value, people)
+            .filter((g) => !props.editing || !['regra', 'tipo'].includes(g.key))
+            .map((g) => {
+              const values = [
+                ...(picks[g.key] ?? []),
+                ...(picks[g.exclude ?? ''] ?? []).map((item) => ({
+                  ...item,
+                  label: 'Sem ' + item.label,
+                })),
+              ]
+              return (
+                <Choice
+                  key={g.key}
+                  selected={values.length > 0}
+                  onPress={() => select(g)}
+                >
+                  <Text className={label}>
+                    {[g.title, ...values.map((v) => v.label)].join(' · ')}
+                  </Text>
+                </Choice>
+              )
+            })
         )}
         {backChoice(back)}
       </ScrollView>

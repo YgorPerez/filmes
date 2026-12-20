@@ -16,6 +16,7 @@ import {
 import { deviceRequestFields } from '#/content/session-request'
 import { invalid, reply } from './app-reply'
 import { personSessionView, voteAsked, voted } from './device-sessions'
+import { editBillboard } from './billboard-actions'
 import { openAsked } from './film-page'
 import type { SocialCaller } from './finder-social'
 import { voteNow } from './session-votes'
@@ -116,6 +117,8 @@ const ask: SessionAct = async (body, engine, poster) => {
 
 const SESSION_ACTS: Readonly<Record<string, SessionAct>> = {
   'sessao-votar': vote,
+  'sessao-editar': (body, engine, poster) =>
+    editBillboard(engine, body, poster.person),
   'sessao-hoje': tonight,
   'sessao-pedir': ask,
 }

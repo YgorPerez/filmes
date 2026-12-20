@@ -109,6 +109,18 @@ test('Finder TV: a Sessão the web opened for the Casa is read, but not its to c
   )
   if (web.exitCode !== 0 || elsewhere.exitCode !== 0) throw new Error('open')
   const view = await read({ session: web.output.session.id, person: 'bruno' })
+  expect(view.editor).toBeUndefined()
+  expect(
+    (
+      await call('sessao-editar', {
+        session: view.id,
+        person: 'bruno',
+        version: 1,
+        moods: ['leve'],
+        marks: {},
+      })
+    ).status,
+  ).toBe(400)
   expect(view.canShareVoting).toBe(true)
   expect(
     (
@@ -234,6 +246,17 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
     ).toBe(200)
   await act('iara', 'start')
   const before = await read({ ...profile, shared: true })
+  expect(before.editor).toBeUndefined()
+  expect(
+    (
+      await call('sessao-editar', {
+        ...profile,
+        version: 1,
+        moods: ['leve'],
+        marks: {},
+      })
+    ).status,
+  ).toBe(400)
   await fixture.ok(
     personRate({ person: 'iara', ratings: [{ film: first!, rating: 8 }] }),
   )
@@ -436,4 +459,65 @@ test('Pedir filme reopens with the same visible request from words or the guide 
   expect(
     (await call('sessao', { attendees, guide: { casa: ['outra'] } })).status,
   ).toBe(400)
+})
+
+test('Cartaz checks the opening TV and active Dono, without exposing private ratings (#2359)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const { session } = (await (
+    await call('sessao', { attendees: ['bruno', 'iara'] })
+  ).json()) as { session: string }
+  const before = await read({ session, person: 'bruno' })
+  expect(before.editor?.person).toBe('bruno')
+  expect((await read({ session, person: 'iara' })).editor).toBeUndefined()
+  const film = before.cards[0]!.id
+  const change = {
+    session,
+    version: before.editor!.version,
+    moods: ['leve'],
+    marks: { [film]: { swap: false, ratings: { iara: 7 } } },
+  }
+  const edit = (person: string, fields: object) =>
+    call('sessao-editar', { person, ...fields })
+  expect((await edit('iara', change)).status).toBe(400)
+  expect(
+    (
+      await edit('bruno', {
+        ...change,
+        marks: { [film]: { swap: true, ratings: { teo: 7 } } },
+      })
+    ).status,
+  ).toBe(400)
+  expect(await (await edit('bruno', change)).json()).toEqual({ ok: true })
+  const reopened = await read({ session })
+  expect(reopened.request).toContain('leve')
+  expect(reopened.cards.map((c) => c.id)).not.toContain(film)
+  expect(reopened.editor).toBeUndefined()
+  expect(reopened.cards.every((c) => !c.seen && !c.predicted)).toBe(true)
+})
+
+test('Editar pedido keeps the Casa roster and existing criteria while applying the guide and words (#2359)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const attendees = ['bruno', 'iara']
+  const { session } = (await (
+    await call('sessao', { attendees, guide: { duracao: ['150'] } })
+  ).json()) as { session: string }
+  const profile = { session, person: 'bruno' }
+  const before = await read(profile)
+  const change = {
+    ...profile,
+    version: before.editor!.version,
+    request: 'algo leve',
+    guide: { quantos: ['1'] },
+  }
+  expect(
+    (await call('sessao-editar', { ...change, guide: { presentes: ['teo'] } }))
+      .status,
+  ).toBe(400)
+  expect((await call('sessao-editar', change)).status).toBe(200)
+  const after = await read(profile)
+  expect(after.members.map((m) => m.person)).toEqual(attendees)
+  expect(after.request).toContain('leve')
+  expect(after.request).toContain('2h30')
+  expect(after.cards).toHaveLength(1)
+  expect((await call('sessao-editar', change)).status).toBe(400)
 })

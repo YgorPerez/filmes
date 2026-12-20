@@ -188,6 +188,14 @@ export type SessionView = {
   /** Whoever looks may confirm Hoje é este here: a Dono among the
    * Presentes, or the TV in the Sessão it opened (ADR 0014). */
   canConfirm?: true
+  editor?: {
+    person: string
+    version: number
+    moods: readonly string[]
+    choices: readonly string[]
+    presets?: readonly string[]
+    removed?: { id: string; title: string }[]
+  }
   /** Who votes on this screen is a Presente and the Votos are open
    * (#2172): each card takes her Sim or Não. */
   canVote?: true
@@ -455,4 +463,20 @@ export function votingTransition() {
       }
     },
   }
+}
+
+export type BillboardMark = { swap: boolean; ratings: Record<string, number> }
+export type RequestChange = {
+  session: string
+  version: number
+  guide: Record<string, string[]>
+  request?: string
+  preset?: string
+}
+export type BillboardChange = {
+  session: string
+  version: number
+  moods: readonly string[]
+  marks: Record<string, BillboardMark>
+  bringBack?: string[]
 }
