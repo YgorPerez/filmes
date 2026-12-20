@@ -6,6 +6,7 @@ import {
   practiceCue,
   tryPractice,
   starterFirst,
+  sharedVoting,
   keepsFollowing,
   missingOf,
   missingVotes,
@@ -102,4 +103,15 @@ void test('practice only advances on the requested action and clears mistakes be
   const link = practiceSteps(false)
   assert.equal(link[0]?.vote, 'yes')
   assert.equal(tryPractice({ ...first, at: 3 }, link, 'dislike'), null)
+})
+
+void test('starter summarizes the real deck without setting an impossible goal', () => {
+  assert.equal(
+    sharedVoting.plan({ size: 14, goal: 4 }),
+    '14 filmes · meta de 4 aceites',
+  )
+  assert.equal(
+    sharedVoting.plan({ size: 1, goal: 3 }),
+    '1 filme · aceite se quiser',
+  )
 })
