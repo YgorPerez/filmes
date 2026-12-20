@@ -40,3 +40,33 @@ O código 75 de `--publish` indica que o primeiro comando esgotou as tentativas
 por timeout antes da autenticação. Só nesse caso o Actions tenta publicar
 a mesma imagem uma vez em outro runner. Confira o provedor e a região no
 resumo de `runner-report`. O rollback nunca é repetido automaticamente.
+
+## Diagnóstico da reprodução (#2432)
+
+No depurador da web, leia `player.diagnostics()` no componente do player.
+No celular e na TV Android, leia `diagnostics()` em `ViewingActivity`.
+A leitura mostra até 16 eventos dos últimos cinco minutos daquele player,
+em memória. Compare a ordem de `start`, `media` (erro, silêncio ou parada),
+`replacement` e `retry`. Uma seleção manual pode aparecer como `selection`.
+A duração em ms mede o pedido até a leitura da resposta. Status zero indica
+que não há status HTTP disponível. Não exporte HAR, corpos, exceções, URLs,
+identificadores, dados de reprodução ou credenciais.
+
+Nas falhas de chamada ao Real-Debrid, o resolver pode devolver o cabeçalho
+`Finder-Resolver`. O campo `origin` guarda só a operação (`add`, `info`,
+`select` ou `link`) e a categoria (`rejected` para HTTP sem sucesso,
+`timeout`, `transport`, `malformed` ou `local`). A ausência do cabeçalho
+é inconclusiva, inclusive com servidores antigos. Um 502 sem JSON legível
+pode virar `gateway_error` em ambos os clientes.
+
+Para conferir a rota pública, use curl com `-q` como primeiro argumento,
+sem cookies, autenticação, parâmetros ou redirecionamentos. Em
+`/api/tv/resolver`, GET deve dar 405 (`method`) e POST JSON com `{}`
+deve dar 401 (`unauthorized`). Compare apenas status, formato e a categoria
+esperada. Esses controles verificam recusas anteriores ao provedor.
+Para verificar um 502, use uma origem de teste isolada com a mesma configuração
+de proxy, a fixture e o provedor simulado de `finder-playback.test.ts`.
+Compare a saída direta e a atravessada pelo proxy com o diagnóstico dos
+dois players, primeiro com JSON estruturado e depois com HTML sintético.
+Só atribua a perda a uma camada se a mesma resposta controlada mudar ao
+atravessá-la. Não provoque falhas em contas reais nem exponha uma rota de teste.

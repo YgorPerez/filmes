@@ -20,6 +20,7 @@ import type { usePlayer } from '@filmes/finder/web-player'
 
 const idle = () => undefined
 const player = {
+  diagnostics: () => [],
   source: undefined,
   pending: false,
   recovering: '',
@@ -28,6 +29,7 @@ const player = {
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
+  chooseSource: () => Promise.resolve(),
   settle: () => Promise.resolve(),
   video: () => null,
   finished: false,

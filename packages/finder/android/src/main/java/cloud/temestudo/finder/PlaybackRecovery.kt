@@ -3,11 +3,10 @@ package cloud.temestudo.finder
 /**
  * What a failed play says and offers (#2092, map #2090), as packages/finder/playback-recovery.ts says it on the web:
  * PlaybackRecoveryTest.kt holds both to packages/finder/playback-recovery-golden.json. A file that does not open gives
- * way to the next compatible source up to [AUTOMATIC_SOURCES]; a provider outage or a refused account waits for her.
+ * way to the next compatible source; a provider outage or a refused account waits for her.
  */
 internal object PlaybackRecovery {
-    /** Sources one play tries on its own, the first included, before it asks. */
-    const val AUTOMATIC_SOURCES = 2
+    fun attemptNote(n: Int) = "Tentando fonte compatível · tentativa $n"
 
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
     const val RESOLVER_TIMEOUT_MS = 60_000L
@@ -39,6 +38,7 @@ internal object PlaybackRecovery {
         "addon_throttled" to "provider",
         "provider_denied" to "account",
         "invalid_key" to "account",
+        "file_restricted" to "rules",
         "age_rating" to "rules",
         "unauthorized" to "session",
         "locked" to "profile",
@@ -62,6 +62,7 @@ internal object PlaybackRecovery {
         "addon_throttled" to ("As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto." to listOf("retry")),
         "provider_denied" to ("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." to listOf("casa")),
         "invalid_key" to ("A chave do Real-Debrid foi recusada. Atualize a chave na Casa." to listOf("casa")),
+        "file_restricted" to ("O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." to emptyList()),
         "age_rating" to ("Este título passa da classificação do perfil infantil." to emptyList()),
         "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to listOf("signin")),
         "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
@@ -80,7 +81,7 @@ internal object PlaybackRecovery {
 
     fun kind(error: String?): String = kinds[error] ?: "unknown"
 
-    private val statusCodes = mapOf(401 to "unauthorized", 403 to "forbidden", 404 to "not_found", 429 to "busy")
+    private val statusCodes = mapOf(401 to "unauthorized", 403 to "forbidden", 404 to "not_found", 429 to "busy", 451 to "file_restricted")
 
     /** The code of an answer that carried no error of its own: the one its status stands for, a gateway's page for a 5xx. */
     fun httpFailure(status: Int) = statusCodes[status] ?: if (status >= 500) "gateway_error" else "http_error"
@@ -113,9 +114,6 @@ internal object PlaybackRecovery {
             )
         }
     }
-
-    /** A file that did not open: the next source is tried on its own while the play tried fewer than [AUTOMATIC_SOURCES]. */
-    fun tryNextSource(tried: Int) = tried < AUTOMATIC_SOURCES
 
     /** What the loading screen says before its step when the play switched sources on its own. */
     fun switchedNote(skipped: Int): String? = when {
