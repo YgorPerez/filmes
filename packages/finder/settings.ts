@@ -86,10 +86,6 @@ export const PLAYBACK_SWITCHES = [
 export const optionLabel = (options: Options, value: string) =>
   options.find(([v]) => v === value)?.[1] ?? value
 
-/** The next option after `value`, for a remote that cycles through them. */
-export const nextOption = (options: Options, value: string) =>
-  options[(options.findIndex(([v]) => v === value) + 1) % options.length][0]
-
 /** Auto follows the device. A profile or the current film can lower its limit. */
 export const PLAYBACK_QUALITIES = [
   { value: '0', label: 'Auto' },

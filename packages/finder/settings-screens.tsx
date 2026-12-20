@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { Alert, Text, View } from 'react-native'
+import { Alert, Modal, ScrollView, Switch, Text, View } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
 import { Choice, Credential, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
@@ -8,7 +8,6 @@ import {
   PLAYBACK_CHOICES,
   PLAYBACK_SWITCHES,
   SETTINGS,
-  nextOption,
   optionLabel,
   type PlaybackPreferences,
 } from './settings'
@@ -62,8 +61,57 @@ export function SettingsMenu({
   )
 }
 
-/** Her audio, subtitles and autoplay. A remote cycles each choice with OK;
- * nothing is saved until "Salvar preferências". */
+function Picker({
+  title,
+  close,
+  children,
+}: {
+  title: string
+  close: () => void
+  children: ReactNode
+}) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={close}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: theme.color.scrim,
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+        }}
+      >
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 620,
+            maxHeight: '90%',
+            backgroundColor: theme.color.raised,
+            borderTopLeftRadius: theme.radius.lg,
+            borderTopRightRadius: theme.radius.lg,
+            padding: 16,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text
+              accessibilityRole="header"
+              className={label}
+              style={{ flex: 1 }}
+            >
+              {title}
+            </Text>
+            <Choice quiet onPress={close}>
+              <Text className="text-title-s text-brand-ink">Fechar</Text>
+            </Choice>
+          </View>
+          <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>
+            {children}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  )
+}
+
 export function PlaybackSettings({
   person,
   playback,
@@ -77,50 +125,104 @@ export function PlaybackSettings({
     profile: PlaybackPreferences
   }) => void
 }) {
-  const [draft, setDraft] = useState(playback)
-  const changed = JSON.stringify(draft) !== JSON.stringify(playback)
+  const [choice, setChoice] = useState<(typeof PLAYBACK_CHOICES)[number]>()
+  const close = () => setChoice(undefined)
+  const update = (patch: Partial<PlaybackPreferences>) =>
+    save({ action: 'playback', person, profile: { ...playback, ...patch } })
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 8 }}>
       <Text accessibilityRole="header" className={label}>
         Áudio e legendas
       </Text>
-      {PLAYBACK_CHOICES.map(([field, title, options]) => (
-        <Choice
-          key={field}
-          accessibilityLabel={`${title}: ${optionLabel(options, draft[field])}`}
-          onPress={() =>
-            setDraft({ ...draft, [field]: nextOption(options, draft[field]) })
-          }
-        >
-          <Text style={hint}>{title}</Text>
-          <Text className={label}>{optionLabel(options, draft[field])}</Text>
-        </Choice>
-      ))}
+      {PLAYBACK_CHOICES.map((item) => {
+        const [field, title, options] = item
+        const value = optionLabel(options, playback[field])
+        return (
+          <Choice
+            key={field}
+            accessibilityLabel={title + ', ' + value + ', escolher'}
+            onPress={() => setChoice(item)}
+          >
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={hint}>{title}</Text>
+                <Text className={label}>{value}</Text>
+              </View>
+              <Text accessible={false} className={label}>
+                ⌄
+              </Text>
+            </View>
+          </Choice>
+        )
+      })}
+      {choice && (
+        <Picker title={choice[1]} close={close}>
+          {choice[2].map(([value, title]) => {
+            const selected = playback[choice[0]] === value
+            return (
+              <Choice
+                key={value}
+                selected={selected}
+                preferred={selected}
+                onPress={() => {
+                  close()
+                  if (!selected) update({ [choice[0]]: value })
+                }}
+              >
+                <Text className={label}>
+                  {selected ? '✓ ' : ''}
+                  {title}
+                </Text>
+              </Choice>
+            )
+          })}
+        </Picker>
+      )}
       {PLAYBACK_SWITCHES.map(([field, title]) => (
-        <Choice
+        <PreferenceSwitch
           key={field}
-          selected={draft[field]}
-          onPress={() => setDraft({ ...draft, [field]: !draft[field] })}
-        >
-          <Text className={label}>
-            {title} · {draft[field] ? 'Ligado' : 'Desligado'}
-          </Text>
-        </Choice>
+          title={title}
+          on={playback[field]}
+          toggle={() => update({ [field]: !playback[field] })}
+        />
       ))}
-      <Choice
-        primary
-        onPress={() => save({ action: 'playback', person, profile: draft })}
-      >
-        <Text className={label}>
-          {changed ? 'Salvar preferências' : 'Preferências salvas'}
-        </Text>
-      </Choice>
     </View>
   )
 }
 
-/** Her Avatar (#1951): her initial first, then each group of the gallery.
- * A tap (OK on the remote) saves it, as the other choices of a page do. */
+export function PreferenceSwitch({
+  title,
+  on,
+  toggle,
+}: {
+  title: string
+  on: boolean
+  toggle: () => void
+}) {
+  return (
+    <Choice quiet accessibilityLabel={title} checked={on} onPress={toggle}>
+      <View
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      >
+        <Text style={{ flex: 1 }} className={label}>
+          {title}
+        </Text>
+        <Switch
+          accessible={false}
+          focusable={false}
+          value={on}
+          trackColor={{ true: theme.color.brand, false: theme.color.lifted }}
+          thumbColor={theme.color.fg}
+        />
+      </View>
+    </Choice>
+  )
+}
+
 export function AvatarSettings({
   person,
   name,
@@ -139,16 +241,19 @@ export function AvatarSettings({
     avatar: string | null
   }) => void
 }) {
+  const [open, setOpen] = useState(false)
   const current = avatarOf(avatar)?.id ?? null
   const tile = (id: string | null, title: string, face: ReactNode) => (
     <Choice
       key={id ?? ''}
-      width={112}
+      width={94}
+      card
       selected={current === id}
       accessibilityLabel={title + (current === id ? ', escolhido' : '')}
-      onPress={() =>
-        current !== id && save({ action: 'avatar', person, avatar: id })
-      }
+      onPress={() => {
+        setOpen(false)
+        if (current !== id) save({ action: 'avatar', person, avatar: id })
+      }}
     >
       {face}
       <Text numberOfLines={1} style={{ ...hint, textAlign: 'center' }}>
@@ -159,38 +264,53 @@ export function AvatarSettings({
   )
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" className={label}>
-        Avatar
-      </Text>
-      <Text className={body}>
-        Aparece em “Quem está assistindo?” e no menu, no celular, na TV e no
-        navegador.
-      </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {tile(
-          null,
-          'Só a inicial',
-          <ProfileAvatar profile={{ name }} size={72} origin={origin} />,
-        )}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+        <ProfileAvatar
+          origin={origin}
+          size={76}
+          profile={{
+            name,
+            ...(current && { avatar: { initial: '', id: current } }),
+          }}
+        />
+        <View style={{ flex: 1, alignItems: 'flex-start' }}>
+          <Text accessibilityRole="header" className={heading}>
+            {name}
+          </Text>
+          <Choice quiet onPress={() => setOpen(true)}>
+            <Text className="text-title-s text-brand-ink">Trocar avatar</Text>
+          </Choice>
+        </View>
       </View>
-      {avatarGroups().map(({ group, title, avatars }) => (
-        <View key={group} style={{ gap: 8 }}>
-          <Text style={hint}>{title}</Text>
+      {open && (
+        <Picker title="Trocar avatar" close={() => setOpen(false)}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {avatars.map(({ id, name }) =>
-              tile(
-                id,
-                name,
-                <ProfileAvatar
-                  profile={{ name, avatar: { initial: '', id } }}
-                  size={72}
-                  origin={origin}
-                />,
-              ),
+            {tile(
+              null,
+              'Só a inicial',
+              <ProfileAvatar profile={{ name }} size={60} origin={origin} />,
             )}
           </View>
-        </View>
-      ))}
+          {avatarGroups().map(({ group, title, avatars }) => (
+            <View key={group} style={{ gap: 8 }}>
+              <Text style={hint}>{title}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {avatars.map(({ id, name }) =>
+                  tile(
+                    id,
+                    name,
+                    <ProfileAvatar
+                      profile={{ name, avatar: { initial: '', id } }}
+                      size={60}
+                      origin={origin}
+                    />,
+                  ),
+                )}
+              </View>
+            </View>
+          ))}
+        </Picker>
+      )}
     </View>
   )
 }
