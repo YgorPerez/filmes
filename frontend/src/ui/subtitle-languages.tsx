@@ -54,7 +54,13 @@ function Language({
   )
 }
 
-export function SubtitleLanguages({ initial }: { initial: readonly string[] }) {
+export function SubtitleLanguages({
+  initial,
+  onReorder,
+}: {
+  initial: readonly string[]
+  onReorder?: () => void
+}) {
   const [list, set] = useState<string[]>([...initial])
   const missing = LANGUAGES.filter(([value]) => !list.includes(value))
   return (
@@ -78,7 +84,10 @@ export function SubtitleLanguages({ initial }: { initial: readonly string[] }) {
             language={language}
             index={index}
             list={list}
-            set={set}
+            set={(next) => {
+              set(next)
+              onReorder?.()
+            }}
           />
         ))}
       </ol>

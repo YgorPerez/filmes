@@ -2522,7 +2522,6 @@ test('auto-skip jumps past the recap and intro without a tap', async ({
   await loginAsBruno(page)
   await page.goto('/reproducao')
   await page.getByLabel('Pular aberturas e resumos automaticamente').check()
-  await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
@@ -2552,7 +2551,6 @@ test('disabling autoplay leaves the next episode available manually', async ({
   await page
     .getByLabel('Reproduzir o próximo episódio automaticamente')
     .uncheck()
-  await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })

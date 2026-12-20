@@ -20,6 +20,7 @@ import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body, alert } from './cinema'
 import { Choice, Credential, label, link } from './access'
+import { SETTINGS } from './settings'
 import {
   AvatarSettings,
   PinSettings,
@@ -264,8 +265,8 @@ export function Manage({
       {!personal || !data ? (
         <Text accessibilityRole="header" className={heading}>
           {personal
-            ? 'Perfil · @' + personal
-            : (data?.name ?? 'Administrar a Casa')}
+            ? SETTINGS.profile.title + ' · @' + personal
+            : (data?.name ?? SETTINGS.household.title)}
         </Text>
       ) : null}
       {message !== '' && (
@@ -338,7 +339,8 @@ export function Manage({
         </>
       ) : personal ? null : (
         <Text className={body}>
-          Acesso temporário · até 5 minutos sem salvar.
+          {SETTINGS.household.lead} Acesso temporário de até 5 minutos sem
+          salvar.
         </Text>
       )}
       {!personal && (
@@ -353,6 +355,7 @@ export function Manage({
             pointerEvents={busy ? 'none' : 'auto'}
             accessibilityState={{ busy }}
           >
+            <Text className={body}>{SETTINGS.profile.lead}</Text>
             <AvatarSettings
               person={data.person}
               name={data.name}

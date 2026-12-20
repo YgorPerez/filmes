@@ -106,6 +106,7 @@ import {
 } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
+import { SETTINGS } from './settings'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
 import { useShowProgress } from './show-progress'
@@ -259,7 +260,9 @@ function StorageSettings({ television }: { television: boolean }) {
       show(next)
       tell(input.clear ? 'Cache limpo.' : '')
     } catch {
-      tell('Não foi possível atualizar o cache.')
+      tell(
+        'Não foi possível atualizar o cache. Escolha o limite ou limpe o cache novamente.',
+      )
     }
   }
   useEffect(() => {
@@ -270,6 +273,11 @@ function StorageSettings({ television }: { television: boolean }) {
   return (
     <>
       <Text className={heading}>Cache automático</Text>
+      {!status && notice !== '' && (
+        <Choice quiet onPress={() => void configure()}>
+          <Text className={link}>Tentar novamente</Text>
+        </Choice>
+      )}
       {status && (
         <>
           <Text className={body}>
@@ -312,23 +320,48 @@ function StorageSettings({ television }: { television: boolean }) {
 }
 function DeviceQuality() {
   const [value, setValue] = useState<number>()
-  const [failed, fail] = useState(false)
+  const [retry, setRetry] = useState<{ maxResolution?: number }>()
+  async function change(input?: { maxResolution?: number }) {
+    try {
+      const result = await network('qualidade', input)
+      if (
+        input?.maxResolution !== undefined &&
+        result.maxResolution !== input.maxResolution
+      )
+        return setRetry(input)
+      setValue(result.maxResolution)
+      setRetry(undefined)
+    } catch {
+      setRetry(input ?? {})
+    }
+  }
   useEffect(() => {
     network('qualidade').then(
       (read: { maxResolution: number }) => setValue(read.maxResolution),
-      () => fail(true),
+      () => setRetry({}),
     )
   }, [])
-  if (failed)
-    return <Text className={body}>Não foi possível ler a qualidade.</Text>
   return (
-    <QualitySettings
-      value={value}
-      choose={(maxResolution) => {
-        setValue(maxResolution)
-        network('qualidade', { maxResolution }).catch(() => fail(true))
-      }}
-    />
+    <>
+      {retry && (
+        <>
+          <Text accessibilityRole="alert" className={body}>
+            {retry.maxResolution
+              ? 'Não foi possível salvar a qualidade.'
+              : 'Não foi possível ler a qualidade.'}
+          </Text>
+          <Choice quiet onPress={() => void change(retry)}>
+            <Text className={link}>Tentar novamente</Text>
+          </Choice>
+        </>
+      )}
+      {(value !== undefined || !retry) && (
+        <QualitySettings
+          value={value}
+          choose={(maxResolution) => void change({ maxResolution })}
+        />
+      )}
+    </>
   )
 }
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
@@ -1975,6 +2008,9 @@ function Finder() {
               )
             }
             profile={() => profileSettings(screen)}
+            household={
+              screen.home.id ? () => administer(screen.home.id!) : undefined
+            }
             account={
               screen.back && !device.television
                 ? () => setScreen({ kind: 'you', back: screen })
@@ -2017,8 +2053,9 @@ function Finder() {
         return (
           <>
             <Text accessibilityRole="header" className={heading}>
-              Conta e aparelho
+              {SETTINGS.device.title}
             </Text>
+            <Text className={body}>{SETTINGS.device.lead}</Text>
             {id && (
               <DeviceName
                 key={id}
@@ -2030,20 +2067,6 @@ function Finder() {
             <DeviceQuality />
             <StorageSettings television={device.television} />
             {!device.television && button('Downloads', downloads)}
-            {id && (
-              <>
-                <Text accessibilityRole="header" className={label}>
-                  Casa
-                </Text>
-                <Text className={body}>
-                  Pessoas, serviços, aparelhos e o serviço de debrid. Um Dono da
-                  Casa autoriza com a Conta dele.
-                </Text>
-                {button('Administrar a Casa neste aparelho', () =>
-                  administer(id),
-                )}
-              </>
-            )}
             {signOut()}
             <Choice quiet onPress={back}>
               <Text className={label}>Voltar</Text>

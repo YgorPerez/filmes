@@ -291,7 +291,7 @@ test(
     await page.goto('/perfis')
     const shared = await context.cookies()
     await openProfileMenu(page)
-    await page.getByRole('link', { name: 'Conta e aparelho' }).click()
+    await page.getByRole('link', { name: 'Este aparelho' }).click()
     await page
       .getByRole('button', { name: 'Sair da Casa neste navegador' })
       .click()
@@ -323,8 +323,7 @@ async function openProfileMenu(page: Page) {
   await page.getByLabel('Menu do perfil').click()
 }
 
-/** The avatar menu's two areas (#1952): her preferences, read from the
- * Casa, and this browser's maximum quality, kept across a reload. */
+/** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
 async function checkSettings(page: Page, info: TestInfo) {
   await page.goto('/perfis?pessoa=iara')
   const menu = page.getByRole('navigation', { name: 'Configurações' })
@@ -332,25 +331,35 @@ async function checkSettings(page: Page, info: TestInfo) {
   await openProfileMenu(page)
   await expect(menu).toBeVisible()
   await snap(page, info, 'profile-menu')
-  await menu.getByRole('link', { name: 'Perfil' }).click()
-  const profile = page.getByRole('region', { name: 'Perfil · Iara' })
+  await menu.getByRole('link', { name: 'Meu perfil' }).click()
+  const profile = page.getByRole('region', { name: 'Meu perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
   await expect(
     profile.getByRole('link', { name: 'Mudar com a minha Conta' }),
   ).toBeVisible()
   await snap(page, info, 'settings-profile', profile)
   await openProfileMenu(page)
-  await menu.getByRole('link', { name: 'Conta e aparelho' }).click()
-  const device = page.getByRole('region', { name: 'Conta e aparelho' })
+  await menu.getByRole('link', { name: 'Este aparelho' }).click()
+  const device = page.getByRole('region', { name: 'Este aparelho' })
   await device.getByRole('radio', { name: 'HD (720p)' }).check()
   await expect(
     device.getByText('Qualidade salva neste navegador.'),
   ).toBeVisible()
+  await expect(device.getByText(/Administrar a Casa/)).toHaveCount(0)
   await snap(page, info, 'settings-device', device)
+  await openProfileMenu(page)
+  await menu.getByRole('link', { name: 'Minha Casa' }).click()
+  const household = page.getByRole('region', { name: /^Minha Casa/ })
+  await expect(
+    household.getByRole('link', { name: /Administrar a Casa/ }),
+  ).toBeVisible()
+  await expect(household.getByRole('radio')).toHaveCount(0)
+  await snap(page, info, 'settings-household', household)
+  await page.goto('/perfis?pessoa=bruno&ajustes=aparelho')
   await page.reload()
   await expect(
     page
-      .getByRole('region', { name: 'Conta e aparelho' })
+      .getByRole('region', { name: 'Este aparelho' })
       .getByRole('radio', { name: 'HD (720p)' }),
   ).toBeChecked()
 }
