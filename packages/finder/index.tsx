@@ -2026,6 +2026,7 @@ function Finder() {
               household,
               target: screen.target,
               ...selection,
+              downloadName: device.television ? undefined : primary.name,
               film: id,
               title: viewing?.id === id ? viewing?.title : undefined,
               details:
