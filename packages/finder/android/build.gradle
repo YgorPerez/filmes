@@ -109,6 +109,28 @@ def bundle = tasks.register('bundleFinder', Exec) {
     }
     doLast { copy { from '../LICENSE', '../NOTICE'; into 'build/generated/finder' } }
     doLast { java.nio.file.Files.move(file("build/generated/finder/index.android.js").toPath(), file("build/generated/finder/index.android.bundle").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+    doLast {
+        def assets = file('build/generated/finder')
+        def key = System.getenv('FINDER_OTA_PUBLIC') ?: ''
+        if (!(key ==~ /[A-Za-z0-9+\/=]*/)) throw new GradleException('Expected base64 DER public key')
+        new File(assets, 'ota.pub').text = key
+        // Version bumps and JS alone can share a runtime. Native code, packaged
+        // assets, the signing pin and dependency changes require a new APK.
+        def hash = java.security.MessageDigest.getInstance('SHA-256')
+        def inputs = fileTree(projectDir) {
+            include 'src/main/**', 'engine/**', 'build.gradle', 'settings.gradle', 'gradle.properties'
+        }.files + fileTree(assets) {
+            exclude 'index.android.bundle', 'runtime.txt'
+        }.files + file('../../../pnpm-lock.yaml') + file('../player-timing.json')
+        inputs.sort { it.path }.each { input ->
+            hash.update(relativePath(input).replace('\\', '/').getBytes('UTF-8'))
+            def bytes = input == buildFile ?
+                input.text.replaceAll(/(?m)^\s*version(Code|Name) .+$/, '').getBytes('UTF-8') : input.bytes
+            hash.update(java.security.MessageDigest.getInstance('SHA-256').digest(bytes))
+        }
+        hash.update(project.hasProperty('finderNoEngine') ? (byte) 0 : (byte) 1)
+        new File(assets, 'runtime.txt').text = hash.digest().encodeHex().toString()
+    }
 }
 android.sourceSets.main.assets.srcDir('build/generated/finder')
 tasks.named('preBuild').configure { dependsOn bundle }

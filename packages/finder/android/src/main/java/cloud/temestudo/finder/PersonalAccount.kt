@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
+internal const val EDIT_SLOT = 8
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
@@ -22,7 +23,7 @@ private val PERSONAL_READS = setOf(
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and Pedir
  * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
-    "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
+    "editar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
     "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-hoje", "sessao-pedir",
 )
 
@@ -45,6 +46,23 @@ internal class PersonalAccount(
     private val records: DeviceRecords,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    // Only a live self-profile read unlocks personal edits for this launch.
+    private var reader: String? = null
+
+    fun reader() = reader?.takeIf { signedIn() }
+
+    fun edits(input: JSONObject): JSONObject {
+        val person = requireNotNull(reader())
+        require(person == input.getString("person"))
+        val all = records.read(EDIT_SLOT)?.let(::JSONObject) ?: JSONObject()
+        input.optJSONArray("rows")?.let { rows ->
+            if (rows.length() == 0) all.remove(person) else all.put(person, rows)
+            records.write(EDIT_SLOT, if (all.length() == 0) null else all.toString())
+        }
+        return JSONObject().put("rows", all.optJSONArray(person) ?: JSONArray())
+            .put("id", java.util.UUID.randomUUID().toString())
+    }
+
     // The device code waits in memory only: a restart asks for a new code.
     private var pending: Pair<String, String>? = null
 
@@ -54,6 +72,7 @@ internal class PersonalAccount(
 
     /** A new code for the browser: `{code, url}`. */
     fun start(): JSONObject {
+        reader = null
         pending = null
         val metadata = JSONObject().put("client_name", "Finder no celular")
             .put("grant_types", JSONArray().put(DEVICE_GRANT).put("refresh_token"))
@@ -101,7 +120,10 @@ internal class PersonalAccount(
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
     fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
         require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
-        return authorized { access -> get(path, query, access) }
+        return authorized { access -> get(path, query, access) }.also { (status, data) ->
+            if (path == "perfil" && query.isEmpty() && status == 200)
+                reader = JSONObject(data).optJSONObject("profile")?.optString("handle")
+        }
     }
 
     /** One action, a JSON POST, with the body of its answer, a refusal's too (its code says why). */
@@ -149,6 +171,8 @@ internal class PersonalAccount(
 
     /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */
     fun signOut() {
+        reader()?.let { edits(JSONObject().put("person", it).put("rows", JSONArray())) }
+        reader = null
         pending = null
         val tokens = saved()
         records.write(PERSONAL_SLOT, null)

@@ -368,6 +368,8 @@ export interface FilmListItemInput {
 }
 
 export interface ListCreateInput {
+  /** Server-issued, scoped to the authenticated reader and one queued creation. */
+  readonly operationKey?: string
   readonly title: string
   readonly description?: string | null
   /** Default: not ranked. */
@@ -559,6 +561,23 @@ export const visibleFilmList = (id: string) =>
     return yield* seen(id, yield* visibilityFor(viewer))
   })
 
+// The short ID locates the document. Only the full key and owner identify
+// a replay. Keep the key in the same transaction as the Lista, across edits.
+const createOnce = (list: FilmList, key: string) =>
+  Effect.gen(function* () {
+    const current = yield* readFilmList(list.id)
+    if (current) {
+      if (
+        current.owner !== list.owner ||
+        current.rest.get('creation_key') !== key
+      )
+        return yield* invalid('Identificador de Lista já utilizado.')
+      return current
+    }
+    yield* writeFilmList(list)
+    return list
+  })
+
 /** A new Lista of hers, public unless she says otherwise. */
 export const listCreate = (
   input: ListCreateInput,
@@ -570,8 +589,11 @@ export const listCreate = (
   Effect.gen(function* () {
     const by = yield* author
     const today = (yield* Run).today
+    const key = input.operationKey
+    if (key !== undefined && !/^[a-f0-9]{64}$/.test(key))
+      return yield* invalid('Identificador de criação inválido.')
     const list: FilmList = {
-      id: newFilmListId(),
+      id: key?.slice(0, 10) ?? newFilmListId(),
       owner: by.slug,
       title: yield* titleOf(input.title),
       description: optional(input.description),
@@ -581,15 +603,15 @@ export const listCreate = (
       editedOn: today,
       clonedFrom: null,
       items: yield* itemsOf(input.items ?? []),
-      rest: new Map(),
+      rest: new Map(key ? [['creation_key', key]] : []),
     }
-    yield* commit(
+    const created = yield* commit(
       by,
       `criar ${list.title}`,
       list.id,
-      Effect.as(writeFilmList(list), list),
+      key ? createOnce(list, key) : Effect.as(writeFilmList(list), list),
     )
-    return yield* toJson(list)
+    return yield* toJson(created)
   })
 
 /** Changes what she gives of her Lista; the rest stays. */

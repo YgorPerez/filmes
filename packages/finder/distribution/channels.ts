@@ -1,5 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  sign,
+  verify,
+} from 'node:crypto'
 import {
   copyFileSync,
   mkdirSync,
@@ -43,12 +49,49 @@ function inspect(file: string) {
     native: data.match(/^native-code: (.+)$/m)?.[1],
   }
 }
+function signBundle(folder: string, code: number, channel: string) {
+  const key = process.env.FINDER_OTA_KEY
+  if (!key) return undefined
+  const asset = (name: string) =>
+    execFileSync(
+      'unzip',
+      ['-p', join(folder, 'Finder.apk'), 'assets/' + name],
+      {
+        maxBuffer: 16 * 1024 * 1024,
+      },
+    )
+  const runtime = asset('runtime.txt').toString()
+  assert.match(runtime, /^[a-f0-9]{64}$/)
+  const bundle = asset('index.android.bundle')
+  assert(bundle.length)
+  const sha256 = createHash('sha256').update(bundle).digest('hex')
+  const message = Buffer.from(
+    `finder-v1:${channel}:${code}:${runtime}:${sha256}`,
+  )
+  const privateKey = createPrivateKey(readFileSync(key))
+  assert.equal(privateKey.asymmetricKeyType, 'rsa')
+  assert((privateKey.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048)
+  const signature = sign('sha256', message, privateKey)
+  const publicKey = createPublicKey({
+    key: Buffer.from(asset('ota.pub').toString(), 'base64'),
+    type: 'spki',
+    format: 'der',
+  })
+  assert(verify('sha256', message, publicKey, signature))
+  const path = join(folder, 'index.android.bundle')
+  if (channel === 'teste') writeFileSync(path, bundle)
+  else assert.equal(digest(path), sha256)
+  return { runtime, sha256, signature: signature.toString('base64') }
+}
 function point(channel: string, code: number) {
   const link = join(root, channel)
   symlinkSync(String(code), link + '.next')
   renameSync(link + '.next', link)
 }
 type Release = {
+  notes?: string
+  teste?: ReturnType<typeof signBundle>
+  estavel?: ReturnType<typeof signBundle>
   code: number
   name: string
   sha256: string
@@ -100,6 +143,8 @@ function stage() {
     'Review private files in source archive',
   )
   releases.unshift({
+    notes: process.env.FINDER_RELEASE_NOTES?.trim(),
+    teste: signBundle(folder, next.code, 'teste'),
     code: next.code,
     name: next.name,
     sha256: digest(apk),
@@ -124,7 +169,8 @@ function stage() {
 }
 function promote() {
   assert.equal(readlinkSync(join(root, 'teste')), candidate)
-  const [release] = history('teste')
+  const releases = history('teste')
+  const [release] = releases
   assert.equal(String(release.code), candidate)
   assert(release.code > (history('estavel')[0]?.code ?? 0))
   const apk = join(root, candidate, 'Finder.apk')
@@ -138,6 +184,14 @@ function promote() {
     digest(join(root, candidate, 'source.tar.gz')),
     release.sourceSha256,
   )
+  if (release.teste) {
+    const folder = join(root, candidate)
+    release.estavel = signBundle(folder, release.code, 'estavel')
+    assert(release.estavel)
+    const nextHistory = join(lock, 'versions.json')
+    writeFileSync(nextHistory, JSON.stringify(releases))
+    renameSync(nextHistory, join(folder, 'versions.json'))
+  }
   point('estavel', release.code)
 }
 mkdirSync(root, { recursive: true })

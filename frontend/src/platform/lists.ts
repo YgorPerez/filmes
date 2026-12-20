@@ -280,9 +280,14 @@ const refused = (path: string, refusal: ListRefusal, hash = '') =>
   destination(`${path}?erro=${refusal}${hash}`)
 
 /** A new Lista of `poster`, private until she makes it public: the site's "Nova Lista" and the phone's (#2155). */
-export const runListCreate = (engine: Engine, poster: Owner, title: string) =>
+export const runListCreate = (
+  engine: Engine,
+  poster: Owner,
+  title: string,
+  operationKey?: string,
+) =>
   engine.run(
-    listCreate({ title: title.trim(), visibility: 'private' }),
+    listCreate({ title: title.trim(), visibility: 'private', operationKey }),
     as(poster),
   )
 
@@ -331,7 +336,14 @@ export async function saveAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const { query, ...list } = request.data
+  return applyListEdit(request.data, poster, engine)
+}
+export async function applyListEdit(
+  data: ListEdit,
+  poster: Owner,
+  engine: Engine,
+) {
+  const { query, ...list } = data
   const editor = listEditorPath(list.id)
   const outcome = await runListSave(engine, poster, list)
   if (outcome.exitCode !== 0) return refused(editor, refusalOf(outcome))
@@ -343,15 +355,11 @@ export async function saveAction(
 }
 
 /** "Excluir lista": hers, for good. */
-async function removeAction(
-  request: Command<{ id: string }>,
-  owner: Owner | null,
+export async function deletePersonalList(
   engine: Engine,
-  origin: string | undefined,
-): Promise<Result> {
-  const poster = authorize(request, owner, origin)
-  if (isResult(poster)) return poster
-  const id = request.data.id
+  poster: Owner,
+  id: string,
+) {
   const outcome = await engine.run(listDelete({ id }), as(poster))
   if (outcome.exitCode !== 0)
     return refused(listEditorPath(id), refusalOf(outcome))
@@ -387,9 +395,15 @@ const serve =
     return action(request, owner, appEngine(), origin)
   }
 
-export const serveCreate = serve(createAction)
-export const serveSave = serve(saveAction)
-export const serveRemove = serve(removeAction)
+export async function editCaller(http: Request) {
+  const { owner, origin } = await identity(http)
+  if (!owner || isResult(authorize(http, owner, origin))) return null
+  return {
+    owner,
+    engine: appEngine(),
+    path: serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
+  }
+}
 export const serveClone = serve(cloneAction)
 
 /** Her Listas for the app. */

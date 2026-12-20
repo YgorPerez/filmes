@@ -182,6 +182,17 @@ const USERS_MIGRATIONS: readonly string[] = [
   FROM changes WHERE message LIKE 'casa set login %'
   GROUP BY message;
   `,
+  `
+  CREATE TABLE edit_receipts (
+    person TEXT NOT NULL,
+    account TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    PRIMARY KEY(person, account, operation),
+    FOREIGN KEY(person, account) REFERENCES person_access(person, account) ON DELETE CASCADE
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -325,6 +336,32 @@ export const writeAccounts = <A, R = never>(
 
 export const readAccounts = <A>(step: (db: DatabaseSync) => A) =>
   withAccountConnection((db) => Effect.sync(() => step(db)))
+
+type EditReceipt = { payload: string; destination: string }
+type EditKey = { person: string; email: string; operation: string }
+
+export const editReceipt = ({ person, email, operation }: EditKey) =>
+  readAccounts(
+    (db) =>
+      (db
+        .prepare(
+          'SELECT payload,destination FROM edit_receipts JOIN accounts ON accounts.id=edit_receipts.account WHERE edit_receipts.person=? AND email=? AND operation=?',
+        )
+        .get(person, email, operation) as EditReceipt | undefined) ?? null,
+  )
+
+export const saveEditReceipt = (
+  { person, email, operation }: EditKey,
+  { payload, destination }: EditReceipt,
+) =>
+  writeAccounts(
+    (db) =>
+      db
+        .prepare(
+          'INSERT INTO edit_receipts SELECT ?,id,?,?,? FROM accounts WHERE email=?',
+        )
+        .run(person, operation, payload, destination, email).changes === 1,
+  )
 
 const accountOf = (row: Record<string, unknown> | undefined): Account | null =>
   row === undefined

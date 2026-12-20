@@ -154,6 +154,8 @@ export type TitleAction =
 
 /** Her part of the page: none for a visitor. */
 export type TitleYou = {
+  readonly version?: string
+  readonly watched?: boolean
   /** Her Nota prevista, while she has no Nota of her own. */
   readonly predicted?: {
     readonly value: number

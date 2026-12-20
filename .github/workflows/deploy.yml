@@ -137,7 +137,9 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    steps:
+    outputs:
+      retry: ${{ steps.deploy.outputs.retry }}
+    steps: &publish-steps
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -146,6 +148,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - &tunnel
+        name: Select SSH transport
+        id: tunnel
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_WIREGUARD: ${{ secrets.VPS_WIREGUARD }}
+        run: bash scripts/deploy-tunnel.sh
 
       # From outside, like a visitor, every second until the end of the
       # job, with a baseline before the first step.
@@ -156,9 +167,10 @@ jobs:
           sleep 15
 
       - name: Publish to the VPS
+        id: deploy
         shell: bash
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_HOST: ${{ steps.tunnel.outputs.host || secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -171,20 +183,30 @@ jobs:
           # the VPS keeps the ones it has, or the app asks the public one.
           FILMES_MEDIAFUSION_POSTGRES_URL: ${{ secrets.FILMES_MEDIAFUSION_POSTGRES_URL }}
           FILMES_MEDIAFUSION_REDIS_URL: ${{ secrets.FILMES_MEDIAFUSION_REDIS_URL }}
-        run: node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log
+        run: |
+          node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log || {
+            status=("${PIPESTATUS[@]}")
+            if [[ ${status[0]} == 75 && ${status[1]} == 0 && $GITHUB_JOB == publish ]]; then
+              echo "::warning::Initial SSH timeout. Retrying publication on a fresh runner."
+              echo "retry=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit 1
+          }
 
       # From outside, over the internet: the page arrives as HTML, each asset
       # it cites arrives with its own type, and http leads to https with the
       # query kept.
       - name: Verify the live site
+        if: steps.deploy.outputs.retry != 'true'
         run: node scripts/check-live.ts finder.temestudo.cloud "$GITHUB_SHA" cinema.temestudo.cloud
 
       - name: Report merge to verified live time
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.deploy.outputs.retry != 'true'
         run: |
           verified=$(date +%s)
           merged=$(git show -s --format=%ct "$GITHUB_SHA")
-          printf '### Merge to verified live\n\n`%s` took **%d seconds** from commit to successful public SHA verification.\n' "$GITHUB_SHA" "$((verified - merged))" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Merge to verified live\n\n**%s** took **%d seconds** from commit to successful public SHA verification.\n' "$GITHUB_SHA" "$((verified - merged))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report the TTFB
         if: always()
@@ -193,10 +215,47 @@ jobs:
           TTFB_PAGE: /entrar
         run: node scripts/ttfb.ts report ttfb.log phases.log >> "$GITHUB_STEP_SUMMARY"
 
+  publish-retry:
+    needs: publish
+    if: needs.publish.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://finder.temestudo.cloud
+    defaults:
+      run:
+        working-directory: frontend
+    steps: *publish-steps
+
+  # The provisioner reports Cloud and Region in the completed job log.
+  # Only read the metadata, never print the log or pass it to a shell.
+  runner-report:
+    needs: [publish, publish-retry, rollback]
+    if: always() && (needs.publish.result != 'skipped' || needs.rollback.result != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    permissions:
+      actions: read
+    steps:
+      - name: Report publication runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$base/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "publish" or .name == "publish-retry" or .name == "rollback") | select(.conclusion != "skipped") | [.name,.id] | @tsv' |
+          while read -r job id; do
+            echo "### $job" >> "$GITHUB_STEP_SUMMARY"
+            curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/$base/jobs/$id/logs" |
+              awk 'NR <= 40 && $2 ~ /^(Cloud|Region):$/ && $3 ~ /^[A-Za-z0-9-]+$/ {print "- " $2 " " $3; n++} END {if (!n) print "- Runner location unavailable"}' >> "$GITHUB_STEP_SUMMARY"
+          done
+
   # The registry keeps the last 3 images. A failure here only warns: the
   # deploy already went live, or stopped, before it.
   prune:
-    needs: [build, publish]
+    needs: [build, publish, publish-retry]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -231,9 +290,11 @@ jobs:
         with:
           node-version: 24
 
+      - *tunnel
+
       - name: Roll back to the requested version
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_HOST: ${{ steps.tunnel.outputs.host || secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}

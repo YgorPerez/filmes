@@ -5,13 +5,13 @@
       "loc": 136332
     },
     "packages/engine/src": {
-      "loc": 96350
+      "loc": 98337
     },
     "packages/mcp-server": {
       "loc": 4168
     }
   },
   "total": {
-    "loc": 239580
+    "loc": 240337
   }
 }

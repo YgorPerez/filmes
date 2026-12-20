@@ -1,10 +1,6 @@
-import {
-  removeList,
-  saveList,
-  editOf,
-  cloneList,
-  createList,
-} from '#/content/lists'
+import { saveEdit } from '#/content/edits'
+import { listVersion, newList } from '@filmes/finder/edits'
+import { editOf, cloneList } from '#/content/lists'
 import { MutationForm } from '#/ui/post-form'
 import type {
   FilmListJson,
@@ -373,7 +369,14 @@ function Editor({
         done && <Notice tone="ok">{MY_LISTS_COPY.done[done]}</Notice>
       )}
       <MutationForm
-        submit={(_, form) => saveList({ data: editOf(list.id, items, form) })}
+        submit={(_, form) =>
+          saveEdit({
+            id: crypto.randomUUID(),
+            person: list.owner,
+            version: listVersion(list),
+            list: editOf(list.id, items, form),
+          })
+        }
         className="flex flex-col gap-6"
         onSubmit={() => {
           sent.current = true
@@ -477,7 +480,15 @@ function Editor({
           {text.remove.summary}
         </summary>
         <MutationForm
-          submit={() => removeList({ data: { id: list.id } })}
+          submit={() =>
+            saveEdit({
+              operation: 'delete',
+              id: crypto.randomUUID(),
+              person: list.owner,
+              list,
+              version: listVersion(list),
+            })
+          }
           onSubmit={() => {
             sent.current = true
             onUnsaved?.(false)
@@ -937,10 +948,12 @@ export function FilmListSkeleton() {
 // the new one, private, in the editor. `lists` is null when the engine cannot run here.
 
 export function MyListsScreen({
+  person,
   lists,
   done,
   refusal,
 }: {
+  person: string
   lists: readonly FilmListJson[] | null
   done?: ListDone
   refusal?: ListRefusal
@@ -956,7 +969,11 @@ export function MyListsScreen({
       <Panel id="nova-lista" title={text.create.title} lead={text.create.lead}>
         <MutationForm
           submit={(_, form) =>
-            createList({ data: { title: field(form, 'titulo') ?? '' } })
+            saveEdit({
+              id: crypto.randomUUID(),
+              person,
+              ...newList(field(form, 'titulo') ?? ''),
+            })
           }
           className="flex flex-wrap items-end gap-2"
         >

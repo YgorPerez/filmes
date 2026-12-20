@@ -805,3 +805,9 @@ Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No 
 **Relatório da votação compartilhada [votingReport, voting_metrics]** — Contagem operacional das Sessões iniciadas com cinco ou mais Presentes no mesmo aparelho. A primeira passagem termina com os Matches ou quando acabam as opções. O abandono é inferido pela inatividade (#2232).
 
 **Nova rodada [retry, VotingRetry]** — Recomeço da votação compartilhada a pedido do grupo depois de uma rodada sem filme em comum. Os filmes que ficaram sem resposta têm prioridade no novo Baralho.
+
+**Alteração pessoal** [personal edit, `Edit`]:
+Nota, Já visto ou mudança de Lista que o aparelho guarda até o servidor confirmar ou o Dono descartar. O Recibo [`EditReceipt`] guarda a resposta para outra tentativa da mesma alteração.
+
+**Página salva** [saved page, `SavedPage`]:
+Cópia para leitura sem conexão, com a data da visita, o texto, os links e os dados conhecidos dos cartões.

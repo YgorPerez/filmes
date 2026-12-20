@@ -87,5 +87,8 @@ internal class DeviceRecords(context: Context, private val testKey: ((String) ->
         else putString(field.name, field.seal(value, key()))
     }
 
-    fun clear() = update { this.clear() }
+    fun clear() = update {
+        // Leaving a Casa must preserve independent personal edits, even after expiry.
+        for (name in file.all.keys) if (name != RecordSlot(EDIT_SLOT).name) remove(name)
+    }
 }

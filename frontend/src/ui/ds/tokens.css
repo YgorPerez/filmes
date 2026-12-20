@@ -224,7 +224,7 @@
 :root {
   --duration-state: 120ms;
   --duration-sheet: 200ms;
-  --duration-intro: 1400ms;
+  --duration-intro: 1000ms;
 }
 
 /* What is chosen inside a sheet or a dialog shows at once (#1178): the

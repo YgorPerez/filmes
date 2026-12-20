@@ -238,7 +238,10 @@ function shellWord(word: string) {
     : `'${word.replaceAll("'", `'\\''`)}'`
 }
 
+export class InitialSshTimeout extends Error {}
+
 type RetryConfig = {
+  started: boolean
   waitsMs: readonly number[]
   say: (line: string) => void
   wait: (ms: number) => void
@@ -267,7 +270,10 @@ function runWithRetry(
   for (let attempt = 1; ; attempt += 1) {
     const { result, log } = attemptOnce()
     if (command === 'ssh' && result.stderr) config.writeErr(result.stderr)
-    if (!result.error && result.status === 0) return result
+    if (!result.error && result.status === 0) {
+      config.started = true
+      return result
+    }
     const waitMs = config.waitsMs[attempt - 1]
     if (waitMs !== undefined && canRetry(result, log)) {
       config.say(
@@ -277,7 +283,16 @@ function runWithRetry(
       continue
     }
     if (log) config.writeErr(connectionReason(log) + '\n')
-    throw new Error(formatError(result, attempt))
+    const message = formatError(result, attempt)
+    // A later SSH timeout can follow a successful upload or container swap.
+    if (
+      !config.started &&
+      command === 'ssh' &&
+      canRetry(result, log) &&
+      log.includes('Connection timed out')
+    )
+      throw new InitialSshTimeout(message)
+    throw new Error(message)
   }
 }
 
@@ -377,7 +392,13 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
     return safe.replaceAll(target.host, '[host]')
   }
   const session: SshSession = {
-    retry: { waitsMs, say, wait, writeErr: (text) => writeErr(redact(text)) },
+    retry: {
+      started: false,
+      waitsMs,
+      say,
+      wait,
+      writeErr: (text) => writeErr(redact(text)),
+    },
     exec(command, args, opts) {
       try {
         return exec(command, args, opts)
@@ -625,7 +646,13 @@ if (import.meta.main) {
         console.log(
           `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}[vps] ${warning}`,
         )
-      publish({ sha: a, dataRepo, mediafusion, vps, say })
+      try {
+        publish({ sha: a, dataRepo, mediafusion, vps, say })
+      } catch (error) {
+        if (!(error instanceof InitialSshTimeout)) throw error
+        console.error(error.message)
+        process.exitCode = 75
+      }
     } else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
     else if (mode === '--social' && a && socialOptions)
