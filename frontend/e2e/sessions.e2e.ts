@@ -1899,6 +1899,7 @@ async function swipeTwoSeen(
   await expect(card(first)).toBeVisible()
   await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await pastTutorial(participant)
   await button('Já vi').click()
   await participant.keyboard.press('ArrowUp')
   await participant.keyboard.press('ArrowRight')
