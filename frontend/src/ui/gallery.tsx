@@ -1,6 +1,13 @@
 import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { decimalText } from '@filmes/finder/home'
-import { TitleSearch } from '@filmes/finder/title-search'
+import {
+  TitleSearch,
+  suggestionHeading,
+  galleryHeading,
+  suggestionDetail,
+  otherKind,
+  galleryLimit,
+} from '@filmes/finder/title-search'
 import {
   chipWords,
   filtersOn,
@@ -1606,8 +1613,9 @@ function GalleryTitleSearch({
   search,
   go,
   hrefOf = galleryHref,
-}: GalleryTitleSearchProps) {
-  const { text, type, send, clear } = useTitleSearch(search, go)
+  field,
+}: GalleryTitleSearchProps & { field: ReturnType<typeof useTitleSearch> }) {
+  const { text, type, send, clear } = field
   return (
     <form
       ref={controlValues(queryFields(search, hrefOf))}
@@ -2293,6 +2301,7 @@ function CatalogTabs({
 }
 
 type CatalogFiltersProps = {
+  pending?: boolean
   children?: ReactNode
   rating?: {
     person: string
@@ -2306,9 +2315,89 @@ type CatalogFiltersProps = {
   arrivals: boolean
 }
 
+function Suggestion({ item }: { item: GalleryFilm }) {
+  const open = useFilmLinkClick(item.id)
+  return (
+    <AppLink
+      href={item.kind === 'show' ? `/serie/${item.id}` : filmPath(item.id)}
+      onClick={open}
+      className="flex w-64 shrink-0 items-center gap-3 rounded-md bg-raised p-2 text-fg"
+    >
+      <div className="w-12 shrink-0">
+        <Poster src={item.poster} title={item.title} sizes="48px" />
+      </div>
+      <div>
+        <strong>{item.title}</strong>
+        <p className="text-body-m text-fg-2">{suggestionDetail(item)}</p>
+      </div>
+    </AppLink>
+  )
+}
+
+function CatalogSuggestions({
+  items,
+  films,
+  search,
+  onSearch,
+}: Pick<CatalogFiltersProps, 'search' | 'onSearch'> & {
+  films: GalleryView['films']
+  items: NonNullable<GalleryView['suggestions']>
+}) {
+  const shortcut = otherKind(items, search.tipo === 'serie')
+  return (
+    <section aria-label={suggestionHeading} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-title-s">{suggestionHeading}</h2>
+        {shortcut && (
+          <Button
+            variant="quiet"
+            onClick={() =>
+              onSearch?.({
+                q: search.q,
+                tipo: search.tipo === 'serie' ? undefined : 'serie',
+              })
+            }
+          >
+            {shortcut}
+          </Button>
+        )}
+      </div>
+      <div className="flex gap-2 overflow-x-auto p-1">
+        {items.map((item) => (
+          <Suggestion key={item.id} item={item} />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-title-s">{galleryHeading(search.tipo)}</h2>
+        {filtersOn(search) > 0 && (
+          <>
+            <span className="text-body-m text-fg-2">
+              {galleryLimit(items[0], films, search.tipo === 'serie')}
+            </span>
+            <Button
+              variant="quiet"
+              onClick={() =>
+                onSearch?.({ ...searchOnly(search), ordem: search.ordem })
+              }
+            >
+              Limpar filtros
+            </Button>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 /** Explorar's search, kind, Destaques and filters, Dar notas' too. */
 export function CatalogFilters(props: CatalogFiltersProps) {
   const { rating, gallery, search, onSearch, arrivals } = props
+  const go = onSearch && ((next: GallerySearch) => onSearch(next, true))
+  const field = useTitleSearch(search, go)
+  const items =
+    !rating && !props.pending && search.q && field.text.trim() === search.q
+      ? gallery.suggestions
+      : undefined
   return (
     <>
       {!rating && <CatalogTabs search={search} arrivals={arrivals} />}
@@ -2320,12 +2409,21 @@ export function CatalogFilters(props: CatalogFiltersProps) {
           <GalleryTitleSearch
             hrefOf={rating?.hrefOf}
             search={search}
-            go={onSearch && ((next) => onSearch(next, true))}
+            go={go}
+            field={field}
           />
           <div className="w-40 shrink-0 min-[900px]:w-64">
             <KindSwitch hrefOf={rating?.hrefOf} search={search} go={onSearch} />
           </div>
         </div>
+      )}
+      {!!items?.length && (
+        <CatalogSuggestions
+          films={gallery.films}
+          items={items}
+          search={search}
+          onSearch={onSearch}
+        />
       )}
       {/* The prizes and lists are of films: none under Séries (#1043). */}
       {search.tipo !== 'serie' && (
@@ -2386,13 +2484,19 @@ export function GalleryScreen({
     sendNominate,
   )
   if (gallery === null) return <Unavailable arrivals={arrivals} />
+  const suggestion = gallery.suggestions?.find(
+    (item) => item.id === sheet?.film,
+  )
+  const kind = suggestion
+    ? (suggestion.kind ?? 'film')
+    : search.tipo === 'serie'
+      ? 'show'
+      : 'film'
   return (
-    <FilmSheetHost
-      sheet={sheet}
-      kind={search.tipo === 'serie' ? 'show' : 'film'}
-    >
+    <FilmSheetHost sheet={sheet} kind={kind}>
       <Page>
         <CatalogFilters
+          pending={pending}
           gallery={gallery}
           search={search}
           onSearch={onSearch}

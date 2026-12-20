@@ -9,6 +9,8 @@ import {
   pairedDevice,
   withRecordings,
   pairedEpisodes,
+  sources,
+  direct,
   groupEpisode,
   episodeResolver,
   saveDebrid,
@@ -274,5 +276,16 @@ test('Finder phone routes the chosen season for the paired profile', async () =>
   expect(await list(2)).toMatchObject({
     show: 'tt9050701',
     episodes: [{ code: 'T2E1' }, { code: 'T2E2' }],
+  })
+})
+
+test('Finder TV: the season keeps history rows while identifying playable episodes for this Casa', async () => {
+  const { list, show } = await pairedEpisodes(useFixture())
+  sources({ ...direct, film: show, season: 2, episode: 1 })
+  expect(await (await list('iara')).json()).toMatchObject({
+    episodes: expect.arrayContaining([
+      expect.objectContaining({ episode: 'tt9050711', playable: false }),
+      expect.objectContaining({ episode: 'tt9050713', playable: true }),
+    ]),
   })
 })

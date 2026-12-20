@@ -51,14 +51,27 @@ type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
 type Reader = { person: string; name: string }
 
 function progressOf(page: FilmPage, owner: Reader) {
-  const progress = page.viewer?.progress
-  if (!progress || page.viewer?.person !== owner.person) return
-  return {
-    person: owner.person,
-    name: owner.name,
-    watched: progress.watched,
-    next: progress.next?.code ?? null,
-  }
+  if (page.viewer?.person === owner.person)
+    return withOwner(owner, projectProgress(page))
+}
+
+function withOwner(
+  { person, name }: Reader,
+  progress: ReturnType<typeof projectProgress>,
+) {
+  if (progress) return { person, name, ...progress }
+}
+
+export async function readShowProgressView(
+  engine: Engine,
+  id: string,
+  person: string,
+) {
+  const result = await engine.run(filmPage({ id, viewer: person }), {
+    owner: person,
+  })
+  if (result.exitCode === 0 && result.output.viewer?.person === person)
+    return projectProgress(result.output)
 }
 
 export async function personalShowProgress(
@@ -66,10 +79,7 @@ export async function personalShowProgress(
   id: string,
   owner: Reader,
 ) {
-  const result = await engine.run(filmPage({ id, viewer: owner.person }), {
-    owner: owner.person,
-  })
-  return result.exitCode === 0 ? progressOf(result.output, owner) : undefined
+  return withOwner(owner, await readShowProgressView(engine, id, owner.person))
 }
 
 type Options = {
@@ -335,6 +345,12 @@ function youOf(
   }
 }
 
+function projectProgress(page: FilmPage) {
+  const progress = page.viewer?.progress
+  if (!progress) return
+  return { watched: progress.watched, next: progress.next?.code ?? null }
+}
+
 /** The view model of `page`, read for its viewer (none: a visitor). */
 export async function titlePageOf(
   engine: Engine,
@@ -359,6 +375,7 @@ export async function titlePageOf(
       watch,
       social,
       friends: watched,
+      viewerProgress: projectProgress(page),
       progress: owner && progressOf(page, owner),
     }),
     ...(page.viewer && { you: youOf(page.viewer, breakdown) }),

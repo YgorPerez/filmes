@@ -1,4 +1,13 @@
+import { rankedRecovery } from '../../server/ranked-recovery'
+import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
+  playbackFile,
+  remainingFiles,
+  untried,
+} from '../../server/playback-file'
+import { readShowProgressView } from './title-page'
+import {
+  compatibleTorrent,
   resolveAddon,
   torrentSources,
   validateAccount,
@@ -219,6 +228,7 @@ import {
 import {
   firstPageOptions,
   galleryPage,
+  suggestionCards,
   appGalleryCount,
   serviceChoices,
   type OnlyOursChoice,
@@ -1840,12 +1850,24 @@ async function premiumize(
       headers: { Authorization: 'Bearer ' + key },
       signal,
     })
-    if (!reply.ok) return null
+    if (!reply.ok)
+      return addonFailure(
+        reply.status === 401
+          ? 'invalid_key'
+          : reply.status === 403
+            ? 'provider_denied'
+            : 'provider_unavailable',
+      )
     const data: unknown = await reply.json()
+    if (
+      !object(data) ||
+      data.status !== 'success' ||
+      !Array.isArray(data.content)
+    )
+      return addonFailure('provider_unavailable')
     return fileLink(data, file, key)
   } catch {
-    // Provider errors can contain credentials. Try the next authorized source.
-    return null
+    return addonFailure('provider_unavailable')
   }
 }
 
@@ -2025,9 +2047,35 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
     )
   )
 }
+type ProviderDiagnostic = {
+  diagnostic?: string
+  upstreamStatus?: number
+  upstreamCode?: number
+}
+
+function providerLog(
+  origin: string | undefined,
+  { upstreamStatus: status, upstreamCode: code }: ProviderDiagnostic,
+) {
+  if (!origin) return []
+  return status !== undefined &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+    ? [origin, status, ...(code === undefined ? [] : [code])]
+    : [origin]
+}
+
 /** A resolver failure; `tried` says how many sources did not open (#2092). */
-function addonFailure(error: string, tried?: number) {
+function addonFailure(
+  error: string,
+  tried?: number,
+  details: ProviderDiagnostic = {},
+) {
+  const diagnostic = resolverOrigin(details.diagnostic)
+  if (error === 'file_restricted') return response({ error, tried }, 451)
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
+  const answer = response({ error, tried }, status)
   if (status === 502) {
     const known = [
       'provider_unavailable',
@@ -2036,9 +2084,16 @@ function addonFailure(error: string, tried?: number) {
       'addon_unavailable',
       'addon_throttled',
     ]
-    console.warn('Finder resolver 502', known.includes(error) ? error : 'other')
+    // Keep the legacy body and status. A gateway may replace a 502 body.
+    if (known.includes(error)) answer.headers.set('X-Finder-Error', error)
+    console.warn(
+      'Finder resolver 502',
+      known.includes(error) ? error : 'other',
+      ...providerLog(diagnostic, details),
+    )
   }
-  return response({ error, tried }, status)
+  if (diagnostic) answer.headers.set('Finder-Resolver', diagnostic)
+  return answer
 }
 async function addonTitle(
   engine: Engine,
@@ -2047,33 +2102,72 @@ async function addonTitle(
 ) {
   if (body.resolution !== undefined && !validResolution(body.resolution))
     return null
-  const title = await engine.run(filmTileMeta([request.film]))
-  if (title.exitCode !== 0 || !title.output.length) return null
-  if (!(await validEpisode(engine, request))) return null
+  const [title, valid] = await Promise.all([
+    engine.run(filmTileMeta([request.film])),
+    validEpisode(engine, request),
+  ])
+  if (!valid || title.exitCode !== 0 || !title.output.length) return null
   return title.output[0].title
 }
-async function addonPlayback(
-  engine: Engine,
-  request: PlaybackRequest,
-  body: Record<string, unknown>,
-  key: string,
+function addonAuthorization(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
+  key: string,
 ) {
-  const title = await addonTitle(engine, request, body)
-  if (!title) return invalid()
-  async function check() {
+  return async function check() {
     const current = await authorize()
     if (current.exitCode !== 0) return playbackDenied(current.output.error)
     return current.output?.torrentio && current.output.key === key
       ? null
       : forbidden()
   }
-  const resolved = await resolveAddon(request, key, sourceOptions(body), check)
+}
+
+/** A continuation is not a successful play. Only clients that requested
+ * one file at a time understand it. */
+function unavailableFile({
+  fileId,
+  next,
+  remaining,
+}: {
+  fileId?: string
+  next: number
+  remaining?: number
+}) {
+  if (remaining === undefined) return response({ error: 'no_source' }, 404)
+  return response(
+    { advance: { fileId, next, reason: 'no_source', remaining } },
+    202,
+  )
+}
+
+type PlaybackRecovery = {
+  failures: Map<string, string>
+  signal: AbortSignal | undefined
+}
+
+async function addonPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  key: string,
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+  recovery: PlaybackRecovery,
+) {
+  const title = await addonTitle(engine, request, body)
+  if (!title) return invalid()
+  const check = addonAuthorization(authorize, key)
+  const resolved = await resolveAddon(
+    request,
+    key,
+    { ...sourceOptions(body), ...recovery },
+    check,
+  )
   if (resolved instanceof Response) return resolved
-  if (resolved.error !== undefined)
-    return addonFailure(resolved.error, resolved.tried)
+  if (resolved.advance) return response({ advance: resolved.advance }, 202)
+  if ('error' in resolved)
+    return addonFailure(resolved.error, resolved.tried, resolved)
   const url = directLink(resolved.url, key)
-  if (!url) return response({ error: 'no_source' }, 404)
+  if (!url) return unavailableFile(resolved)
   const [extras, denied] = await Promise.all([
     episodeExtras(engine, request, body, {
       service: 'real-debrid',
@@ -2085,7 +2179,10 @@ async function addonPlayback(
   if (denied) return denied
   return response({
     url,
-    skipped: resolved.skipped || undefined,
+    remaining: resolved.remaining,
+    linkId: resolved.linkId,
+    fileId: resolved.fileId,
+    rejectedFiles: resolved.rejectedFiles,
     ...addonSource(resolved, body),
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
@@ -2098,6 +2195,7 @@ function addonSource(
   resolved: {
     next: number
     native: boolean
+    skipped: number
     resolution?: unknown
     choices: Choice[]
   },
@@ -2105,6 +2203,7 @@ function addonSource(
 ) {
   return {
     manualFallback: true,
+    skipped: resolved.skipped || undefined,
     // A browser plays it through the remux on its computer, or tries it as
     // it is and falls back (#1940).
     remux: body.browser === true && !resolved.native ? true : undefined,
@@ -2116,6 +2215,17 @@ function addonSource(
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
+    preparingOnly: body.preparingOnly === true,
+    step:
+      body.step === true && strings(body.failedFiles) && body.manual !== true,
+    links: strings(body.links)
+      ? body.links.filter((id) => /^[a-f0-9]{64}$/.test(id))
+      : undefined,
+    blocked: strings(body.blocked) ? new Set(body.blocked) : undefined,
+    manual: body.manual === true,
+    failedFiles: strings(body.failedFiles)
+      ? new Set(body.failedFiles)
+      : undefined,
     resolution: body.resolution,
     language:
       audio === 'original'
@@ -2143,23 +2253,18 @@ async function torrentPlayback(
   if (found.error !== undefined) return addonFailure(found.error)
   if (!found.choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents) return torrentList(found.choices)
-  const { resolution } = body
-  const selected = found.choices.find(
-    (c) =>
-      c.next > request.from &&
-      (!resolution || c.resolution === resolution) &&
-      (!request.quality || request.quality === c.resolution),
+  const eligible = found.choices.filter((c) =>
+    compatibleTorrent(c, request, options),
   )
+  const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
   return response({
-    torrent: {
-      infoHash: selected.hash,
-      fileIdx: selected.index,
-      trackers: selected.trackers ?? [],
-    },
-    next: selected.next,
-    audio: selected.audio,
-    title: body.title === true ? title : undefined,
+    remaining: options.step ? remainingFiles(eligible) : undefined,
+    ...torrentDetails(
+      selected,
+      options,
+      body.title === true ? title : undefined,
+    ),
     ...audioExtras(
       await episodeExtras(engine, request, body, torrentCredential),
       request,
@@ -2168,6 +2273,24 @@ async function torrentPlayback(
     ...playbackOptions(found.choices, body, selected.resolution),
   })
 }
+function torrentDetails(
+  selected: Stream & { next: number },
+  options: ReturnType<typeof sourceOptions>,
+  title?: string,
+) {
+  return {
+    fileId: options.failedFiles && playbackFile(selected),
+    torrent: {
+      infoHash: selected.hash,
+      fileIdx: selected.index,
+      trackers: selected.trackers ?? [],
+    },
+    next: selected.next,
+    audio: selected.audio,
+    title,
+  }
+}
+
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }
 
@@ -2300,9 +2423,28 @@ async function resolvePlayback(
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
   owner?: Owner,
+  signal?: AbortSignal,
 ) {
-  const answer = await sourceAnswer(engine, token, body, owner)
-  return body.details === true ? withFilm(engine, body, answer, owner) : answer
+  const failures = new Map<string, string>()
+  let answer = await sourceAnswer(
+    engine,
+    token,
+    body,
+    { failures, signal },
+    owner,
+  )
+  // A concurrent read may have ruled out a file even when its peer
+  // ends the request with a service error. Keep it out of explicit retries.
+  if (failures.size) {
+    const data = (await answer.json()) as Record<string, unknown>
+    answer = Response.json(
+      { ...data, failures: Object.fromEntries(failures) },
+      { status: answer.status, headers: answer.headers },
+    )
+  }
+  return body.details === true && answer.status === 200
+    ? withFilm(engine, body, answer, owner)
+    : answer
 }
 
 /** The film beside the source, once the playback was allowed, for the
@@ -2334,6 +2476,7 @@ async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
+  recovery: PlaybackRecovery,
   owner?: Owner,
 ) {
   const request = playbackRequest(body)
@@ -2357,6 +2500,7 @@ async function sourceAnswer(
           body,
           access.output.key,
           authorizePlayback,
+          recovery,
         )
       : torrentPlayback(engine, request, body)
   const options = playbackSources(request, request.quality)
@@ -2369,6 +2513,7 @@ async function sourceAnswer(
     options,
     access.output,
     authorizePlayback,
+    recovery,
   )
 }
 /** The file the device plays, by the hash it read from the bytes, when it
@@ -2521,6 +2666,18 @@ async function sharedSubtitles(
   return translatedSubtitles(appEngine(), wanted, household, body)
 }
 
+function curatedAuthorization(
+  authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
+) {
+  return async (key?: string) => {
+    const current = await authorizePlayback()
+    if (current.exitCode !== 0) return playbackDenied(current.output.error)
+    return key === undefined || sameService(current.output, key)
+      ? null
+      : response({ error: 'unauthorized' }, 401)
+  }
+}
+
 async function curatedPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -2529,9 +2686,10 @@ async function curatedPlayback(
   options: PlaybackSource[],
   credential: PlaybackCredential,
   authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
+  recovery: PlaybackRecovery,
 ) {
   const { from } = request
-  const { cap } = sourceOptions(body)
+  const { cap, failedFiles, step, preparingOnly } = sourceOptions(body)
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
       cap === undefined ||
@@ -2540,13 +2698,20 @@ async function curatedPlayback(
   )
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
-    nextSource(choices, from, body.resolution, async (key) => {
-      const current = await authorizePlayback()
-      if (current.exitCode !== 0) return playbackDenied(current.output.error)
-      return sameService(current.output, key)
-        ? null
-        : response({ error: 'unauthorized' }, 401)
-    }),
+    nextSource(
+      body.manual === true
+        ? choices.filter((c) => c.next === from + 1)
+        : choices,
+      recovery,
+      {
+        from,
+        failedFiles,
+        step,
+        preparingOnly,
+        resolution: body.resolution,
+      },
+      curatedAuthorization(authorizePlayback),
+    ),
   ])
   if (selected instanceof Response) return selected
   const title =
@@ -2557,7 +2722,17 @@ async function curatedPlayback(
   const { url, next } = selected
   const info = playbackOptions(choices, body, selected.resolution)
   const audio = audioExtras(extras, request, fileKey(url))
-  return response({ url, next, title, ...audio, ...info })
+  return response({
+    url,
+    next,
+    remaining: selected.remaining,
+    rejectedFiles: selected.rejectedFiles,
+    skipped: selected.rejectedFiles?.length,
+    fileId: failedFiles && selected.fileId,
+    title,
+    ...audio,
+    ...info,
+  })
 }
 
 const validDownloadQuality = (value: unknown): value is number | undefined =>
@@ -2625,30 +2800,190 @@ function playbackChoices(
   })
 }
 
-async function nextSource(
+async function authorizedLink(
+  authorized: ReturnType<typeof playbackChoices>[number]['authorized'],
+  signal: AbortSignal,
+  revalidate: (key?: string) => Promise<Response | null>,
+  stop?: (error: Response, key: string) => never,
+) {
+  if (!('key' in authorized)) return authorized.url
+  if (signal.aborted) return addonFailure('provider_unavailable')
+  const result = await premiumize(authorized, signal)
+  if (signal.aborted) return addonFailure('provider_unavailable')
+  if (result instanceof Response && stop) stop(result, authorized.key)
+  // A provider round trip can outlive the grant or a service change.
+  return (await revalidate(authorized.key)) ?? result
+}
+
+function eligibleSources(
   choices: ReturnType<typeof playbackChoices>,
   from: number,
+  failedFiles: ReadonlySet<string> | undefined,
   resolution: unknown,
-  revalidate: (key: string) => Promise<Response | null>,
 ) {
-  if (resolution !== undefined && !validResolution(resolution)) return invalid()
-  const signal = AbortSignal.timeout(8000)
-  const candidates = choices.filter(
+  return choices.filter(
     (choice) =>
-      choice.next > from &&
+      untried(
+        choice.next,
+        from,
+        failedFiles,
+        playbackFile(choice.authorized),
+      ) &&
       (resolution === undefined || choice.resolution === resolution),
   )
+}
+
+function playbackDeadline(cancel?: AbortSignal, ms = 8000) {
+  const deadline = AbortSignal.timeout(ms)
+  return cancel ? AbortSignal.any([cancel, deadline]) : deadline
+}
+
+function distinctChoices(choices: ReturnType<typeof playbackChoices>) {
+  const seen = new Set<string>()
+  return choices.filter(({ authorized }) => {
+    const id = playbackFile(authorized)
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+}
+
+function curatedProbe(
+  { failures, signal: cancel }: PlaybackRecovery,
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
+  // Stop both reads before checking the grant again on a service failure.
+  const outage = new AbortController()
+  const signal = AbortSignal.any([
+    playbackDeadline(cancel, 55000),
+    outage.signal,
+  ])
+  let failedKey: string | undefined
+  function stop(error: Response, key: string): never {
+    failedKey = key
+    outage.abort(error)
+    throw error
+  }
+  async function probe(
+    { authorized }: ReturnType<typeof playbackChoices>[number],
+    work: AbortSignal,
+  ) {
+    const url = await authorizedLink(authorized, work, revalidate, stop)
+    work.throwIfAborted()
+    if (url instanceof Response) throw url
+    if (!url) failures.set(playbackFile(authorized), 'no_source')
+    return url
+  }
+  async function failure(error: unknown) {
+    if (!(error instanceof Response))
+      return addonFailure('provider_unavailable')
+    if (failedKey === undefined) return error
+    return (await revalidate(failedKey)) ?? error
+  }
+  return { signal, probe, failure }
+}
+
+async function recoverCurated(
+  choices: ReturnType<typeof playbackChoices>,
+  recovery: PlaybackRecovery,
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
+  const candidates = distinctChoices(choices)
+  const { signal, probe, failure } = curatedProbe(recovery, revalidate)
+  try {
+    const { candidate, result, failed } = await rankedRecovery(
+      candidates,
+      signal,
+      probe,
+      'link',
+    )
+    if (!candidate) {
+      const fileId = playbackFile(candidates[0]!.authorized)
+      recovery.failures.delete(fileId)
+      return unavailableFile({
+        fileId,
+        next: candidates[0]!.next,
+        remaining: 0,
+      })
+    }
+    const denied = await revalidate(
+      'key' in candidate.authorized ? candidate.authorized.key : undefined,
+    )
+    if (denied) return denied
+    signal.throwIfAborted()
+    return {
+      url: result,
+      next: candidate.next,
+      fileId: playbackFile(candidate.authorized),
+      resolution: candidate.resolution,
+      remaining: candidates.length - failed.length - 1,
+      rejectedFiles: failed.length
+        ? failed.map((c) => playbackFile(c.authorized))
+        : undefined,
+    }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+async function nextSource(
+  choices: ReturnType<typeof playbackChoices>,
+  recovery: PlaybackRecovery,
+  {
+    from,
+    failedFiles,
+    step,
+    preparingOnly,
+    resolution,
+  }: {
+    from: number
+    failedFiles: ReadonlySet<string> | undefined
+    step: boolean
+    preparingOnly: boolean
+    resolution: unknown
+  },
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
+  if (resolution !== undefined && !validResolution(resolution)) return invalid()
+  const candidates = eligibleSources(choices, from, failedFiles, resolution)
+  if (step && !preparingOnly && failedFiles?.size && candidates.length > 1)
+    return recoverCurated(candidates, recovery, revalidate)
+  return openCurated(
+    candidates,
+    playbackDeadline(recovery.signal),
+    step,
+    revalidate,
+  )
+}
+
+async function openCurated(
+  candidates: ReturnType<typeof playbackChoices>,
+  signal: AbortSignal,
+  step: boolean,
+  revalidate: (key?: string) => Promise<Response | null>,
+) {
+  const remaining = step
+    ? remainingFiles(candidates.map((c) => c.authorized))
+    : undefined
   for (const source of candidates) {
     const { authorized } = source
-    let url: string | null
-    if ('key' in authorized) {
-      if (signal.aborted) continue
-      url = await premiumize(authorized, signal)
-      // A provider round trip can outlive the grant or a service change.
-      const denied = await revalidate(authorized.key)
-      if (denied) return denied
-    } else url = authorized.url
-    if (url) return { url, next: source.next, resolution: source.resolution }
+    const url = await authorizedLink(authorized, signal, revalidate)
+    if (url instanceof Response) return url
+    if (!url && step)
+      return unavailableFile({
+        fileId: playbackFile(authorized),
+        next: source.next,
+        remaining,
+      })
+    if (url)
+      return {
+        url,
+        rejectedFiles: undefined,
+        remaining,
+        fileId: playbackFile(authorized),
+        next: source.next,
+        resolution: source.resolution,
+      }
   }
   return response({ error: 'no_source' }, 404)
 }
@@ -2657,6 +2992,8 @@ type Play = (
   engine: Engine,
   token: string,
   body: Record<string, unknown>,
+  owner?: Owner,
+  signal?: AbortSignal,
 ) => Promise<Response>
 
 function viewingReply(saved: Outcome<{ saved: boolean; conflict?: number }>) {
@@ -2689,6 +3026,35 @@ function syncDetails(body: Record<string, unknown>) {
   return { at, completed, rating, membership }
 }
 
+/** Keep the whole catalog for marking history. Only the initial list
+ * needs availability, a season refresh just adds stills and synopses. */
+async function pairedEpisodes(
+  engine: Engine,
+  token: string,
+  person: string,
+  show: string,
+  season?: number,
+) {
+  const catalog = await engine.run(tvEpisodes(token, person, show, season))
+  if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
+  const profiles = await engine.run(tvProfiles(token))
+  if (profiles.exitCode !== 0) return result(profiles)
+  const { household } = profiles.output
+  const grant = await engine.run(playbackCredential(household, [person], token))
+  const available = episodeAvailability()
+  return response({
+    ...catalog.output,
+    episodes: catalog.output.episodes.map((item) => ({
+      ...item,
+      playable:
+        grant.exitCode === 0 &&
+        !!item.season &&
+        !!item.number &&
+        available(household, show, item.season, item.number, grant.output),
+    })),
+  })
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
@@ -2700,7 +3066,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof show === 'string' &&
     (season === undefined ||
       (typeof season === 'number' && Number.isSafeInteger(season)))
-      ? result(await engine.run(tvEpisodes(token, person, show, season)))
+      ? pairedEpisodes(engine, token, person, show, season)
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&
@@ -2755,9 +3121,15 @@ const PLAY: Readonly<Record<string, Play>> = {
       ? appTitleAction(engine, token, asked, body, logEngineError, result)
       : invalid()
   },
-  buscar: async (engine, token, { person, query }) =>
-    typeof person === 'string' && validLookupQuery(query)
-      ? carded(engine, person, await engine.run(tvSearch(token, person, query)))
+  buscar: async (engine, token, { person, query, attendees }) =>
+    typeof person === 'string' &&
+    validLookupQuery(query) &&
+    (attendees === undefined || strings(attendees))
+      ? carded(
+          engine,
+          person,
+          await engine.run(tvSearch(token, person, query, attendees)),
+        )
       : invalid(),
   remover: async (engine, token, { person, film }) =>
     typeof person === 'string' && typeof film === 'string'
@@ -2898,10 +3270,18 @@ async function personalFingerprint(
   return fingerprintUpload(body)
 }
 
-function play(engine: Engine, action: string, token: string, body: unknown) {
+function play(
+  engine: Engine,
+  action: string,
+  token: string,
+  body: unknown,
+  signal: AbortSignal,
+) {
   const handle = Object.hasOwn(PLAY, action) ? PLAY[action] : undefined
   if (!handle) return response({ error: 'not_found' }, 404)
-  return object(body) ? handle(engine, token, body) : invalid()
+  return object(body)
+    ? handle(engine, token, body, undefined, signal)
+    : invalid()
 }
 
 /** The service and key of the TV's own Casa (#1812), or `{debrid: null}`.
@@ -3111,6 +3491,7 @@ const PERSONAL_PLAY: Readonly<
       token: null,
       body: Record<string, unknown>,
       owner: Owner,
+      signal?: AbortSignal,
     ) => Promise<Response>
   >
 > = {
@@ -3137,12 +3518,13 @@ async function personalPlayback(
   action: string,
   body: Record<string, unknown>,
   owner: Owner,
+  signal?: AbortSignal,
 ) {
   if (action === 'verificar') return accountStatus(engine, owner, body)
   const play = Object.hasOwn(PERSONAL_PLAY, action)
     ? PERSONAL_PLAY[action]
     : undefined
-  if (play) return play(engine, null, body, owner)
+  if (play) return play(engine, null, body, owner, signal)
   const target = playbackTarget(body)
   if (!target || !(await personalSource(engine, owner, target, body)))
     return invalid()
@@ -3231,7 +3613,7 @@ export async function tvRequest(
     if (!object(body)) return invalid()
     return action === 'impressao'
       ? personalFingerprint(engine, body, owner)
-      : personalPlayback(engine, action, body, owner)
+      : personalPlayback(engine, action, body, owner, request.signal)
   }
   return deviceRequest(request, action, engine, exchange)
 }
@@ -3285,7 +3667,7 @@ async function deviceCommand(
           ? response(value ? { unlock: value } : { confirmed: true })
           : value,
     )
-  return play(engine, action, token, body)
+  return play(engine, action, token, body, request.signal)
 }
 
 export async function serveTv(request: Request, action: string) {
@@ -3697,6 +4079,12 @@ async function browserSeries(
   return { rows, seasons, enabled: false }
 }
 
+function browserFilters(explore: string, group?: StoredGroup) {
+  const filters = Object.fromEntries(new URLSearchParams(explore))
+  if (!group && filters.grupo && filters.tipo !== 'serie') return
+  return filters
+}
+
 /** Explorar on a shared browser: the page of the filters, with what the
  * chooser left half watched for the cards (#1973). */
 async function exploreView<
@@ -3704,24 +4092,27 @@ async function exploreView<
   S extends object,
 >(
   entry: SharedSession,
-  ask: { person: string; session: string; explore: string; chooser: string },
+  ask: {
+    person: string
+    session: string
+    explore: string
+    chooser: string
+    film?: string
+  },
   casa: C,
   { group, selection }: { group: StoredGroup | undefined; selection: S },
 ) {
   const engine = appEngine()
   const picker = { ...casa, selected: null }
-  const filters = Object.fromEntries(new URLSearchParams(ask.explore))
-  if (!group && filters.grupo && filters.tipo !== 'serie') return picker
+  const filters = browserFilters(ask.explore, group)
+  if (!filters) return picker
   const page = await discovery(engine, ask.person, filters, casa, group)
   if (page === false) return picker
   if (page && 'locked' in page) return { ...picker, locked: page.locked }
   const ids = discoveryAttendees(group, ask.person, filters.grupo)
   entry.discovery = { attendees: ids, session: ask.session }
   const groupShelf = group !== undefined && group.explore === undefined
-  const progress = await engine.run(
-    sharedProgress(entry.access, ask.chooser, episodeAvailability()),
-  )
-  const unfinished = progress.exitCode === 0 ? progress.output : []
+  const unfinished = await unfinishedTitles(engine, entry, ask.chooser)
   return {
     ...casa,
     selected: {
@@ -3729,9 +4120,34 @@ async function exploreView<
       shelves: [],
       page,
       groupShelf,
+      viewerProgress: await browserProgress(
+        ask.film,
+        ask.chooser,
+        page?.films ?? [],
+      ),
       home: { unfinished },
     },
   }
+}
+
+async function unfinishedTitles(
+  engine: Engine,
+  entry: SharedSession,
+  chooser: string,
+) {
+  const progress = await engine.run(
+    sharedProgress(entry.access, chooser, episodeAvailability()),
+  )
+  return progress.exitCode === 0 ? progress.output : []
+}
+
+async function browserProgress(
+  film: string | undefined,
+  person: string,
+  titles: readonly BrowserTitle[],
+) {
+  if (!film || !titles.some((t) => t.id === film && t.kind === 'show')) return
+  return readShowProgressView(appEngine(), film, person)
 }
 
 export async function householdView(
@@ -3775,20 +4191,75 @@ export async function householdView(
   )
   const selection = { viewers, session, chooser, page: undefined, seasons }
   if (explore !== undefined)
-    return exploreView(entry, { person, session, explore, chooser }, casa, {
-      group,
-      selection,
-    })
-  const useSaved = mode === 'saved' && !film
-  const home = { scope, chooser, enabled, group }
+    return exploreView(
+      entry,
+      { person, session, explore, chooser, film },
+      casa,
+      {
+        group,
+        selection,
+      },
+    )
+  return homeView(entry, casa, selection, {
+    home: { scope, chooser, enabled, group },
+    rows,
+    film,
+    useSaved: mode === 'saved' && !film,
+  })
+}
+
+async function homeView<C extends object, S extends object>(
+  entry: SharedSession,
+  casa: C,
+  selection: S,
+  {
+    home,
+    rows,
+    film,
+    useSaved,
+  }: {
+    home: Parameters<typeof sessionHome>[1]
+    rows: Awaited<ReturnType<typeof browserSeries>>['rows']
+    film?: string
+    useSaved: boolean
+  },
+) {
   const { own, cached } = await sessionHome(entry, home, useSaved)
   if (!own) return null
   const shelves = [...own.shelves, ...rows]
   return {
     ...casa,
     ...(cached && { refreshId: crypto.randomUUID() }),
-    selected: { ...selection, shelves, home: own.home },
+    selected: {
+      ...selection,
+      shelves,
+      home: own.home,
+      viewerProgress: await homeProgress(
+        film,
+        home.chooser,
+        shelves,
+        own.home.unfinished,
+        home.group,
+      ),
+    },
   }
+}
+
+type BrowserTitle = { id: string; kind?: string }
+
+function homeProgress(
+  film: string | undefined,
+  chooser: string,
+  shelves: readonly { films: readonly BrowserTitle[] }[],
+  unfinished: readonly BrowserTitle[],
+  group: StoredGroup | undefined,
+) {
+  if (!film) return
+  return browserProgress(film, chooser, [
+    ...shelves.flatMap((row) => row.films),
+    ...unfinished,
+    ...(group?.films ?? []),
+  ])
 }
 
 async function sessionHome(
@@ -4025,9 +4496,15 @@ async function resolveShared(
     )
     if (check.exitCode !== 0) return result(check)
   }
-  const source = await resolvePlayback(engine, entry.access, body)
-  if (!source.ok || sharedSession(request) !== entry)
-    return source.ok ? invalid() : source
+  const source = await resolvePlayback(
+    engine,
+    entry.access,
+    body,
+    undefined,
+    request.signal,
+  )
+  if (source.status !== 200) return source
+  if (sharedSession(request) !== entry) return invalid()
   if (session && typeof episode !== 'object') {
     const confirmed = await engine.run(
       tvTonight(entry.access, session, film, selection.attendees),
@@ -4198,6 +4675,7 @@ async function discovery(
   if (!options) return null
   return {
     films: results.films,
+    ...(results.suggestions && { suggestions: results.suggestions }),
     total: discoveryTotal(search, results.total),
     warnings: results.warnings,
     computing: results.computing,
@@ -4234,7 +4712,13 @@ async function discoveryResults(
     ? groupResults(stored)
     : await groupFilms(engine, person, group, household, search, kind, unseen)
   if (!results) return null
-  return { ...results, films: await groupCards(engine, person, results.films) }
+  const [films, suggestions] = await Promise.all([
+    groupCards(engine, person, results.films),
+    group.length && validLookupQuery(filters.q)
+      ? suggestionCards(engine, person, filters.q, group)
+      : undefined,
+  ])
+  return { ...results, films, suggestions }
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen

@@ -1577,6 +1577,10 @@ test('episode position follows each viewer across devices and seasons', async ()
   const group = (ms?: number, rev?: number[]) =>
     tvPosition(token, both, VILA, ms, rev, target, 'iara')
   await f.ok(tvPosition(token, bruno, VILA, 12000, [0], target))
+  expect((await asBruno(f, playbackPositions(VILA)))[VILA]).toMatchObject({
+    episode: target.episode,
+    position: 12000,
+  })
   expect((await f.ok(group())).position).toBe(0)
   await f.ok(tvPosition(token, ['iara'], VILA, 34000, [0], target))
   expect((await f.ok(group())).position).toBe(34000)
