@@ -112,6 +112,29 @@ test('A subtitled release is not Portuguese audio, and a dubbed or dual one is',
   expect(byName('Legendado')).toEqual(['en'])
   expect(byName('Dublado - AndreTPF')).toContain('pt-BR')
   expect(byName('DUAL-WWW.BLUDV')).toEqual(['pt-BR', 'en'])
+  expect(
+    found.choices.find((c) => c.filename?.includes('DUAL-WWW.BLUDV')),
+  ).toMatchObject({ ambiguousAudio: true })
+})
+
+test('a single ranked language can still be ambiguous for subtitle selection', async () => {
+  const streams = ['Dublado', 'Dual Audio PT-BR', 'Unknown', 'English'].map(
+    (title, i) => ({ title, infoHash: String(i + 1).repeat(40) }),
+  )
+  stub({ torrentio: () => Response.json({ streams }) })
+  const result = await torrentSources(film, pt, [
+    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+  ])
+  const languages = streams.map(({ infoHash }) => {
+    const source = result.choices?.find((choice) => choice.hash === infoHash)
+    return [source?.audio, source?.ambiguousAudio]
+  })
+  expect(languages).toEqual([
+    [['pt-BR'], undefined],
+    [['pt-BR'], true],
+    [['en'], true],
+    [['en'], undefined],
+  ])
 })
 
 test('Without a cap, 4K comes first; a release that names no language is English', async () => {
@@ -251,6 +274,7 @@ test('Two addons listing one torrent make one source, with the higher seed count
         resolution: 1080,
         seeds: 40,
         audio: ['en', 'pt-BR'],
+        ambiguousAudio: true,
         addons: ['torrentio', 'brazuca'],
         release: 'X',
         filename: undefined,

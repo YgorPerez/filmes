@@ -23,6 +23,7 @@ internal data class SourceDetail(
     val channels: String? = null,
     val seeds: Int? = null,
     val addons: List<String> = emptyList(),
+    val ambiguousAudio: Boolean = false,
     val site: String? = null
 ) {
     companion object {
@@ -47,6 +48,7 @@ internal data class SourceDetail(
                 hdr = texts("hdr"),
                 size = item.optLong("size").takeIf { it > 0 },
                 audio = texts("audio"),
+                ambiguousAudio = item.optBoolean("ambiguousAudio"),
                 channels = text("channels"),
                 seeds = if (item.has("seeds")) item.optInt("seeds") else null,
                 addons = texts("addons"),

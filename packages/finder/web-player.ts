@@ -34,6 +34,7 @@ import {
 } from './local-service'
 import {
   chooseSubtitle,
+  languageBase as language,
   externalLabel,
   fileHash,
   sourceHash,
@@ -57,8 +58,6 @@ type Audio = {
 }
 type Tracks = ArrayLike<Audio> & EventTarget
 
-const language = (code: string) => code.toLowerCase().split('-')[0]
-
 function preferred<T extends { language: string }>(tracks: T[], code: string) {
   return (
     tracks.find((t) => t.language.toLowerCase() === code.toLowerCase()) ??
@@ -69,7 +68,11 @@ function preferred<T extends { language: string }>(tracks: T[], code: string) {
 /** The audio playing: the browser's track, or else the language the server
  * says the source has, when it has only one. */
 function spokenLanguage(audio: Tracks | undefined, hint?: string | null) {
-  return (audio && Array.from(audio).find((t) => t.enabled)?.language) || hint
+  const active = audio && Array.from(audio).find((t) => t.enabled)
+  return (
+    language(active?.language ?? '') ||
+    ((audio?.length ?? 0) <= 1 ? hint : null)
+  )
 }
 
 function hideSubtitles(
@@ -108,7 +111,7 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
   const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
-  if (spoken) selection.audio = spoken
+  if (spoken && language(spoken)) selection.audio = spoken
   const tracks = subtitleTracks(video.textTracks)
   if (!tracks.length) return
   // Native change events can arrive after the player sets the modes or
@@ -178,12 +181,16 @@ function playbackTracks(
     subtitles()
   }
   text.addEventListener('addtrack', added)
+  text.addEventListener('removetrack', subtitles)
+  audio?.addEventListener('removetrack', subtitles)
   text.addEventListener('change', changed)
   return () => {
     video.removeEventListener('loadedmetadata', select)
     audio?.removeEventListener('addtrack', select)
     audio?.removeEventListener('change', audioChanged)
     text.removeEventListener('addtrack', added)
+    text.removeEventListener('removetrack', subtitles)
+    audio?.removeEventListener('removetrack', subtitles)
     text.removeEventListener('change', changed)
   }
 }
@@ -417,8 +424,16 @@ function useSubtitleSync(
 
 /** The source's audio, when the server names one language only (a dual
  * audio source leaves it to the browser's track). */
-export const audioHint = (source?: Source) =>
-  source?.audio?.length === 1 ? source.audio[0] : null
+export function audioHint(source?: Source) {
+  const detail = source?.sourceDetails?.find(
+    (item) => item.next === source.next,
+  )
+  if (detail?.ambiguousAudio) return null
+  const codes = new Set(
+    [...(source?.audio ?? []), ...(detail?.audio ?? [])].map(language),
+  )
+  return codes.size === 1 ? [...codes][0] : null
+}
 
 /** The external subtitle the web player shows itself: an ASS/SSA file renders
  * through JASSUB with its styles, which no browser `<track>` keeps. */
