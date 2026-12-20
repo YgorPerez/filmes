@@ -370,6 +370,8 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
     page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
     page
       .getByRole('alert')
+      // The choice is an alert too. It still needs a click before the form posts.
+      .filter({ hasNotText: 'Continuar nela ou abrir outra?' })
       .first()
       .waitFor()
       .then(() => false),
