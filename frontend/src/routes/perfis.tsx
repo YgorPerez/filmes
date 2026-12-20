@@ -248,23 +248,23 @@ function Settings({ data, className }: { data: View; className: string }) {
   )
 }
 
-function CasaPlayer({
-  household,
-  selected,
-  item,
-}: {
+type CasaPlayerProps = {
   household: string
   selected: NonNullable<View['selected']>
   item: Film
+}
+
+function PlayerActions({
+  household,
+  selected,
+  item,
+  chooser,
+  continuing,
+}: CasaPlayerProps & {
+  chooser: CasaPlayerProps['selected']['viewers'][number]
+  continuing: boolean
 }) {
-  const { continuar } = Route.useSearch()
-  const chooser = selected.viewers.find((p) => p.person === selected.chooser)
-  if (!chooser) return null
-  const continuing = cardInfo(item).continuing
-  // `continuar=sim` plays at once: where she stopped, or a film from the
-  // start, as the hero's Assistir asks (#2103).
-  const resumeNow = continuar === 'sim' && (continuing || item.kind !== 'show')
-  const personal = (
+  return (
     <>
       {selected.viewers.length > 1 && (
         <p className="flex items-center gap-2 text-body-m">
@@ -286,6 +286,20 @@ function CasaPlayer({
         />
       )}
     </>
+  )
+}
+
+function CasaPlayer(props: CasaPlayerProps) {
+  const { household, selected, item } = props
+  const { continuar } = Route.useSearch()
+  const chooser = selected.viewers.find((p) => p.person === selected.chooser)
+  if (!chooser) return null
+  const continuing = cardInfo(item).continuing
+  // `continuar=sim` plays at once: where she stopped, or a film from the
+  // start, as the hero's Assistir asks (#2103).
+  const resumeNow = continuar === 'sim' && (continuing || item.kind !== 'show')
+  const personal = (
+    <PlayerActions {...props} chooser={chooser} continuing={continuing} />
   )
   const playback = {
     resumeNow,
@@ -325,15 +339,7 @@ function CasaPlayer({
 
 /** Takes the title out of Continuar assistindo and goes back to the home,
  * whose row no longer has it (#1973). */
-function RemoveFromContinue({
-  household,
-  selected,
-  item,
-}: {
-  household: string
-  selected: NonNullable<View['selected']>
-  item: Film
-}) {
+function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
   const [failed, fail] = useState(false)
   async function dismiss() {
     const response = await fetch('/api/casa/posicao', {

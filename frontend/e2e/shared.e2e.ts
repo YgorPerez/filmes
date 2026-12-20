@@ -662,17 +662,10 @@ async function checkPersonalApproval(
   expect((await post('exit', refreshed.proof)).status()).toBe(200)
 }
 
-test('changing who chooses keeps the child and edits only the active progress', async ({
-  page,
-}, info) => {
-  test.setTimeout(90_000)
-  await addPerson('Lia')
-  const setup = await configureCasa(page, info, 'chooser', 'lia')
-  await engineRun((engine) =>
-    engine.run(childBirthYearSet({ person: 'lia', birthYear: 2013 }), {
-      owner: 'bruno',
-    }),
-  )
+async function saveGroupProgress(
+  page: Page,
+  setup: Awaited<ReturnType<typeof configureCasa>>,
+) {
   const login = await page.request.post('/api/tv/entrar', { data: setup })
   const { deviceToken } = await login.json()
   const headers = { authorization: 'Bearer ' + deviceToken }
@@ -695,6 +688,20 @@ test('changing who chooses keeps the child and edits only the active progress', 
       expect(saved.status()).toBe(200)
     }
   }
+}
+
+test('changing who chooses keeps the child and edits only the active progress', async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000)
+  await addPerson('Lia')
+  const setup = await configureCasa(page, info, 'chooser', 'lia')
+  await engineRun((engine) =>
+    engine.run(childBirthYearSet({ person: 'lia', birthYear: 2013 }), {
+      owner: 'bruno',
+    }),
+  )
+  await saveGroupProgress(page, setup)
   const enter = await openCasaLogin(page, info, setup.identifier)
   await enter(setup.password)
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
