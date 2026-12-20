@@ -1105,6 +1105,13 @@ function LeadAction({
   )
 }
 
+const SEEN_TAP: Tap = {
+  key: 'seen',
+  kind: 'registrar',
+  label: 'Já vi',
+  icon: 'eye',
+}
+
 /** "Quero ver" as one of the row's buttons, when the vote takes the first place (#1648). */
 const WANT_TAP: Tap = {
   key: 'want',
@@ -1125,14 +1132,16 @@ function tapsOf(
     ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
     ...(lead === 'watch'
       ? []
-      : [
-          {
-            key: 'watch',
-            href: WATCH_HREF,
-            label: FILM_ACTIONS.logWatch,
-            icon: 'plus',
-          } as const,
-        ]),
+      : kind === 'film' && !viewer.seen && !viewer.rating
+        ? [SEEN_TAP]
+        : [
+            {
+              key: 'watch',
+              href: WATCH_HREF,
+              label: FILM_ACTIONS.logWatch,
+              icon: 'plus',
+            } as const,
+          ]),
     ...(onOwnList(viewer)
       ? [
           {
@@ -1544,12 +1553,7 @@ function SeenPanel({
       className="flex scroll-mt-4 flex-col gap-3"
     >
       <SeenElsewhere sources={viewer.seenElsewhere} />
-      {!(viewer.seen || rating) && (
-        <TapAction
-          action={action}
-          tap={{ key: 'seen', kind: 'registrar', label: 'Já vi', icon: 'eye' }}
-        />
-      )}
+      {!(viewer.seen || rating) && <TapAction action={action} tap={SEEN_TAP} />}
       <RatingForm action={action} rating={rating} />
       <details>
         <summary
@@ -1593,8 +1597,7 @@ type FilmActionsProps = {
 }
 
 /** What she does most with film (or show) `film`, for her: the first button, the one-tap actions and her Nota, with what she
- * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
- * Nota, and the Veto comes with a low one. */
+ * says of it under the Nota (#1542). An unseen film can be marked Já vi without a Nota. */
 function FilmActions({
   title,
   film,
@@ -2901,8 +2904,9 @@ function useFilmAnswer(id: string) {
     if (client) void stampPoster(client, id)
     void router?.invalidate({
       filter: (match) =>
-        TITLE_ROUTES.has(match.routeId) &&
-        (match.params as { id?: string }).id === id,
+        match.routeId === '/lancamentos' ||
+        (TITLE_ROUTES.has(match.routeId) &&
+          (match.params as { id?: string }).id === id),
     })
     return true
   }

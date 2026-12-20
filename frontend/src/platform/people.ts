@@ -548,14 +548,28 @@ export async function posterMark(
   person: string,
   id: string,
 ): Promise<PosterMark | null> {
+  const marks = await posterMarks(engine, person, [id])
+  return marks?.[id] ?? null
+}
+
+export async function posterMarks(
+  engine: Engine,
+  person: string,
+  films: string[],
+): Promise<Record<string, PosterMark> | null> {
   const owner = { owner: person }
-  const about = { person, films: [id] }
+  const about = { person, films }
   const [seen, lists] = await Promise.all([
     engine.run(personSeenOf(about), owner).then(galleryValueOf),
     engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
   ])
   if (seen === null || lists === null) return null
-  return { seen: seen[id] ?? null, watchlist: lists[id] ?? null }
+  return Object.fromEntries(
+    films.map((id) => [
+      id,
+      { seen: seen[id] ?? null, watchlist: lists[id] ?? null },
+    ]),
+  )
 }
 
 /** The mark of a poster for the app, as the logged-in Dono sees it. */

@@ -4,7 +4,6 @@ import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { FilmCard } from './home'
 import { AppLink } from './ds/button'
 import {
-  filmPath,
   listOf,
   RELEASE_MINIMUMS,
   releasesHref,
@@ -25,7 +24,7 @@ import { SHELF_PAGE } from './session-actions'
 import type { ReleasesPage } from '#/platform/open-releases'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { QuickMenu, type Choice } from './gallery'
+import { GalleryPoster, QuickMenu, type Choice } from './gallery'
 import { TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
@@ -416,7 +415,7 @@ function ReleasesOrder({
 // first, and a film opening today was the last of 132 posters). `?ordem=data` is the dates' order (#931) and
 // `?ordem=nota` the Nota prevista's. Each card says its date where the year goes, the Brazilian one for the most
 // popular, and the original title under the title when it differs, and the search matches either title.
-// A film the Catálogo has leads to its page (#472) and carries the Dono's Nota prevista in the aisle light; one it does not is a
+// A film the Catálogo has opens its film sheet (#2458) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
 // sections, the filter row of #1543 with the order in its Ordenar button; a line says how many films outside the
 // Catálogo a filter about her left out.
@@ -425,34 +424,39 @@ type Section = 'now' | 'coming'
 
 /** The same width as the Galeria's cards, for the `srcset`. */
 const GRID =
-  'grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
+  'relative grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
 
-function ReleaseItem({
-  item,
-  year,
-  first,
-}: {
-  item: Release
-  year: number
-  first: boolean
-}) {
+function releaseItem(
+  item: ReleasesPage['items'][number],
+  year: number,
+  n: number,
+  first: boolean,
+) {
+  const date = shortDate(item.date, year)
+  if (item.film)
+    return (
+      <li key={item.tmdbId}>
+        <GalleryPoster
+          film={item.film}
+          n={n}
+          date={date}
+          originalTitle={item.originalTitle}
+        />
+      </li>
+    )
   const card = (
     <PosterCard
       film={{
         title: item.title,
         originalTitle: item.originalTitle,
         posterUrl: item.poster,
-        predicted: item.predicted,
-        confidence: item.confidence,
       }}
-      facts={shortDate(item.date, year)}
-      href={item.filmId === null ? undefined : filmPath(item.filmId)}
+      facts={date}
       priority={first}
     />
   )
-  if (item.filmId !== null) return <li>{card}</li>
   return (
-    <li className="flex flex-col">
+    <li key={item.tmdbId} className="flex flex-col">
       {card}
       <AppLink
         href={tmdbFilmUrl(item.tmdbId)}
@@ -471,7 +475,7 @@ function ReleaseSection({
   year,
 }: {
   section: Section
-  items: readonly Release[]
+  items: ReleasesPage['items']
   year: number
 }) {
   const id = `lancamentos-${section}`
@@ -491,14 +495,9 @@ function ReleaseSection({
         <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
       ) : (
         <ul className={GRID}>
-          {items.map((item, i) => (
-            <ReleaseItem
-              key={item.tmdbId}
-              item={item}
-              year={year}
-              first={section === 'now' && i < 3}
-            />
-          ))}
+          {items.map((item, i) =>
+            releaseItem(item, year, i + 1, section === 'now' && i < 3),
+          )}
         </ul>
       )}
     </section>
@@ -643,24 +642,22 @@ export function Releases({
   arrivals?: boolean
 }) {
   return (
-    <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
-        <div className="flex flex-col gap-3">
-          <ExploreTabs current="releases" arrivals={arrivals} />
-          <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
-            {RELEASES.lead}
-          </p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <ExploreTabs current="releases" arrivals={arrivals} />
+        <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+          {RELEASES.lead}
+        </p>
+      </div>
+      {page === null ? (
+        <div role="alert">
+          <EmptyState icon="alert" title={RELEASES.failed}>
+            {RELEASES.failedHint}
+          </EmptyState>
         </div>
-        {page === null ? (
-          <div role="alert">
-            <EmptyState icon="alert" title={RELEASES.failed}>
-              {RELEASES.failedHint}
-            </EmptyState>
-          </div>
-        ) : (
-          <ReleasesBody page={page} search={search} go={onSearch} />
-        )}
-      </main>
+      ) : (
+        <ReleasesBody page={page} search={search} go={onSearch} />
+      )}
     </div>
   )
 }
