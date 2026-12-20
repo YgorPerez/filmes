@@ -31,14 +31,6 @@ export const VOTES = {
   title: 'Sim ou não?',
   /** The recap's title: every card is answered, she is reviewing. */
   review: 'Revise seus votos',
-  /** The legend, one line (#1100): each word after the button's glyph,
-   * the heart only for Sim and the eye with a check for Já vi, so no
-   * stranger reads a "vi" as a like. */
-  rule: {
-    /** What a não does. Starts with "Um": a sentence that starts with
-     * "Não" read as a negation (#967, #1037). */
-    noDoes: 'Um não já tira o filme da noite, pra todo mundo.',
-  },
   /** Her own line on the guest's sheet, in place of "sem fato" (#1100). */
   unknownTaste: 'Ainda não sabemos do seu gosto',
   /** Opens the film's full sheet (#377): the card's "i" button and the
@@ -178,10 +170,7 @@ export const SIDE: Readonly<Record<Vote, Side>> = {
 
 // The swipe's gesture and its motion (#420), apart from the card that shows them (`session-votes.tsx`). A drag
 // answers when it passes 35% of the card's width, or when the finger lifts still moving fast (a flick); it locks to
-// one axis once it has moved 12px. A short drag springs back. A Voto, from the drag, a button or an arrow key, flies
-// the card off in its direction, turning, while the next card grows from behind; only when it is gone does the Voto
-// count. Under `prefers-reduced-motion` nothing moves and the Voto counts at once; the card still gets the stamp and
-// the screen the colour of the answer it goes toward, which are not motion but what the drag will do (#1340).
+// one axis once it has moved 12px. A short drag springs back.
 // Crossing the line buzzes the phone once, where the browser lets it.
 
 /** What she answers on a card: a Voto, a Vi e gostei / Vi e não gostei,
@@ -190,18 +179,22 @@ export const SIDE: Readonly<Record<Vote, Side>> = {
 export type Vote = 'want' | 'yes' | 'no' | 'like' | 'dislike' | 'never'
 
 // The original Link gestures still drive the four physical directions.
+export const answerSide = {
+  down: 'dislike',
+  left: 'no',
+  right: 'yes',
+  up: 'like',
+} as const
+
+const directions = Object.keys(answerSide) as (keyof typeof answerSide)[]
+
 export const sharedChoice = (
   side: Exclude<Vote, 'never'>,
   stage: SharedStage,
 ) => {
   if (side === 'want') return side
-  const direction = {
-    yes: 'right',
-    no: 'left',
-    like: 'up',
-    dislike: 'down',
-  } as const
-  return sharedSides[stage][direction[side]]
+  const direction = directions.find((key) => answerSide[key] === side)!
+  return sharedSides[stage][direction]
 }
 
 type Point = { x: number; y: number }
@@ -237,26 +230,11 @@ const PHONE = 320
 /** The card's turn per pixel dragged sideways, in degrees. */
 const TURN = 0.06
 
-/** The fly-off: how long, and how far it turns. */
-const EXIT_MS = 280
-
-const EXIT_TURN = {
-  want: 24,
-  yes: 24,
-  no: -24,
-  never: -24,
-  like: -8,
-  dislike: 8,
-} as const
-
 /** The way back of a short drag: a spring that overshoots a little. */
 const SPRING = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)'
 
-/** The fly-off accelerates out, like a card thrown. */
-const THROW = `transform ${EXIT_MS}ms cubic-bezier(0.5, 0, 0.75, 0)`
-
 /** The next card growing to its place. */
-export const GROW = `transform ${EXIT_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`
+export const GROW = 'transform 280ms cubic-bezier(0.16, 1, 0.3, 1)'
 
 /** No motion: the visitor asked for it, or there is no window. */
 const still = () =>
@@ -266,8 +244,8 @@ const still = () =>
 
 /** The answer of a drag of `d` pixels along `axis`. */
 const answerOf = (axis: 'x' | 'y', d: number): Vote => {
-  if (axis === 'x') return d > 0 ? 'yes' : 'no'
-  return d < 0 ? 'like' : 'dislike'
+  if (axis === 'x') return d > 0 ? answerSide.right : answerSide.left
+  return d < 0 ? answerSide.up : answerSide.down
 }
 
 /** The axis a drag of `raw` locks to, once it has moved `LOCK` pixels:
@@ -370,9 +348,13 @@ function nearness(drag: Point, width: number) {
   const line = width * LINE
   const axis = drag.x !== 0 ? 'x' : drag.y !== 0 ? 'y' : null
   const d = axis ? drag[axis] : 0
+  const progress = Math.min(1, Math.abs(d) / line)
   return {
-    progress: Math.min(1, Math.abs(d) / line),
-    stamp: axis && Math.abs(d) >= line * STAMP_AT ? answerOf(axis, d) : null,
+    progress,
+    cue:
+      axis && progress >= STAMP_AT
+        ? { vote: answerOf(axis, d), near: progress }
+        : null,
   }
 }
 
@@ -440,16 +422,15 @@ type Gesture = {
 type SwipeOptions = {
   /** The card's film: a new card starts at rest. */
   card: string
-  answer: (vote: Vote, from: Point) => void
+  answer: (vote: Vote) => void
   short?: () => void
   tap: () => void
-  /** Off while the card flies. */
   enabled: boolean
 }
 
 /** The card dragged: it follows the finger along its axis, gets the
  * sticker of the answer near the line, and answers past it or with a
- * flick (`answer`, with where the card is). A tap opens the sheet. */
+ * flick. A tap opens the sheet. */
 export function useSwipe({ card, answer, tap, enabled, short }: SwipeOptions) {
   const [dragged, setDragged] = useState({ card, at: STILL })
   const drag = dragged.card === card ? dragged.at : STILL
@@ -479,12 +460,9 @@ export function useSwipe({ card, answer, tap, enabled, short }: SwipeOptions) {
     gesture.current = null
     setHeld(false)
     const { raw, vote } = liftOf(event, at)
-    // The card is at rest again, even when it answers: the fly-off starts
-    // from `along(...)`, and a card that comes back on Desfazer comes back
-    // straight (round 2 of #420).
     setDrag(STILL)
     if (vote) {
-      answer(vote, along(raw, at.axis))
+      answer(vote)
       return
     }
     if (!at.axis && Math.hypot(raw.x, raw.y) < TAP) tap()
@@ -497,7 +475,6 @@ export function useSwipe({ card, answer, tap, enabled, short }: SwipeOptions) {
   }
   return {
     ...preview(drag, width, held),
-    reset: () => setDrag(STILL),
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel },
   }
 }
@@ -509,75 +486,13 @@ export const placed = (drag: Point) =>
     ? undefined
     : `translate(${drag.x}px, ${drag.y}px) rotate(${(drag.x || drag.y * 0.55) * TURN}deg)`
 
-function offset(vote: Vote, far: number, from = STILL) {
+function offset(vote: 'like' | 'dislike' | 'no' | 'yes', far: number) {
   if (vote === 'like' || vote === 'dislike')
-    return { x: from.x, y: vote === 'like' ? -far : far }
-  return { x: vote === 'no' || vote === 'never' ? -far : far, y: from.y }
+    return { x: 0, y: vote === 'like' ? -far : far }
+  return { x: vote === 'no' ? -far : far, y: 0 }
 }
 
-/** Where a card thrown for `vote` from `from` ends: well past the
- * screen, in the Voto's direction, turning. */
-const thrown = (vote: Vote, from: Point) => {
-  const far = Math.max(window.innerWidth, window.innerHeight) * 1.5
-  const to = offset(vote, far, from)
-  return `translate(${to.x}px, ${to.y}px) rotate(${EXIT_TURN[vote]}deg)`
-}
-
-type Leaving = { vote: Vote; from: Point }
-
-/** What the swipe shows of an answer, whoever drives it: the Voto it
- * goes toward (`vote`) and how near it is, from 0 to 1 (`near`). The
- * screen's colour (`SwipeTint`), the card's stamp (`VoteCard`'s `top`)
- * and the button of that side read it; a card thrown is a whole cue. */
 export type Cue = { vote: Vote; near: number }
-
-/** The cue of a card on the deck: the one thrown, else the one dragged. */
-export const cueOf = (
-  swipe: { stamp: Vote | null; progress: number },
-  toss: { cue: Cue | null },
-): Cue | null =>
-  toss.cue ?? (swipe.stamp ? { vote: swipe.stamp, near: swipe.progress } : null)
-
-/** The Voto on its way out: `fling` throws the card, and the Voto counts
- * (`cast`) when it is gone, by its transition's end or, if the browser
- * never sends one, a moment after. Under reduced motion it counts at
- * once. Nothing here votes by itself: `cast` is whatever the caller
- * makes of it, so a tutorial can throw a card with no Voto (#1340). */
-export function useThrow(cast: (vote: Vote) => void) {
-  const [leaving, setLeaving] = useState<Leaving | null>(null)
-  const done = useRef<Leaving | null>(null)
-  const finish = () => {
-    const gone = done.current
-    if (!gone) return
-    done.current = null
-    setLeaving(null)
-    cast(gone.vote)
-  }
-  useEffect(() => {
-    if (!leaving) return
-    const late = window.setTimeout(finish, EXIT_MS + 150)
-    return () => window.clearTimeout(late)
-  })
-  return {
-    leaving: leaving !== null,
-    fling: (vote: Vote, from: Point = STILL) => {
-      if (done.current) return
-      if (still()) {
-        cast(vote)
-        return
-      }
-      done.current = { vote, from }
-      setLeaving(done.current)
-    },
-    finish,
-    /** The thrown card's cue: its Voto, whole. */
-    cue: leaving ? { vote: leaving.vote, near: 1 } : null,
-    /** The thrown card's transform and transition, if it is flying. */
-    style: leaving
-      ? { transform: thrown(leaving.vote, leaving.from), transition: THROW }
-      : null,
-  }
-}
 
 /** The transition of a card at rest: none under the finger, the spring
  * after it. */
@@ -957,7 +872,7 @@ export function forgetPhoneAsk() {
   }
 }
 
-// "Voltar à votação" (#1530): the same-phone turns stay in this browser while the flow is closed, until the match,
+// "Retomar votação" (#1530): the same-phone turns stay in this browser while the flow is closed, until the match,
 // and the Session's Votar reopens them on the turn and card where they stopped. Votar asks the route's swipe to open
 // by an event: the head and the swipe are apart.
 
@@ -1022,7 +937,7 @@ function onSavedVoting(session: string, change: () => void) {
 }
 
 /** Whether this browser keeps unfinished turns of `session`: Votar says
- * "Voltar à votação". False on the server and before the JavaScript. */
+ * "Retomar votação". False on the server and before the JavaScript. */
 export function useVotingKept(session: string): boolean {
   return useSyncExternalStore(
     (change) => onSavedVoting(session, change),
@@ -1066,7 +981,7 @@ export function useVotingKept(session: string): boolean {
 //   film with the most sins here wins (`most`), or nothing, with no sim.
 //
 // Each turn that ends, or the sim that makes the match, posts that Presente's answers (`TurnPost`). The whole state
-// is plain data, so the Session page keeps it while the flow is closed: "Voltar à votação" reopens it on the turn and
+// is plain data, so the Session page keeps it while the flow is closed: "Retomar votação" reopens it on the turn and
 // card where they stopped.
 
 /** The film a turn needs: its id and who said yes to it before her. */
@@ -1373,7 +1288,7 @@ export function skip<F extends TurnFilm>(t: Turns<F>): Turns<F> {
   }
 }
 
-/** Whether the voting is still going: "Voltar à votação" reopens it. */
+/** Whether the voting is still going: "Retomar votação" reopens it. */
 export const unfinished = (t: Turns<TurnFilm>) =>
   t.screen === 'deal' ||
   t.screen === 'handoff' ||

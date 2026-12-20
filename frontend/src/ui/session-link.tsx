@@ -1777,7 +1777,7 @@ export function SessionPeople({
   return (
     <p className="flex items-start gap-sm text-caption text-fg-2">
       <Avatars people={people} />
-      <span className="min-w-0">
+      <span className="min-w-0 wrap-anywhere">
         <span className="sr-only">{SESSIONS.session.attendeesLabel} </span>
         {people.map((person, index) => (
           <Fragment key={person.slug}>
