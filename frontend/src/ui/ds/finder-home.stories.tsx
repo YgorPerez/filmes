@@ -4,10 +4,10 @@ import { homeRows } from '@filmes/finder/home'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
-  FinderCard,
   FinderHome,
   type HomeFilm,
 } from './finder-home'
+import { FinderCard } from './poster'
 import { dark, SAMPLE_FILMS } from './theme-decorators'
 
 const films: HomeFilm[] = SAMPLE_FILMS.map((film) => ({
