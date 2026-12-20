@@ -2,6 +2,10 @@ package cloud.temestudo.finder
 
 import android.content.Context
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -13,10 +17,11 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.modules.fresco.FrescoModule
 import com.facebook.react.shell.MainPackageConfig
 import java.io.File
+import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 
-/** Only immutable, locally resolved torrent files. The engine's port changes
- * between sessions. Signed links, relays and downloads never enter this cache. */
+/** One disk budget for torrent files and validated progressive media. */
 internal object VideoCache {
     private const val MB = 1024L * 1024
     private val file = Regex("http://127[.]0[.]0[.]1:[0-9]+/([a-f0-9]{40}/[0-9]+)")
@@ -26,7 +31,13 @@ internal object VideoCache {
     private var current: SimpleCache? = null
     private var capacity = 0L
     private fun settings(context: Context) = context.getSharedPreferences("video-cache", Context.MODE_PRIVATE)
-    private fun limit(context: Context) = settings(context).getInt("limit", 4096)
+    private fun maximum(context: Context) = if (context.isTelevision()) 4096 else 1024
+    private fun limit(context: Context) = settings(context).getInt("limit", 4096).coerceAtMost(maximum(context))
+    private val probe by lazy {
+        LiveSocket.http.newBuilder().callTimeout(2, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+    private fun digest(value: String) = android.util.Base64.encodeToString(
+        java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()), android.util.Base64.NO_WRAP)
 
     internal fun pageBudget(context: Context) =
         minOf(32 * MB, budget(context.cacheDir.usableSpace, limit(context)) / 10)
@@ -48,15 +59,14 @@ internal object VideoCache {
 
     @Synchronized fun clear(context: Context) {
         if (Fresco.hasBeenInitialized()) Fresco.getImagePipeline().clearCaches()
-        current?.release()
-        current = null
+        release()
         SimpleCache.delete(File(context.cacheDir, "video"), StandaloneDatabaseProvider(context.applicationContext))
     }
 
     @Synchronized fun configure(context: Context, input: JSONObject): JSONObject {
         if (input.has("limit")) {
             val limit = input.getInt("limit")
-            require(limit in listOf(0, 512, 1024, 2048, 4096))
+            require(limit <= maximum(context) && limit in listOf(0, 512, 1024, 2048, 4096))
             settings(context).edit().putInt("limit", limit).apply()
             clear(context)
         }
@@ -64,21 +74,110 @@ internal object VideoCache {
         return JSONObject().put("limit", limit(context)).put("available", budget(context.cacheDir.usableSpace, limit(context)) / MB)
     }
 
-    @Synchronized fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
-        val key = identity(url) ?: return null
-        val app = context.applicationContext
+    @Synchronized fun release() {
+        current?.release()
+        current = null
+    }
+
+    private fun videoBudget(app: Context): Long {
         val bytes = budget(app.cacheDir.usableSpace, limit(app)) - pageBudget(app) - artworkBudget(app)
-        if (bytes < 8 * MB) return null
+        return if (bytes >= 8 * MB) bytes else 0
+    }
+
+    @Synchronized private fun shared(app: Context, bytes: Long): SimpleCache {
         if (current == null || bytes < capacity) {
-            current?.release()
+            release()
             capacity = bytes
             current = SimpleCache(File(app.cacheDir, "video"), LeastRecentlyUsedCacheEvictor(bytes),
                 StandaloneDatabaseProvider(app))
         }
-        val upstream = DefaultDataSource.Factory(app)
-        val cached = CacheDataSource.Factory().setCache(requireNotNull(current))
-            .setUpstreamDataSourceFactory(upstream)
-            .setCacheKeyFactory { spec -> if (spec.uri.toString() == url) key else android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(spec.uri.toString().encodeToByteArray()), android.util.Base64.NO_WRAP) }
+        return requireNotNull(current)
+    }
+
+    /** Probe once per resolved phone source, on the playback worker. A URL alone
+     * cannot authorize a replay. A weak validator cannot identify byte ranges. */
+    private fun validated(context: Context, url: String, scope: String, bytes: Long): DataSource.Factory? {
+        if (bytes <= 0) return null
+        val request = Request.Builder().url(url).head().header("Accept-Encoding", "identity").build()
+        if (request.url.encodedPath.endsWith(".m3u8", ignoreCase = true)) return null
+        val tag: String
+        val size: Long
+        probe.newCall(request).execute().use { response ->
+            if (response.code != 200 || response.cacheControl.noStore) return null
+            tag = response.header("ETag")?.takeIf { it.matches(Regex("\"[^\"]+\"")) } ?: return null
+            size = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        }
+        val resource = request.url.newBuilder().fragment(null).apply {
+            for (name in request.url.queryParameterNames) {
+                if (name.lowercase() in setOf("sig", "signature", "token", "expires") ||
+                    name.startsWith("x-amz-", ignoreCase = true)) removeAllQueryParameters(name)
+            }
+        }.build()
+        val key = digest(JSONArray(listOf(scope, resource.toString(), tag, size)).toString())
+        val upstream = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("If-Match" to tag))
+        val cache = CheckedRanges(shared(context.applicationContext, bytes))
+        return CacheDataSource.Factory().setCache(cache)
+            .setCacheKeyFactory { key }
+            .setUpstreamDataSourceFactory {
+                val http = upstream.createDataSource()
+                object : DataSource by http {
+                    override fun open(spec: DataSpec): Long {
+                        val length = http.open(spec)
+                        val actual = http.responseHeaders.entries.firstOrNull { it.key.equals("ETag", true) }
+                            ?.value?.firstOrNull()
+                        // A redirect may carry fresh credentials. Never store it in cache metadata.
+                        if (http.uri != spec.uri || actual != null && actual != tag)
+                            throw java.io.IOException("Media changed after validation")
+                        return length
+                    }
+                }
+            }
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    fun direct(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
+               link: String = url): DataSource.Factory {
+        val app = context.applicationContext
+        // Only the main file may hit this cache. Subtitles, segments and unsupported
+        // sources follow the original route, including the local relay when present.
+        val cached by lazy { runCatching { validated(app, link, scope, bytes) }.getOrNull() }
+        val other = DefaultDataSource.Factory(app)
+        return DataSource.Factory {
+            object : DataSource {
+                private val listeners = mutableListOf<TransferListener>()
+                private var active: DataSource? = null
+                override fun addTransferListener(listener: TransferListener) {
+                    listeners.add(listener)
+                    active?.addTransferListener(listener)
+                }
+                override fun open(spec: DataSpec): Long {
+                    val video = if (spec.uri.toString() == url) cached else null
+                    val source = (video ?: other).createDataSource()
+                    active = source
+                    listeners.forEach(source::addTransferListener)
+                    return source.open(if (video == null) spec else spec.buildUpon()
+                        .setUri(link).setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build())
+                }
+                override fun read(buffer: ByteArray, offset: Int, length: Int) =
+                    checkNotNull(active).read(buffer, offset, length)
+                override fun getUri() = active?.uri
+                override fun getResponseHeaders() = active?.responseHeaders.orEmpty()
+                override fun close() {
+                    active?.close()
+                    active = null
+                }
+            }
+        }
+    }
+
+    fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
+        val key = identity(url) ?: return null
+        val app = context.applicationContext
+        val bytes = videoBudget(app)
+        if (bytes == 0L) return null
+        val cached = CacheDataSource.Factory().setCache(shared(app, bytes))
+            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(app))
+            .setCacheKeyFactory { spec -> if (spec.uri.toString() == url) key else digest(spec.uri.toString()) }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         return DefaultMediaSourceFactory(cached)
     }
