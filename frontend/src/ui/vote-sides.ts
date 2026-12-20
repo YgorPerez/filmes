@@ -1,4 +1,8 @@
-import { sharedSides, type SharedStage } from '@filmes/finder/session-view'
+import {
+  repeatPractice,
+  sharedSides,
+  type SharedStage,
+} from '@filmes/finder/session-view'
 import { PARTICIPATION } from './billboard-lines'
 import {
   useEffect,
@@ -374,38 +378,44 @@ function nearness(drag: Point, width: number) {
 
 // Drive the same drag, stamp, tint and button as a finger, without submitting a vote.
 export function useDemonstration(
-  demo: boolean,
+  demo: Parameters<typeof repeatPractice>[0],
   expected: 'yes' | 'no' | 'like' | 'dislike',
 ) {
-  const card = useRef<HTMLElement>(null)
   const frame = useRef(0)
+  const card = useRef<HTMLElement>(null)
   const [sample, setSample] = useState<ReturnType<typeof preview> | null>(null)
   useEffect(() => {
-    if (!demo || !card.current || still()) return
+    if (!card.current || still()) return
     const width = card.current.offsetWidth
-    const start = performance.now()
-    const tick = (now: number) => {
-      const elapsed = Math.max(0, now - start)
-      if (elapsed >= 680) {
-        // Land before re-enabling the spring used for a real release.
-        setSample(preview(STILL, width, true))
-        frame.current = requestAnimationFrame(() => setSample(null))
-        return
+    const stop = repeatPractice(demo, () => {
+      cancelAnimationFrame(frame.current)
+      const start = performance.now()
+      const tick = (now: number) => {
+        const elapsed = Math.max(0, now - start)
+        if (elapsed >= 680) {
+          // Land before re-enabling the spring used for a real release.
+          setSample(preview(STILL, width, true))
+          frame.current = requestAnimationFrame(() => setSample(null))
+          return
+        }
+        const progress =
+          elapsed < 220
+            ? 1 - (1 - elapsed / 220) ** 3
+            : Math.min(1, (680 - elapsed) / 340) ** 2
+        setSample(
+          preview(offset(expected, width * LINE * progress), width, true),
+        )
+        frame.current = requestAnimationFrame(tick)
       }
-      const progress =
-        elapsed < 220
-          ? 1 - (1 - elapsed / 220) ** 3
-          : Math.min(1, (680 - elapsed) / 340) ** 2
-      setSample(preview(offset(expected, width * LINE * progress), width, true))
       frame.current = requestAnimationFrame(tick)
-    }
-    frame.current = requestAnimationFrame(tick)
+    })
     return () => {
+      stop?.()
       cancelAnimationFrame(frame.current)
       setSample(null)
     }
   }, [demo, expected])
-  return { card, reduced: still(), sample: demo && sample }
+  return { card, reduced: still(), sample: demo !== 'still' && sample }
 }
 
 function preview(drag: Point, width: number, held: boolean) {

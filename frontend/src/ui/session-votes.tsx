@@ -3555,7 +3555,7 @@ function usePractice(close: () => void) {
     short: () => attempt('short'),
   })
   useArrowKeys(!toss.leaving, answer, () => {})
-  const demo = practiceCue(state, input.held || toss.leaving) === 'demonstrate'
+  const demo = practiceCue(state, input.held || toss.leaving)
   const { card, sample, reduced } = useDemonstration(demo, expected)
   const swipe = sample ? { ...input, ...sample } : input
   const cue =

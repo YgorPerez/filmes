@@ -345,7 +345,17 @@ export const voteLabel = (vote: SharedChoice, stage: SharedStage) =>
 export const firstPractice = { at: 0, errors: 0, hint: '' }
 
 export const practiceCue = ({ errors }: typeof firstPractice, still: boolean) =>
-  still || errors % 2 !== 0 ? 'still' : 'demonstrate'
+  still ? 'still' : errors % 2 ? 'wait' : 'demonstrate'
+
+export function repeatPractice(
+  cue: ReturnType<typeof practiceCue>,
+  play: () => void,
+) {
+  if (cue === 'still') return
+  if (cue === 'demonstrate') play()
+  const timer = setInterval(play, 2000)
+  return () => clearInterval(timer)
+}
 
 export function tryPractice(
   state: typeof firstPractice,
