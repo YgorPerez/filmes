@@ -243,6 +243,19 @@ async function adminPage(
   } satisfies Omit<AdminPage, 'saved'>
 }
 
+function isDeviceProof(
+  body: unknown,
+): body is { device: string; proof: string } {
+  return (
+    !!body &&
+    typeof body === 'object' &&
+    'device' in body &&
+    typeof body.device === 'string' &&
+    'proof' in body &&
+    typeof body.proof === 'string'
+  )
+}
+
 export function administration(
   now: () => number,
   port: typeof householdsFromEngine,
@@ -253,14 +266,7 @@ export function administration(
   const state = { now, sessions, port, serviceOptions, members }
   return {
     async approveSelf(this: void, engine: Engine, owner: Owner, body: unknown) {
-      if (
-        !body ||
-        typeof body !== 'object' ||
-        !('device' in body) ||
-        typeof body.device !== 'string' ||
-        !('proof' in body)
-      )
-        return forbidden()
+      if (!isDeviceProof(body)) return forbidden()
       const entry = sessions.get(body.device)
       if (
         !entry ||
