@@ -1,7 +1,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { cardInfo, returnToShelf, withProgress } from './home'
-import { PhoneEpisode, SeasonSelector, confirmSeason } from './phone-episodes'
+import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { episodePlayLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
@@ -60,7 +60,7 @@ import {
 import { EXIT_HINT, exitGuard } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
-import { Library, DownloadOptions, EpisodeDownload } from './downloads'
+import { Library, DownloadAction } from './downloads'
 import {
   Choice,
   Credential,
@@ -107,6 +107,7 @@ import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { TvSocial } from './tv-social'
@@ -564,7 +565,6 @@ function ShowEpisodes({
   show,
   seriesImage,
   resume,
-  watched,
   download,
   initialAttendees,
   profiles,
@@ -576,12 +576,13 @@ function ShowEpisodes({
   show: string
   seriesImage?: string | null
   resume?: { episode?: Episode; position: number }
-  watched?: readonly string[]
   download?: (target: Season | Episode) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
 }) {
+  const history = useShowProgress(show, device.television ? undefined : account)
+  const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState(
     download ? resume?.episode?.season : undefined,
@@ -614,7 +615,11 @@ function ShowEpisodes({
     }
   }, [person, show, seasons])
   const selectedSeason =
-    seasons?.find((row) => row.number === current) ?? seasons?.[0]
+    seasons?.find((row) => row.number === current) ??
+    seasons?.find((row) =>
+      row.episodes.some((item) => item.code === progress?.next),
+    ) ??
+    seasons?.[0]
   const seasonNumber = download ? selectedSeason?.number : undefined
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
@@ -708,6 +713,21 @@ function ShowEpisodes({
           </View>
         </>
       )}
+      {history.failed ? (
+        <Choice quiet onPress={history.retry}>
+          <Text className={label}>
+            Falha ao atualizar o progresso. Tentar de novo
+          </Text>
+        </Choice>
+      ) : (
+        progress && (
+          <Text accessibilityLiveRegion="polite" className={label}>
+            {progress.name} · {progress.watched.length} de{' '}
+            {seasons.reduce((sum, row) => sum + row.episodes.length, 0)} vistos
+            · {progress.next ? 'Próximo: ' + progress.next : 'Série concluída'}
+          </Text>
+        )
+      )}
       <EpisodePicker
         seasons={download ? [chosen] : seasons}
         resume={download ? resume?.episode?.episode : undefined}
@@ -744,19 +764,44 @@ function ShowEpisodes({
             {chosen.number === number && rows}
           </View>
         )}
-        row={(item, resumed) =>
-          download ? (
-            <PhoneEpisode
-              key={item.episode}
-              item={details?.get(item.episode) ?? item}
-              seriesImage={seriesImage}
-              watched={watched?.includes(item.episode)}
-              resumed={resumed}
-              position={resumed ? resume?.position : undefined}
-              play={() => play(item, attendees)}
-              download={download(item)}
-            />
-          ) : (
+        row={(item, resumed) => {
+          const watched = progress?.watched.includes(item.episode)
+          const undo = history.undo === item.episode
+          const next = progress ? progress.next === item.code : resumed
+          const mark = progress && !history.failed && (undo || !watched) && (
+            <Choice
+              quiet
+              compact
+              accessibilityLabel={
+                (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
+                item.code +
+                ', ' +
+                progress.name
+              }
+              onPress={() => {
+                setCurrent(item.season)
+                void history.change(item.episode)
+              }}
+            >
+              <Text className={label}>{undo ? 'Desfazer' : 'Vi até aqui'}</Text>
+            </Choice>
+          )
+          if (download)
+            return (
+              <PhoneEpisode
+                key={item.episode}
+                item={details?.get(item.episode) ?? item}
+                seriesImage={seriesImage}
+                watched={watched}
+                resumed={resumed}
+                next={next}
+                mark={mark}
+                position={resumed ? resume?.position : undefined}
+                play={() => play(item, attendees)}
+                download={download(item)}
+              />
+            )
+          return (
             // One press plays the episode, as on the web and Netflix (#2103):
             // the row is the play button, and the one she stopped in has the
             // TV's focus.
@@ -778,7 +823,7 @@ function ShowEpisodes({
                     (resumed || (focusFirst && item === chosen.episodes[0]))
                   }
                   accessibilityLabel={episodePlayLabel(item, {
-                    watched: watched?.includes(item.episode),
+                    watched,
                     position: resumed ? resume?.position : undefined,
                   })}
                   onPress={() => play(item, attendees)}
@@ -791,26 +836,27 @@ function ShowEpisodes({
                   >
                     ▶ {item.code} · {item.title}
                   </Text>
-                  {resumed && (
+                  {((resumed && !!resume?.position) || next) && (
                     <Text
                       className={label}
                       style={{ color: theme.color.brandInk }}
                     >
-                      {resume?.position
+                      {resumed && resume?.position
                         ? 'Continuar · ' + clockText(resume.position)
                         : 'A seguir'}
                     </Text>
                   )}
-                  {watched?.includes(item.episode) && (
+                  {watched && (
                     <Text className={label} style={{ color: theme.color.ok }}>
                       Já visto
                     </Text>
                   )}
                 </Choice>
               </View>
+              {mark}
             </View>
           )
-        }
+        }}
       />
     </>
   )
@@ -944,18 +990,12 @@ function Finder() {
     )
     return () => listener.remove()
   }, [])
-  const [transfer, setTransfer] = useState<{
-    person: string
-    id: string
-    progress: string
-  }>()
   useEffect(() => {
     if (device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
       (data: string) => {
         const entry: DownloadEvent = JSON.parse(data)
-        if ('id' in entry && !entry.show) return setTransfer(entry)
         setScreen((current) =>
           current.kind === 'library'
             ? {
@@ -1511,6 +1551,11 @@ function Finder() {
             <Text accessibilityRole="header" className={heading}>
               Downloads neste celular
             </Text>
+            <DownloadAction
+              client={client}
+              mode="edit"
+              title="Preferências de download"
+            />
             {!!screen.profiles.length && (
               <Text className={body}>
                 Escolha um perfil para assistir sem internet.
@@ -2094,38 +2139,32 @@ function Finder() {
                         )}
                       </Text>
                     </Choice>
-                    <DownloadOptions
-                      key={`download-${film.id}`}
-                      open={downloads}
-                      owner={viewers.length > 1 ? viewers[0].name : undefined}
-                      progress={
-                        transfer?.person === viewers[0].person &&
-                        transfer.id === film.id
-                          ? transfer.progress
-                          : undefined
+                    {viewers.length > 1 && (
+                      <Text className={label}>
+                        Baixar para {viewers[0].name}
+                      </Text>
+                    )}
+                    <DownloadAction
+                      client={client}
+                      mode="single"
+                      title="Baixar"
+                      key={film.id}
+                      save={(quality, cellular) =>
+                        afterDownload(
+                          () =>
+                            client.download(
+                              {
+                                quality,
+                                household,
+                                id: film.id,
+                                title: film.title,
+                              },
+                              viewers,
+                              cellular,
+                            ),
+                          () => library(viewers[0].person, viewers[0].name),
+                        )
                       }
-                      save={(quality, cellular) => {
-                        if (transfer)
-                          throw Object.assign(new Error(), { code: 'busy' })
-                        setTransfer({
-                          person: viewers[0].person,
-                          id: film.id,
-                          progress:
-                            'Etapa 1 de 3 · Procurando fonte · ≈0% · faltam ≈2 s para iniciar',
-                        })
-                        return client
-                          .download(
-                            {
-                              quality,
-                              household,
-                              id: film.id,
-                              title: film.title,
-                            },
-                            viewers,
-                            cellular,
-                          )
-                          .finally(() => setTransfer(undefined))
-                      }}
                     />
                   </View>
                   <Ratings
@@ -2189,6 +2228,7 @@ function Finder() {
               >
                 {film.kind === 'show' && (
                   <ShowEpisodes
+                    key={film.id}
                     show={film.id}
                     seriesImage={film.backdrop || film.poster}
                     resume={resume}
@@ -2196,7 +2236,14 @@ function Finder() {
                       device.television
                         ? undefined
                         : (target) => (
-                            <EpisodeDownload
+                            <DownloadAction
+                              key={
+                                'episodes' in target
+                                  ? target.number
+                                  : target.episode
+                              }
+                              client={client}
+                              mode={'episodes' in target ? 'season' : 'single'}
                               title={
                                 'episodes' in target
                                   ? 'Baixar temporada ' + target.number
@@ -2217,12 +2264,6 @@ function Finder() {
                                       cellular,
                                     ),
                                   () => library(person, name),
-                                  'episodes' in target
-                                    ? {
-                                        season: target.number,
-                                        confirm: confirmSeason,
-                                      }
-                                    : undefined,
                                 )
                               }}
                             />

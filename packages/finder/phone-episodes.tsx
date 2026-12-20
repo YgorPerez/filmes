@@ -1,25 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Image, Modal, ScrollView, Text, View } from 'react-native'
+import { Image, Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { clockText } from './clock'
 import { episodePlayLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
 import { theme } from './theme'
-
-export function confirmSeason(season: number) {
-  return new Promise<boolean>((resolve) => {
-    Alert.alert(
-      'Baixar temporada ' + season + '?',
-      'Todos os episódios desta temporada serão baixados.',
-      [
-        { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Baixar', onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    )
-  })
-}
 
 export function SeasonSelector({
   seasons,
@@ -131,6 +117,8 @@ export function PhoneEpisode({
   seriesImage,
   play,
   download,
+  mark,
+  next,
   watched,
   resumed,
   position,
@@ -139,6 +127,8 @@ export function PhoneEpisode({
   seriesImage?: string | null
   play: () => void
   download: ReactNode
+  mark: ReactNode
+  next: boolean
   watched?: boolean
   resumed: boolean
   position?: number
@@ -183,7 +173,7 @@ export function PhoneEpisode({
             >
               ▶ {item.number} · {item.title}
             </Text>
-            {resumed && (
+            {(!!position || next) && (
               <Text className={link}>
                 {position ? 'Continuar · ' + clockText(position) : 'A seguir'}
               </Text>
@@ -225,6 +215,7 @@ export function PhoneEpisode({
             </Text>
           </Choice>
         )}
+        {mark}
         {download}
       </View>
     </View>

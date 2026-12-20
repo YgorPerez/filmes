@@ -51,6 +51,9 @@ export const childDescription = (profile: Pick<Profile, 'child'>) =>
     ? `, perfil infantil, classificação ${ratingWords(profile.child.maxRating)}`
     : ''
 
+export type DownloadOptions = { quality: number; cellular: boolean }
+export type DownloadMode = 'single' | 'season' | 'edit'
+
 export type Download = Pick<Film, 'id' | 'title'> & {
   quality: number
   show?: string
@@ -146,6 +149,7 @@ type Request = (
     | 'token'
     | 'downloads'
     | 'download'
+    | 'download-options'
     | 'titulo'
     | 'acao',
   body?: Record<string, unknown>,
@@ -345,6 +349,24 @@ export function finderClient(request: Request) {
     },
     downloads,
     onlinePhone,
+    async prepareDownload(
+      mode: DownloadMode,
+      start: (options: DownloadOptions) => Promise<void>,
+    ) {
+      const saved = (await request(
+        'download-options',
+      )) as DownloadOptions | null
+      if (!saved || mode !== 'single')
+        return {
+          options: saved ?? { quality: 0, cellular: false },
+          editing: !saved || mode === 'edit',
+        }
+      await start(saved)
+      return undefined
+    },
+    async saveDownloadOptions(options: DownloadOptions) {
+      await request('download-options', options)
+    },
     download(
       film: Download & { household: string },
       viewers: readonly Pick<Profile, 'person' | 'name'>[],
@@ -643,11 +665,8 @@ export function screenNavigation() {
   async function afterDownload(
     request: () => Promise<unknown>,
     show: () => Promise<void>,
-    bulk?: { season: number; confirm: (season: number) => Promise<boolean> },
   ) {
     const current = generation
-    if (bulk && (!(await bulk.confirm(bulk.season)) || current !== generation))
-      return
     await request()
     if (current === generation) await show()
   }
