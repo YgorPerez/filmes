@@ -1197,7 +1197,7 @@ test('a film without subtitles of its own shows the pt-BR one matched to its fil
   })
 })
 
-test('an unplayable last source offers an external player and a fresh attempt', async ({
+test('an unplayable last source offers an external player and becomes eligible on a new play', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -1220,7 +1220,12 @@ test('an unplayable last source offers an external player and a fresh attempt', 
     page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
   )
   await expect(page.getByText(/Se o player não abrir/)).toBeVisible()
+  const retry = page.waitForResponse('**/api/tv/resolver')
   await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  expect((await retry).status()).toBe(404)
+  await page.reload()
+  await reactHydrated(start)
+  await start.click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -3093,6 +3098,78 @@ test('Remover de Continuar assistindo takes a film out of the home row and the f
   await pause(600_000)
   await page.reload()
   await expect(card).toBeVisible()
+})
+
+async function simulateReorderedFiles(page: Page) {
+  const requests: string[][] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { failedFiles = [] } = route.request().postDataJSON() as {
+      failedFiles?: string[]
+    }
+    requests.push(failedFiles)
+    if (requests.length === 2)
+      return route.fulfill({
+        status: 502,
+        json: { error: 'addon_unavailable' },
+      })
+    const files =
+      requests.length === 1
+        ? ['backup', 'silent']
+        : ['silent', 'silent', 'backup']
+    const fileId =
+      requests.length === 1
+        ? 'silent'
+        : files.find((id) => !failedFiles.includes(id))
+    if (!fileId)
+      return route.fulfill({ status: 404, json: { error: 'no_source' } })
+    return route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}&request=${requests.length}`,
+        fileId,
+        remux: fileId === 'silent',
+        next: files.indexOf(fileId) + 1,
+        sources: files.map((_, i) => i + 1),
+      },
+    })
+  })
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  return requests
+}
+
+test('retry after a silent file and a failed replacement resumes across reordered files', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const requests = await simulateReorderedFiles(page)
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const retry = page.getByRole('button', { name: 'Tentar novamente' })
+  await expect(retry).toBeVisible()
+  await page.evaluate(() => {
+    document.addEventListener(
+      'playing',
+      (event) => {
+        const video = event.target
+        if (video instanceof HTMLVideoElement)
+          video.dataset.resumedAt = String(video.currentTime)
+      },
+      { capture: true, once: true },
+    )
+  })
+  await retry.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toHaveAttribute('src', /backup/)
+  await expect(video).toHaveAttribute('data-resumed-at', /.+/)
+  expect(
+    Number(await video.getAttribute('data-resumed-at')),
+  ).toBeGreaterThanOrEqual(2)
+  expect(requests).toEqual([[], ['silent'], ['silent']])
 })
 
 test('a paused rewatch takes priority over a caught-up show', async ({

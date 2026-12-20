@@ -1,5 +1,7 @@
+import { playbackFile, untried } from '../../server/playback-file'
 import { readShowJourney } from './title-page'
 import {
+  compatibleTorrent,
   resolveAddon,
   torrentSources,
   validateAccount,
@@ -2090,6 +2092,7 @@ async function addonPlayback(
   if (denied) return denied
   return response({
     url,
+    fileId: resolved.fileId,
     skipped: resolved.skipped || undefined,
     ...addonSource(resolved, body),
     audio: resolved.audio,
@@ -2121,6 +2124,9 @@ function addonSource(
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
+    failedFiles: strings(body.failedFiles)
+      ? new Set(body.failedFiles)
+      : undefined,
     resolution: body.resolution,
     language:
       audio === 'original'
@@ -2148,23 +2154,16 @@ async function torrentPlayback(
   if (found.error !== undefined) return addonFailure(found.error)
   if (!found.choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents) return torrentList(found.choices)
-  const { resolution } = body
-  const selected = found.choices.find(
-    (c) =>
-      c.next > request.from &&
-      (!resolution || c.resolution === resolution) &&
-      (!request.quality || request.quality === c.resolution),
+  const selected = found.choices.find((c) =>
+    compatibleTorrent(c, request, options),
   )
   if (!selected) return response({ error: 'no_source' }, 404)
   return response({
-    torrent: {
-      infoHash: selected.hash,
-      fileIdx: selected.index,
-      trackers: selected.trackers ?? [],
-    },
-    next: selected.next,
-    audio: selected.audio,
-    title: body.title === true ? title : undefined,
+    ...torrentDetails(
+      selected,
+      options,
+      body.title === true ? title : undefined,
+    ),
     ...audioExtras(
       await episodeExtras(engine, request, body, torrentCredential),
       request,
@@ -2173,6 +2172,24 @@ async function torrentPlayback(
     ...playbackOptions(found.choices, body, selected.resolution),
   })
 }
+function torrentDetails(
+  selected: Stream & { next: number },
+  options: ReturnType<typeof sourceOptions>,
+  title?: string,
+) {
+  return {
+    fileId: options.failedFiles && playbackFile(selected),
+    torrent: {
+      infoHash: selected.hash,
+      fileIdx: selected.index,
+      trackers: selected.trackers ?? [],
+    },
+    next: selected.next,
+    audio: selected.audio,
+    title,
+  }
+}
+
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }
 
@@ -2536,7 +2553,7 @@ async function curatedPlayback(
   authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
 ) {
   const { from } = request
-  const { cap } = sourceOptions(body)
+  const { cap, failedFiles } = sourceOptions(body)
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
       cap === undefined ||
@@ -2545,7 +2562,7 @@ async function curatedPlayback(
   )
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
-    nextSource(choices, from, body.resolution, async (key) => {
+    nextSource(choices, from, failedFiles, body.resolution, async (key) => {
       const current = await authorizePlayback()
       if (current.exitCode !== 0) return playbackDenied(current.output.error)
       return sameService(current.output, key)
@@ -2562,7 +2579,14 @@ async function curatedPlayback(
   const { url, next } = selected
   const info = playbackOptions(choices, body, selected.resolution)
   const audio = audioExtras(extras, request, fileKey(url))
-  return response({ url, next, title, ...audio, ...info })
+  return response({
+    url,
+    next,
+    fileId: failedFiles && selected.fileId,
+    title,
+    ...audio,
+    ...info,
+  })
 }
 
 const validDownloadQuality = (value: unknown): value is number | undefined =>
@@ -2633,6 +2657,7 @@ function playbackChoices(
 async function nextSource(
   choices: ReturnType<typeof playbackChoices>,
   from: number,
+  failedFiles: ReadonlySet<string> | undefined,
   resolution: unknown,
   revalidate: (key: string) => Promise<Response | null>,
 ) {
@@ -2640,7 +2665,12 @@ async function nextSource(
   const signal = AbortSignal.timeout(8000)
   const candidates = choices.filter(
     (choice) =>
-      choice.next > from &&
+      untried(
+        choice.next,
+        from,
+        failedFiles,
+        playbackFile(choice.authorized),
+      ) &&
       (resolution === undefined || choice.resolution === resolution),
   )
   for (const source of candidates) {
@@ -2653,7 +2683,13 @@ async function nextSource(
       const denied = await revalidate(authorized.key)
       if (denied) return denied
     } else url = authorized.url
-    if (url) return { url, next: source.next, resolution: source.resolution }
+    if (url)
+      return {
+        url,
+        fileId: playbackFile(authorized),
+        next: source.next,
+        resolution: source.resolution,
+      }
   }
   return response({ error: 'no_source' }, 404)
 }

@@ -396,7 +396,7 @@ function useAudioGroup(
     ],
     empty: '',
     choose(value) {
-      if (value !== 'current') void player.play(Number(value) - 1)
+      if (value !== 'current') void player.chooseSource(Number(value))
     },
   }
 }
@@ -522,7 +522,7 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
       <SourceList
         source={source}
         disabled={player.pending}
-        choose={(next) => void player.play(next - 1)}
+        choose={(next) => void player.chooseSource(next)}
       />
     ),
   }

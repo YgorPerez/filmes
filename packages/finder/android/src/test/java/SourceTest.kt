@@ -456,7 +456,7 @@ class SourceTest {
     private fun replacementOutage(television: Boolean) {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
             .setSystemFeature("amazon.hardware.fire_tv", television)
-        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        intent.putExtra("post", true).putExtra("source", source(1).put("fileId", "broken").toString())
         fun settle() {
             phone.worker.runAll()
             shadowOf(Looper.getMainLooper()).idle()
@@ -473,10 +473,13 @@ class SourceTest {
         })
         val retry = shownButton("Tentar novamente")
         if (television) assertTrue(retry.hasFocus())
-        phone.intent.putExtra("status", 200).putExtra("source", source(2).toString())
+        phone.intent.putExtra("status", 200).putExtra("source", source(2).put("fileId", "backup").toString())
         retry.performClick()
         settle()
-        assertEquals(3, phone.posts.count { it.first == "resolver" })
+        val requests = phone.posts.filter { it.first == "resolver" }.map { it.second }
+        assertEquals(3, requests.size)
+        for (body in requests.drop(1)) assertEquals("""["broken"]""", body.getJSONArray("failedFiles").toString())
+        assertEquals("https://fixture.test/2", player.url)
         assertEquals(13000L, player.currentPosition)
         phone.finish()
     }
@@ -1339,6 +1342,53 @@ class SourceTest {
         phone.answer(source(2))
         assertFalse(player.playWhenReady)
         assertEquals(13000L, player.currentPosition)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneRetriesWithoutTheFailedFile() = retryAfterMediaFailure(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvRetriesWithoutTheFailedFile() = retryAfterMediaFailure(true)
+
+    private fun retryAfterMediaFailure(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        phone.answer(source(2).put("fileId", "broken"))
+        ready()
+        player.seekTo(13000)
+        error()
+        assertEquals("""["broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
+        shownButton("Tentar novamente").performClick()
+        assertEquals("""["broken"]""", phone.request.getJSONArray("failedFiles").toString())
+        phone.answer(source(1).put("fileId", "backup"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(13000L, player.currentPosition)
+        assertEquals(3, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun resolverFailureLeavesEveryFileEligible() {
+        phone.answer(JSONObject("""{"error":"gateway_error","status":502}"""))
+        shownButton("Tentar novamente").performClick()
+        assertEquals(0, phone.request.getJSONArray("failedFiles").length())
+        phone.answer(source(1).put("fileId", "first"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(2, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun automaticReplacementMayMoveBeforeTheFailedFileButStopsAtTheBound() {
+        phone.answer(source(2).put("fileId", "broken"))
+        ready()
+        error()
+        phone.answer(source(1).put("fileId", "backup"))
+        ready()
+        assertEquals("https://fixture.test/1", player.url)
+        error()
+        assertEquals(2, phone.resolutions)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

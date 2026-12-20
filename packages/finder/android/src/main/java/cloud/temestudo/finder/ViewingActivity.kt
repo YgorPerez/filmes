@@ -258,13 +258,8 @@ open class ViewingActivity : Activity() {
         deviceTried = 0
         stalls = 0
         recovering = false
-        if (choices.none { it != active }) return retryResolution()
+        if (choices.none { it != active }) return retrySource()
         overlay.openMenu("Opções", "Fonte", ::optionMenu)
-    }
-
-    private fun retryResolution() {
-        operation = "retry"
-        resolve(titleId, 0)
     }
 
     private fun remember() {
@@ -677,7 +672,7 @@ open class ViewingActivity : Activity() {
             if (!replacing && n != active) {
                 overlay.panel.close()
                 chosenSource = true
-                resolve(titleId, n - 1)
+                resolve(titleId, n - 1, manual = true)
             }
         } else null
         val quality = if (online) qualitySection(qualityLimit) { cap ->
@@ -891,7 +886,7 @@ open class ViewingActivity : Activity() {
                 if (!replacing && choice in choices && player.consume(frame)) {
                     if (choice != active) {
                         chosenSource = true
-                        resolve(titleId, choice - 1)
+                        resolve(titleId, choice - 1, manual = true)
                     } else report()
                 }
             }
@@ -920,6 +915,7 @@ open class ViewingActivity : Activity() {
     /** Started from the beginning after the saved position could not be read (#2092): no position is read or saved. */
     private var unsaved = false
     /** Sources of this play that did not open on the device (#2092). */
+    private val failedFiles = mutableSetOf<String>()
     private var deviceTried = 0
     private var stalls = 0
     private var stallWatch = StallWatch()
@@ -967,6 +963,7 @@ open class ViewingActivity : Activity() {
         if (stalls == 2 && deviceTried == 0 && choices.any { it > source.next }) {
             fellBack = true
             deviceTried++
+            rememberFailure(source.data)
             operation = "replacement"
             resolve(titleId, source.next)
             recoveryActions()
@@ -1089,6 +1086,7 @@ open class ViewingActivity : Activity() {
         controls.prepared = null
         checkpoint = null
         unsaved = false
+        failedFiles.clear()
         deviceTried = 0
         stalls = 0
         recovering = false
@@ -1129,13 +1127,13 @@ open class ViewingActivity : Activity() {
         if (recovery.actions == listOf("retry")) {
             sourceAction(failed = true)
             loading.action.text = PlaybackRecovery.LABELS.getValue("retry")
-            loadingChoice = Pair({ resolve(titleId, from, choice) }, null)
+            loadingChoice = Pair({ retrySource(from, choice) }, null)
             return
         }
         // The step that leaves the player comes first, then the same request again, as the web offers it (#2171).
         val step = recovery.actions.firstOrNull { it in LEAVING } ?: return sourceAction(failed = true)
         val leave = leaving(step) ?: return sourceAction(failed = true)
-        loadingChoice = Pair(leave, ::retryResolution)
+        loadingChoice = Pair(leave, ::retrySource)
         loading.offer(PlaybackRecovery.LABELS.getValue(step), PlaybackRecovery.LABELS.getValue("retry"))
         if (isTelevision()) loading.action.requestFocus()
     }
@@ -1148,7 +1146,21 @@ open class ViewingActivity : Activity() {
             finish()
         } }
 
-    private fun resolve(id: String, from: Int, choice: Int? = null) {
+    private fun retrySource() = retrySource(0, null)
+
+    private fun retrySource(from: Int, choice: Int?) {
+        operation = "retry"
+        deviceTried = 0
+        stalls = 0
+        resolve(titleId, from, choice)
+    }
+
+    private fun rememberFailure(data: JSONObject) {
+        val fileId = data.optString("fileId")
+        if (fileId.isNotBlank()) failedFiles.add(fileId)
+    }
+
+    private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
         if (ended) return
         nextEpisode.clear()
         val request = ++resolution
@@ -1162,6 +1174,8 @@ open class ViewingActivity : Activity() {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
             .put("from", from)
+        val excluded = if (manual) emptySet() else failedFiles.toSet()
+        body.put("failedFiles", JSONArray(excluded))
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
@@ -1171,7 +1185,10 @@ open class ViewingActivity : Activity() {
         if (torrentEngine != null) body.put("torrents", true)
         fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
             val source = response?.let { runCatching { parseSource(it).copy(video = video) }.getOrNull() }
-                ?.takeIf { it.next > from }
+                ?.takeIf {
+                    val file = it.data.optString("fileId")
+                    if (excluded.isEmpty() || file.isBlank()) it.next > from else file !in excluded
+                }
             if (source != null) {
                 remember()
                 // The play says what it switched on its own (#2092).
@@ -1214,8 +1231,11 @@ open class ViewingActivity : Activity() {
                     is JSONObject -> prepare(opened, body, ::current, ::accept)
                     is EngineUnavailable -> accept(JSONObject().put("error", "engine_unavailable"))
                     // A dead torrent: the next source may have peers.
-                    else -> if (PlaybackRecovery.tryNextSource(++deviceTried)) resolve(id, response.getInt("next"))
+                    else -> {
+                        rememberFailure(response)
+                        if (PlaybackRecovery.tryNextSource(++deviceTried)) resolve(id, response.getInt("next"))
                         else accept(JSONObject().put("error", "no_source"))
+                    }
                 }
                 opened is JSONObject
             }
@@ -1383,6 +1403,7 @@ open class ViewingActivity : Activity() {
                     return@post
                 }
                 val direct = source.direct
+                if (direct == null) rememberFailure(source.data)
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
                     val plain = JSONObject(source.data.toString()).put("url", direct)

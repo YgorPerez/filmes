@@ -1,4 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
+import { playbackFile, untried } from './playback-file'
 import { addons as listed } from './addons/index'
 import {
   AddonFailure,
@@ -216,8 +217,21 @@ async function held(key: string, signal: AbortSignal) {
   }
 }
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
+  failedFiles?: ReadonlySet<string>
   resolution?: unknown
 }
+export function compatibleTorrent(
+  source: Stream & { next: number },
+  media: Media,
+  { resolution, failedFiles }: SourceOptions,
+) {
+  return (
+    (!resolution || source.resolution === resolution) &&
+    (!media.quality || media.quality === source.resolution) &&
+    untried(source.next, media.from, failedFiles, playbackFile(source))
+  )
+}
+
 const numbered = (streams: Stream[]) =>
   streams.map((s, i) => ({ ...s, next: i + 1 }))
 /** The torrents of a Casa without Real-Debrid, best first, for a device that
@@ -280,12 +294,8 @@ export async function resolveAddon(
     const choices = numbered(
       rank(streams, { ...options, debrid: true, cached }),
     )
-    const { resolution } = options
-    const compatible = choices.filter(
-      (s) =>
-        s.next > media.from &&
-        (!resolution || s.resolution === resolution) &&
-        (!media.quality || media.quality === s.resolution),
+    const compatible = choices.filter((s) =>
+      compatibleTorrent(s, media, options),
     )
     if (!compatible.length) return fail('no_source')
     const denied = await authorize()
@@ -300,6 +310,7 @@ export async function resolveAddon(
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+      fileId: options.failedFiles && playbackFile(selected),
       next: selected.next,
       /** Sources before it that did not open (#2092). */
       skipped,
