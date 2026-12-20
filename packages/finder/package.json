@@ -10,6 +10,7 @@
     "./explore-chrome": "./explore-chrome.ts",
     "./explore-words": "./explore-words.ts",
     "./title-search": "./title-search.ts",
+    "./tv-title-search": "./tv-title-search.ts",
     "./service-ids": "./service-ids.ts",
     "./approval": "./approval.tsx",
     "./administration": "./administration.tsx",

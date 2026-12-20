@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { type ReactNode, useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 import { EpisodeAction } from './film-watch'
 import { AppLink, BusyLabel } from './ds/button'
@@ -677,14 +677,29 @@ const markOf = (place: number, after: number) =>
   after < 0 || place < after ? null : place === after ? 'next' : 'later'
 
 type ShowSeasonsProps = {
+  show: ReturnType<typeof import('./show-controls').useShowControls>
   page: FilmPage
   done?: ShowDone
   watchedEpisodes?: readonly string[]
 }
 
+function seasonList(number: number, children: ReactNode) {
+  return (
+    <div key={number} className="flex flex-col gap-1">
+      <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
+      <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
+    </div>
+  )
+}
+
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
-export function ShowSeasons({ watchedEpisodes, page, done }: ShowSeasonsProps) {
+export function ShowSeasons({
+  show,
+  watchedEpisodes,
+  page,
+  done,
+}: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(watchedEpisodes ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
@@ -692,6 +707,8 @@ export function ShowSeasons({ watchedEpisodes, page, done }: ShowSeasonsProps) {
   const after = progress?.next ? order.indexOf(progress.next.episode) : -1
   return (
     <section
+      data-seasons={show.seasons}
+      tabIndex={-1}
       id={SEASONS_ANCHOR}
       aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
       className="flex scroll-mt-6 flex-col gap-4"
@@ -712,15 +729,11 @@ export function ShowSeasons({ watchedEpisodes, page, done }: ShowSeasonsProps) {
         progress && <Where progress={progress} />
       )}
       <FinderEpisodePicker
+        selection={show.selection}
         key={page.id}
         resume={resume}
         seasons={page.seasons}
-        season={(number, children) => (
-          <div key={number} className="flex flex-col gap-1">
-            <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
-            <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
-          </div>
-        )}
+        season={seasonList}
         row={(episode, playing, select, advance, household) => (
           <EpisodeRow
             key={episode.episode}
