@@ -251,8 +251,9 @@ internal class DelayedText(renderer: Renderer, private val delay: () -> Long) : 
         super.render(positionUs - delay() * 1000, elapsedRealtimeUs)
 }
 
-fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null): ExoPlayer {
+fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = ""): ExoPlayer {
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
+        .apply { runCatching { VideoCache.factory(context, url) }.getOrNull()?.let { setMediaSourceFactory(it) } }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media

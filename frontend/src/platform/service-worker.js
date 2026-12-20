@@ -1,9 +1,9 @@
 // The service worker at `/sw.js` (#576, #1736), served by `pwa.ts`. It handles
-// web push (`service-worker-push.js`, prepended by `pwa.ts`) and keeps only
+// web push (`service-worker-push.js`, prepended by `pwa.ts`) and keeps
 // the minimal offline fallback page (`/sem-conexao`) in a stable cache.
 // Hashed assets (`/assets/*`) and fonts (`/fonts/*.woff2`) rely on browser
 // and Cloudflare HTTP `immutable` caching rather than SW precaching or
-// per-deploy cache wipes. It caches nothing else: not `/mcp`, `/oauth/*`,
+// per-deploy cache wipes. Apart from public TMDB images, it caches nothing else: not `/mcp`, `/oauth/*`,
 // `/auth/*`, a POST, nor any page, so nothing private is ever kept on the
 // phone.
 
@@ -36,10 +36,26 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+function isPublicArtwork(request, url) {
+  return (
+    request.destination === 'image' &&
+    url.origin === 'https://image.tmdb.org' &&
+    !url.search &&
+    /^\/t\/p\/(?:w|h)\d+\/[a-zA-Z0-9_-]+\.(?:jpg|png|webp)$/u.test(url.pathname)
+  )
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+  if (request.method !== 'GET') return
+  if (isPublicArtwork(request, url)) {
+    const result = artwork(request)
+    event.respondWith(result.then(({ response }) => response))
+    event.waitUntil(result.then(({ write }) => write))
+    return
+  }
+  if (url.origin !== self.location.origin) return
   if (UNTOUCHED.test(url.pathname)) return
   if (request.mode !== 'navigate') return
   event.respondWith(
@@ -48,3 +64,54 @@ self.addEventListener('fetch', (event) => {
     ),
   )
 })
+
+// Reserve a full MiB per entry so eviction only needs keys, never a scan
+// through hundreds of image bodies. Serialize admission across shelf loads.
+const ART = 'finder-art-v1'
+const MIB = 1024 ** 2
+let writes = Promise.resolve()
+async function saveArt(cache, request, response) {
+  const [{ quota = 0, usage = 0 }, preference, keys] = await Promise.all([
+    self.navigator.storage.estimate(),
+    caches.match('/__finder_art_limit', { cacheName: 'finder-art-settings' }),
+    cache.keys(),
+  ])
+  const limit = preference ? Number(await preference.text()) : 4096
+  const count = Math.floor(Math.min((quota - usage) / 10 / MIB, limit, 4096))
+  if (!Number.isFinite(count)) return
+  await Promise.all(
+    keys
+      .slice(0, Math.max(0, keys.length - count + 1))
+      .map((key) => cache.delete(key)),
+  )
+  if (count > 0 && (await response.clone().blob()).size <= MIB)
+    await cache.put(request, response)
+}
+
+async function artwork(request) {
+  const clean = new Request(request.url, {
+    credentials: 'omit',
+    mode: 'cors',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+  })
+  try {
+    const cache = await caches.open(ART)
+    const saved = await cache.match(clean)
+    if (saved) return { response: saved }
+    const response = await fetch(clean)
+    if (
+      response.ok &&
+      response.headers.get('content-type')?.startsWith('image/') &&
+      !/private|no-store/iu.test(response.headers.get('cache-control') ?? '')
+    ) {
+      const copy = response.clone()
+      writes = writes
+        .then(() => saveArt(cache, clean, copy))
+        .catch(() => undefined)
+    }
+    return { response, write: writes }
+  } catch {
+    return { response: await fetch(request) }
+  }
+}

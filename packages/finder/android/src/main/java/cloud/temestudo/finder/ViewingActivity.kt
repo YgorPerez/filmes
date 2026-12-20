@@ -1420,7 +1420,7 @@ open class ViewingActivity : Activity() {
         fallback: () -> Unit, rendered: () -> Unit
     ) {
         val view = titleView(this, playback)
-        val media = view.createTitlePlayer(playback)
+        val media = view.createTitlePlayer(playback, source.url)
         attach(view)
         val phone = phone
         var initialized = false

@@ -128,7 +128,7 @@ import {
   type SessionAccess,
 } from './session-access'
 import { TitleSections } from './title-sections'
-import { devicePageStore, offlineNote, savedPages } from './page-cache'
+import { devicePageStore, offlineNote, authorizedPages } from './page-cache'
 
 const device: {
   origin: string
@@ -144,11 +144,11 @@ async function network(action: string, body?: Record<string, unknown>) {
   )
 }
 /** What she has seen stays on the phone across launches (#2152). */
-const pages = savedPages(
+const pages = authorizedPages(
   network,
   devicePageStore((action, body) => device.call(action, body)),
 )
-const request = device.television ? network : pages.request
+const request = pages.request
 const client = finderClient(request)
 const account = personalClient(request)
 /** The TV's QR of a page of the site (#2173), drawn natively. */
@@ -216,11 +216,69 @@ function DeviceName({
   )
 }
 /** This device's maximum quality, kept by Android (#1952). */
+function StorageSettings() {
+  const [status, show] = useState<{ limit: number; available: number }>()
+  const [notice, tell] = useState('')
+  async function configure(input: { limit?: number; clear?: boolean } = {}) {
+    try {
+      const next = await network('cache', input)
+      if (input.clear || input.limit !== undefined) await pages.clear()
+      show(next)
+      tell(input.clear ? 'Cache limpo.' : '')
+    } catch {
+      tell('Não foi possível atualizar o cache.')
+    }
+  }
+  useEffect(() => {
+    void network('cache').then(show, () =>
+      tell('Não foi possível ler o cache.'),
+    )
+  }, [])
+  return (
+    <>
+      <Text className={heading}>Cache automático</Text>
+      {status && (
+        <>
+          <Text className={body}>
+            Páginas e vídeos compatíveis · até {status.available} MB agora.
+            Alterar o limite limpa o cache. Os downloads ficam separados.
+          </Text>
+          {[4096, 2048, 1024, 512, 0].map((limit) => (
+            <Choice
+              key={limit}
+              quiet
+              onPress={() => {
+                if (limit !== status.limit) void configure({ limit })
+              }}
+            >
+              <Text className={label}>
+                {limit === status.limit ? '✓ ' : ''}
+                {limit === 0
+                  ? 'Não guardar vídeos'
+                  : limit === 4096
+                    ? 'Automático · até 4 GB'
+                    : 'Até ' + limit + ' MB'}
+              </Text>
+            </Choice>
+          ))}
+          <Choice quiet onPress={() => void configure({ clear: true })}>
+            <Text className={link}>Limpar páginas e vídeos em cache</Text>
+          </Choice>
+        </>
+      )}
+      {notice !== '' && (
+        <Text accessibilityRole="alert" className={body}>
+          {notice}
+        </Text>
+      )}
+    </>
+  )
+}
 function DeviceQuality() {
   const [value, setValue] = useState<number>()
   const [failed, fail] = useState(false)
   useEffect(() => {
-    request('qualidade').then(
+    network('qualidade').then(
       (read: { maxResolution: number }) => setValue(read.maxResolution),
       () => fail(true),
     )
@@ -232,7 +290,7 @@ function DeviceQuality() {
       value={value}
       choose={(maxResolution) => {
         setValue(maxResolution)
-        request('qualidade', { maxResolution }).catch(() => fail(true))
+        network('qualidade', { maxResolution }).catch(() => fail(true))
       }}
     />
   )
@@ -454,7 +512,7 @@ function PhoneRemote({
                 key={frame.type === 'ready' ? 'ready' : frame.generation}
                 remote={remote}
                 load={() =>
-                  request('transmitir', { household, attendees: [person] })
+                  network('transmitir', { household, attendees: [person] })
                 }
                 button={action}
                 message={(text) => <Text className={label}>{text}</Text>}
@@ -1002,7 +1060,7 @@ function Finder() {
           if (next.kind !== 'profiles' || !next.id) return next
           if (!next.profiles.some((p) => p.person === person))
             return { kind: 'accounts', id: next.id, profiles: next.profiles }
-          const { code } = await request('administrar', {
+          const { code } = await network('administrar', {
             action: 'start',
             personal: person,
           })
@@ -1022,7 +1080,7 @@ function Finder() {
           const next = await home()
           if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
             return next
-          const { code } = await request('administrar', { action: 'start' })
+          const { code } = await network('administrar', { action: 'start' })
           return { kind: 'administration', id: next.id, code }
         }),
     )
@@ -1034,7 +1092,7 @@ function Finder() {
       id,
       personal,
       code: (
-        await request('administrar', {
+        await network('administrar', {
           action: 'start',
           ...(personal && { personal }),
         })
@@ -1051,7 +1109,7 @@ function Finder() {
   }
   // Leaving the site's settings returns to Você, not the picker (#2170).
   function leaveAdministration() {
-    void request('administrar', { action: 'exit' }).catch(() => {})
+    void network('administrar', { action: 'exit' }).catch(() => {})
     settings()
   }
   /** A shelf screen again; one still on its way opens (#2170). */
@@ -1638,6 +1696,7 @@ function Finder() {
               />
             )}
             <DeviceQuality />
+            <StorageSettings />
             {!device.television && button('Downloads', downloads)}
             {id && (
               <>
@@ -2417,7 +2476,6 @@ async function sessionAccess(shelf: ShelfScreen): Promise<SessionAccess> {
 function useKeptPages(reread: () => Promise<void>, refused: () => void) {
   const [offline, setOffline] = useState<string>()
   useEffect(() => {
-    if (device.television) return
     return pages.listen((event) => {
       if (event.kind === 'offline') setOffline(event.savedAt)
       if (event.kind === 'online') setOffline(undefined)

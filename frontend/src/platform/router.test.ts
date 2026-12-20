@@ -783,6 +783,8 @@ describe('pwa', () => {
       new URL(typeof request === 'string' ? request : request.url, ORIGIN).href
     const added: (Request | string)[] = []
     const cacheOf = (name: string) => ({
+      keys: async () => [...store(name).keys()],
+      delete: async (key: string) => store(name).delete(key),
       match: async (request: Request | string) => {
         const body = store(name).get(keyOf(request))
         return body === undefined ? undefined : new Response(body)
@@ -821,6 +823,18 @@ describe('pwa', () => {
 
   type Handler = (event: unknown) => void
 
+  async function requestImage(handle: Handler, url: string) {
+    const request = new Request(url)
+    Object.defineProperty(request, 'destination', { value: 'image' })
+    const tasks: Promise<unknown>[] = []
+    handle({
+      request,
+      waitUntil: (p: Promise<unknown>) => tasks.push(p),
+      respondWith: (p: Promise<unknown>) => tasks.push(p),
+    })
+    await Promise.all(tasks)
+  }
+
   /** Runs the worker's source; `network` answers its fetches and counts
    * them. */
   async function startWorker(network: (url: string) => Response) {
@@ -829,6 +843,11 @@ describe('pwa', () => {
     const fetched: string[] = []
     const caches = fakeCaches()
     const self = {
+      navigator: {
+        storage: {
+          estimate: async () => ({ quota: 10 * 1024 ** 2, usage: 0 }),
+        },
+      },
       location: { origin: ORIGIN },
       addEventListener: (type: string, handler: Handler) =>
         handlers.set(type, handler),
@@ -869,12 +888,34 @@ describe('pwa', () => {
       })
       return answer === null ? null : await (answer as Promise<Response>)
     }
-    return { lifecycle, get, fetched, caches }
+    const image = (url: string) => requestImage(handlers.get('fetch')!, url)
+    return { lifecycle, get, fetched, caches, image }
   }
 
   const ok = (url: string) => new Response(`from the network ${url}`)
 
   describe('the lean service worker (#1736)', () => {
+    it('reuses public artwork within the available quota and ignores signed requests', async () => {
+      const worker = await startWorker(
+        () =>
+          new Response('image', { headers: { 'content-type': 'image/jpeg' } }),
+      )
+      const base = 'https://image.tmdb.org/t/p/w342/'
+      for (const path of [
+        'a.jpg',
+        'a.jpg',
+        'b.jpg',
+        'a.jpg',
+        'private.jpg?token=x',
+      ])
+        await worker.image(base + path)
+      expect(worker.fetched).toEqual([
+        '/t/p/w342/a.jpg',
+        '/t/p/w342/b.jpg',
+        '/t/p/w342/a.jpg',
+      ])
+    })
+
     it('precaches only the offline fallback on install, without forcing cache reload', async () => {
       const worker = await startWorker(ok)
       await worker.lifecycle('install')

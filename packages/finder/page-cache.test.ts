@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   devicePageStore,
+  authorizedPages,
   offlineNote,
   pageOf,
   savedPages,
@@ -267,4 +268,75 @@ void test('her pages are the ones read for her, alone or in a group', () => {
   assert.equal(pageOf('prateleiras:{"person":"anabela"}', 'ana'), false)
   assert.equal(pageOf('perfis:{}', 'ana'), false)
   assert.equal(pageOf('conta:{"op":"ler","path":"perfil"}', 'ana'), false)
+})
+
+void test('disk shelves stay locked until every viewer has a verified profile', async () => {
+  const store = memoryStore()
+  const group = { attendees: ['ana', 'bia'] }
+  store.pages.set('prateleiras:' + JSON.stringify(group), kept(['private']))
+  let locked = true
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis')
+      return { profiles: [{ person: 'ana' }, { person: 'bia', locked }] }
+    if (action === 'sair') return {}
+    throw new Error('offline')
+  }, store)
+  await assert.rejects(pages.request('prateleiras', group), /offline/)
+  await pages.request('perfis')
+  await assert.rejects(pages.request('prateleiras', group), /offline/)
+  locked = false
+  await pages.request('perfis')
+  assert.deepEqual(await pages.request('prateleiras', group), ['private'])
+  await pages.request('sair')
+  assert.equal(store.pages.size, 0)
+  await assert.rejects(pages.request('prateleiras', group), /offline/)
+})
+
+void test('a profile exit cancels an outstanding disk read before it can refresh', async () => {
+  const store = memoryStore()
+  let finish!: (page: SavedPage) => void
+  store.read = () =>
+    new Promise<SavedPage>((resolve) => {
+      finish = resolve
+    })
+  let refreshes = 0
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person: 'ana' }] }
+    refreshes++
+    return ['private']
+  }, store)
+  await pages.request('perfis')
+  const reading = pages.request('prateleiras', { person: 'ana' })
+  await pages.forgetPerson('ana')
+  finish(kept(['old']))
+  await assert.rejects(reading, /Profile changed/)
+  assert.equal(refreshes, 0)
+  assert.equal(store.pages.size, 0)
+})
+
+void test('a local account record alone never unlocks history and a refused account loses it', async () => {
+  const store = memoryStore()
+  const profile = { op: 'ler', path: 'perfil' }
+  const history = { op: 'ler', path: 'historico' }
+  let online = true
+  const open = () =>
+    authorizedPages(async (_action, body) => {
+      assert.equal(body?.account, undefined)
+      if (body?.op === 'estado') return { signedIn: true }
+      if (body?.path === 'perfil') return { profile: { handle: 'ana' } }
+      if (body?.path === 'feed') throw { code: 'pair' }
+      if (!online) throw new Error('offline')
+      return ['private']
+    }, store)
+  const first = open()
+  await first.request('conta', profile)
+  await first.request('conta', history)
+  online = false
+  const second = open()
+  await second.request('conta', { op: 'estado' })
+  await assert.rejects(second.request('conta', history), /offline/)
+  await second.request('conta', profile)
+  assert.deepEqual(await second.request('conta', history), ['private'])
+  await assert.rejects(second.request('conta', { op: 'ler', path: 'feed' }))
+  assert.equal(store.pages.size, 0)
 })

@@ -94,7 +94,7 @@ internal class RailFocus(private val root: View) {
 class FinderApplication : Application(), ReactApplication {
     override val reactNativeHost = object : DefaultReactNativeHost(this) {
         override fun getUseDeveloperSupport() = false
-        override fun getPackages() = listOf(MainReactPackage(), object : ReactPackage {
+        override fun getPackages() = listOf(MainReactPackage(VideoCache.images(this@FinderApplication)), object : ReactPackage {
             override fun createNativeModules(reactContext: ReactApplicationContext) = listOf(DeviceModule(reactContext))
             override fun createViewManagers(reactContext: ReactApplicationContext) = emptyList<Nothing>()
         })
