@@ -221,7 +221,7 @@ const confirmMatch = (session: string, film: string) =>
  * Sessão opened it (`phoneAsked`), and whenever the Session's Votar asks
  * for it (`openVoting`), for a Dono among its Presentes, while tonight's
  * film is not confirmed. It opens on the turns this browser kept when it
- * was left ("Voltar à votação"), else on the first turn. Leaving it reads
+ * was left ("Retomar votação"), else on the first turn. Leaving it reads
  * the Cartaz again, which the turns' Votos may have redone. */
 function PhoneSwipeOver({
   session,

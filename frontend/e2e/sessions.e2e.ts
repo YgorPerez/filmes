@@ -2204,7 +2204,7 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
 
 // The Dono's own Votar (#376): from her Cartaz, the same-phone turns open
 // (#1530), her turn first; her Votos go as hers, by the login, and leaving
-// keeps the turns as "Voltar à votação". The Link's address alone does
+// keeps the turns as "Retomar votação". The Link's address alone does
 // not vote as her.
 test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows', async ({
   page,
@@ -2247,12 +2247,12 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await page.reload()
   await expect(swipe).toHaveCount(0)
   await expectSwapped(page, [first, second, third])
-  // The turns wait: the head's Votar is Voltar à votação (#1530).
+  // The turns wait: the head's Votar is Retomar votação (#1530).
   await expect(
     page.getByRole('link', { name: 'Votar', exact: true }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole('link', { name: 'Voltar à votação' }),
+    page.getByRole('link', { name: 'Retomar votação' }),
   ).toBeVisible()
   await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 

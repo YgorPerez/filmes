@@ -2,7 +2,7 @@
 // Cartaz's Votar (#1530), open it, one Presente at a time, a turn each,
 // the others' sins first (#1529), and the first film everyone said yes to
 // is the match, tonight's film at once (#1511). Leaving keeps the turns:
-// the Cartaz says "Voltar à votação" (#1530). Each test opens its Session with Pessoas of its own
+// the Cartaz says "Retomar votação" (#1530). Each test opens its Session with Pessoas of its own
 // (#1054), so the engine never reuses another test's (#547).
 
 import {
@@ -305,7 +305,7 @@ test(
       .getByRole('link', { name: 'Voltar ao Cartaz' })
       .click()
     await page.reload()
-    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await page.getByRole('link', { name: 'Retomar votação' }).click()
     await expect(phoneSwipe(page).getByText('Quero: Bruno')).toBeVisible()
     await snap(page, test.info(), 'card', phoneSwipe(page))
     await swipeRight(page)
@@ -354,7 +354,7 @@ async function resumeMixedTurn(page: Page) {
   await phoneSwipe(page).getByRole('link', { name: 'Voltar ao Cartaz' }).click()
   await expect(phoneSwipe(page)).toHaveCount(0)
   // The Cartaz keeps the turns: back at the card where the host stopped.
-  const back = page.getByRole('link', { name: 'Voltar à votação' })
+  const back = page.getByRole('link', { name: 'Retomar votação' })
   await expect(back).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'Votar', exact: true }),
@@ -564,7 +564,7 @@ test(
     await expect(dialog.getByText('Veria de novo hoje?')).toBeVisible()
     await page.reload()
     if (!(await dialog.isVisible()))
-      await page.getByRole('link', { name: 'Voltar à votação' }).click()
+      await page.getByRole('link', { name: 'Retomar votação' }).click()
     await expect(dialog.getByText('Veria de novo hoje?')).toHaveCount(0)
     await choose('Já vi')
     await choose('Gostei muito · 9')
@@ -575,7 +575,7 @@ test(
     await choose('Ver o Cartaz')
     await expect(dialog).toHaveCount(0)
     await page.reload()
-    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await page.getByRole('link', { name: 'Retomar votação' }).click()
     await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
     await expect(
       dialog.getByRole('button', { name: /Tentar de novo com/ }),
@@ -697,7 +697,7 @@ test(
     await expect(position(2)).toBeVisible()
     await dialog.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
     await page.reload()
-    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await page.getByRole('link', { name: 'Retomar votação' }).click()
     for (const at of [2, 3]) {
       await expect(position(at)).toBeVisible()
       await vote(page, 'Não')
@@ -742,7 +742,7 @@ test(
     ).toBeVisible()
     await dialog.getByRole('button', { name: 'Ver o Cartaz' }).click()
     await page.reload()
-    await page.getByRole('link', { name: 'Voltar à votação' }).click()
+    await page.getByRole('link', { name: 'Retomar votação' }).click()
     await expect(choices).toHaveCount(3)
     await snap(page, test.info(), 'matches', dialog)
     if (test.info().project.name === 'mobile') await choices.last().tap()
@@ -935,7 +935,7 @@ networkTest(
     await page.reload()
     const resume = await holdVoting(page)
     const reload = resume.hold()
-    const back = page.getByRole('link', { name: 'Voltar à votação' })
+    const back = page.getByRole('link', { name: 'Retomar votação' })
     await back.click()
     await reload.arrived.promise
     await expect(back).toBeVisible()
@@ -1112,7 +1112,7 @@ networkTest(
     await at(2)
     await page.reload()
     if (!(await dialog.isVisible()))
-      await page.getByRole('link', { name: 'Voltar à votação' }).click()
+      await page.getByRole('link', { name: 'Retomar votação' }).click()
     await at(2)
     await choose('Já vi')
     await expect(dialog).toContainText('Sua nota será mantida')
@@ -1154,5 +1154,65 @@ networkTest(
     await expect(dialog).toContainText('Deu match!')
     for (const [i, value] of [10, 8, 9].entries())
       expect(await rating(films[i]!.id)).toMatchObject({ rating: value })
+  },
+)
+
+test(
+  'the Cartaz resumes the same turn below the Presentes',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const mobile = test.info().project.name === 'mobile'
+    const host = await ownOwner('Sala')
+    await loginAs(page, host.email)
+    const guests = []
+    for (const name of [
+      'Ana Beatriz de Almeida Souza',
+      'Maria Eduarda da Silva',
+      'Alexandre Rodrigues',
+    ]) {
+      guests.push(await ownPerson(name, host.person))
+    }
+    await page.goto('/sessoes/nova')
+    for (const guest of guests) await callPresente(page, guest.name)
+    await recommendWithSwipe(page, '3')
+    const dialog = phoneSwipe(page)
+    await dialog
+      .getByRole('button', { name: 'Começar com ' + host.name })
+      .click()
+    await pastTutorial(page)
+    await vote(page, 'Topo')
+    await expect(
+      dialog.getByText('Filme 2 de 14', { exact: true }).first(),
+    ).toBeVisible()
+    const film = await dialog.getByRole('article').innerText()
+    await dialog.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
+    if (mobile) await page.setViewportSize({ width: 320, height: 740 })
+    await page.reload()
+    await expect(sessionMenuButton(page)).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await snap(page, test.info(), 'cartaz-header')
+    const resume = page.getByRole('link', { name: 'Retomar votação' })
+    await expect(resume).toBeVisible()
+    const people = await page
+      .locator('header p')
+      .filter({ hasText: 'Alexandre Rodrigues' })
+      .boundingBox()
+    const date = await page
+      .getByRole('heading', { name: 'sex, 20 nov' })
+      .boundingBox()
+    const menu = await sessionMenuButton(page).boundingBox()
+    expect(date!.x + date!.width).toBeLessThan(menu!.x)
+    expect(people!.y).toBeGreaterThanOrEqual(menu!.y + menu!.height)
+    const action = await resume.boundingBox()
+    expect(action!.y).toBeGreaterThan(people!.y + people!.height)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(page.viewportSize()!.width)
+    if (mobile) await resume.tap()
+    else await resume.press('Enter')
+    await expect(dialog).toContainText('Vez de ' + host.name)
+    await expect(dialog.getByRole('article')).toHaveText(film, {
+      useInnerText: true,
+    })
   },
 )

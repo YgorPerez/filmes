@@ -957,7 +957,7 @@ export function forgetPhoneAsk() {
   }
 }
 
-// "Voltar à votação" (#1530): the same-phone turns stay in this browser while the flow is closed, until the match,
+// "Retomar votação" (#1530): the same-phone turns stay in this browser while the flow is closed, until the match,
 // and the Session's Votar reopens them on the turn and card where they stopped. Votar asks the route's swipe to open
 // by an event: the head and the swipe are apart.
 
@@ -1022,7 +1022,7 @@ function onSavedVoting(session: string, change: () => void) {
 }
 
 /** Whether this browser keeps unfinished turns of `session`: Votar says
- * "Voltar à votação". False on the server and before the JavaScript. */
+ * "Retomar votação". False on the server and before the JavaScript. */
 export function useVotingKept(session: string): boolean {
   return useSyncExternalStore(
     (change) => onSavedVoting(session, change),
@@ -1066,7 +1066,7 @@ export function useVotingKept(session: string): boolean {
 //   film with the most sins here wins (`most`), or nothing, with no sim.
 //
 // Each turn that ends, or the sim that makes the match, posts that Presente's answers (`TurnPost`). The whole state
-// is plain data, so the Session page keeps it while the flow is closed: "Voltar à votação" reopens it on the turn and
+// is plain data, so the Session page keeps it while the flow is closed: "Retomar votação" reopens it on the turn and
 // card where they stopped.
 
 /** The film a turn needs: its id and who said yes to it before her. */
@@ -1373,7 +1373,7 @@ export function skip<F extends TurnFilm>(t: Turns<F>): Turns<F> {
   }
 }
 
-/** Whether the voting is still going: "Voltar à votação" reopens it. */
+/** Whether the voting is still going: "Retomar votação" reopens it. */
 export const unfinished = (t: Turns<TurnFilm>) =>
   t.screen === 'deal' ||
   t.screen === 'handoff' ||
