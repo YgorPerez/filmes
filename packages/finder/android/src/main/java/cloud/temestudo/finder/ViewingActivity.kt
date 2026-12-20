@@ -54,7 +54,8 @@ open class ViewingActivity : Activity() {
     /** The backdrop, the title and the step until the first frame, or what failed. */
     private lateinit var loading: PlayerLoading
     private var receiverCode: String? = null
-    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>) {
+    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>,
+                              val video: VideoCache.Phone? = null, val local: Boolean = false) {
         /** What the app's engine holds for this source: the torrent, or the link it relays. */
         val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
@@ -188,7 +189,7 @@ open class ViewingActivity : Activity() {
     /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
     private fun offerNext(id: String, source: Source, view: PlayerView) {
         val next = source.data.optJSONObject("nextEpisode") ?: return
-        val autoplay = !paused && session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
+        val autoplay = !paused && (session.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
         nextEpisode.show(next.getString("code"), autoplay) {
             if (!ended && titleView === view) play(id, next)
         }
@@ -264,7 +265,7 @@ open class ViewingActivity : Activity() {
     private var localFailed = false
 
     private fun availableCopy(body: JSONObject): java.io.File? {
-        if (phone == null || localFailed || chosenSource || body.optInt("from") != 0 || body.has("resolution") ||
+        if (phone == null || localFailed || chosenSource || body.optInt("from") != 0 ||
             body.getJSONArray("attendees").length() != 1 || body.getJSONArray("attendees").getString(0) != chooser)
             return null
         val id = body.optString("episodeId", body.getString("film"))
@@ -878,7 +879,10 @@ open class ViewingActivity : Activity() {
                 val player = controls.player ?: return
                 val choice = frame.optInt("value")
                 if (!replacing && choice in choices && player.consume(frame)) {
-                    if (choice != active) resolve(titleId, choice - 1) else report()
+                    if (choice != active) {
+                        chosenSource = true
+                        resolve(titleId, choice - 1)
+                    } else report()
                 }
             }
             "next", "cancel", "replace" -> {
@@ -1146,8 +1150,8 @@ open class ViewingActivity : Activity() {
         body.put("maxResolution", store.quality().limit(qualityLimit))
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true)
-        fun accept(response: JSONObject?) {
-            val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
+        fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
+            val source = response?.let { runCatching { parseSource(it).copy(video = video) }.getOrNull() }
                 ?.takeIf { it.next > from }
             if (source != null) {
                 remember()
@@ -1172,13 +1176,13 @@ open class ViewingActivity : Activity() {
         fun current() = !ended && request == resolution
         requestSource(body) { response ->
             if (!current()) return@requestSource
-            if (response === localSource) {
+            if (response?.opt("local") === localSource) {
                 val file = availableCopy(body)
                 if (file == null) {
                     localFailed = true
                     resolve(id, 0)
                 } else {
-                    load(id, Source(localSource, file.absolutePath, 0, emptyList()), null)
+                    load(id, Source(response, file.absolutePath, 0, emptyList(), local = true), null)
                 }
                 return@requestSource
             }
@@ -1229,7 +1233,7 @@ open class ViewingActivity : Activity() {
      * torrent does, so the app reads its bytes (the direct link stays as the fallback); then the
      * subtitles of the file it reads, by its hash (#1942). Hands [done] the response with both.
      */
-    private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject) -> Unit) {
+    private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject, VideoCache.Phone?) -> Unit) {
         val engine = torrentEngine
         val link = response.getString("url")
         val profile = session.optJSONObject("playbackProfile")
@@ -1241,15 +1245,21 @@ open class ViewingActivity : Activity() {
             val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
                 runCatching { engine.relay(link) }.getOrNull() else null
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
+            val video = if (phone != null) {
+                val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
+                    .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
+                    .put(opened.optJSONObject("file")).toString()
+                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"))
+            } else null
             if (device != null && language.isNotBlank()) {
-                val found = lookUpSubtitles(device, asking, opened.getString("url"), language)
+                val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
                 opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
                 found.file?.let { opened.put("subtitleFile", it.json()) }
                 if (found.needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(found.needs))
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
-                if (current()) done(opened) else if (relay != null) releaseTorrents(keep = prepared?.torrent)
+                if (current()) done(opened, video) else if (relay != null) releaseTorrents(keep = prepared?.torrent)
             }
             if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
         }
@@ -1274,8 +1284,8 @@ open class ViewingActivity : Activity() {
     internal open val delaySaver: java.util.concurrent.Executor by lazy { Executors.newSingleThreadExecutor() }
 
     /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
-    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
-        findSubtitles(requests, LiveSocket.http, device, body, url, language)
+    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video)
 
     /** Closes every torrent this viewing holds except [keep], the one on screen. */
     private fun releaseTorrents(keep: String?) {
@@ -1341,7 +1351,7 @@ open class ViewingActivity : Activity() {
             report()
             main.post {
                 if (version != generation || ended) return@post
-                if (source.data === localSource) {
+                if (source.local) {
                     localFailed = true
                     stopSource()
                     resolve(id, 0)
@@ -1445,10 +1455,27 @@ open class ViewingActivity : Activity() {
         worker.execute {
             if (revoked) return@execute
             fun attempt() = runCatching { requests.resolve(requireNotNull(token), body) }.getOrElse(::failedSource)
-            val first = if (availableCopy(body) != null) localSource else attempt()
+            val local = availableCopy(body) != null
+            val first = if (!local) attempt() else {
+                val data = JSONObject().put("local", localSource)
+                if (body.has("episodeId")) {
+                    val navigation = runCatching {
+                        requests.resolve(requireNotNull(token), JSONObject(body.toString()).put("navigationOnly", true))
+                    }.getOrElse { failure ->
+                        if (failure is PlaybackFailure && failure.status in 400..499) {
+                            main.post { if (!ended && request == resolution) done(failedSource(failure)) }
+                            return@execute
+                        }
+                        null
+                    }
+                    data.put("nextEpisode", navigation?.optJSONObject("nextEpisode"))
+                    data.put("seasonEpisodes", navigation?.optJSONArray("seasonEpisodes"))
+                }
+                data
+            }
             val source = if (!revoked && !ended && request == resolution &&
                 first.optString("error") in setOf("network_error", "network_timeout", "gateway_error")) attempt() else first
-            val found = source === localSource || source.has("url") || source.has("torrent")
+            val found = local || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
             val saved = if (!found || !restore) null else runCatching {
                 retryPositions()
@@ -1517,6 +1544,7 @@ open class ViewingActivity : Activity() {
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", chooser)
                 .put("position", position)
+            episode?.report(state)
             played?.takeIf { it > 0 }?.let { state.put("resolution", it) }
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
         }
@@ -1574,14 +1602,7 @@ open class ViewingActivity : Activity() {
         stallWatch = StallWatch()
         playingSource = source
         val view = titleView(this, playback)
-        val video = if (phone != null && source.url.toHttpUrlOrNull() != null) {
-            val scope = JSONArray().put(token).put(session.getString("household")).put(session.getJSONArray("attendees"))
-                .put(id).put(episode?.resolve(0)?.getString("episodeId")).put(playingResolution(source.data, source.next))
-                .put(source.data.optJSONObject("file")).toString()
-            VideoCache.phone(this, source.url, scope, link = source.direct ?: source.url,
-                torrent = source.data.has("torrent"))
-        } else null
-        val media = view.createTitlePlayer(playback, source.url, video)
+        val media = view.createTitlePlayer(playback, source.url, source.video)
         attach(view)
         val phone = phone
         var initialized = false

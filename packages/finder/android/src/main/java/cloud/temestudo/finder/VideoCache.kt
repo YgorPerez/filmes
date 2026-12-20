@@ -101,7 +101,7 @@ internal object VideoCache {
 
     /** Probe once per resolved phone source, on the playback worker. A URL alone
      * cannot authorize a replay. A weak validator cannot identify byte ranges. */
-    private fun validated(context: Context, url: String, scope: String, bytes: Long): DataSource.Factory? {
+    private fun validated(context: Context, url: String, scope: String, bytes: Long): Pair<Long, DataSource.Factory>? {
         if (bytes <= 0) return null
         val request = Request.Builder().url(url).head().header("Accept-Encoding", "identity").build()
         if (request.url.encodedPath.endsWith(".m3u8", ignoreCase = true)) return null
@@ -120,7 +120,7 @@ internal object VideoCache {
         }.build()
         val key = digest(JSONArray(listOf(scope, resource.toString(), tag, size)).toString())
         val upstream = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("If-Match" to tag))
-        return checked(context, bytes, key)
+        return size to checked(context, bytes, key)
             .setUpstreamDataSourceFactory {
                 val http = upstream.createDataSource()
                 object : DataSource by http {
@@ -137,8 +137,10 @@ internal object VideoCache {
             }
     }
 
+    class Phone(private val factory: DataSource.Factory, val length: () -> Long?) : DataSource.Factory by factory
+
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
-               link: String = url, torrent: Boolean = false): DataSource.Factory {
+               link: String = url, torrent: Boolean = false): Phone {
         val app = context.applicationContext
         // Only the main file may hit this cache. Subtitles, segments and unsupported
         // sources follow the original route, including the local relay when present.
@@ -150,11 +152,11 @@ internal object VideoCache {
                 // changes on restart. Check the persisted bytes again on every hit.
                 val file = identity(url) ?: return@runCatching null
                 val key = digest(JSONArray(listOf("torrent", scope, file)).toString())
-                checked(app, bytes, key).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
+                0L to checked(app, bytes, key).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
             }.getOrNull()
         }
         val other = DefaultDataSource.Factory(app)
-        return DataSource.Factory {
+        val factory = DataSource.Factory {
             object : DataSource {
                 private val listeners = mutableListOf<TransferListener>()
                 private var active: DataSource? = null
@@ -163,7 +165,7 @@ internal object VideoCache {
                     active?.addTransferListener(listener)
                 }
                 override fun open(spec: DataSpec): Long {
-                    val video = if (spec.uri.toString() == url) cached else null
+                    val video = if (spec.uri.toString() == url || spec.uri.toString() == link) cached?.second else null
                     val source = (video ?: other).createDataSource()
                     active = source
                     listeners.forEach(source::addTransferListener)
@@ -177,6 +179,13 @@ internal object VideoCache {
                 override fun close() {
                     active?.close()
                     active = null
+                }
+            }
+        }
+        return Phone(factory) {
+            cached?.first?.let { size ->
+                if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).execute().use {
+                    if (it.isSuccessful) it.header("Content-Length")?.toLongOrNull()?.takeIf { n -> n > 0 } else null
                 }
             }
         }

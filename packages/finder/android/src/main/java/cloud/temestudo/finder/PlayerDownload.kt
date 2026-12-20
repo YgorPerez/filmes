@@ -59,9 +59,9 @@ internal class PlayerDownload(
     private fun render(progress: String?) {
         val label = when (progress) {
             null -> "Baixar"
-            "wifi" -> "Aguardando Wi-Fi"
-            "offline" -> "Aguardando conexão"
-            "queued" -> "Na fila"
+            "wifi" -> BuildConfig.DOWNLOAD_WIFI
+            "offline" -> BuildConfig.DOWNLOAD_OFFLINE
+            "queued" -> BuildConfig.DOWNLOAD_QUEUED
             "failed" -> "Tentar novamente"
             "" -> "Baixado"
             else -> progress
@@ -75,7 +75,7 @@ internal class PlayerDownload(
         var quality = 0
         var cellular = false
         controls.openMenu("Baixar", rows = {
-            val qualities = PanelSection("quality", "Qualidade", listOf(0, 720, 1080).map { value ->
+            val qualities = PanelSection("quality", "Qualidade", BuildConfig.DOWNLOAD_QUALITIES.map { value ->
                 PanelChoice(if (value == 0) "Padrão" else "${value}p", quality == value) {
                     quality = value
                     controls.panel.back()

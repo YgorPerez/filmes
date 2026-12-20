@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { theme } from './theme'
-import { canvas, ink, body, heading, surface, accent, alert } from './cinema'
+import { ink, body, heading, surface, accent, alert } from './cinema'
 import {
   DeviceEventEmitter,
   Image,
@@ -589,10 +589,10 @@ export function WatchTogether({
     setDraft(undefined)
   }
   return (
-    <View style={{ paddingHorizontal: 16 }}>
+    <View className="px-4">
       <Choice quiet onPress={() => setDraft(viewers)}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text className={label} numberOfLines={2} style={{ flex: 1 }}>
+        <View className="flex-row items-center gap-3">
+          <Text className="flex-1 text-title-s text-fg" numberOfLines={2}>
             {viewers.map((p) => p.name).join(', ')}
           </Text>
           <Text className={link}>
@@ -602,21 +602,10 @@ export function WatchTogether({
       </Choice>
       {draft && (
         <Modal transparent animationType="slide" onRequestClose={close}>
-          <View
-            style={{
-              flex: 1,
-              justifyContent: 'flex-end',
-              backgroundColor: 'rgba(0,0,0,0.56)',
-            }}
-          >
+          <View className="flex-1 justify-end bg-scrim">
             <ScrollView
-              style={{
-                maxHeight: '84%',
-                backgroundColor: canvas,
-                borderTopLeftRadius: 24,
-                borderTopRightRadius: 24,
-              }}
-              contentContainerStyle={{ padding: 20, gap: 12 }}
+              className="max-h-[84%] rounded-t-[24px] bg-canvas"
+              contentContainerClassName="gap-3 p-5"
             >
               {locked ? (
                 <PinPrompt

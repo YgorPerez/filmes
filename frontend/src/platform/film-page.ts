@@ -416,6 +416,7 @@ export async function appTitleBundle(
   const page = await filmPageFor(engine.run, id, owner?.person ?? null)
   if (page === null || page === 'unknown') return { page, view: null }
   const view = await titlePageOf(engine, page, {
+    owner,
     friends,
     log: logEngineError,
   })

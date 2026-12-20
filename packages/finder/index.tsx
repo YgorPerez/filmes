@@ -2,7 +2,7 @@
 import './global.css'
 import { cardInfo, returnToShelf, withProgress } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
-import { episodePlayLabel } from './play-labels'
+import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
   Catalog,
@@ -100,6 +100,7 @@ import {
   playbackChooser,
   viewingSelection,
   handoffViewing,
+  launchPhoneViewing,
   listenHandoff,
   type readHandoff,
 } from './handoff'
@@ -157,6 +158,9 @@ const pages = authorizedPages(
 )
 const request = pages.request
 const client = finderClient(request)
+const liveClient = finderClient((action, body) =>
+  pages.request(action, body, true),
+)
 const account = personalClient(request)
 // Identity must come from the live grant, never a kept profile page.
 const liveAccount = personalClient(network)
@@ -584,9 +588,7 @@ function ShowEpisodes({
   const history = useShowProgress(show, device.television ? undefined : account)
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
-  const [current, setCurrent] = useState(
-    download ? resume?.episode?.season : undefined,
-  )
+  const [current, setCurrent] = useState<number>()
   const person = initialAttendees[0]
   const [tvAttendees, setAttendees] = useState(initialAttendees)
   const attendees = device.television ? tvAttendees : initialAttendees
@@ -615,7 +617,11 @@ function ShowEpisodes({
     }
   }, [person, show, seasons])
   const selectedSeason =
-    seasons?.find((row) => row.number === current) ??
+    seasons?.find(
+      (row) =>
+        row.number ===
+        (current ?? (download ? resume?.episode?.season : undefined)),
+    ) ??
     seasons?.find((row) =>
       row.episodes.some((item) => item.code === progress?.next),
     ) ??
@@ -674,7 +680,7 @@ function ShowEpisodes({
       {device.television && (
         <>
           <Text className={label}>Quem está assistindo?</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View className="flex-row flex-wrap gap-2">
             {profiles.map((profile) => {
               const selected = attendees.includes(profile.person)
               const name = (
@@ -689,7 +695,7 @@ function ShowEpisodes({
                 </Text>
               )
               return profile.person === person ? (
-                <View key={person} style={{ padding: 13 }}>
+                <View key={person} className="p-[13px]">
                   {name}
                 </View>
               ) : (
@@ -807,15 +813,9 @@ function ShowEpisodes({
             // TV's focus.
             <View
               key={item.episode}
-              style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: 8,
-                paddingLeft: 16,
-              }}
+              className="flex-row flex-wrap items-center gap-2 pl-4"
             >
-              <View style={{ flexGrow: 1, flexBasis: 200 }}>
+              <View className="grow basis-[200px]">
                 <Choice
                   selected={resumed}
                   preferred={
@@ -837,19 +837,15 @@ function ShowEpisodes({
                     ▶ {item.code} · {item.title}
                   </Text>
                   {((resumed && !!resume?.position) || next) && (
-                    <Text
-                      className={label}
-                      style={{ color: theme.color.brandInk }}
-                    >
-                      {resumed && resume?.position
-                        ? 'Continuar · ' + clockText(resume.position)
-                        : 'A seguir'}
+                    <Text className="text-title-s text-brand-ink">
+                      {episodeStatus(
+                        resumed ? resume?.position : undefined,
+                        next,
+                      )}
                     </Text>
                   )}
                   {watched && (
-                    <Text className={label} style={{ color: theme.color.ok }}>
-                      Já visto
-                    </Text>
+                    <Text className="text-title-s text-ok">{watchedLabel}</Text>
                   )}
                 </Choice>
               </View>
@@ -1113,8 +1109,19 @@ function Finder() {
     async (
       isCurrent: () => boolean,
       paired?: ProfilesHome,
+      link?: typeof target,
     ): Promise<Screen> => {
-      const next = await client.startPhone(liveAccount, paired)
+      const { screen: next, viewing } = await launchPhoneViewing(
+        client,
+        liveAccount,
+        paired,
+        link,
+      )
+      if (viewing !== undefined && isCurrent()) {
+        setTarget(null)
+        if (viewing) device.view(JSON.stringify(viewing))
+        else Alert.alert('Não foi possível encontrar esse episódio.')
+      }
       if (next.kind !== 'profiles') return next
       const start = 'start' in next ? next.start : undefined
       if (!start) return next
@@ -1144,26 +1151,36 @@ function Finder() {
     }
     return listenHandoff(Linking, (next) => {
       setTarget(next)
-      void open(next ? home : launchPhone, { shelves: !next })
+      let pending = next
+      void open(
+        (current) => {
+          const link = pending
+          pending = null
+          return launchPhone(current, undefined, link)
+        },
+        { shelves: true },
+      )
     })
   }, [open, launchPhone])
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
       if (screen.kind === 'profiles' && !device.television) void open(home)
-      if (screen.kind === 'shelf' && screen.viewers.length === 1) {
-        void client
-          .shelf(screen.viewers[0].person)
+      if (
+        screen.kind === 'shelf' &&
+        (!device.television || screen.viewers.length === 1)
+      ) {
+        void (device.television ? client : liveClient)
+          .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
           .then((shelf) => {
+            lastShelves.remember(
+              screen.viewers.map((v) => v.person),
+              screen.chooser.person,
+              shelf,
+            )
             setScreen((current) =>
               current.kind === 'shelf' && current.viewers === screen.viewers
-                ? {
-                    ...current,
-                    shelf: shelf ?? {
-                      title: 'Sem filmes nas Prateleiras',
-                      films: [],
-                    },
-                  }
+                ? { ...current, shelf }
                 : current,
             )
           })
@@ -1178,8 +1195,10 @@ function Finder() {
   useEffect(() => {
     if (screen.kind !== 'pair') return
     const watch = pairingWatch(screen, client.resume, (next) => {
-      if (!device.television && !target && next.kind === 'profiles')
-        void open((current) => launchPhone(current, next), { shelves: true })
+      if (!device.television && next.kind === 'profiles')
+        void open((current) => launchPhone(current, next, target), {
+          shelves: true,
+        })
       else setScreen((current) => (current === screen ? next : current))
     })
     pairing.current = watch
@@ -1469,10 +1488,8 @@ function Finder() {
               signIn={(identifier, password) =>
                 void open(async (current) => {
                   const next = await client.signIn(identifier, password)
-                  return !device.television &&
-                    !target &&
-                    next.kind === 'profiles'
-                    ? launchPhone(current, next)
+                  return !device.television && next.kind === 'profiles'
+                    ? launchPhone(current, next, target)
                     : next
                 })
               }
@@ -2037,6 +2054,7 @@ function Finder() {
                 playback &&
                 playback.person === selection.chooser &&
                 playback.film === id &&
+                playback.episodeId === episode?.episode &&
                 playback.position > 0
                   ? playback.resolution
                   : undefined,
@@ -2093,13 +2111,7 @@ function Finder() {
                     (device.television || film.kind === 'show') && (
                       <Text
                         numberOfLines={device.television ? 4 : 6}
-                        className={label}
-                        style={{
-                          fontFamily: theme.font.regular,
-                          lineHeight: 24,
-                          maxWidth: 540,
-                          marginVertical: 8,
-                        }}
+                        className="my-2 max-w-[540px] font-regular text-body-l text-fg leading-[24px]"
                       >
                         {film.synopsis}
                       </Text>
@@ -2150,7 +2162,7 @@ function Finder() {
                       mode="single"
                       title="Baixar"
                       key={film.id}
-                      save={(quality, cellular) =>
+                      save={({ quality, cellular }) =>
                         afterDownload(
                           () =>
                             client.download(
@@ -2251,7 +2263,7 @@ function Finder() {
                                   : 'Baixar ' + target.code
                               }
                               short="Baixar"
-                              save={async (quality, cellular) => {
+                              save={async ({ quality, cellular }) => {
                                 const { person, name } = viewers[0]
                                 await afterDownload(
                                   () =>

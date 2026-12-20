@@ -605,6 +605,19 @@ export function finderClient(request: Request) {
       }
       return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
     },
+    async refreshShelf(
+      current: ShelfData,
+      viewers: Profile[],
+      chooser: Profile,
+    ): Promise<ShelfData> {
+      const group = viewers.length > 1
+      const own = await this.shelf(
+        chooser.person,
+        group ? viewers.map((v) => v.person) : undefined,
+      )
+      if (group) return { ...current, unfinished: own?.unfinished ?? [] }
+      return own ?? { title: 'Sem filmes nas Prateleiras', films: [] }
+    },
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
     async shelf(person: string, attendees?: readonly string[]) {
@@ -634,6 +647,7 @@ export function finderClient(request: Request) {
 }
 
 export type PhonePlayback = {
+  episodeId?: string
   film: string
   person: string
   position: number

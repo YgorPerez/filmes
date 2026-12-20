@@ -1,3 +1,4 @@
+import optionsContract from './download-options.json' with { type: 'json' }
 import { EstimateBar } from './estimate-bar'
 import { useState } from 'react'
 import { theme } from './theme'
@@ -40,6 +41,8 @@ function Action({
     </Choice>
   )
 }
+
+const waiting = new Map(Object.entries(optionsContract.waiting))
 
 export function Library({
   name,
@@ -90,15 +93,9 @@ export function Library({
                 color: failed ? theme.color.error : theme.color.markInk,
               }}
             >
-              {progress === 'wifi'
-                ? 'Aguardando Wi-Fi'
-                : progress === 'offline'
-                  ? 'Aguardando conexão'
-                  : failed
-                    ? 'Download interrompido.'
-                    : progress === 'queued'
-                      ? 'Na fila'
-                      : progress}
+              {failed
+                ? 'Download interrompido.'
+                : (waiting.get(progress) ?? progress)}
             </Text>
             {progress.includes('%') && <EstimateBar estimate={progress} />}
             {failed && (
@@ -141,7 +138,7 @@ export function DownloadAction({
   | { mode: 'edit'; save?: never }
   | {
       mode: Exclude<DownloadMode, 'edit'>
-      save: (quality: number, cellular: boolean) => Promise<void>
+      save: (options: DownloadOptions) => Promise<void>
     }
 )) {
   const [draft, setDraft] = useState<{
@@ -151,8 +148,8 @@ export function DownloadAction({
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const [saved, setSaved] = useState(false)
-  async function start({ quality, cellular }: DownloadOptions) {
-    await save?.(quality, cellular)
+  async function start(options: DownloadOptions) {
+    await save?.(options)
   }
   async function run() {
     if (busy) return
@@ -253,7 +250,7 @@ function Options({
       </Text>
       <Text className={label}>Qualidade</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {[0, 720, 1080].map((q) => (
+        {optionsContract.qualities.map((q) => (
           <Action
             key={q}
             title={qualityLabel(q)}

@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Image, Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { clockText } from './clock'
-import { episodePlayLabel } from './play-labels'
+import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
 import { theme } from './theme'
@@ -22,16 +21,10 @@ export function SeasonSelector({
   const [choosing, open] = useState(false)
   return (
     <>
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 8,
-        }}
-      >
+      <View className="flex-row flex-wrap items-center gap-2">
         <View
-          style={{ flexGrow: 1, flexBasis: 170 * fontScale, maxWidth: '100%' }}
+          className="grow max-w-full"
+          style={{ flexBasis: 170 * fontScale }}
         >
           <Choice
             accessibilityLabel={
@@ -39,43 +32,21 @@ export function SeasonSelector({
             }
             onPress={() => open(true)}
           >
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-              }}
-            >
-              <Text className={label} style={{ flexShrink: 1 }}>
+            <View className="flex-row items-center justify-between gap-2">
+              <Text className="shrink text-title-s text-fg">
                 Temporada {chosen.number}
               </Text>
-              <View
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRightWidth: 2,
-                  borderBottomWidth: 2,
-                  borderColor: theme.color.fg2,
-                  transform: [{ rotate: '45deg' }],
-                }}
-              />
+              <View className="size-[9px] rotate-45 border-r-2 border-b-2 border-fg-2" />
             </View>
           </Choice>
         </View>
         {download}
       </View>
       <Modal visible={choosing} transparent onRequestClose={() => open(false)}>
-        <View
-          style={{
-            flex: 1,
-            justifyContent: 'flex-end',
-            backgroundColor: theme.color.scrim,
-          }}
-        >
+        <View className="flex-1 justify-end bg-scrim">
           <ScrollView
-            style={{ maxHeight: '75%', backgroundColor: theme.color.raised }}
-            contentContainerStyle={{ padding: 16, gap: 8 }}
+            className="max-h-[75%] bg-raised"
+            contentContainerClassName="gap-2 p-4"
           >
             <Text accessibilityRole="header" className={label}>
               Escolher temporada
@@ -141,32 +112,26 @@ export function PhoneEpisode({
   const { width, fontScale } = useViewport()
   const stack = width / fontScale < 360
   return (
-    <View style={{ gap: 4 }}>
+    <View className="gap-1">
       <Choice
         selected={resumed}
         accessibilityLabel={episodePlayLabel(item, { watched, position })}
         onPress={play}
       >
-        <View
-          style={{
-            flexDirection: stack ? 'column' : 'row',
-            gap: 12,
-            alignItems: stack ? 'stretch' : 'center',
-          }}
-        >
+        <View className={stack ? 'gap-3' : 'flex-row items-center gap-3'}>
           {uri && (
             <Image
               accessible={false}
               source={{ uri }}
               onError={() => setFailed((urls) => [...urls, uri])}
-              style={{
-                width: stack ? '100%' : 108,
-                aspectRatio: 16 / 9,
-                borderRadius: theme.radius.sm,
-              }}
+              className={
+                stack
+                  ? 'w-full aspect-video rounded-sm'
+                  : 'w-[108px] aspect-video rounded-sm'
+              }
             />
           )}
-          <View style={{ flexShrink: 1, gap: 4 }}>
+          <View className="shrink gap-1">
             <Text
               className={label}
               style={{ color: resumed ? theme.color.brandInk : theme.color.fg }}
@@ -174,14 +139,10 @@ export function PhoneEpisode({
               ▶ {item.number} · {item.title}
             </Text>
             {(!!position || next) && (
-              <Text className={link}>
-                {position ? 'Continuar · ' + clockText(position) : 'A seguir'}
-              </Text>
+              <Text className={link}>{episodeStatus(position, next)}</Text>
             )}
             {watched && (
-              <Text className={label} style={{ color: theme.color.ok }}>
-                Já visto
-              </Text>
+              <Text className="text-title-s text-ok">{watchedLabel}</Text>
             )}
           </View>
         </View>
@@ -194,14 +155,7 @@ export function PhoneEpisode({
           {item.synopsis}
         </Text>
       )}
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 8,
-        }}
-      >
+      <View className="flex-row flex-wrap items-center gap-2">
         {item.synopsis && (
           <Choice
             quiet

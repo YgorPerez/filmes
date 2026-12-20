@@ -1574,3 +1574,27 @@ await test('phone play, continue and an episode use the current group and her se
   assert.deepEqual(viewingSelection([iara], bruno).attendees, ['iara'])
   assert.equal(viewingSelection([iara], bruno).chooser, 'iara')
 })
+
+await test('returning to a group updates the chooser’s episode without replacing the group recommendation', async () => {
+  const viewers = [profile, { ...profile, person: 'iara' }]
+  const episode = {
+    episode: 'tt9050714',
+    season: 2,
+    number: 2,
+    code: 'T2E2',
+    title: 'O Farol',
+  }
+  const unfinished = [
+    { id: 'tt9050701', title: 'Vila', episode, position: 17000 },
+  ]
+  const client = finderClient(async (path, body) => {
+    assert.equal(path, 'prateleiras')
+    assert.deepEqual(body, { person: 'iara', attendees: ['bruno', 'iara'] })
+    return { shelves: [], unfinished }
+  })
+  const group = { title: 'Juntos', films: [], session: 'keep' }
+  assert.deepEqual(await client.refreshShelf(group, viewers, viewers[1]), {
+    ...group,
+    unfinished,
+  })
+})

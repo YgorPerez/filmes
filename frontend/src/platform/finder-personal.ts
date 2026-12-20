@@ -13,7 +13,6 @@ import {
   randomBytes,
 } from 'node:crypto'
 import {
-  filmPage,
   markEpisodes,
   unmarkEpisodes,
   subtitleAppearanceSet,
@@ -28,6 +27,7 @@ import {
   type RequestLimit,
 } from './owners'
 import { approveOwnProfile } from './households'
+import { personalShowProgress } from './title-page'
 import { reply } from './app-reply'
 import { readPersonalStats, yearOf } from './finder-personal-stats'
 import {
@@ -172,15 +172,8 @@ async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
 async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
   const id = url.searchParams.get('id')
   if (!id) return reply({ error: 'invalid_request' }, 400)
-  const page = await engine.run(filmPage({ id, viewer: owner.person }))
-  const progress = page.exitCode === 0 && page.output.viewer?.progress
-  if (!progress) return reply({ error: 'unavailable' }, 404)
-  return reply({
-    person: owner.person,
-    name: owner.name,
-    watched: progress.watched,
-    next: progress.next?.code ?? null,
-  })
+  const progress = await personalShowProgress(engine, id, owner)
+  return progress ? reply(progress) : reply({ error: 'unavailable' }, 404)
 }
 
 function progressAction({ show, upTo, undo }: Record<string, unknown>) {
