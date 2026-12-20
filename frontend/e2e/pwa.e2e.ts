@@ -4,7 +4,7 @@
 // and icons are `src/platform/pwa.test.ts`'s.
 
 import type { Page } from '@playwright/test'
-import { expect, test, loginAsBruno, tab, snap } from './support'
+import { expect, test, loginAsBruno, tab, snap, reactHydrated } from './support'
 
 // Installing the worker and writing a page are independent. Disconnect
 // only after the browser has persisted the page under test.
@@ -213,11 +213,13 @@ test.describe('Android installation', () => {
     )
     await page.goto('/voce')
     expect((await probe).request().method()).toBe('HEAD')
-    await page.evaluate(() =>
-      window.dispatchEvent(
-        new Event('beforeinstallprompt', { cancelable: true }),
+    expect(
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new Event('beforeinstallprompt', { cancelable: true }),
+        ),
       ),
-    )
+    ).toBe(false)
     await expect(page.getByText('Instalar o app')).toHaveCount(0)
     await expect(page.getByText('Baixar o Finder para Android')).toHaveCount(0)
   })
@@ -365,4 +367,21 @@ test.describe('Apple installation', () => {
     await page.getByRole('button', { name: /Instalar o app/ }).click()
     await expect(page.getByText('Toque em Compartilhar')).toBeVisible()
   })
+})
+
+test('desktop leaves installation to the browser', async ({ page }) => {
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  await reactHydrated(
+    page.getByRole('button', { name: 'Verificar atualizações' }),
+  )
+  expect(
+    expect(
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new Event('beforeinstallprompt', { cancelable: true }),
+        ),
+      ),
+    ).toBe(false),
+  ).toBe(true)
 })

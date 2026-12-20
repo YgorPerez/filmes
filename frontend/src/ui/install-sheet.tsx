@@ -11,7 +11,6 @@ import { Sheet } from './ds/sheet'
 import {
   type InstallPath,
   type StepsPath,
-  promptInstall,
   useInstallPath,
 } from './page-pending'
 import { hasPendingEdits, editEvent } from '#/content/edits'
@@ -230,31 +229,21 @@ function InstallSheet({
   )
 }
 
-/** "Instalar o app" for a piece that offers it: the path of this browser,
- * what a tap does (the browser's prompt, or the sheet) and the sheet. */
 function useInstall(): {
   path: InstallPath
   start: () => void
   sheet: ReactNode
 } {
   const path = useInstallPath()
-  const [open, setOpen] = useState(false)
-  // The page's own address, read on the tap: the server has none.
   const [href, setHref] = useState('')
-  const start = () => {
-    if (path === 'prompt') void promptInstall()
-    else {
-      setHref(window.location.href)
-      setOpen(true)
-    }
-  }
+  const start = () => setHref(window.location.href)
   const sheet =
     path !== 'ios' && path !== 'in-app-ios' ? null : (
       <InstallSheet
         path={path}
         href={href}
-        open={open}
-        onClose={() => setOpen(false)}
+        open={!!href}
+        onClose={() => setHref('')}
       />
     )
   return { path, start, sheet }
@@ -441,9 +430,7 @@ export function InstallInvite() {
   )
 }
 
-// "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e aparelhos": the same browser's prompt or
-// steps as the invite on Início, any time. Drawn once the browser has
-// said, so the server's page has no row.
+// "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e aparelhos": the same options as on Início.
 
 /** The row as it shows; `InstallRow` runs it. A `<li>` of the list, with
  * the sheet it opens inside. */
