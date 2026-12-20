@@ -29,9 +29,7 @@ import {
   loadGraph,
   loadImdb,
   loadSubgenres,
-  CLASSIND_PROPERTIES,
-  convertRating,
-  ratingAge,
+  insertAgeRating,
   IMDB_BR_TITLE,
   IMDB_ORIGINAL_TITLE,
 } from '../catalog/credits.ts'
@@ -307,27 +305,15 @@ const ageRatings: Step = {
       const rows = yield* db.all(
         'SELECT fato_id, filme_id, propriedade, rotulo, fonte, data FROM classificacoes ORDER BY fato_id',
       )
-      for (const row of rows) {
-        const property = text(row, 'propriedade')
-        const label = text(row, 'rotulo')
-        const converted = convertRating(property, label)
-        if (converted === undefined) continue
-        const [system, rating] = converted
-        yield* db.run(
-          `INSERT INTO faixas_etarias (fato_id, filme_id, faixa, idade, sistema, propriedade, rotulo,
-                                           convertida, fonte, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          text(row, 'fato_id'),
-          text(row, 'filme_id'),
-          rating,
-          ratingAge(rating),
-          system,
-          property,
-          label,
-          CLASSIND_PROPERTIES.has(property) ? 0 : 1,
-          text(row, 'fonte'),
-          text(row, 'data'),
-        )
-      }
+      for (const row of rows)
+        yield* insertAgeRating(db, {
+          factId: text(row, 'fato_id'),
+          film: text(row, 'filme_id'),
+          property: text(row, 'propriedade'),
+          label: text(row, 'rotulo'),
+          source: text(row, 'fonte'),
+          day: text(row, 'data'),
+        })
     }),
 }
 
