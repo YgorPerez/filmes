@@ -1,4 +1,4 @@
-import { STATS } from './stats-words'
+import { COMPARE, STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Platform, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -253,22 +253,20 @@ function Group({ stats }: { stats: PersonalStats }) {
                 ' ' +
                 (p.satisfaction === null
                   ? '–'
-                  : Math.round(p.satisfaction * 100) + '%'),
+                  : COMPARE.percent(p.satisfaction)),
             )
             .join(' · ')}
         </Text>
       ))}
       {comparison && (
         <Text className={body}>
-          Em comum: {comparison.bothSeen} filmes vistos · {comparison.shared}{' '}
-          com Nota dos dois ·{' '}
+          {comparison.bothSeen} {COMPARE.tiles.bothSeen(comparison.bothSeen)} ·{' '}
+          {comparison.shared} {COMPARE.tiles.shared(comparison.shared)} ·{' '}
           {comparison.agreement === null
             ? 'Compatibilidade a partir de ' +
               comparison.minShared +
               ' filmes com Nota dos dois'
-            : 'Compatibilidade de ' +
-              Math.round(comparison.agreement * 100) +
-              '%'}
+            : 'Compatibilidade de ' + COMPARE.percent(comparison.agreement)}
         </Text>
       )}
     </Section>

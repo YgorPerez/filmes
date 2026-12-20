@@ -80,6 +80,8 @@ import {
   householdProgress,
   markHouseholdEpisodes,
   requestToday,
+  audioProfile,
+  yearsInReview,
   showEpisodes,
   unmarkHouseholdEpisodes,
   type EpisodeJson,
@@ -1075,6 +1077,25 @@ export const appHistoryDayPage = (
 ) => historyDayPage(appEngine(), handle, id, viewer)
 
 /** Meu gosto's switch for the app. */
+export async function appYou(owner: Owner) {
+  const engine = appEngine()
+  const person = owner.person
+  const [audio, profile, years, today] = await Promise.all([
+    engine.run(audioProfile({ person }), { owner: person }),
+    profileSwitch(engine, owner),
+    engine.run(yearsInReview({ person })),
+    engine.run(requestToday),
+  ])
+  return {
+    person,
+    avatar: audio.exitCode === 0 ? audio.output.avatar : undefined,
+    visibility: profile?.public ?? null,
+    year:
+      (years.exitCode === 0 ? years.output[0] : undefined) ??
+      (today.exitCode === 0 ? Number(today.output.slice(0, 4)) : null),
+  }
+}
+
 export const appProfileSwitch = (owner: Owner) =>
   profileSwitch(appEngine(), owner)
 

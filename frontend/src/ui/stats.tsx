@@ -84,7 +84,12 @@ import type {
 } from '#/platform/stats'
 import { useBack } from './came-from'
 import { YOU_BACK, shortDate } from './dates'
-import { oneDecimal, monthName, STATS } from '@filmes/finder/stats-words'
+import {
+  COMPARE,
+  oneDecimal,
+  monthName,
+  STATS,
+} from '@filmes/finder/stats-words'
 import { hasShows, YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './film-declared'
 import { ImportsFrame } from './imports'
 import { FilmCover } from './ds/film-cover'
@@ -108,89 +113,6 @@ const languageName = (label: string) => {
  * Every count at 1 says nothing about her (#1289). */
 const telling = (ranking: StatsRanking) =>
   ranking.mostWatched.some((item) => item.films > 1)
-
-const statsCount = (n: number) => n.toLocaleString('pt-BR')
-
-const decimal = (value: number) => oneDecimal(value).toLocaleString('pt-BR')
-
-const COMPARE = {
-  /** "Bruno e Quim"; the Dono who looks first, as "Você" (#1096). */
-  title: (a: string, b: string, viewer: 'a' | 'b' | null = null) =>
-    viewer === 'a'
-      ? `Você e ${b}`
-      : viewer === 'b'
-        ? `Você e ${a}`
-        : `${a} e ${b}`,
-  lead: (a: string, b: string, viewer: 'a' | 'b' | null = null) =>
-    viewer === null
-      ? `O gosto de ${a} ao lado do de ${b}, de todos os tempos: onde concordam, onde discordam e o que cada Pessoa mais vê.`
-      : `O seu gosto ao lado do de ${viewer === 'a' ? b : a}, de todos os tempos: onde concordam, onde discordam e o que cada uma mais vê.`,
-  /** Back to her page; to Meu gosto, by its name, for her own (#1233). */
-  back: (name: string, own = false) => (own ? 'Meu gosto' : name),
-  unavailable:
-    'Não deu para ler a comparação agora. Tente de novo daqui a pouco.',
-  tiles: {
-    agreement: 'de acordo',
-    /** Below the minimum of films both rated. */
-    bothSeen: (n: number) =>
-      n === 1 ? 'filme visto em comum' : 'filmes vistos em comum',
-    shared: (n: number) =>
-      n === 1 ? 'filme com nota em comum' : 'filmes com nota em comum',
-    films: (n: number) => (n === 1 ? 'filme visto' : 'filmes vistos'),
-    mean: 'média das Notas',
-  },
-  /** The agreement, 0 to 1, as a whole percentage. */
-  percent: (value: number) => `${Math.round(value * 100)}%`,
-  /** A mean on 1 to 10, "7,4". */
-  mean: (value: number) => decimal(value),
-  eachOne: 'Cada Pessoa',
-  ratings: {
-    title: 'Notas',
-    /** "Você e Quim: …"; either may be "você" (#1233). */
-    caption: (a: string, b: string) =>
-      `${capitalized(a)} e ${b}: a parte das Notas de cada um em cada valor, de 1 a 10`,
-    lead: 'A parte das Notas de cada Pessoa em cada valor, de 1 a 10.',
-    none: 'Ninguém aqui deu Nota ainda.',
-  },
-  bothLoved: {
-    title: 'Adorados em comum',
-    lead: 'Filmes a que cada Pessoa deu uma das notas mais altas que costuma dar.',
-    none: 'Ainda nenhum filme com nota alta em comum.',
-  },
-  disagreements: {
-    title: 'Onde mais discordam',
-    lead: 'Cada nota lida na escala de quem a deu.',
-    none: (minShared: number) =>
-      `Aparece a partir de ${statsCount(minShared)} filmes com nota em comum.`,
-  },
-  film: (title: string, year: number | null) =>
-    year === null ? title : `${title} (${year})`,
-  /** Each one's Nota, 1 to 10: "Bruno 9 · Quim 10", "Você 9 · Quim 10". */
-  ratingsOf: (a: string, mine: number, b: string, theirs: number) =>
-    `${capitalized(a)} ${mine} · ${capitalized(b)} ${theirs}`,
-  sections: [
-    { id: 'generos', part: 'genres', title: 'Gêneros' },
-    { id: 'decadas', part: 'decades', title: 'Décadas' },
-    { id: 'diretores', part: 'directors', title: 'Diretores' },
-  ],
-  /** The paired sections share one scale (#1233). */
-  shareLead: 'A parte dos filmes vistos de cada um, na mesma escala.',
-  /** A section's list of both, for a screen reader. */
-  caption: (title: string) => `${title} dos dois`,
-  /** Her share of her films: "42%", "menos de 1%". */
-  share: (value: number) =>
-    value > 0 && value < 0.005 ? '<1%' : `${Math.round(value * 100)}%`,
-  /** A genre or director outside her most watched, for a screen reader. */
-  outside: 'fora dos mais vistos',
-  /** A decade without her films, for a screen reader. */
-  noFilm: 'nenhum filme',
-  /** The one mark of an empty cell, wherever the page has one (#1455). */
-  emptyMark: '–',
-  /** An empty list as one line (#1455): "Onde mais discordam: aparece a
-   * partir de 10 filmes com nota em comum." */
-  emptyLine: (title: string, none: string) =>
-    `${title}: ${none.charAt(0).toLowerCase()}${none.slice(1)}`,
-} as const
 
 // One ranking of the Estatísticas (#620): genres, countries, a part of the crew... as bars, the most watched by films
 // or the highest rated by her mean Nota. One switch for the whole page picks which (#1289), the DS segmented control
@@ -2780,30 +2702,35 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
           </ol>
         </div>
       )}
-      {shows.finished.length > 0 && (
-        <div className="flex flex-col gap-xs">
-          <p className="font-display text-meta-strong text-ink">
-            {copy.finished}
-          </p>
-          <ul className="flex flex-col gap-2xs text-body text-ink">
-            {shows.finished.map((show) => (
-              <li key={show.showId}>
-                <AppLink
-                  href={titlePath(show.showId, 'show')}
-                  className="wrap-anywhere underline"
-                >
-                  {show.title ?? STATS.shows.outsideCatalog}
-                </AppLink>
-                <span className="text-meta text-ink-2 tabular-nums">
-                  {' · '}
-                  {shortDate(show.date, Number(show.date.slice(0, 4)))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <FinishedChapter shows={shows} />
     </Chapter>
+  )
+}
+
+function FinishedChapter({ shows }: { shows: YearStory['shows'] }) {
+  if (!shows.finished.length) return null
+  return (
+    <div className="flex flex-col gap-xs">
+      <p className="font-display text-meta-strong text-ink">
+        {YEAR_IN_REVIEW.shows.finished}
+      </p>
+      <ul className="flex flex-col gap-2xs text-body text-ink">
+        {shows.finished.map((show) => (
+          <li key={show.showId}>
+            <AppLink
+              href={titlePath(show.showId, 'show')}
+              className="wrap-anywhere underline"
+            >
+              {show.title ?? STATS.shows.outsideCatalog}
+            </AppLink>
+            <span className="text-meta text-ink-2 tabular-nums">
+              {' · '}
+              {shortDate(show.date, Number(show.date.slice(0, 4)))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -3143,25 +3070,25 @@ export function GroupStatsSections({
 /** The 10 most swapped films, each with who swapped it (#1428). */
 function MostSwapped({
   stats,
+  yearly = false,
   covers,
   name,
 }: {
-  stats: GroupStats
+  stats: Pick<GroupStats, 'mostSwapped'>
+  yearly?: boolean
   covers: GroupStatsPage['covers']
   name: (n: string) => string
 }) {
   if (stats.mostSwapped.length === 0) return null
+  const copy = yearly ? GROUP_YEAR_IN_REVIEW.swapped : GROUP_STATS.swapped
+  const films = yearly ? stats.mostSwapped : stats.mostSwapped.slice(0, 10)
   return (
-    <Panel
-      id="trocados"
-      title={GROUP_STATS.swapped.title}
-      lead={GROUP_STATS.swapped.lead}
-    >
+    <Panel id="trocados" title={copy.title} lead={copy.lead}>
       <BarList
-        caption={GROUP_STATS.swapped.caption}
-        items={stats.mostSwapped.slice(0, 10).map((s) => ({
+        caption={copy.caption}
+        items={films.map((s) => ({
           label: s.title ?? GROUP_STATS.chosen.untitled,
-          detail: GROUP_STATS.swapped.by(s.by.map((b) => name(b.name))),
+          detail: copy.by(s.by.map((b) => name(b.name))),
           value: s.count,
           poster: covers[s.film] ?? null,
         }))}
@@ -3568,25 +3495,7 @@ function Story({ review, covers, members }: StoryProps) {
         />
       )}
       <Bets bets={review.bets} members={members} />
-      {review.mostSwapped.length > 0 && (
-        <Panel
-          id="trocados"
-          title={GROUP_YEAR_IN_REVIEW.swapped.title}
-          lead={GROUP_YEAR_IN_REVIEW.swapped.lead}
-        >
-          <BarList
-            caption={GROUP_YEAR_IN_REVIEW.swapped.caption}
-            items={review.mostSwapped.map((s) => ({
-              label: s.title ?? GROUP_YEAR_IN_REVIEW.chosen.untitled,
-              detail: GROUP_YEAR_IN_REVIEW.swapped.by(
-                s.by.map((b) => name(b.name)),
-              ),
-              value: s.count,
-              poster: covers[s.film] ?? null,
-            }))}
-          />
-        </Panel>
-      )}
+      <MostSwapped stats={review} covers={covers} name={name} yearly />
     </div>
   )
 }

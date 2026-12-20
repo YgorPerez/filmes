@@ -460,7 +460,6 @@ export function finderClient(request: Request) {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
     },
-    /** Her Perfil and Histórico on the Casa's TV, as her followers see them (#2155). */
     async socialStats(
       this: void,
       person: string,
@@ -475,15 +474,23 @@ export function finderClient(request: Request) {
         }),
       )
     },
-    async socialProfile(person: string) {
-      const page = (await request('perfil', { person })) as TvProfile
+    /** Her Perfil and Histórico on the Casa's TV, in the public preview or her own view. */
+    async socialProfile(person: string, personal = false) {
+      const page = (await request('perfil', {
+        person,
+        ...(personal && { personal }),
+      })) as TvProfile
       if (!page?.profile?.profile || !Array.isArray(page.history?.items))
         throw new Error('Invalid profile response')
       return page
     },
-    /** One of her public Listas on the Casa's TV (#2155). */
-    async socialList(person: string, id: string) {
-      const page = (await request('lista', { person, id })) as ListView
+    /** One of her Listas in the same view as the page that opened it. */
+    async socialList(person: string, id: string, personal = false) {
+      const page = (await request('lista', {
+        person,
+        id,
+        ...(personal && { personal }),
+      })) as ListView
       if (!Array.isArray(page?.list?.items))
         throw new Error('Invalid list response')
       return page

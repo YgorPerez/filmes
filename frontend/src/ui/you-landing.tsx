@@ -1,3 +1,6 @@
+import { useRouter } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { Avatar } from './ds/avatar'
 import { Updates } from './updates'
 import { InstallRow } from './install-sheet'
 import { HISTORY_PATH, BLOCKED_PATH } from '#/content/person-action'
@@ -23,12 +26,20 @@ const perfil = (handle: string) => `/u/${encodeURIComponent(handle)}`
 
 /** "Amigos e privacidade": her follows, how a follower sees her, the
  * Pessoas and Bloqueados, folded under her Perfil (#1976). */
-function FriendsPrivacy({ handle }: { handle: string }) {
+function FriendsPrivacy({
+  handle,
+  visibility,
+}: {
+  handle: string
+  visibility: boolean | null
+}) {
   const profile = perfil(handle)
   const items = [
     { href: `${profile}/seguindo`, label: friends.following },
     { href: `${profile}/seguidores`, label: friends.followers },
-    { href: followerViewPath(handle), label: friends.asFollower },
+    ...(visibility
+      ? [{ href: followerViewPath(handle), label: friends.asFollower }]
+      : []),
     { href: '/pessoas', label: friends.people },
     { href: BLOCKED_PATH, label: friends.blocked },
   ]
@@ -48,6 +59,13 @@ function FriendsPrivacy({ handle }: { handle: string }) {
             className="shrink-0 text-fg-2 transition-[rotate] duration-(--duration-state) group-open:rotate-180 motion-reduce:transition-none"
           />
         </summary>
+        {!visibility && (
+          <p className="px-4 py-2 text-body-m text-fg-2">
+            {visibility === false
+              ? 'Seu Perfil está fechado.'
+              : 'Você não tem um Perfil público.'}
+          </p>
+        )}
         <ul className="pl-4">
           {items.map((item) => (
             <li key={item.href} className="border-t border-line">
@@ -63,7 +81,17 @@ function FriendsPrivacy({ handle }: { handle: string }) {
 /** Her record: Histórico, Listas, Estatísticas, Perfil, Amigos and Casas.
  * The longest list owns the right column on a desktop, so her settings sit
  * under her taste with no hole between (#1427). */
-function RecordLinks({ handle, stats }: { handle: string; stats: string }) {
+function RecordLinks({
+  handle,
+  stats,
+  review,
+  visibility,
+}: {
+  handle: string
+  stats: string
+  review: string | null
+  visibility: boolean | null
+}) {
   return (
     <div className="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1">
       <LinkList
@@ -72,16 +100,47 @@ function RecordLinks({ handle, stats }: { handle: string; stats: string }) {
           { href: HISTORY_PATH, ...you.history },
           { href: '/listas', ...you.lists },
           { href: stats, ...you.stats },
-          { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
+          ...(review ? [{ href: review, label: 'Retrospectiva' }] : []),
+          ...(visibility !== null
+            ? [{ href: perfil(handle), ...you.profile }]
+            : []),
         ]}
       >
-        <FriendsPrivacy handle={handle} />
+        <FriendsPrivacy handle={handle} visibility={visibility} />
         <li className="border-t border-line">
           <LinkRow item={{ href: '/casas', ...you.households }} />
         </li>
       </LinkList>
     </div>
   )
+}
+
+// Back reuses the history entry that opened the shortcut.
+let previous: { key: string; handle: string; href: string } | undefined
+function useShortcutFocus(handle: string) {
+  const router = useRouter()
+  useEffect(() => {
+    const key = router.state.location.state.__TSR_key
+    if (!key) return
+    if (previous && previous.key === key && previous.handle === handle) {
+      const href = previous.href
+      const link = Array.from(
+        document.querySelectorAll<HTMLAnchorElement>('main a'),
+      ).find((a) => a.href === href)
+      const fold = link?.closest('details')
+      if (fold) fold.open = true
+      link?.focus()
+    }
+    const remember = (event: MouseEvent) => {
+      const link =
+        event.target instanceof Element
+          ? event.target.closest<HTMLAnchorElement>('main a')
+          : null
+      if (link) previous = { key, handle, href: link.href }
+    }
+    document.addEventListener('click', remember, true)
+    return () => document.removeEventListener('click', remember, true)
+  }, [handle, router])
 }
 
 /** Você, the one menu of her own places (#1419): her name and e-mail,
@@ -94,6 +153,9 @@ function RecordLinks({ handle, stats }: { handle: string; stats: string }) {
  * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
  * Conta are here only). */
 export function YouLanding({
+  avatar,
+  visibility,
+  review,
   name,
   email,
   handle,
@@ -101,6 +163,9 @@ export function YouLanding({
   admin,
   pushFailing,
 }: {
+  avatar: string | undefined
+  visibility: boolean | null
+  review: string | null
   name: string
   email: string
   /** Her Perfil's handle (her slug). */
@@ -111,11 +176,21 @@ export function YouLanding({
   /** The push keeps failing: Operações says so, for an admin. */
   pushFailing: boolean
 }) {
+  useShortcutFocus(handle)
   return (
     <Landing
       title={name}
       lead={
         <>
+          <Avatar
+            named
+            person={{
+              name,
+              color: 1,
+              initial: name.slice(0, 1).toUpperCase(),
+              ...(avatar && { id: avatar }),
+            }}
+          />{' '}
           <span className="sr-only">{you.signedInAs} </span>
           {email}
         </>
@@ -125,7 +200,12 @@ export function YouLanding({
         title={you.taste}
         items={[{ href: '/meu-gosto', ...you.myTaste }]}
       />
-      <RecordLinks handle={handle} stats={stats} />
+      <RecordLinks
+        handle={handle}
+        stats={stats}
+        review={review}
+        visibility={visibility}
+      />
       <div className="flex flex-col gap-6">
         <LinkList
           title={you.settings}

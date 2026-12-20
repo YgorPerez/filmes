@@ -1442,9 +1442,13 @@ await test('the TV asks for her Perfil and a Lista with her person, and refuses 
   assert.equal(perfil.profile.profile.name, 'Bruno')
   const list = await client.socialList('bruno', '0123456789')
   assert.equal(list.name, 'Bruno')
+  await client.socialProfile('iara', true)
+  await client.socialList('iara', '0123456789', true)
   assert.deepEqual(asked, [
     ['perfil', { person: 'bruno' }],
     ['lista', { person: 'bruno', id: '0123456789' }],
+    ['perfil', { person: 'iara', personal: true }],
+    ['lista', { person: 'iara', id: '0123456789', personal: true }],
   ])
   const broken = finderClient(async () => ({ profile: null }))
   await assert.rejects(broken.socialProfile('bruno'))

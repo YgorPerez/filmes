@@ -91,10 +91,7 @@ async function ownStats(
     { owner: person },
   )
   return result.exitCode === 0
-    ? json({
-        ...personalStatsOf(result.output, year),
-        name: name,
-      })
+    ? json({ ...personalStatsOf(result.output, year), name })
     : json({ error: 'unavailable' }, 503)
 }
 
@@ -114,8 +111,7 @@ function validYear(year: unknown): year is number | null {
 
 const answer = viewRefusal
 
-/** Perfil, Listas and Histórico keep the follower view (#2155). Estatísticas
- * use the active profile's Conta after the Casa's PIN check (#2367). */
+/** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
 export const TV_SOCIAL: Readonly<
   Record<'perfil' | 'lista' | 'estatisticas', Play>
 > = {
@@ -148,21 +144,27 @@ export const TV_SOCIAL: Readonly<
     return ownStats(engine, person, viewer.output.name, selected, year)
   },
 
-  perfil: async (engine, token, { person }) => {
+  perfil: async (engine, token, { person, personal }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
+    const as = personal === true ? 'self' : 'follower'
     const [profile, history] = await Promise.all([
-      profilePage(engine, shown, shown, 'follower'),
-      historyPage(engine, shown, shown, undefined, 'follower'),
+      profilePage(engine, shown, shown, as),
+      historyPage(engine, shown, shown, undefined, as),
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },
-  lista: async (engine, token, { person, id }) => {
+  lista: async (engine, token, { person, id, personal }) => {
     if (typeof id !== 'string' || !LIST_ID.test(id))
       return json({ error: 'invalid_request' }, 400)
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
-    const list = await publicList(engine, shown, id, null)
+    const list = await publicList(
+      engine,
+      shown,
+      id,
+      personal === true ? shown : null,
+    )
     return answer(list) ?? json(list)
   },
 }
