@@ -95,7 +95,13 @@ export const ownerQuery = {
 
 /** `readOwner`'s answer: the Dono's public fields, or null without one. */
 export const ownerView = (
-  owner: { name: string; person: string; admin: boolean; email: string } | null,
+  owner: {
+    name: string
+    person: string
+    admin: boolean
+    email: string
+    theme?: 'light' | 'dark' | 'system'
+  } | null,
 ) =>
   owner
     ? {
@@ -103,6 +109,7 @@ export const ownerView = (
         person: owner.person,
         admin: owner.admin,
         email: owner.email,
+        ...(owner.theme && { theme: owner.theme }),
       }
     : null
 

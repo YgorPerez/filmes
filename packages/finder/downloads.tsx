@@ -1,6 +1,7 @@
 import optionsContract from './download-options.json' with { type: 'json' }
 import { EstimateBar } from './estimate-bar'
 import { useState } from 'react'
+import { useColors } from './palette'
 import { theme } from './theme'
 import { Modal, ScrollView, Text, View, Switch } from 'react-native'
 import type {
@@ -55,6 +56,7 @@ export function Library({
   retry: (id: string) => Promise<void>
   play: (id: string) => void
 }) {
+  const color = useColors()
   const [error, fail] = useState(false)
   return (
     <>
@@ -90,7 +92,7 @@ export function Library({
               accessibilityLiveRegion="polite"
               className={body}
               style={{
-                color: failed ? theme.color.error : theme.color.markInk,
+                color: failed ? color.error : color.markInk,
               }}
             >
               {failed

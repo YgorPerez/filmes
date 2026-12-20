@@ -6,6 +6,14 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  [data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  [data-theme='light'] {
+    color-scheme: light;
+  }
+
   /* What is scrolled into view or focused stops above the fixed bars
    * (#921): the phone's tabs, or a screen's own action bar, whose height
    * the app shell measures into `--action-bar-room`. */

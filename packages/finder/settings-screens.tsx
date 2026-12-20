@@ -11,9 +11,10 @@ import {
   optionLabel,
   type PlaybackPreferences,
 } from './settings'
+import { useColors } from './palette'
 import { theme } from './theme'
 
-const hint = { ...theme.text.bodyM, color: theme.color.fg2 }
+const hint = 'text-body-m text-fg-2'
 
 /** The avatar menu: Perfil and Conta e aparelho, then what the caller adds
  * (switching profile, from the shelves). */
@@ -53,7 +54,7 @@ export function SettingsMenu({
       ].map(([area, go], index) => (
         <Choice key={area.title} preferred={index === 0} onPress={go}>
           <Text className={label}>{area.title}</Text>
-          <Text style={hint}>{area.lead}</Text>
+          <Text className={hint}>{area.lead}</Text>
         </Choice>
       ))}
       {children}
@@ -81,11 +82,11 @@ function Picker({
         }}
       >
         <View
+          className="bg-raised"
           style={{
             width: '100%',
             maxWidth: 620,
             maxHeight: '90%',
-            backgroundColor: theme.color.raised,
             borderTopLeftRadius: theme.radius.lg,
             borderTopRightRadius: theme.radius.lg,
             padding: 16,
@@ -132,11 +133,11 @@ export function PlaybackSettings({
   return (
     <View style={{ gap: 8 }}>
       <Text accessibilityRole="header" className={label}>
-        Áudio e legendas
+        Tema, áudio e legendas
       </Text>
       {PLAYBACK_CHOICES.map((item) => {
         const [field, title, options] = item
-        const value = optionLabel(options, playback[field])
+        const value = optionLabel(options, playback[field] ?? 'system')
         return (
           <Choice
             key={field}
@@ -147,7 +148,7 @@ export function PlaybackSettings({
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
             >
               <View style={{ flex: 1 }}>
-                <Text style={hint}>{title}</Text>
+                <Text className={hint}>{title}</Text>
                 <Text className={label}>{value}</Text>
               </View>
               <Text accessible={false} className={label}>
@@ -160,7 +161,7 @@ export function PlaybackSettings({
       {choice && (
         <Picker title={choice[1]} close={close}>
           {choice[2].map(([value, title]) => {
-            const selected = playback[choice[0]] === value
+            const selected = (playback[choice[0]] ?? 'system') === value
             return (
               <Choice
                 key={value}
@@ -201,6 +202,7 @@ export function PreferenceSwitch({
   on: boolean
   toggle: () => void
 }) {
+  const color = useColors()
   return (
     <Choice quiet accessibilityLabel={title} checked={on} onPress={toggle}>
       <View
@@ -215,8 +217,8 @@ export function PreferenceSwitch({
           accessible={false}
           focusable={false}
           value={on}
-          trackColor={{ true: theme.color.brand, false: theme.color.lifted }}
-          thumbColor={theme.color.fg}
+          trackColor={{ true: color.brand, false: color.lineStrong }}
+          thumbColor={color.fg}
         />
       </View>
     </Choice>
@@ -256,7 +258,7 @@ export function AvatarSettings({
       }}
     >
       {face}
-      <Text numberOfLines={1} style={{ ...hint, textAlign: 'center' }}>
+      <Text numberOfLines={1} className={hint + ' text-center'}>
         {current === id ? '✓ ' : ''}
         {title}
       </Text>
@@ -293,7 +295,7 @@ export function AvatarSettings({
           </View>
           {avatarGroups().map(({ group, title, avatars }) => (
             <View key={group} style={{ gap: 8 }}>
-              <Text style={hint}>{title}</Text>
+              <Text className={hint}>{title}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {avatars.map(({ id, name }) =>
                   tile(
@@ -393,7 +395,7 @@ export function QualitySettings({
         As fontes acima dela ficam por último. Vale só para este aparelho.
       </Text>
       {value === undefined ? (
-        <Text style={hint}>Lendo a qualidade…</Text>
+        <Text className={hint}>Lendo a qualidade…</Text>
       ) : (
         MAX_QUALITIES.map(([quality, title]) => (
           <Choice

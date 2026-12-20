@@ -12,6 +12,7 @@ import { lazy, Suspense } from 'react'
 import css from '../styles.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
+import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
@@ -109,6 +110,7 @@ function ContentFirstHead() {
 }
 
 function Root() {
+  const { owner } = Route.useRouteContext()
   const { pathname } = useLocation()
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
   const contentFirst =
@@ -120,7 +122,11 @@ function Root() {
   useTrackCameFrom()
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
-    <html lang="pt-BR" suppressHydrationWarning>
+    <html
+      lang="pt-BR"
+      data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
+      suppressHydrationWarning
+    >
       <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
         <Intro />

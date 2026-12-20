@@ -19,6 +19,7 @@ import { SubtitleLanguages } from '#/ui/subtitle-languages'
 import {
   LANGUAGES,
   PREFERRED_AUDIO,
+  THEME_OPTIONS,
   PLAYBACK_QUALITIES,
 } from '@filmes/finder/settings'
 import { SubtitleAppearanceFields } from '#/ui/subtitle-appearance-fields'
@@ -114,6 +115,18 @@ function PlaybackSettings({
       >
         {(busy) => (
           <>
+            <Section
+              id="tema"
+              title="Tema"
+              lead="O catálogo, as páginas de títulos, o player e a TV ficam sempre no tema escuro."
+            >
+              <SelectField
+                name="tema"
+                label="Tema no celular e na web"
+                options={options(THEME_OPTIONS)}
+                defaultValue={values.theme ?? 'system'}
+              />
+            </Section>
             <AudioSection values={values} />
             <SubtitleSection values={values} />
             <AppearanceSection values={values} />

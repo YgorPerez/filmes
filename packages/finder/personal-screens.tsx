@@ -3,7 +3,7 @@ import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { body, codeStyle, heading, surface, alert } from './cinema'
+import { body, codeStyle, heading, alert } from './cinema'
 import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
 import type { PageEvent } from './page-cache'
@@ -295,16 +295,14 @@ export function PersonalArea({
       return (
         <View accessibilityState={{ busy: true }} style={{ gap: 12 }}>
           <View
+            className="bg-sunken"
             style={{
               width: '60%',
               height: 32,
-              backgroundColor: surface,
               borderRadius: 6,
             }}
           />
-          <View
-            style={{ height: 96, backgroundColor: surface, borderRadius: 8 }}
-          />
+          <View className="h-24 rounded-sm bg-sunken" />
         </View>
       )
     case 'error':

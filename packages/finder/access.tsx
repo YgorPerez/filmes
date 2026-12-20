@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { useColors } from './palette'
 import { theme } from './theme'
-import { ink, body, heading, surface, accent, alert } from './cinema'
+import { ink, body, heading, alert } from './cinema'
 import {
   DeviceEventEmitter,
   Image,
@@ -202,11 +203,11 @@ export function Credential({
     <TextInput
       accessibilityLabel={title}
       placeholder={title}
-      placeholderTextColor={theme.color.fg2}
+      placeholderTextColorClassName="accent-fg-2"
       autoFocus={television}
       secureTextEntry={secret}
       keyboardType={limit === 4 ? 'number-pad' : 'default'}
-      selectionColor={accent}
+      selectionColorClassName="accent-brand-ink"
       autoCapitalize="none"
       autoCorrect={false}
       maxLength={limit ?? (secret ? 128 : 48)}
@@ -215,13 +216,11 @@ export function Credential({
       returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit}
       onBlur={() => setEditing(false)}
-      className={label}
+      className={label + ' bg-sunken border-line-strong'}
       style={{
         minHeight: 52,
         padding: 12,
-        backgroundColor: surface,
         borderWidth: 1,
-        borderColor: theme.color.lineStrong,
         borderRadius: theme.radius.md,
         alignSelf: 'stretch',
       }}
@@ -373,6 +372,7 @@ export function Viewers({
   // focused Continuar flush with the screen's edge, outside the safe area.
   reveal?: () => void
 }) {
+  const color = useColors()
   useEffect(() => {
     if (!television || !reveal) return
     const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
@@ -449,7 +449,7 @@ export function Viewers({
               style={{
                 fontSize: 14,
                 textAlign: 'center',
-                color: selected ? theme.color.brandInk : theme.color.fg2,
+                color: selected ? color.brandInk : color.fg2,
               }}
             >
               {chooser ? 'Escolhe' : selected ? '✓ Junto' : 'Incluir'}

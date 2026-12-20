@@ -52,6 +52,7 @@ function isPosition(value: unknown): value is SubtitlePosition {
 
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
+  readonly theme?: 'light' | 'dark' | 'system'
   readonly preferredAudioLanguage: AudioLanguage | 'original'
   readonly fallbackAudioLanguage: AudioLanguage
   readonly subtitleLanguage: AudioLanguage
@@ -215,6 +216,14 @@ export const checkPlaybackProfile = (
     previous,
   )
   if (typeof fallbacks === 'string') return fallbacks
+  const { theme = previous.theme } = profile
+  if (
+    theme !== undefined &&
+    theme !== 'light' &&
+    theme !== 'dark' &&
+    theme !== 'system'
+  )
+    return 'tema inválido (use system, light ou dark)'
   const toggles = checkToggles(profile, previous)
   if (typeof toggles === 'string') return toggles
   if (typeof profile['subtitlesOnlyWhenAudioDiffers'] !== 'boolean')
@@ -230,6 +239,7 @@ export const checkPlaybackProfile = (
     fallbackAudioLanguage: profile['fallbackAudioLanguage'],
     subtitleLanguage: profile['subtitleLanguage'],
     subtitleFallbacks: fallbacks,
+    ...(theme && { theme }),
     ...toggles,
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],
