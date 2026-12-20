@@ -259,6 +259,9 @@ const Count = Schema.Int
 export const OWN_TAG_POSITIONS = 50
 
 const Weights = Schema.Struct({
+  title_search: Schema.Struct({
+    years_per_tenfold_votes: Schema.Finite.check(Schema.isGreaterThan(0)),
+  }),
   strength: Schema.Struct({
     multiplier: Schema.Struct({
       strong: Weight,

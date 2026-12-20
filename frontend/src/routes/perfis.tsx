@@ -1,3 +1,4 @@
+import { useShowControls } from '#/ui/show-controls'
 import {
   createWebDiscovery,
   forgetLastViewers,
@@ -27,7 +28,7 @@ import {
 } from '@filmes/finder/title-page'
 import { cardInfo } from '@filmes/finder/home'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
-import { EpisodeLead, EpisodeAction, FilmPlayer } from '#/ui/film-watch'
+import { EpisodeAction, FilmPlayer } from '#/ui/film-watch'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { useCount } from '#/ui/list-filters'
 import { TriChip } from '#/ui/ds/chip'
@@ -538,24 +539,45 @@ function CasaPlayer({
     position: 0,
     profile: chooser.playbackProfile,
   }
-  if (item.kind !== 'show')
+  return (
+    <>
+      {item.kind === 'show' ? (
+        <CasaShow details={details} selected={selected} playback={playback} />
+      ) : (
+        <FilmPlayer {...playback} />
+      )}
+      {item.kind !== 'show' && details}
+      {remove}
+    </>
+  )
+}
+
+function CasaShow({
+  details,
+  selected,
+  playback,
+}: {
+  selected: NonNullable<View['selected']>
+  details: React.ReactNode
+  playback: ComponentProps<typeof CasaEpisodes>['playback']
+}) {
+  const item = playback.details
+  if (!selected.seasons.length)
     return (
       <>
-        <FilmPlayer {...playback} />
-        {remove}
         {details}
+        <p>Nenhum episódio disponível nesta Casa.</p>
+        {item.synopsis && <p className="line-clamp-5">{item.synopsis}</p>}
       </>
     )
   return (
-    <>
-      {remove}
-      {details}
-      <CasaEpisodes
-        playback={playback}
-        seasons={selected.seasons}
-        resume={resumeNow ? item.episode?.episode : undefined}
-      />
-    </>
+    <CasaEpisodes
+      details={details}
+      viewerProgress={selected.viewerProgress}
+      playback={playback}
+      seasons={selected.seasons}
+      resume={playback.resumeNow ? item.episode?.episode : undefined}
+    />
   )
 }
 
@@ -608,25 +630,16 @@ function RemoveFromContinue({
   )
 }
 
-function casaLead(
-  seasons: NonNullable<View['selected']>['seasons'],
-  item: Film,
-) {
-  const interrupted = seasons
-    .flatMap((season) => season.episodes)
-    .find((episode) => episode.episode === item.episode?.episode)
-  return {
-    start: interrupted ?? seasons[0]?.episodes[0],
-    interrupted: !!interrupted,
-  }
-}
-
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
+  details,
+  viewerProgress,
   playback,
   seasons,
   resume,
 }: {
+  details: React.ReactNode
+  viewerProgress: NonNullable<View['selected']>['viewerProgress']
   playback: Omit<
     ComponentProps<typeof EpisodeAction>,
     'playing' | 'select' | 'episode' | 'advance'
@@ -636,11 +649,47 @@ function CasaEpisodes({
   seasons: NonNullable<View['selected']>['seasons']
   resume: string | undefined
 }) {
-  if (!seasons.length) return <p>Nenhum episódio disponível nesta Casa.</p>
-  const lead = casaLead(seasons, playback.details)
+  const item = playback.details
+  const show = useShowControls(
+    seasons.flatMap((s) => s.episodes),
+    viewerProgress && {
+      ...viewerProgress,
+      interrupted: item.position ? item.episode?.episode : undefined,
+    },
+  )
+  return (
+    <>
+      {show.controls}
+      {details}
+      {item.synopsis && <p className="line-clamp-5">{item.synopsis}</p>}
+      <section
+        data-seasons={show.seasons}
+        tabIndex={-1}
+        aria-label="Temporadas"
+        className="flex flex-col gap-4"
+      >
+        <CasaEpisodePicker
+          selection={show.selection}
+          resume={resume}
+          seasons={seasons}
+          playback={playback}
+        />
+      </section>
+    </>
+  )
+}
+
+function CasaEpisodePicker({
+  selection,
+  resume,
+  seasons,
+  playback,
+}: Omit<ComponentProps<typeof CasaEpisodes>, 'viewerProgress' | 'details'> & {
+  selection: ReturnType<typeof useShowControls>['selection']
+}) {
   return (
     <EpisodePicker
-      lead={(select) => !resume && <EpisodeLead {...lead} select={select} />}
+      selection={selection}
       resume={resume}
       seasons={seasons}
       season={(number, children) => (
@@ -650,7 +699,11 @@ function CasaEpisodes({
         </section>
       )}
       row={(episode, playing, select, advance) => (
-        <li key={episode.episode} className="flex flex-col gap-2">
+        <li
+          id={episode.episode}
+          key={episode.episode}
+          className="flex flex-col gap-2"
+        >
           <h3 className="text-title-s">
             {episode.code} · {episode.title}
           </h3>

@@ -4,6 +4,7 @@ import { finderClient } from './client.ts'
 import {
   TITLE_PAGE,
   titleShortcuts,
+  showAction,
   breakdownLines,
   offerGroups,
   type WatchOffers,
@@ -112,4 +113,28 @@ await test('shortcuts keep the unavailable offer and omit absent facts and cast'
     }),
     ['watch', 'why', 'cast', 'ficha'],
   )
+})
+
+await test('show playback identifies the available episode without assuming completion', () => {
+  const first = { episode: 'a', code: 'T1E1' }
+  const next = { episode: 'b', code: 'T2E1' }
+  const both = [first, next]
+  const fresh = { watched: [], next: 'T1E1' }
+  const following = { watched: ['a'], next: 'T2E1' }
+  const done = { watched: ['a', 'b'], next: null }
+  assert.equal(showAction(both, fresh).play?.label, 'Assistir T1E1')
+  assert.equal(showAction(both, following).play?.label, 'Assistir T2E1')
+  assert.equal(
+    showAction([{ episode: 'c', code: 'T2E2' }], following).play?.label,
+    'Assistir T2E2',
+  )
+  assert.equal(
+    showAction(both, { ...done, interrupted: 'a' }).play?.label,
+    'Continuar T1E1',
+  )
+  assert.equal(showAction(both, done).caughtUp, true)
+  assert.equal(showAction([], done).caughtUp, false)
+  assert.equal(showAction(both, undefined).caughtUp, false)
+  assert.equal(showAction([first], following).caughtUp, true)
+  assert.equal(showAction(both, { next: null, watched: ['b'] }).caughtUp, false)
 })

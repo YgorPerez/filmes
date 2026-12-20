@@ -81,13 +81,13 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
     }
 
     /** Opens the torrent the server chose and gives the URL the player reads. Blocks. */
-    fun open(torrent: JSONObject): String {
+    fun open(torrent: JSONObject, onCall: (okhttp3.Call) -> Unit = {}): String {
         val hash = torrent.getString("infoHash").lowercase()
         require(hash.matches(Regex("[0-9a-f]{40}")))
         val index = if (torrent.isNull("fileIdx")) null else torrent.getInt("fileIdx")
         val root = hold(hash)
         try {
-            val file = create(root, hash, index, torrent.optJSONArray("trackers"))
+            val file = create(root, hash, index, torrent.optJSONArray("trackers"), onCall)
             return root.newBuilder().addPathSegment(hash).addPathSegment(file.toString()).build().toString()
         } catch (error: Exception) {
             close(hash)
@@ -95,7 +95,7 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
         }
     }
 
-    private fun create(root: HttpUrl, hash: String, index: Int?, trackers: JSONArray?): Int {
+    private fun create(root: HttpUrl, hash: String, index: Int?, trackers: JSONArray?, onCall: (okhttp3.Call) -> Unit): Int {
         val sources = JSONArray()
         for (i in 0 until (trackers?.length() ?: 0)) sources.put("tracker:" + trackers!!.getString(i))
         sources.put("dht:$hash")
@@ -105,7 +105,7 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
             .put("guessFileIdx", index == null)
         val request = Request.Builder().url(root.newBuilder().addPathSegment(hash).addPathSegment("create").build())
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        http.newCall(request).execute().use { reply ->
+        http.newCall(request).also(onCall).execute().use { reply ->
             if (!reply.isSuccessful) throw TorrentUnavailable("create ${reply.code}")
             val stats = JSONObject(reply.body!!.string())
             val files = stats.optJSONArray("files")?.length() ?: 0
