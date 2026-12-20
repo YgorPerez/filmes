@@ -226,3 +226,49 @@ test('Quero ver and a Nota in the sheet update the release cover', async ({
   await page.reload()
   await expect(cover.getByText('Já vi · 7 de 10')).toBeVisible()
 })
+
+test(
+  'an added film opens from its cover with only the sections it has',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos')
+    const cover = page.getByRole('link', {
+      name: 'Guardiões: Hora Final',
+      exact: true,
+    })
+    await reactHydrated(cover)
+    await cover.click()
+    const sheet = page.getByRole('dialog', { name: 'Filme' })
+    await expect(sheet.getByText('Dana Whitfield')).toBeVisible()
+    await snap(page, info, 'added-sheet', sheet)
+    await expect(sheet.locator('#por-que')).toHaveCount(0)
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/filme\/tt9200601$/)
+    await expect(
+      page.getByRole('heading', { name: 'Guardiões: Hora Final', level: 1 }),
+    ).toBeVisible()
+    await expect(
+      page.getByText(/Os últimos guardiões de uma cidade/),
+    ).toBeVisible()
+    await expect(page.getByText('Dana Whitfield')).toBeVisible()
+    await expect(page.getByText(/2h11.*Ficção científica/)).toBeVisible()
+    await expect(page.locator('#por-que, a[href="#por-que"]')).toHaveCount(0)
+    await expect(
+      page.getByText(/0 votos|Ainda não sabemos o suficiente do seu gosto/),
+    ).toHaveCount(0)
+    await snap(page, info, 'added-page')
+  },
+)
+
+test('a visitor reads an added film without signing in', async ({ page }) => {
+  await page.goto('/lancamentos')
+  await page.goto('/filme/tt9200602')
+  await expect(
+    page.getByText('Uma astronauta perdida tenta voltar para casa.'),
+  ).toBeVisible()
+  await expect(page.getByText('Iris Okafor')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Entrar', exact: true }).first(),
+  ).toBeVisible()
+})

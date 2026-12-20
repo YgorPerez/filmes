@@ -13,6 +13,7 @@ import {
   Tmdb,
   TMDB_NAME,
   type Extras,
+  type MovieSheet,
   type TmdbCollection,
   type TmdbKeyword,
   TMDB_ATTRIBUTION,
@@ -32,8 +33,9 @@ import {
   type Dump,
   TMDB_EXTRAS,
 } from './dumps.ts'
-import { text, numOrNull } from '../sqlite/row.ts'
+import { text, num, numOrNull } from '../sqlite/row.ts'
 import {
+  belowFilmFloor,
   CLASSIND,
   TMDB_CLASSIND,
   CLASSIND_BADGES,
@@ -569,8 +571,8 @@ export const storedExtras = (db: Connection, films: readonly string[]) =>
 
 /** A Wikidata entity as the Ficha names it. */
 export interface DetailEntity {
-  /** The QID. */
-  readonly id: string
+  /** The QID, absent for a name supplied only by TMDB. */
+  readonly id: string | null
   /** The label in `pt`, else `en`, else `mul`, else the entity's own. */
   readonly name: string
 }
@@ -673,7 +675,7 @@ const edgesOf = (rows: readonly Row[]) => {
 }
 
 const castOf = (principals: readonly Row[], edges: readonly DetailEntity[]) => {
-  const seen = new Set<string>()
+  const seen = new Set<string | null>()
   return [...principals.map(entity), ...edges].filter((member) => {
     if (seen.has(member.id)) return false
     seen.add(member.id)
@@ -750,7 +752,7 @@ const detailRows = Effect.fnUntraced(function* (
   const ids = JSON.stringify(films)
   const info = byFilm(
     yield* db.all(
-      `SELECT f.id AS filme_id, f.duracao_min,
+      `SELECT f.id AS filme_id, f.duracao_min, f.votos, f.kind,
       EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id=f.id) AS genome
       FROM filmes f WHERE f.id ${within}`,
       ids,
@@ -882,7 +884,8 @@ const catalogDetails = (
           backdrop: null,
           attributions: [],
         }
-        return [details, extras.get(film)] as const
+        const belowFloor = belowFilmFloor(text(row, 'kind'), num(row, 'votos'))
+        return [details, extras.get(film), belowFloor] as const
       }),
     )
   })
@@ -945,6 +948,57 @@ const withExtras = (
   }
 }
 
+const regions = new Intl.DisplayNames('pt-BR', { type: 'region' })
+const languages = new Intl.DisplayNames('pt-BR', { type: 'language' })
+const unlinked = (name: string): DetailEntity => ({ id: null, name })
+
+/** A rebuild can already have populated some fields from the dumps. */
+const fillDetails = (
+  details: FilmDetails,
+  movie: MovieSheet | null,
+): FilmDetails => {
+  if (!movie) return details
+  const { crew, countries, originalLanguages } = details
+  return {
+    ...details,
+    runtime:
+      details.runtime ??
+      (movie.runtime ? sessionDuration(movie.runtime) : null),
+    countries: countries.length
+      ? countries
+      : movie.countries.map((code) => unlinked(regions.of(code) ?? code)),
+    originalLanguages:
+      originalLanguages.length || !movie.language
+        ? originalLanguages
+        : [unlinked(languages.of(movie.language) ?? movie.language)],
+    crew: crew.director.length
+      ? crew
+      : { ...crew, director: movie.directors.map(unlinked) },
+    attributions: [TMDB_ATTRIBUTION],
+  }
+}
+
+export const detailsWithMovies = (request: FilmDetailsRequest) =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const tmdb = yield* Tmdb
+    const labels = yield* tagLabels
+    const found = yield* sqlite.read((db) =>
+      catalogDetails(db, request.films, labels),
+    )
+    return yield* Effect.forEach(found, ([details, stored, belowFloor]) =>
+      Effect.gen(function* () {
+        const extras =
+          stored === undefined ? yield* tmdb.extras(details.id) : stored
+        const movie = belowFloor ? yield* tmdb.movieSheet(details.id) : null
+        return {
+          details: fillDetails(withExtras(details, extras), movie),
+          movie,
+        }
+      }),
+    )
+  })
+
 /** The Ficha técnica of each film, in the order asked. Fails
  * `unknown_target` on an id out of the Catalog. */
 export const filmDetails = (
@@ -954,17 +1008,6 @@ export const filmDetails = (
   EngineError | SqliteError,
   Sqlite | Environment | Tmdb | Run
 > =>
-  Effect.gen(function* () {
-    const sqlite = yield* Sqlite
-    const tmdb = yield* Tmdb
-    const labels = yield* tagLabels
-    const found = yield* sqlite.read((db) =>
-      catalogDetails(db, request.films, labels),
-    )
-    return yield* Effect.forEach(found, ([details, stored]) =>
-      Effect.map(
-        stored === undefined ? tmdb.extras(details.id) : Effect.succeed(stored),
-        (extras) => withExtras(details, extras),
-      ),
-    )
-  })
+  Effect.map(detailsWithMovies(request), (rows) =>
+    rows.map((row) => row.details),
+  )
