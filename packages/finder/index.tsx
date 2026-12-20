@@ -802,6 +802,20 @@ function useScreen() {
   }
 }
 
+function homeResumeState() {
+  let pending: string | undefined
+  return {
+    mark(id: string) {
+      pending = id
+    },
+    consume(id: string) {
+      const match = pending === id
+      pending = undefined
+      return match
+    },
+  }
+}
+
 function Finder() {
   const {
     screen,
@@ -856,14 +870,13 @@ function Finder() {
   // A film resumed from a Home card plays at once, and Back from the player
   // goes back to that card, as on Netflix (#2103): only a film that started
   // elsewhere (a phone, the next film) opens its page to be rated.
-  const resumedFromHome = useRef<string>(undefined)
+  const [homeResume] = useState(homeResumeState)
   useEffect(() => {
     if (!device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderPlaying',
       ({ id, title }: { id: string; title: string | null }) => {
-        const fromHome = resumedFromHome.current === id
-        resumedFromHome.current = undefined
+        const fromHome = homeResume.consume(id)
         if (!fromHome)
           setScreen((current) =>
             current.kind === 'shelf'
@@ -874,7 +887,7 @@ function Finder() {
       },
     )
     return () => listener.remove()
-  }, [setScreen])
+  }, [setScreen, homeResume])
   const scroll = useRef<ScrollView>(null)
   const offset = useRef(0)
   const page =
@@ -2053,7 +2066,7 @@ function Finder() {
               selectedRow={selectedRow}
               resume={(item, row) => {
                 setSelectedRow(row)
-                resumedFromHome.current = item.id
+                homeResume.mark(item.id)
                 view(
                   item.id,
                   shelf.unfinished?.find((f) => f.id === item.id)?.episode,

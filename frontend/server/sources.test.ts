@@ -400,3 +400,20 @@ test('A provider outage is not asked again with the next source', async () => {
   expect(resolved).toEqual({ error: 'provider_unavailable', tried: undefined })
   expect(magnets(asked)).toHaveLength(0)
 })
+
+test('Concurrent plays share only the listing and a failed lookup can be retried', async () => {
+  const streams = vi
+    .fn<() => Promise<never[]>>()
+    .mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValue([])
+  const from = [{ name: 'fixture', streams }]
+  const read = () => torrentSources(film, pt, from)
+  const results = await Promise.all([read(), read()])
+  expect(results).toEqual([
+    { error: 'provider_unavailable' },
+    { error: 'provider_unavailable' },
+  ])
+  expect(streams).toHaveBeenCalledTimes(1)
+  expect(await read()).toEqual({ choices: [] })
+  expect(streams).toHaveBeenCalledTimes(2)
+})
