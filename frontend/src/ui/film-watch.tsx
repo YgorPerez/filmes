@@ -222,7 +222,8 @@ export function FilmPlayer({
           }
         >
           <FinderPlayer
-            key={source?.next ?? 'busca'}
+            key={props.film + ':' + (source?.next ?? 'busca')}
+            film={props.film}
             source={source}
             player={player}
             profile={profile}

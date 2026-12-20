@@ -1,5 +1,6 @@
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
+import { openStorage } from './billboard-marks'
 import {
   lazy,
   Suspense,
@@ -133,6 +134,7 @@ const control = tap + ' size-11 [&_svg]:size-6'
 type PlayerControls = ReturnType<typeof usePlayer>
 
 export type FinderPlayerProps = {
+  film: string
   /** None yet: the server is still looking for one. */
   source?: Source
   player: PlayerControls
@@ -484,6 +486,7 @@ function optionRows(
   source: MenuRow,
   speed: PanelGroup,
   quality: PanelGroup,
+  picture: PanelGroup,
   appearance: MenuRow,
 ): MenuRow[] {
   const rows: Record<Exclude<PlayerOptionKey, 'remote'>, MenuRow> = {
@@ -499,6 +502,12 @@ function optionRows(
       value: chosen(quality),
       icon: <Icon name="film" size={20} />,
       list: quality,
+    },
+    picture: {
+      label: picture.label,
+      value: chosen(picture),
+      icon: <Icon name="film" size={20} />,
+      list: picture,
     },
     appearance,
     ...ACTION_ROWS,
@@ -580,6 +589,7 @@ type PanelProps = Pick<
   Props,
   'source' | 'player' | 'details' | 'episode' | 'advance'
 > & {
+  picture: PanelGroup
   kind: PanelKind
   video: HTMLVideoElement | null
   styled: ReturnType<typeof useStyledChoice>
@@ -610,6 +620,7 @@ function Panel(props: PanelProps) {
             sourceRow(props.source, player),
             speed,
             qualityGroup(player),
+            props.picture,
             appearanceRow(look.appearance, look.change, look.preview),
           )
     return (
@@ -1203,7 +1214,20 @@ function useTurnToFullscreen() {
         document.exitFullscreen().catch(() => undefined)
     }
     sideways.addEventListener('change', turned)
-    return () => sideways.removeEventListener('change', turned)
+    // Fullscreen may resize the viewport before the media query changes.
+    const resized = () => {
+      if (
+        window.innerHeight >= window.innerWidth &&
+        document.fullscreenElement &&
+        matchMedia('(pointer: coarse)').matches
+      )
+        document.exitFullscreen().catch(() => undefined)
+    }
+    window.addEventListener('resize', resized)
+    return () => {
+      window.removeEventListener('resize', resized)
+      sideways.removeEventListener('change', turned)
+    }
   }, [store])
 }
 
@@ -1311,8 +1335,10 @@ function Media({
   source,
   player,
   episode,
+  picture,
   attach,
 }: Pick<Props, 'source' | 'player' | 'episode'> & {
+  picture: string
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined
 }) {
   const label = episode
@@ -1321,7 +1347,7 @@ function Media({
   const hls = HLS.test(source.url)
   const committed = useCommittedSource(source.url, attach)
   const media = {
-    className: 'absolute inset-0 size-full bg-canvas object-contain',
+    className: 'absolute inset-0 size-full bg-subtitle-edge ' + picture,
     'aria-label': label,
     // The cues are drawn by `SubtitleCues`, in the Aparência da legenda.
     'data-own-cues': '',
@@ -1488,6 +1514,41 @@ const frameClass =
   fit +
   ' @container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
 
+const pictureModes = [
+  { value: 'object-contain', label: 'Ajustar' },
+  { value: 'object-cover', label: 'Preencher' },
+  { value: 'object-fill', label: 'Esticar' },
+] as const
+
+function usePicture(film: string): PanelGroup {
+  const key = 'finder.picture.' + film
+  const [value, setValue] = useState<string>(() => {
+    try {
+      const saved = openStorage()?.getItem(key)
+      return (
+        pictureModes.find((mode) => mode.value === saved)?.value ??
+        'object-contain'
+      )
+    } catch {
+      return 'object-contain'
+    }
+  })
+  return {
+    label: optionRowLabel('picture'),
+    value,
+    choices: pictureModes,
+    empty: '',
+    choose(next) {
+      setValue(next)
+      try {
+        openStorage()?.setItem(key, next)
+      } catch {
+        // Storage may be unavailable in a private browser session.
+      }
+    },
+  }
+}
+
 /** Brings the whole player into view as it starts (it may sit below the
  * ficha's header), and leaves it alone when it already is. */
 function reveal(frame: HTMLElement | null) {
@@ -1523,7 +1584,7 @@ function PlaybackControls({
   frame,
   ...props
 }: Props &
-  Pick<PanelProps, 'video' | 'styled' | 'look' | 'tell'> & {
+  Pick<PanelProps, 'picture' | 'video' | 'styled' | 'look' | 'tell'> & {
     frame: HTMLElement | null
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
@@ -1569,6 +1630,7 @@ function PlaybackControls({
 }
 
 function Skin(props: Props) {
+  const picture = usePicture(props.film)
   const { source, player, details } = props
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
@@ -1588,7 +1650,7 @@ function Skin(props: Props) {
           data-theme="dark"
           className={frameClass}
         >
-          <Media {...props} attach={ref} />
+          <Media {...props} picture={picture.value} attach={ref} />
           <Subtitles
             video={video}
             frame={frame}
@@ -1604,6 +1666,7 @@ function Skin(props: Props) {
             details={details}
           />
           <PlaybackControls
+            picture={picture}
             {...props}
             frame={frame}
             video={video}

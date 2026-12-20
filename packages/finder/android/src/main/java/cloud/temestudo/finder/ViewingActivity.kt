@@ -386,7 +386,10 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    private fun picture() = Picture(this, download?.show ?: download?.id ?: titleId)
+
     private fun attach(view: PlayerView) {
+        picture().applyTo(view)
         titleView = view
         placeCues(view)
         val phone = phone
@@ -620,7 +623,8 @@ open class ViewingActivity : Activity() {
         val settings = if (online) playbackSettings() else null
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, appearanceMenu(), float, settings,
-            receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } })
+            receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
+            picture = titleView?.let { picture().section(it) })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
