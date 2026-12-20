@@ -1006,23 +1006,12 @@ function phoneResponses(
   return sharedResponses(front)
 }
 
-// The web adds the link's full card and sheet beside the shared projection.
-async function phoneSharedCards(
+async function phoneCardsWithExtras(
   engine: Engine,
-  front: Parameters<typeof nextDeck>[0],
+  front: Parameters<typeof votingDeckOf>[0],
   link: SessionLinkView,
-  ask: DealAsk,
-  sheets: ReadonlyMap<string, FilmSheet>,
+  deck: readonly { id: string }[],
 ) {
-  const shared = sharedTurnOf(front)
-  const responses = phoneResponses(link, ask, front)
-  const { deck } = await sharedVotingCards(
-    engine,
-    link.attendees,
-    responses,
-    shared,
-    link.tonight?.confirmed ? link.tonight.film : undefined,
-  )
   const cards = new Map(link.films.map((film) => [film.id, film]))
   const missing = new Set(
     deck.filter((card) => !cards.has(card.id)).map((card) => card.id),
@@ -1041,6 +1030,27 @@ async function phoneSharedCards(
       })
     }
   }
+  return cards
+}
+
+// The web adds the link's full card and sheet beside the shared projection.
+async function phoneSharedCards(
+  engine: Engine,
+  front: Parameters<typeof nextDeck>[0],
+  link: SessionLinkView,
+  ask: DealAsk,
+  sheets: ReadonlyMap<string, FilmSheet>,
+) {
+  const shared = sharedTurnOf(front)
+  const responses = phoneResponses(link, ask, front)
+  const { deck } = await sharedVotingCards(
+    engine,
+    link.attendees,
+    responses,
+    shared,
+    link.tonight?.confirmed ? link.tonight.film : undefined,
+  )
+  const cards = await phoneCardsWithExtras(engine, front, link, deck)
   const asFilm = phoneFilmOf(
     cards,
     sheets,
