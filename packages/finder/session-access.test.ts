@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { votingTransition } from './session-view.ts'
 import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
 import {
@@ -171,5 +172,26 @@ void test('a normal profile update stays private until a shared card arrives', a
   assert.deepEqual(
     (await readSessionScreen(read, 's1', 'second'))?.sharedCard,
     sharedCard,
+  )
+})
+
+void test('the remote cannot repeat a vote while saving or recovering a failed read', async () => {
+  const { calls, request } = recorder(({ action }) => {
+    if (action === 'sessao-votar') return { ok: true }
+    if (calls.length === 2) throw new Error('offline')
+    return { shared: { at: 1 } }
+  })
+  const access = casaSessions(finderClient(request), 'iara')
+  const turn = votingTransition()
+  const answer = () => access.sharedVote!('s1', 'iara', 'tt1', 'want', 'answer')
+  const read = () => readSessionScreen(access.read, 's1', undefined, true)
+  const first = turn.run(read, answer)
+  await turn.run(read, answer)
+  await assert.rejects(first)
+  await turn.run(read, answer)
+  assert.equal((await turn.run(read))?.shared?.at, 1)
+  assert.deepEqual(
+    calls.map((c) => c.action),
+    ['sessao-votar', 'sessao-ler', 'sessao-ler'],
   )
 })

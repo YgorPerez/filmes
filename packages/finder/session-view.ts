@@ -348,3 +348,25 @@ export function tryPractice(
         : 'Use o botão Quero.'
   return { ...state, errors: state.errors + 1, hint }
 }
+
+/** A missing acknowledgement may hide a committed vote. Reconcile with
+ * the server before accepting any further input, including undo. */
+export function votingTransition() {
+  let pending = false
+  let uncertain = false
+  return {
+    async run<T>(read: () => Promise<T>, write?: () => Promise<unknown>) {
+      if (pending || (uncertain && write)) return undefined
+      pending = true
+      uncertain = true
+      try {
+        if (write) await write()
+        const next = await read()
+        uncertain = false
+        return next
+      } finally {
+        pending = false
+      }
+    },
+  }
+}

@@ -7,6 +7,7 @@ import {
   tryPractice,
   voteLines,
   sharedVoting,
+  votingTransition,
   type SharedAction,
   type SharedTurn,
   type SharedPlan,
@@ -373,6 +374,10 @@ function useArrowKeys(
       }
       const vote = KEYS[event.key]
       if (!vote) return
+      if (event.repeat) {
+        event.preventDefault()
+        return
+      }
       event.preventDefault()
       cast(vote)
     }
@@ -540,8 +545,10 @@ function useDeckMotion({
   open,
   sheet,
   quitting,
+  shared,
   see,
 }: {
+  shared: boolean
   see?: () => void
   film: string
   cast: (vote: Vote) => void
@@ -554,7 +561,9 @@ function useDeckMotion({
   const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
     see && vote !== 'never' && sharedChoice(vote, 'vote') === 'seen'
       ? see()
-      : toss.fling(vote, from)
+      : shared
+        ? cast(vote)
+        : toss.fling(vote, from)
   const swipe = useSwipe({
     card: film,
     answer,
@@ -592,6 +601,7 @@ function useCardStep(
   }, [film.id, setSheet])
   const motion = useDeckMotion({
     film: film.id,
+    shared: !!film.namedVotes,
     cast,
     see,
     open: () => setSheet(true),
@@ -2383,16 +2393,6 @@ const PHONE_SWIPE = {
     closed:
       'É o filme de hoje: os Votos fecharam. No Cartaz, um Dono desfaz pelo ⋯.',
   },
-  loading: {
-    title: 'Sim ou não, um de cada vez',
-    lead: 'Trazendo os filmes da Sessão…',
-    /** "Começar" tapped before her deck came (#1584): the hand-off never
-     * waits, her cards do. */
-    cards: {
-      title: (name: string) => `Vez de ${name}`,
-      lead: 'Trazendo os seus filmes…',
-    },
-  },
   /** Her turn had no sim (#1529): more films, in the same turn. */
   again: (films: number) =>
     `Nenhum sim ainda: mais ${films === 1 ? '1 filme' : `${films} filmes`}. Dê pelo menos um sim.`,
@@ -2655,12 +2655,46 @@ function StarterHeader({
   )
 }
 
+function StarterGrid({
+  help,
+  members,
+  start,
+}: {
+  help: boolean
+  members: SessionMember[]
+  start: (person: string) => void
+}) {
+  return (
+    <div
+      key={help ? 'help' : 'members'}
+      className="grid min-h-20 w-full grid-cols-2 gap-sm overflow-y-auto overscroll-contain p-1"
+    >
+      {help && (
+        <p className="col-span-2 text-body-m text-fg-2">{sharedVoting.help}</p>
+      )}
+      {members.map((member) => (
+        <button
+          type="button"
+          key={member.person}
+          aria-label={sharedVoting.start(member.name)}
+          onClick={() => start(member.person)}
+          className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-sm rounded-md bg-sunken px-sm py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-lifted"
+        >
+          <Avatar person={member} large />
+          {member.name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function PhoneSwipe(props: PhoneSwipeProps) {
   const [help, toggleHelp] = useState(false)
   const [starter, choose] = useState<string | null>()
-  if (props.shared || starter)
-    return <SharedPhone {...props} starter={starter ?? undefined} />
-  if (!props.resume && props.members && starter === undefined)
+  const state = useSharedDeal({ ...props, starter: starter ?? undefined })
+  if (state.current || props.shared)
+    return <SharedPhone {...props} state={state} />
+  if (!props.resume && props.members && starter !== null)
     return (
       <PhoneDialog compact>
         <StarterHeader
@@ -2674,86 +2708,89 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
             {sharedVoting.plan(props.sharedPlan)}
           </p>
         )}
-        <div
-          key={help ? 'help' : 'members'}
-          className="grid min-h-20 w-full grid-cols-2 gap-sm overflow-y-auto overscroll-contain p-1"
-        >
-          {help && (
-            <p className="col-span-2 text-body-m text-fg-2">
-              {sharedVoting.help}
-            </p>
-          )}
-          {props.members.map((member) => (
-            <button
-              type="button"
-              key={member.person}
-              aria-label={sharedVoting.start(member.name)}
-              onClick={() => choose(member.person)}
-              className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-sm rounded-md bg-sunken px-sm py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-lifted"
-            >
-              <Avatar person={member} large />
-              {member.name}
-            </button>
-          ))}
-        </div>
+        <StarterGrid
+          help={help}
+          members={props.members}
+          start={(person) => {
+            if (state.busy) return
+            choose(person)
+            void state.refresh(bare(person, { shared: 'start' }))
+          }}
+        />
         <button
           type="button"
           className={buttonVariants({
             variant: 'option',
             className: 'shrink-0',
           })}
-          onClick={() => choose(null)}
+          onClick={() => {
+            if (!state.busy) choose(null)
+          }}
         >
           {sharedVoting.individual}
         </button>
+        {state.recovery}
       </PhoneDialog>
     )
   return <PhoneVoting {...props} starter={starter ?? undefined} />
 }
 
-function useSharedDeal({
-  session,
-  shared: resumed,
-  starter,
-  send,
-  deal,
-}: PhoneSwipeProps) {
+function sharedRequest(
+  { starter, shared, deal, send }: PhoneSwipeProps,
+  post?: PhonePost,
+) {
+  const read = () =>
+    deal({
+      starter: starter ?? shared?.person ?? post?.person,
+      after: null,
+      again: false,
+      away: [],
+    })
+  const write = post
+    ? async () => {
+        if (!(await send(post))) throw new Error('Vote not acknowledged')
+      }
+    : undefined
+  return { read, write }
+}
+
+function useSharedDeal(props: PhoneSwipeProps) {
+  const { session, shared: resumed, close } = props
   const [current, setCurrent] = useState<PhoneDeal | null>(null)
-  const [busy, setBusy] = useState(true)
+  const [transition] = useState(votingTransition)
+  const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [rewatch, setRewatch] = useState(false)
-  const refresh = async (post?: PhonePost) => {
-    setBusy(true)
+  const accept = (next: PhoneDeal | null) => {
+    if (!next) return close()
+    const active = next.shared ?? next.tonight
+    if (!active && resumed) close()
+    setCurrent(active ? next : null)
+    saveVoting(session, next.shared ? { shared: true } : null)
+    setRewatch(false)
     setFailed(false)
+  }
+  const refresh = async (post?: PhonePost) => {
+    if (busy || (post && failed)) return
+    setBusy(true)
     try {
-      if (post && !(await send(post))) setFailed(true)
-      const next = await deal({
-        starter: starter ?? resumed?.person,
-        after: null,
-        again: false,
-        away: [],
-      })
-      setCurrent(next)
-      saveVoting(session, next?.shared ? { shared: true } : null)
-      setRewatch(false)
+      const { read, write } = sharedRequest(props, post)
+      const next = await transition.run(read, write)
+      if (next !== undefined) accept(next)
     } catch {
       setFailed(true)
     }
     setBusy(false)
   }
-  const load = useEffectEvent(() =>
-    refresh(starter ? bare(starter, { shared: 'start' }) : undefined),
-  )
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => void load())
-    return () => cancelAnimationFrame(frame)
-  }, [])
+  useResumeVoting(resumed, refresh)
   const heading = useRef<HTMLHeadingElement>(null)
   const tutorial = useDeviceTutorial()
   return {
     current,
     busy,
-    failed,
+    recovery: failed && (
+      <VotingRecovery close={close} retry={() => void refresh()} />
+    ),
     refresh,
     rewatch,
     setRewatch,
@@ -2762,12 +2799,76 @@ function useSharedDeal({
   }
 }
 
-function SharedPhone(props: PhoneSwipeProps) {
-  const state = useSharedDeal(props)
-  const { current, busy } = state
+function useResumeVoting(
+  resumed: SharedTurn | undefined,
+  refresh: () => Promise<void>,
+) {
+  const load = useEffectEvent(() => {
+    if (resumed) void refresh()
+  })
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => load())
+    return () => cancelAnimationFrame(frame)
+  }, [])
+}
+
+function VotingRecovery({
+  retry,
+  close,
+}: {
+  retry: () => void
+  close: () => void
+}) {
+  return (
+    <dialog
+      ref={showRecovery}
+      aria-label="Falha na votação"
+      onCancel={(event) => event.preventDefault()}
+      data-theme="dark"
+      className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
+    >
+      <p role="alert" className="mb-md text-body">
+        Não deu para atualizar a votação. Confira onde parou antes de votar de
+        novo.
+      </p>
+      <div className="flex flex-col gap-sm">
+        <button
+          type="button"
+          className={buttonVariants({ variant: 'option' })}
+          onClick={retry}
+        >
+          Atualizar votação
+        </button>
+        <ToCartaz close={close} />
+      </div>
+    </dialog>
+  )
+}
+
+function showRecovery(dialog: HTMLDialogElement | null) {
+  if (dialog && !dialog.open) dialog.showModal()
+}
+
+function SharedPhone({
+  state,
+  ...props
+}: PhoneSwipeProps & { state: ReturnType<typeof useSharedDeal> }) {
+  return (
+    <>
+      <SharedScreen {...props} state={state} />
+      {state.recovery}
+    </>
+  )
+}
+
+function SharedScreen({
+  state,
+  ...props
+}: PhoneSwipeProps & { state: ReturnType<typeof useSharedDeal> }) {
+  const { current } = state
   const { close } = props
-  if (busy) return <PhoneLoading close={close} />
-  if (current?.tonight)
+  if (!current) return null
+  if (current.tonight)
     return (
       <Match
         film={current.tonight}
@@ -2779,7 +2880,7 @@ function SharedPhone(props: PhoneSwipeProps) {
         status={null}
       />
     )
-  if (current?.shared?.choosing)
+  if (current.shared?.choosing)
     return (
       <SharedMatches
         films={current.films}
@@ -2800,9 +2901,9 @@ function SharedTurnCard({
 }: Pick<PhoneSwipeProps, 'session' | 'close'> & {
   state: ReturnType<typeof useSharedDeal>
 }) {
-  const { current, failed } = state
+  const { current } = state
   const card = current && sharedCardOf(current)
-  if (!card || failed)
+  if (!card)
     return (
       <Between
         title="Não foi possível atualizar a votação"
@@ -2902,8 +3003,8 @@ function SharedMatches({
       await choose(id)
     } catch {
       fail(true)
-      save(false)
     }
+    save(false)
   }
   return (
     <Between title={sharedVoting.results} lead={sharedVoting.discuss}>
@@ -3150,7 +3251,7 @@ function PhoneScreen({
         />
       )
     case 'deal':
-      return <PhoneLoading close={close} />
+      return null
     case 'out':
     case 'closed':
       return <Ended screen={turns.screen} close={close} />
@@ -3206,8 +3307,7 @@ function TurnCards({
   status: ReactNode
 }) {
   const person = voterOf(state)
-  if (loading(state.turns))
-    return <CardsLoading name={person?.name ?? null} close={close} />
+  if (loading(state.turns)) return <TurnHandOff state={state} close={close} />
   if (!person) return null
   return (
     <PhoneCards
@@ -3241,27 +3341,6 @@ function TurnHandOff({
       away={together(turns) ? () => setTurns(skip) : null}
       out={<ToCartaz close={close} />}
     />
-  )
-}
-
-/** Her cards, asked and not here yet: she tapped "Começar" before they
- * came (#1584). */
-function CardsLoading({
-  name,
-  close,
-}: {
-  name: string | null
-  close: () => void
-}) {
-  const { cards } = PHONE_SWIPE.loading
-  return (
-    <Between
-      title={name ? cards.title(name) : PHONE_SWIPE.title}
-      lead={cards.lead}
-      busy
-    >
-      <ToCartaz close={close} />
-    </Between>
   )
 }
 
@@ -3711,19 +3790,6 @@ function ToCartaz({ close }: { close: () => void }) {
     >
       {PHONE_SWIPE.cartaz}
     </button>
-  )
-}
-
-/** While the swipe reads the Session's films, before its first card. */
-function PhoneLoading({ close }: { close: () => void }) {
-  return (
-    <Between
-      title={PHONE_SWIPE.loading.title}
-      lead={PHONE_SWIPE.loading.lead}
-      busy
-    >
-      <ToCartaz close={close} />
-    </Between>
   )
 }
 
