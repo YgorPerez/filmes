@@ -36,3 +36,14 @@ void test('every loaded subtitle cue moves once to the delay, never twice, and n
   applyDelay(tracks, 0)
   assert.deepEqual(lines, [cue(1, 2), cue(10, 12)])
 })
+
+void test('drift and manual delay compose once and undo independently', () => {
+  const lines = [cue(4, 5), cue(104, 105)]
+  const tracks = list({ kind: 'subtitles', cues: lines })
+  applyDelay(tracks, 100)
+  applyDelay(tracks, 100, { track: tracks[0]!, ratio: 1.04, offset: -3160 })
+  assert.equal(lines[0]!.startTime, 1.1)
+  assert.equal(lines[1]!.startTime, 105.1)
+  applyDelay(tracks, 100)
+  assert.deepEqual(lines, [cue(4.1, 5.1), cue(104.1, 105.1)])
+})

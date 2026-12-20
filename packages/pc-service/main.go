@@ -201,6 +201,7 @@ func listening(data, dir string, engine func() *url.URL) *Listening {
 	if bin := findFFmpeg(dir); bin != "" {
 		l.Speech = FFmpegSpeech(bin)
 		if probe := findFFprobe(dir); probe != "" {
+			l.ffmpeg, l.ffprobe = bin, probe
 			l.Tracks, l.Extract = FFprobeTracks(probe), FFmpegExtract(bin)
 		}
 	}

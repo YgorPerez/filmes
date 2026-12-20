@@ -14,6 +14,7 @@ import {
 import {
   embeddedSubtitle,
   keepReading,
+  liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
@@ -2338,16 +2339,19 @@ async function sourceAnswer(
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
   if (access instanceof Response) return access
+  if (body.navigationOnly === true)
+    return response(await playbackEpisodes(engine, request, access.output))
+  if (dynamicSources())
+    return access.output?.torrentio
+      ? addonPlayback(
+          engine,
+          request,
+          body,
+          access.output.key,
+          authorizePlayback,
+        )
+      : torrentPlayback(engine, request, body)
   const options = playbackSources(request, request.quality)
-  if (dynamicSources() && access.output?.torrentio)
-    return addonPlayback(
-      engine,
-      request,
-      body,
-      access.output.key,
-      authorizePlayback,
-    )
-  if (dynamicSources()) return torrentPlayback(engine, request, body)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
     engine,
@@ -2414,6 +2418,49 @@ function subtitleFallbacksOf(
   return known.length === value.length && distinct ? known : null
 }
 
+function subtitleListing(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  withLogin: boolean,
+  fallbacks: string[] | undefined,
+) {
+  const key = async () => {
+    const read = await engine.run(householdDeeplKey(household))
+    return read.exitCode === 0 ? read.output : null
+  }
+  const own = embeddedSubtitle(wanted.query, 'en')
+  const login = withLogin
+    ? async () => {
+        const read = await engine.run(openSubtitlesLoginOf(household))
+        return read.exitCode === 0 ? read.output : null
+      }
+    : undefined
+  return async () => {
+    const found = await subtitlesWithTranslation(
+      wanted.query,
+      wanted.language,
+      household,
+      key,
+      Date.now(),
+      login,
+      own ? [own] : [],
+    )
+    if (!fallbacks) return found
+    const more = await moreLanguages(
+      wanted.query,
+      wanted.language,
+      fallbacks,
+      login,
+    )
+    const ids = new Set(found.subtitles.map((s) => s.id))
+    return {
+      ...found,
+      subtitles: [...found.subtitles, ...more.filter((s) => !ids.has(s.id))],
+    }
+  }
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -2427,56 +2474,32 @@ async function translatedSubtitles(
   body: Record<string, unknown>,
   withLogin = false,
 ) {
-  const key = async () => {
-    const read = await engine.run(householdDeeplKey(household))
-    return read.exitCode === 0 ? read.output : null
+  // Sincronização automática (#2048): on unless the player turns it off.
+  const autosync = body.autosync ?? true
+  if (typeof autosync !== 'boolean') return invalid()
+  if (body.alignment !== undefined) {
+    const result = liveAlignment(body.alignment, autosync)
+    return result ? response(result) : invalid()
   }
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()
-  const own = embeddedSubtitle(wanted.query, 'en')
-  const login = withLogin
-    ? async () => {
-        const read = await engine.run(openSubtitlesLoginOf(household))
-        return read.exitCode === 0 ? read.output : null
-      }
-    : undefined
   const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
   if (fallbacks === null) return invalid()
-  // Sincronização automática (#2048): on unless the player turns it off.
-  const autosync = body.autosync ?? true
-  if (typeof autosync !== 'boolean') return invalid()
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
-    async () => {
-      const found = await subtitlesWithTranslation(
-        wanted.query,
-        wanted.language,
-        household,
-        key,
-        Date.now(),
-        login,
-        own ? [own] : [],
-      )
-      if (!fallbacks) return found
-      const more = await moreLanguages(
-        wanted.query,
-        wanted.language,
-        fallbacks,
-        login,
-      )
-      const ids = new Set(found.subtitles.map((s) => s.id))
-      return {
-        ...found,
-        subtitles: [...found.subtitles, ...more.filter((s) => !ids.has(s.id))],
-      }
-    },
+    subtitleListing(engine, wanted, household, withLogin, fallbacks),
     autosync,
   )
   if (!answer) return invalid()
   return response(
-    withLocalReading(wanted.query, wanted.language, answer, autosync),
+    withLocalReading(
+      wanted.query,
+      wanted.language,
+      answer,
+      autosync && body.liveSpeech !== true,
+    ),
   )
 }
 
@@ -2546,6 +2569,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     hdr: stream.hdr,
     size: stream.size,
     audio: stream.audio,
+    ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
     seeds: stream.seeds,
     addons: stream.addons,
@@ -2642,9 +2666,12 @@ const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   transmitir: casting,
-  episodios: async (engine, token, { person, show }) =>
-    typeof person === 'string' && typeof show === 'string'
-      ? result(await engine.run(tvEpisodes(token, person, show)))
+  episodios: async (engine, token, { person, show, season }) =>
+    typeof person === 'string' &&
+    typeof show === 'string' &&
+    (season === undefined ||
+      (typeof season === 'number' && Number.isSafeInteger(season)))
+      ? result(await engine.run(tvEpisodes(token, person, show, season)))
       : invalid(),
   'episodio-visto': async (engine, token, { show, episode, attendees }) =>
     typeof show === 'string' &&

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   DEFAULT_MAX_QUALITY,
-  SUBTITLE_STYLES,
-  nextOption,
+  PLAYBACK_CHOICES,
+  optionLabel,
   readMaxQuality,
   saveMaxQuality,
 } from './settings.ts'
@@ -42,8 +42,10 @@ void test('a storage that refuses reads as the default and saves nothing', () =>
   assert.equal(saveMaxQuality(undefined, 1080), false)
 })
 
-void test('the remote cycles through a choice and wraps around', () => {
-  assert.equal(nextOption(SUBTITLE_STYLES, 'white'), 'yellow')
-  assert.equal(nextOption(SUBTITLE_STYLES, 'green'), 'white')
-  assert.equal(nextOption(SUBTITLE_STYLES, 'unknown'), 'white')
+void test('each playback picker shows the selected value and preserves unknown values', () => {
+  for (const [, , options] of PLAYBACK_CHOICES) {
+    for (const [value, title] of options)
+      assert.equal(optionLabel(options, value), title)
+    assert.equal(optionLabel(options, 'unknown'), 'unknown')
+  }
 })

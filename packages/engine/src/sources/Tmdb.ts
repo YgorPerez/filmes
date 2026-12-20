@@ -100,7 +100,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 // where to watch for 7 days (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as `api_key`, or
 // the v4 read token, sent in the header).
 //
-// Sixteen requests, each one cache entry and one recording file:
+// Requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -142,6 +142,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     sinopse-tv-<id>-pt-BR        GET /tv/<id>?language=pt-BR, when the /find
 //                                  gave no pt-BR overview for the show (#934)
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
+//     temporada-<id>-<season>-pt-BR GET /tv/<id>/season/<season>?language=pt-BR
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //
 // A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
@@ -669,9 +670,39 @@ const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
     return cached !== undefined && !isCurrentExtras(cached)
   })
 
+interface EpisodeDetails {
+  readonly title?: string
+  readonly synopsis?: string
+  readonly still?: string
+}
+
+function episodeDetails(body: unknown, season: number) {
+  const details = new Map<number, EpisodeDetails>()
+  for (const row of list(field(body, 'episodes'))) {
+    const number = field(row, 'episode_number')
+    if (field(row, 'season_number') !== season || typeof number !== 'number')
+      continue
+    const title = jsonText(field(row, 'name')).trim()
+    const synopsis = jsonText(field(row, 'overview')).trim()
+    const still = jsonText(field(row, 'still_path'))
+    details.set(number, {
+      ...(title && { title }),
+      ...(synopsis && { synopsis }),
+      ...(still.startsWith('/') && {
+        still: 'https://image.tmdb.org/t/p/w300' + still,
+      }),
+    })
+  }
+  return details
+}
+
 export class Tmdb extends Context.Service<
   Tmdb,
   {
+    readonly season: (
+      show: string,
+      season: number,
+    ) => Effect.Effect<ReadonlyMap<number, EpisodeDetails>, SourceError, Run>
     /** The film search's results; `undefined` when TMDB is out. */
     readonly movies: (
       title: string,
@@ -928,6 +959,20 @@ export class Tmdb extends Context.Service<
                 },
               ),
             )
+          }),
+        season: (show, season) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(show))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined)
+              return new Map<number, EpisodeDetails>()
+            const answer = yield* ask(
+              POSTERS,
+              `temporada-${id}-${season}-pt-BR`,
+              `/tv/${id}/season/${season}`,
+              { language: 'pt-BR' },
+            )
+            return episodeDetails(answer?.body, season)
           }),
         contentRating: (tconst) =>
           Effect.gen(function* () {

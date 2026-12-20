@@ -11,6 +11,7 @@ import {
   type SharedAction,
 } from './session-view.ts'
 import {
+  launchViewers,
   readLastViewers,
   rememberedViewers,
   type LastViewers,
@@ -51,6 +52,9 @@ export const childDescription = (profile: Pick<Profile, 'child'>) =>
     ? `, perfil infantil, classificação ${ratingWords(profile.child.maxRating)}`
     : ''
 
+export type DownloadOptions = { quality: number; cellular: boolean }
+export type DownloadMode = 'single' | 'season' | 'edit'
+
 export type Download = Pick<Film, 'id' | 'title'> & {
   quality: number
   show?: string
@@ -73,6 +77,8 @@ export function updateLibrary(
 }
 
 export type Episode = {
+  still?: string
+  synopsis?: string
   episode: string
   season: number
   number: number
@@ -144,6 +150,7 @@ type Request = (
     | 'token'
     | 'downloads'
     | 'download'
+    | 'download-options'
     | 'titulo'
     | 'acao',
   body?: Record<string, unknown>,
@@ -343,6 +350,24 @@ export function finderClient(request: Request) {
     },
     downloads,
     onlinePhone,
+    async prepareDownload(
+      mode: DownloadMode,
+      start: (options: DownloadOptions) => Promise<void>,
+    ) {
+      const saved = (await request(
+        'download-options',
+      )) as DownloadOptions | null
+      if (!saved || mode !== 'single')
+        return {
+          options: saved ?? { quality: 0, cellular: false },
+          editing: !saved || mode === 'edit',
+        }
+      await start(saved)
+      return undefined
+    },
+    async saveDownloadOptions(options: DownloadOptions) {
+      await request('download-options', options)
+    },
     download(
       film: Download & { household: string },
       viewers: readonly Pick<Profile, 'person' | 'name'>[],
@@ -385,9 +410,30 @@ export function finderClient(request: Request) {
     },
     /** Where the phone starts (#2149): its Casa online; offline, what it
      * downloaded. */
-    async startPhone() {
+    async startPhone(
+      account?: {
+        signedIn(): Promise<boolean>
+        profile(): Promise<{ profile: { handle: string } }>
+      },
+      paired?: Extract<Home, { kind: 'profiles' }>,
+    ) {
       try {
-        return await onlinePhone()
+        const screen = paired ?? (await onlinePhone())
+        if (screen.kind !== 'profiles') return screen
+        // The remembered Casa choice can seed the picker, never identify the account.
+        if (!account || !(await account.signedIn().catch(() => false)))
+          return screen
+        const self = await account.profile().then(
+          (page) => page.profile.handle,
+          () => undefined,
+        )
+        if (
+          !self ||
+          !screen.profiles.some((profile) => profile.person === self)
+        )
+          return screen
+        const last = { people: [self], chooser: self }
+        return { ...screen, last, start: launchViewers(screen.profiles, last) }
       } catch (error) {
         const local = await downloads().catch(() => null)
         if (local?.profiles.length) return local
@@ -529,8 +575,24 @@ export function finderClient(request: Request) {
         ...fields,
       })) as TitleActionDone
     },
-    async seasons(person: string, show: string): Promise<Season[]> {
-      const result = (await request('episodios', { person, show })) as {
+    async rateShow(person: string, film: string, rating: number) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: 'nota',
+        rating,
+      })) as TitleActionDone
+    },
+    async seasons(
+      person: string,
+      show: string,
+      season?: number,
+    ): Promise<Season[]> {
+      const result = (await request('episodios', {
+        person,
+        show,
+        ...(season !== undefined && { season }),
+      })) as {
         show: string
         episodes: Episode[]
       }
@@ -552,6 +614,19 @@ export function finderClient(request: Request) {
         seasons.set(item.season, entries)
       }
       return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
+    },
+    async refreshShelf(
+      current: ShelfData,
+      viewers: Profile[],
+      chooser: Profile,
+    ): Promise<ShelfData> {
+      const group = viewers.length > 1
+      const own = await this.shelf(
+        chooser.person,
+        group ? viewers.map((v) => v.person) : undefined,
+      )
+      if (group) return { ...current, unfinished: own?.unfinished ?? [] }
+      return own ?? { title: 'Sem filmes nas Prateleiras', films: [] }
     },
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
@@ -582,6 +657,7 @@ export function finderClient(request: Request) {
 }
 
 export type PhonePlayback = {
+  episodeId?: string
   film: string
   person: string
   position: number

@@ -34,6 +34,7 @@ import {
 } from './local-service'
 import {
   chooseSubtitle,
+  languageBase as language,
   externalLabel,
   fileHash,
   sourceHash,
@@ -43,7 +44,8 @@ import {
 export { delayLabel } from './subtitle-delay'
 export { subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
-import { useLocalReading, type LocalNeed } from './local-reading'
+import { subtitleFor, useSpeechSync } from './speech-sync'
+import { pause, readLocally } from './local-reading'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -57,8 +59,6 @@ type Audio = {
 }
 type Tracks = ArrayLike<Audio> & EventTarget
 
-const language = (code: string) => code.toLowerCase().split('-')[0]
-
 function preferred<T extends { language: string }>(tracks: T[], code: string) {
   return (
     tracks.find((t) => t.language.toLowerCase() === code.toLowerCase()) ??
@@ -69,7 +69,11 @@ function preferred<T extends { language: string }>(tracks: T[], code: string) {
 /** The audio playing: the browser's track, or else the language the server
  * says the source has, when it has only one. */
 function spokenLanguage(audio: Tracks | undefined, hint?: string | null) {
-  return (audio && Array.from(audio).find((t) => t.enabled)?.language) || hint
+  const active = audio && Array.from(audio).find((t) => t.enabled)
+  return (
+    language(active?.language ?? '') ||
+    ((audio?.length ?? 0) <= 1 ? hint : null)
+  )
 }
 
 function hideSubtitles(
@@ -108,7 +112,7 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
   const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
-  if (spoken) selection.audio = spoken
+  if (spoken && language(spoken)) selection.audio = spoken
   const tracks = subtitleTracks(video.textTracks)
   if (!tracks.length) return
   // Native change events can arrive after the player sets the modes or
@@ -178,12 +182,16 @@ function playbackTracks(
     subtitles()
   }
   text.addEventListener('addtrack', added)
+  text.addEventListener('removetrack', subtitles)
+  audio?.addEventListener('removetrack', subtitles)
   text.addEventListener('change', changed)
   return () => {
     video.removeEventListener('loadedmetadata', select)
     audio?.removeEventListener('addtrack', select)
     audio?.removeEventListener('change', audioChanged)
     text.removeEventListener('addtrack', added)
+    text.removeEventListener('removetrack', subtitles)
+    audio?.removeEventListener('removetrack', subtitles)
     text.removeEventListener('change', changed)
   }
 }
@@ -267,13 +275,14 @@ async function listedSubtitles(
       language: props.profile.subtitleLanguage,
       subtitleFallbacks: props.profile.subtitleFallbacks,
       autosync: props.profile.subtitleAutosync,
+      liveSpeech: true,
       ...file,
       ...reading,
     })
     const data = (await response.json()) as {
       subtitles?: ExternalSubtitle[]
       delay?: number
-      local?: LocalNeed[]
+      local?: string[]
     }
     const subtitles = data.subtitles ?? []
     if (!file || typeof data.delay !== 'number') return { subtitles }
@@ -282,7 +291,7 @@ async function listedSubtitles(
       subtitles,
       subtitleFile: file,
       subtitleDelay: data.delay,
-      localNeeds: data.local ?? [],
+      needsEmbedded: data.local?.includes('embedded'),
     }
   } catch {
     return { subtitles: [] }
@@ -292,7 +301,7 @@ async function listedSubtitles(
 type SubtitleFile = { hash: string; size: number }
 type FoundSubtitles = Pick<
   Source,
-  'subtitles' | 'subtitleFile' | 'subtitleDelay' | 'localNeeds'
+  'subtitles' | 'subtitleFile' | 'subtitleDelay' | 'needsEmbedded'
 >
 
 /** Saves the subtitle delay of the file `source` plays, for every device
@@ -330,6 +339,7 @@ function useSubtitleDelay(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
+  fit: ReturnType<typeof useSpeechSync>,
 ) {
   const file = shown?.subtitleFile
   const key = file && `${file.hash}-${file.size}`
@@ -341,19 +351,23 @@ function useSubtitleDelay(
   useEffect(() => {
     if (!video) return
     const tracks = video.textTracks
-    const apply = () => applyDelay(tracks, delay)
+    const apply = () => applyDelay(tracks, delay, fit)
     apply()
-    // A track's cues arrive when it loads: its `<track>`'s load, which does
-    // not bubble, or as the browser adds and turns on tracks.
-    tracks.addEventListener('addtrack', apply)
-    tracks.addEventListener('change', apply)
-    video.addEventListener('load', apply, true)
-    return () => {
-      tracks.removeEventListener('addtrack', apply)
-      tracks.removeEventListener('change', apply)
-      video.removeEventListener('load', apply, true)
+    // Native captions can arrive in batches as playback advances.
+    let count = fit?.track.cues?.length
+    const added = () => {
+      const size = fit?.track.cues?.length
+      if (size !== count) apply()
+      count = size
     }
-  }, [video, delay])
+    const stop = new AbortController()
+    const { signal } = stop
+    if (fit) video.addEventListener('timeupdate', added, { signal })
+    tracks.addEventListener('addtrack', apply, { signal })
+    tracks.addEventListener('change', apply, { signal })
+    video.addEventListener('load', apply, { signal, capture: true })
+    return () => stop.abort()
+  }, [video, delay, fit])
   const saving = useRef(Promise.resolve())
   function shift(by: -1 | 1) {
     const next = steppedDelay(delay, by)
@@ -370,12 +384,15 @@ function useSubtitleDelay(
  * timing it came with after Desfazer. */
 export type SyncState = 'synced' | 'raw'
 
+const original: Record<string, boolean> = {}
+
 /** Sincronização automática of what plays (#2048): for each `<track>` the
  * server aligned, Desfazer puts back the timing it came with, and Sincronizar
  * de novo aligns it again around the second the film is at. Both swap the
  * track's file, so its cues reload and the delay moves them again; a new
  * source starts aligned. */
 function useSubtitleSync(
+  props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
 ) {
@@ -383,42 +400,82 @@ function useSubtitleSync(
     source?: Source
     raw: Record<string, boolean>
   }>({ raw: {} })
-  const raw = changed.source === shown ? changed.raw : {}
+  const raw = changed.source === shown ? changed.raw : original
+  const fit = useSpeechSync(
+    video,
+    props.profile.subtitleAutosync !== false ? shown : undefined,
+    raw,
+    async (alignment) => {
+      const response = await post(props, 'legendas', {
+        language: props.profile.subtitleLanguage,
+        ...shown?.subtitleFile,
+        autosync: true,
+        alignment,
+      })
+      if (!response.ok) return null
+      const result = (await response.json()) as {
+        alignment: { ratio: number; offset: number } | null
+      }
+      return result.alignment
+    },
+  )
+  return syncControls(shown, video, fit, raw, setChanged)
+}
+
+function syncControls(
+  shown: Source | undefined,
+  video: HTMLVideoElement | null,
+  fit: ReturnType<typeof useSpeechSync>,
+  raw: Record<string, boolean>,
+  setChanged: (change: {
+    source?: Source
+    raw: Record<string, boolean>
+  }) => void,
+) {
   const subtitleOf = (track: string) => {
-    const index = /^finder-[a-z]+-(\d+)$/.exec(track)?.[1]
-    const subtitle = index && shown?.subtitles?.[Number(index)]
+    const subtitle = subtitleFor(shown, track)
     return subtitle && subtitle.synced && subtitle.raw ? subtitle : undefined
   }
   function retime(track: string, url: string, undone: boolean) {
-    const element = video?.querySelector<HTMLTrackElement>(
-      `track#${CSS.escape(track)}`,
-    )
-    if (!element) return
-    element.src = url
+    if (url) {
+      const element = video?.querySelector<HTMLTrackElement>(
+        `track#${CSS.escape(track)}`,
+      )
+      if (element) element.src = url
+    }
     setChanged({ source: shown, raw: { ...raw, [track]: undone } })
   }
   return {
-    /** Undefined for a track the server did not align. */
+    fit,
     state(track: string): SyncState | undefined {
-      if (!subtitleOf(track)) return undefined
+      if (fit?.key === track) return 'synced'
+      if (!subtitleOf(track) && !raw[track]) return undefined
       return raw[track] ? 'raw' : 'synced'
     },
     undo(track: string) {
       const subtitle = subtitleOf(track)
-      if (subtitle) retime(track, subtitle.raw!, true)
+      retime(track, subtitle?.raw ?? '', true)
     },
     again(track: string, seconds: number) {
       const subtitle = subtitleOf(track)
       const from = Math.max(0, Math.floor(seconds))
-      if (subtitle) retime(track, `${subtitle.url}?desde=${from}`, false)
+      retime(track, subtitle ? `${subtitle.url}?desde=${from}` : '', false)
     },
   }
 }
 
 /** The source's audio, when the server names one language only (a dual
  * audio source leaves it to the browser's track). */
-export const audioHint = (source?: Source) =>
-  source?.audio?.length === 1 ? source.audio[0] : null
+export function audioHint(source?: Source) {
+  const detail = source?.sourceDetails?.find(
+    (item) => item.next === source.next,
+  )
+  if (detail?.ambiguousAudio) return null
+  const codes = new Set(
+    [...(source?.audio ?? []), ...(detail?.audio ?? [])].map(language),
+  )
+  return codes.size === 1 ? [...codes][0] : null
+}
 
 /** The external subtitle the web player shows itself: an ASS/SSA file renders
  * through JASSUB with its styles, which no browser `<track>` keeps. */
@@ -518,7 +575,7 @@ export type Source = {
   /** The delay saved for that file, in ms. */
   subtitleDelay?: number
   /** What the server asks the Motor to read of that file (#1945). */
-  localNeeds?: LocalNeed[]
+  needsEmbedded?: boolean
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
    * is. Either falls back to the next source once on its own, then hands
@@ -1317,21 +1374,6 @@ export function useAudioMarkers(
   return source?.markers ?? detected
 }
 
-/** Waits `ms`, or less when `signal` aborts. */
-function pause(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
-  })
-}
-
 export function usePlayer(
   props: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
@@ -1353,9 +1395,6 @@ export function usePlayer(
   })
   const { found, stalledVideo, ...shared } = controls
   const shown = controls.source
-  const lookUp = useEffectEvent((source: Source) => {
-    void externalSubtitles(props, source).then((list) => found(source, list))
-  })
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
@@ -1376,30 +1415,37 @@ export function usePlayer(
     }, 500)
     return () => window.clearInterval(timer)
   }, [video])
-  const subtitleDelay = useSubtitleDelay(props, shown, video)
-  const subtitleSync = useSubtitleSync(shown, video)
-  // What the Motor reads of the file comes back as a new list (#1945).
-  const file = shown?.subtitleFile
-  useLocalReading(
-    file && !props.shared ? `${file.hash}-${file.size}` : undefined,
-    shown && (shown.file ?? shown.url),
-    shown?.localNeeds,
-    () => knownLocalService(browserStorage()),
-    async (reading) => {
-      if (shown) found(shown, await listedSubtitles(props, file, reading))
-    },
-  )
+  const { fit, ...subtitleSync } = useSubtitleSync(props, shown, video)
+  const subtitleDelay = useSubtitleDelay(props, shown, video, fit)
+  const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
+    if (!source.subtitles)
+      return found(source, await externalSubtitles(props, source))
+    if (props.shared || !source.needsEmbedded) return
+    const motor = await knownLocalService(browserStorage())
+    if (!motor) return
+    const embedded = await readLocally(motor, source.file ?? source.url, signal)
+    if (embedded !== undefined)
+      found(
+        source,
+        await listedSubtitles(props, source.subtitleFile, { embedded }),
+      )
+  })
   useEffect(() => {
     selection.current.hint = audioHint(shown)
     if (!video || !shown) return
-    if (shown.subtitles) return addSubtitles(video, shown.subtitles)
-    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
-      lookUp(shown)
-      return
+    const stop = new AbortController()
+    const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)
+    const remove = shown.subtitles && addSubtitles(video, shown.subtitles)
+    if (remove || video.readyState) ready()
+    else
+      video.addEventListener('loadedmetadata', ready, {
+        once: true,
+        signal: stop.signal,
+      })
+    return () => {
+      stop.abort()
+      remove?.()
     }
-    const ready = () => lookUp(shown)
-    video.addEventListener('loadedmetadata', ready, { once: true })
-    return () => video.removeEventListener('loadedmetadata', ready)
   }, [shown, video])
   const startEpisode = useEffectEvent(() => {
     if (props.episode) void controls.play(0)

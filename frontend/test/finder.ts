@@ -565,7 +565,7 @@ export async function pausePassword(send: () => Promise<Response>) {
   }
 }
 
-export function withRecordings(fixture: Fixture, recordings: string) {
+export function withRecordings(fixture: Fixture, recordings = RECORDINGS) {
   return {
     ...fixture,
     vars: {
@@ -682,7 +682,7 @@ export async function groupEpisode(fixture: Fixture) {
 }
 
 export async function pairedEpisodes(fixture: Fixture) {
-  const { api, deviceToken } = await pairedDevice(fixture)
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
   const show = 'tt9050701'
   const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
   const list = (person: string, token = deviceToken) =>
@@ -695,7 +695,17 @@ export async function pairedEpisodes(fixture: Fixture) {
   const series = async (person: string) =>
     (await fixture.ok(progress({ person }))).shows.find((s) => s.show === show)
   const saveNext = () => saveNextPosition(fixture, deviceToken, show)
-  return { deviceToken, show, shelves, list, report, series, saveNext }
+  return {
+    engine,
+    api,
+    deviceToken,
+    show,
+    shelves,
+    list,
+    report,
+    series,
+    saveNext,
+  }
 }
 
 /** The playback position a TV or phone saved, with the revision of each viewer. */

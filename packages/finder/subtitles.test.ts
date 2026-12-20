@@ -47,6 +47,7 @@ void test('with dubbed audio, none, or only a forced track, unless the profile a
   const list = [pt('hash'), pt('embedded', true)]
   assert.equal(chooseSubtitle([pt('hash'), pt('imdb')], dubbed), null)
   assert.equal(chooseSubtitle(list, dubbed), 1)
+  assert.equal(chooseSubtitle(list, { ...wish, audio: 'por' }), 1)
   assert.equal(
     chooseSubtitle(list, { ...dubbed, onlyWhenAudioDiffers: false }),
     0,
@@ -276,4 +277,16 @@ void test('language priority beats match quality and only listed languages start
     chooseSubtitle(choices, { ...profile, subtitleFallbacks: ['fr'] }),
     null,
   )
+})
+
+void test('full fallback dialogue takes precedence over forced translations', () => {
+  const tracks = [
+    pt('embedded', true),
+    { language: 'es', origin: 'imdb' as const },
+  ]
+  for (const audio of ['en', 'und'])
+    assert.equal(
+      chooseSubtitle(tracks, { ...wish, audio, subtitleFallbacks: ['es'] }),
+      1,
+    )
 })

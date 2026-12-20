@@ -2412,7 +2412,13 @@ function FilmView({
             <WhyLines viewer={viewer} breakdown={view?.you?.breakdown} />
           )}
           {session?.people}
-          {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
+          {page.kind === 'show' && (
+            <ShowSeasons
+              page={page}
+              done={done}
+              watchedEpisodes={view?.progress?.watched}
+            />
+          )}
           {view?.friends && (
             <FriendsWatched friends={view.friends} kind={page.kind} />
           )}

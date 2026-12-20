@@ -31,15 +31,134 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SourceTest {
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
+        finishEpisode()
+        phone.downloads.configure(JSONObject("""{"quality":720,"cellular":true}"""))
+        phone.receive(phone.state().put("type", "next"))
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        start()
+        val media = player
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"},{"person":"iara"}]}"""))
+        bar("Baixar").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(bar("Aguardando conexão").isShown)
+        val library = org.json.JSONArray(phone.downloads.list("""{"person":"bruno"}"""))
+        assertEquals(1, library.length())
+        assertEquals(Download("bruno", "Bruno", "tt9050714", "Vila Serena · T2E2 · O Farol",
+            720, "tt9050701", 2, 2), Download(library.getJSONObject(0)))
+        assertSame(media, player)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun downloadingFromPlaybackWaitsForWifiWithoutRestartingTheFilm() {
+        intent.putExtra("viewing", """{"film":"tt9000101","title":"Farol","household":"home",
+            "attendees":["bruno"],"downloadName":"Bruno"}""")
+        start()
+        val media = player
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"},{"person":"iara"}]}"""))
+        bar("Baixar").performClick()
+        screen.allViews.single { it.isShown && it.contentDescription == "Qualidade, Padrão" }.performClick()
+        shownButton("720p").performClick()
+        closePanel()
+        assertNull(phone.downloads.preferences())
+        assertEquals("[]", phone.downloads.list("""{"person":"bruno"}"""))
+        bar("Baixar").performClick()
+        screen.allViews.single { it.isShown && it.contentDescription == "Qualidade, Padrão" }.performClick()
+        shownButton("1080p").performClick()
+        screen.allViews.single { it.isShown && it.contentDescription == "Salvar e baixar" }.performClick()
+        assertEquals(13000L, player.currentPosition)
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(bar("Aguardando Wi-Fi").isShown)
+        val film = org.json.JSONArray(phone.downloads.list("""{"person":"bruno"}""")).getJSONObject(0)
+        assertEquals("tt9000101", film.getString("id"))
+        assertEquals("wifi", film.getString("progress"))
+        assertEquals(1080, film.getInt("quality"))
+        assertSame(media, player)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun retryPublishesTheFilmWithoutLeavingPlayback() {
+        start()
+        val media = player
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        phone.downloads.configure(JSONObject("""{"quality":720}"""))
+        var failed = true
+        phone.network = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = if (request.url.encodedPath == "/api/tv/resolver")
+                """{"url":"https://fixture.test/clip"}""" else "clip"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (failed) 503 else 200).message("fixture").body(body.toResponseBody()).build()
+        }.build()
+        fun tap(label: String) {
+            bar(label).performClick()
+            phone.worker.runAll()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        tap("Baixar")
+        failed = false
+        tap("Tentar novamente")
+        assertTrue(bar("Baixado").isShown)
+        assertEquals("clip", phone.store.localFile("bruno", "tt9000101")!!.readText())
+        assertSame(media, player)
+        assertTrue(player.playWhenReady)
+    }
+
+    /** Two languages in each stream, with the first track playing. */
+    @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class BilingualTitle {
+        @org.robolectric.annotation.Implementation fun addListener(value: Player.Listener) { PlayerEvents.listener = value }
+        @org.robolectric.annotation.Implementation fun getCurrentTracks(): Tracks {
+            fun group(mime: String): Tracks.Group {
+                val formats = listOf("en", "pt").map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }
+                return Tracks.Group(TrackGroup(*formats.toTypedArray()), false,
+                    intArrayOf(C.FORMAT_HANDLED, C.FORMAT_HANDLED), booleanArrayOf(true, false))
+            }
+            return Tracks(listOf(group("audio/mp4a-latm"), group("text/vtt")))
+        }
+    }
+
+    @Config(shadows = [SilentTitle::class, BilingualTitle::class])
+    @Test fun thePhoneShowsTheCurrentTracksBeforeOfferingAlternatives() {
+        start()
+        fun entry(prefix: String) = screen.allViews.single {
+            it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
+        }
+        bar("Áudio").performClick()
+        assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Faixa 2") == true })
+        entry("Faixa, Faixa 1 · Inglês").performClick()
+        entry("Faixa 2 · Português").performClick()
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
+        closePanel()
+        bar("Legendas").performClick()
+        entry("Atraso da legenda, 0,0 s").performClick()
+        shownButton("+0,1 s").performClick()
+        entry("Voltar ao menu").performClick()
+        entry("Atraso da legenda, +0,1 s")
+        entry("Idioma e faixa, Inglês 1").performClick()
+        entry("Português 1, embutida").performClick()
+        assertEquals(2, player.trackSelectionParameters.overrides.size)
+        shownButton("Sem legendas").performClick()
+        assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
+    }
+
     class Phone : ViewingActivity() {
         // No subtitle lookup leaves the test: the lookup is SubtitlesTest's.
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy {
             val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
+        var network: okhttp3.OkHttpClient? = null
+        override val downloads by lazy { PhoneDownloads(this, store, {}, { network }, { it.run() }) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         lateinit var params: android.app.PictureInPictureParams
         override fun enterPictureInPictureMode(value: android.app.PictureInPictureParams): Boolean {
@@ -89,6 +208,49 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
+        intent.putExtra("post", true)
+        phone.savedPosition = 17000
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        val film = Download("bruno", "Bruno", "tt9000101", "Farol", 720)
+        phone.store.beginDownload("fixture", film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        VideoCache.clear(phone)
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("posicao"), phone.posts.map { it.first })
+        assertEquals(phone.store.localFile("bruno", film.id)!!.absolutePath, player.url)
+        assertEquals(17000L, player.currentPosition)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun downloadedEpisodeHasTheSeasonPickerAndCanStartTheNextEpisode() {
+        val first = """{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true}"""
+        val next = """{"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}"""
+        intent.putExtra("post", true).putExtra("source", """{"seasonEpisodes":[$first,$next],"nextEpisode":$next}""")
+        intent.putExtra("viewing", """{"film":"tt9050701","episode":$first,"household":"home","attendees":["bruno"]}""")
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        val item = Download("bruno", "Bruno", "tt9050713", "Inverno", 720, "tt9050701", 2, 1)
+        phone.store.beginDownload("fixture", item).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        ready()
+        assertEquals(phone.store.localFile("bruno", item.id)!!.absolutePath, player.url)
+        assertTrue(phone.posts.single { it.first == "resolver" }.second.getBoolean("navigationOnly"))
+        bar("Episódios").performClick()
+        shownButton("T2E2 · Verão").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+    }
+
     private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
 
     private fun start() {
@@ -113,12 +275,6 @@ class SourceTest {
 
     private fun shownButton(label: String) =
         screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label") }
-
-    /** A row of the side panel, which "Áudio e legendas" opens when it is closed. */
-    private fun panelRow(label: String): Button {
-        if (screen.allViews.none { it is Button && it.isShown && it.text == "Fechar" }) bar("Áudio e legendas").performClick()
-        return shownButton(label)
-    }
 
     /** Opções' [row], opened; then its choice [label]. */
     private fun option(row: String, label: String): Button {
@@ -176,11 +332,80 @@ class SourceTest {
         }
         val audio = tracks("audio/mp4a-latm", "en", "pt")
         val text = tracks("text/vtt", "pt")
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(text)))
+        assertTrue(text.mediaTrackGroup in player.trackSelectionParameters.overrides)
         PlayerEvents.listener.onTracksChanged(Tracks(listOf(audio, text)))
         val chosen = player.trackSelectionParameters
         assertEquals(listOf(1), chosen.overrides[audio.mediaTrackGroup]?.trackIndices)
         // Portuguese audio needs no full Portuguese subtitles.
         assertTrue(C.TRACK_TYPE_TEXT in chosen.disabledTrackTypes)
+        phone.finish()
+    }
+
+    @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class SimulatedTracks {
+        companion object { var tracks = Tracks.EMPTY }
+        @org.robolectric.annotation.Implementation fun getCurrentTracks() = tracks
+        @org.robolectric.annotation.Implementation fun addListener(listener: Player.Listener) { PlayerEvents.listener = listener }
+    }
+
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
+    @Test fun thePhoneUsesTheOnlySourceLanguageUntilTheTrackIsTagged() = subtitleChoices(false)
+
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
+    @Test fun theTvKeepsFullSubtitlesOnDualAudioUntilTheTrackIsTagged() = subtitleChoices(true)
+
+    private fun subtitleChoices(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        SimulatedTracks.tracks = Tracks.EMPTY
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"original","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val selected = source(1).put("audio", org.json.JSONArray().put("pt-BR"))
+        if (television) selected.put("sourceDetails", org.json.JSONArray("""[{"next":1,"ambiguousAudio":true}]"""))
+        phone.answer(selected)
+        ready()
+        fun group(mime: String, tag: String, forced: Boolean = false): Tracks.Group {
+            val format = Format.Builder().setSampleMimeType(mime).setLanguage(tag)
+                .setSelectionFlags(if (forced) C.SELECTION_FLAG_FORCED else 0).build()
+            return Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(mime.startsWith("audio")))
+        }
+        val full = group("text/vtt", "pt")
+        val forced = group("text/vtt", "pt", true)
+        fun update(tag: String, vararg captions: Tracks.Group) {
+            SimulatedTracks.tracks = Tracks(listOf(group("audio/mp4a-latm", tag), *captions))
+            PlayerEvents.listener.onTracksChanged(SimulatedTracks.tracks)
+        }
+        update("und", full)
+        assertEquals(television, full.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        update(if (television) "pt-BR" else "", full, forced)
+        assertTrue(forced.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        update("en", full, forced)
+        assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        update("por", full)
+        assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
+        bar(if (television) "Áudio e legendas" else "Legendas").performClick()
+        if (!television) screen.allViews.single {
+            it.isShown && it.contentDescription?.toString()?.startsWith("Idioma e faixa,") == true
+        }.performClick()
+        fun pick(name: String) {
+            val choice = screen.allViews.filterIsInstance<Button>().single {
+                it.isShown && it.contentDescription?.toString()?.substringBefore(",") == name
+            }
+            if (television) {
+                choice.requestFocus()
+                for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                    choice.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+            } else choice.performClick()
+        }
+        pick("Português 1")
+        update("pt", full, forced)
+        assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
+        pick("Sem legendas")
+        update("en", full)
+        assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
+        assertTrue(player.playWhenReady)
         phone.finish()
     }
 
@@ -329,16 +554,16 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun opcoesListsTheWebsRowsAndReproducaoLeavesForTheProfileSettings() {
+    @Test fun opcoesKeepsPlaybackSettingsAndReproducaoLeavesForTheProfileSettings() {
         val opened = mutableListOf<String>()
         PlaybackSettingsLink.open = { opened += it }
         try {
             intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara","details":{"title":"Farol"}}""")
             start()
             bar("Opções").performClick()
-            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Aparência da legenda", "menu:Você › Reprodução"),
+            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Você › Reprodução"),
                 screen.allViews.filter { it.isShown && (it.tag as? String)?.startsWith("menu:") == true }.map { it.tag }.toList())
-            // The bar is the web's on a touch screen: Velocidade is only in Opções, Detalhes at the top.
+            // On the phone: Velocidade is only in Opções, Detalhes at the top.
             assertTrue(screen.allViews.none { it.contentDescription == "Velocidade" })
             assertTrue(bar("Detalhes").isShown)
             screen.allViews.single { it.isShown && it.tag == "menu:Você › Reprodução" }.performClick()
@@ -383,26 +608,37 @@ class SourceTest {
         screen.allViews.filterIsInstance<PlayerControls>().single().hide()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
-        bar("Áudio e legendas").performClick()
-        assertTrue(shown().contains("Fechar"))
+        bar("Áudio").performClick()
+        assertTrue(shown().containsAll(listOf("Fechar", "Faixa")))
+        assertFalse("Aparência da legenda" in shown())
+        closePanel()
+        bar("Legendas").performClick()
+        assertTrue(shown().containsAll(listOf("Idioma e faixa", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
+        assertFalse("Faixa" in shown())
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun opcoesShowsTheChoosersAparenciaDaLegendaAndAPickChangesItForThisViewing() {
+    @Test fun legendasShowsTheChoosersAparenciaDaLegendaAndAPickChangesItForThisViewing() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white","subtitleEdge":"none",
             "subtitleBackground":75,"subtitleFont":"sans","subtitlePosition":"bottom"}}""")
         start()
-        // Set on the web as Com fundo; Opções says so, after Qualidade.
-        assertEquals("Com fundo", optionValue("Aparência da legenda"))
-        option("Aparência da legenda", "Amarelo clássico").performClick()
-        assertEquals("Amarelo clássico", optionValue("Aparência da legenda"))
-        option("Aparência da legenda", "Personalizar").performClick()
+        fun appearance(value: String) = run {
+            closePanel()
+            bar("Legendas").performClick()
+            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value" }
+        }
+        appearance("Com fundo").performClick()
+        shownButton("Amarelo clássico").performClick()
+        appearance("Amarelo clássico").performClick()
+        shownButton("Personalizar").performClick()
         shownButton("Muito grande").performClick()
-        assertEquals("Personalizada", optionValue("Aparência da legenda"))
+        appearance("Personalizada")
+        phone.worker.runAll()
+        assertEquals("x-large", phone.store.appearance("bruno")?.size)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -589,7 +825,7 @@ class SourceTest {
     }
 
     private fun openEpisode() {
-        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","title":"Vila Serena","downloadName":"Bruno","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
