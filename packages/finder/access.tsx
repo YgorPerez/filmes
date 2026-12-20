@@ -4,7 +4,9 @@ import { ink, body, heading, surface, accent, alert } from './cinema'
 import {
   DeviceEventEmitter,
   Image,
+  Modal,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -118,6 +120,7 @@ export function Choice({
   accessibilityLabel,
   excluded,
   selected,
+  checked,
   compact = false,
   quiet = false,
   card = false,
@@ -133,6 +136,7 @@ export function Choice({
   accessibilityLabel?: string
   excluded?: boolean
   selected?: boolean
+  checked?: boolean
   compact?: boolean
   quiet?: boolean
   card?: boolean
@@ -144,8 +148,8 @@ export function Choice({
     <Pressable
       focusable
       accessibilityLabel={accessibilityLabel}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityRole={checked === undefined ? 'button' : 'switch'}
+      accessibilityState={checked === undefined ? { selected } : { checked }}
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}
@@ -566,5 +570,115 @@ export function Ratings({
         </Choice>
       )}
     </>
+  )
+}
+
+export function WatchTogether({
+  unlock,
+  profiles,
+  viewers,
+  apply,
+}: {
+  unlock: (person: string, pin: string) => Promise<void>
+  profiles: Profile[]
+  viewers: Profile[]
+  apply: (viewers: Profile[]) => void
+}) {
+  const [draft, setDraft] = useState<Profile[]>()
+  const [locked, setLocked] = useState<Profile>()
+  function close() {
+    setLocked(undefined)
+    setDraft(undefined)
+  }
+  return (
+    <View className="px-4">
+      <Choice quiet onPress={() => setDraft(viewers)}>
+        <View className="flex-row items-center gap-3">
+          <Text className="flex-1 text-title-s text-fg" numberOfLines={2}>
+            {viewers.map((p) => p.name).join(', ')}
+          </Text>
+          <Text className={link}>
+            {viewers.length > 1 ? 'Editar grupo' : 'Assistir junto'}
+          </Text>
+        </View>
+      </Choice>
+      {draft && (
+        <Modal transparent animationType="slide" onRequestClose={close}>
+          <View className="flex-1 justify-end bg-scrim">
+            <ScrollView
+              className="max-h-[84%] rounded-t-[24px] bg-canvas"
+              contentContainerClassName="gap-3 p-5"
+            >
+              {locked ? (
+                <PinPrompt
+                  profile={locked}
+                  television={false}
+                  unlock={unlock}
+                  cancel={() => setLocked(undefined)}
+                  done={() => {
+                    setDraft((current) => current && [...current, locked])
+                    setLocked(undefined)
+                  }}
+                />
+              ) : (
+                <>
+                  <Text accessibilityRole="header" className={heading}>
+                    Assistir junto
+                  </Text>
+                  <Text className={label}>{draft[0].name} · Perfil atual</Text>
+                  {profiles
+                    .filter((p) => p.person !== draft[0].person)
+                    .map((profile) => {
+                      const selected = draft.some(
+                        (p) => p.person === profile.person,
+                      )
+                      return (
+                        <Choice
+                          key={profile.person}
+                          selected={selected}
+                          onPress={() => {
+                            if (selected)
+                              setDraft(
+                                draft.filter(
+                                  (p) => p.person !== profile.person,
+                                ),
+                              )
+                            else if (profile.locked) setLocked(profile)
+                            else setDraft([...draft, profile])
+                          }}
+                        >
+                          <Text
+                            className={label}
+                            style={{
+                              color: selected
+                                ? theme.color.brandInk
+                                : theme.color.fg,
+                            }}
+                          >
+                            {selected ? '✓ ' : ''}
+                            {profile.name}
+                          </Text>
+                        </Choice>
+                      )
+                    })}
+                  <Choice
+                    primary
+                    onPress={() => {
+                      apply(draft)
+                      close()
+                    }}
+                  >
+                    <Text className={label}>Confirmar</Text>
+                  </Choice>
+                  <Choice quiet onPress={close}>
+                    <Text className={link}>Cancelar</Text>
+                  </Choice>
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </Modal>
+      )}
+    </View>
   )
 }

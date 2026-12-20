@@ -55,6 +55,7 @@ import {
   personState,
   billboardModel,
   pairTv,
+  tvEpisodes,
   signInDevice,
   signOutDevice,
   setHouseholdLogin,
@@ -87,7 +88,7 @@ import {
   tvSearch,
   dismissPlayback,
 } from '../../src/index.ts'
-import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
+import { ROOT, useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { writeFileSync } from 'node:fs'
@@ -1694,3 +1695,28 @@ test.each(['older first', 'newer first', 'TV', 'history'])(
     await check(7)
   },
 )
+
+test('phone episodes match the recorded season and retain titles without translated details', async () => {
+  const f = useFixture()
+  const { deviceToken } = await asBruno(f, pairTv(CASA))
+  const list = (season: number) =>
+    f.ok(tvEpisodes(deviceToken, 'iara', VILA, season), {
+      FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
+      FILMES_TMDB_CHAVE: 'fixture',
+    })
+  const { episodes } = await list(2)
+  expect(episodes).toMatchObject([
+    {
+      episode: 'tt9050713',
+      title: 'O inverno chega',
+      still: 'https://image.tmdb.org/t/p/w300/winter.jpg',
+      synopsis: 'A vila enfrenta uma tempestade.',
+    },
+    { episode: 'tt9050714', title: 'O Farol' },
+  ])
+  expect(episodes[1]).not.toHaveProperty('synopsis')
+  expect(episodes[1]).not.toHaveProperty('still')
+  expect((await list(3)).episodes).toMatchObject([
+    { episode: 'tt9050715', title: 'Despedida' },
+  ])
+})

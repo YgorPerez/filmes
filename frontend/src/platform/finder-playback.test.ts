@@ -3,7 +3,11 @@ import { progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
-import { forgetSubtitles } from '../../server/subtitles/index'
+import {
+  forgetSubtitles,
+  keepSubtitle,
+  madeSubtitleId,
+} from '../../server/subtitles/index'
 import { forgetLocal } from '../../server/subtitles/local'
 import { forgetSync } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
@@ -391,6 +395,28 @@ test.each([true, false])(
     expect(accessToken).toHaveBeenCalledWith('bruno', expect.anything())
   },
 )
+
+test('a downloaded episode gets authorized navigation without a streaming URL', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources({ ...direct, ...first }, { ...direct, ...first, season: 2 })
+  const navigation = (person: string) =>
+    api('resolver', deviceToken, {
+      ...first,
+      household: tvCasa,
+      attendees: [person],
+      episodeId: 'tt9050731',
+      navigationOnly: true,
+    })
+  expect(await (await navigation('bruno')).json()).toEqual({
+    nextEpisode: expect.objectContaining({
+      episode: 'tt9050733',
+      code: 'T2E1',
+    }),
+    seasonEpisodes: [expect.objectContaining({ current: true, code: 'T1E1' })],
+  })
+  expect((await navigation('vera')).ok).toBe(false)
+})
 
 test('Finder casting offers the same safe episodes on phone and web and skips another Casa for Next', async () => {
   const f = useFixture()
@@ -987,4 +1013,98 @@ test('Finder subtitle delay: a delay saved for the file comes back with its subt
       })
     ).status,
   ).not.toBe(200)
+})
+
+function alignmentRequest(fixture: ReturnType<typeof useFixture>) {
+  const { post } = personalPlayback(fixture)
+  forgetSubtitles()
+  const subtitle = madeSubtitleId('late')
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+  }
+  const ask = async (pairs: number[][], extra = {}) =>
+    (
+      await post('legendas', {
+        ...request,
+        alignment: { subtitle, speech: pairs },
+        ...extra,
+      })
+    ).json()
+  function dialogue(cues: number[][]) {
+    const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+    keepSubtitle(
+      subtitle,
+      'late',
+      'WEBVTT\n\n' +
+        cues.map((pair) => pair.map(stamp).join(' --> ') + '\nOi').join('\n\n'),
+    )
+  }
+  return { post, request, subtitle, ask, dialogue }
+}
+
+test('Finder aligns the playing subtitle to just this audio without a file hash', async () => {
+  const { dialogue, ask } = alignmentRequest(useFixture())
+  const speech = Array.from({ length: 40 }, (_, i) => {
+    const start = 1000 + i * 5000 + ((i * i) % 11) * 200
+    return [start, start + 1000 + (i % 5) * 300]
+  })
+  for (const ratio of [1, 25 / 24]) {
+    const cues = speech.map((pair) =>
+      pair.map((ms) => Math.round(ms * ratio + 3200)),
+    )
+    dialogue(cues)
+    const { alignment } = (await ask(speech)) as {
+      alignment: { ratio: number; offset: number }
+    }
+    for (const [i, cue] of cues.entries())
+      expect(
+        Math.abs(cue[0]! * alignment.ratio + alignment.offset - speech[i]![0]!),
+      ).toBeLessThan(150)
+  }
+
+  expect(await ask(speech, { autosync: false })).toEqual({ alignment: null })
+  const shifted = speech.map((pair) => pair.map((t) => t + 2000))
+  const second = (await ask(shifted, {
+    hash: '8e245d9679d31e12',
+    size: 12909756,
+  })) as { alignment: { offset: number } }
+  expect(second.alignment.offset).toBeCloseTo(-1070, -1)
+})
+
+test('Finder rejects unauthorized or malformed live speech and leaves inconclusive timing alone', async () => {
+  const { post, request, subtitle, ask, dialogue } =
+    alignmentRequest(useFixture())
+  const speech = Array.from({ length: 40 }, (_, i) => [
+    5000 * i,
+    5000 * i + 2000,
+  ])
+  for (const pair of [
+    [-1, 100],
+    [1.5, 100],
+    [2, 2],
+    [1, 14400001],
+    [2],
+    ['1', 2],
+  ]) {
+    const result = await post('legendas', {
+      ...request,
+      alignment: { subtitle, speech: [pair] },
+    })
+    expect(result.status).toBe(400)
+  }
+  dialogue(speech.map((pair) => pair.map((t) => t + 3000)))
+  for (const pairs of [[], speech.slice(0, 4), speech])
+    expect(await ask(pairs)).toEqual({ alignment: null })
+  expect(
+    (
+      await post('legendas', {
+        ...request,
+        attendees: ['iara'],
+        alignment: { subtitle, speech },
+      })
+    ).status,
+  ).toBe(401)
 })

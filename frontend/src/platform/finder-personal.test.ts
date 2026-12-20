@@ -1,7 +1,11 @@
+import { personalClient } from '@filmes/finder/personal'
 import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
   block,
+  filmPage,
+  personRate,
+  tvPosition,
   feed,
   follow,
   history,
@@ -18,7 +22,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { tvOrigin, tvOwner } from '../../test/finder'
+import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
@@ -662,4 +666,101 @@ test('a phone can save only its own subtitle fields with a finder token', async 
   expect(await save('phone', 'iara', look)).toBe(403)
   expect(await save('phone', 'bruno', { autoplay: false })).toBe(400)
   expect(await save('phone', 'bruno', look)).toBe(200)
+})
+
+async function showWithPositionAndRating(fixture: Fixture) {
+  const { ask, bearer, engine } = await signedIn(fixture)
+  const show = 'tt9050701'
+  const viewer = 'bruno'
+  const session = { owner: viewer }
+  const target = { season: 2, number: 1, episode: 'tt9050713' }
+  const position = (value?: number) =>
+    engine.run(
+      tvPosition(
+        { household: tvCasa },
+        [viewer],
+        show,
+        value,
+        value ? [0] : undefined,
+        target,
+      ),
+      session,
+    )
+  expect((await position(18000)).exitCode).toBe(0)
+  expect(
+    (
+      await engine.run(
+        personRate({ person: viewer, ratings: [{ film: show, rating: 8 }] }),
+        session,
+      )
+    ).exitCode,
+  ).toBe(0)
+  const checkIndependentActivity = async () => {
+    expect((await position()).output).toMatchObject({
+      position: 18000,
+      revisions: [1],
+    })
+    expect(
+      (await engine.run(filmPage({ id: show, viewer }), session)).output,
+    ).toMatchObject({ viewer: { rating: { value: 8 } } })
+  }
+  return { ask, bearer, show, viewer, target, checkIndependentActivity }
+}
+
+test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (#2249)', async () => {
+  const { ask, bearer, show, viewer, target, checkIndependentActivity } =
+    await showWithPositionAndRating(useFixture())
+  const post = (body: object, token = 'phone') =>
+    ask('marcar', {
+      ...bearer(token),
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  expect(
+    (await post({ show, person: 'iara', upTo: target.episode })).status,
+  ).toBe(403)
+  expect(
+    (await post({ show, person: viewer, upTo: target.episode }, 'mcp')).status,
+  ).toBe(403)
+  const open = () =>
+    personalClient(async (_, input) => {
+      const path = String(input.path)
+      const response =
+        input.op === 'ler'
+          ? await ask(
+              path +
+                '?' +
+                new URLSearchParams(
+                  input.query as Record<string, string>,
+                ).toString(),
+              bearer('phone'),
+            )
+          : await ask(path, {
+              ...bearer('phone'),
+              method: 'POST',
+              body: JSON.stringify(input.body),
+            })
+      expect(response.status).toBe(200)
+      return response.json()
+    })
+  const phone = open()
+  const initial = await phone.showProgress(show)
+  expect(initial).toMatchObject({ person: 'bruno', watched: [], next: 'T1E1' })
+  await phone.markThrough(show, initial.person, 'tt9050711')
+  const undo = await phone.markThrough(show, initial.person, 'tt9050713')
+  expect(await open().showProgress(show)).toMatchObject({
+    watched: ['tt9050711', 'tt9050712', 'tt9050713'],
+    next: 'T2E2',
+  })
+  if (!undo) throw new Error('missing undo')
+  await checkIndependentActivity()
+  expect((await post({ show: 'tt9050702', person: viewer, undo })).status).toBe(
+    400,
+  )
+  await phone.undoMark(show, initial.person, undo)
+  expect(await open().showProgress(show)).toMatchObject({
+    watched: ['tt9050711'],
+    next: 'T1E2',
+  })
+  await checkIndependentActivity()
 })

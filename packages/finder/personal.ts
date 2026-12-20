@@ -65,27 +65,72 @@ const query = (fields: Record<string, string | null | undefined | false>) => {
   return present.length ? { query: Object.fromEntries(present) } : {}
 }
 
+export type ShowProgress = {
+  person: string
+  name: string
+  watched: readonly string[]
+  next: string | null
+}
+
 export function personalClient(request: Request) {
+  async function signedIn() {
+    const state = await request('conta', { op: 'estado' })
+    return (
+      !!state &&
+      typeof state === 'object' &&
+      'signedIn' in state &&
+      state.signedIn === true
+    )
+  }
   const read = (
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
   return {
-    async approveProfile(this: void, device: string) {
+    async showProgress(this: void, id: string) {
+      return shaped<ShowProgress>(
+        await read('progresso', { id }),
+        'progress',
+        (v) =>
+          typeof v.person === 'string' &&
+          typeof v.name === 'string' &&
+          Array.isArray(v.watched) &&
+          (v.next === null || typeof v.next === 'string'),
+      )
+    },
+    async markThrough(this: void, show: string, person: string, upTo: string) {
+      return shaped<{ ok: boolean; undo: string | null }>(
+        await request('conta', {
+          op: 'agir',
+          path: 'marcar',
+          body: { show, person, upTo },
+        }),
+        'mark',
+        (v) => v.ok && (v.undo === null || typeof v.undo === 'string'),
+      ).undo
+    },
+    async undoMark(this: void, show: string, person: string, undo: string) {
+      shaped<{ ok: boolean }>(
+        await request('conta', {
+          op: 'agir',
+          path: 'marcar',
+          body: { show, person, undo },
+        }),
+        'undo',
+        (v) => v.ok === true,
+      )
+    },
+    async authorizeProfile(this: void, device: string) {
+      if (!(await signedIn())) return 'absent' as const
       const result = await request('conta', { op: 'autorizar-perfil', device })
-      return (
-        !!result &&
+      return !!result &&
         typeof result === 'object' &&
         'ok' in result &&
         result.ok === true
-      )
+        ? ('approved' as const)
+        : ('denied' as const)
     },
-    async signedIn(this: void) {
-      const { signedIn } = (await request('conta', { op: 'estado' })) as {
-        signedIn?: boolean
-      }
-      return signedIn === true
-    },
+    signedIn,
     async start(this: void): Promise<PersonalPairing> {
       const { code, url } = (await request('conta', {
         op: 'entrar',

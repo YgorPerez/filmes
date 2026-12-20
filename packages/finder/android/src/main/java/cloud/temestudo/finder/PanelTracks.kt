@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 
 /** How an audio track reads in the panel, as the web names it (#2097): `Faixa 2 · Inglês · 5.1 · AC-3`. */
 internal fun audioName(format: Format, position: Int): String = audioTrackLabel(position, format.language, format.label,
@@ -22,6 +23,8 @@ internal fun trackSections(
         val settings = media.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
             .setTrackTypeDisabled(type, track == null)
         if (track != null) settings.setOverrideForType(track.override())
+        // A result can arrive before Media3 reports the new tracks.
+        if (track == null || !track.group.isTrackSelected(track.index)) playback?.speechSync?.select(Tracks.EMPTY)
         media.trackSelectionParameters = settings.build()
         picked()
     }
@@ -125,15 +128,15 @@ private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose:
         })
 }
 
-/** Sincronização (#2048) of the chosen subtitle, when the server aligned it: Desfazer, Sincronizar de novo. */
+/** Sincronização (#2048) of the chosen subtitle: Desfazer, Sincronizar de novo. */
 private fun syncSection(media: Player, playback: TitlePlayback, formatId: String?, picked: () -> Unit): PanelSection? {
-    val state = playback.syncState(formatId) ?: return null
+    val state = playback.syncControls(formatId) ?: return null
     val synced = state == SyncState.SYNCED
     return PanelSection("sync", "Sincronização", listOfNotNull(
         PanelChoice("Desfazer", false) {
             playback.undoSync(media, formatId)
             picked()
-        }.takeIf { synced },
+        }.takeIf { state != SyncState.RAW },
         PanelChoice("Sincronizar de novo", false) {
             playback.syncAgain(media, formatId)
             picked()

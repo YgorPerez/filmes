@@ -68,3 +68,13 @@ void test('an episode row says what one press does, on every host', () => {
     'Reproduzir T1E2 · Chegada',
   )
 })
+
+void test('phone episode playback announces history separately from the resume point', () => {
+  assert.equal(
+    episodePlayLabel(
+      { code: 'T2E2', title: 'O Farol' },
+      { watched: true, position: 44000 },
+    ),
+    'Continuar T2E2 · O Farol · 0:44 · Já visto',
+  )
+})
