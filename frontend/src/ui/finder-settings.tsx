@@ -142,6 +142,7 @@ export function DeviceSettings({
         {SETTINGS.device.title}
       </h2>
       <BrowserQuality />
+      <BrowserVideoCache />
       <BrowserArtwork />
       <div className="flex flex-col gap-2">
         <h3 className="text-title-s">Downloads</h3>
@@ -255,6 +256,52 @@ function BrowserArtwork() {
         ))}
         <button type="button" className={quiet} onClick={() => void update()}>
           Limpar capas
+        </button>
+      </div>
+      <p role="status">{notice}</p>
+    </section>
+  )
+}
+
+function BrowserVideoCache() {
+  const [notice, setNotice] = useState('')
+  async function update(limit?: number) {
+    try {
+      const settings = await caches.open('finder-video-settings')
+      if (limit !== undefined)
+        await settings.put('/__finder_video_limit', new Response(String(limit)))
+      await caches.delete('finder-video-v1')
+      setNotice(
+        limit === undefined
+          ? 'Trechos removidos deste navegador.'
+          : limit === 0
+            ? 'Cache de vídeo desativado.'
+            : 'Limite de ' + limit + ' MB salvo. Trechos anteriores removidos.',
+      )
+    } catch {
+      setNotice('O navegador não permitiu alterar o cache de vídeo.')
+    }
+  }
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-title-s">Cache de vídeo</h3>
+      <p className="text-body-m text-ink-2">
+        Reutiliza trechos do mesmo arquivo após confirmar o acesso. Usa até 10%
+        do espaço disponível, no máximo 4 GB. Alterar o limite limpa os trechos.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {[0, 256, 1024, 4096].map((limit) => (
+          <button
+            key={limit}
+            type="button"
+            className={quiet}
+            onClick={() => void update(limit)}
+          >
+            {limit ? limit + ' MB' : 'Desativar'}
+          </button>
+        ))}
+        <button type="button" className={quiet} onClick={() => void update()}>
+          Limpar vídeos
         </button>
       </div>
       <p role="status">{notice}</p>

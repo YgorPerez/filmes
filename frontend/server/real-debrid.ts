@@ -1,6 +1,11 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
 import { rankedRecovery } from './ranked-recovery'
-import { playbackFile, remainingFiles, untried } from './playback-file'
+import {
+  preferFile,
+  playbackFile,
+  remainingFiles,
+  untried,
+} from './playback-file'
 import { addons as listed } from './addons/index'
 import {
   AddonFailure,
@@ -293,6 +298,7 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   links?: string[]
   blocked?: ReadonlySet<string>
   manual?: boolean
+  preferredFile?: string
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
 }
@@ -544,6 +550,7 @@ async function rankedCandidates(
     ? choices.filter((c) => !options.blocked?.has(playbackFile(c)))
     : choices
   const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
+  preferFile(compatible, options.preferredFile, playbackFile)
   return { allowed, compatible, signal, cached }
 }
 
