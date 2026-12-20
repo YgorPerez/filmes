@@ -2,8 +2,11 @@ import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import type { CatalogAddition } from '../data/catalog-additions.ts'
 import { AccountAccess, Run } from '../runtime/Run.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { Tmdb, type TmdbFilm } from '../sources/Tmdb.ts'
 import { TMDB_PT_BR_TITLE } from './film-details.ts'
 
 // The Filmes acrescentados (#2459, ADR 0018): a Lançamento with a tconst that the Catálogo lacks joins it when the
@@ -120,3 +123,78 @@ export const joinCatalog = (
       Effect.logWarning('Lançamentos: no film joined the Catálogo', error),
     ),
   )
+
+// `21_filmes_acrescentados` (#2460): a rebuild keeps every film on the list. `11_catalogo_real` already loaded the
+// ones the pinned IMDb dump has, under its vote floor (`loadImdb`'s `kept`), with the dump's data; this step gives
+// the others their row from TMDB's answer for the film, through the sources' cache (6 months), as `insertAddedFilm`
+// writes it at runtime, and to every one TMDB's pt-BR title, the first source of the Brazilian title. A film TMDB
+// does not answer for (no key, TMDB out) stays out of this database and goes to the log: it stays on the list, so
+// the next rebuild brings it back. `22_titulos` and `23_busca` then give it its titles and search keys, as any film.
+
+/** TMDB's row of each film on the list, null where TMDB did not answer. */
+const tmdbFilms = (additions: ReadonlyArray<CatalogAddition>) =>
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb
+    return yield* Effect.forEach(
+      additions,
+      (addition) =>
+        tmdb.film(addition.tmdbId).pipe(
+          Effect.catch((error) =>
+            Effect.as(
+              Effect.logWarning(
+                `rebuild: o TMDB não respondeu por ${addition.tconst}`,
+                error,
+              ),
+              null,
+            ),
+          ),
+          Effect.map((film) => [addition, film] as const),
+        ),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+  })
+
+/** Loads into a rebuild's database the Filmes acrescentados the dumps did
+ * not bring, and TMDB's pt-BR title of every one. */
+export const keepAddedFilms = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore | Tmdb | Run> =>
+  Effect.gen(function* () {
+    const additions = yield* (yield* DataStore).catalogAdditions
+    if (additions.length === 0) return
+    const loaded = new Set(
+      (yield* db.all(
+        'SELECT id FROM filmes WHERE id IN (SELECT value FROM json_each(?))',
+        JSON.stringify(additions.map((addition) => addition.tconst)),
+      )).map((row) => String(row['id'])),
+    )
+    const answered: Array<readonly [CatalogAddition, TmdbFilm]> = []
+    for (const [addition, film] of yield* tmdbFilms(additions))
+      if (film !== null) answered.push([addition, film])
+      else if (!loaded.has(addition.tconst))
+        yield* Effect.logWarning(
+          `rebuild: ${addition.tconst} fica fora do Catálogo até o TMDB responder`,
+        )
+    yield* db.runMany(
+      `INSERT OR IGNORE INTO filmes (id, titulo, titulo_original, ano, duracao_min, votos, kind)
+       VALUES (?, ?, ?, ?, ?, 0, 'film')`,
+      answered
+        .filter(([addition]) => !loaded.has(addition.tconst))
+        .map(([addition, film]) => [
+          addition.tconst,
+          film.originalTitle,
+          film.originalTitle,
+          film.year,
+          film.runtime,
+        ]),
+    )
+    yield* db.runMany(
+      `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte) VALUES (?, ?, ?)`,
+      answered.flatMap(([addition, film]) => [
+        [addition.tconst, film.title, TMDB_PT_BR_TITLE],
+        ...(loaded.has(addition.tconst)
+          ? []
+          : [[addition.tconst, film.originalTitle, TMDB_ORIGINAL_TITLE]]),
+      ]),
+    )
+  })

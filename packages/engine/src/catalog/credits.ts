@@ -345,9 +345,12 @@ export const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)
 // adult title is a Fato of `adultos` instead of a film. The TV series and miniseries go in too, as Séries de TV
 // (`kind = 'show'`, #507), with every episode title.episode gives them, whatever its votes. The episodes wait in
 // TEMP tables, not in the heap: title.basics has some 9 million of them, and an array of their titles, each a slice
-// of its chunk of text, kept the whole decompressed file alive, about 3 GB (#1067).
+// of its chunk of text, kept the whole decompressed file alive, about 3 GB (#1067). A Filme acrescentado (#2460,
+// ADR 0018) goes in under the floor, with whatever votes the dump gives it, none when title.ratings lacks it.
 
 const MIN_VOTES = 100
+/** A kept film title.ratings lacks: no rating, no votes. */
+const UNRATED: readonly [number, number] = [0, 0]
 const NULL = '\\N'
 
 /** The IMDb title types each kind of Título takes; `tvMovie`, `tvSpecial`
@@ -373,8 +376,13 @@ const int = (text: string): number => {
 const optionalInt = (text: string): number | null =>
   text === NULL ? null : int(text)
 
-/** title.ratings: the votes and rating of each title with 100+ votes. */
-const readRatings = (catalog: string, ratings: Dump) =>
+/** title.ratings: the votes and rating of each title with 100+ votes, or
+ * on the `kept` list. */
+const readRatings = (
+  catalog: string,
+  ratings: Dump,
+  kept: ReadonlySet<string>,
+) =>
   Effect.gen(function* () {
     const ratingById = new Map<string, readonly [number, number]>()
     yield* forEachBatch(
@@ -387,7 +395,7 @@ const readRatings = (catalog: string, ratings: Dump) =>
         Effect.sync(() => {
           for (const [id, rating, votes] of rows) {
             const count = int(votes!)
-            if (count >= MIN_VOTES)
+            if (count >= MIN_VOTES || kept.has(id!))
               ratingById.set(id!, [pyParseFloat(rating!), count])
           }
         }),
@@ -443,6 +451,8 @@ const stageEpisodePlaces = (
 /** What reading title.basics gathers besides the films. */
 interface BasicsScan {
   readonly ratingById: ReadonlyMap<string, readonly [number, number]>
+  /** The Filmes acrescentados, which go in under the floor. */
+  readonly kept: ReadonlySet<string>
   readonly basics: Dump
   readonly ratings: Dump
   readonly adults: string[][]
@@ -479,7 +489,9 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
     }
     const kind = KIND_OF_TYPE.get(type!)
     if (kind === undefined) continue
-    const rated = scan.ratingById.get(film!)
+    const rated =
+      scan.ratingById.get(film!) ??
+      (kind === 'film' && scan.kept.has(film!) ? UNRATED : undefined)
     if (rated === undefined) continue
     if (adult === '1') {
       const values = [film!, 'IMDb', scan.basics.date]
@@ -502,9 +514,9 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
       optionalInt(year!),
       optionalInt(runtime!),
       rated[1],
-      rated[0],
+      rated === UNRATED ? null : rated[0],
       scan.basics.date,
-      scan.ratings.date,
+      rated === UNRATED ? null : scan.ratings.date,
       kind,
       kind === 'show' ? optionalInt(end!) : null,
     ]
@@ -515,17 +527,19 @@ export const loadImdb = (
   db: Connection,
   catalog: string,
   dumps: Dumps,
+  kept: ReadonlySet<string>,
 ): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     const basics = dumps.get(IMDB_BASICS)!
     const ratings = dumps.get(IMDB_RATINGS)!
     const episodes = dumps.get(IMDB_EPISODES)
-    const ratingById = yield* readRatings(catalog, ratings)
+    const ratingById = yield* readRatings(catalog, ratings, kept)
     yield* db.exec(STAGING)
     if (episodes !== undefined)
       yield* stageEpisodePlaces(db, catalog, episodes, ratingById)
     const scan: BasicsScan = {
       ratingById,
+      kept,
       basics,
       ratings,
       adults: [],
