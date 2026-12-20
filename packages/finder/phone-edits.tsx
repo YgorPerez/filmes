@@ -45,7 +45,7 @@ export function PhoneEdits({
           <Text className={label}>Salvo neste aparelho · {editLabel(row)}</Text>
           {row.conflict && (
             <Text className={label}>
-              O conteúdo mudou em outro aparelho. Substituir pela sua alteração?
+              No servidor · {row.current}. Substituir pela sua alteração?
             </Text>
           )}
           <Choice onPress={() => void resolve(row, true)}>

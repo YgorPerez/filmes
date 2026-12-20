@@ -1,14 +1,17 @@
 import { openStorage } from '#/ui/billboard-marks'
 import { ownerQuery } from './owner'
-import { createServerFn } from '@tanstack/react-start'
 import { editQueue, type Edit, type Answer } from '@filmes/finder/edits'
-import { requestContext } from '#/platform/form-post'
-
+import { createServerFn } from '@tanstack/react-start'
+import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 const post = createServerFn({ method: 'POST' })
   .validator((edit: Edit) => edit)
   .handler(async ({ data }) => {
-    const { webEdit } = await import('#/platform/personal-edits')
-    return webEdit(requestContext().http, data)
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { editCaller } = await import('#/platform/lists')
+    const caller = await editCaller(getRequest())
+    if (!caller) return { locked: true }
+    const { applyEdit } = await import('#/platform/personal-edits')
+    return applyEdit(data, caller.owner, caller.engine, caller.path)
   })
 function storage() {
   const store = openStorage()
@@ -17,17 +20,31 @@ function storage() {
 }
 const key = 'finder.edits.v1'
 const locked = 'finder.edits.locked'
-const read = () => JSON.parse(storage().getItem(key) ?? '[]') as Edit[]
+// Separate keys keep independent tabs from replacing one another's edits.
+const slot = (row: Edit) => key + '.' + row.id
+const read = () => {
+  const store = storage()
+  const legacy = JSON.parse(store.getItem(key) ?? '[]') as Edit[]
+  for (const row of legacy) store.setItem(slot(row), JSON.stringify(row))
+  if (legacy.length) store.removeItem(key)
+  return Object.keys(store)
+    .filter((k) => k.startsWith(key + '.'))
+    .map((k) => JSON.parse(store.getItem(k)!) as Edit)
+}
 const queue = editQueue(
   async () => read(),
-  async (rows) => {
-    if (rows.length) storage().setItem(key, JSON.stringify(rows))
-    else storage().removeItem(key)
+  async (rows, previous) => {
+    const store = storage()
+    const saved = new Set(previous)
+    for (const row of rows)
+      if (!saved.has(row)) store.setItem(slot(row), JSON.stringify(row))
+    for (const row of previous)
+      if (!rows.some((e) => e.id === row.id)) store.removeItem(slot(row))
   },
 )
 export function hasPendingEdits() {
   try {
-    return !!storage().getItem(key)
+    return read().length > 0
   } catch {
     return true
   }

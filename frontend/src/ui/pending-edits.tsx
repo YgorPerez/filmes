@@ -39,11 +39,14 @@ export function PendingEdits({ person }: { person: string }) {
     }
     window.addEventListener('submit', leaving, true)
     window.addEventListener(editEvent, refresh)
-    window.addEventListener('storage', refresh)
+    function external(event: StorageEvent) {
+      if (event.key?.startsWith('finder.edits.')) refresh()
+    }
+    window.addEventListener('storage', external)
     return () => {
       window.removeEventListener('submit', leaving, true)
       window.removeEventListener(editEvent, refresh)
-      window.removeEventListener('storage', refresh)
+      window.removeEventListener('storage', external)
     }
   }, [person])
   function resolve(send: boolean, one?: Edit) {
@@ -53,17 +56,22 @@ export function PendingEdits({ person }: { person: string }) {
       .finally(() => setBusy(false))
   }
   async function apply(send: boolean, one?: Edit) {
-    for (const row of one ? [one] : (rows ?? [])) {
-      if (send) {
-        const result = await retryEdit(row)
-        if (!result.to) return
-        if (one) {
-          location.assign(result.to)
-          return
-        }
-      } else await discardEdit(person, row.id)
+    if (!send)
+      return discardEdit(person, one?.id).then(() => {
+        if (!one) logout?.requestSubmit()
+      })
+    if (one)
+      return retryEdit(one).then((result) => {
+        if (result.to && !result.pending) location.assign(result.to)
+      })
+    await sendAll()
+  }
+  async function sendAll() {
+    for (const row of rows ?? []) {
+      const result = await retryEdit(row)
+      if (!result.to || result.pending) return
     }
-    if (logout && !pendingEdits(person)?.length) logout.requestSubmit()
+    if (!pendingEdits(person)?.length) logout?.requestSubmit()
   }
   const button = buttonClass({ variant: 'secondary' })
   if (error)
@@ -84,7 +92,7 @@ export function PendingEdits({ person }: { person: string }) {
           <span>{editLabel(row)}</span>
           {row.conflict && (
             <span>
-              O conteúdo mudou em outro aparelho. Substituir pela sua alteração?
+              No servidor · {row.current}. Substituir pela sua alteração?
             </span>
           )}
           <button

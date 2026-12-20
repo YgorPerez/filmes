@@ -350,15 +350,11 @@ export async function applyListEdit(
 }
 
 /** "Excluir lista": hers, for good. */
-async function removeAction(
-  request: Command<{ id: string }>,
-  owner: Owner | null,
+export async function deletePersonalList(
   engine: Engine,
-  origin: string | undefined,
-): Promise<Result> {
-  const poster = authorize(request, owner, origin)
-  if (isResult(poster)) return poster
-  const id = request.data.id
+  poster: Owner,
+  id: string,
+) {
   const outcome = await engine.run(listDelete({ id }), as(poster))
   if (outcome.exitCode !== 0)
     return refused(listEditorPath(id), refusalOf(outcome))
@@ -394,9 +390,15 @@ const serve =
     return action(request, owner, appEngine(), origin)
   }
 
-export const serveCreate = serve(createAction)
-
-export const serveRemove = serve(removeAction)
+export async function editCaller(http: Request) {
+  const { owner, origin } = await identity(http)
+  if (!owner || isResult(authorize(http, owner, origin))) return null
+  return {
+    owner,
+    engine: appEngine(),
+    path: serverEnv().AUTH_DATABASE_PATH + '.edits',
+  }
+}
 export const serveClone = serve(cloneAction)
 
 /** Her Listas for the app. */

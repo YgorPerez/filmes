@@ -123,7 +123,10 @@ export function personalClient(request: Request) {
         async save(
           change: (
             | { film: string; input: Record<string, string> }
-            | { list: SocialActions['lista-salvar'] }
+            | {
+                list: SocialActions['lista-salvar']
+                operation?: 'create' | 'delete'
+              }
           ) & { version: string },
         ) {
           const { id } = await store()

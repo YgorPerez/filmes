@@ -5,6 +5,8 @@ export type Edit = {
   person: string
   version: string
   conflict?: string
+  current?: string
+  operation?: 'create' | 'delete'
 } & (
   | { film: string; input: Record<string, string | undefined> }
   | {
@@ -18,6 +20,14 @@ export type Edit = {
     }
 )
 export type Answer = {
+  current?: string
+  listId?: string
+  gallery?:
+    | {
+        mark: number | 'seen' | null
+        undo: readonly (`seen:${string}` | `stated:${string}`)[]
+      }
+    | { watchlist: string | null }
   to?: string
   conflict?: string
   locked?: boolean
@@ -31,24 +41,84 @@ const labels: Record<string, string> = {
   vez: 'Editar assistida',
 }
 export function editLabel(row: Edit) {
-  if ('list' in row) return row.list.title
-  const text = row.input.rating
-    ? 'Nota ' + row.input.rating
-    : (labels[row.input.action ?? ''] ?? 'Alteração')
-  return (row.input.title || row.film) + ' · ' + text
+  if ('list' in row)
+    return (
+      (row.operation === 'delete'
+        ? 'Excluir '
+        : row.operation === 'create'
+          ? 'Criar '
+          : '') + (row.conflict ? listSummary(row.list) : row.list.title)
+    )
+  const { rating, day, thought, rewatch, onlyMe, spoiler } = row.input
+  const text =
+    rating === 'sem'
+      ? 'Já vi'
+      : rating === 'reveria'
+        ? 'Reveria'
+        : rating
+          ? 'Nota ' + row.input.rating
+          : (labels[row.input.action ?? ''] ?? 'Alteração')
+  return [
+    row.input.title || row.film,
+    text,
+    day,
+    thought,
+    rewatch && 'Revi',
+    onlyMe && 'Só eu',
+    spoiler && 'Spoiler',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+export function listSummary(list: Extract<Edit, { list: unknown }>['list']) {
+  return [
+    list.title,
+    list.description,
+    list.visibility === 'private' ? 'Privada' : 'Pública',
+    list.ranked ? 'Numerada' : 'Sem numeração',
+    ...list.items.map((item) =>
+      [item.film, item.note].filter(Boolean).join(' — '),
+    ),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+export function newList(title: string) {
+  return {
+    operation: 'create' as const,
+    version: '',
+    list: {
+      id: '',
+      title,
+      description: null,
+      ranked: false,
+      visibility: 'private' as const,
+      items: [],
+    },
+  }
 }
 type Send = (edit: Edit) => Promise<Answer>
 
 export function editQueue(
   read: () => Promise<Edit[]>,
-  write: (rows: Edit[]) => Promise<void>,
+  write: (rows: Edit[], previous: Edit[]) => Promise<void>,
 ) {
   let tail = Promise.resolve()
   function change(fn: (rows: Edit[]) => Edit[]) {
     const next = tail.then(async () => {
-      const rows = fn(await read())
-      await write(rows)
-      if (JSON.stringify(await read()) !== JSON.stringify(rows))
+      const previous = await read()
+      const rows = fn(previous)
+      await write(rows, previous)
+      const stored = await read()
+      if (
+        rows.some(
+          (row) =>
+            !previous.includes(row) &&
+            !stored.some(
+              (item) => JSON.stringify(item) === JSON.stringify(row),
+            ),
+        )
+      )
         throw Error('Edit storage failed')
     })
     tail = next.catch(() => {})
@@ -65,17 +135,18 @@ export function editQueue(
   async function retry(edit: Edit, send: Send): Promise<Answer> {
     const saved = (await pending(edit.person)).find((e) => e.id === edit.id)
     if (!saved || saved.conflict !== edit.conflict) return { pending: true }
-    const { conflict, ...original } = saved
+    const { conflict, current: _current, ...original } = saved
     const answer = await send({
       ...original,
       version: conflict ?? original.version,
     }).catch(() => null)
+    if (answer?.to?.includes('?erro=')) return { ...answer, pending: true }
     if (answer?.to) await discard(saved.person, saved.id)
     else if (answer?.conflict)
       await change((rows) =>
         rows.map((e) =>
           e.person === saved.person && e.id === saved.id
-            ? { ...e, conflict: answer.conflict }
+            ? { ...e, conflict: answer.conflict, current: answer.current }
             : e,
         ),
       )

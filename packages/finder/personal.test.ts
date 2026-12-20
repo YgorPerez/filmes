@@ -1,3 +1,4 @@
+import { newList, listVersion, type Edit } from './edits.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -354,4 +355,34 @@ await test('phone persists before sending and leaves edits pending on refused au
   online = true
   await edits.retry(edit)
   assert.deepEqual(await edits.pending(), [])
+})
+
+await test('a phone restart keeps list creation and deletion separate until manual send or discard', async () => {
+  let rows: Edit[] = []
+  let online = false
+  const open = () =>
+    personalClient(async (_, body) => {
+      if (body.op === 'edicoes') {
+        if (body.rows) rows = body.rows as Edit[]
+        return { rows, id: crypto.randomUUID() }
+      }
+      if (!online) throw new Error('offline')
+      return { to: '/listas', listId: 'abc' }
+    }).edits('bruno')
+  await open().save(newList('Inverno'))
+  await open().save({
+    operation: 'delete',
+    list: listSaveBody(list),
+    version: listVersion(list),
+  })
+  online = true
+  const edits = open()
+  const [create, remove] = await edits.pending()
+  assert.ok(create && remove)
+  assert.equal(create.operation, 'create')
+  assert.equal(remove.operation, 'delete')
+  assert.equal((await edits.retry(create)).listId, 'abc')
+  assert.deepEqual(await edits.pending(), [remove])
+  await edits.discard(remove.id)
+  assert.deepEqual(await open().pending(), [])
 })

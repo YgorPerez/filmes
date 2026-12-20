@@ -64,6 +64,13 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
+                // These thin routes share the same screen and client imports.
+                {
+                  name: 'stats-pages',
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {

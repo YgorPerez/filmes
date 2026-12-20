@@ -294,7 +294,7 @@ export async function personalRequest(
           (await request.json()) as import('@filmes/finder/edits').Edit,
           signed.owner,
           as,
-          deps.receipts,
+          deps.receipts ?? serverEnv().AUTH_DATABASE_PATH + '.edits',
         ),
       )
     if (action === 'marcar')

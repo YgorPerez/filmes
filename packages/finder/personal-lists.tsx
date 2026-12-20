@@ -1,5 +1,5 @@
 import { editResult, storageFailed } from './edit-feedback'
-import { listVersion } from './edits'
+import { listVersion, newList } from './edits'
 import { useCallback, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -59,13 +59,16 @@ export function ListRows({
 
 /** "Nova Lista": the title, then the new Lista opens, private until she makes it public. */
 export function NewList({ nav }: { nav: SocialNav }) {
-  const act = useAct(nav.account)
   const [title, setTitle] = useState<string | null>(null)
   async function create() {
-    const made = await act.run('lista-criar', { title: title ?? '' })
-    if (made?.id) {
-      setTitle(null)
-      nav.go({ kind: 'list', id: made.id, owner: nav.me })
+    try {
+      const made = await nav.account.edits(nav.me).save(newList(title ?? ''))
+      if (editResult(made) && made.listId) {
+        setTitle(null)
+        nav.go({ kind: 'list', id: made.listId, owner: nav.me })
+      }
+    } catch {
+      storageFailed()
     }
   }
   if (title === null)
@@ -80,7 +83,6 @@ export function NewList({ nav }: { nav: SocialNav }) {
       <Choice primary onPress={() => void create()}>
         <Text className={label}>Criar Lista</Text>
       </Choice>
-      {act.failed && <Failed>{act.failed}</Failed>}
     </View>
   )
 }
@@ -117,9 +119,16 @@ function useListControls({
         text: 'Excluir',
         style: 'destructive',
         onPress: () =>
-          void act
-            .run('lista-excluir', { id: list.id })
-            .then((done) => done && gone()),
+          void nav.account
+            .edits(nav.me)
+            .save({
+              operation: 'delete',
+              list: listSaveBody(list),
+              version: listVersion(list),
+            })
+            .then((done) => {
+              if (editResult(done)) gone()
+            }, storageFailed),
       },
     ])
   const items = list.items.map(({ film, note }) => ({ film, note }))

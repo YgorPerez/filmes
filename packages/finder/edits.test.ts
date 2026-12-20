@@ -61,3 +61,19 @@ await test('expiry retains the edit, a conflict needs confirmation and failed st
   )
   assert.equal(sent, false)
 })
+
+await test('a refused destination retains the edit and a stale tab cannot confirm a newer conflict', async () => {
+  let rows: Edit[] = []
+  const queue = editQueue(
+    async () => rows,
+    async (next) => {
+      rows = next
+    },
+  )
+  await queue.submit(edit, async () => ({ to: '/filme/tt9000403?erro=pedido' }))
+  assert.equal((await queue.pending(edit.person)).length, 1)
+  await queue.retry(edit, async () => ({ conflict: 'v2', current: 'Nota 9' }))
+  assert.equal(rows[0]?.current, 'Nota 9')
+  await queue.retry(edit, async () => ({ to: '/' }))
+  assert.equal(rows.length, 1)
+})

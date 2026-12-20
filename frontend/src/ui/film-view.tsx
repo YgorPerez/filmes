@@ -1612,7 +1612,7 @@ function FilmActions({
       aria-label={FILM_ACTIONS.title[kind]}
       data-edit-title={title}
       data-edit-person={viewer.person}
-      data-edit-version={(viewer && filmVersion(viewer)) || undefined}
+      data-edit-version={filmVersion(viewer)}
       className="flex flex-col gap-3"
     >
       {vote !== null && (

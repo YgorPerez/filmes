@@ -1,3 +1,4 @@
+import { saveEdit } from '#/content/edits'
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
@@ -659,11 +660,45 @@ export type Nominations = ReturnType<typeof useNominations>
 // the poster it was said over: a newer one (the sheet stamped it, #1695, or the Galeria was read again) says its own.
 
 /** Posts the strip's form; the answer, or `indisponivel` with none. */
-export type SendSeen = (form: FormData) => Promise<SeenAnswer>
+export type SendSeen = (form: FormData) => Promise<SeenAnswer | undefined>
 
-/** The app's: the form to `GALLERY_SEEN`, JSON back. */
-export const postSeen: SendSeen = (form) =>
-  galleryAnswer(markSeenSubmit(GALLERY_SEEN, form))
+function valueOf(form: FormData, key: string) {
+  const value = form.get(key)
+  return typeof value === 'string' ? value : ''
+}
+async function quick(form: FormData, person: string, gallery: string) {
+  const action =
+    gallery === 'list'
+      ? form.get('lista') === 'sim'
+        ? 'quero-ver'
+        : 'tirar-da-lista'
+      : 'registrar'
+  const result = await saveEdit({
+    id: crypto.randomUUID(),
+    person,
+    film: valueOf(form, 'filme'),
+    version: valueOf(form, '_version'),
+    input: {
+      gallery,
+      action,
+      title: valueOf(form, '_title'),
+      rating: valueOf(form, 'nota'),
+    },
+  })
+  return result.gallery
+}
+export const postSeen =
+  (person?: string): SendSeen =>
+  async (form) => {
+    if (!person || !form.has('nota'))
+      return galleryAnswer(markSeenSubmit(GALLERY_SEEN, form))
+    try {
+      const result = await quick(form, person, 'seen')
+      return result && 'mark' in result ? result : undefined
+    } catch {
+      return { error: 'indisponivel' }
+    }
+  }
 
 type Mark = number | 'seen' | null
 
@@ -690,7 +725,11 @@ export function useSeenMarks(send: SendSeen | undefined) {
   const [refused, setRefused] = useState<SeenRefusal | null>(null)
   const post = async (film: GalleryFilm, fields: Array<[string, string]>) => {
     if (!send) return
-    const answer = await send(formOf(fields))
+    const form = formOf(fields)
+    form.set('_version', JSON.stringify(markOf(film)))
+    form.set('_title', film.title)
+    const answer = await send(form)
+    if (!answer) return
     if ('error' in answer) return setRefused(answer.error)
     setRefused(null)
     setSaid((now) => ({ ...now, [film.id]: { ...answer, over: film } }))
@@ -729,11 +768,22 @@ export type SeenMarks = ReturnType<typeof useSeenMarks>
 // stamped it, #1695, or the Galeria was read again) says its own.
 
 /** Posts the toggle's form; the answer, or `indisponivel` with none. */
-export type SendWatchlist = (form: FormData) => Promise<WatchlistAnswer>
+export type SendWatchlist = (
+  form: FormData,
+) => Promise<WatchlistAnswer | undefined>
 
-/** The app's: the form to `GALLERY_WATCHLIST`, JSON back. */
-export const postWatchlist: SendWatchlist = (form) =>
-  galleryAnswer(toggleWatchlistSubmit(GALLERY_WATCHLIST, form))
+export const postWatchlist =
+  (person?: string): SendWatchlist =>
+  async (form) => {
+    if (!person)
+      return galleryAnswer(toggleWatchlistSubmit(GALLERY_WATCHLIST, form))
+    try {
+      const result = await quick(form, person, 'list')
+      return result && 'watchlist' in result ? result : undefined
+    } catch {
+      return { error: 'indisponivel' }
+    }
+  }
 
 export function useWatchlistMarks(send: SendWatchlist | undefined) {
   const [lists, setLists] = useState<
@@ -757,7 +807,10 @@ export function useWatchlistMarks(send: SendWatchlist | undefined) {
       const form = new FormData()
       form.append('filme', film.id)
       form.append('lista', listOf(film) === 'filmes' ? 'nao' : 'sim')
+      form.set('_version', JSON.stringify(listOf(film)))
+      form.set('_title', film.title)
       const answer = await send(form)
+      if (!answer) return
       if ('error' in answer) return setRefused(answer.error)
       setRefused(null)
       setLists((now) => ({
