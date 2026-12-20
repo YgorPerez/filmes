@@ -66,7 +66,7 @@ function useWorkerUpdate() {
   return { waiting, message, setMessage }
 }
 
-async function check() {
+async function check(): Promise<string> {
   const reg = await navigator.serviceWorker.register('/sw.js')
   await reg.update()
   if (reg.waiting) return ''
@@ -78,7 +78,7 @@ async function check() {
 async function apply(
   worker: ServiceWorker,
   router: ReturnType<typeof useRouter>,
-) {
+): Promise<string> {
   const path = location.href
   const safe = () =>
     location.href === path && !router.state.isLoading && !unsafe()
