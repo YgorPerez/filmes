@@ -298,7 +298,8 @@ function recoveryControl(
   retry: () => void,
 ) {
   const { failure, source, pending } = player
-  if (!failure?.actions?.length) return
+  if (!failure?.actions) return
+  if (!failure.actions.length) return null
   const { actions, mediaFailed } = failure
   if (actions.includes('settings'))
     return <PlayRow {...play} settings play={retry} />

@@ -309,18 +309,39 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
     (await api('explorar', partial, { person: 'bruno', filters: {} })).status,
   ).toBe(200)
   const both = await complete('0456')
+  const search = (token: string) =>
+    api('buscar', token, {
+      person: 'bruno',
+      attendees: ['bruno', 'iara'],
+      query: 'farol',
+    })
+  expect((await search(partial)).ok).toBe(false)
+  expect((await search(both)).ok).toBe(true)
   for (const body of [group, individual, lookup]) {
     expect((await api('explorar', partial, body)).status).toBe(403)
     expect((await api('explorar', both, body)).status).toBe(200)
   }
   await protect('iara', '9876')
+  expect((await search(both)).ok).toBe(false)
   for (const body of [group, individual, lookup])
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
 })
 
 test('TV search starts afresh with the paired child’s permitted catalog', async () => {
-  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const f = useFixture()
+  const films = readFileSync(
+    join(ROOT, 'tests/fixture/catalogo/filmes.csv'),
+    'utf8',
+  )
+  const unrated = Array.from(
+    { length: 8 },
+    (_, i) => `tt924380${i},O Farol,2026,90,90000,,film,`,
+  ).join('\n')
+  await titledCatalog(f, {
+    files: { 'filmes.csv': films.trimEnd() + '\n' + unrated + '\n' },
+  })
+  const { engine, api, deviceToken } = await pairedDevice(f)
   expect(
     (
       await engine.run(childBirthYearSet({ person: 'teo', birthYear: 2013 }), {
@@ -338,6 +359,17 @@ test('TV search starts afresh with the paired child’s permitted catalog', asyn
   const group = tvTitleSearch('bruno', client, [
     { person: 'teo', child: { age: 12, maxRating: '12' } },
   ])
+  expect(await adult('O Farol')).toHaveLength(8)
+  expect(await group('O Farol')).toMatchObject([{ id: 'tt9000101', seen: 10 }])
+  expect(
+    (
+      await api('buscar', deviceToken, {
+        person: 'bruno',
+        query: 'O Farol',
+        attendees: ['bruno', 'outsider'],
+      })
+    ).ok,
+  ).toBe(false)
   expect(await group('fr')).not.toContainEqual(restricted)
   expect(await group('')).not.toContainEqual(restricted)
   const initial = await child('')

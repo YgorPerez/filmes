@@ -3,18 +3,18 @@ import {
   caughtUpLabel,
   chooseEpisode,
   showAction,
-  type ShowJourney,
+  type ShowProgressView,
 } from '@filmes/finder/title-page'
 import { Button } from './ds/button'
 
 /** The header and the episode rows share a single player selection. */
 export function useShowControls(
   available: readonly { episode: string; code: string | null }[],
-  journey?: ShowJourney,
+  viewerProgress?: ShowProgressView,
 ) {
   const seasons = useId()
   const selection = useState<{ id: string; household?: string }>()
-  const { play, caughtUp } = showAction(available, journey)
+  const { play, caughtUp } = showAction(available, viewerProgress)
   function reveal(episode?: string) {
     const section = document.querySelector<HTMLElement>(
       `[data-seasons="${CSS.escape(seasons)}"]`,

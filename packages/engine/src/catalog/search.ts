@@ -13,7 +13,11 @@ import {
   type Row,
 } from '../sqlite/Sqlite.ts'
 import type { Link } from '../evidence/ruler.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import {
   genreInPortuguese,
   WIKIDATA_GENRE,
@@ -262,6 +266,7 @@ export const rankedTitles = (
     const matched = WITH_YEAR.exec(trimmed)
     const key = searchKey(matched?.[1] ?? trimmed)
     if (key.replaceAll(' ', '').length < SEARCH_MIN_LENGTH) return []
+    const { weights } = yield* Environment
     const sqlite = yield* Sqlite
     const byId = FILM_ID.test(trimmed)
     const source = byId
@@ -274,11 +279,11 @@ export const rankedTitles = (
          FROM (${source}) hits JOIN filmes f ON f.id=hits.filme_id
          WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
          GROUP BY f.id ORDER BY min(${RANK}),
-           log(1+f.votos)+f.ano/40.0 DESC, f.id LIMIT ?3`,
+           log(1+f.votos)+f.ano/CAST(?4 AS REAL) DESC, f.id LIMIT ?3`,
           key,
           matched ? Number(matched[2]) : null,
           SEARCH_LIMIT,
-          null,
+          weights.title_search.years_per_tenfold_votes,
           byId ? trimmed : matchOf(key),
           ...(restriction?.params ?? []),
         )

@@ -3140,6 +3140,7 @@ async function simulateReorderedFiles(page: Page) {
         url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}&request=${requests.length}`,
         fileId,
         remux: fileId === 'silent',
+        rejectedFiles: requests.length === 1 ? ['denied'] : undefined,
         next: files.indexOf(fileId) + 1,
         sources: files.map((_, i) => i + 1),
       },
@@ -3182,7 +3183,7 @@ test('retry after a silent file and a failed replacement resumes across reordere
   expect(
     Number(await video.getAttribute('data-resumed-at')),
   ).toBeGreaterThanOrEqual(2)
-  expect(requests).toEqual([[], ['silent'], ['silent']])
+  expect(requests).toEqual([[], ['denied', 'silent'], ['denied', 'silent']])
 })
 
 test('a paused rewatch takes priority over a caught-up show', async ({
@@ -3228,4 +3229,92 @@ test('a paused rewatch takes priority over a caught-up show', async ({
         .evaluate((video: HTMLVideoElement) => video.currentTime),
     )
     .toBeGreaterThanOrEqual(23)
+})
+
+for (const replacement of [false, true]) {
+  test(`retry after a terminal stall excludes the ${replacement ? 'replacement' : 'only source'} after reordering`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await page.clock.install()
+    const requests: string[][] = []
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { failedFiles } = route.request().postDataJSON() as {
+        failedFiles: string[]
+      }
+      requests.push(failedFiles)
+      const files =
+        requests.length > (replacement ? 2 : 1)
+          ? ['b', 'a', 'c']
+          : replacement
+            ? ['a', 'b']
+            : ['a']
+      const fileId = files.find((id) => !failedFiles.includes(id))!
+      await route.fulfill({
+        json: {
+          fileId,
+          url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+          next: files.indexOf(fileId) + 1,
+          sources: files.map((_, i) => i + 1),
+        },
+      })
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=a/)
+    if (replacement) {
+      await video.dispatchEvent('error')
+      await expect(video).toHaveAttribute('src', /file=b/)
+    }
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.pause()
+      Object.defineProperties(element, {
+        paused: { value: false },
+        readyState: { value: 2 },
+        buffered: { value: { length: 0 } },
+        load: { value: () => {} },
+      })
+    })
+    await page.clock.runFor(replacement ? 16000 : 32000)
+    await page.getByRole('button', { name: 'Tentar novamente' }).click()
+    await expect.poll(() => requests.length).toBe(replacement ? 3 : 2)
+    expect(requests.at(-1)).toEqual(replacement ? ['a', 'b'] : ['a'])
+    await expect(video).toHaveAttribute(
+      'src',
+      replacement ? /file=c/ : /file=b/,
+    )
+  })
+}
+
+test('a legally restricted file offers neither retry nor external playback', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  let calls = 0
+  await page.route('**/api/tv/resolver', async (route) => {
+    calls++
+    return route.fulfill({ status: 451, json: { error: 'file_restricted' } })
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const details = page.getByText(/Detalhes: .*HTTP 451/)
+  await expect(details).toBeVisible()
+  await snap(page, info, 'restricted', details.locator('..'))
+  await expect(page.getByText(/O Real-Debrid bloqueou o arquivo/)).toBeVisible()
+  await expect(
+    page.getByRole('button', {
+      name: /Tentar novamente|Assistir filme|Continuar de|Fonte [0-9]/,
+    }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /VLC/ })).toHaveCount(0)
+  expect(calls).toBe(1)
 })

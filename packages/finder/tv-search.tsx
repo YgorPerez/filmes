@@ -14,13 +14,20 @@ import { cardInfo, cardLabel } from './home'
 import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
 
-const deviceKey = 'Teclado da TV'
+const deviceKey = 'device'
+const labels: Record<string, string> = {
+  device: 'Teclado da TV',
+  space: 'Espaço',
+  delete: 'Apagar',
+  clear: 'Limpar',
+  submit: 'Buscar',
+}
 const rows = [
   ...['ABCDEF', 'GHIJKL', 'MNOPQR', 'STUVWX', 'YZ0123', '456789'].map((row) =>
     row.split(''),
   ),
-  ['Espaço', 'Apagar', 'Limpar'],
-  [deviceKey, 'Buscar'],
+  ['space', 'delete', 'clear'],
+  [deviceKey, 'submit'],
 ]
 
 function FinderKeyboard({
@@ -41,11 +48,11 @@ function FinderKeyboard({
     return () => listener.remove()
   }, [editing])
   return (
-    <View className="gap-1.5" style={{ width: 306 }}>
+    <View className="w-[306px] gap-1.5">
       {editing ? (
         <Modal transparent onRequestClose={() => setEditing(false)}>
           <View className="flex-1 items-center bg-canvas/90 pt-10">
-            <View className="gap-3" style={{ width: 480 }}>
+            <View className="w-[480px] gap-3">
               <TextInput
                 autoFocus
                 accessibilityLabel={field.label}
@@ -96,7 +103,7 @@ function FinderKeyboard({
                   }}
                   className="h-11 flex-1 items-center justify-center rounded-md border-[3px] border-transparent bg-sunken focus:border-fg focus:bg-brand active:opacity-82"
                 >
-                  <Text className={label}>{key}</Text>
+                  <Text className={label}>{labels[key] ?? key}</Text>
                 </Pressable>
               ))}
             </View>
@@ -129,7 +136,7 @@ export function TvSearch({
       onFocus={() => setRestore(undefined)}
     >
       <FinderKeyboard field={field} restore={!!restore} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8 }}>
+      <ScrollView className="flex-1" contentContainerClassName="gap-2">
         {children}
         {films.map((film, index) => (
           <Choice
@@ -140,7 +147,7 @@ export function TvSearch({
             accessibilityLabel={cardLabel(film)}
           >
             <View className="flex-row items-center gap-3">
-              <View style={{ width: 54 }}>
+              <View className="w-[54px]">
                 <TitleCard film={film} tv caption={false} />
               </View>
               <View className="flex-1 gap-1">

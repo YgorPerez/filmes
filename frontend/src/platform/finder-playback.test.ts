@@ -679,7 +679,10 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   const { account } = stubRealDebrid(key)
   account.valid = true
   await post('verificar', { household, enabled: true })
-  account.reject = () => new Response(null, { status: 503 })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json({ error_code: 25, error: 'private' }, { status: 400 })
   const result = await post('resolver', {
     household,
     film: 'tt9000102',
@@ -688,6 +691,9 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   expect(result.status).toBe(502)
   expect(await result.json()).toEqual({ error: 'provider_unavailable' })
   expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
+  ])
 })
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
@@ -1167,7 +1173,10 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
       from,
       maxResolution: 720,
     })
-  const backup = { ...direct, url: 'https://media.example/backup.mp4' }
+  const backup = {
+    ...direct,
+    url: 'https://other.example' + new URL(direct.url).pathname,
+  }
   sources(backup, direct)
   const { fileId } = (await (await resolve([], 1)).json()) as { fileId: string }
   expect(fileId).toMatch(/^[a-f0-9]{64}$/)
@@ -1198,29 +1207,50 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
 })
 
 test.each([
-  ['rejected', () => new Response('private', { status: 503 })],
-  ['malformed', () => new Response('private')],
+  [
+    'rejected',
+    () =>
+      new Response('https://private.example/id?token=secret', { status: 429 }),
+    429,
+  ],
+  ['malformed', () => new Response('private'), 200],
+  [
+    'malformed',
+    () => Response.json({ id: 'private/key' }, { status: 201 }),
+    201,
+  ],
   [
     'timeout',
     () => {
       throw new DOMException('private', 'TimeoutError')
     },
+    undefined,
+  ],
+  [
+    'transport',
+    () => {
+      throw new TypeError('private')
+    },
+    undefined,
   ],
   [
     'local',
     () => {
       throw new Error('private')
     },
+    undefined,
   ],
 ] as const)(
   'resolver distinguishes %s without forwarding private provider details',
-  async (category, reject) => {
+  async (category, reject, status) => {
     const { post, engine } = personalPlayback(useFixture())
     const key = 'private-' + category
     await saveDebrid(engine, 'real-debrid', key)
     const { account } = stubRealDebrid(key)
     account.valid = true
     await post('verificar', { household: playback.household, enabled: true })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => warn.mockRestore())
     account.reject = reject
     const reply = await post('resolver', {
       household: playback.household,
@@ -1230,5 +1260,46 @@ test.each([
     expect(reply.status).toBe(502)
     expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
     expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
+    expect(reply.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+    expect(warn.mock.calls).toEqual([
+      [
+        'Finder resolver 502',
+        'provider_unavailable',
+        'add/' + category,
+        ...(status ? [status] : []),
+      ],
+    ])
   },
 )
+
+test('a 451 addMagnet refusal with code 35 after a successful list never hands off the file', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'restricted-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account, calls } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json(
+      { error_code: 35, error: 'private', download: 'https://private.example' },
+      { status: 451 },
+    )
+  const reply = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    sources: true,
+  })
+  expect(calls.filter((path) => path.includes('/torrents'))).toEqual([
+    '/rest/1.0/torrents',
+    '/rest/1.0/torrents/addMagnet',
+  ])
+  expect(reply.status).toBe(451)
+  expect(await reply.json()).toEqual({ error: 'file_restricted', tried: 1 })
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver no_source', 'add/rejected', 451, 35],
+  ])
+})

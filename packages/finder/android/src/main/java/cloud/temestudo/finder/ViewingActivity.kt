@@ -1163,6 +1163,13 @@ open class ViewingActivity : Activity() {
             "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
             else -> recovery.message
         }, recovery.details)
+        if (error == "file_restricted") {
+            external = null
+            sourceAction(failed = true)
+            loading.action.text = "Voltar"
+            loadingChoice = Pair({ finish() }, null)
+            return
+        }
         if (recovery.actions == listOf("retry")) {
             sourceAction(failed = true)
             loading.action.text = PlaybackRecovery.LABELS.getValue("retry")
@@ -1232,6 +1239,9 @@ open class ViewingActivity : Activity() {
                 }
             if (source != null) {
                 remember()
+                source.data.optJSONArray("rejectedFiles")?.let { files ->
+                    for (i in 0 until files.length()) failedFiles.add(files.getString(i))
+                }
                 // The play says what it switched on its own (#2092).
                 deviceTried += response?.optInt("skipped") ?: 0
                 if (sourceNote != PlaybackRecovery.Position.FROM_START)

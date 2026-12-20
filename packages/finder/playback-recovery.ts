@@ -6,6 +6,13 @@
 // overwrites what was saved. The Android player follows the same table, held
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
+const origin =
+  /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
+
+export function resolverOrigin(value?: string | null) {
+  return value && origin.test(value) ? value : undefined
+}
+
 /** Sources one play tries on its own, the first included, before it asks. */
 export const AUTOMATIC_SOURCES = 2
 
@@ -85,6 +92,7 @@ const KINDS: Record<string, RecoveryKind> = {
   addon_throttled: 'provider',
   provider_denied: 'account',
   invalid_key: 'account',
+  file_restricted: 'rules',
   age_rating: 'rules',
   unauthorized: 'session',
   locked: 'profile',
@@ -115,6 +123,7 @@ const STATUS_CODES: Record<number, string> = {
   403: 'forbidden',
   404: 'not_found',
   429: 'busy',
+  451: 'file_restricted',
 }
 
 /** The code of an answer that carried no error of its own: the one its
@@ -143,6 +152,10 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
   invalid_key: [
     'A chave do Real-Debrid foi recusada. Atualize a chave na Casa.',
     ['casa'],
+  ],
+  file_restricted: [
+    'O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.',
+    [],
   ],
   age_rating: ['Este título passa da classificação do perfil infantil.', []],
   unauthorized: [

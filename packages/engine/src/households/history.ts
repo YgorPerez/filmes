@@ -588,10 +588,12 @@ export const tvSearch = Effect.fnUntraced(function* (
   token: string,
   person: string,
   query: string,
+  attendees: readonly string[] = [person],
 ) {
   const { members } = yield* paired(token)
-  if (!includesAll(members, [person])) return yield* invalid()
-  const found = yield* titleSuggestions([person], query)
+  if (!attendees.includes(person) || !includesAll(members, attendees))
+    return yield* invalid()
+  const found = yield* titleSuggestions(attendees, query)
   const posters = yield* filmTileMeta(found.map((f) => f.id))
   return {
     films: found.map((item) => ({

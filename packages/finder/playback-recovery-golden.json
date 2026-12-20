@@ -59,6 +59,10 @@
       "code": "busy"
     },
     {
+      "status": 451,
+      "code": "file_restricted"
+    },
+    {
       "status": 499,
       "code": "http_error"
     },
@@ -177,6 +181,15 @@
       "message": "A chave do Real-Debrid foi recusada. Atualize a chave na Casa.",
       "actions": ["casa"],
       "details": "Detalhes: invalid_key"
+    },
+    {
+      "error": "file_restricted",
+      "status": 451,
+      "others": true,
+      "kind": "rules",
+      "message": "O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.",
+      "actions": [],
+      "details": "Detalhes: file_restricted · HTTP 451"
     },
     {
       "error": "age_rating",

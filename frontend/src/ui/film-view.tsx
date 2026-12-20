@@ -2392,7 +2392,10 @@ function usePageShowControls(page: FilmPage, view: TitlePage | null) {
           ),
         )
       : [],
-    view?.journey && { ...view.journey, interrupted: playback?.interrupted },
+    view?.viewerProgress && {
+      ...view.viewerProgress,
+      interrupted: playback?.interrupted,
+    },
   )
 }
 

@@ -1,5 +1,6 @@
+import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import { playbackFile, untried } from '../../server/playback-file'
-import { readShowJourney } from './title-page'
+import { readShowProgressView } from './title-page'
 import {
   compatibleTorrent,
   resolveAddon,
@@ -2021,8 +2022,33 @@ async function validEpisode(engine: Engine, request: PlaybackRequest) {
     )
   )
 }
+type ProviderDiagnostic = {
+  diagnostic?: string
+  upstreamStatus?: number
+  upstreamCode?: number
+}
+
+function providerLog(
+  origin: string | undefined,
+  { upstreamStatus: status, upstreamCode: code }: ProviderDiagnostic,
+) {
+  if (!origin) return []
+  return status !== undefined &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+    ? [origin, status, ...(code === undefined ? [] : [code])]
+    : [origin]
+}
+
 /** A resolver failure; `tried` says how many sources did not open (#2092). */
-function addonFailure(error: string, tried?: number, diagnostic?: string) {
+function addonFailure(
+  error: string,
+  tried?: number,
+  details: ProviderDiagnostic = {},
+) {
+  const diagnostic = resolverOrigin(details.diagnostic)
+  if (error === 'file_restricted') return response({ error, tried }, 451)
   const status = error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502
   const answer = response({ error, tried }, status)
   if (status === 502) {
@@ -2035,7 +2061,11 @@ function addonFailure(error: string, tried?: number, diagnostic?: string) {
     ]
     // Keep the legacy body and status. A gateway may replace a 502 body.
     if (known.includes(error)) answer.headers.set('X-Finder-Error', error)
-    console.warn('Finder resolver 502', known.includes(error) ? error : 'other')
+    console.warn(
+      'Finder resolver 502',
+      known.includes(error) ? error : 'other',
+      ...providerLog(diagnostic, details),
+    )
   }
   if (diagnostic) answer.headers.set('Finder-Resolver', diagnostic)
   return answer
@@ -2078,7 +2108,7 @@ async function addonPlayback(
   const resolved = await resolveAddon(request, key, sourceOptions(body), check)
   if (resolved instanceof Response) return resolved
   if (resolved.error !== undefined)
-    return addonFailure(resolved.error, resolved.tried, resolved.diagnostic)
+    return addonFailure(resolved.error, resolved.tried, resolved)
   const url = directLink(resolved.url, key)
   if (!url) return response({ error: 'no_source' }, 404)
   const [extras, denied] = await Promise.all([
@@ -2093,6 +2123,7 @@ async function addonPlayback(
   return response({
     url,
     fileId: resolved.fileId,
+    rejectedFiles: resolved.rejectedFiles,
     skipped: resolved.skipped || undefined,
     ...addonSource(resolved, body),
     audio: resolved.audio,
@@ -2813,9 +2844,15 @@ const PLAY: Readonly<Record<string, Play>> = {
       ? appTitleAction(engine, token, asked, body, logEngineError, result)
       : invalid()
   },
-  buscar: async (engine, token, { person, query }) =>
-    typeof person === 'string' && validLookupQuery(query)
-      ? carded(engine, person, await engine.run(tvSearch(token, person, query)))
+  buscar: async (engine, token, { person, query, attendees }) =>
+    typeof person === 'string' &&
+    validLookupQuery(query) &&
+    (attendees === undefined || strings(attendees))
+      ? carded(
+          engine,
+          person,
+          await engine.run(tvSearch(token, person, query, attendees)),
+        )
       : invalid(),
   remover: async (engine, token, { person, film }) =>
     typeof person === 'string' && typeof film === 'string'
@@ -3775,7 +3812,11 @@ async function exploreView<
       shelves: [],
       page,
       groupShelf,
-      journey: await browserJourney(ask.film, ask.chooser, page?.films ?? []),
+      viewerProgress: await browserProgress(
+        ask.film,
+        ask.chooser,
+        page?.films ?? [],
+      ),
       home: { unfinished },
     },
   }
@@ -3792,13 +3833,13 @@ async function unfinishedTitles(
   return progress.exitCode === 0 ? progress.output : []
 }
 
-async function browserJourney(
+async function browserProgress(
   film: string | undefined,
   person: string,
   titles: readonly BrowserTitle[],
 ) {
   if (!film || !titles.some((t) => t.id === film && t.kind === 'show')) return
-  return readShowJourney(appEngine(), film, person)
+  return readShowProgressView(appEngine(), film, person)
 }
 
 export async function householdView(
@@ -3885,7 +3926,7 @@ async function homeView<C extends object, S extends object>(
       ...selection,
       shelves,
       home: own.home,
-      journey: await homeJourney(
+      viewerProgress: await homeProgress(
         film,
         home.chooser,
         shelves,
@@ -3898,7 +3939,7 @@ async function homeView<C extends object, S extends object>(
 
 type BrowserTitle = { id: string; kind?: string }
 
-function homeJourney(
+function homeProgress(
   film: string | undefined,
   chooser: string,
   shelves: readonly { films: readonly BrowserTitle[] }[],
@@ -3906,7 +3947,7 @@ function homeJourney(
   group: StoredGroup | undefined,
 ) {
   if (!film) return
-  return browserJourney(film, chooser, [
+  return browserProgress(film, chooser, [
     ...shelves.flatMap((row) => row.films),
     ...unfinished,
     ...(group?.films ?? []),

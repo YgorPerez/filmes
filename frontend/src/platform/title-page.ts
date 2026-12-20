@@ -51,12 +51,18 @@ type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
 type Reader = { person: string; name: string }
 
 function progressOf(page: FilmPage, owner: Reader) {
-  const journey = showJourney(page)
-  if (journey && page.viewer?.person === owner.person)
-    return { person: owner.person, name: owner.name, ...journey }
+  if (page.viewer?.person === owner.person)
+    return withOwner(owner, projectProgress(page))
 }
 
-export async function readShowJourney(
+function withOwner(
+  { person, name }: Reader,
+  progress: ReturnType<typeof projectProgress>,
+) {
+  if (progress) return { person, name, ...progress }
+}
+
+export async function readShowProgressView(
   engine: Engine,
   id: string,
   person: string,
@@ -65,7 +71,7 @@ export async function readShowJourney(
     owner: person,
   })
   if (result.exitCode === 0 && result.output.viewer?.person === person)
-    return showJourney(result.output)
+    return projectProgress(result.output)
 }
 
 export async function personalShowProgress(
@@ -73,8 +79,7 @@ export async function personalShowProgress(
   id: string,
   owner: Reader,
 ) {
-  const journey = await readShowJourney(engine, id, owner.person)
-  if (journey) return { person: owner.person, name: owner.name, ...journey }
+  return withOwner(owner, await readShowProgressView(engine, id, owner.person))
 }
 
 type Options = {
@@ -340,7 +345,7 @@ function youOf(
   }
 }
 
-function showJourney(page: FilmPage) {
+function projectProgress(page: FilmPage) {
   const progress = page.viewer?.progress
   if (!progress) return
   return { watched: progress.watched, next: progress.next?.code ?? null }
@@ -370,7 +375,7 @@ export async function titlePageOf(
       watch,
       social,
       friends: watched,
-      journey: showJourney(page),
+      viewerProgress: projectProgress(page),
       progress: owner && progressOf(page, owner),
     }),
     ...(page.viewer && { you: youOf(page.viewer, breakdown) }),

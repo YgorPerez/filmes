@@ -53,6 +53,17 @@ export function searchEntry(search: Search, television: boolean) {
   return !search.films?.length && !search.query ? 'focus' : 'field'
 }
 
+export const galleryHeading = (type?: string) =>
+  `${type === 'serie' ? 'Séries' : 'Filmes'} na galeria`
+
+export const searchable = (text: string): string[] =>
+  text
+    .normalize('NFD')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]/gu) ?? []
+
+export const searchesCatalog = (chars: string[]) => chars.length >= 2
+
 export const suggestionHeading = 'Sugestões do Catálogo'
 
 export function suggestionDetail(item: Film) {
@@ -86,9 +97,7 @@ export function galleryLimit(
 
 export function galleryText(current: Filters, text: string): Filters {
   const { cursor: _, q: _q, ...filters } = current
-  return text.trim().replace(/[^\p{L}\p{N}]/gu, '').length >= 2
-    ? { ...filters, q: text }
-    : filters
+  return searchesCatalog(searchable(text)) ? { ...filters, q: text } : filters
 }
 
 export function switchGallery(current: Filters, previous?: Filters): Filters {
@@ -148,10 +157,10 @@ export function keyboardGallery(search: Search) {
 }
 
 export function pressSearchKey(field: TitleSearchField, key: string) {
-  if (key === 'Buscar') return field.search()
-  if (key === 'Limpar') return field.change('')
-  if (key === 'Apagar')
+  if (key === 'submit') return field.search()
+  if (key === 'clear') return field.change('')
+  if (key === 'delete')
     return field.change(Array.from(field.value).slice(0, -1).join(''))
   if (field.value.length < 120)
-    field.change(field.value + (key === 'Espaço' ? ' ' : key))
+    field.change(field.value + (key === 'space' ? ' ' : key))
 }

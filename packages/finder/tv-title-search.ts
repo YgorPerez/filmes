@@ -1,25 +1,24 @@
 import { childRating, type Profile } from './client.ts'
 import type { Discovery, Filters } from './discovery'
 import type { Film } from './screens'
-import type { Search } from './title-search'
-
-const searchable = (text: string): string[] =>
-  text
-    .normalize('NFD')
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]/gu) ?? []
+import { type Search, searchable, searchesCatalog } from './title-search.ts'
 
 export function tvTitleSearch(
   person: string,
   client: {
     explore(person: string, filters: Filters): Promise<Pick<Discovery, 'films'>>
-    search(person: string, query: string): Promise<readonly Film[]>
+    search(
+      person: string,
+      query: string,
+      attendees?: string[],
+    ): Promise<readonly Film[]>
   },
   others: readonly Pick<Profile, 'person' | 'child'>[] = [],
 ) {
   const limit = childRating(others)
-  const child =
-    limit && others.find((viewer) => viewer.child?.maxRating === limit)
+  const attendees = others.length
+    ? [person, ...others.map((viewer) => viewer.person)]
+    : undefined
   // Keep only this visit's authorized pages, including a read still in flight.
   let initial: Promise<readonly Film[]> | undefined
   async function selection() {
@@ -49,16 +48,8 @@ export function tvTitleSearch(
   }
   return async (query: string) => {
     const chars = searchable(query)
-    if (chars.length >= 2) {
-      const read = client.search(person, query.trim())
-      if (!child) return read
-      // Keep the active viewer's order and personal marks within the group's limit.
-      const [cards, permitted] = await Promise.all([
-        read,
-        client.search(child.person, query.trim()),
-      ])
-      const allowed = new Set(permitted.map((card) => card.id))
-      return cards.filter((card) => allowed.has(card.id))
+    if (searchesCatalog(chars)) {
+      return client.search(person, query.trim(), attendees)
     }
     initial ??= selection().catch((error) => {
       initial = undefined
@@ -95,4 +86,6 @@ export function searchRequest<T extends object>(screen: T, input: Search) {
 }
 
 export const searchScope = (query: string) =>
-  searchable(query).length >= 2 ? 'Todo o Catálogo' : 'Populares e lançamentos'
+  searchesCatalog(searchable(query))
+    ? 'Todo o Catálogo'
+    : 'Populares e lançamentos'

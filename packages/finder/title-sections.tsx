@@ -63,7 +63,7 @@ export function TitleSections({
   title: string
   registration: ReactNode
   account: PersonalClient
-  children: (journey: TitlePage['journey']) => ReactNode
+  children: (viewerProgress: TitlePage['viewerProgress']) => ReactNode
   name: string
   person: string
   film: string
@@ -164,7 +164,7 @@ export function TitleSections({
   }
   return (
     <>
-      {children(page?.journey)}
+      {children(page?.viewerProgress)}
       {(group || !personal || !page?.you?.version) && registration}
       {personal && page?.you?.version && page.kind !== 'show' && (
         <Choice
