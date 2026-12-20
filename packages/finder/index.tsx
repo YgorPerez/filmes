@@ -107,6 +107,7 @@ import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { TvSocial } from './tv-social'
@@ -563,7 +564,6 @@ function PhoneRemote({
 function ShowEpisodes({
   show,
   resume,
-  watched,
   download,
   initialAttendees,
   profiles,
@@ -574,12 +574,13 @@ function ShowEpisodes({
   focusFirst?: boolean
   show: string
   resume?: { episode?: Episode; position: number }
-  watched?: readonly string[]
   download?: (target: Season | Episode) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
 }) {
+  const history = useShowProgress(show, device.television ? undefined : account)
+  const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState(
     download ? resume?.episode?.season : undefined,
@@ -638,7 +639,11 @@ function ShowEpisodes({
         }}
       />
     )
-  const chosen = seasons.find((row) => row.number === current) ?? seasons[0]
+  const nextSeason = seasons.find((row) =>
+    row.episodes.some((item) => item.code === progress?.next),
+  )
+  const chosen =
+    seasons.find((row) => row.number === current) ?? nextSeason ?? seasons[0]
   return (
     <>
       {device.television && (
@@ -683,6 +688,21 @@ function ShowEpisodes({
           </View>
         </>
       )}
+      {history.failed ? (
+        <Choice quiet onPress={history.retry}>
+          <Text className={label}>
+            Falha ao atualizar o progresso. Tentar de novo
+          </Text>
+        </Choice>
+      ) : (
+        progress && (
+          <Text accessibilityLiveRegion="polite" className={label}>
+            {progress.name} · {progress.watched.length} de{' '}
+            {seasons.reduce((sum, row) => sum + row.episodes.length, 0)} vistos
+            · {progress.next ? 'Próximo: ' + progress.next : 'Série concluída'}
+          </Text>
+        )
+      )}
       <EpisodePicker
         seasons={download ? [chosen] : seasons}
         resume={download ? resume?.episode?.episode : undefined}
@@ -719,61 +739,86 @@ function ShowEpisodes({
             {chosen.number === number && rows}
           </View>
         )}
-        row={(item, resumed) => (
-          // One press plays the episode, as on the web and Netflix (#2103):
-          // the row is the play button, and the one she stopped in has the
-          // TV's focus.
-          <View
-            key={item.episode}
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 8,
-              paddingLeft: download ? 0 : 16,
-            }}
-          >
-            <View style={{ flexGrow: 1, flexBasis: download ? 150 : 200 }}>
-              <Choice
-                selected={resumed}
-                preferred={
-                  laidOut &&
-                  (resumed || (focusFirst && item === chosen.episodes[0]))
-                }
-                accessibilityLabel={episodePlayLabel(item, {
-                  watched: watched?.includes(item.episode),
-                  position: resumed ? resume?.position : undefined,
-                })}
-                onPress={() => play(item, attendees)}
-              >
-                <Text
-                  className={label}
-                  style={{
-                    color: resumed ? theme.color.brandInk : theme.color.fg,
-                  }}
+        row={(item, resumed) => {
+          const watched = progress?.watched.includes(item.episode)
+          const undo = history.undo === item.episode
+          const next = progress ? progress.next === item.code : resumed
+          return (
+            // One press plays the episode, as on the web and Netflix (#2103):
+            // the row is the play button, and the one she stopped in has the
+            // TV's focus.
+            <View
+              key={item.episode}
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 8,
+                paddingLeft: download ? 0 : 16,
+              }}
+            >
+              <View style={{ flexGrow: 1, flexBasis: download ? 150 : 200 }}>
+                <Choice
+                  selected={resumed}
+                  preferred={
+                    laidOut &&
+                    (resumed || (focusFirst && item === chosen.episodes[0]))
+                  }
+                  accessibilityLabel={episodePlayLabel(item, {
+                    watched,
+                    position: resumed ? resume?.position : undefined,
+                  })}
+                  onPress={() => play(item, attendees)}
                 >
-                  ▶ {item.code} · {item.title}
-                </Text>
-                {resumed && (
                   <Text
                     className={label}
-                    style={{ color: theme.color.brandInk }}
+                    style={{
+                      color: resumed ? theme.color.brandInk : theme.color.fg,
+                    }}
                   >
-                    {resume?.position
-                      ? 'Continuar · ' + clockText(resume.position)
-                      : 'A seguir'}
+                    ▶ {item.code} · {item.title}
                   </Text>
-                )}
-                {watched?.includes(item.episode) && (
-                  <Text className={label} style={{ color: theme.color.ok }}>
-                    Já visto
+                  {((resumed && !!resume?.position) || next) && (
+                    <Text
+                      className={label}
+                      style={{ color: theme.color.brandInk }}
+                    >
+                      {resumed && resume?.position
+                        ? 'Continuar · ' + clockText(resume.position)
+                        : 'A seguir'}
+                    </Text>
+                  )}
+                  {watched && (
+                    <Text className={label} style={{ color: theme.color.ok }}>
+                      Já visto
+                    </Text>
+                  )}
+                </Choice>
+              </View>
+              {progress && !history.failed && (undo || !watched) && (
+                <Choice
+                  quiet
+                  compact
+                  accessibilityLabel={
+                    (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
+                    item.code +
+                    ', ' +
+                    progress.name
+                  }
+                  onPress={() => {
+                    setCurrent(item.season)
+                    void history.change(item.episode)
+                  }}
+                >
+                  <Text className={label}>
+                    {undo ? 'Desfazer' : 'Vi até aqui'}
                   </Text>
-                )}
-              </Choice>
+                </Choice>
+              )}
+              {download?.(item)}
             </View>
-            {download?.(item)}
-          </View>
-        )}
+          )
+        }}
       />
     </>
   )
@@ -2145,6 +2190,7 @@ function Finder() {
               >
                 {film.kind === 'show' && (
                   <ShowEpisodes
+                    key={film.id}
                     show={film.id}
                     resume={resume}
                     download={
