@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -31,6 +33,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         alpha = 0f
     }
     private val tv = context.isTelevision()
+    private val game = CutGame(context, tv)
     private val title = TextView(context).apply {
         typeface = cinemaFont("archivo-title")
         textToken(if (tv) R.dimen.finder_text_display else R.dimen.finder_text_title_l)
@@ -99,9 +102,47 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
             addView(bar, LinearLayout.LayoutParams(-1, dp(12)).apply { topMargin = dp(10) })
             addView(remaining, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(details, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+            addView(game, LinearLayout.LayoutParams(-1, -2))
             addView(action, (action.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(18) })
             addView(alternative, (alternative.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(10) })
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
+    }
+
+    private var heldKey: Int? = null
+
+    /** Keep the whole press, even if the first frame arrives before the remote releases OK. */
+    fun startupKey(event: KeyEvent, controlsActive: Boolean = false): Boolean {
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP && heldKey == code) {
+            heldKey = null
+            return true
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount > 0) return heldKey == code
+        if (game.visibility != VISIBLE || controlsActive) return false
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> game.visibility = GONE
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                heldKey = code
+                game.attempt()
+                return true
+            }
+        }
+        return false
+    }
+
+    private var touching = false
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touching = game.visibility == VISIBLE && event.y in dp(60).toFloat()..(height - dp(24)).toFloat()
+                if (touching) game.attempt()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return touching.also { touching = false }
+        }
+        return touching
     }
 
     /** The title and its backdrop, read once per address. */
@@ -169,6 +210,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         visibility = VISIBLE
         bar.visibility = VISIBLE
         remaining.visibility = VISIBLE
+        if (phase < 0) game.begin()
         buffered = percent
         bar.isIndeterminate = percent == null
         if (percent != null) bar.progress = percent
@@ -185,6 +227,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
 
     /** Two choices under the message: [first] on the main button, [second] beside it. */
     fun offer(first: String, second: String) {
+        game.visibility = GONE
         action.text = first
         action.visibility = VISIBLE
         alternative.text = second
@@ -194,6 +237,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     /** A message without a bar: a failure, with its [detail] line, or the TV waiting for a title. */
     fun message(text: String, detail: String? = null) {
         visibility = VISIBLE
+        game.visibility = GONE
         phase = -1
         remaining.visibility = GONE
         bar.visibility = GONE
@@ -206,6 +250,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
 
     fun done() {
         advance(3)
+        cancel()
+    }
+
+    fun cancel() {
+        game.visibility = GONE
         phase = -1
         visibility = GONE
     }

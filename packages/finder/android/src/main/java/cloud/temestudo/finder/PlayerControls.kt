@@ -431,7 +431,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     /** Before the first frame only the back arrow is ours: the rest of the screen is the loading screen's. */
-    override fun onTouchEvent(event: MotionEvent) = prepared && super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent) = (prepared || locked) && super.onTouchEvent(event)
 
     /** A touch on the bar or a button keeps the controls up for another while. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

@@ -753,6 +753,7 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
+        if (loading.startupKey(event, overlay.locked || overlay.panel.isOpen || nextEpisode.offered)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
             if (skip.shown && !overlay.shown &&
@@ -1511,6 +1512,7 @@ open class ViewingActivity : Activity() {
 
     override fun finish() {
         if (isFinishing) return
+        if (::loading.isInitialized) loading.cancel()
         resultPosition()?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", chooser)
@@ -1572,13 +1574,14 @@ open class ViewingActivity : Activity() {
         stallWatch = StallWatch()
         playingSource = source
         val view = titleView(this, playback)
-        val direct = if (phone != null && !source.data.has("torrent") && source.url.toHttpUrlOrNull() != null) {
+        val video = if (phone != null && source.url.toHttpUrlOrNull() != null) {
             val scope = JSONArray().put(token).put(session.getString("household")).put(session.getJSONArray("attendees"))
                 .put(id).put(episode?.resolve(0)?.getString("episodeId")).put(playingResolution(source.data, source.next))
                 .put(source.data.optJSONObject("file")).toString()
-            VideoCache.direct(this, source.url, scope, link = source.direct ?: source.url)
+            VideoCache.phone(this, source.url, scope, link = source.direct ?: source.url,
+                torrent = source.data.has("torrent"))
         } else null
-        val media = view.createTitlePlayer(playback, source.url, direct)
+        val media = view.createTitlePlayer(playback, source.url, video)
         attach(view)
         val phone = phone
         var initialized = false
