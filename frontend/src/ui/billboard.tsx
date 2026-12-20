@@ -1383,7 +1383,8 @@ function TitleRow({
       onClick={onOpen}
       before={<span className="sr-only">{film.position} </span>}
       className="wrap-anywhere"
-      titleClassName="scroll-mt-24 text-title-m text-balance [&_a]:decoration-rule [&_a]:underline-offset-3 [&_a:hover]:decoration-ink"
+      titleClassName="scroll-mt-24 text-title-m text-balance"
+      linkClassName="inline-flex min-h-touch items-center decoration-rule underline-offset-3 hover:decoration-ink"
     />
   )
   if (!film.new) return title
@@ -1487,54 +1488,39 @@ function Synopsis({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The closed card's header (#934): the title, a Série's seasons, the
- * chips and who put the film forward (#506), the short line that says why
- * it is there; the rest is in the fold. */
-function CompactHeader({
+function Header({
   film,
-  id,
   level,
+  compact,
   onOpen,
 }: {
   film: BillboardFilm
-  id: string
   level: Level
+  compact?: boolean
   onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-sm">
-      <TitleRow film={film} id={id} level={level} onOpen={onOpen} />
+      <TitleRow
+        film={film}
+        id={`filme-${film.id}`}
+        level={level}
+        onOpen={onOpen}
+      />
+      {!compact && <Synopsis film={film} />}
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
       <BillboardCardChips film={film} />
       <OutsideRequest film={film} />
-      {film.nomination && (
-        <p className="text-caption text-fg">{film.nomination}</p>
+      {compact ? (
+        film.nomination && (
+          <p className="text-caption text-fg">{film.nomination}</p>
+        )
+      ) : (
+        <>
+          <FilmNotes film={film} />
+          <FilmDetails details={film.details} density="compact" />
+        </>
       )}
-    </div>
-  )
-}
-
-function Header({
-  film,
-  id,
-  level,
-}: {
-  film: BillboardFilm
-  id: string
-  level: Level
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-sm">
-      <TitleRow film={film} id={id} level={level} />
-      <Synopsis film={film} />
-      {film.show && (
-        // A Série de TV (#512): its seasons and its episodes' runtime.
-        <p className="text-caption text-fg-2">{film.show}</p>
-      )}
-      <BillboardCardChips film={film} />
-      <OutsideRequest film={film} />
-      <FilmNotes film={film} />
-      <FilmDetails details={film.details} density="compact" />
     </div>
   )
 }
@@ -1782,7 +1768,7 @@ function OpenCard({
 }) {
   return (
     <>
-      <Header film={film} id={`filme-${film.id}`} level={level} />
+      <Header film={film} level={level} />
       <Extras film={film} />
       <Why film={film} people={people} open={marks !== undefined} />
       {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
@@ -1839,12 +1825,7 @@ function ClosedCard({
 }: ClosedCardProps) {
   return (
     <>
-      <CompactHeader
-        film={film}
-        id={`filme-${film.id}`}
-        level={level}
-        onOpen={onOpen}
-      />
+      <Header compact film={film} level={level} onOpen={onOpen} />
       <Why film={film} people={people} open />
       {/* What the Session says of it, which the film sheet does not: the
           Coleção and the Lista da Casa (#1533). */}

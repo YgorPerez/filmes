@@ -31,6 +31,8 @@ import {
   sharedSides,
   sharedAnswer,
   sharedQuestion,
+  currentReaction,
+  type PendingReaction,
   reactionOptions,
   type SharedStage,
   type SharedChoice,
@@ -218,10 +220,7 @@ function SessionBody({
   confirm: (film: string) => Promise<void>
   vote: Vote
 }) {
-  const [reacting, setReacting] = useState<{
-    id: string
-    stage: 'reaction' | 'rewatch'
-  }>()
+  const [reacting, setReacting] = useState<PendingReaction>()
   const [training, train] = useState(!practiced)
   const replay = (
     <Choice onPress={() => train(true)}>
@@ -244,8 +243,9 @@ function SessionBody({
       fail(failed || (turn ? 'turn' : 'start'))
     }
   }
-  const current = turn?.films[turn.at]
-  const stage = current && reacting?.id === current ? reacting.stage : 'vote'
+  const active = currentReaction(turn, reacting)
+  if (reacting && !active) setReacting(undefined)
+  const stage = active?.stage ?? 'vote'
   const seen = stage !== 'vote'
   const backToCard = useCallback(() => {
     setReacting((previous) =>
@@ -451,7 +451,7 @@ function SessionBody({
             tv,
             posterWidth,
             stage: stage === 'reaction' ? 'proposal' : stage,
-            ask: (next) => setReacting({ id: film.id, stage: next }),
+            ask: (next) => setReacting({ turn, stage: next }),
           }}
           vote={(id, value) => {
             setReacting(undefined)
@@ -492,7 +492,9 @@ function SessionBody({
       {missing !== '' && <Text className={body}>{missing}</Text>}
       {billboard && view.shared && view.canVote && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
-          <Text className="text-title-s text-on-brand">Retomar votação</Text>
+          <Text className="text-title-s text-on-brand">
+            {sharedVoting.resume}
+          </Text>
         </Choice>
       )}
       {choose && (
@@ -940,7 +942,7 @@ function ReactionPrompt({
             accessibilityLiveRegion="polite"
             className={heading}
           >
-            {sharedQuestion[stage === 'proposal' ? 'reaction' : stage]}
+            {sharedQuestion(stage)}
           </Text>
         </View>
       </View>
@@ -968,12 +970,6 @@ function sharedChoices(
   )
 }
 
-const practiceSide = {
-  '↑': 'up',
-  '↓': 'down',
-  '←': 'left',
-  '→': 'right',
-} as const
 const stamp = {
   down: 'bg-swipe-dislike text-on-swipe-dislike',
   right: 'bg-swipe-yes text-on-swipe-yes',
@@ -1037,7 +1033,7 @@ function PracticeCard({
       <View className="rounded-md bg-sunken p-4 gap-2">
         <Text className={body}>Filme de exemplo</Text>
         <Text
-          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[practiceSide[arrow]]}`}
+          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[step.side]}`}
         >
           {reduced ? arrow + ' ' + step.title : step.title}
         </Text>

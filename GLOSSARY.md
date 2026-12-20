@@ -508,7 +508,7 @@ No aparelho compartilhado, Já vi abre a pergunta “O que achou?”. As reaçõ
 _Evitar_: superlike, já vi do swipe
 
 **Tutorial do swipe** [swipe tutorial, `swipe_tutorial`]:
-O treino antes do primeiro cartão. No filme de exemplo, cada Presente pratica Topo, Não, Quero, Já vi e Gostei por gesto ou botão. Terminar ou pular dispensa a apresentação automática dessa versão por aparelho, ou por Pessoa no Link da Sessão (`swipe_tutorial:`, `swipe_tutorial_version:`). Treinar abre de novo sem mudar a Vez nem gravar Votos ou Notas (#2395).
+O treino antes do primeiro cartão. No filme de exemplo, cada Presente pratica Topo, Não, Quero e Já vi por gesto ou botão. Em seguida, escolhe Gostei muito e responde Topo a “Veria de novo hoje?”. Terminar ou pular dispensa a apresentação automática dessa versão por aparelho, ou por Pessoa no Link da Sessão (`swipe_tutorial:`, `swipe_tutorial_version:`). Treinar abre de novo sem mudar a Vez nem gravar Votos ou Notas (#2395).
 
 **Votação compartilhada** [shared voting, `SharedTurn`, `shared_turn`, `canShareVoting`, `starter`]:
 Todos os Presentes votam no mesmo aparelho, um de cada vez. O grupo escolhe quem começa e os demais seguem na ordem da Sessão (#2226). Cada Presente tem no máximo uma Vez. Só passam os filmes aceitos por todos até ali (#2228).

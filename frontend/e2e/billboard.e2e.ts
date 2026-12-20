@@ -534,6 +534,7 @@ test(
     ).toHaveCount(0)
     await markSeen(page, 1, 'Iara')
     const title = film.getByRole('heading').first().getByRole('link')
+    expect((await title.boundingBox())?.height).toBeGreaterThanOrEqual(44)
     const poster = film.locator('a').first()
     for (const trigger of [title, poster]) {
       if (trigger === title) await trigger.press('Enter')
