@@ -26,6 +26,7 @@ import { Manage } from './manage'
 import {
   DiscoveryFilters,
   discoveryStatus,
+  resultCount,
   usePredictionRetry,
   type Filters,
   useDiscovery,
@@ -3219,9 +3220,7 @@ function useFilterLabel(
         : null
   return limited || total == null
     ? 'Aplicar filtros'
-    : 'Aplicar filtros · ' +
-        total +
-        (total === 1 ? ' resultado' : ' resultados')
+    : 'Aplicar filtros · ' + resultCount(total)
 }
 
 function FiltersPanel({

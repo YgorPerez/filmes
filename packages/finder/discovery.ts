@@ -1,3 +1,4 @@
+import { plural } from './personal-words.ts'
 import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { Film } from './screens'
@@ -24,6 +25,9 @@ export type Discovery = {
   chrome?: ExploreChrome
 }
 
+export const resultCount = (total: number) =>
+  plural(total, 'resultado', 'resultados')
+
 export function discoveryStatus(page: Discovery) {
   const notice = [
     ...(page.warnings ?? []),
@@ -41,7 +45,7 @@ export function discoveryStatus(page: Discovery) {
     }
   return {
     notice,
-    title: page.total === null ? 'Resultados' : page.total + ' resultados',
+    title: page.total === null ? 'Resultados' : resultCount(page.total),
   }
 }
 

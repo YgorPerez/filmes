@@ -15,6 +15,7 @@ import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
   DiscoveryFilters,
   discoveryStatus,
+  resultCount,
   useDiscovery,
   usePredictionRetry,
   type Discovery,
@@ -598,7 +599,7 @@ export function createWebDiscovery({
           Toque de novo para desmarcar. Ative Excluir para deixar opções de
           fora.
         </p>
-        {total !== null && <p role="status">{total} resultados</p>}
+        {total !== null && <p role="status">{resultCount(total)}</p>}
         <button type="submit" className={primary}>
           Aplicar filtros
         </button>

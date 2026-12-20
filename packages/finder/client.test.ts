@@ -719,6 +719,25 @@ await test('discovery combines genres, excludes one and clears the query for a f
   assert.deepEqual(filters, {})
 })
 
+await test('Explore announces empty, singular and plural results', async () => {
+  const { discoveryStatus, resultCount } = await import('./discovery.ts')
+  const films = [
+    { id: 'tt1', title: 'Mar' },
+    { id: 'tt2', title: 'Sol' },
+  ]
+  const title = (total: number) =>
+    discoveryStatus({
+      films: films.slice(0, total),
+      groups: [],
+      total,
+      next: null,
+    }).title
+  assert.equal(resultCount(0), '0 resultados')
+  assert.equal(title(0), 'Nenhum filme ou série encontrado.')
+  assert.equal(title(1), '1 resultado')
+  assert.equal(title(2), '2 resultados')
+})
+
 await test('discovery distinguishes provisional results and uncounted streaming pages', async () => {
   const { discoveryStatus } = await import('./discovery.ts')
   const page = {
