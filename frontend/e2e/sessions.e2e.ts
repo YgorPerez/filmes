@@ -96,7 +96,7 @@ const newSessionReady = (page: Page) =>
   expect(
     page
       .locator('[data-action-bar] button:enabled')
-      .filter({ hasText: /^(Continuar|Ver o resumo)$/u })
+      .filter({ hasText: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
       .or(page.getByText(/^Só você(?: · |$)/u)),
   ).toBeVisible()
 
@@ -2575,4 +2575,38 @@ test('a told Session and a Dono who was not there get no form', async ({
     page.getByText('Só quem estava na Sessão edita o pedido dela.'),
   ).toBeVisible()
   await expect(page.getByRole('form')).toHaveCount(0)
+})
+
+test('Ajustar pedido keeps the quick request through Back and the guide (#2357)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const phrase = page.getByLabel('Em uma frase', { exact: false })
+  await phrase.fill('algo leve')
+  const adjust = page.getByRole('button', {
+    name: 'Ajustar pedido',
+    exact: true,
+  })
+  await adjust.click()
+  await expect(page).toHaveURL(/passo=tipo/)
+  await page.goBack()
+  await expect(phrase).toHaveValue('algo leve')
+  await adjust.click()
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(page).toHaveURL(/passo=clima/)
+  await page
+    .locator('#passo-clima')
+    .getByRole('button', { name: /^leve/u })
+    .click()
+  await expect(mood(page, 'leve')).toBeChecked()
+  const back = page.getByRole('button', { name: 'Voltar', exact: true })
+  await back.click()
+  await expect(page).toHaveURL(/passo=tipo/)
+  await back.click()
+  await expect(phrase).toHaveValue('algo leve')
+  await adjust.click()
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(mood(page, 'leve')).toBeChecked()
 })

@@ -678,7 +678,9 @@ function StepNav({
       >
         {flow.screen === STEPS[STEPS.length - 1]
           ? REQUEST_STEPS.toSummary
-          : REQUEST_STEPS.next}
+          : flow.screen === 'quem'
+            ? 'Ajustar pedido'
+            : REQUEST_STEPS.next}
       </button>
     </div>
   )

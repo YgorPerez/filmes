@@ -406,3 +406,34 @@ test('six voters resume two extras and confirm the lower-ranked match', async ()
     confirmed: true,
   })
 })
+
+test('Pedir filme reopens with the same visible request from words or the guide (#2357)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  expect(await (await call('sessao', { guide: true })).json()).toMatchObject({
+    moods: expect.arrayContaining(['leve']),
+    lists: { genres: expect.any(Array) },
+  })
+  const attendees = ['bruno', 'iara']
+  const ask = async (fields: object) => {
+    const response = await call('sessao', { attendees, ...fields })
+    expect(response.status).toBe(200)
+    const { session } = (await response.json()) as { session: string }
+    return read({ session })
+  }
+  const quick = await ask({ request: 'algo leve' })
+  const guided = await ask({ guide: { climas: ['leve'] } })
+  expect(guided.request).toContain('leve')
+  expect(quick.request).toBe(guided.request)
+  const refined = await ask({
+    request: 'algo leve',
+    guide: { quantos: ['1'], duracao: ['120'] },
+  })
+  expect(refined.cards).toHaveLength(1)
+  expect(refined.request).toContain('leve')
+  expect(
+    (await call('sessao', { attendees, guide: { duracao: ['-1'] } })).status,
+  ).toBe(400)
+  expect(
+    (await call('sessao', { attendees, guide: { casa: ['outra'] } })).status,
+  ).toBe(400)
+})

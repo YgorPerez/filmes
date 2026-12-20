@@ -311,7 +311,7 @@ export async function toStep(page: Page, step: NewSessionStep) {
   const summary = stepScreen(page, 'resumo')
   const next = page
     .locator('[data-action-bar]')
-    .getByRole('button', { name: /^(Continuar|Ver o resumo)$/u })
+    .getByRole('button', { name: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
   for (let moves = 0; moves <= 12 && !(await summary.isVisible()); moves++) {
     const before = page.url()
     await expect(async () => {

@@ -192,6 +192,8 @@ import {
   type HouseholdRefusal,
   type NewHouseholdForm,
   parseRestrictions,
+  deviceRequestFields,
+  parseSessionRequest,
   type SessionRequestEditForm,
   type SessionRequestForm,
 } from '#/content/session-request'
@@ -1736,6 +1738,92 @@ export async function serveTvAction(request: TvCommand) {
   return tvAction(request, owner, origin, appEngine(), pairing)
 }
 
+async function deviceGuide(engine: Engine) {
+  const [panel, moods] = await Promise.all([
+    panelChoices(engine),
+    engine.run(readMoods),
+  ])
+  if (panel.exitCode !== 0) return result(panel)
+  if (moods.exitCode !== 0) return result(moods)
+  const { browse, sliders, popularTags } = panel.output
+  if (!browse) return response({ error: 'unavailable' }, 503)
+  const choices = moodChoices(moods.output)
+  return response({
+    lists: listOptionsOf(browse, choices, popularTags),
+    moods: choices.moods,
+    sliders,
+  })
+}
+
+async function deviceFilmRequest(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  if (
+    body.guide === undefined &&
+    body.request === undefined &&
+    strings(body.attendees)
+  )
+    return result(await engine.run(tvSession(token, body.attendees)))
+  const profiles = await engine.run(tvProfiles(token))
+  if (profiles.exitCode !== 0) return result(profiles)
+  if (body.guide === true) return deviceGuide(engine)
+  return submitDeviceRequest(engine, token, body)
+}
+
+async function submitDeviceRequest(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const form = deviceRequestFields(body)
+  if (!form) return invalid()
+  const parsed = parseSessionRequest(form)
+  if ('refused' in parsed) return invalid()
+  const { attendees, ...options } = parsed.ok
+  if (!options.request)
+    return result(await engine.run(tvSession(token, attendees, options)))
+  // A Casa can only read the film criteria. Its roster and PIN checks stay with tvSession.
+  const read = await engine.run(
+    readRequest({
+      text: options.request,
+      fields: [
+        'moods',
+        'duration',
+        'child',
+        'year',
+        'language',
+        'unseen',
+        'noSlow',
+        'noViolence',
+        'noSad',
+        'noMoods',
+        'onlyMoods',
+        'tags',
+        'minRating',
+        'withPeople',
+        'onlyOurs',
+        'watchlistOnly',
+        'similar',
+        'count',
+        'panel',
+        'filters',
+      ],
+    }),
+  )
+  if (read.exitCode !== 0) return result(read)
+  return result(
+    await engine.run(
+      tvSession(
+        token,
+        attendees,
+        mergeReadFields(read.output.request, options),
+      ),
+    ),
+  )
+}
+
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
   if (done.output.error.reason === 'profile_locked')
@@ -2747,10 +2835,7 @@ const PLAY: Readonly<Record<string, Play>> = {
           ),
         )
       : invalid(),
-  sessao: async (engine, token, { attendees }) =>
-    strings(attendees)
-      ? result(await engine.run(tvSession(token, attendees)))
-      : invalid(),
+  sessao: deviceFilmRequest,
   // The Sessões of the Casa on its screen (#2156): the list, and one as
   // the Sessão's view model, `{same: true}` while its revision holds.
   sessoes: async (engine, token) => result(await deviceSessions(engine, token)),

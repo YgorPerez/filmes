@@ -36,7 +36,14 @@ export type SessionAccess = {
   ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
   /** Pedir filme: the Presentes and her words; the new Sessão's id. */
-  ask: (attendees: string[], words?: string) => Promise<string>
+  guide: FinderClient['guide']
+  lookup: FinderClient['options']
+  search: FinderClient['search']
+  ask: (
+    attendees: string[],
+    words?: string,
+    guide?: Record<string, string[]>,
+  ) => Promise<string>
 }
 
 /** The session screen follows the turn even when another device starts it.
@@ -58,13 +65,20 @@ export function casaSessions(
 ): SessionAccess {
   return {
     personal: false,
+    guide: client.guide,
+    lookup: client.options,
+    search: client.search,
     sessions: client.sessions,
     read: (id, revision, shared) => client.session(id, revision, voter, shared),
     vote: (session, film, vote) => client.vote(session, voter, film, vote),
     sharedVote: client.vote,
     confirmTonight: client.confirmTonight,
-    async ask(attendees) {
-      const { session } = await client.group(attendees)
+    async ask(attendees, words, guide) {
+      const request = words?.trim()
+      const { session } = await client.group(attendees, {
+        ...(request && { request }),
+        ...(guide && { guide }),
+      })
       if (!session) throw new Error('No session opened')
       return session
     },
@@ -79,6 +93,9 @@ export function personalSessions(
 ): SessionAccess {
   return {
     personal: true,
+    guide: client.guide,
+    lookup: client.options,
+    search: client.search,
     async sessions() {
       const [hers, casa] = await Promise.all([
         account.sessions(),
@@ -94,11 +111,12 @@ export function personalSessions(
     async confirmTonight(session, film) {
       await account.sessionAct('sessao-hoje', { session, film })
     },
-    async ask(attendees, words) {
+    async ask(attendees, words, guide) {
       const request = words?.trim()
       const { id } = await account.sessionAct('sessao-pedir', {
         attendees,
         ...(request && { request }),
+        ...(guide && { guide }),
       })
       if (!id) throw new Error('No session opened')
       return id
