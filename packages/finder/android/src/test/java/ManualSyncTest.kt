@@ -10,6 +10,7 @@ import androidx.core.view.allViews
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
@@ -178,6 +179,12 @@ class ManualSyncTest {
             playback.assertLineAt(45_200)
             press("Sincronizar de novo")
             // Keep the last good fit while gathering fresh evidence.
+            playback.assertLineAt(45_200)
+            playback.hear(10_000)
+            fun place(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+            PlayerEvents.listener.onPositionDiscontinuity(place(10_000), place(30_000), Player.DISCONTINUITY_REASON_SEEK)
+            offset = -2200
+            reply()
             playback.assertLineAt(45_200)
             playback.hear(30_000)
             offset = -1200

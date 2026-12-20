@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.core.view.allViews
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
@@ -105,10 +106,23 @@ class MatchedPlaybackTest {
             controller.pause().stop().destroy()
             return
         }
-        val speech = playback.speech!!
-        speech.start(0, 1000)
         val output = PlacedCues({}) { playback }
         val line = listOf(Cue.Builder().setText("Oi").build())
+        // A completed cue from either superseded window must never reach alignment.
+        fun previousCue() {
+            output.onCues(CueGroup(line, 100_000))
+            output.onCues(CueGroup(emptyList(), 500_000))
+        }
+        previousCue()
+        val dub = selected("pt", "audio/aac")
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(dub, selected(id, "text/vtt"))))
+        fun place(ms: Long) = Player.PositionInfo(null, 0, item, null, 0, ms, ms, -1, -1)
+        if (origin == SubtitleOrigin.EMBEDDED) {
+            previousCue()
+            PlayerEvents.listener.onPositionDiscontinuity(place(500), place(0), Player.DISCONTINUITY_REASON_SEEK)
+        }
+        val speech = playback.speech!!
+        speech.start(0, 1000)
         repeat(20) { i ->
             val start = 1000 + 5000 * i + i * i % 11 * 200
             val end = start + 1000 + i % 5 * 300

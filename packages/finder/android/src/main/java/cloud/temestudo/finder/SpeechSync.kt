@@ -48,6 +48,11 @@ internal class SpeechSync(
         listen()
     }
 
+    /** A new media window supersedes pending evidence. A confirmed fit covers the whole file. */
+    fun seek() {
+        if (playback.speech != null) listen(keepFit = true)
+    }
+
     private fun listen(keepFit: Boolean = false) {
         if (!keepFit) playback.fit = null
         playback.speech = null
