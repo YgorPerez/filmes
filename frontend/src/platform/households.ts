@@ -4144,15 +4144,9 @@ async function discovery(
   if (!results) return null
   const options = results.options ?? (await discoveryMenu(engine, person))
   if (!options) return null
-  const suggestions =
-    group.length && validLookupQuery(filters.q)
-      ? await suggestionCards(engine, person, filters.q, group)
-      : 'suggestions' in results
-        ? results.suggestions
-        : undefined
   return {
     films: results.films,
-    ...(suggestions && { suggestions }),
+    ...(results.suggestions && { suggestions: results.suggestions }),
     total: discoveryTotal(search, results.total),
     warnings: results.warnings,
     computing: results.computing,
@@ -4189,7 +4183,13 @@ async function discoveryResults(
     ? groupResults(stored)
     : await groupFilms(engine, person, group, household, search, kind, unseen)
   if (!results) return null
-  return { ...results, films: await groupCards(engine, person, results.films) }
+  const [films, suggestions] = await Promise.all([
+    groupCards(engine, person, results.films),
+    group.length && validLookupQuery(filters.q)
+      ? suggestionCards(engine, person, filters.q, group)
+      : undefined,
+  ])
+  return { ...results, films, suggestions }
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen

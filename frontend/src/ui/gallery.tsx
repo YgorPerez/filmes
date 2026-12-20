@@ -2332,6 +2332,56 @@ function Suggestion({ item }: { item: GalleryFilm }) {
   )
 }
 
+function CatalogSuggestions({
+  items,
+  search,
+  onSearch,
+}: Pick<CatalogFiltersProps, 'search' | 'onSearch'> & {
+  items: NonNullable<GalleryView['suggestions']>
+}) {
+  const shortcut = otherKind(items, search.tipo === 'serie')
+  return (
+    <section aria-label={suggestionHeading} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-title-s">{suggestionHeading}</h2>
+        {shortcut && (
+          <Button
+            variant="quiet"
+            onClick={() =>
+              onSearch?.({
+                ...search,
+                tipo: search.tipo === 'serie' ? undefined : 'serie',
+              })
+            }
+          >
+            {shortcut}
+          </Button>
+        )}
+      </div>
+      <div className="flex gap-2 overflow-x-auto p-1">
+        {items.map((item) => (
+          <Suggestion key={item.id} item={item} />
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <h2 className="text-title-s">
+          {search.tipo === 'serie' ? 'Séries' : 'Filmes'} na galeria
+        </h2>
+        {filtersOn(search) > 0 && (
+          <Button
+            variant="quiet"
+            onClick={() =>
+              onSearch?.({ ...searchOnly(search), ordem: search.ordem })
+            }
+          >
+            Limpar filtros
+          </Button>
+        )}
+      </div>
+    </section>
+  )
+}
+
 /** Explorar's search, kind, Destaques and filters, Dar notas' too. */
 export function CatalogFilters(props: CatalogFiltersProps) {
   const { rating, gallery, search, onSearch, arrivals } = props
@@ -2341,7 +2391,6 @@ export function CatalogFilters(props: CatalogFiltersProps) {
     !rating && !props.pending && search.q && field.text.trim() === search.q
       ? gallery.suggestions
       : undefined
-  const shortcut = items && otherKind(items, search.tipo === 'serie')
   return (
     <>
       {!rating && <CatalogTabs search={search} arrivals={arrivals} />}
@@ -2362,44 +2411,7 @@ export function CatalogFilters(props: CatalogFiltersProps) {
         </div>
       )}
       {!!items?.length && (
-        <section aria-label={suggestionHeading} className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-title-s">{suggestionHeading}</h2>
-            {shortcut && (
-              <Button
-                variant="quiet"
-                onClick={() =>
-                  onSearch?.({
-                    ...search,
-                    tipo: search.tipo === 'serie' ? undefined : 'serie',
-                  })
-                }
-              >
-                {shortcut}
-              </Button>
-            )}
-          </div>
-          <div className="flex gap-2 overflow-x-auto p-1">
-            {items.map((item) => (
-              <Suggestion key={item.id} item={item} />
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-title-s">
-              {search.tipo === 'serie' ? 'Séries' : 'Filmes'} na galeria
-            </h2>
-            {filtersOn(search) > 0 && (
-              <Button
-                variant="quiet"
-                onClick={() =>
-                  onSearch?.({ ...searchOnly(search), ordem: search.ordem })
-                }
-              >
-                Limpar filtros
-              </Button>
-            )}
-          </div>
-        </section>
+        <CatalogSuggestions items={items} search={search} onSearch={onSearch} />
       )}
       {/* The prizes and lists are of films: none under Séries (#1043). */}
       {search.tipo !== 'serie' && (
@@ -2460,18 +2472,16 @@ export function GalleryScreen({
     sendNominate,
   )
   if (gallery === null) return <Unavailable arrivals={arrivals} />
+  const suggestion = gallery.suggestions?.find(
+    (item) => item.id === sheet?.film,
+  )
+  const kind = suggestion
+    ? (suggestion.kind ?? 'film')
+    : search.tipo === 'serie'
+      ? 'show'
+      : 'film'
   return (
-    <FilmSheetHost
-      sheet={sheet}
-      kind={
-        gallery.suggestions?.some((item) => item.id === sheet?.film)
-          ? (gallery.suggestions.find((item) => item.id === sheet?.film)
-              ?.kind ?? 'film')
-          : search.tipo === 'serie'
-            ? 'show'
-            : 'film'
-      }
-    >
+    <FilmSheetHost sheet={sheet} kind={kind}>
       <Page>
         <CatalogFilters
           pending={pending}
