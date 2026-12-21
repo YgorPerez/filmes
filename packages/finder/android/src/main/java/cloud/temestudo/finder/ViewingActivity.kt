@@ -306,7 +306,7 @@ open class ViewingActivity : Activity() {
     private var localFailed = false
 
     private fun availableCopy(body: JSONObject): java.io.File? {
-        if (phone == null || localFailed || chosenSource || body.optInt("from") != 0 ||
+        if (phone == null || localFailed || chosenSource || body.optInt("from") != 0 || body.optBoolean("refresh") ||
             body.getJSONArray("attendees").length() != 1 || body.getJSONArray("attendees").getString(0) != chooser)
             return null
         val id = body.optString("episodeId", body.getString("film"))
@@ -1044,6 +1044,8 @@ open class ViewingActivity : Activity() {
     private val preparingFiles = mutableSetOf<String>()
     private val blockedFiles = mutableSetOf<String>()
     private var terminalReason = "no_source"
+    /** The audio language this play asks the resolver for (#2607). */
+    private var language = PlaybackLanguage(null)
 
     private fun resetAttempts() {
         deviceTried = 0
@@ -1105,7 +1107,7 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         trace.media(stalled = true)
-        if (source.manual || (remaining <= 0 && deviceTried > 0)) {
+        if (source.manual || (remaining <= 0 && deviceTried > 0 && language.requested == null)) {
             savePosition()
             rememberFailure(source.data)
             stopSource()
@@ -1122,7 +1124,7 @@ open class ViewingActivity : Activity() {
             return
         }
         stopSource()
-        if (remaining > 0) {
+        if (remaining > 0 || language.requested != null) {
             fellBack = true
             deviceTried++
             rememberFailure(source.data)
@@ -1261,6 +1263,7 @@ open class ViewingActivity : Activity() {
         attemptedLinks = JSONArray()
         external = null
         resetAttempts()
+        language = PlaybackLanguage(session.optJSONObject("playbackProfile"))
         stalls = 0
         recovering = false
         sourceNote = null
@@ -1332,6 +1335,7 @@ open class ViewingActivity : Activity() {
     private fun retrySource(from: Int, choice: Int?) {
         operation = "retry"
         resetAttempts()
+        language = PlaybackLanguage(session.optJSONObject("playbackProfile"))
         stalls = 0
         resolve(titleId, from, choice)
     }
@@ -1357,24 +1361,18 @@ open class ViewingActivity : Activity() {
             loading.search(PlaybackRecovery.attemptNote(deviceTried + 1))
             cancelAction()
         }
-        val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
-            .put("attendees", session.getJSONArray("attendees"))
-            .put("from", from)
-        // The youngest viewer still limits the source. Only the chooser owns the checkpoint.
-        handoff?.let { body.put("attendees", it.audience) }
-        if (manual) body.put("manual", true)
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles
-        body.put("failedFiles", JSONArray(excluded)).put("step", true)
-        if (failedFiles.isEmpty() && preparingFiles.isNotEmpty()) body.put("preparingOnly", true)
-        body.put("blocked", JSONArray(blockedFiles))
-        if (!manual) body.put("links", attemptedLinks)
-        body.put("chooser", chooser).put("sources", true)
+        val body = resolverBody(id, from, choice, manual, excluded)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
         if (episode == null && filmDetails == null) body.put("details", true)
-        body.put("maxResolution", store.quality().limit(qualityLimit))
-        if (choice != null) body.put("resolution", choice)
-        if (torrentEngine != null) body.put("torrents", true)
+        /** Her language ran out: the list is refreshed once for it, or any language plays (#2607). */
+        fun ranOut(): Boolean {
+            if (manual || !body.has("requestedAudio")) return false
+            remaining = Int.MAX_VALUE
+            if (language.ranOut()) refreshLanguage(id, from, choice) else resolve(id, from, choice)
+            return true
+        }
         fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
             val source = response?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
                 ?.takeIf {
@@ -1420,6 +1418,8 @@ open class ViewingActivity : Activity() {
                 }
                 return@requestSource
             }
+            if (response != null && (response.has("advance") || response.has("url") || response.has("torrent")))
+                language.offered(body.has("requestedAudio"), response.optJSONArray("audio"))
             response?.optJSONObject("failures")?.let { failures ->
                 for (file in failures.keys()) {
                     failedFiles.add(file)
@@ -1446,12 +1446,18 @@ open class ViewingActivity : Activity() {
                     }
                     else -> failedFiles.add(file)
                 }
-                if (remaining <= 0) return@requestSource accept(JSONObject().put("error", terminalReason))
+                if (remaining <= 0) {
+                    if (!ranOut()) accept(JSONObject().put("error", terminalReason))
+                    return@requestSource
+                }
                 operation = "replacement"
                 return@requestSource resolve(id, advance.getInt("next"), choice)
             }
             val torrent = response?.optJSONObject("torrent")
-            if (response == null || !response.has("url") && torrent == null) return@requestSource accept(response)
+            if (response == null || !response.has("url") && torrent == null) {
+                if (response?.optString("error") == "no_source" && ranOut()) return@requestSource
+                return@requestSource accept(response)
+            }
             val fileId = response.optString("fileId")
             if (fileId in blockedFiles || fileId in excluded || (fileId.isBlank() && response.optInt("next") <= from))
                 return@requestSource accept(JSONObject().put("error", "no_source"))
@@ -1468,11 +1474,56 @@ open class ViewingActivity : Activity() {
                         rememberFailure(response)
                         deviceTried++
                         if (remaining > 0 && !manual) resolve(id, response.getInt("next"), choice)
-                        else accept(JSONObject().put("error", "no_source"))
+                        else if (!ranOut()) accept(JSONObject().put("error", "no_source"))
                     }
                 }
                 opened is JSONObject
             }
+        }
+    }
+
+    /** What every resolver request of this play says: the title, who watches, what failed and the languages. */
+    private fun resolverBody(id: String, from: Int, choice: Int?, manual: Boolean, excluded: Set<String>): JSONObject {
+        val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
+            .put("attendees", session.getJSONArray("attendees"))
+            .put("from", from)
+        // The youngest viewer still limits the source. Only the chooser owns the checkpoint.
+        handoff?.let { body.put("attendees", it.audience) }
+        if (manual) body.put("manual", true)
+        body.put("failedFiles", JSONArray(excluded)).put("step", true)
+        if (failedFiles.isEmpty() && preparingFiles.isNotEmpty()) body.put("preparingOnly", true)
+        body.put("blocked", JSONArray(blockedFiles))
+        if (!manual) body.put("links", attemptedLinks)
+        // A reopened play goes straight to the file that played last, whatever its language (#2607).
+        if (!manual && failedFiles.isEmpty() && blockedFiles.isEmpty())
+            store.lastFile(chooser, playedTitle(body))?.let { body.put("preferredFile", it) }
+        language.write(body, asking = !manual && !body.has("preferredFile"))
+        body.put("chooser", chooser).put("sources", true)
+        body.put("maxResolution", store.quality().limit(qualityLimit))
+        if (choice != null) body.put("resolution", choice)
+        if (torrentEngine != null) body.put("torrents", true)
+        return body
+    }
+
+    private fun playedTitle(body: JSONObject) = body.optString("episodeId", body.getString("film"))
+
+    /**
+     * The files in her language ran out after one of them was tried: the list is fetched again for
+     * it, once, and only a new file in it is tried; with none, any language plays (#2607).
+     */
+    private fun refreshLanguage(id: String, from: Int, choice: Int?) {
+        val wanted = language.requested ?: return resolve(id, from, choice)
+        val request = ++resolution
+        if (controls.prepared == null) {
+            loading.search("Atualizando fontes para áudio em ${languageName(wanted)}")
+            cancelAction()
+        }
+        val body = resolverBody(id, from, choice, false, failedFiles + preparingFiles).put("refresh", true)
+        requestSource(body) { response ->
+            if (ended || request != resolution) return@requestSource
+            language.refreshed(response?.optJSONArray("sourceDetails"), failedFiles + blockedFiles)
+            remaining = Int.MAX_VALUE
+            resolve(id, from, choice)
         }
     }
 
@@ -1665,7 +1716,7 @@ open class ViewingActivity : Activity() {
                     stopSource()
                     load(id, source.copy(data = plain, url = direct), restore)
                 } else if (restore == null &&
-                    (remaining <= 0 || source.manual)
+                    ((remaining <= 0 && language.requested == null) || source.manual)
                 ) {
 
                     stopSource()
@@ -1688,6 +1739,8 @@ open class ViewingActivity : Activity() {
         fun ready(current: LivePlayer) {
             tellSource(source)
             prepared = source
+            source.data.optString("fileId").takeIf { it.isNotBlank() && !source.local }
+                ?.let { store.saveLastFile(chooser, episode?.id ?: id, it) }
             playerDownload?.successor(source.data.optJSONObject("nextEpisode"))
             listen(source)
             readFile(source)

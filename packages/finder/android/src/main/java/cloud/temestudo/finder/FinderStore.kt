@@ -23,6 +23,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         const val PLAYBACK_EVENTS = 5
         const val LOCAL_APPEARANCE = 7
         const val DELIVERY_ACCESS = 11
+        const val LAST_FILES = 12
+        const val LAST_FILES_KEPT = 200
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
         var localProfile: String? = null
@@ -169,6 +171,23 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         preferences.write(LOCAL_APPEARANCE, all.put(person, look.fields()).toString())
     }
 
+    /** The file a title last played from for her (#2607): a reopened play goes straight to it. */
+    fun lastFile(person: String, title: String): String? = synchronized(DownloadStore.lock) {
+        preferences.read(LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(title)
+            ?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+    }
+
+    fun saveLastFile(person: String, title: String, file: String) = synchronized(DownloadStore.lock) {
+        if (!member(person) || deviceToken() == null) return@synchronized
+        val all = preferences.read(LAST_FILES)?.let(::JSONObject) ?: JSONObject()
+        val hers = all.optJSONObject(person) ?: JSONObject()
+        // The newest last: the oldest titles leave first.
+        hers.remove(title)
+        hers.put(title, file)
+        while (hers.length() > LAST_FILES_KEPT) hers.remove(hers.keys().next())
+        preferences.write(LAST_FILES, all.put(person, hers).toString())
+    }
+
     fun localPlan(person: String) = if (locked(person)) null
         else (playback(person) as? JSONObject)?.let(FinderPlaybackPlan::of)
 
@@ -227,7 +246,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             proofs.clear()
             pairing = null
             preferences.write(PLAYBACK_EVENTS, null)
-        preferences.write(LOCAL_APPEARANCE, null)
+            preferences.write(LOCAL_APPEARANCE, null)
+            preferences.write(LAST_FILES, null)
             preferences.write(0, null)
             stopRevoked()
             downloads.saveJobs(emptyList())
