@@ -125,32 +125,51 @@ const FAILURES = {
   unreachable: 'O servidor do link não respondeu.',
   unreadable: 'O link não abriu, e o servidor dele bloqueia a leitura (CORS).',
 }
-const PLAYS = 'O link toca direto no navegador'
+
+/** Where the media plays: this page's player, or the phone app's (#2581),
+ * which opens it in a player of its own and is not bound by CORS. */
+export type SuppliedPlace = 'browser' | 'app'
+
+const PLACES = {
+  browser: {
+    here: 'direto no navegador',
+    format: 'Este navegador não abre o formato deste arquivo.',
+    keeps: KEEPS,
+  },
+  app: {
+    here: 'direto no app',
+    format: 'Este aparelho não abre o formato deste arquivo.',
+    // The title page stays where it was: no video played before the choice.
+    keeps: '',
+  },
+}
 
 /** What she reads after a check: the outcome, never the link. */
-export function suppliedReport(check: SuppliedCheck): {
+export function suppliedReport(
+  check: SuppliedCheck,
+  place: SuppliedPlace = 'browser',
+): {
   ok: boolean
   message: string
 } {
+  const { here, format, keeps } = PLACES[place]
   if (!check.opened)
     return {
       ok: false,
-      message:
-        (check.problem
-          ? FAILURES[check.problem]
-          : 'Este navegador não abre o formato deste arquivo.') + KEEPS,
+      message: (check.problem ? FAILURES[check.problem] : format) + keeps,
     }
+  const plays = 'O link toca ' + here
   return {
     ok: true,
     message:
       check.kind === 'file'
-        ? 'O arquivo deste aparelho toca direto no navegador.'
+        ? 'O arquivo deste aparelho toca ' + here + '.'
         : !check.readable
-          ? PLAYS +
+          ? plays +
             ', mas o servidor bloqueia a leitura dos bytes (CORS): não dá para conferir o áudio nem o avanço.'
           : !check.seekable
-            ? PLAYS +
+            ? plays +
               ', mas o servidor não aceita pedir um trecho: avançar pode não funcionar.'
-            : PLAYS + ', e dá para avançar e voltar.',
+            : plays + ', e dá para avançar e voltar.',
   }
 }
