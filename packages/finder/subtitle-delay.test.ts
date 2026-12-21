@@ -1,12 +1,23 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { applyDelay, delayLabel, steppedDelay } from './subtitle-delay.ts'
+import {
+  applyDelay,
+  delayLabel,
+  NUDGE_STEP,
+  steppedDelay,
+} from './subtitle-delay.ts'
 
 void test('the delay moves in tenths of a second, up to ten seconds either way', () => {
   assert.equal(steppedDelay(0, 1), 100)
   assert.equal(steppedDelay(-100, 1), 0)
   assert.equal(steppedDelay(10_000, 1), 10_000)
   assert.equal(steppedDelay(-10_000, -1), -10_000)
+})
+
+void test('the nudge in the controls moves half a second, within the same cap', () => {
+  assert.equal(steppedDelay(300, 1, NUDGE_STEP), 800)
+  assert.equal(steppedDelay(-200, -1, NUDGE_STEP), -700)
+  assert.equal(steppedDelay(9_800, 1, NUDGE_STEP), 10_000)
 })
 
 void test('the label reads as the Android panel does', () => {

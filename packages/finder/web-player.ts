@@ -68,7 +68,7 @@ import {
   type ExternalSubtitle,
   type SubtitleCandidate,
 } from './subtitles'
-export { delayLabel } from './subtitle-delay'
+export { delayLabel, NUDGE_STEP } from './subtitle-delay'
 export { languageName, subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import {
@@ -463,7 +463,8 @@ export async function saveSubtitleAppearance(
 }
 
 /** The subtitle delay of what plays (#1943): the one saved for the file
- * once the server says it, moved by the panel's − and +. Each press is saved
+ * once the server says it, moved by the panel's − and + and by the nudge in
+ * the controls (#2642), a `step` of 0,5 s. Each press is saved
  * for the file, in order, so the phone and the TV show the same; before the
  * file is known the delay still moves, for this browser only. */
 function useSubtitleDelay(
@@ -500,8 +501,8 @@ function useSubtitleDelay(
     return () => stop.abort()
   }, [video, delay, fit])
   const saving = useRef(Promise.resolve())
-  function shift(by: -1 | 1) {
-    const next = steppedDelay(delay, by)
+  function shift(by: -1 | 1, step?: number) {
+    const next = steppedDelay(delay, by, step)
     setMoved({ key, delay: next })
     if (!shown) return
     saving.current = saving.current.then(() =>
