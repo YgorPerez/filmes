@@ -182,7 +182,11 @@ export function ImportScreen({
   const [busy, status] = useState('')
   const [error, warn] = useState('')
   const [query, type] = useState('')
-  async function run(message: string, work: () => Promise<void>) {
+  async function run(
+    message: string,
+    work: () => Promise<void>,
+    failure?: string,
+  ) {
     if (busy) return
     status(message)
     warn('')
@@ -197,7 +201,8 @@ export function ImportScreen({
             ? 'Não foi possível ler o arquivo. Escolha um arquivo de até 20 MB.'
             : code === 'offline' || code === 'timeout'
               ? 'Conexão interrompida. Confira o histórico antes de tentar novamente.'
-              : 'Confira o arquivo, as colunas e o acesso ao perfil e tente novamente.',
+              : (failure ??
+                'Confira o arquivo, as colunas e o acesso ao perfil e tente novamente.'),
       )
     }
     status('')
@@ -230,14 +235,18 @@ export function ImportScreen({
   }
   function search(item: Item, text: string) {
     type(text)
-    void run('Buscando no catálogo…', async () => {
-      const { films } = (await send({
-        action: 'search',
-        id: item.id,
-        query: text,
-      })) as { films: Film[] }
-      set({ kind: 'search', item, films })
-    })
+    void run(
+      'Buscando no catálogo…',
+      async () => {
+        const { films } = (await send({
+          action: 'search',
+          id: item.id,
+          query: text,
+        })) as { films: Film[] }
+        set({ kind: 'search', item, films })
+      },
+      'Não foi possível buscar o título. Tente novamente ou consulte a fila no site.',
+    )
   }
   function reset() {
     NativeModules.FinderDevice.clearImport?.()
@@ -260,6 +269,9 @@ export function ImportScreen({
           {error}
         </Text>
       ) : null}
+      {error &&
+        (step.kind === 'queue' || step.kind === 'search') &&
+        action('Abrir o site', web)}
       {step.kind === 'start' && (
         <>
           <Text className={body}>
@@ -341,14 +353,18 @@ export function ImportScreen({
               {action(
                 'Confirmar ' + film.title + ' (' + (film.year ?? film.id) + ')',
                 () =>
-                  void run('Atualizando histórico…', async () => {
-                    const result = (await send({
-                      action: 'resolve',
-                      id: step.item.id,
-                      film: film.id,
-                    })) as { queue: Item[] }
-                    set({ kind: 'queue', queue: result.queue })
-                  }),
+                  void run(
+                    'Atualizando histórico…',
+                    async () => {
+                      const result = (await send({
+                        action: 'resolve',
+                        id: step.item.id,
+                        film: film.id,
+                      })) as { queue: Item[] }
+                      set({ kind: 'queue', queue: result.queue })
+                    },
+                    'Não foi possível confirmar este filme pelo app. Volte à fila ou tente confirmar pelo site.',
+                  ),
               )}
             </View>
           ))}
