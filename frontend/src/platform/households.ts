@@ -4973,7 +4973,7 @@ function availableTitles(household: string, sources = configuredSources()) {
 async function casting(
   engine: Engine,
   token: string | null,
-  { household, attendees }: Record<string, unknown>,
+  { household, attendees, film }: Record<string, unknown>,
   owner?: Owner,
 ) {
   if (typeof household !== 'string' || !strings(attendees)) return invalid()
@@ -4983,7 +4983,14 @@ async function casting(
     token,
     availableTitles(household),
   )
-  return result(
-    await engine.run(read, owner ? { owner: owner.person } : undefined),
+  const titles = await engine.run(
+    read,
+    owner ? { owner: owner.person } : undefined,
   )
+  if (titles.exitCode !== 0 || film === undefined) return result(titles)
+  if (typeof film !== 'string') return invalid()
+  const allowed = await engine.run(childMayPlay(attendees, film))
+  if (allowed.exitCode !== 0) return result(allowed)
+  if (!allowed.output) return response({ error: 'age_rating' }, 403)
+  return response(titles.output.filter((entry) => entry.film === film))
 }

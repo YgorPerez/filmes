@@ -220,6 +220,12 @@ test('Finder: a child profile explores and plays only what her age allows (#1957
   sources({ ...direct, film: 'tt9000401' }, { ...direct, film: 'tt9000104' })
   const play = (film: string, people = attendees) =>
     api('resolver', deviceToken, { ...playback, attendees: people, film })
+  const cast = (film: string) =>
+    api('transmitir', deviceToken, { ...playback, attendees, film })
+  expect((await cast('tt9000401')).status).toBe(403)
+  expect(await (await cast('tt9000104')).json()).toMatchObject([
+    { film: 'tt9000104' },
+  ])
   const blocked = await play('tt9000401')
   expect(blocked.status).toBe(403)
   expect(await blocked.json()).toEqual({ error: 'age_rating' })

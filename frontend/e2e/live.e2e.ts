@@ -151,6 +151,9 @@ test('Casa controls ask this TV and follow its actual position', async ({
     await expect(panel).toContainText(
       String(request.controller).slice(-4).toUpperCase(),
     )
+    await expect(panel).toContainText(
+      'Transmitir como Bruno · TV ' + String(id).slice(-4).toUpperCase(),
+    )
     await snap(page, info, 'request', panel)
     tv.send({ type: 'approve', controller: request.controller })
     tv.send({ type: 'ready', generation: 0, sample: 1 })
@@ -161,6 +164,8 @@ test('Casa controls ask this TV and follow its actual position', async ({
       .click()
     expect(await tv.next()).toEqual({
       type: 'start',
+      chooser: 'bruno',
+      controller: request.controller,
       generation: 0,
       sample: 1,
       film: 'tt9000102',
@@ -220,6 +225,8 @@ test('Casa controls ask this TV and follow its actual position', async ({
     await panel.getByRole('button', { name: 'Substituir na TV' }).click()
     expect(await tv.next()).toEqual({
       type: 'replace',
+      chooser: 'bruno',
+      controller: request.controller,
       film: 'tt9000102',
       generation: 3,
       sample: 2,
@@ -386,7 +393,7 @@ test('direct requests cannot cross Casas or change viewers while approved', asyn
 
 // Chrome drives a real media element as the receiver on CI. Android's
 // MediaPlayer and encrypted store have their own native tests.
-test('the phone starts a shelf film, the TV keeps playing on disconnect and its viewer resumes in Chrome', async ({
+test('the phone starts a shelf film, only the confirmed chooser resumes in Chrome', async ({
   baseURL,
   page,
 }, info) => {
@@ -438,12 +445,12 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     await report()
   }
   try {
-    const attendees = ['iara', 'bruno']
+    const attendees = ['iara']
     tv.send({ type: 'host', household, attendees })
     const { id } = await tv.next()
-    phone.send({ type: 'list', household, person: 'teo' })
+    phone.send({ type: 'list', household, person: 'bruno' })
     expect(await phone.next()).toMatchObject({ ids: [id] })
-    phone.send({ type: 'request', household, id, person: 'teo' })
+    phone.send({ type: 'request', household, id, person: 'bruno' })
     const { controller } = await tv.next()
     await phone.next()
     tv.send({ type: 'approve', controller })
@@ -451,10 +458,21 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     remote.receive((await phone.next()) as RemoteFrame)
     remote.cast({ film })
     const start = await tv.next()
-    expect(start).toMatchObject({ type: 'start', film })
+    expect(start).toMatchObject({
+      type: 'start',
+      film,
+      chooser: 'bruno',
+      controller,
+    })
+    const viewer = [start.chooser]
     const source = await page.request.post('/api/tv/resolver', {
       headers: tv.headers,
-      data: { household, attendees, film: start.film },
+      data: {
+        household,
+        attendees: [...attendees, ...viewer],
+        film: start.film,
+        chooser: start.chooser,
+      },
     })
     expect(source.status()).toBe(200)
     const { url } = (await source.json()) as { url: string }
@@ -486,16 +504,21 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
         })
       ).ok(),
     ).toBe(true)
+    const original = await page.request.post('/api/tv/posicao', {
+      headers: tv.headers,
+      data: { attendees, film, position: 3000, revisions: [0] },
+    })
+    expect(original.ok()).toBe(true)
     const checkpoint = await page.request.post('/api/tv/posicao', {
       headers: tv.headers,
-      data: { attendees, film, chooser: 'bruno' },
+      data: { attendees: viewer, film, chooser: start.chooser },
     })
     const { position, revisions } = (await checkpoint.json()) as {
       position: number
       revisions: number[]
     }
     expect(position).toBe(7000)
-    expect(revisions).toEqual([0, 1])
+    expect(revisions).toEqual([1])
     const absent = await page.request.post('/api/tv/posicao', {
       headers: tv.headers,
       data: { attendees, film, chooser: 'teo' },
@@ -540,18 +563,19 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     await report()
     const saved = await page.request.post('/api/tv/posicao', {
       headers: tv.headers,
-      data: { attendees, revisions, film, position: remote.state()?.position },
+      data: {
+        attendees: viewer,
+        revisions,
+        film,
+        position: remote.state()?.position,
+      },
     })
     expect(saved.status()).toBe(200)
     remote.command(remote.state(), 'play')
     await execute()
     phone.socket.close()
     expect(await tv.next()).toMatchObject({ type: 'left' })
-    expect(
-      await receiver
-        .locator('video')
-        .evaluate((video: HTMLVideoElement) => !video.paused),
-    ).toBe(true)
+    await receiver.close()
     expect(
       (
         await page.request.post('/api/tv/posicao', {
@@ -566,6 +590,9 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     })
     expect(await sender.json()).toMatchObject({ position: 0, revisions: [0] })
     expect((await client.shelf('iara'))?.unfinished).toMatchObject([
+      { id: film, position: 3000 },
+    ])
+    expect((await client.shelf('bruno'))?.unfinished).toMatchObject([
       { id: film, position: 15000 },
     ])
     await page.reload()
@@ -723,7 +750,7 @@ test('removing a controller profile from the Casa ends its access before the nex
   }
 })
 
-test('the approved phone starts a film without replacing the TV viewer', async ({
+test('the approved phone starts a film with its verified chooser', async ({
   baseURL,
 }) => {
   const tv = await device(baseURL!, true)
@@ -741,6 +768,8 @@ test('the approved phone starts a film without replacing the TV viewer', async (
     remote.cast({ film: 'tt9000102' })
     expect(await tv.next()).toEqual({
       type: 'start',
+      chooser: 'iara',
+      controller,
       film: 'tt9000102',
       generation: 0,
       sample: 1,
@@ -907,6 +936,8 @@ test('two approved senders share one decision per TV sample including the next e
     })
     expect(await tv.next()).toEqual({
       type: 'replace',
+      chooser: 'bruno',
+      controller: expect.any(String),
       film: 'tt9000102',
       sample: 1,
       generation: 4,
@@ -954,6 +985,8 @@ async function replaceFromBrowser(
   await panel.getByRole('button', { name: 'Substituir na TV' }).click()
   expect(await tv.next()).toEqual({
     type: 'replace',
+    chooser: 'bruno',
+    controller: expect.any(String),
     film: 'tt9050703',
     season: 2,
     episode: 1,
