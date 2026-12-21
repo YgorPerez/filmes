@@ -31,8 +31,22 @@ export const colorOf = (k: number) =>
 const CYCLE = MARK_SECONDS * MARKS
 
 function make(out: string, seconds: number, height: number, kbits: number) {
-  const width = Math.round((height * 16) / 9 / 2) * 2
   const work = mkdtempSync(join(tmpdir(), 'sustained-'))
+  try {
+    encode(work, out, seconds, height, kbits)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
+function encode(
+  work: string,
+  out: string,
+  seconds: number,
+  height: number,
+  kbits: number,
+) {
+  const width = Math.round((height * 16) / 9 / 2) * 2
   const cycle = join(work, 'cycle.mkv')
   const mark = `mod(floor(T/${MARK_SECONDS}),${MARKS})`
   const level = (bit: number) =>
@@ -121,7 +135,6 @@ function make(out: string, seconds: number, height: number, kbits: number) {
     '1',
     out,
   ])
-  rmSync(work, { recursive: true })
 }
 
 if (import.meta.main) {

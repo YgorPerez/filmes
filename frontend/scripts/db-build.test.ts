@@ -1,11 +1,11 @@
 // `db:publish --build` refuses a filmes-dados it must not build from (#258),
 // on real git repositories in a temporary folder.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { checkDataCheckout, headOf } from './db-build.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 /** git with a fixed author and nothing of the caller's `GIT_*`. */
 function git(cwd: string, ...args: string[]) {
@@ -28,7 +28,7 @@ function git(cwd: string, ...args: string[]) {
 /** A remote with one commit, the local clone `data`, and a second clone
  * that stands for the VPS. */
 function aDataCheckout() {
-  const root = mkdtempSync(join(tmpdir(), 'data-checkout-'))
+  const root = tempFolder('data-checkout')
   const remote = join(root, 'remote.git')
   git(root, 'init', '--quiet', '--bare', '-b', 'master', remote)
   const vps = join(root, 'vps')

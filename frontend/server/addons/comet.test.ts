@@ -26,7 +26,7 @@ function stub(answer: (signal: AbortSignal) => Promise<Response>) {
     const url = new URL(input)
     asked.push(url.host + url.pathname)
     if (url.host === 'torrentio.test')
-      return new Response(recorded('torrentio-movie-tt0816692.json'))
+      return new Response(recorded('torrentio-movie-tt0063350.json'))
     expect(url.host).toBe('filmes-comet:8000')
     if (!init.signal) throw new Error('Comet is asked with a signal')
     return answer(init.signal)
@@ -55,12 +55,12 @@ test("Comet's torrents join the others', with their resolution, file name and se
   expect(asked).toContain('filmes-comet:8000/stream/movie/tt0063350.json')
   expect(found).toHaveLength(alone + 4)
   expect(
-    found.find((s) => s.hash === 'ef0cba6572524eff2ac78af0c6702a7091aca7e0'),
+    found.find((s) => s.hash === 'c81c0233c0dbe5d1ae54ca0470253927e81fe462'),
   ).toMatchObject({
     resolution: 1080,
     seeds: 11,
     filename:
-      'Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-GPRS',
+      'Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-DUNA',
   })
 })
 

@@ -4,8 +4,7 @@
 // past it, `sendDueUnseen` claims the hold and sends the removal to her Trakt, never once she undid it. A Já visto from an import or a Sessão is not hers to delete here: the refusal and the page name it.
 
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
@@ -24,6 +23,7 @@ import {
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
+import { tempFolder } from '../temp-folder.ts'
 
 const AUTHOR = { name: 'Teo', email: 'teo@example.org' }
 /** Porão Escuro: a film Teo never saw. */
@@ -209,7 +209,7 @@ type Post = { path: string; body: unknown; response: unknown }
 
 /** Recordings of Trakt's answers to exactly these POSTs. */
 const recordings = (posts: readonly Post[]) => {
-  const dir = mkdtempSync(join(tmpdir(), 'unsee-'))
+  const dir = tempFolder('unsee')
   mkdirSync(join(dir, 'trakt'))
   for (const { path, body, response } of posts) {
     const hash = createHash('sha256')

@@ -23,14 +23,14 @@ function stub() {
     const url = new URL(input)
     if (url.host === 'opensubtitles-v3.strem.io') {
       const all = JSON.parse(
-        recorded('legendas/opensubtitles-v3-movie-tt0816692.json').toString(),
+        recorded('legendas/opensubtitles-v3-movie-tt0063350.json').toString(),
       ) as { subtitles: { lang: string }[] }
       return Response.json({
         subtitles: all.subtitles.filter((s) => s.lang === 'eng'),
       })
     }
     if (url.host === 'subs5.strem.io')
-      return new Response(recorded('legendas/opensubtitles-en-tt0816692.srt'))
+      return new Response(recorded('legendas/opensubtitles-en-tt0063350.srt'))
     if (url.host === 'api-free.deepl.com') {
       keys.push(new Headers(init?.headers).get('authorization'))
       return new Response(recorded('deepl/usage.json'))

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
   OPTIONAL_MEDIA,
@@ -9,6 +8,7 @@ import {
   readNotices,
   type ChunkFacts,
 } from './third-party-notices'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const nm = (path: string) => `/repo/node_modules/.pnpm/x/node_modules/${path}`
 
@@ -114,7 +114,7 @@ describe('auditChunks', () => {
  * names installed packages, one only its publisher's build had (`events`)
  * and an MIT one without a license file. */
 function prebuiltBundle() {
-  const root = mkdtempSync(join(tmpdir(), 'notices-'))
+  const root = tempFolder('notices')
   const write = (path: string, text: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
@@ -230,6 +230,5 @@ describe('bundledBy', () => {
     expect(() => readNotices([root], registry)).toThrow(
       /peer 1\.0\.0 has no license file/,
     )
-    rmSync(root, { recursive: true })
   })
 })
