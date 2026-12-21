@@ -1,18 +1,20 @@
 // Estatísticas for the signed-in phone and the TV's active profile (#2367).
 import {
   listHouseholds,
-  groupYearsInReview,
-  groupYearInReview,
   yearsInReview,
-  yearInReview,
-  groupStats,
   compareStats,
   readVisiblePeople,
-  personStats,
   type Engine,
   type GroupStats,
   type PersonStats,
 } from '@filmes/engine'
+import {
+  groupYearInReviewPage,
+  yearInReviewPage,
+  statsPage,
+  groupStatsView,
+} from './stats'
+import type { ChosenFilm } from '@filmes/finder/personal-stats'
 import {
   householdYearInReviewPath,
   publicYearInReviewPath,
@@ -67,6 +69,11 @@ function calendarOf(
   }
 }
 
+// Drop the reactions and participant identifiers at the device boundary.
+function choiceOf({ film, title, date, session }: ChosenFilm): ChosenFilm {
+  return { film, title, date, session }
+}
+
 export async function readHouseholdPeriod(
   engine: Engine,
   self: string,
@@ -84,41 +91,37 @@ export async function readHouseholdPeriod(
   const name = home.name
   if (review) {
     if (year === null) return 'unknown'
-    const result = await engine.run(groupYearInReview({ ...who, year }), as)
-    if (result.exitCode !== 0)
-      return result.output.error.reason === 'not_offered'
-        ? { name, year, soon: true }
-        : 'unknown'
+    const page = await groupYearInReviewPage(engine, who, year, self)
+    if (!page || page === 'unknown') return page
+    if ('soon' in page) return { name, year, soon: true }
     const { sessions, withFeedback, chosen, mostLiked, mostDivided } =
-      result.output
+      page.review
     return {
       name,
       year,
       sessions,
       withFeedback,
-      chosen: chosen.map((c) => c.title ?? c.film),
-      mostLiked: mostLiked?.title ?? null,
-      mostDivided: mostDivided?.title ?? null,
+      chosen: chosen.map(choiceOf),
+      mostLiked: mostLiked && choiceOf(mostLiked),
+      mostDivided: mostDivided && choiceOf(mostDivided),
       sharePath: householdYearInReviewPath(household, year),
     }
   }
-  const [result, years] = await Promise.all([
-    engine.run(
-      groupStats({ ...who, period: year === null ? 'all' : { year } }),
-      as,
-    ),
-    engine.run(groupYearsInReview(who), as),
-  ])
-  if (result.exitCode !== 0 || years.exitCode !== 0) return null
-  const { sessions, withFeedback, chosen } = result.output
+  const page = await groupStatsView(
+    engine,
+    { ...who, period: year === null ? 'all' : { year } },
+    self,
+  )
+  if (!page || page === 'unknown') return page
+  const { sessions, withFeedback, chosen } = page.stats
   return {
     household,
     name,
     year,
-    years: years.output,
+    years: [...page.reviewYears],
     sessions,
     withFeedback,
-    chosen: chosen.map((c) => c.title ?? c.film),
+    chosen: chosen.map(choiceOf),
   }
 }
 
@@ -130,16 +133,16 @@ export async function readReview(
   year: number,
   name: string,
 ): Promise<PersonalReview | 'unknown' | null> {
-  const result = await engine.run(yearInReview({ person, year }), {
-    owner: accountOwner ?? person,
-  })
-  if (result.exitCode !== 0) {
-    if (result.output.error.reason === 'not_offered')
-      return { year, name, soon: true }
-    return result.output.error.code === 'unknown_person' ? 'unknown' : null
-  }
+  const page = await yearInReviewPage(
+    engine,
+    person,
+    year,
+    accountOwner ?? person,
+  )
+  if (!page || page === 'unknown') return page
+  if ('soon' in page) return { year, name, soon: true }
   const { totals, shows, first, last, top, sessions, favouriteChoice } =
-    result.output
+    page.review
   return {
     year,
     name,
@@ -153,7 +156,7 @@ export async function readReview(
     last,
     top,
     sessions,
-    favourite: favouriteChoice?.title ?? null,
+    favouriteChoice: favouriteChoice && choiceOf(favouriteChoice),
     ...(person === accountOwner && {
       sharePath: publicYearInReviewPath(person, year, 'all'),
     }),
@@ -246,10 +249,10 @@ export async function readPersonalStats(
   const period = year === null ? 'all' : { year }
   const pages = []
   for (const person of selected) {
-    const result = await engine.run(personStats({ person, period }))
-    if (result.exitCode !== 0) return null
+    const result = await statsPage(engine, person, year)
+    if (!result || result === 'unknown') return result
     pages.push({
-      ...personalStatsOf(result.output, year),
+      ...personalStatsOf(result.stats, year),
       name: names.get(person)!,
     })
   }
@@ -257,9 +260,13 @@ export async function readPersonalStats(
   if (!stats) return 'unknown'
   const choices = await reviewChoices(engine, selected, pairedHousehold)
   if (selected.length > 1) {
-    const result = await engine.run(groupStats({ people: selected, period }))
-    if (result.exitCode !== 0) return null
-    stats.group = groupOf(result.output, names)
+    const result = await groupStatsView(
+      engine,
+      { people: selected, period },
+      self,
+    )
+    if (!result || result === 'unknown') return result
+    stats.group = groupOf(result.stats, names)
     if (year === null && selected.length === 2) {
       const pair = await engine.run(
         compareStats({ a: selected[0]!, b: selected[1]! }),
@@ -310,7 +317,7 @@ function groupOf(
     sessions,
     withFeedback,
     versionsPerSession,
-    chosen: chosen.map((c) => c.title ?? c.film),
+    chosen: chosen.map(choiceOf),
     moods,
     constraints,
     mostSwapped: mostSwapped.map((c) => ({

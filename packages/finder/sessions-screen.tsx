@@ -8,7 +8,7 @@ import {
 } from './request-guide'
 import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { body, surface } from './cinema'
+import { body } from './cinema'
 import { askHint, sessionDay, type SessionAccess } from './session-access'
 import {
   backChoice,
@@ -42,7 +42,7 @@ export function SessionsScreen(props: SessionsScreenProps) {
   const { tv, access, back, open } = props
   const list = useRead(useCallback(() => access.sessions(), [access]))
   return (
-    <ScrollView contentContainerStyle={{ padding: tv ? 28 : 18, gap: 16 }}>
+    <ScrollView contentContainerClassName={tv ? 'p-7 gap-4' : 'p-[18px] gap-4'}>
       {backChoice(back, 'Voltar às Prateleiras')}
       <Heading>Sessões</Heading>
       <Choice onPress={props.enter}>
@@ -111,10 +111,10 @@ function AskFilm({
     })
   }
   return (
-    <View style={{ gap: 10 }}>
+    <View className="gap-2.5">
       <Heading>Pedir filme</Heading>
       <Text className={label}>Quem vai ver?</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         {profiles.map((profile) => {
           const selected = attendees.includes(profile.person)
           return (
@@ -191,8 +191,8 @@ export function Guide(props: GuideProps) {
     <Modal onRequestClose={back}>
       <ScrollView
         key={selected?.key ?? 'menu'}
-        style={{ backgroundColor: surface }}
-        contentContainerStyle={{ padding: 24, gap: 12 }}
+        className="bg-sunken"
+        contentContainerClassName="p-6 gap-3"
       >
         <Choice preferred onPress={back}>
           <Text className={label}>

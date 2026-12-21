@@ -5,7 +5,7 @@ import {
   type Outcome,
   type PersonView,
 } from '@filmes/engine'
-import type { TasteItem } from '@filmes/finder/client'
+import { isFilm, tasteView } from './taste-view'
 import { reply, missing } from './app-reply'
 import {
   peopleFromEngine,
@@ -16,27 +16,6 @@ import {
 import { runFilmAction } from './film-action'
 
 const invalid = () => reply({ error: 'invalid_request' }, 400)
-
-function itemsOf(view: PersonView) {
-  const items = new Map<string, TasteItem>()
-  function item(film: string, title: string) {
-    const entry = items.get(film) ?? { target: film, title, favorite: false }
-    items.set(film, entry)
-    return entry
-  }
-  for (const f of view.favorites) item(f.film, f.title).favorite = true
-  for (const v of view.vetoes)
-    if (isFilm(v.target)) item(v.target, v.label).veto = v.text
-  const editable = new Set(view.seen.map((s) => s.factId))
-  for (const r of view.ratings ?? []) {
-    if (r.kind !== 'rating') continue
-    const entry = item(r.filmId, r.title ?? r.filmId)
-    entry.rating = r.rating * 2
-    entry.derived = r.factId.startsWith('notas_de_episodios:')
-    entry.editable = editable.has(r.factId)
-  }
-  return items
-}
 
 type TasteChange = {
   people: People
@@ -150,31 +129,6 @@ function changeTaste(
   return changeRating(change, action)
 }
 
-function isFilm(target: string) {
-  return /^tt\d+$/.test(target)
-}
-
-function vetoItems(view: PersonView, groups: TagGroupChoice[]) {
-  const others = new Map<string, TasteItem>()
-  for (const { key, label } of groups)
-    others.set(key, {
-      target: key,
-      title: label,
-      favorite: false,
-      vetoOnly: true,
-    })
-  for (const v of view.vetoes)
-    if (!isFilm(v.target))
-      others.set(v.target, {
-        target: v.target,
-        title: v.label,
-        favorite: false,
-        vetoOnly: true,
-        veto: v.text,
-      })
-  return others.values()
-}
-
 export async function appTaste(
   engine: Engine,
   token: string,
@@ -207,14 +161,8 @@ export async function appTaste(
     view = await engine.run(personView(person))
     if (view.exitCode !== 0) return refused(view)
   }
-  const items = itemsOf(view.output)
-  const allowed = await engine.run(tvTitles(token, person, [...items.keys()]))
+  const taste = tasteView(view.output, groups.output)
+  const allowed = await engine.run(tvTitles(token, person, taste.films))
   if (allowed.exitCode !== 0) return refused(allowed)
-  return reply({
-    person,
-    items: [
-      ...allowed.output.map((id) => items.get(id)),
-      ...vetoItems(view.output, groups.output),
-    ],
-  })
+  return reply(taste.permitted(allowed.output))
 }

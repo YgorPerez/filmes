@@ -2139,12 +2139,14 @@ function NotesList({
   ratings: NonNullable<PersonPage['ratings']>
 }) {
   const { notes } = PERSON
+  const items = new Map(page.items?.map((item) => [item.target, item]))
   const inFile = new Set(page.seen.map((s) => s.factId))
   return (
     <FoldRow summary={notes.list}>
       <ul className="flex flex-col">
         {ratings.map((r) => {
-          const title = r.title ?? r.filmId
+          const item = items.get(r.filmId)
+          const title = item?.title ?? r.title ?? r.filmId
           return (
             <Item
               key={r.factId}
@@ -2175,7 +2177,7 @@ function NotesList({
                 parts={[
                   PERSON.ratingText(r.rating),
                   shortDate(r.date),
-                  r.factId.startsWith('notas_de_episodios:')
+                  (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
                     ? 'Nota calculada pelos episódios'
                     : PERSON.ratingSource(r.rating, r.source, page.name),
                 ]}

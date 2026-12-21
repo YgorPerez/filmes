@@ -9,8 +9,13 @@ import {
   View,
 } from 'react-native'
 import { Choice, label } from './access'
-import { body, heading, surface } from './cinema'
-import type { Review, HouseholdStats } from './personal-stats'
+import { body, heading } from './cinema'
+import {
+  chosenLine,
+  chosenTitle,
+  type Review,
+  type HouseholdStats,
+} from './personal-stats'
 
 function ShareReview({
   path,
@@ -34,7 +39,7 @@ function ShareReview({
     }
   }
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       <Text className={body}>
         {household
           ? 'Só quem tem acesso à Casa pode abrir o link.'
@@ -49,7 +54,7 @@ function ShareReview({
         <Image
           source={{ uri: qr }}
           accessibilityLabel="QR da Retrospectiva"
-          style={{ width: 200, height: 200 }}
+          className="w-[200px] h-[200px]"
         />
       )}
     </View>
@@ -77,7 +82,7 @@ export function HouseholdTotals({
       </Text>
       {stats.chosen.length > 0 && (
         <Text className={body}>
-          Filmes escolhidos: {stats.chosen.join(' · ')}
+          Filmes escolhidos: {chosenLine(stats.chosen)}
         </Text>
       )}
     </>
@@ -98,12 +103,7 @@ export function ReviewStory({ review }: { review: Review }) {
         <>
           <View
             focusable={Platform.isTV}
-            style={{
-              gap: 10,
-              padding: 14,
-              backgroundColor: surface,
-              borderRadius: 12,
-            }}
+            className="gap-2.5 p-3.5 bg-sunken rounded-xl"
           >
             {'totals' in review ? (
               <PersonalStory review={review} />
@@ -112,12 +112,12 @@ export function ReviewStory({ review }: { review: Review }) {
                 <HouseholdTotals stats={review} />
                 {review.mostLiked && (
                   <Text className={body}>
-                    O favorito da Casa: {review.mostLiked}
+                    O favorito da Casa: {chosenTitle(review.mostLiked)}
                   </Text>
                 )}
                 {review.mostDivided && (
                   <Text className={body}>
-                    O que mais dividiu a Casa: {review.mostDivided}
+                    O que mais dividiu a Casa: {chosenTitle(review.mostDivided)}
                   </Text>
                 )}
               </>
@@ -140,7 +140,8 @@ function PersonalStory({
 }: {
   review: Extract<Review, { totals: unknown }>
 }) {
-  const { totals, shows, first, last, top, sessions, favourite, year } = review
+  const { totals, shows, first, last, top, sessions, favouriteChoice, year } =
+    review
   if (!totals.films && !shows.episodes)
     return (
       <Text className={body}>Nenhum filme ou episódio visto em {year}.</Text>
@@ -174,8 +175,10 @@ function PersonalStory({
         </Text>
       ))}
       <Text className={body}>Sessões: {sessions}</Text>
-      {favourite && (
-        <Text className={body}>Filme escolhido favorito: {favourite}</Text>
+      {favouriteChoice && (
+        <Text className={body}>
+          Filme escolhido favorito: {chosenTitle(favouriteChoice)}
+        </Text>
       )}
     </>
   )

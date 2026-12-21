@@ -110,7 +110,7 @@ async function soonPage(
 /** The Retrospectiva of `who` in `year` as `viewer` sees it: `'unknown'`
  * for the 404, `soon` for a year not offered yet, null when the engine
  * cannot run here. */
-async function groupYearInReviewPage(
+export async function groupYearInReviewPage(
   engine: Engine,
   who: GroupReviewWho,
   year: number,
@@ -217,7 +217,7 @@ async function groupStatsPage(
 /** The stats of a group or of a Casa (#626) as `viewer` sees them, with
  * names and posters: `'unknown'` when the Pessoa or the Casa is no one's
  * to her, null when the engine cannot run here. */
-async function groupStatsView(
+export async function groupStatsView(
   engine: Engine,
   request: GroupStatsRequest,
   viewer: string,
@@ -398,7 +398,7 @@ export interface StatsPage {
 
 /** Her page, `'unknown'` when no Pessoa has that name, or null when the
  * engine cannot run here. */
-async function statsPage(
+export async function statsPage(
   engine: Engine,
   person: string,
   /** A year's tab; null or left out is all time. */
@@ -485,14 +485,15 @@ export interface YearInReviewSoon {
 /** Her Retrospectiva of `year`: `'unknown'` when no Pessoa has that name,
  * `soon` for a year not offered yet, null when the engine cannot run
  * here. */
-async function yearInReviewPage(
+export async function yearInReviewPage(
   engine: Engine,
   person: string,
   year: number,
+  owner?: string,
 ): Promise<YearInReviewPage | YearInReviewSoon | 'unknown' | null> {
   const [who, review] = await Promise.all([
     engine.run(resolvePerson(person)),
-    engine.run(yearInReview({ person, year })),
+    engine.run(yearInReview({ person, year }), owner ? { owner } : undefined),
   ])
   if (who.exitCode !== 0) {
     if (who.output.error.code === 'unknown_person') return 'unknown'

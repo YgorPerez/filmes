@@ -16,6 +16,16 @@ export type PersonalRank = {
   mean: number | null
 }
 
+export type ChosenFilm = {
+  film: string
+  title: string | null
+  date: string
+  session: string
+}
+export const chosenTitle = (choice: ChosenFilm) => choice.title ?? choice.film
+export const chosenLine = (choices: readonly ChosenFilm[]) =>
+  choices.map(chosenTitle).join(' · ')
+
 type ReviewFilm = { title: string | null; rating: number | null }
 export type PersonalReview = {
   year: number
@@ -35,7 +45,7 @@ export type PersonalReview = {
       last: ReviewFilm | null
       top: readonly ReviewFilm[]
       sessions: number
-      favourite: string | null
+      favouriteChoice: ChosenFilm | null
     }
 )
 
@@ -46,7 +56,7 @@ export type HouseholdStats = {
   year: number | null
   sessions: number
   withFeedback: number
-  chosen: string[]
+  chosen: ChosenFilm[]
 }
 export type HouseholdReview = {
   year: number
@@ -56,9 +66,9 @@ export type HouseholdReview = {
   | {
       sessions: number
       withFeedback: number
-      chosen: string[]
-      mostLiked: string | null
-      mostDivided: string | null
+      chosen: ChosenFilm[]
+      mostLiked: ChosenFilm | null
+      mostDivided: ChosenFilm | null
       sharePath: string
     }
 )
@@ -119,7 +129,7 @@ export type PersonalStats = {
     sessions: number
     withFeedback: number
     versionsPerSession: number
-    chosen: string[]
+    chosen: ChosenFilm[]
     moods: Counts
     constraints: Counts
     mostSwapped: Counts

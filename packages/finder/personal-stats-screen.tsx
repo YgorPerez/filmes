@@ -3,10 +3,10 @@ import { COMPARE, STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, Platform, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { actionColor, body, heading, surface, alert } from './cinema'
-import { theme } from './theme'
+import { body, heading, alert } from './cinema'
 import type { PersonalClient } from './personal'
 import {
+  chosenLine,
   barLabel,
   calendarLines,
   RANKINGS,
@@ -41,40 +41,27 @@ type Request = {
   attempt: number
 }
 
-const card = {
-  gap: 6,
-  padding: 12,
-  borderRadius: theme.radius.md,
-  backgroundColor: surface,
-}
-
 /** Rows of a label, a bar as long as its share of the largest, and the count. */
 function Bars({ rows }: { rows: { label: string; value: number }[] }) {
   const most = Math.max(1, ...rows.map((row) => row.value))
   return (
-    <View style={{ gap: 4 }}>
+    <View className="gap-1">
       {rows.map((row) => (
         <View
           key={row.label}
           accessibilityLabel={`${row.label}: ${row.value}`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+          className="flex-row items-center gap-2"
         >
-          <Text className={body} style={{ width: 48 }}>
-            {row.label}
-          </Text>
-          <View style={{ flex: 1, height: 10 }}>
+          <Text className={body + ' w-12'}>{row.label}</Text>
+          <View className="flex-1 h-2.5">
             <View
+              className="h-2.5 rounded-xs bg-brand"
               style={{
                 width: `${(row.value / most) * 100}%`,
-                height: 10,
-                borderRadius: theme.radius.xs,
-                backgroundColor: actionColor,
               }}
             />
           </View>
-          <Text className={body} style={{ minWidth: 28, textAlign: 'right' }}>
-            {row.value}
-          </Text>
+          <Text className={body + ' min-w-7 text-right'}>{row.value}</Text>
         </View>
       ))}
     </View>
@@ -83,7 +70,10 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View focusable={Platform.isTV} style={card}>
+    <View
+      focusable={Platform.isTV}
+      className="gap-1.5 p-3 rounded-md bg-sunken"
+    >
       <Text accessibilityRole="header" className={label}>
         {title}
       </Text>
@@ -114,7 +104,7 @@ function YearTabs({
   pick: (year: number | null) => void
 }) {
   return (
-    <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
+    <ScrollView horizontal contentContainerClassName="gap-1.5">
       {[
         null,
         ...new Set(
@@ -240,7 +230,7 @@ function Group({ stats }: { stats: PersonalStats }) {
       </Text>
       {group.chosen.length > 0 && (
         <Text className={body}>
-          Filmes escolhidos: {group.chosen.join(' · ')}
+          Filmes escolhidos: {chosenLine(group.chosen)}
         </Text>
       )}
       {(
@@ -326,7 +316,7 @@ function Results({
       {stats.people && stats.people.length > 1 && (
         <>
           <Text className={body}>Selecione as Pessoas para comparar</Text>
-          <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
+          <ScrollView horizontal contentContainerClassName="gap-1.5">
             {stats.people.map(({ slug, name }) => {
               const active = selected.includes(slug)
               return (
@@ -383,7 +373,7 @@ function Results({
         )}
       <Group stats={stats} />
       {pages.map((page, index) => (
-        <View key={selected[index] ?? 'self'} style={{ gap: 10 }}>
+        <View key={selected[index] ?? 'self'} className="gap-2.5">
           <Text accessibilityRole="header" className={label}>
             {page.name} · {stats.year ?? STATS.tabs.all}
           </Text>
@@ -542,7 +532,7 @@ export function PersonalStatsArea({
       {shown.kind === 'loading' && (
         <View
           accessibilityState={{ busy: true }}
-          style={{ height: 160, backgroundColor: surface, borderRadius: 8 }}
+          className="h-40 bg-sunken rounded-md"
         />
       )}
       {shown.kind === 'error' && (

@@ -4,7 +4,7 @@ import { Field } from './social-parts'
 import { Guide } from './sessions-screen'
 import { guideFields, type Picks } from './request-guide'
 import { Choice, label } from './access'
-import { surface, alert, body, heading } from './cinema'
+import { alert, body, heading } from './cinema'
 import type { SessionAccess } from './session-access'
 import type {
   BillboardChange,
@@ -430,8 +430,8 @@ export function BillboardEditor(props: Props) {
       {visible && (
         <Modal onRequestClose={close}>
           <ScrollView
-            style={{ backgroundColor: surface }}
-            contentContainerStyle={{ padding: 24, gap: 16 }}
+            className="bg-sunken"
+            contentContainerClassName="p-6 gap-4"
           >
             {status === 'sending' ? (
               <Text className={body}>Enviando…</Text>
