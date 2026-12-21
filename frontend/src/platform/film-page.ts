@@ -386,6 +386,18 @@ async function showPlayback(
   return { episodePlayback }
 }
 
+async function responseSession(run: Engine['run'], id: string, viewer: string) {
+  const sessions = await run(listSessions, { owner: viewer })
+  if (sessions.exitCode !== 0) return
+  return sessions.output.sessions.find(
+    (s) =>
+      s.open &&
+      s.tonight === id &&
+      Array.isArray(s.attendees) &&
+      s.attendees.includes(viewer),
+  )
+}
+
 async function filmPlayback(
   run: Engine['run'],
   id: string,
@@ -397,30 +409,17 @@ async function filmPlayback(
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
   const household = house?.household ?? addon
-  const sessions = household ? await run(listSessions, { owner: viewer }) : null
-  const active =
-    sessions?.exitCode === 0
-      ? sessions.output.sessions.find(
-          (s) =>
-            s.open &&
-            s.tonight === id &&
-            Array.isArray(s.attendees) &&
-            s.attendees.includes(viewer),
-        )
-      : undefined
+  if (!household) return { playbackPosition: undefined }
+  const active = await responseSession(run, id, viewer)
   return {
-    playbackPosition: household
-      ? {
-          household,
-          ...(active && { responseSession: active.id }),
-          // Removed from Continuar assistindo, it plays from the start.
-          position:
-            saved?.household === household && !saved.dismissed
-              ? saved.position
-              : 0,
-          profile,
-        }
-      : undefined,
+    playbackPosition: {
+      household,
+      ...(active && { responseSession: active.id }),
+      // Removed from Continuar assistindo, it plays from the start.
+      position:
+        saved?.household === household && !saved.dismissed ? saved.position : 0,
+      profile,
+    },
   }
 }
 

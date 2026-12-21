@@ -3928,9 +3928,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     if (previous) sessions.delete(previous)
     return sharedRedirect('/entrar', '', secure)
   }
-  if (!owner && action === 'sessao-contar')
+  if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
-  if (!owner && personalAction(action)) return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
   if (action === 'pin' || action === 'desbloquear')
     return profileAction(request, action, owner, previous)
@@ -4489,11 +4488,19 @@ async function sharedPlayback(request: Request, action: string) {
   if (!object(body)) return invalid()
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
-  const { key, binding } = selection
   if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
-  if (entry.playing.get(key) !== binding) return invalid()
+  if (entry.playing.get(selection.key) !== selection.binding) return invalid()
+  return sharedPlayingAction(action, entry, selection, body)
+}
+
+function sharedPlayingAction(
+  action: string,
+  entry: SharedSession,
+  selection: NonNullable<ReturnType<typeof sharedSelection>>,
+  body: Record<string, unknown>,
+) {
   if (action === 'legendas')
     return sharedSubtitles(body, selection.film, entry.access.household)
   if (typeof selection.episode === 'object') return invalid()
