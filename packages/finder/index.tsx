@@ -10,7 +10,7 @@ import {
   type ShowProgressView,
 } from './title-page'
 import { TvSearch } from './tv-search'
-import { cardInfo, returnToShelf, withProgress } from './home'
+import { cardInfo, cardLabel, returnToShelf, withProgress } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { titleFacts } from './title-facts'
@@ -2847,6 +2847,9 @@ function Finder() {
                   key={item.id}
                   card
                   width={cardWidth}
+                  accessibilityLabel={cardLabel(
+                    withProgress(item, shelf.unfinished ?? []),
+                  )}
                   // The D-pad starts on a card; a phone keeps the search
                   // and the chips in view, and its scroll comes back alone.
                   preferred={

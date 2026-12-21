@@ -8,8 +8,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentProps,
-  type ComponentType,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -131,8 +129,6 @@ function showFocused(api: Api, on: boolean, target: Element) {
 type CarouselProps = {
   /** Keep the catalog scrollable without loading the drag engine on entry. */
   deferDrag?: boolean
-  /** Explorar loads drag with its tab, before the first interaction. */
-  driver?: ComponentType<ComponentProps<typeof Embla>>
   /** The row wraps from 900px (the Galeria's links): Embla runs only for a
    * fine pointer below that. */
   wrapsWide?: boolean
@@ -156,7 +152,6 @@ function usePendingScroll(api: Api | undefined, on: boolean) {
 }
 
 export function Carousel({
-  driver: Driver = Embla,
   deferDrag = false,
   wrapsWide = false,
   children,
@@ -189,9 +184,9 @@ export function Carousel({
     <CarouselContext.Provider
       value={{ viewport: setViewport, on, canPrev, canNext, prev, next }}
     >
-      {active && (
+      {on && active && (
         <Suspense fallback={null}>
-          <Driver viewport={viewport} ref={setApi} />
+          <Embla viewport={viewport} ref={setApi} />
         </Suspense>
       )}
       <div

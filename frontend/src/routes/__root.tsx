@@ -9,7 +9,7 @@ import {
   useLocation,
 } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
-import css from '../styles.css?url'
+import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'

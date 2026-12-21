@@ -263,6 +263,26 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   expect(owner?.headers()['cache-control']).toBe('private, no-store')
 })
 
+test('the first arrow key pages Destaques on a narrow desktop', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a finger scrolls the native list')
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/explorar')
+  const shelves = page.getByRole('navigation', { name: 'Destaques' })
+  const links = shelves.getByRole('link')
+  await expect(shelves.locator('[data-slot="carousel"]')).toHaveAttribute(
+    'data-carousel',
+    'on',
+  )
+  await links.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(links.first()).not.toBeInViewport()
+  await page.keyboard.press('ArrowLeft')
+  await expect(links.first()).toBeInViewport()
+})
+
 // The editorial shelves (#658): a link of the row opens the Galeria with
 // its filter in the address, and the filters say it. The fixture has two
 // films with 25.000 votes and a rating, and none with the Palme d'Or.
@@ -277,7 +297,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   await expect(page).toHaveURL(/\/explorar\?maior_nota=sim&ordem=nota$/)
   await expect(resultCount(page)).toHaveText('2')
   await expect(posters(page).first().getByRole('link')).toHaveAccessibleName(
-    'As Horas Lentas (2021)',
+    /^As Horas Lentas \(2021\), 1h44, IMDb 7,4/,
   )
   await expect(
     shelves.getByRole('link', { name: 'Os 250 de maior nota' }),
@@ -471,7 +491,7 @@ test('the rating mode writes five Notas in one Pronto', async ({
   // Tapped before the page hydrates, a poster does nothing: tap again.
   for (const [i, key] of ['8', '7', '9', '0', '5'].entries()) {
     const label = (await buttons.nth(i).getAttribute('aria-label')) ?? ''
-    titles.push(label.replace(/ \(\d{4}\)$/, ''))
+    titles.push(label.replace(/ \(\d{4}\).*$/, ''))
     await expect(async () => {
       await buttons.nth(i).click()
       await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible(
@@ -674,7 +694,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const poster = posters(page).first()
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
-  const title = label.replace(/ \(\d{4}\)$/, '')
+  const title = label.replace(/ \(\d{4}\).*$/, '')
   // Before the page hydrates, the poster has no Já vi yet.
   await expect(async () => {
     await poster.getByRole('button', { name: /^Já vi/ }).click()
@@ -684,7 +704,9 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   }).toPass()
   await page.getByRole('button', { name: 'Nota 8' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
-  await expect(poster.getByText('Já vi · 8 de 10')).toBeVisible({
+  await expect(
+    poster.getByRole('link', { name: /Já vi · 8 de 10/ }),
+  ).toBeVisible({
     timeout: 15_000,
   })
   await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
@@ -745,7 +767,9 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   }).toPass()
   await page.getByRole('button', { name: 'Nota 9' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
-  await expect(vila.getByText('Já vi · 9 de 10')).toBeVisible({
+  await expect(
+    vila.getByRole('link', { name: /3 temporadas, IMDb 8,4, Já vi · 9 de 10/ }),
+  ).toBeVisible({
     timeout: 15_000,
   })
 

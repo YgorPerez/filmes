@@ -62,6 +62,7 @@ test('Para você on the home, and a tap opens the film', async ({
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 
   const first = forYou.locator('a[href^="/filme/"]').first()
+  await expect(first.getByRole('heading', { level: 3 })).toBeVisible()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
   await first.click()
@@ -168,7 +169,10 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   await links.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(links.nth(1)).toBeFocused()
-  const title = await links.nth(1).getByRole('heading').innerText()
+  const title = await links
+    .nth(1)
+    .getByRole('heading', { level: 2 })
+    .innerText()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
   await page.goBack()

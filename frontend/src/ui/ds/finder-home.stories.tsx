@@ -4,7 +4,6 @@ import { homeRows } from '@filmes/finder/home'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
-  FinderCard,
   FinderHome,
   type HomeFilm,
 } from './finder-home'
@@ -74,7 +73,7 @@ export const Home: Story = {
     await userEvent.keyboard('{ArrowRight}')
     await expect(
       page.getAllByRole('link', {
-        name: /^Central do Brasil \(1998\), visto 38%$/,
+        name: /^Central do Brasil \(1998\), 2h, visto 38%$/,
       })[0],
     ).toHaveFocus()
   },
@@ -130,7 +129,14 @@ export const ContinueWatching: Story = {
     rows: homeRows({
       shelves,
       unfinished: [
-        { ...films[1]!, position: 45 * 60_000 },
+        {
+          ...films[1]!,
+          title: 'Uma noite muito longa na cidade das janelas sem luz',
+          position: 45 * 60_000,
+          seen: 8,
+          predicted: { value: 8.4, confidence: 0.7 },
+          imdbRating: 7.9,
+        },
         {
           ...films[2]!,
           kind: 'show',
@@ -148,6 +154,21 @@ export const ContinueWatching: Story = {
       page.getByRole('heading', { name: 'Continuar assistindo' })
         .parentElement!,
     )
+    const watched = row.getByRole('link', {
+      name: /2h, previsto 8,4, confiança 70%, IMDb 7,9, Já vi · 8 de 10/,
+    })
+    const menu = row.getByRole('link', {
+      name: /Detalhes e remover: Uma noite/,
+    })
+    await expect(watched).toHaveTextContent('IMDb 7,9')
+    const fallback = within(watched).getAllByText(/Uma noite muito longa/)[0]!
+    await expect(fallback.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      menu.getBoundingClientRect().bottom,
+    )
+    const stamp = within(watched).getByText('8')
+    await expect(stamp.getBoundingClientRect().right).toBeLessThanOrEqual(
+      menu.getBoundingClientRect().left,
+    )
     await expect(
       row.getByRole('link', { name: /visto 38%, continuar assistindo$/ }),
     ).toBeVisible()
@@ -161,28 +182,6 @@ export const ContinueWatching: Story = {
       row.queryByRole('link', { name: new RegExp('^' + films[0]!.title) }),
     ).toBeNull()
   },
-}
-
-/** The card alone, as Explorar, search and the film page use it. */
-export const Card: StoryObj<typeof FinderCard> = {
-  render: () => (
-    <ul className="grid w-80 grid-cols-2 gap-3 p-4">
-      <li>
-        <FinderCard
-          film={{ ...films[0]!, predicted: { value: 8.4, confidence: 0.7 } }}
-        />
-      </li>
-      <li>
-        <FinderCard
-          film={{
-            ...films[1]!,
-            position: 30 * 60_000,
-            predicted: { value: 7, confidence: 0.5 },
-          }}
-        />
-      </li>
-    </ul>
-  ),
 }
 
 /** Nothing yet. */

@@ -3,19 +3,13 @@
 // needs only the rows, doesn't carry them.
 
 import { clockText } from './clock.ts'
-import { cardInfo, decimalText, type CardProgress } from './home.ts'
-
-/** The IMDb's Nota, "IMDb 7,4", on the web, the phone and the TV. */
-export const imdbText = (rating: number) => 'IMDb ' + decimalText(rating)
-
-/** 104 is "1h44", 120 is "2h", 45 is "45min": as the Cartaz and the film
- * page write a runtime (the engine's `durationText`). */
-export function runtimeText(minutes: number) {
-  const rest = minutes % 60
-  const hours = (minutes - rest) / 60
-  if (!hours) return rest + 'min'
-  return hours + 'h' + (rest ? String(rest).padStart(2, '0') : '')
-}
+import {
+  cardInfo,
+  runtimeText,
+  imdbText,
+  type CardProgress,
+} from './title-card.ts'
+export { runtimeText, imdbText } from './title-card.ts'
 
 export type TitleFacts = {
   kind?: 'film' | 'show'

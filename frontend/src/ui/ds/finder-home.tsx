@@ -6,7 +6,7 @@ import {
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { cardInfo, cardLabel, type CardProgress } from '@filmes/finder/home'
+import { cardLabel, type CardProgress } from '@filmes/finder/home'
 import {
   useEffect,
   useRef,
@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { FinderCard } from './finder-card'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
@@ -245,61 +246,6 @@ function FinderHero({
   )
 }
 
-/** The Finder's one title card (#1973): the poster with her Já vi (#2151),
- * a thin bar along its bottom edge for what she saw and the episode tag of
- * a series, then the title and the year with the previsto or the IMDb
- * rating. The link around it carries the
- * words (`cardLabel`). A page whose heading already names the title
- * draws it without the caption. */
-export function FinderCard({
-  film,
-  priority = false,
-  caption = true,
-}: {
-  film: HomeFilm
-  priority?: boolean
-  caption?: boolean
-}) {
-  const { percent, detail } = cardInfo(film)
-  return (
-    <span aria-hidden="true" className="flex flex-col gap-1.5">
-      <span className="relative block aspect-[2/3] overflow-hidden rounded-md bg-sunken">
-        <Still
-          src={film.poster}
-          kind="poster"
-          sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
-          load={priority ? 'eager' : 'lazy'}
-        />
-        {film.episode && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-            {film.episode.code}
-          </span>
-        )}
-        {film.seen != null && (
-          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
-            <Icon name="check" size={12} />
-            {film.seen !== 'seen' && String(film.seen).replace('.', ',')}
-          </span>
-        )}
-        {(percent > 0 || film.episode) && (
-          <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
-            <span
-              className="block h-full bg-brand"
-              style={{ width: percent + '%' }}
-            />
-          </span>
-        )}
-      </span>
-      {caption && (
-        <span className="line-clamp-2 text-body-m text-fg">{film.title}</span>
-      )}
-      {caption && detail && (
-        <span className="text-caption text-fg-2">{detail}</span>
-      )}
-    </span>
-  )
-}
-
 /** The ⋯ of a Continuar assistindo card, on a 44px target: the title's
  * page, where Remover lives. */
 function MoreButton({ href, title }: { href: string; title: string }) {
@@ -307,13 +253,14 @@ function MoreButton({ href, title }: { href: string; title: string }) {
     <a
       data-reload
       className={cx(
-        'absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
+        'absolute top-0 right-0 grid place-items-center rounded-round text-fg no-underline',
         FOCUS,
       )}
       href={href}
+      style={{ width: 44, height: 44 }}
       aria-label={'Detalhes e remover: ' + title}
     >
-      <span className="grid size-8 place-items-center rounded-round bg-canvas hover:bg-sunken">
+      <span className="grid size-8 max-h-full max-w-full place-items-center rounded-round bg-canvas hover:bg-sunken">
         <Icon name="more" size={20} />
       </span>
     </a>
@@ -339,7 +286,8 @@ function FinderRow({
         {row.films.map((film, column) => (
           <li
             key={film.id}
-            className="relative w-28 shrink-0 snap-start sm:w-36 lg:w-40"
+            className="relative shrink-0 snap-start"
+            style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
           >
             <a
               data-reload
