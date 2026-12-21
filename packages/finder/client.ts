@@ -160,9 +160,30 @@ type Request = (
     | 'download'
     | 'download-options'
     | 'titulo'
-    | 'acao',
+    | 'acao'
+    | 'retomar',
   body?: Record<string, unknown>,
 ) => Promise<unknown>
+
+/** The place a Continuar no app took (#2571). */
+export type HandoffPlace = {
+  audio?: string
+  position: number
+  paused: boolean
+  subtitles: string | null
+}
+
+function handoffPlace(taken: Record<string, unknown>): HandoffPlace {
+  const { position, paused, subtitles, audio } = taken
+  if (
+    typeof position !== 'number' ||
+    typeof paused !== 'boolean' ||
+    (subtitles !== null && typeof subtitles !== 'string') ||
+    (audio !== undefined && typeof audio !== 'string')
+  )
+    throw new Error('Invalid continuation')
+  return { position, paused, subtitles, ...(audio && { audio }) }
+}
 
 /** Her Perfil and Histórico as the TV reads them (#2155). */
 export type TvProfile = { profile: ProfileView; history: HistoryView }
@@ -339,6 +360,21 @@ export function finderClient(request: Request) {
       chooser: Pick<Profile, 'person'>,
     ) {
       await request('ultimo', rememberedViewers(household, viewers, chooser))
+    },
+    /** Continuar no app (#2571): the place a browser left, taken once for
+     * her profile; a refusal names why (`expired`, `other_profile`...). */
+    async takeHandoff(
+      this: void,
+      person: string,
+      handoff: string,
+    ): Promise<HandoffPlace | { refused: string }> {
+      const taken = (await request('retomar', { person, handoff })) as Record<
+        string,
+        unknown
+      >
+      return typeof taken.error === 'string'
+        ? { refused: taken.error }
+        : handoffPlace(taken)
     },
     /** "Sair do perfil" (#2149): the next launch asks who is watching. */
     async forget(this: void, household: string) {

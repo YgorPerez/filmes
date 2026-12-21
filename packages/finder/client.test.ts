@@ -24,6 +24,9 @@ import {
   viewingSelection,
   pairedPhoneLink,
   returnToPhone,
+  continuationLink,
+  continuationPlace,
+  targetViewing,
 } from './handoff.ts'
 
 const profile = {
@@ -450,6 +453,115 @@ await test('Android opens only a Finder title or complete episode, never a suppl
     '#extra',
   ])
     assert.equal(readHandoff('finder://play/tt9000102' + tail), null)
+})
+
+await test('Continuar no app links name only the held place, never media or credentials', () => {
+  const id = 'Ab3_-'.repeat(6) + 'xy'
+  const page = 'https://finder.temestudo.cloud/serie/tt9000102'
+  const link = continuationLink(
+    { film: 'tt9000102', season: 2, episode: 7 },
+    id,
+    page,
+  )
+  assert.equal(
+    link,
+    `intent://play/tt9000102/2/7?continuar=${id}#Intent;scheme=finder;package=cloud.temestudo.finder;S.browser_fallback_url=${encodeURIComponent(page + '#player')};end`,
+  )
+  assert.deepEqual(readHandoff(`finder://play/tt9000102/2/7?continuar=${id}`), {
+    film: 'tt9000102',
+    handoff: id,
+    season: 2,
+    episode: 7,
+  })
+  assert.deepEqual(readHandoff(`finder://play/tt9000102?continuar=${id}`), {
+    film: 'tt9000102',
+    handoff: id,
+  })
+  for (const tail of [
+    '?continuar=short',
+    `?continuar=${id}&url=https://example.org`,
+    `?token=${id}`,
+  ])
+    assert.equal(readHandoff('finder://play/tt9000102' + tail), null)
+  assert.deepEqual(
+    continuationPlace({
+      position: 754000,
+      subtitleUrl: 'https://finder.temestudo.cloud/api/legendas/a.vtt',
+      subtitles: null,
+      audio: 'de',
+    }),
+    { position: 754000, paused: false, subtitles: null, audio: 'de' },
+  )
+})
+
+await test('the app restores the held place for the confirmed profile, once', async () => {
+  const handoff = 'h'.repeat(32)
+  const asked: unknown[] = []
+  const answer = (taken: object) =>
+    finderClient(async (action, body) => {
+      assert.equal(action, 'retomar')
+      asked.push(body)
+      return taken
+    })
+  const opened = await targetViewing(
+    { film: 'tt9000102', handoff },
+    'casa',
+    [profile],
+    answer({ audio: 'de', position: 754000, paused: true, subtitles: null }),
+  )
+  assert.deepEqual(asked, [{ person: 'bruno', handoff }])
+  assert.equal(opened.notice, undefined)
+  assert.deepEqual(opened.viewing, {
+    film: 'tt9000102',
+    household: 'casa',
+    attendees: ['bruno'],
+    chooser: 'bruno',
+    films: [],
+    playbackProfile: {
+      ...profile.playbackProfile,
+      preferredAudioLanguage: 'de',
+    },
+    resume: { position: 754000, paused: true, subtitlesOff: true },
+  })
+  const subtitled = await targetViewing(
+    { film: 'tt9000102', handoff },
+    'casa',
+    [profile],
+    answer({ position: 5000, paused: false, subtitles: 'en' }),
+  )
+  assert.equal(
+    (subtitled.viewing as { playbackProfile: { subtitleLanguage: string } })
+      .playbackProfile.subtitleLanguage,
+    'en',
+  )
+  // An expired continuation still opens the title from its saved position.
+  const expired = await targetViewing(
+    { film: 'tt9000102', handoff },
+    'casa',
+    [profile],
+    answer({ error: 'expired' }),
+  )
+  assert.equal(expired.viewing?.film, 'tt9000102')
+  assert.ok(!('resume' in (expired.viewing ?? {})))
+  assert.match(expired.notice ?? '', /expirou/)
+  assert.equal(expired.keep, false)
+  // Another profile keeps it for the right one; another Casa opens nothing.
+  const other = await targetViewing(
+    { film: 'tt9000102', handoff },
+    'casa',
+    [profile],
+    answer({ error: 'other_profile', person: 'iara' }),
+  )
+  assert.equal(other.viewing, null)
+  assert.equal(other.keep, true)
+  const foreign = await targetViewing(
+    { film: 'tt9000102', handoff },
+    'casa',
+    [profile],
+    answer({ error: 'other_household' }),
+  )
+  assert.equal(foreign.viewing, null)
+  assert.equal(foreign.keep, false)
 })
 
 await test('Android hands Finder the episode id and VLC only the authorized clip', async () => {
