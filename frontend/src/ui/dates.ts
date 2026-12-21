@@ -7,7 +7,7 @@ import { MONTHS, partsOf, shortDate } from '@filmes/finder/dates'
 
 export { MONTHS, shortDate }
 
-export const MONTH_NAMES = [
+const MONTH_NAMES = [
   'janeiro',
   'fevereiro',
   'março',

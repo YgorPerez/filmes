@@ -130,6 +130,7 @@ import { avatarImage } from './avatars'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
+import { PersonalStatsArea } from './personal-stats-screen'
 import { PairedFriends, TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
 import { REVIEW_PATH, TASTE_PATH, type SitePath } from './site-pages'
@@ -401,7 +402,7 @@ type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {
       kind: 'social'
-      section: SocialSection | 'friends'
+      section: SocialSection | 'friends' | 'stats'
       person: string
       menu: Menu
     }
@@ -1444,10 +1445,7 @@ function Finder() {
         .catch(() => Alert.alert('Entre na sua Conta para abrir o site.'))
       return
     }
-    const shared: Screen =
-      kind === 'stats'
-        ? { kind: 'site', menu, target: '/estatisticas' }
-        : { kind: 'social', section: kind, person, menu }
+    const shared: Screen = { kind: 'social', section: kind, person, menu }
     if (device.television) return setScreen(shared)
     void open(
       async () => {
@@ -2076,6 +2074,14 @@ function Finder() {
               back={() => setScreen(screen.menu)}
             />
           )
+        if (screen.section === 'stats')
+          return (
+            <PersonalStatsArea
+              key={screen.person}
+              tv={{ person: screen.person, read: client.socialStats }}
+              back={() => setScreen(screen.menu)}
+            />
+          )
         return (
           <TvSocial
             section={screen.section}
@@ -2132,12 +2138,11 @@ function Finder() {
                 >
                   <Text className={label}>
                     {shortcuts[kind]}
-                    {device.television &&
-                    ['stats', 'taste', 'review'].includes(kind)
-                      ? ' · no celular'
-                      : !device.television && ['taste', 'review'].includes(kind)
-                        ? ' · no site'
-                        : ''}
+                    {['taste', 'review'].includes(kind)
+                      ? device.television
+                        ? ' · no celular'
+                        : ' · no site'
+                      : ''}
                   </Text>
                 </Choice>
               ))}

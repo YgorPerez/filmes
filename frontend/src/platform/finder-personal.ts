@@ -95,9 +95,11 @@ async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
   if (year === undefined) return reply({ error: 'invalid_request' }, 400)
   const stats = await readPersonalStats(
     engine,
-    { account: caller.account, person: caller.owner.person },
+    caller.owner.person,
     year,
+    url.searchParams.get('p'),
   )
+  if (stats === 'unknown') return reply({ error: 'not_found' }, 404)
   return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }
 
