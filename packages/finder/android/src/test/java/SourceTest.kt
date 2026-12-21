@@ -759,7 +759,7 @@ class SourceTest {
     @Test fun opcoesFonteGroupsTheSourcesByResolutionAndSaysWhatEachOneIs() {
         phone.answer(source(1).put("sources", org.json.JSONArray(listOf(1, 2))).put("sourceDetails", org.json.JSONArray("""[
             {"next":1,"resolution":1080,"release":"Interestelar.2014.1080p.BluRay","codec":"H.264","size":2995739771,
-             "audio":["pt-BR","en"],"channels":"5.1","seeds":31,"addons":["torrentio"],"site":"Comando"},
+             "audio":["pt-BR","en"],"channels":"5.1","addons":["torrentio"]},
             {"next":2,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"],"addons":["torrentio","mediafusion"]}]""")))
         ready()
         assertEquals("Fonte 1 · 1080p · H.264 · 2,8 GB", optionValue("Fonte"))
@@ -771,7 +771,7 @@ class SourceTest {
         val group = screen.allViews.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == "1080p" }
         assertEquals("1080p", (group.transformationMethod?.getTransformation(group.text, group) ?: group.text).toString())
         assertEquals(listOf("Fonte 2 · HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.contains("HEVC") })
-        assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
+        assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · Torrentio\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
             shown.filter { it.contains("H.264") })
         screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("Fonte 2 · HEVC") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()

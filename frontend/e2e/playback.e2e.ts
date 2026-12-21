@@ -363,9 +363,7 @@ const SOURCE_DETAILS = [
     size: 2_995_739_771,
     audio: ['pt-BR', 'en'],
     channels: '5.1',
-    seeds: 31,
     addons: ['torrentio'],
-    site: 'Comando',
   },
   {
     next: 2,
@@ -377,7 +375,6 @@ const SOURCE_DETAILS = [
     size: 95_100_000_000,
     audio: ['en', 'pt-BR'],
     channels: '7.1',
-    seeds: 24,
     addons: ['torrentio', 'mediafusion'],
   },
 ]
@@ -436,11 +433,11 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
   await expect(best).toHaveAccessibleName(
-    /^Fonte 1 H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
+    /^Fonte 1 H\.264 2,8 GB PT-BR · EN 5\.1 Torrentio.*recomendada · em reprodução$/,
   )
   await expect(panel.getByText(SOURCE_DETAILS[0].release)).toBeVisible()
   await expect(uhd).toHaveAccessibleName(
-    /^Fonte 2 HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
+    /^Fonte 2 HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 Torrentio \+ MediaFusion/,
   )
   await uhd.click()
   // The switch is told over the picture (#2097).
@@ -2979,7 +2976,6 @@ async function torrentOnlyCasa(page: Page) {
             next: 1,
             magnet: 'magnet:?xt=urn:btih:' + hash,
             resolution: 1080,
-            seeds: 30,
             audio: ['pt-BR'],
             filename: 'As.Horas.Lentas.2021.1080p.mkv',
           },
@@ -3079,7 +3075,6 @@ test('when the Casa’s debrid refuses, the web asks for independent sources and
             next: 1,
             magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
             resolution: 1080,
-            seeds: 30,
             audio: ['pt-BR'],
             filename: 'Mare.Baixa.2015.1080p.mkv',
           },

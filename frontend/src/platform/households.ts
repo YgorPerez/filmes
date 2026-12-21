@@ -2586,7 +2586,6 @@ function torrentList(choices: (Stream & { next: number })[], debrid?: string) {
     next: c.next,
     magnet: magnet(c),
     resolution: c.resolution,
-    seeds: c.seeds,
     audio: c.audio,
     filename: c.filename,
   }))
@@ -3072,9 +3071,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
-    seeds: stream.seeds,
     addons: stream.addons,
-    site: stream.site,
   }) satisfies SourceDetail
 
 function playbackOptions(
