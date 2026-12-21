@@ -31,6 +31,7 @@ import type {
   AccessStatus,
   AccountPage,
   AdminPage,
+  DeviceStatuses,
   ServiceStatuses,
 } from '@filmes/finder/administration'
 import { serviceGroups } from '@filmes/finder/service-ids'
@@ -240,7 +241,7 @@ async function adminPage(
     })),
     service: succeeded(debrid)?.service,
     deepl: deepl !== null,
-    openSubtitles: succeeded(openSubtitles)?.username,
+    openSubtitles: Boolean(succeeded(openSubtitles)?.username),
     ...(access.opened && { access: access.status }),
   } satisfies Omit<AdminPage, 'saved'>
 }
@@ -321,7 +322,11 @@ function start(
     proof,
     expires: now() + adminIdle,
   })
-  return response({ code, proof })
+  return response({
+    code,
+    proof,
+    ...(!personal && { path: householdPath(household) }),
+  })
 }
 
 function pending({ sessions, now }: State, form: FormData | null) {
@@ -500,6 +505,37 @@ async function execute(
 
 type Approved = NonNullable<Administration['approved']>
 
+function deviceStatuses({
+  opensubtitles,
+  debrid,
+  deepl,
+}: ServiceStatuses): DeviceStatuses {
+  return {
+    deepl,
+    opensubtitles:
+      opensubtitles?.state === 'active'
+        ? {
+            state: 'active',
+            detail: {
+              level: opensubtitles.detail.level,
+              remaining: opensubtitles.detail.remaining,
+              allowed: opensubtitles.detail.allowed,
+            },
+          }
+        : opensubtitles,
+    debrid:
+      debrid?.state === 'active'
+        ? {
+            state: 'active',
+            detail: {
+              service: debrid.detail.service,
+              premiumUntil: debrid.detail.premiumUntil,
+            },
+          }
+        : debrid,
+  }
+}
+
 /** The live status of the Casa's services (#2132), which the TV asks after
  * the page opens, so the page never waits on a slow service. It writes
  * nothing, so the proof stays as it is and the time left does not grow. */
@@ -516,9 +552,9 @@ async function liveStatus(
   ])
   return status && grant.exitCode === 0 && active()
     ? response({
-        status,
+        status: deviceStatuses(status),
         proof: entry.proof,
-      } satisfies { status: ServiceStatuses; proof: string })
+      } satisfies { status: DeviceStatuses; proof: string })
     : forbidden()
 }
 

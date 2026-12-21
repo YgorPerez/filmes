@@ -414,7 +414,13 @@ type Screen =
   | { kind: 'site'; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | { kind: 'social'; person: string; menu: Menu }
-  | { kind: 'administration'; id: string; code: string; personal?: string }
+  | {
+      kind: 'administration'
+      id: string
+      code: string
+      personal?: string
+      path?: string
+    }
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
   | Awaited<ReturnType<typeof client.startPhone>>
@@ -1455,24 +1461,28 @@ function Finder() {
           const next = await home()
           if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
             return next
-          const { code } = await network('administrar', { action: 'start' })
-          return { kind: 'administration', id: next.id, code }
+          const { code, path } = await network('administrar', {
+            action: 'start',
+          })
+          return { kind: 'administration', id: next.id, code, path }
         }),
     )
     return () => listener.remove()
   }, [open])
   function administer(id: string, personal?: string) {
-    void open(async () => ({
-      kind: 'administration',
-      id,
-      personal,
-      code: (
-        await network('administrar', {
-          action: 'start',
-          ...(personal && { personal }),
-        })
-      ).code,
-    }))
+    void open(async () => {
+      const { code, path } = await network('administrar', {
+        action: 'start',
+        ...(personal && { personal }),
+      })
+      return {
+        kind: 'administration',
+        id,
+        personal,
+        code,
+        path,
+      }
+    })
   }
   function profileSettings(menu: Menu) {
     const { id, profiles } = menu.home
@@ -1970,6 +1980,7 @@ function Finder() {
             id={screen.id}
             code={screen.code}
             personal={screen.personal}
+            path={screen.path}
             television={device.television}
             origin={device.origin}
             send={client.administer}

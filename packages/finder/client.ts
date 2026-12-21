@@ -1,5 +1,5 @@
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
-import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
+import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
@@ -338,7 +338,7 @@ export function finderClient(request: Request) {
      * administration page opens; it changes nothing. */
     async serviceStatus(this: void) {
       const result = (await request('administrar', { action: 'status' })) as {
-        status: ServiceStatuses
+        status: DeviceStatuses
       }
       return result.status
     },
