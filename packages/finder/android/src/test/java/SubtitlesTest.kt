@@ -66,6 +66,19 @@ class SubtitlesTest {
 
     private val plan = FinderPlaybackPlan("en", "en", "pt-br", true)
 
+    @Test fun theLookupSendsTheReleaseOfTheSourceThatPlays() {
+        val release = "Maxton.Hall.The.World.Between.Us.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv"
+        val resolved = JSONObject().put("next", 2).put("sourceDetails", JSONArray()
+            .put(JSONObject().put("next", 1).put("release", "Other.S01E02.720p.HDTV-KILLERS"))
+            .put(JSONObject().put("next", 2).put("release", release)))
+        val body = JSONObject().put("film", "tt27792190")
+
+        assertEquals(release, subtitleRequest(body, null, resolved).getString("release"))
+        // An older server, or a source it says nothing of, sends none: the subtitles keep the addon's order.
+        assertFalse(subtitleRequest(body, null, JSONObject().put("next", 3)).has("release"))
+        assertFalse(subtitleRequest(body, null).has("release"))
+    }
+
     @Test fun inTheProfileLanguageTheFilesOwnThenByHashThenByTitleThenTranslated() {
         val all = listOf(
             Caption("pt-BR", SubtitleOrigin.TRANSLATED), Caption("pt-BR", SubtitleOrigin.IMDB),

@@ -165,6 +165,10 @@ internal fun sourceLabel(detail: SourceDetail): String =
 private fun playingDetail(details: JSONArray?, playing: Int) =
     SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing)
 
+/** The release name of the playing source, when the resolver said it. */
+internal fun playingRelease(details: JSONArray?, playing: Int): String? =
+    playingDetail(details, playing).release?.takeIf { it.isNotBlank() }
+
 /**
  * The height of what plays, which Continuar asks for again: the resolver's `resolution` when it says it,
  * else the playing source's line in `sourceDetails`, the only place it is since Qualidade became a cap (#2189).
