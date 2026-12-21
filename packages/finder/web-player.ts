@@ -1475,7 +1475,7 @@ function useSource(
             trace: trace.begin('selection'),
           })
           work.signal.throwIfAborted()
-          const previous = new Map<string, number>()
+          const previous = details
           const files =
             fresh.sourceDetails?.filter(
               (d) => d.fileId && fresh.sources.includes(d.next),
@@ -1488,21 +1488,26 @@ function useSource(
           // Only fresh ranks belong to the selectable source list.
           let rank = Math.max(...fresh.sources)
           const listed = new Set(files.map((d) => d.fileId))
-          for (const file of details) {
+          for (const file of previous) {
             const id = file.fileId
-            if (!id || previous.has(id)) continue
-            previous.set(id, file.next)
+            if (!id) continue
             triedFiles.add(id)
-            if (!listed.has(id)) files.push({ ...file, next: ++rank })
+            if (listed.has(id)) continue
+            listed.add(id)
+            files.push({ ...file, next: ++rank })
           }
           const current =
             files.find((d) => d.fileId === playing)?.next ?? rank + 1
           setAudioResults((results) => {
+            const byFile = new Map<string, AudioResult>()
+            for (const { fileId, next } of previous) {
+              if (fileId && results[next]) byFile.set(fileId, results[next])
+            }
             const mapped: Record<number, AudioResult> = {}
             for (const file of files) {
-              const old = previous.get(file.fileId!)
+              const old = byFile.get(file.fileId!)
               if (blockedIds.has(file.fileId!)) mapped[file.next] = 'restricted'
-              else if (old && results[old]) mapped[file.next] = results[old]
+              else if (old) mapped[file.next] = old
             }
             return mapped
           })

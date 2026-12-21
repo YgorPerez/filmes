@@ -615,45 +615,52 @@ it.each(['showing', 'disabled'])(
   },
 )
 
-it('tries only the chosen file, then skips it and its duplicates within the quality limit', async () => {
-  const attempts: number[] = []
-  const sourceDetails = [
-    'playing',
-    'large',
-    'alternative',
-    'manual',
-    'manual',
-    'playing',
-  ].map((fileId, i) => ({
-    next: i + 1,
-    fileId,
-    audio: ['fr'],
-    resolution: i === 1 ? 1080 : 720,
-  }))
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
-    if (typeof init.body !== 'string')
-      throw new Error('Expected a resolver body')
-    const { from } = JSON.parse(init.body) as { from: number }
-    if (from) {
-      attempts.push(from + 1)
-      return Response.json({ error: 'no_source' }, { status: 404 })
-    }
-    return Response.json({
-      url: 'https://fixture.test/start',
-      next: 1,
-      fileId: 'playing',
-      sources: [1, 2, 3, 4, 5, 6],
-      sourceDetails,
+it.each([4, 5])(
+  'tries source %i once and shares its result with duplicates after refreshing within the quality limit',
+  async (chosen) => {
+    const attempts: number[] = []
+    const sourceDetails = [
+      'playing',
+      'large',
+      'alternative',
+      'manual',
+      'manual',
+      'playing',
+    ].map((fileId, i) => ({
+      next: i + 1,
+      fileId,
+      audio: ['fr'],
+      resolution: i === 1 ? 1080 : 720,
+    }))
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from) {
+        attempts.push(from + 1)
+        return Response.json({ error: 'no_source' }, { status: 404 })
+      }
+      return Response.json({
+        url: 'https://fixture.test/start',
+        next: 1,
+        fileId: 'playing',
+        sources: [1, 2, 3, 4, 5, 6],
+        sourceDetails,
+      })
     })
-  })
-  const { result } = renderHook(() => usePlayer(film, () => {}))
-  await act(() => result.current.play(0))
-  await act(() => result.current.chooseSource(4, 'fr', 'only'))
-  expect(attempts).toEqual([4])
-  expect(result.current.audioResults).toEqual({ 4: 'missing' })
-  await act(() => result.current.chooseSource(4, 'fr', 'others'))
-  expect(attempts).toEqual([4, 3])
-  expect(result.current.audioResults).toEqual({ 4: 'missing', 3: 'missing' })
-  expect(result.current.source?.next).toBe(1)
-})
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(() => result.current.chooseSource(chosen, 'fr', 'only'))
+    expect(attempts).toEqual([chosen])
+    expect(result.current.audioResults).toEqual({ [chosen]: 'missing' })
+    await act(() => result.current.chooseSource(chosen, 'fr', 'others'))
+    expect(attempts).toEqual([chosen, 3])
+    expect(result.current.audioResults).toEqual({
+      3: 'missing',
+      4: 'missing',
+      5: 'missing',
+    })
+    expect(result.current.source?.next).toBe(1)
+  },
+)
