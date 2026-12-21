@@ -1,4 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
+import { languageBase } from '@filmes/finder/source-details'
 import { rankedRecovery } from './ranked-recovery'
 import {
   preferFile,
@@ -323,7 +324,7 @@ export function compatibleTorrent(
     (!requestedAudio ||
       ((!browser || remux || browserPlays(source)) &&
         source.audio.some(
-          (tag) => tag.toLowerCase().split('-')[0] === requestedAudio,
+          (tag) => languageBase(tag) === languageBase(requestedAudio),
         ))) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution) &&

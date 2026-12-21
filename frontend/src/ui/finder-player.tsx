@@ -91,6 +91,7 @@ import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
   audioSources,
+  languageBase,
   playingDetails,
   playingSource,
   playingSourceLabel,
@@ -304,7 +305,13 @@ function trackLabel(track: { label?: string; language: string }) {
   }
 }
 
+type StyledChoice = {
+  manual?: StyledSubtitle | null
+  select: (track: StyledSubtitle | null) => void
+}
+
 function useStyledChoice(
+  { manual, select }: StyledChoice,
   video: HTMLVideoElement | null,
   source: Source,
   profile: FinderPlayerProps['profile'],
@@ -312,16 +319,13 @@ function useStyledChoice(
   const tracks = source.styledSubtitles
   const hint = audioHint(source)
   const [chosen, setChosen] = useState<number | null>(null)
-  const manual = useRef(false)
   function choose(index: number | null) {
-    manual.current = true
-    setChosen(index)
+    select(index === null ? null : (tracks?.[index] ?? null))
   }
   useEffect(() => {
-    if (!video || !tracks?.length) return
+    if (manual !== undefined || !video || !tracks?.length) return
     const audio = (video as { audioTracks?: EventTarget }).audioTracks
     const pick = () => {
-      if (manual.current) return
       const track = styledDefault(video, tracks, profile, hint)
       setChosen(track ? tracks.indexOf(track) : null)
     }
@@ -336,10 +340,23 @@ function useStyledChoice(
       audio?.removeEventListener('addtrack', pick)
       video.textTracks.removeEventListener('change', pick)
     }
-  }, [video, tracks, profile, hint])
+  }, [video, tracks, profile, hint, manual])
   const styled = tracks ?? []
   const languages = [profile.subtitleLanguage, ...profile.subtitleFallbacks]
-  return { styled, chosen, choose, languages }
+  const match =
+    manual &&
+    (styled.find((track) => track === manual) ??
+      styled.find(
+        (track) =>
+          languageBase(track.language) === languageBase(manual.language),
+      ))
+  return {
+    styled,
+    chosen:
+      manual === undefined ? chosen : match ? styled.indexOf(match) : null,
+    choose,
+    languages,
+  }
 }
 
 /** Áudio (#2049): the file's own tracks when the browser can switch them
@@ -355,12 +372,13 @@ function useAudioGroup(
   // The options carry only the track's id; its language comes from here.
   const listed = useMediaStore((s) => s.audioTrackList)
   const options = audio?.options ?? []
-  if (options.length > 1)
-    return {
-      label: 'Áudio',
-      value: audio?.value ?? '',
-      // Numbered, as the Android player numbers them (#2097).
-      choices: options.map(({ value }, index) => {
+  const native = options.length > 1
+  const { current, others } = audioSources(
+    source,
+    native ? listed.map((t) => t.language ?? '') : undefined,
+  )
+  const tracks = native
+    ? options.map(({ value }, index) => {
         const track = listed.find((t) => t.id === value)
         return {
           value,
@@ -370,18 +388,13 @@ function useAudioGroup(
             label: track?.label,
           }),
         }
-      }),
-      empty: '',
-      choose(value) {
-        audio?.setValue(value)
-        // The subtitle rule follows the spoken language (web-player.ts); a
-        // list that does not announce the change still gets it.
-        const list = (video as { audioTracks?: EventTarget } | null)
-          ?.audioTracks
-        list?.dispatchEvent(new Event('change'))
-      },
-    }
-  const { current, others } = audioSources(source)
+      })
+    : [
+        {
+          value: 'current',
+          label: current ?? options[0]?.label ?? 'Áudio desta fonte',
+        },
+      ]
   return {
     label: 'Áudio',
     error:
@@ -389,16 +402,15 @@ function useAudioGroup(
         ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
         : undefined,
     value:
-      player.pending && player.selectedSource
-        ? (player.selectedLanguage ?? String(player.selectedSource))
-        : 'current',
+      player.pending && player.selectedLanguage
+        ? 'source:' + player.selectedLanguage
+        : native
+          ? (audio?.value ?? '')
+          : 'current',
     choices: [
-      {
-        value: 'current',
-        label: current ?? options[0]?.label ?? 'Áudio desta fonte',
-      },
+      ...tracks,
       ...others.map((other) => ({
-        value: other.language,
+        value: 'source:' + other.language,
         label: other.label,
         note:
           player.selectedLanguage === other.language && player.pending
@@ -408,9 +420,15 @@ function useAudioGroup(
     ],
     empty: '',
     choose(value) {
-      const other = others.find((item) => item.language === value)
-      if (other) void player.chooseSource(other.next, other.language)
-      else if (player.pending) player.stopRecovery(false)
+      const other = others.find((item) => 'source:' + item.language === value)
+      if (other) return void player.chooseSource(other.next, other.language)
+      if (player.pending) player.stopRecovery(false)
+      if (native) {
+        audio?.setValue(value)
+        const list = (video as { audioTracks?: EventTarget } | null)
+          ?.audioTracks
+        list?.dispatchEvent(new Event('change'))
+      }
     },
   }
 }
@@ -1869,13 +1887,13 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
 function preload() {
   return undefined
 }
-function Skin(props: Props) {
+function Skin(props: Props & StyledChoice) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
-  const styled = useStyledChoice(video, source, props.profile)
+  const styled = useStyledChoice(props, video, source, props.profile)
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
@@ -2095,11 +2113,18 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source, details } = props
+  const [manual, select] = useState<StyledSubtitle | null>()
   if (source) {
     const replacement = props.player.replacement
     return (replacement ? [source, replacement.source] : [source]).map(
       (item) => (
-        <Skin key={item.fileId ?? item.next} {...props} source={item} />
+        <Skin
+          manual={manual}
+          select={select}
+          key={item.fileId ?? item.next}
+          {...props}
+          source={item}
+        />
       ),
     )
   }

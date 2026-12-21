@@ -461,13 +461,13 @@ async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Áudio' })
 }
 
-async function pauseWithSubtitles(video: Locator) {
-  await video.evaluate((v: HTMLVideoElement) => {
+async function pauseWithSubtitles(video: Locator, position = 56) {
+  await video.evaluate((v: HTMLVideoElement, time) => {
     v.pause()
-    v.currentTime = 56
+    v.currentTime = time
     v.addTextTrack('subtitles', 'English', 'en')
     v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
-  })
+  }, position)
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
@@ -4114,6 +4114,7 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
   test(`restricted audio searches distinct German files for the same episode: ${outcome} @layout`, async ({
     page,
   }, info) => {
+    if (outcome === 'success') await stubAudioTracks(page, true)
     await loginAsBruno(page)
     const details = [
       ['en', 'hi'],
@@ -4161,6 +4162,9 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
       await route.fulfill({
         json: {
           ...first,
+          ...(next === 9 && {
+            url: `http://localhost:${GOOGLE_PORT}/fixture.webm?german`,
+          }),
           next,
           fileId: String(next),
           audio: details[from]?.audio,
@@ -4178,10 +4182,7 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeGreaterThan(0)
-    await pauseWithSubtitles(video)
-    await video.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 40
-    })
+    await pauseWithSubtitles(video, 10)
     const audio = await audioGroup(page)
     await audio.getByRole('radio', { name: /Alemão/ }).click()
     const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
@@ -4213,7 +4214,55 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
     }
     await expect(panel).toHaveCount(0)
     await expect(
-      (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }),
+      (await audioGroup(page)).getByRole('radio', { name: /Alemão/ }),
     ).toBeChecked()
-    expect(attempts).toEqual([4, 6])
+    expect(attempts).toEqual([4, 6, 9])
   })
+
+test('manual source changes retain styled subtitles by language and explicit off @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.route('**/fixture.ass', (route) => route.fulfill({ status: 404 }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { next: number }
+    const languages = json.next === 1 ? ['pt', 'en'] : ['en', 'por']
+    await route.fulfill({
+      response,
+      json: {
+        ...json,
+        audio: [json.next === 1 ? 'en' : 'pt'],
+        sourceDetails: [
+          { next: 1, audio: ['en'] },
+          { next: 2, audio: ['pt'] },
+        ],
+        styledSubtitles: languages.map((language) => ({
+          url: '/fixture.ass',
+          language,
+        })),
+      },
+    })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const portuguese = panel.getByRole('radio', { name: /Português.*com estilo/ })
+  const off = panel.getByRole('radio', { name: /Sem legendas/ })
+  await audioGroup(page)
+  await off.click()
+  await portuguese.click()
+  await page.keyboard.press('Escape')
+  await chooseSource(page, 'Fonte 2')
+  await audioGroup(page)
+  await expect(portuguese).toBeChecked()
+  await off.click()
+  await page.keyboard.press('Escape')
+  await chooseSource(page, 'Fonte 1')
+  await audioGroup(page)
+  await expect(off).toBeChecked()
+})
