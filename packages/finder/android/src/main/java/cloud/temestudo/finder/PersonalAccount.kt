@@ -44,6 +44,7 @@ internal val SITE_PATHS = setOf("/meu-gosto/importar", "/casas", "/meu-gosto/dad
 internal class PersonalAccount(
     private val client: OkHttpClient,
     private val records: DeviceRecords,
+    private val importFile: ImportFile = ImportFile(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     // Only a live self-profile read unlocks personal edits for this launch.
@@ -193,8 +194,9 @@ internal class PersonalAccount(
     }
 
     private fun post(path: String, json: String, access: String): Pair<Int, String> {
+        val upload = if (path == "importar") importFile.upload(JSONObject(json)) else null
         val request = Request.Builder().url("$ORIGIN/api/pessoal/$path")
-            .header("Authorization", "Bearer $access").post(json.toRequestBody(JSON)).build()
+            .header("Authorization", "Bearer $access").post(upload ?: json.toRequestBody(JSON)).build()
         val transport = if (path == "importar") client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build() else client
         return transport.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
     }

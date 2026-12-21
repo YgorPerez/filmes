@@ -63,7 +63,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     })
     private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.LinkedBlockingQueue())
-    private val picker = ImportPicker(context, worker).also { context.addActivityEventListener(it) }
+    private val importFile = ImportFile()
+    @ReactMethod fun clearImport() { worker.execute { importFile.clear() } }
+    private val picker = ImportPicker(context, worker, importFile).also { context.addActivityEventListener(it) }
     @ReactMethod fun pickImport(promise: Promise) { picker.open(promise) }
     private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
@@ -73,8 +75,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) worker.execute { downloads.resume() }
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
-    private val requests = FinderRequests(client, store, phone = !context.isTelevision())
-    private val account = PersonalAccount(client, DeviceRecords(context))
+    private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
+    private val account = PersonalAccount(client, DeviceRecords(context), importFile)
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
         worker.execute {

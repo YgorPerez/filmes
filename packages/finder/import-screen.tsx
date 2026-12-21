@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NativeModules, Text, TextInput, View } from 'react-native'
 import { Choice, label } from './access'
 import { body, heading } from './cinema'
 
 type FileInput = {
   original: string
-  content: string
+  selection: string
   mapping?: Record<string, string>
 }
 type Item = { id: string; name: string; year: number | null }
@@ -163,6 +163,12 @@ export function ImportScreen({
   history: () => void
   web: () => void
 }) {
+  useEffect(
+    () => () => {
+      NativeModules.FinderDevice.clearImport?.()
+    },
+    [],
+  )
   const [step, set] = useState<Step>({ kind: 'start' })
   const [busy, status] = useState('')
   const [error, warn] = useState('')
@@ -179,7 +185,7 @@ export function ImportScreen({
         code === 'picker'
           ? 'Este aparelho não abriu o seletor. Tente de novo ou use o site.'
           : code === 'file'
-            ? 'Não foi possível ler o arquivo. Escolha um arquivo de até 18 MB.'
+            ? 'Não foi possível ler o arquivo. Escolha um arquivo de até 20 MB.'
             : code === 'offline' || code === 'timeout'
               ? 'Conexão interrompida. Confira o histórico antes de tentar novamente.'
               : 'Confira o arquivo, as colunas e o acesso ao perfil e tente novamente.',
@@ -225,6 +231,7 @@ export function ImportScreen({
     })
   }
   function reset() {
+    NativeModules.FinderDevice.clearImport?.()
     warn('')
     set({ kind: 'start' })
   }
@@ -248,7 +255,7 @@ export function ImportScreen({
         <>
           <Text className={body}>
             Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix ou outro CSV. Até
-            18 MB. Você confere a prévia antes de salvar.
+            20 MB. Você confere a prévia antes de salvar.
           </Text>
           {action('Escolher arquivo', pick)}
           {action('Resolver títulos pendentes', queue)}

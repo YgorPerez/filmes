@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.OpenableColumns
-import android.util.Base64
+import java.util.UUID
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -12,8 +15,31 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
 import org.json.JSONObject
 
+/** Worker-confined. Preview and apply use the very same bytes, even across an OAuth retry. */
+internal class ImportFile {
+    private var selected: Pair<String, ByteArray>? = null
+
+    fun select(name: String, bytes: ByteArray): String {
+        val key = UUID.randomUUID().toString()
+        selected = key to bytes
+        return JSONObject().put("original", name).put("selection", key).toString()
+    }
+
+    fun clear() { selected = null }
+
+    fun upload(metadata: JSONObject): MultipartBody? {
+        if (!metadata.has("selection")) return null
+        val (key, bytes) = requireNotNull(selected)
+        require(metadata.getString("selection") == key)
+        return MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("metadata", metadata.toString())
+            .addFormDataPart("file", "export", bytes.toRequestBody("application/octet-stream".toMediaType()))
+            .build()
+    }
+}
+
 /** A one-time read grant. Never persist the URI or copy a private export to disk. */
-internal class ImportPicker(private val context: ReactApplicationContext, private val worker: Executor) : BaseActivityEventListener() {
+internal class ImportPicker(private val context: ReactApplicationContext, private val worker: Executor, private val file: ImportFile) : BaseActivityEventListener() {
     private var pending: Promise? = null
 
     fun open(promise: Promise) = context.runOnUiQueueThread {
@@ -58,14 +84,13 @@ internal class ImportPicker(private val context: ReactApplicationContext, privat
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        // Base64 plus the JSON envelope must fit the gateway's 25 MiB body limit.
-                        require(bytes.size() + count <= 18 * 1024 * 1024)
+
+                        require(bytes.size() + count <= 20 * 1024 * 1024)
                         bytes.write(buffer, 0, count)
                     }
                 }
                 require(bytes.size() > 0)
-                val content = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-                promise.resolve(JSONObject().put("original", name).put("content", content).toString())
+                promise.resolve(file.select(name, bytes.toByteArray()))
             } catch (_: Exception) {
                 promise.reject("file", "Unreadable export")
             }
