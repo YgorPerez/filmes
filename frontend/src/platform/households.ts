@@ -210,6 +210,7 @@ import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
+import { continuations, readPlace, type HandoffPlace } from './finder-handoff'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
 import {
@@ -1689,6 +1690,7 @@ export function tvPairing(now: () => number = Date.now) {
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
+    handoffs: continuations(now),
     admin: administration(
       now,
       householdsFromEngine,
@@ -3557,6 +3559,7 @@ const PERSONAL_PLAY: Readonly<
  * only for her own browser), and the ones `personalPlayback` answers on its own. */
 const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
   'verificar',
+  'continuar',
   'posicao',
   'assistida',
   ...Object.keys(PERSONAL_PLAY).filter((action) => action !== 'transmitir'),
@@ -3564,14 +3567,114 @@ const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
 
 const personalAction = (action: string) => PERSONAL_ACTIONS.has(action)
 
+type Handoffs = ReturnType<typeof tvPairing>['handoffs']
+
+/** The place of a target `tvPosition` reads: the Episode with its ids, or the film alone. */
+function handoffTarget(place: HandoffPlace) {
+  const { season, episode, episodeId } = place
+  return season === undefined ||
+    episode === undefined ||
+    episodeId === undefined
+    ? undefined
+    : { season, number: episode, episode: episodeId }
+}
+
+/** Continuar no app (#2571) from her own browser: bound to her profile in a Casa she can see. */
+async function ownHandoff(
+  engine: Engine,
+  body: Record<string, unknown>,
+  owner: Owner,
+  handoffs: Handoffs,
+) {
+  const place = readPlace(body)
+  const { household } = body
+  if (!place || !validId(household, /^[a-z0-9-]+$/)) return invalid()
+  const person = owner.person
+  const check = tvPosition(
+    { household },
+    [person],
+    place.film,
+    undefined,
+    undefined,
+    handoffTarget(place),
+  )
+  const allowed = await engine.run(check, { owner: person })
+  if (allowed.exitCode !== 0) return result(allowed)
+  return handoffs.issue({ household, person }, place)
+}
+
+/** The same from a Casa browser, for the profile that chose what it plays. */
+function sharedHandoff(
+  entry: SharedSession,
+  body: Record<string, unknown>,
+  { film, session, attendees }: NonNullable<ReturnType<typeof sharedSelection>>,
+) {
+  const place = readPlace(body)
+  if (!place || place.film !== film) return invalid()
+  const person = entry.groups.get(session)?.chooser ?? attendees[0]!
+  const { household } = entry.access
+  return pairing.handoffs.issue({ household, person }, place)
+}
+
+/** The Finder app takes a continuation once, on this device's Casa and the profile she
+ * confirmed, after her access to the title is read again. */
+async function takeHandoff(
+  request: Request,
+  engine: Engine,
+  exchange: ReturnType<typeof tvPairing>,
+  token: string,
+) {
+  const body: unknown = await request.json().catch(() => null)
+  if (!object(body) || typeof body.person !== 'string') return invalid()
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0) return result(roster)
+  const { person } = body
+  const binding = { household: roster.output.household, person }
+  return exchange.handoffs.take(body.handoff, binding, async (place) => {
+    const check = tvPosition(
+      token,
+      [person],
+      place.film,
+      undefined,
+      undefined,
+      handoffTarget(place),
+    )
+    const allowed = await engine.run(check)
+    if (allowed.exitCode === 0) return null
+    const { code, reason } = allowed.output.error
+    // Out of the Casa, or the Episode is gone: the device stays paired. A locked
+    // profile asks for its PIN, an unpaired device pairs again, as anywhere else.
+    return reason !== 'profile_locked' &&
+      ['invalid_usage', 'unknown_target'].includes(code)
+      ? response({ error: 'revoked' }, 403)
+      : result(allowed)
+  })
+}
+
+/** The personal actions that answer without a playback source: her account, and her place. */
+const PERSONAL_OWN = new Map<
+  string,
+  (
+    engine: Engine,
+    body: Record<string, unknown>,
+    owner: Owner,
+    handoffs: Handoffs,
+  ) => Promise<Response>
+>([
+  ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
+  ['continuar', ownHandoff],
+])
+
 async function personalPlayback(
   engine: Engine,
   action: string,
   body: Record<string, unknown>,
   owner: Owner,
+  handoffs: Handoffs,
   signal?: AbortSignal,
 ) {
-  if (action === 'verificar') return accountStatus(engine, owner, body)
+  const own = PERSONAL_OWN.get(action)
+  if (own) return own(engine, body, owner, handoffs)
   const play = Object.hasOwn(PERSONAL_PLAY, action)
     ? PERSONAL_PLAY[action]
     : undefined
@@ -3664,7 +3767,14 @@ export async function tvRequest(
     if (!object(body)) return invalid()
     return action === 'impressao'
       ? personalFingerprint(engine, body, owner)
-      : personalPlayback(engine, action, body, owner, request.signal)
+      : personalPlayback(
+          engine,
+          action,
+          body,
+          owner,
+          exchange.handoffs,
+          request.signal,
+        )
   }
   return deviceRequest(request, action, engine, exchange)
 }
@@ -3677,6 +3787,29 @@ function deviceBearer(action: string, token: string) {
     return true
   return /^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token)
 }
+
+/** The device actions that need nothing but the bearer, the Casa's profiles or its place. */
+const DEVICE_ANSWERS = new Map<
+  string,
+  (
+    request: Request,
+    engine: Engine,
+    exchange: ReturnType<typeof tvPairing>,
+    token: string,
+  ) => Promise<Response>
+>([
+  [
+    'sair',
+    async (_, engine, __, token) =>
+      result(await engine.run(signOutDevice(token))),
+  ],
+  [
+    'perfis',
+    async (_, engine, __, token) => result(await engine.run(tvProfiles(token))),
+  ],
+  ['debrid', (_, engine, __, token) => debrid(engine, token)],
+  ['retomar', takeHandoff],
+])
 
 async function deviceRequest(
   request: Request,
@@ -3691,9 +3824,8 @@ async function deviceRequest(
   if (action === 'token') return exchange.poll(token)
   if (!deviceBearer(action, token))
     return response({ error: 'unauthorized' }, 401)
-  if (action === 'sair') return result(await engine.run(signOutDevice(token)))
-  if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
-  if (action === 'debrid') return debrid(engine, token)
+  const answer = DEVICE_ANSWERS.get(action)
+  if (answer) return answer(request, engine, exchange, token)
   return deviceCommand(request, action, engine, exchange.admin, token)
 }
 
@@ -4477,6 +4609,23 @@ async function dismissShared(
 
 // Bind reports to the film or episode resolved by this browser for this selection.
 // The Casa cookie never authenticates the personal or device endpoints.
+/** The Casa browser's actions on the title it is playing that answer before the watch. */
+const SHARED_BOUND = new Map<
+  string,
+  (
+    entry: SharedSession,
+    body: Record<string, unknown>,
+    selection: NonNullable<ReturnType<typeof sharedSelection>>,
+  ) => Response | Promise<Response>
+>([
+  ['continuar', sharedHandoff],
+  [
+    'legendas',
+    (entry, body, { film }) =>
+      sharedSubtitles(body, film, entry.access.household),
+  ],
+])
+
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
@@ -4489,8 +4638,8 @@ async function sharedPlayback(request: Request, action: string) {
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
   if (entry.playing.get(key) !== binding) return invalid()
-  if (action === 'legendas')
-    return sharedSubtitles(body, selection.film, entry.access.household)
+  const bound = SHARED_BOUND.get(action)
+  if (bound) return bound(entry, body, selection)
   if (typeof selection.episode === 'object') return invalid()
   return sharedWatch(entry.access, selection, body)
 }
