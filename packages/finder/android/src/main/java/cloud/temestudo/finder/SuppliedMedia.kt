@@ -60,7 +60,7 @@ internal fun suppliedCheck(kind: String, opened: Boolean, seekable: Boolean, pro
 
 /**
  * Opens the picker or the player from the title page and answers once: the check after the player closed, or null
- * when she closed the picker without a file. One choice at a time.
+ * when she closed the picker without a file or left while the media still opened. One choice at a time.
  */
 internal class SuppliedLauncher : BaseActivityEventListener() {
     private var pending: ((String?) -> Unit)? = null
@@ -104,7 +104,8 @@ internal class SuppliedLauncher : BaseActivityEventListener() {
                 if (file.scheme != "content") return answer(suppliedCheck("file", false, false, null).toString())
                 play(activity, file, "file")
             }
-            PLAY -> answer(data?.getStringExtra("supplied") ?: suppliedCheck("file", false, false, null).toString())
+            // She left before the player opened it or it failed: a cancel, with no check.
+            PLAY -> answer(data?.getStringExtra("supplied"))
         }
     }
 
@@ -121,6 +122,7 @@ open class SuppliedActivity : Activity() {
     /** Media3 read the media and is ready to play it. */
     internal var opened = false
         private set
+    private var failed = false
     private var seekable = false
     private var problem: String? = null
 
@@ -155,6 +157,7 @@ open class SuppliedActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                failed = true
                 if (!opened) problem = suppliedProblem(error)
                 finish()
             }
@@ -170,7 +173,7 @@ open class SuppliedActivity : Activity() {
     }
 
     override fun finish() {
-        setResult(RESULT_OK, Intent().putExtra("supplied", suppliedCheck(kind, opened, seekable, problem).toString()))
+        if (opened || failed) setResult(RESULT_OK, Intent().putExtra("supplied", suppliedCheck(kind, opened, seekable, problem).toString()))
         super.finish()
     }
 
