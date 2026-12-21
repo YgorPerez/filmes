@@ -1265,12 +1265,7 @@ test('an unplayable last source offers an external player and becomes eligible o
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', /^vlc:\/\/http:\/\/localhost:\d+\/fixture.webm$/)
-  await snap(
-    page,
-    info,
-    'handoff',
-    page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
-  )
+  await snap(page, info, 'handoff', page.locator('#player'))
   await expect(
     page.getByText(/O progresso no VLC não volta ao Finder/),
   ).toBeVisible()
@@ -1815,17 +1810,17 @@ test.describe('Android fallback', () => {
     })
     await reactHydrated(start)
     const { attempts, resolved } = await failBothSources(page)
+    await page.route('**/api/tv/posicao', (route) =>
+      route.fulfill({ json: { position: 2220000, revisions: [0] } }),
+    )
     await start.click()
     const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
+    await expect(page.getByText(/37:00.*legenda/i)).toBeVisible()
+    await expect(vlc).toHaveAttribute('href', /;l\.position=2220000;/)
     await expect(vlc).toBeVisible()
     expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
     expect(resolved).toEqual([0, 1])
-    await snap(
-      page,
-      info,
-      'android',
-      page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
-    )
+    await snap(page, info, 'android', page.locator('#player'))
     const app = page.getByRole('link', { name: 'Abrir no Finder' })
     await expect(app).toHaveAttribute(
       'href',

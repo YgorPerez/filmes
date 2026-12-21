@@ -322,6 +322,7 @@ it.each([true, false])(
     const expected = exhausted ? [0] : [0, 1, 2]
     expect(calls).toEqual(expected)
     expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
+    expect(result.current.failure?.resume?.position).toBe(13)
     expect(result.current.failure?.message).toContain('fonte')
     await act(() => result.current.chooseSource(1))
     await act(() => result.current.play(1, true))
@@ -563,6 +564,56 @@ it('ignores late media events after cancellation and a newer source choice', asy
   await act(async () => latest.check(document.createElement('video')))
   expect(result.current.source?.next).toBe(3)
 })
+
+it.each(['showing', 'disabled'])(
+  'hands off the current external subtitle choice (%s)',
+  async (mode) => {
+    const url = '/api/legendas/0123456789abcdef0123456789abcdef.vtt'
+    vi.stubGlobal('fetch', async (path: string) =>
+      path.endsWith('resolver')
+        ? Response.json({
+            url: 'https://fixture.test/movie.mkv',
+            next: 1,
+            sources: [1],
+            remaining: 0,
+            subtitles: [{ language: 'pt-BR', match: 'imdb', url }],
+          })
+        : Response.json({ position: 2220000, revisions: [0] }),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    const video = document.createElement('video')
+    const track = {
+      id: 'finder-imdb-0',
+      kind: 'subtitles',
+      language: 'pt-BR',
+      mode: 'disabled',
+    }
+    const tracks = Object.assign(new EventTarget(), { length: 1, 0: track })
+    Object.defineProperties(video, {
+      textTracks: { value: tracks },
+      readyState: { value: 4 },
+      currentTime: { value: 2220 },
+    })
+    let detach: (() => void) | undefined
+    await act(async () => {
+      detach = result.current.attach(video)
+    })
+    await act(async () => {
+      track.mode = 'showing'
+      tracks.dispatchEvent(new Event('change'))
+      track.mode = mode
+      tracks.dispatchEvent(new Event('change'))
+    })
+    await act(() => result.current.play(1, true))
+    expect(result.current.failure?.resume).toEqual({
+      position: 2220000,
+      subtitles: mode === 'showing' ? 'pt-BR' : null,
+      subtitleUrl: mode === 'showing' ? url : undefined,
+    })
+    await act(async () => detach?.())
+  },
+)
 
 it('tries only the chosen file, then skips it and its duplicates within the quality limit', async () => {
   const attempts: number[] = []

@@ -4,7 +4,12 @@ import {
   type ResolverTrace,
 } from './playback-trace'
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
-import { appLink, playbackLinks, playbackTarget } from './handoff'
+import {
+  appLink,
+  playbackLinks,
+  playbackTarget,
+  type PlaybackResume,
+} from './handoff'
 import type { Profile } from './client'
 import type { playerEpisodes } from './player-options'
 import type { SourceDetail } from './source-details'
@@ -48,7 +53,7 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
-export { subtitleSections, type ListedTrack } from './subtitles'
+export { languageName, subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { subtitleFor, useSpeechSync } from './speech-sync'
 import { pause, readLocally } from './local-reading'
@@ -1101,6 +1106,7 @@ type Failure = {
   /** The source was found, but not where she stopped: "Tentar de novo" or
    * "Começar do início" (#2092). */
   position?: boolean
+  resume?: PlaybackResume
   links?: ReturnType<typeof playbackLinks>
   torrents?: Torrent[]
   /** No engine here: the Motor's installers for this computer. */
@@ -1125,8 +1131,6 @@ function failureOf(
       installers,
     }
   }
-  if (error instanceof NoSource && mediaFailed && source)
-    return handoff(props, source)
   if (error instanceof TorrentUnavailable)
     return {
       mediaFailed,
@@ -1157,19 +1161,23 @@ function failureOf(
 /** The browser cannot play the title: an external player (or the app) gets
  * the file itself, and a file it could not open as it is offers the Motor,
  * which remuxes it (#1940). */
-function handoff(props: FilmPlayerProps, source: Source): Failure {
+function handoff(
+  props: FilmPlayerProps,
+  source: Source,
+  resume: PlaybackResume,
+): Failure {
   const file = source.file ?? (source.local ? undefined : source.url)
-  const links =
-    file && /^https?:\/\/[^#]+$/i.test(file)
-      ? playbackLinks(playbackTarget(props), file)
-      : undefined
+  const links = file
+    ? playbackLinks(playbackTarget(props), file, undefined, undefined, resume)
+    : undefined
   const installers = source.container === 'direct' ? motorInstallers() : []
   const message = source.sources.length
     ? 'As tentativas automáticas terminaram. Escolha uma fonte para continuar.'
     : 'As tentativas automáticas terminaram. Tente novamente.'
   return {
     mediaFailed: true,
-    links,
+    links: links?.length ? links : undefined,
+    resume,
     installers,
     message: installers.length
       ? message +
@@ -1182,6 +1190,7 @@ type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 
 function useSource(
   props: FilmPlayerProps,
+  playbackResume: (source: Source) => PlaybackResume,
   checkpoint: { restore: () => Promise<void>; startOver: () => void },
   remember: (language?: string, switching?: boolean) => void,
 ) {
@@ -1350,7 +1359,7 @@ function useSource(
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      setFailure(handoff(props, source))
+      setFailure(handoff(props, source, playbackResume(source)))
       return
     }
     setPending(true)
@@ -1506,9 +1515,13 @@ function useSource(
     } catch (error) {
       if (version !== revision.current) return
       setRecovering('')
-      if (failure?.mediaFailed && source && error instanceof NoSource) {
+      if (
+        (mediaFailed || failure?.mediaFailed) &&
+        source &&
+        error instanceof NoSource
+      ) {
         setSource(source)
-        setFailure(handoff(props, source))
+        setFailure(handoff(props, source, playbackResume(source)))
       } else {
         const failed =
           error instanceof PreviewFailure
@@ -1575,7 +1588,7 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return setFailure(handoff(props, source))
+      return setFailure(handoff(props, source, playbackResume(source)))
     }
     const attempt = stalled.current++
     if (attempt === 0) {
@@ -2015,16 +2028,31 @@ export function usePlayer(
   const [key] = useState(() => playbackKey(props))
   const resume = useRef(true)
   const { profile } = props
-  const controls = useSource(props, checkpoint, (language, switching) => {
-    const video = current.current
-    if (video?.readyState && !video.error) {
-      rememberPosition(video)
-      resume.current = !video.paused
-      rememberTracks(video, selection.current)
-      if (language) selection.current.audio = language
-      if (switching) video.pause()
+  function playbackResume(source: Source): PlaybackResume {
+    const { lastShown, subtitles } = selection.current
+    const track = lastShown && subtitleFor(source, lastShown.id)
+    return {
+      position: Math.round(position.current * 1000),
+      subtitles: lastShown?.language ?? subtitles,
+      subtitleUrl:
+        track && track.language === lastShown?.language ? track.url : undefined,
     }
-  })
+  }
+  const controls = useSource(
+    props,
+    playbackResume,
+    checkpoint,
+    (language, switching) => {
+      const video = current.current
+      if (video?.readyState && !video.error) {
+        rememberPosition(video)
+        resume.current = !video.paused
+        rememberTracks(video, selection.current)
+        if (language) selection.current.audio = language
+        if (switching) video.pause()
+      }
+    },
+  )
   const { found, stalledVideo, ...shared } = controls
   const shown = controls.source
   const fileId = shown?.fileId
