@@ -16,9 +16,11 @@ test.beforeEach(({ isMobile }) =>
 const TRACKER = 'wss://tracker.finder-e2e.example/announce'
 /** 20 s whose picture changes every frame. */
 const CLIP = new URL('moving.webm', import.meta.url)
+/** The browser build of the Finder's own copy, read as a file (a path, not
+ * an import: the e2e never depends on the package). */
 const WEBTORRENT = new URL(
-  '../../packages/finder/node_modules/webtorrent/dist/webtorrent.min.js',
-  import.meta.url,
+  ['node_modules', 'webtorrent', 'dist', 'webtorrent.min.js'].join('/'),
+  new URL('../../packages/finder/', import.meta.url),
 )
 
 type Announce = {
