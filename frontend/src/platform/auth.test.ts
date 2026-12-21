@@ -629,7 +629,9 @@ describe('auth', () => {
       now += 60 * 60 * 1000
       expect(await from('203.0.113.7', 'p22')).toBe('/')
     })
+  })
 
+  describe('the sign-ups’ IP summaries, swept (#2531)', () => {
     it('sweeps nothing, and makes no database, before the first login (#2531)', () => {
       const missing = join(
         mkdtempSync(join(tmpdir(), 'auth-')),

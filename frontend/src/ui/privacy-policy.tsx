@@ -159,6 +159,38 @@ function Purposes() {
   )
 }
 
+/** Who sees the IP without working for us: the torrent's peers and STUN,
+ * and the trailer's frame (#2531). */
+function OutsideServices() {
+  return (
+    <>
+      <p>
+        Algumas funções ligam o seu aparelho a terceiros que não trabalham para
+        nós. Eles veem o seu IP, e cada um trata esse dado pelas próprias
+        regras:
+      </p>
+      <List>
+        <li>
+          <strong>Assistir por torrent.</strong> O aparelho que reproduz (o
+          navegador, o app ou o Motor do filmes no computador) entra no grupo de
+          pessoas que compartilham o mesmo arquivo. Essas pessoas, os
+          rastreadores públicos que as apresentam e os servidores que oferecem o
+          arquivo veem o IP do aparelho e qual arquivo ele pede, e podem estar
+          em qualquer país. No navegador, para achar o próprio endereço público,
+          o navegador pergunta também a um servidor STUN do Google (Estados
+          Unidos).
+        </li>
+        <li>
+          <strong>O trailer.</strong> Ao tocar em &quot;Ver o trailer&quot; na
+          página de um filme, a página carrega o player do YouTube (Google,
+          Estados Unidos), pelo endereço youtube-nocookie.com. Antes do toque,
+          nada do YouTube carrega.
+        </li>
+      </List>
+    </>
+  )
+}
+
 function Sharing() {
   return (
     <Section title="5. Com quem compartilhamos">
@@ -210,29 +242,7 @@ function Sharing() {
           recebe os seus dados que você pedir a ele.
         </li>
       </List>
-      <p>
-        Algumas funções ligam o seu aparelho a terceiros que não trabalham para
-        nós. Eles veem o seu IP, e cada um trata esse dado pelas próprias
-        regras:
-      </p>
-      <List>
-        <li>
-          <strong>Assistir por torrent.</strong> O aparelho que reproduz (o
-          navegador, o app ou o Motor do filmes no computador) entra no grupo de
-          pessoas que compartilham o mesmo arquivo. Essas pessoas, os
-          rastreadores públicos que as apresentam e os servidores que oferecem o
-          arquivo veem o IP do aparelho e qual arquivo ele pede, e podem estar
-          em qualquer país. No navegador, para achar o próprio endereço público,
-          o navegador pergunta também a um servidor STUN do Google (Estados
-          Unidos).
-        </li>
-        <li>
-          <strong>O trailer.</strong> Ao tocar em &quot;Ver o trailer&quot; na
-          página de um filme, a página carrega o player do YouTube (Google,
-          Estados Unidos), pelo endereço youtube-nocookie.com. Antes do toque,
-          nada do YouTube carrega.
-        </li>
-      </List>
+      <OutsideServices />
       <p>
         Também entregamos dados a uma autoridade quando a lei obriga, como numa
         ordem judicial.
