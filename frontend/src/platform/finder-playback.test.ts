@@ -404,6 +404,12 @@ test.each([true, false])(
   },
 )
 
+const episodesAcrossSeasons = [
+  expect.objectContaining({ code: 'T1E1', current: true }),
+  expect.objectContaining({ code: 'T1E2', unavailable: true }),
+  expect.objectContaining({ code: 'T2E1', unavailable: false }),
+]
+
 test('a downloaded episode gets authorized navigation without a streaming URL', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const first = { film: 'tt9050703', season: 1, episode: 1 }
@@ -421,11 +427,7 @@ test('a downloaded episode gets authorized navigation without a streaming URL', 
       episode: 'tt9050733',
       code: 'T2E1',
     }),
-    allEpisodes: [
-      expect.objectContaining({ code: 'T1E1', current: true }),
-      expect.objectContaining({ code: 'T1E2', unavailable: true }),
-      expect.objectContaining({ code: 'T2E1', unavailable: false }),
-    ],
+    allEpisodes: episodesAcrossSeasons,
     seasonEpisodes: [expect.objectContaining({ current: true, code: 'T1E1' })],
   })
   expect((await navigation('vera')).ok).toBe(false)
@@ -474,11 +476,7 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
       ...nextEpisode,
       missing: expect.objectContaining({ code: 'T1E2', episode: 'tt9050732' }),
     },
-    allEpisodes: [
-      expect.objectContaining({ code: 'T1E1', current: true }),
-      expect.objectContaining({ code: 'T1E2', unavailable: true }),
-      expect.objectContaining({ code: 'T2E1', unavailable: false }),
-    ],
+    allEpisodes: episodesAcrossSeasons,
     seasonEpisodes: [
       {
         episode: 'tt9050731',
