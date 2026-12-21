@@ -398,18 +398,28 @@ async function responseSession(run: Engine['run'], id: string, viewer: string) {
   )
 }
 
-async function filmPlayback(
+async function filmHousehold(
   run: Engine['run'],
   id: string,
   viewer: string,
-  { members, saved, profile }: PlaybackContext,
+  { members, saved }: PlaybackContext,
 ) {
   const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
-  const household = house?.household ?? addon
+  return house?.household ?? addon
+}
+
+async function filmPlayback(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+  context: PlaybackContext,
+) {
+  const household = await filmHousehold(run, id, viewer, context)
   if (!household) return { playbackPosition: undefined }
+  const { saved, profile } = context
   const active = await responseSession(run, id, viewer)
   return {
     playbackPosition: {
