@@ -286,6 +286,8 @@ test('a page slower than ten seconds still opens, never as "Sem conexão"', asyn
   await page.goto('/explorar')
   await page.evaluate(async () => navigator.serviceWorker.ready)
   await context.route('**/filme/tt9000601', async (route) => {
+    // The slow server under test, past the old ten-second limit; not a
+    // wait for the app.
     await new Promise((done) => setTimeout(done, 11_000))
     await route.continue()
   })
