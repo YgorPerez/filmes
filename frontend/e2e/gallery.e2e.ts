@@ -1163,7 +1163,7 @@ test('catalog filters still work when the browser refuses storage', async ({
   await criterion.click()
   await expect(page).toHaveURL(/genero=Drama&curadoria=Q1204187$/)
   await page.goto('/explorar')
-  await expect(resultCount(page)).toHaveText('120')
+  await expect(resultCount(page)).toHaveText(String(catalogSize))
   await expect(page).toHaveURL(/\/explorar$/)
 })
 
