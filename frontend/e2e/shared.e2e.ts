@@ -443,6 +443,42 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'Trocar perfil' }).click()
 }
 
+async function rateFromResults(
+  page: Page,
+  info: TestInfo,
+  choose: (name: string) => Promise<void>,
+) {
+  const address = page.url()
+  await choose('Dar notas · Iara')
+  const poster = page.getByRole('button', { name: /O Farol de Areia/ })
+  await poster.click()
+  const scale = page.getByRole('dialog', { name: /O Farol de Areia.*Iara/ })
+  await expect(scale).toBeVisible()
+  await snap(page, info, 'rate-title')
+  await page.route('**/*', async (route) => {
+    if (route.request().method() === 'POST') await route.abort()
+    else await route.continue()
+  })
+  await scale.getByRole('button', { name: 'Nota 8' }).click()
+  await expect(
+    page.getByText('Não foi possível confirmar a nota.'),
+  ).toBeVisible()
+  await page.unroute('**/*')
+  const retry = scale.getByRole('button', { name: 'Nota 8' })
+  if (info.project.name === 'mobile') await retry.tap()
+  else await retry.press('Enter')
+  await expect(scale).toHaveCount(0)
+  await expect(poster).toBeFocused()
+  await poster.click()
+  await expect(scale.getByRole('button', { name: 'Nota 8' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.keyboard.press('Escape')
+  await choose('Concluir · Iara')
+  await expect(page).toHaveURL(address)
+}
+
 async function exploreTitles(page: Page, info: TestInfo) {
   const choose = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
@@ -478,6 +514,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: total, exact: true }),
   ).toBeVisible()
   await snap(page, info, 'results')
+  await rateFromResults(page, info, choose)
   await title.click()
   await expect(
     page.getByRole('heading', { name: 'O Farol de Areia' }),

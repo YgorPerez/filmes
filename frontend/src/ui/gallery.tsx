@@ -13,7 +13,7 @@ import {
   filtersOn,
   moreOn,
   otherChips,
-  quickToggled,
+  shelfChoices,
   ratingChoices,
   seenChoices,
   serviceChoices,
@@ -23,7 +23,6 @@ import {
   type ExploreChoice,
 } from '@filmes/finder/explore-chrome'
 import {
-  HIGHLIGHTS,
   GALLERY_OFFERS,
   GALLERY_YEARS,
   galleryListState,
@@ -1418,7 +1417,6 @@ function GalleryShelves({
   hrefOf = galleryHref,
   lead,
 }: GalleryShelvesProps) {
-  const state = galleryListState(search)
   const link = (
     label: string,
     current: boolean,
@@ -1429,20 +1427,10 @@ function GalleryShelves({
     href: hrefOf(next),
     go: go && (() => go(next)),
   })
-  const top = search.maior_nota === 'sim'
   const shelves: LeadShelf[] = [
     ...(lead ? [lead] : []),
-    ...HIGHLIGHTS.map(({ label, group, value }) =>
-      link(
-        label,
-        state[group]?.[value] === 'include',
-        quickToggled(search, group, value),
-      ),
-    ),
-    link(
-      GALLERY.topRated(topRated),
-      top,
-      gallerySearch({ ...search, maior_nota: top ? undefined : 'sim' }),
+    ...shelfChoices(search, topRated).map(({ label, on, next }) =>
+      link(label, on, next),
     ),
   ]
   return (
@@ -2289,7 +2277,7 @@ export function CatalogFilters(props: CatalogFiltersProps) {
         />
       )}
       {/* The prizes and lists are of films: none under Séries (#1043). */}
-      {search.tipo !== 'serie' && (
+      {!search.q && search.tipo !== 'serie' && (
         <GalleryShelves
           hrefOf={rating?.hrefOf}
           lead={rating?.lead}

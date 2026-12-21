@@ -1,3 +1,4 @@
+import { attendeeSlugs } from './session-selection'
 import { playbackFractions } from './playback-fractions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
@@ -140,7 +141,7 @@ import {
   type SessionEdits,
   type SessionPerson,
 } from './households'
-import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-link'
+import { sessionFilms, type SessionFilm } from './session-link'
 import { appQuickReactionLink } from './imports'
 import type { ReplyRefusal } from '#/content/owner'
 import type { SetupSkipCommand } from '#/content/people-mutations'

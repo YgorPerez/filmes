@@ -95,6 +95,30 @@ private fun providerLabel(detail: SourceDetail): String? {
 
 private fun baseLanguage(code: String) = code.lowercase().substringBefore('-')
 
+/** When the file has no switchable tracks, offer one authorized source per other language. */
+internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: Int, track: Track?,
+                                switch: (Int) -> Unit): PanelSection? {
+    val details = SourceDetail.list(data.optJSONArray("sourceDetails")).filter { it.next in choices }
+    val playing = details.find { it.next == active }
+    val tags = data.optJSONArray("audio")
+    val heard = playing?.audio.orEmpty().ifEmpty { List(tags?.length() ?: 0) { tags!!.optString(it) } }
+    val current = spokenLabel(heard, playing?.channels)
+    val seen = heard.map(::language).toMutableSet()
+    track?.language?.let { seen.add(language(it)) }
+    val rows = mutableListOf(PanelChoice(current ?: track?.let { audioName(it.format, 1) } ?: "Áudio desta fonte", true) {})
+    for (detail in details.sortedBy { it.next }) {
+        if (detail.next == active) continue
+        for (code in detail.audio.map(::baseLanguage)) {
+            if (code.isBlank() || !seen.add(language(code))) continue
+            rows += PanelChoice("Outras fontes com áudio em " + languageName(code), false, sourceSummary(detail)) {
+                switch(detail.next)
+            }
+        }
+    }
+    if (rows.size == 1 && current == null) return null
+    return PanelSection("audio", "Áudio", rows)
+}
+
 /** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */
 internal fun spokenLabel(audio: List<String>, channels: String? = null): String? {
     val names = audio.map(::baseLanguage).distinct().map(::languageName)

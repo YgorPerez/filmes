@@ -5,7 +5,10 @@ import {
   yamlToJson,
   type YamlMapping,
 } from '@filmes/engine'
-import { attendeeSlugs } from './session-link'
+
+/** The Presentes' slugs. */
+export const attendeeSlugs = (attendees: unknown): string[] =>
+  Array.isArray(attendees) ? attendees.map(String) : []
 
 export const attendeesOf = (front: YamlMapping) =>
   attendeeSlugs(yamlToJson(front.get('attendees') ?? null))

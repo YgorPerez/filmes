@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +21,17 @@ class SourceDetailsTest {
          "codec":"HEVC","hdr":["DV","HDR10"],"size":95100000000,"audio":["en","pt-BR"],"channels":"7.1","seeds":24,
          "addons":["torrentio","mediafusion"]},
         {"next":3}]"""))
+
+    @Test fun audioUsesTheFirstAllowedSourcePerMissingLanguage() {
+        val data = JSONObject("""{"audio":["en"],"sourceDetails":[
+            {"next":4,"audio":["pt-PT"]},{"next":3,"audio":["eng","pt-BR"]},{"next":2,"audio":["es"]}
+        ]}""")
+        var chosen = 0
+        val rows = requireNotNull(sourceAudioSection(data, listOf(1, 3, 4), 1, null) { chosen = it }).choices
+        assertEquals(listOf("Inglês", "Outras fontes com áudio em Português"), rows.map { it.label })
+        rows.last().pick()
+        assertEquals(3, chosen)
+    }
 
     @Test fun sourcesGroupByResolutionTheHighestFirstAndTheUnknownLast() {
         val groups = sourceGroups(details, playing = 2)

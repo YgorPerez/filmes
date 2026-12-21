@@ -1,3 +1,4 @@
+import { attendeesOf, filmOf } from './session-selection'
 import {
   exportFilmList,
   exportRatings,
@@ -126,7 +127,6 @@ import {
   quickReactionSigned,
   signedSessionLinkPath,
 } from './session-link'
-import { attendeesOf, filmOf } from './session-subject'
 import { CALLBACK, Trakt, traktOptions } from './trakt'
 import type { QuickReactionCommand } from '#/content/session-mutations'
 

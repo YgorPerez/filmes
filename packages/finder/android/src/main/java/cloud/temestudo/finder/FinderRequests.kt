@@ -74,6 +74,34 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return status to result.toString()
     }
 
+    // Only the receiver activity owns this proof. Never unlock the profile in the shared store.
+    @Volatile var castProof: String? = null
+
+    fun castRoster(token: String): JSONObject {
+        val (status, data) = send("perfis", token, token, null)
+        check(status == 200)
+        return JSONObject(data)
+    }
+
+    fun castPin(token: String, person: String, pin: String): String {
+        val body = JSONObject().put("person", person).put("pin", pin)
+        val (status, data) = send("desbloquear", token, token, body.toString())
+        check(status == 200)
+        return JSONObject(data).getString("unlock")
+    }
+
+    fun castTitle(token: String, body: JSONObject, proof: String?): JSONObject {
+        val (status, data) = send("transmitir", token, bearer(token, proof), body.toString())
+        check(status == 200)
+        val titles = org.json.JSONArray(data)
+        return (0 until titles.length()).map { titles.getJSONObject(it) }.first {
+            it.getString("film") == body.getString("film") &&
+                it.optJSONObject("item")?.getString("episode") == (body.opt("episodeId") as? String)
+        }
+    }
+
+    private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")
+
     fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
         if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
         if (action == "perfis") {
@@ -81,7 +109,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             recovery = null
             store.lockProfiles()
         }
-        val bearer = store.bearer(token)
+        val bearer = bearer(token, castProof)
         val response = send(action, token, bearer, body, trace)
         val (status, data) = response
         if (status !in 200..299) return response

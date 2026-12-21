@@ -32,6 +32,7 @@ internal class PanelChoice(
     val lit: String? = null,
     val section: String? = null,
     val folded: Boolean = false,
+    val enabled: Boolean = true,
     val pick: () -> Unit
 )
 
@@ -482,6 +483,8 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     private fun row(choice: PanelChoice, id: String) = Button(context).apply {
         tag = id
         isSelected = choice.selected
+        isEnabled = choice.enabled
+        if (!choice.enabled) alpha = 0.55f
         isAllCaps = false
         stateListAnimator = null
         elevation = 0f
@@ -503,6 +506,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         setTextColor(ColorStateList(arrayOf(press, focus, on, intArrayOf()), intArrayOf(
             token(R.color.finder_on_brand), token(R.color.finder_canvas), token(R.color.finder_fg), token(R.color.finder_fg))))
         setOnClickListener {
+            if (!choice.enabled) return@setOnClickListener
             choice.pick()
             refresh()
         }

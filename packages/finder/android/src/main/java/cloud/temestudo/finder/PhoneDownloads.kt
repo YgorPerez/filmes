@@ -136,7 +136,7 @@ class PhoneDownloads(
                 jobs.remove(previous)
             }
             val film = Download(person, data.getString("name"), id, item.getString("title"),
-                options.getInt("quality"), show, item.optInt("season"), item.optInt("number"))
+                options.getInt("quality"), show, item.optInt("season"), item.optInt("number"), item.optString("successorCode"))
             jobs.add(film.json().put("household", data.getString("household"))
                 .put("cellular", options.optBoolean("cellular")).put("progress", "queued"))
         }

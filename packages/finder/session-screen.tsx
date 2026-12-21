@@ -81,13 +81,14 @@ export type SessionScreenProps = {
   back: () => void
   /** "Voltar às Sessões" or "Voltar às Prateleiras". */
   backLabel: string
+  originCard?: string
   open: (card: SessionCard) => void
   posterWidth: number
 }
 
 export function SessionScreen(props: SessionScreenProps) {
   const { id, tv, access, back, backLabel, posterWidth } = props
-  const [billboard, setBillboard] = useState(false)
+  const [billboard, setBillboard] = useState(!!props.originCard)
   const shared = useRef(false)
   const read = access.read
   const generation = useRef(0)
@@ -217,6 +218,7 @@ function SessionBody({
   confirm,
   vote,
   open,
+  originCard,
   posterWidth,
 }: SessionScreenProps & {
   again: () => Promise<void>
@@ -548,8 +550,11 @@ function SessionBody({
               card={card}
               tv={tv}
               preferred={
-                !choose && !view.shared && index === 0 && !view.tonight
+                originCard
+                  ? card.id === originCard
+                  : !choose && !view.shared && index === 0 && !view.tonight
               }
+              returning={!tv && card.id === originCard}
               open={open}
               group={view.members.length > 1}
             />
@@ -576,12 +581,14 @@ function CartazTitle({
   card,
   tv,
   preferred,
+  returning,
   open,
   group,
 }: {
   card: SessionCard
   tv: boolean
   preferred: boolean
+  returning?: boolean
   open: SessionScreenProps['open']
   group: boolean
 }) {
@@ -605,6 +612,7 @@ function CartazTitle({
     <>
       <Choice
         ref={poster}
+        restore={returning}
         card
         preferred={preferred && !from}
         accessibilityLabel={card.number + '. ' + card.title}

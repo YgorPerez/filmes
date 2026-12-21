@@ -67,13 +67,107 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await addOwner(`Serie Filme ${info.project.name}`, email)
   await loginAs(page, email)
 
+  await page.route('**/winter.jpg', (route) => route.abort())
   await page.goto('/filme/tt9050701')
 
   await expect(page).toHaveURL(/\/serie\/tt9050701$/u)
   await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
   await expect(page.getByText('A seguir: T1E1 · Chegada')).toBeVisible()
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  expect(
+    await choose.evaluate((el) => el.getBoundingClientRect().height),
+  ).toBeGreaterThanOrEqual(48)
+  await choose.click()
+  await expect(
+    page.getByRole('button', { name: 'Temporada 1', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(choose).toBeFocused()
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Temporada 1' })).toHaveCount(0)
+  await expect(page.getByText('A vila enfrenta uma tempestade.')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Ler sinopse de T2E1/ }),
+  ).toHaveCount(0)
+  const season = page.getByRole('list', { name: 'Temporada 2' })
+  await expect(season.getByText('T2E1', { exact: true })).toBeVisible()
+  const widths = await season
+    .getByRole('listitem')
+    .evaluateAll((items) => items.map((item) => item.clientWidth))
+  expect(widths).toEqual([widths[0], widths[0]])
+  await expect(page.locator('video')).toHaveCount(0)
+  await snap(
+    page,
+    info,
+    'serie-previas',
+    page.getByRole('region', { name: 'Temporadas' }),
+  )
+  const narrow = await page.addStyleTag({
+    content:
+      '[aria-label="Temporada 2"] p {font-size: 2rem;line-height:1.4;max-width: 5em}',
+  })
+  const expand = page.getByRole('button', { name: 'Ler sinopse de T2E1' })
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await expand.click()
+  const collapse = page.getByRole('button', {
+    name: 'Recolher sinopse de T2E1',
+  })
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true')
+  await collapse.click()
+  await expect(expand).toBeVisible()
+  await narrow.evaluate((style) => {
+    style.textContent = ''
+  })
+  await expect(expand).toHaveCount(0)
   await expect(page.getByText('Você está em dia')).toHaveCount(0)
   await expect(
-    page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
+    page.getByRole('button', { name: /^(Assistir|Continuar|Reproduzir) T/ }),
   ).toHaveCount(0)
+})
+
+test('confirming across seasons and undoing preserves earlier history', async ({
+  page,
+}, info) => {
+  const slug = 'lote-' + info.project.name
+  const email = slug + '@example.org'
+  await addOwner('Lote ' + info.project.name, email)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: slug, show: ESTACAO, upTo: 'tt9050731' }),
+    ),
+  )
+  await loginAs(page, email)
+  await page.goto('/serie/' + ESTACAO)
+  const choose = page.getByRole('button', {
+    name: 'Escolher temporada. Temporada 1',
+  })
+  await reactHydrated(choose)
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  const more = page.getByLabel('Mais sobre T2E1 de Estação Norte')
+  await reactHydrated(more)
+  await more.click()
+  const mark = page.getByRole('button', {
+    name: 'Marcar até T2E1 de Estação Norte',
+  })
+  await mark.click()
+  await expect(
+    page.getByText(
+      'Marcar 2 episódios como vistos por Lote ' + info.project.name + '?',
+    ),
+  ).toBeVisible()
+  await snap(page, info, 'serie-confirmar')
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await mark.click()
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click()
+  await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+  await page.reload()
+  await page
+    .getByRole('button', { name: 'Desfazer o que marquei em Estação Norte' })
+    .click()
+  await expect(notice(page)).toContainText('Estação Norte: desfeito.')
+  await page.reload()
+  await expect(page.getByText('Você parou em T1E1.')).toBeVisible()
 })

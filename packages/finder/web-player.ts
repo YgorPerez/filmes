@@ -655,8 +655,14 @@ export type Source = {
   audioFile?: string
   /** ASS/SSA subtitles beside the file, when a source has them. */
   styledSubtitles?: StyledSubtitle[]
+  allEpisodes?: ReturnType<typeof playerEpisodes>['allEpisodes']
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
-  nextEpisode?: { episode: string; code: string; title: string }
+  nextEpisode?: {
+    episode: string
+    code: string
+    title: string
+    missing?: { episode: string; code: string }
+  }
   url: string
   fileId?: string
   linkId?: string

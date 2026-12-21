@@ -10,7 +10,7 @@ import {
   type Engine,
 } from '@filmes/engine'
 import { invalid, reply, unavailable } from './app-reply'
-import { attendeesOf, filmOf } from './session-subject'
+import { attendeesOf, filmOf } from './session-selection'
 
 const levels = { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' }
 

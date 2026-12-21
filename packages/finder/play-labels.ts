@@ -116,12 +116,17 @@ export function episodeStatus(position?: number, next = false) {
  * and the TV, and each says it the same way. */
 export function episodePlayLabel(
   episode: { code: string; title?: string },
-  { watched, position }: { watched?: boolean; position?: number } = {},
+  {
+    watched,
+    position,
+    next,
+  }: { watched?: boolean; position?: number; next?: boolean } = {},
 ) {
   return [
     (position ? 'Continuar ' : 'Reproduzir ') + episode.code,
     episode.title,
     position && clockText(position),
+    !position && next && episodeStatus(undefined, true),
     watched && watchedLabel,
   ]
     .filter(Boolean)

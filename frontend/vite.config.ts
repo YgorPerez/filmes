@@ -41,8 +41,8 @@ const appPlugins = (): PluginOption[] => [
   }),
   routePreloads(),
   // JASSUB loads both subtitle worker variants by URL. Vite copies these
-  // modules as assets, bypassing JS minification. Compress both workers
-  // while keeping the module boundary and function and class names intact.
+  // modules as assets, bypassing JS minification. Compress and shorten local bindings,
+  // including internal functions, but leave the worker entry points intact.
   {
     name: 'compact-subtitle-workers',
     apply: 'build',
@@ -56,10 +56,7 @@ const appPlugins = (): PluginOption[] => [
         asset.source = minifySync(
           asset.fileName,
           Buffer.from(asset.source).toString(),
-          {
-            compress: { keepNames: { function: true, class: true } },
-            mangle: { toplevel: false, keepNames: true },
-          },
+          { compress: true, mangle: { toplevel: false } },
         ).code
       }
     },
@@ -69,11 +66,12 @@ const appPlugins = (): PluginOption[] => [
     handlers: [{ route: '/api/tv/ao-vivo', handler: './server/live.ts' }],
   }),
   viteReact(),
-  // The React Compiler memoizes every component and hook in the build.
-  // React's plugin 6 no longer brings Babel, and the compiler is still a
-  // Babel plugin: it runs through `@rolldown/plugin-babel`, only in the
-  // browser bundle (the preset skips SSR).
-  babel({ presets: [reactCompilerPreset()] }),
+  // The statistics report mostly renders a fixed snapshot. Its generated
+  // memo caches cost more client code than the few interactive controls warrant.
+  babel({
+    presets: [reactCompilerPreset()],
+    exclude: [/[/\\]node_modules[/\\]/, /[/\\]ui[/\\]stats\.tsx$/],
+  }),
 ]
 
 /** The case's colour (`--color-case` of `ui/tokens.css`, the manifest's
@@ -130,7 +128,7 @@ export default defineConfig({
                 },
                 {
                   name: 'transfer-pages',
-                  test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -213,7 +211,7 @@ export default defineConfig({
                 // The Casa film page and the personal ficha share one player.
                 {
                   name: 'viewing',
-                  test: /\/(?:ui\/film-watch\.tsx$|finder\/web-player\.ts$)/,
+                  test: /\/(?:ui\/(?:film-watch|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
                   priority: 7,
                 },
                 // Widely used by editors and detail screens, but not by Home.
@@ -227,13 +225,8 @@ export default defineConfig({
                   test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,
                   priority: 7,
                 },
-                {
-                  name: 'imports',
-                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
-                  priority: 7,
-                },
-                // Explorar uses drag immediately. Início can fetch it separately
-                // when the viewer interacts with a shelf.
+                // Explore uses the same carousel as the streamed shelves.
+                // A row must never fetch the entire Friends screen.
                 {
                   name: 'embla',
                   test: /\/ui\/shadcn\/embla\.ts$/,
@@ -287,7 +280,7 @@ export default defineConfig({
                 {
                   name: 'profiles',
                   priority: 1,
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?|\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],

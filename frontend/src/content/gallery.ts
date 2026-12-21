@@ -358,6 +358,7 @@ export type ToggleWatchlistCommand = Command<ToggleWatchlistInput>
 
 export const showActionInput = input(
   {
+    requestId: 'operacao',
     action: 'acao',
     now: 'agora',
     upTo: 'ate',

@@ -946,6 +946,7 @@ class FinderRequestsTest {
         val paths = mutableListOf<String>()
         val bodies = mutableListOf<JSONObject>()
         var completionFailures = 0
+        var pinRequired = true
         var offlineHistory = false
         val positions = mutableMapOf<String, Pair<String, Int>>()
         val acceptedHistory = mutableListOf<JSONObject>()
@@ -955,8 +956,8 @@ class FinderRequestsTest {
                 val request = chain.request()
                 paths.add(request.url.encodedPath)
                 val buffer = okio.Buffer()
-                request.body!!.writeTo(buffer)
-                bodies.add(JSONObject(buffer.readUtf8()))
+                request.body?.writeTo(buffer)
+                bodies.add(if (request.body == null) JSONObject() else JSONObject(buffer.readUtf8()))
                 if (bodies.last().optBoolean("completed") && completionFailures > 0) {
                     completionFailures--
                     throw java.io.IOException("Offline")
@@ -974,7 +975,13 @@ class FinderRequestsTest {
                         revisions[i]++
                     }
                 }
-                val body = if (request.url.encodedPath.endsWith("resolver")) {
+                val body = if (paths.last().endsWith("perfis")) {
+                    """{"household":"home","target":true,"profiles":[{"person":"iara","name":"Iara"},{"person":"teo","name":"Teo","locked":$pinRequired,
+                    "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"pt","subtitleLanguage":"en",
+                    "maxResolution":720,"subtitlesOnlyWhenAudioDiffers":false}}]}"""
+                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"}]"""
+                else if (paths.last().endsWith("desbloquear")) """{"unlock":"fixture"}"""
+                else if (request.url.encodedPath.endsWith("resolver")) {
                     val source = JSONObject("""{"url":"https://fixture.test/movie","next":1,
                         "nextEpisode":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}""")
                     if (input.optString("film") == "tt9000102") {
@@ -985,7 +992,7 @@ class FinderRequestsTest {
                 }
                     else """{"position":${input.optInt("position")},"revisions":$revisions}"""
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(if (stale) 400 else 200).message("OK").body(body.toResponseBody()).build()
+                    .code(if (stale) 400 else if (paths.last().endsWith("desbloquear") && input.optString("pin") != "0042") 403 else 200).message("OK").body(body.toResponseBody()).build()
             }.build(), store)
         }
     }
@@ -1038,6 +1045,72 @@ class FinderRequestsTest {
         }
         assertEquals(androidx.media3.common.Player.STATE_ENDED,media.playbackState)
         drain()
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun leavingAnUnlockedCastDoesNotReturnItsPositionToTheTvProfile() = episodeTv {
+        pinRequired = false
+        fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
+        dialog().getButton(-1).performClick()
+        drain()
+        receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101")
+            .put("chooser","teo").put("controller","phone"))
+        drain()
+        assertTrue(dialog().window!!.decorView.allViews.none { it is android.widget.EditText })
+        dialog().getButton(-1).performClick()
+        repeat(4) { drain() }
+        assertEquals("teo", resolutions().last().getString("chooser"))
+        settledMedia().seekTo(13000)
+        finish()
+        drain()
+        assertNull(org.robolectric.Shadows.shadowOf(this).resultIntent)
+        assertEquals(13000, bodies.last().getInt("position"))
+        assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun incomingChooserRequiresConfirmationAndKeepsTheTvOutOfPersonalHistory() = episodeTv {
+        fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
+        dialog().getButton(-1).performClick()
+        drain()
+        fun cast() {
+            receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101").put("chooser","teo").put("controller","phone"))
+            drain()
+            val text = dialog().window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().joinToString { it.text }
+            for (name in listOf("Teo", "Iara", "Outro")) assertTrue("$paths: $text", name in text)
+        }
+        cast()
+        dialog().cancel()
+        drain()
+        assertEquals(1, resolutions().size)
+        cast()
+        dialog().getButton(-2).performClick()
+        drain()
+        assertEquals(1, resolutions().size)
+        cast()
+        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("1111")
+        dialog().getButton(-1).performClick()
+        repeat(2) { drain() }
+        assertEquals(1, resolutions().size)
+        cast()
+        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+        dialog().getButton(-1).performClick()
+        repeat(4) { drain() }
+        assertEquals("teo", resolutions().last().getString("chooser"))
+        assertEquals(720, resolutions().last().getInt("maxResolution"))
+        assertEquals("""["bruno","iara","teo"]""", resolutions().last().getJSONArray("attendees").toString())
+        assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+        assertEquals(token, store.bearer(token))
+        settledMedia().seekTo(15000)
+        receive(JSONObject("""{"type":"left","controller":"other"}"""))
+        assertFalse(isFinishing)
+        receive(JSONObject("""{"type":"left","controller":"phone"}"""))
+        assertTrue(isFinishing)
+        drain()
+        assertEquals(15000, bodies.last().getInt("position"))
+        assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
     }
 
     @Config(shadows = [PausedTitle::class])
