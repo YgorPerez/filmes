@@ -406,14 +406,7 @@ export function FinderBarActions({
   )
 }
 
-export function FinderHome({
-  attendees,
-  rows,
-  href,
-  heading,
-  empty,
-  trailerDevice,
-}: {
+type FinderHomeProps = {
   attendees?: readonly string[]
   rows: readonly HomeRow<HomeFilm>[]
   href: (id: string) => string
@@ -422,9 +415,55 @@ export function FinderHome({
   /** What an empty home says. */
   empty: ReactNode
   trailerDevice?: TrailerDevice
-}) {
+}
+
+function HomeLead({
+  attendees,
+  rows,
+  href,
+  empty,
+  trailerDevice,
+}: Omit<FinderHomeProps, 'heading'>) {
   const feature = homeFeature(rows, attendees)
   const first = rows.find((row) => row.key === 'grupo')?.films[0]
+  return feature?.kind === 'session' ? (
+    <section
+      aria-labelledby="active-session"
+      className="mx-4 mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 sm:mx-8 lg:mx-12"
+    >
+      <h2 id="active-session" className="text-title-l">
+        {feature.title}
+      </h2>
+      <p className="text-body-m text-fg-2">{feature.attendees}</p>
+      {first ? (
+        <>
+          <p className="text-title-m">{first.title}</p>
+          <HeroActions film={first} href={href(first.id)} trailer={false} />
+        </>
+      ) : (
+        empty
+      )}
+    </section>
+  ) : feature ? (
+    <FinderHero
+      title={feature.title}
+      film={feature.film}
+      href={href(feature.film.id)}
+      trailerDevice={trailerDevice}
+    />
+  ) : (
+    <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
+  )
+}
+
+export function FinderHome({
+  attendees,
+  rows,
+  href,
+  heading,
+  empty,
+  trailerDevice,
+}: FinderHomeProps) {
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = home.current
@@ -438,34 +477,13 @@ export function FinderHome({
   return (
     <div ref={home} className="flex flex-col gap-6 pb-12">
       <h1 className="sr-only">{heading}</h1>
-      {feature?.kind === 'session' ? (
-        <section
-          aria-labelledby="active-session"
-          className="mx-4 mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 sm:mx-8 lg:mx-12"
-        >
-          <h2 id="active-session" className="text-title-l">
-            {feature.title}
-          </h2>
-          <p className="text-body-m text-fg-2">{feature.attendees}</p>
-          {first ? (
-            <>
-              <p className="text-title-m">{first.title}</p>
-              <HeroActions film={first} href={href(first.id)} trailer={false} />
-            </>
-          ) : (
-            empty
-          )}
-        </section>
-      ) : feature ? (
-        <FinderHero
-          title={feature.title}
-          film={feature.film}
-          href={href(feature.film.id)}
-          trailerDevice={trailerDevice}
-        />
-      ) : (
-        <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
-      )}
+      <HomeLead
+        attendees={attendees}
+        rows={rows}
+        href={href}
+        empty={empty}
+        trailerDevice={trailerDevice}
+      />
       <div className="px-4 sm:px-8 lg:px-12">
         <a
           data-reload
