@@ -127,88 +127,88 @@ function sum(rows: Iterable<Counts>) {
   return total
 }
 
+/** Counts one attempt in today's row, unless it would add a provider past
+ * `MAX_PROVIDERS`. */
+function count(
+  rows: Map<string, Row>,
+  day: number,
+  { provider, route, context, played, firstFrame }: PlaybackOutcome,
+) {
+  const { device, network } = context
+  const key = [provider, route, device, network, day].join(' ')
+  let row = rows.get(key)
+  if (!row) {
+    const providers = new Set([...rows.values()].map((r) => r.provider))
+    if (!providers.has(provider) && providers.size >= MAX_PROVIDERS) return
+    const empty = { attempts: 0, played: 0, firstFrameTotal: 0 }
+    row = { provider, route, device, network, day, ...empty }
+    rows.set(key, row)
+  }
+  row.attempts++
+  if (played) {
+    row.played++
+    row.firstFrameTotal += firstFrame ?? 0
+  }
+}
+
+/** Each provider's totals on this route, device class and network type. */
+function comparable(
+  rows: Iterable<Row>,
+  { device, network }: PlaybackContext,
+  route: PlaybackRoute,
+) {
+  const byProvider = new Map<string, Row[]>()
+  for (const row of rows)
+    if (row.route === route && row.device === device && row.network === network)
+      byProvider.set(row.provider, [
+        ...(byProvider.get(row.provider) ?? []),
+        row,
+      ])
+  return [...byProvider].map(
+    ([provider, list]) => [provider, sum(list)] as const,
+  )
+}
+
+/** How the providers compare on this device class and network type. With
+ * fewer than two providers past `MIN_ATTEMPTS`, all are neutral; a sparse
+ * one sits where the comparable providers do together. */
+function compare(
+  rows: Iterable<Row>,
+  context: PlaybackContext,
+  route: PlaybackRoute,
+): Standing {
+  const enough = comparable(rows, context, route).filter(
+    ([, c]) => c.attempts >= MIN_ATTEMPTS,
+  )
+  if (enough.length < 2) return NEUTRAL
+  const pooled = sum(enough.map(([, c]) => c))
+  const pooledRate = rate(pooled)
+  const pooledFrame = pooled.played >= MIN_FRAMES ? firstFrame(pooled) : 0
+  const known = new Map(enough)
+  return (provider) => {
+    const counts = known.get(provider)
+    if (!counts) return [-pooledRate, pooledFrame]
+    return [
+      -rate(counts),
+      counts.played >= MIN_FRAMES ? firstFrame(counts) : pooledFrame,
+    ]
+  }
+}
+
 export function playbackAggregates(now: () => number = Date.now) {
   const rows = new Map<string, Row>()
   const today = () => Math.floor(now() / DAY)
-  function forgetOld() {
+  function recent() {
     const oldest = today() - RECENT_DAYS + 1
     for (const [key, row] of rows) if (row.day < oldest) rows.delete(key)
-  }
-  function record({
-    provider,
-    route,
-    context,
-    played,
-    firstFrame,
-  }: PlaybackOutcome) {
-    forgetOld()
-    const day = today()
-    const { device, network } = context
-    const key = [provider, route, device, network, day].join(' ')
-    let row = rows.get(key)
-    if (!row) {
-      const providers = new Set([...rows.values()].map((r) => r.provider))
-      if (!providers.has(provider) && providers.size >= MAX_PROVIDERS) return
-      row = {
-        provider,
-        route,
-        device,
-        network,
-        day,
-        attempts: 0,
-        played: 0,
-        firstFrameTotal: 0,
-      }
-      rows.set(key, row)
-    }
-    row.attempts++
-    if (played) {
-      row.played++
-      row.firstFrameTotal += firstFrame ?? 0
-    }
-  }
-  /** How the providers compare on this device class and network type. With
-   * fewer than two providers past `MIN_ATTEMPTS`, all are neutral; a sparse
-   * one sits where the comparable providers do together. */
-  function standing(context: PlaybackContext, route: PlaybackRoute): Standing {
-    forgetOld()
-    const byProvider = new Map<string, Row[]>()
-    for (const row of rows.values())
-      if (
-        row.route === route &&
-        row.device === context.device &&
-        row.network === context.network
-      )
-        byProvider.set(row.provider, [
-          ...(byProvider.get(row.provider) ?? []),
-          row,
-        ])
-    const totals = new Map(
-      [...byProvider].map(([provider, list]) => [provider, sum(list)]),
-    )
-    const enough = [...totals].filter(([, c]) => c.attempts >= MIN_ATTEMPTS)
-    if (enough.length < 2) return NEUTRAL
-    const pooled = sum(enough.map(([, c]) => c))
-    const pooledRate = rate(pooled)
-    const pooledFrame = pooled.played >= MIN_FRAMES ? firstFrame(pooled) : 0
-    const known = new Map(enough)
-    return (provider) => {
-      const counts = known.get(provider)
-      if (!counts) return [-pooledRate, pooledFrame]
-      return [
-        -rate(counts),
-        counts.played >= MIN_FRAMES ? firstFrame(counts) : pooledFrame,
-      ]
-    }
+    return rows
   }
   return {
-    record,
-    standing,
+    record: (outcome: PlaybackOutcome) => count(recent(), today(), outcome),
+    standing: (context: PlaybackContext, route: PlaybackRoute) =>
+      compare(recent().values(), context, route),
     /** Every count kept, for inspection. */
-    snapshot: (): Row[] => (
-      forgetOld(),
-      [...rows.values()].map((r) => ({ ...r }))
-    ),
+    snapshot: (): Row[] => [...recent().values()].map((r) => ({ ...r })),
     forget: () => rows.clear(),
   }
 }
