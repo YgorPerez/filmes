@@ -16,8 +16,95 @@ export type PersonalRank = {
   mean: number | null
 }
 
+type ReviewFilm = { title: string | null; rating: number | null }
+export type PersonalReview = {
+  year: number
+  name: string
+} & (
+  | { soon: true }
+  | {
+      sharePath?: string
+      totals: {
+        films: number
+        minutes: number
+        viewings: number
+        withoutDuration: number
+      }
+      shows: { shows: number; episodes: number; minutes: number }
+      first: ReviewFilm | null
+      last: ReviewFilm | null
+      top: readonly ReviewFilm[]
+      sessions: number
+      favourite: string | null
+    }
+)
+
+export type HouseholdStats = {
+  household: string
+  name: string
+  years: number[]
+  year: number | null
+  sessions: number
+  withFeedback: number
+  chosen: string[]
+}
+export type HouseholdReview = {
+  year: number
+  name: string
+} & (
+  | { soon: true }
+  | {
+      sessions: number
+      withFeedback: number
+      chosen: string[]
+      mostLiked: string | null
+      mostDivided: string | null
+      sharePath: string
+    }
+)
+
+export type ReviewTarget = { year: number } & (
+  | { person: string }
+  | { household: string }
+)
+export type Review = PersonalReview | HouseholdReview
+export function reviewOf(value: unknown, target: ReviewTarget): Review {
+  const review = value as Review
+  if (
+    !review ||
+    review.year !== target.year ||
+    typeof review.name !== 'string' ||
+    ('soon' in review
+      ? review.soon !== true
+      : typeof review.sessions !== 'number' ||
+        ('person' in target
+          ? !('totals' in review && review.shows && Array.isArray(review.top))
+          : !('chosen' in review && Array.isArray(review.chosen))))
+  )
+    throw new Error('Invalid year in review')
+  return review
+}
+export function householdStatsOf(
+  value: unknown,
+  household: string,
+  year: number | null,
+): HouseholdStats {
+  const stats = value as HouseholdStats
+  if (
+    !stats ||
+    stats.household !== household ||
+    stats.year !== year ||
+    !Array.isArray(stats.years) ||
+    !Array.isArray(stats.chosen)
+  )
+    throw new Error('Invalid household stats')
+  return stats
+}
+
 type Counts = readonly { name: string; count: number }[]
 export type PersonalStats = {
+  households?: { household: string; name: string }[]
+  reviewYears?: number[]
   name?: string
   people?: { slug: string; name: string }[]
   selected?: string[]

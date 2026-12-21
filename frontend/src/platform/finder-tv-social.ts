@@ -1,5 +1,10 @@
 import { writeTvList } from './finder-social'
-import { readPersonalStats, personalStatsOf } from './finder-personal-stats'
+import {
+  readHouseholdPeriod,
+  readReview,
+  readPersonalStats,
+  personalStatsOf,
+} from './finder-personal-stats'
 import {
   accountIdByEmail,
   accountLogin,
@@ -43,7 +48,9 @@ async function unlockedProfiles(
   token: string,
   person: unknown,
   people: string[],
-): Promise<{ person: string; unlocked: Set<string> } | Response> {
+): Promise<
+  { person: string; unlocked: Set<string>; household: string } | Response
+> {
   const access = await engine.run(tvProfiles(token))
   if (access.exitCode !== 0) return json({ error: 'unauthorized' }, 401)
   const unlocked = new Set(
@@ -56,7 +63,7 @@ async function unlockedProfiles(
   )
     return new Response(null, { status: 403 })
 
-  return { person, unlocked }
+  return { person, unlocked, household: access.output.household }
 }
 
 async function profileEngine(
@@ -77,22 +84,31 @@ async function profileEngine(
   }
 }
 
+const onlySelf = (selected: string[], person: string) =>
+  selected.length === 1 && selected[0] === person
+
 async function ownStats(
   engine: Engine,
   person: string,
   name: string,
   selected: string[],
   year: number | null,
+  review: boolean,
 ) {
   // A profile without a Conta can read only its own history.
-  if (selected.length !== 1 || selected[0] !== person)
-    return new Response(null, { status: 403 })
+  if (!onlySelf(selected, person)) return new Response(null, { status: 403 })
+  if (review && year !== null)
+    return periodReply(await readReview(engine, null, person, year, name))
   const result = await engine.run(
     personStats({ person, period: year === null ? 'all' : { year } }),
     { owner: person },
   )
   return result.exitCode === 0
-    ? json({ ...personalStatsOf(result.output, year), name })
+    ? json({
+        ...personalStatsOf(result.output, year),
+        name,
+        selected: [person],
+      })
     : json({ error: 'unavailable' }, 503)
 }
 
@@ -108,6 +124,36 @@ function validYear(year: unknown): year is number | null {
   return (
     year === null || (typeof year === 'number' && /^\d{4}$/.test(String(year)))
   )
+}
+
+function validPeriod(year: unknown, review: unknown): year is number | null {
+  return (
+    validYear(year) && typeof review === 'boolean' && (!review || year !== null)
+  )
+}
+
+async function pairedPeriod(
+  scoped: Engine | null,
+  access: { person: string; household: string },
+  selected: string[],
+  household: unknown,
+  year: number | null,
+  review: boolean,
+) {
+  if (
+    !scoped ||
+    household !== access.household ||
+    !onlySelf(selected, access.person)
+  )
+    return new Response(null, { status: 403 })
+  return periodReply(
+    await readHouseholdPeriod(scoped, access.person, household, year, review),
+  )
+}
+
+function periodReply(stats: object | 'unknown' | null) {
+  if (stats === 'unknown') return new Response(null, { status: 403 })
+  return stats ? json(stats) : json({ error: 'unavailable' }, 503)
 }
 
 const answer = viewRefusal
@@ -140,9 +186,10 @@ export const TV_SOCIAL: Readonly<
   estatisticas: async (
     engine,
     token,
-    { person: active, people, year = null },
+    { person: active, people, year = null, review: annual = false, household },
   ) => {
-    if (!validSelection(people) || !validYear(year))
+    const review = annual === true
+    if (!validSelection(people) || !validPeriod(year, annual))
       return json({ error: 'invalid_request' }, 400)
     const access = await unlockedProfiles(engine, token, active, people)
     if (access instanceof Response) return access
@@ -152,6 +199,8 @@ export const TV_SOCIAL: Readonly<
     if (viewer.exitCode !== 0 || viewer.output.slug !== person)
       return new Response(null, { status: 403 })
     const scoped = await profileEngine(engine, person, viewer.output.email)
+    if (household !== undefined)
+      return pairedPeriod(scoped, access, selected, household, year, review)
     if (scoped) {
       const stats = await readPersonalStats(
         scoped,
@@ -159,11 +208,12 @@ export const TV_SOCIAL: Readonly<
         year,
         selected.join(','),
         unlocked,
+        review,
+        access.household,
       )
-      if (stats === 'unknown') return new Response(null, { status: 403 })
-      return stats ? json(stats) : json({ error: 'unavailable' }, 503)
+      return periodReply(stats)
     }
-    return ownStats(engine, person, viewer.output.name, selected, year)
+    return ownStats(engine, person, viewer.output.name, selected, year, review)
   },
 
   perfil: async (engine, token, { person, personal }) => {

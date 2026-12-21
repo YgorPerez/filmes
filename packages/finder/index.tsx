@@ -133,7 +133,7 @@ import { PersonalArea } from './personal-screens'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
-import { REVIEW_PATH, TASTE_PATH, type SitePath } from './site-pages'
+import { TASTE_PATH, type SitePath } from './site-pages'
 import {
   opening,
   screenTab,
@@ -381,7 +381,10 @@ type Screen =
   /** Sua Conta on a phone (#2102), back to where it opened. */
   | {
       kind: 'you'
-      initial?: { person: string; kind: 'stats' | 'history' | 'lists' }
+      initial?: {
+        person: string
+        kind: 'stats' | 'history' | 'lists' | 'review'
+      }
       back?: Screen
     }
   /** The open Sessões and Pedir filme (#2172), back to the home. */
@@ -401,7 +404,7 @@ type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {
       kind: 'social'
-      section: SocialSection | 'stats'
+      section: SocialSection | 'stats' | 'review'
       person: string
       menu: Menu
     }
@@ -1431,8 +1434,8 @@ function Finder() {
     const menu = { ...from, focus: kind }
     if (kind === 'preview')
       return setScreen({ kind: 'social', section: kind, person, menu })
-    if (kind === 'review' || kind === 'taste') {
-      const target = kind === 'review' ? REVIEW_PATH : TASTE_PATH
+    if (kind === 'taste') {
+      const target = TASTE_PATH
       if (device.television) return setScreen({ kind: 'site', menu, target })
       void liveAccount
         .profile()
@@ -2064,11 +2067,17 @@ function Finder() {
           />
         )
       case 'social':
-        if (screen.section === 'stats')
+        if (screen.section === 'stats' || screen.section === 'review')
           return (
             <PersonalStatsArea
               key={screen.person}
-              tv={{ person: screen.person, read: client.socialStats }}
+              shortcut={screen.section === 'review'}
+              tv={{
+                person: screen.person,
+                read: liveClient.socialStats,
+                review: liveClient.socialReview,
+                householdStats: liveClient.socialHouseholdStats,
+              }}
               back={() => setScreen(screen.menu)}
             />
           )
@@ -2129,7 +2138,7 @@ function Finder() {
                 >
                   <Text className={label}>
                     {shortcuts[kind]}
-                    {['taste', 'review'].includes(kind)
+                    {kind === 'taste'
                       ? device.television
                         ? ' · no celular'
                         : ' · no site'

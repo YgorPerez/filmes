@@ -1,10 +1,16 @@
 import { expect, test } from 'vite-plus/test'
-import { markEpisodes, personStats, listCreate, signIn } from '@filmes/engine'
+import {
+  type Engine,
+  markEpisodes,
+  personStats,
+  listCreate,
+  signIn,
+} from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { pairedDevice, protectedPair, tvOwner } from '../../test/finder'
+import { tvCasa, pairedDevice, protectedPair, tvOwner } from '../../test/finder'
 import type {
   HistoryView,
   ListView,
@@ -63,8 +69,7 @@ test('TV: her Perfil and Listas as her followers see them, never what only she s
   )
 })
 
-test('TV: stats match the active profile for all time and an empty year (#2367)', async () => {
-  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+async function watchEpisode(engine: Engine) {
   expect(
     (
       await engine.run(
@@ -78,6 +83,11 @@ test('TV: stats match the active profile for all time and an empty year (#2367)'
       )
     ).exitCode,
   ).toBe(0)
+}
+
+test('TV: stats match the active profile for all time and an empty year (#2367)', async () => {
+  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+  await watchEpisode(engine)
   const pair = await api('estatisticas', deviceToken, {
     person: 'bruno',
     people: ['bruno', 'iara'],
@@ -110,6 +120,54 @@ test('TV: stats match the active profile for all time and an empty year (#2367)'
       shows: { shows, episodes, minutes },
     })
   }
+  for (const year of [2025, 1901]) {
+    const web = await engine.run(
+      personStats({ person: 'bruno', period: { year } }),
+    )
+    if (web.exitCode !== 0) throw new Error('no stats')
+    const { shows, episodes, minutes } = web.output.shows
+    const review = await api('estatisticas', deviceToken, {
+      person: 'bruno',
+      people: ['bruno'],
+      year,
+      review: true,
+    })
+    expect(await review.json()).toMatchObject({
+      year,
+      totals: {
+        films: web.output.totals.films,
+        minutes: web.output.totals.minutes,
+      },
+      shows: { shows, episodes, minutes },
+      sharePath: '/u/bruno/retrospectiva/' + year + '?tipo=tudo',
+    })
+  }
+})
+
+test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)', async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const read = (extra: object) =>
+    api('estatisticas', deviceToken, {
+      person: 'bruno',
+      people: ['bruno'],
+      year: 1901,
+      review: true,
+      ...extra,
+    })
+  expect(await (await read({})).json()).toMatchObject({
+    year: 1901,
+    totals: { films: 0 },
+    sharePath: '/u/bruno/retrospectiva/1901?tipo=tudo',
+  })
+  expect(await (await read({ household: tvCasa })).json()).toMatchObject({
+    year: 1901,
+    sessions: 0,
+    sharePath: '/casas/casa-do-bruno/retrospectiva/1901',
+  })
+  expect((await read({ household: 'outra' })).status).toBe(403)
+  const withoutAccount = await read({ person: 'iara', people: ['iara'] })
+  expect(withoutAccount.status).toBe(200)
+  expect(await withoutAccount.json()).not.toHaveProperty('sharePath')
 })
 
 test('TV: a locked profile opens neither its Perfil nor its Listas without the PIN (#2155)', async () => {
@@ -124,6 +182,16 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
     people: ['bruno', 'iara'],
     year: null,
   })
+  expect(
+    (
+      await api('estatisticas', partial, {
+        person: 'bruno',
+        people: ['iara'],
+        year: 2025,
+        review: true,
+      })
+    ).status,
+  ).toBe(403)
   expect(denied.status).toBe(403)
   expect(await denied.text()).toBe('')
   expect(
