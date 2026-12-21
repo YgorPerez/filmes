@@ -159,18 +159,16 @@ export function signaling(now: () => number = Date.now) {
     }
     return ++member.count <= RATE
   }
+  /** `infoHash` (binary) names the torrent of this socket's grant. */
+  const ours = (member: Member, infoHash: unknown) =>
+    binary(infoHash) && hex(infoHash) === member.grant.infoHash
   /** Only this socket's torrent, and one peer id for it. */
   function accepted(member: Member, frame: Frame) {
-    if (frame.action !== 'announce' && frame.action !== 'scrape') return false
     if (frame.action === 'scrape')
-      return (
-        frame.info_hash === undefined ||
-        (binary(frame.info_hash) &&
-          hex(frame.info_hash) === member.grant.infoHash)
-      )
+      return frame.info_hash === undefined || ours(member, frame.info_hash)
     return (
-      binary(frame.info_hash) &&
-      hex(frame.info_hash) === member.grant.infoHash &&
+      frame.action === 'announce' &&
+      ours(member, frame.info_hash) &&
       binary(frame.peer_id) &&
       (member.peerId === undefined || member.peerId === frame.peer_id)
     )

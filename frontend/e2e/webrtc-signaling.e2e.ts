@@ -208,31 +208,28 @@ const transport = (page: Page) =>
     const { finderConnections } = window as unknown as {
       finderConnections: { pc: RTCPeerConnection; config?: RTCConfiguration }[]
     }
-    const pairs: {
-      local?: string
-      remote?: string
-      protocol?: string
-      bytes: number
-    }[] = []
+    type Report = Record<string, never>
+    type Candidate = Record<string, string> | undefined
+    const carried = (report: Report) =>
+      report.type === 'candidate-pair' &&
+      report.state === 'succeeded' &&
+      Boolean(report.nominated)
+    const pairOf = (stats: RTCStatsReport, report: Report) => {
+      const local = stats.get(report.localCandidateId) as Candidate
+      const remote = stats.get(report.remoteCandidateId) as Candidate
+      return {
+        local: local?.candidateType,
+        remote: remote?.candidateType,
+        protocol: local?.protocol,
+        bytes: Number(report.bytesReceived ?? 0),
+      }
+    }
+    const pairs: ReturnType<typeof pairOf>[] = []
     for (const { pc } of finderConnections) {
       const stats = await pc.getStats()
-      for (const report of stats.values() as Iterable<Record<string, never>>) {
-        if (report.type !== 'candidate-pair' || report.state !== 'succeeded')
-          continue
-        if (!report.nominated) continue
-        const local = stats.get(report.localCandidateId) as
-          | Record<string, string>
-          | undefined
-        const remote = stats.get(report.remoteCandidateId) as
-          | Record<string, string>
-          | undefined
-        pairs.push({
-          local: local?.candidateType,
-          remote: remote?.candidateType,
-          protocol: local?.protocol,
-          bytes: Number(report.bytesReceived ?? 0),
-        })
-      }
+      const reports = [...(stats.values() as Iterable<Report>)]
+      for (const report of reports.filter(carried))
+        pairs.push(pairOf(stats, report))
     }
     const turn = finderConnections.some(({ config }) =>
       JSON.stringify(config?.iceServers ?? []).includes('turn'),
