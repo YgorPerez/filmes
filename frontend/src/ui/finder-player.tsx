@@ -91,6 +91,10 @@ import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
   audioSources,
+  sourceLabel,
+  sourceNumber,
+  type SourceDetail,
+  spokenLabel,
   languageBase,
   playingDetails,
   playingSource,
@@ -359,10 +363,93 @@ function useStyledChoice(
   }
 }
 
-/** Áudio (#2049): the file's own tracks when the browser can switch them
- * (the Motor's remux, an HLS audio group); otherwise the source's audio and,
- * for each language it lacks, the best source that has it, which plays from
- * the same time with the same subtitle. */
+const audioStatus = {
+  pending: 'Testando…',
+  restricted: 'Bloqueada pelo provedor',
+  incompatible: 'Incompatível com o navegador',
+  unconfirmed: 'Áudio não confirmado',
+  missing: 'Indisponível',
+  playable: 'Reprodução confirmada',
+}
+
+function AudioFiles({
+  files,
+  language,
+  player,
+}: {
+  files: SourceDetail[]
+  language: string
+  player: PlayerControls
+}) {
+  const [open, setOpen] = useState(false)
+  const [manual, setManual] = useState<number>()
+  const name = spokenLabel([language])?.toLocaleLowerCase('pt-BR')
+  const row =
+    'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+  return (
+    <div className="ml-6 border-l border-line pl-1">
+      <button
+        type="button"
+        className={row}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {files.length === 1
+          ? '1 fonte indica '
+          : files.length + ' fontes indicam '}
+        {name}
+        <InlineIcon
+          name="chevron"
+          className={'size-5 shrink-0 ' + (open ? 'rotate-180' : '')}
+        />
+      </button>
+      {open &&
+        files.map((file) => {
+          const result = player.audioResults[file.next]
+          return (
+            <div key={file.fileId ?? file.next}>
+              <button
+                type="button"
+                disabled={result === 'restricted' || result === 'pending'}
+                onClick={() => {
+                  setManual(file.next)
+                  void player.chooseSource(file.next, language, 'only')
+                }}
+                className={row + ' flex-col items-start py-2 wrap-anywhere'}
+              >
+                <span>{sourceLabel(file)}</span>
+                {file.release && (
+                  <span className="line-clamp-2 text-caption text-fg-2">
+                    {file.release}
+                  </span>
+                )}
+                <span className="text-caption">
+                  {result ? audioStatus[result] : 'Não testada'}
+                </span>
+              </button>
+              {player.failure &&
+                player.selectedLanguage === language &&
+                manual === file.next &&
+                player.selectedSource === manual && (
+                  <button
+                    type="button"
+                    className={tap + ' min-h-11 px-4 underline'}
+                    onClick={() => {
+                      setManual(undefined)
+                      void player.chooseSource(file.next, language, 'others')
+                    }}
+                  >
+                    Tentar outras
+                  </button>
+                )}
+            </div>
+          )
+        })}
+    </div>
+  )
+}
+
+/** Áudio (#2049): the file's tracks and the alternatives for each missing language. */
 function useAudioGroup(
   video: HTMLVideoElement | null,
   source: Source,
@@ -373,15 +460,30 @@ function useAudioGroup(
   const listed = useMediaStore((s) => s.audioTrackList)
   const options = audio?.options ?? []
   const native = options.length > 1
+  // A restricted file leaves the source menu but keeps its result here.
+  const [initial] = useState(source.sourceDetails)
+  const details = [...(source.sourceDetails ?? [])]
+  for (const file of initial ?? [])
+    if (
+      player.audioResults[file.next] === 'restricted' &&
+      !details.some((d) => d.next === file.next)
+    )
+      details.push(file)
+  details.sort((a, b) => a.next - b.next)
   const { current, others } = audioSources(
-    source,
+    { ...source, sourceDetails: details },
     native ? listed.map((t) => t.language ?? '') : undefined,
   )
+  const section =
+    player.audioResults[source.next] === 'playable'
+      ? sourceNumber(source.next) + ' · ' + audioStatus.playable
+      : undefined
   const tracks = native
     ? options.map(({ value }, index) => {
         const track = listed.find((t) => t.id === value)
         return {
           value,
+          section,
           label: audioTrackLabel({
             position: index + 1,
             language: track?.language,
@@ -391,10 +493,49 @@ function useAudioGroup(
       })
     : [
         {
+          section,
           value: 'current',
           label: current ?? options[0]?.label ?? 'Áudio desta fonte',
         },
       ]
+  const playing =
+    source.fileId ?? details.find((d) => d.next === source.next)?.fileId
+  const alternatives = others.flatMap((other) => {
+    const seen = new Set([playing ?? source.next])
+    const files = details.filter((file) => {
+      const id = file.fileId ?? file.next
+      if (
+        file.next === source.next ||
+        seen.has(id) ||
+        !file.audio?.some((code) => languageBase(code) === other.language)
+      )
+        return false
+      seen.add(id)
+      return true
+    })
+    if (!files.length) return []
+    const first = files.find(
+      (file) => player.audioResults[file.next] !== 'restricted',
+    )
+    const opening =
+      player.pending &&
+      player.selectedLanguage === other.language &&
+      files.find((file) => file.next === player.selectedSource)
+    return [
+      {
+        language: other.language,
+        first,
+        value: 'source:' + other.language,
+        label: first ? other.label : '',
+        details: (
+          <AudioFiles files={files} language={other.language} player={player} />
+        ),
+        note: opening
+          ? 'Abrindo ' + sourceLabel(opening)
+          : first && sourceLabel(first),
+      },
+    ]
+  })
   return {
     label: 'Áudio',
     error:
@@ -407,21 +548,12 @@ function useAudioGroup(
         : native
           ? (audio?.value ?? '')
           : 'current',
-    choices: [
-      ...tracks,
-      ...others.map((other) => ({
-        value: 'source:' + other.language,
-        label: other.label,
-        note:
-          player.selectedLanguage === other.language && player.pending
-            ? 'Abrindo ' + other.summary
-            : other.summary,
-      })),
-    ],
+    choices: [...tracks, ...alternatives],
     empty: '',
     choose(value) {
-      const other = others.find((item) => 'source:' + item.language === value)
-      if (other) return void player.chooseSource(other.next, other.language)
+      const other = alternatives.find((item) => item.value === value)
+      if (other?.first)
+        return void player.chooseSource(other.first.next, other.language)
       if (player.pending) player.stopRecovery(false)
       if (native) {
         audio?.setValue(value)

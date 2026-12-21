@@ -28,6 +28,7 @@ import './finder-player.css'
 export type PanelChoice = {
   value: string
   label: string
+  details?: ReactNode
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
   /** The heading it sits under, such as a subtitle's language (#2047). */
@@ -100,7 +101,8 @@ function Rows({
       {choice.section && choice.section !== choices[index - 1]?.section && (
         <p className="mt-3 px-2 text-caption text-fg-2">{choice.section}</p>
       )}
-      <ChoiceRow choice={choice} name={name} group={group} />
+      {choice.label && <ChoiceRow choice={choice} name={name} group={group} />}
+      {choice.details}
     </div>
   ))
 }
@@ -211,7 +213,7 @@ function useSheetTop(sheet: boolean) {
 }
 
 const SIDE =
-  'absolute inset-y-0 right-0 left-auto z-20 h-full max-w-80 border-l'
+  'absolute inset-y-0 right-0 left-auto z-40 h-full max-w-80 border-l'
 
 /** Fechar takes the focus as the panel opens; a menu then moves it to its
  * row. One function, so React calls it only as the button arrives. */
