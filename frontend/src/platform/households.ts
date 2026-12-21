@@ -4799,17 +4799,23 @@ async function discoveryResults(
       ? suggestionCards(engine, person, filters.q, group)
       : undefined,
   ])
-  const cards = rows.map((card) => ({ ...card, title: card.title ?? card.id }))
-  const key = searchKey(search.q ?? '')
-  const films =
-    key.length < 2
-      ? cards
-      : cards.filter((card) => matchesGroupTitle(card.title, key))
+  const films = groupTitles(rows, search.q)
   return { ...results, films, suggestions, total: films.length }
 }
 
-function matchesGroupTitle(title: string | undefined, key: string) {
-  return title !== undefined && searchKey(title).includes(key)
+function groupTitles<T extends { id: string; title?: string | null }>(
+  rows: readonly T[],
+  query: string | undefined,
+) {
+  const cards = rows.map((card) => ({ ...card, title: card.title ?? card.id }))
+  const key = searchKey(query ?? '')
+  return key.length < 2
+    ? cards
+    : cards.filter((card) => matchesGroupTitle(card.title, key))
+}
+
+function matchesGroupTitle(title: string, key: string) {
+  return searchKey(title).includes(key)
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen
