@@ -15,6 +15,7 @@ import {
   test,
   loginAsBruno,
   reactHydrated,
+  pastSignUpStep,
 } from './support'
 
 // On desktop, the sign-in test and Continuar assistindo both configure the
@@ -147,6 +148,7 @@ async function configureCasa(
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await expect(page).toHaveURL(casa + '#membros')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
@@ -823,6 +825,7 @@ test('phone Conta and PIN links resume on their personal pages after login', asy
     await page.getByRole('link', { name: 'Entrar com Google' }).click()
     await page.getByLabel('E-mail').fill('bruno@example.org')
     await page.getByRole('button', { name: 'Continuar' }).click()
+    await pastSignUpStep(page)
     await expect(page).toHaveURL(
       path.endsWith('#pin') ? '/reproducao#pin' : path,
     )

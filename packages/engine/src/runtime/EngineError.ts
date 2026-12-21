@@ -191,6 +191,10 @@ const ERROR_REASONS = [
   // not match, or the store keeps every write in git history.
   'wrong_handle',
   'git_store',
+  // The sign-up step (#2534, `invalid_usage`): she did not declare she is
+  // 18 or older, or did not accept the Termos in force.
+  'adult_required',
+  'terms_required',
   // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
   // Conta that is no admin, a target of no known kind, a reason not in the
   // list, "other" with no text, a text too long.

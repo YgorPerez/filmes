@@ -217,6 +217,14 @@ const USERS_MIGRATIONS: readonly string[] = [
   ALTER TABLE catalog_additions ADD COLUMN year INTEGER;
   ALTER TABLE catalog_additions ADD COLUMN poster TEXT;
   `,
+  // The sign-up step (#2534): the day the Conta declared she is 18 or
+  // older, and the version of the Termos she accepted, with its day. A
+  // Conta of before it has none, and confirms on her next visit.
+  `
+  ALTER TABLE accounts ADD COLUMN adult_on TEXT;
+  ALTER TABLE accounts ADD COLUMN terms_version INTEGER;
+  ALTER TABLE accounts ADD COLUMN terms_on TEXT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

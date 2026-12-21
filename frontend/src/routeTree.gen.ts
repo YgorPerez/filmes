@@ -32,6 +32,8 @@ import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
+import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
+import { Route as AceiteExcluirContaRouteImport } from './routes/aceite/excluir-conta'
 import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
@@ -238,6 +240,16 @@ const OwnerVoceRoute = OwnerVoceRouteImport.update({
   id: '/voce',
   path: '/voce',
   getParentRoute: () => OwnerRoute,
+} as any)
+const AceiteIndexRoute = AceiteIndexRouteImport.update({
+  id: '/aceite/',
+  path: '/aceite/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AceiteExcluirContaRoute = AceiteExcluirContaRouteImport.update({
+  id: '/aceite/excluir-conta',
+  path: '/aceite/excluir-conta',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AvataresSplatRoute = AvataresSplatRouteImport.update({
   id: '/avatares/$',
@@ -747,6 +759,7 @@ export interface FileRoutesByFullPath {
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -765,6 +778,7 @@ export interface FileRoutesByFullPath {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
+  '/aceite/': typeof AceiteIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -862,6 +876,7 @@ export interface FileRoutesByTo {
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -880,6 +895,7 @@ export interface FileRoutesByTo {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
+  '/aceite': typeof AceiteIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
   '/fila': typeof FilaIndexRoute
@@ -980,6 +996,7 @@ export interface FileRoutesById {
   '/_owner/reproducao': typeof OwnerReproducaoRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -998,6 +1015,7 @@ export interface FileRoutesById {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
+  '/aceite/': typeof AceiteIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -1098,6 +1116,7 @@ export interface FileRouteTypes {
     | '/reproducao'
     | '/tv'
     | '/voce'
+    | '/aceite/excluir-conta'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1116,6 +1135,7 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
+    | '/aceite/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -1213,6 +1233,7 @@ export interface FileRouteTypes {
     | '/reproducao'
     | '/tv'
     | '/voce'
+    | '/aceite/excluir-conta'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1231,6 +1252,7 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
+    | '/aceite'
     | '/exportar'
     | '/feedback'
     | '/fila'
@@ -1330,6 +1352,7 @@ export interface FileRouteTypes {
     | '/_owner/reproducao'
     | '/_owner/tv'
     | '/_owner/voce'
+    | '/aceite/excluir-conta'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1348,6 +1371,7 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
+    | '/aceite/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -1441,6 +1465,7 @@ export interface RootRouteChildren {
   SaudeRoute: typeof SaudeRoute
   TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
+  AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
   AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
@@ -1457,6 +1482,7 @@ export interface RootRouteChildren {
   NomeIdRoute: typeof NomeIdRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   SerieIdRoute: typeof SerieIdRoute
+  AceiteIndexRoute: typeof AceiteIndexRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
@@ -1653,6 +1679,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/voce'
       preLoaderRoute: typeof OwnerVoceRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/aceite/': {
+      id: '/aceite/'
+      path: '/aceite'
+      fullPath: '/aceite/'
+      preLoaderRoute: typeof AceiteIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aceite/excluir-conta': {
+      id: '/aceite/excluir-conta'
+      path: '/aceite/excluir-conta'
+      fullPath: '/aceite/excluir-conta'
+      preLoaderRoute: typeof AceiteExcluirContaRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/avatares/$': {
       id: '/avatares/$'
@@ -2440,6 +2480,7 @@ const rootRouteChildren: RootRouteChildren = {
   SaudeRoute: SaudeRoute,
   TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
+  AceiteExcluirContaRoute: AceiteExcluirContaRoute,
   AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
@@ -2457,6 +2498,7 @@ const rootRouteChildren: RootRouteChildren = {
   NomeIdRoute: NomeIdRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   SerieIdRoute: SerieIdRoute,
+  AceiteIndexRoute: AceiteIndexRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,

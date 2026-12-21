@@ -68,15 +68,18 @@ function unmigrate(path: string) {
     const version = Number(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
-    // The migrations after it: edit_receipts, catalog_additions (#2459)
-    // and the minimal row of its films.
+    // The migrations after it: edit_receipts, catalog_additions (#2459),
+    // the minimal row of its films and the sign-up step (#2534).
+    db.exec(
+      'ALTER TABLE accounts DROP COLUMN adult_on; ALTER TABLE accounts DROP COLUMN terms_version; ALTER TABLE accounts DROP COLUMN terms_on',
+    )
     db.exec(
       'DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access',
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 3,
+      version - 4,
     )
-    db.exec(`PRAGMA user_version = ${version - 4}`)
+    db.exec(`PRAGMA user_version = ${version - 5}`)
     const change = db
       .prepare(
         "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",

@@ -14,10 +14,10 @@ import {
   setHouseholdDebrid,
   removeHouseholdMember,
   makeEngine,
-  signIn,
   setProfilePin,
 } from '@filmes/engine'
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../packages/engine/test/consent.ts'
 import * as engines from '#/platform/engine'
 import * as owners from '#/platform/owners'
 import {
@@ -301,7 +301,7 @@ function premiumizeFixture(key: string, link: string) {
 
 export async function protectedPair(fixture: Fixture) {
   const { engine, api, deviceToken } = await pairedDevice(fixture)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   const protect = async (person: string, pin: string) => {
     expect(
       (await engine.run(setProfilePin(person, pin), { owner: 'bruno' }))
@@ -483,7 +483,7 @@ export async function setFinderPin(
   person: string,
   pin: string | null,
 ) {
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   const result = await engine.run(setProfilePin(person, pin), {
     owner: 'bruno',
   })
@@ -516,7 +516,7 @@ export const credentials = {
 }
 export async function approvedDevice(fixture: Fixture, shared = false) {
   const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   if (shared)
     await engine.run(
       setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
@@ -603,7 +603,7 @@ export async function rejoin(engine: ReturnType<typeof makeEngine>) {
 
 export async function administrationDevices(fixture: Fixture) {
   const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   const tv = await pair()
   const phone = await pair()
   await engine.run(setProfilePin('bruno', '0123'), { owner: 'bruno' })

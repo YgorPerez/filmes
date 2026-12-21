@@ -25,6 +25,7 @@ import {
   snap,
   tab,
   test,
+  pastSignUpStep,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -325,6 +326,7 @@ test('the TV QR survives Google login and the Casa can disconnect the TV', async
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await expect(page.getByLabel('Código da TV')).toHaveValue(code)
   await expect(
     page.getByLabel('É uma Android TV ou Fire TV Stick'),
