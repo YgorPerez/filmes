@@ -41,6 +41,13 @@ allowBuilds:
   # JASSUB's font list (#1939): its postinstall only refreshes from Google
   # Fonts the fonts.json the package already ships.
   lfa-ponyfill: false
+  # WebTorrent's Node side (#2573): the browser plays its prebuilt bundle,
+  # which needs none of these native add-ons.
+  bufferutil: false
+  ip-set: false
+  node-datachannel: false
+  utf-8-validate: false
+  utp-native: false
 
 # A single Vite and a single Vitest in the workspace, the Vite+ ones, so the
 # app, the plugins and `vp test` see the same copy. Two Vites break TanStack

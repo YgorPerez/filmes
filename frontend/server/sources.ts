@@ -66,6 +66,7 @@ async function listStreams(
   }
 }
 
+/** Two addons' lists of a torrent's addresses, as one. */
 function mergedTrackers(a?: string[], b?: string[]) {
   if (!a || !b) return a ?? b
   return [...new Set([...a, ...b])].slice(0, MAX_TRACKERS)
@@ -85,6 +86,8 @@ function merged(known: Stream, stream: Stream): Stream {
     addons: union(known.addons, stream.addons),
     hdr: hdrFormats(union(known.hdr, stream.hdr)),
     trackers: mergedTrackers(known.trackers, stream.trackers),
+    webTrackers: mergedTrackers(known.webTrackers, stream.webTrackers),
+    webSeeds: mergedTrackers(known.webSeeds, stream.webSeeds),
   } as Stream
 }
 

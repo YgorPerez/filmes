@@ -3,3 +3,27 @@
 declare module 'react-native-web' {
   export const UIManager: { focus(node: HTMLElement): void }
 }
+
+// WebTorrent's prebuilt browser bundle (#2573), as `browser-torrent.ts` uses
+// it; the package ships no types for it.
+declare module 'webtorrent/dist/webtorrent.min.js' {
+  type Listener = (...args: unknown[]) => void
+  export type TorrentFile = { streamURL: string; deselect(): void }
+  export type Torrent = {
+    files: TorrentFile[]
+    once(event: 'ready' | 'error', listener: Listener): void
+    destroy(
+      options?: { destroyStore?: boolean },
+      done?: (value?: unknown) => void,
+    ): void
+  }
+  export default class WebTorrent {
+    constructor(options: Record<string, unknown>)
+    add(magnet: string, options: Record<string, unknown>): Torrent
+    get(infoHash: string): Promise<Torrent | null>
+    createServer(options: { controller: ServiceWorkerRegistration }): {
+      close(): void
+    }
+    destroy(): void
+  }
+}
