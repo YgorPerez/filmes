@@ -281,7 +281,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /** A Continuar no app not opened yet (#2577): only its finder:// link and when it lapses, so it survives
+     * pairing in the browser and Android ending the process. The bridge reads it back on a plain launch. */
+    private val continuation by lazy { reactApplicationContext.getSharedPreferences("finder_continuation", 0) }
+
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
+        if (action == "continuacao") {
+            val held = body?.let { JSONObject(it).optString("held") }.orEmpty()
+            if (body == null) promise.resolve(continuation.getString("held", null)?.let(JSONObject::quote) ?: "null")
+            else {
+                continuation.edit().apply { if (held.isEmpty()) remove("held") else putString("held", held) }.apply()
+                promise.resolve("{}")
+            }
+            return
+        }
         if (action == "pagina") {
             pageWorker.execute {
                 runCatching { page(JSONObject(requireNotNull(body))) }

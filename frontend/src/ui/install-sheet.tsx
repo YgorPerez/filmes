@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { STABLE_APK, useStableApk } from './finder-apk'
 import { AppLink } from './ds/button'
 import {
   lazy,
@@ -45,7 +45,6 @@ function useInstall(): {
   return { path, start, sheet }
 }
 
-const apk = '/android/estavel/Finder.apk'
 const dismissed = 'finder.android.dismissed'
 
 function subscribe(refresh: () => void) {
@@ -73,29 +72,6 @@ function blocked() {
   }
 }
 
-function useStableApk() {
-  return useQuery({
-    queryKey: [apk],
-    retry: false,
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: async ({ signal }) => {
-      const response = await fetch(apk, {
-        method: 'HEAD',
-        redirect: 'error',
-        cache: 'no-store',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      }).catch(() => null)
-      return (
-        response?.status === 200 &&
-        response.headers.get('content-type')?.split(';')[0] ===
-          'application/vnd.android.package-archive' &&
-        Number(response.headers.get('content-length')) > 0
-      )
-    },
-  })
-}
-
 function AndroidInstall({
   migration,
   row = false,
@@ -118,7 +94,7 @@ function AndroidInstall({
         </p>
       )}
       <a
-        href={apk}
+        href={STABLE_APK}
         download
         className={buttonClass({ variant: 'secondary' })}
         onClick={(event) => {

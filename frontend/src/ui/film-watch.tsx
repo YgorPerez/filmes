@@ -22,6 +22,11 @@ import {
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
 import { SuppliedMedia } from './supplied-media'
+import {
+  continuationHeld,
+  HeldContinuation,
+  InstallFinder,
+} from './continue-in-app'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -275,6 +280,14 @@ export function FilmPlayer({
         {...removal}
       />
       <SuppliedMedia playing={source?.url} supply={player.supply} />
+      <HeldContinuation
+        target={{
+          film: props.film,
+          season: props.episode?.season,
+          episode: props.episode?.episode,
+        }}
+        continueAgain={player.continueAgain}
+      />
       {player.finished ? (
         <p role="status">Episódio visto.</p>
       ) : (
@@ -512,8 +525,12 @@ function SourceFailure({
           continueInApp={failure.continueInApp}
         />
       )}
-      {/* The hand-off already says it could not play. */}
-      <FailureMessage message={message} episode={episode} alert={!links} />
+      {/* The hand-off to a player already says it could not play. */}
+      <FailureMessage
+        message={message}
+        episode={episode}
+        alert={!links?.some(external)}
+      />
       {/* The technical cause, so a screenshot says it (#2147). */}
       {message && details && (
         <p className="text-caption text-fg-2">{details}</p>
@@ -653,6 +670,11 @@ function TorrentSources({
   )
 }
 
+/** A link to another player that gets the file itself: VLC. */
+const external = ({ label }: { label: string }) => label !== 'Abrir no Finder'
+
+/** The browser's options ran out: the Finder app first, opened or installed
+ * (#2577), and VLC after it, with the authorized file, by her tap. */
 function PlayerHandoff({
   links,
   resume,
@@ -662,28 +684,45 @@ function PlayerHandoff({
   resume?: PlaybackResume
   continueInApp?: (plain: string) => Promise<string>
 }) {
+  const app = links.find((link) => !external(link))
+  const players = links.filter(external)
   return (
     <div id="player" className="flex flex-col gap-2">
-      <p role="alert">Não foi possível reproduzir neste navegador.</p>
-      <VlcGuidance resume={resume} />
+      {players.length > 0 && (
+        <>
+          <p role="alert">Não foi possível reproduzir neste navegador.</p>
+          <VlcGuidance resume={resume} />
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
-        {links.map(({ label, href }) => (
+        {app && (
           <AppLink
-            key={label}
-            href={href}
+            href={app.href}
             rel="noreferrer"
             className={buttonClass({ variant: 'secondary' })}
             onClick={
-              continueInApp && label === 'Abrir no Finder'
+              continueInApp
                 ? (event) => {
                     // Her place is held first (#2571); this page stays if the app does not open.
                     event.preventDefault()
-                    void continueInApp(href).then((next) => {
+                    void continueInApp(app.href).then((next) => {
+                      continuationHeld()
                       location.assign(next)
                     })
                   }
                 : undefined
             }
+          >
+            {app.label}
+          </AppLink>
+        )}
+        {app && <InstallFinder />}
+        {players.map(({ label, href }) => (
+          <AppLink
+            key={label}
+            href={href}
+            rel="noreferrer"
+            className={buttonClass({ variant: app ? 'quiet' : 'secondary' })}
           >
             {label}
           </AppLink>
