@@ -15,7 +15,8 @@ export const Route = createFileRoute(
       GET: async ({ request, params }) => {
         const year = pathYear(params.ano)
         if (year === null) return new Response(null, { status: 404 })
-        const { serveYearInReviewImage } = await import('#/platform/stats')
+        const { serveYearInReviewImage } =
+          await import('#/platform/year-in-review-image')
         return serveYearInReviewImage(request, {
           handle: params.handle,
           year,
