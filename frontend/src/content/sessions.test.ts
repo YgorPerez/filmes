@@ -11,6 +11,7 @@ import {
 } from './sessions'
 import { rateModeInput, programsInput } from '#/content/form-fields'
 import {
+  galleryHref,
   parseRatingMode,
   ratingModeHref,
   ratingModeSearch,
@@ -170,6 +171,14 @@ describe('sessions', () => {
   })
 
   describe('the mode switch (#1803)', () => {
+    it('keeps previously rated titles in the same search when entering Dar notas', () => {
+      const filters = { tipo: 'serie', q: 'cais', ordem: 'nota' } as const
+      const url = new URL(rateModeHref(filters), 'https://example.org')
+      const search = ratingModeSearch(Object.fromEntries(url.searchParams))
+      expect(ratingFilters(search)).toEqual(filters)
+      expect(exploreModeHref(search)).toBe(galleryHref(filters))
+    })
+
     it('takes Explorar to Dar notas with Já vi and Onde assistir', () => {
       expect(
         rateModeHref({
@@ -201,7 +210,9 @@ describe('sessions', () => {
         '/explorar?q=cais&genero=Drama&ordem=nota',
       )
     })
+  })
 
+  describe('the default seen filter (#1977)', () => {
     it('reads Já vi? Não as Dar notas’ default, never into Explorar (#1977)', () => {
       const implied = exploreSearch({ avaliar: '1', genero: 'Drama' })
       expect(implied).toEqual({ avaliar: 1, genero: 'Drama' })

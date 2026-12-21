@@ -1666,6 +1666,7 @@ await test('phone and TV keep the group, order and search across a switch, clear
     }
     const origin = {
       query: 'norte',
+      rating: { person: 'iara' },
       filters,
       otherFilters: saved,
       films: [{ id: 'x', title: 'Norte' }],
@@ -1683,6 +1684,8 @@ await test('phone and TV keep the group, order and search across a switch, clear
       q: 'norte',
       grupo: 'teo',
     })
+    assert.equal(cleared.rating?.person, 'iara')
+    assert.equal(cleared.back?.rating?.person, 'iara')
     assert.deepEqual(cleared.back?.filters, filters)
     assert.deepEqual(cleared.back?.films, origin.films)
     assert.deepEqual(switchGallery({ q: 'norte' }, saved).grupo, undefined)
