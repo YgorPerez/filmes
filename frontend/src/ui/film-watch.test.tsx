@@ -664,3 +664,44 @@ it.each([4, 5])(
     expect(result.current.source?.next).toBe(1)
   },
 )
+
+it('offers ambiguous audio but excludes a known mismatch after the last fresh file fails', async () => {
+  const details = [['en'], ['de', 'en'], ['de'], ['de']].map((audio, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio,
+  }))
+  let refreshed = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from, refresh } = JSON.parse(init.body) as {
+      from: number
+      refresh?: boolean
+    }
+    if (refresh) refreshed = true
+    const sourceDetails = refreshed ? details : details.slice(0, 3)
+    return Response.json({
+      ...details[from],
+      url: 'https://fixture.test/' + from,
+      sources: sourceDetails.map((d) => d.next),
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  await act(async () =>
+    result.current.replacement?.check(document.createElement('video')),
+  )
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'audioTracks', { value: [{ language: 'en' }] })
+  await act(async () => result.current.replacement?.check(video))
+  expect(result.current.vlc).toBeUndefined()
+  expect(result.current.replacement?.source.next).toBe(4)
+  await act(async () => result.current.replacement?.check())
+  expect(result.current.vlc?.files.map((d) => d.next)).toEqual([2, 4])
+})

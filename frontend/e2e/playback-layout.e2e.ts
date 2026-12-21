@@ -301,7 +301,7 @@ for (const episode of [true, false])
   for (const success of [true, false])
     test(`MKV audio without the Motor in a ${episode ? 'series' : 'film'}: ${success ? '720p success' : 'exhaustion'} @layout`, async ({
       page,
-    }) => {
+    }, info) => {
       await loginAsBruno(page)
       await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
         route.abort('connectionrefused'),
@@ -310,14 +310,48 @@ for (const episode of [true, false])
       const details = Array.from({ length: 7 }, (_, i) => ({
         next: i + 1,
         fileId: String(i + 1),
-        audio: [i ? language : 'en'],
+        audio: i === 2 ? [language, 'en'] : [i ? language : 'en'],
         resolution: i < 4 ? 1080 : 720,
         release: i ? `Title.${i}.mkv` : 'Title.mp4',
       }))
       const attempts: number[] = []
       let original: object = {}
+      let refreshed = false
+      const checks: string[] = []
       await page.route('**/api/tv/resolver', async (route) => {
-        const { from } = route.request().postDataJSON() as { from: number }
+        const { from, refresh, expectedFile, requestedAudio } = route
+          .request()
+          .postDataJSON() as {
+          from: number
+          refresh?: boolean
+          expectedFile: string
+          requestedAudio: string
+        }
+        if (refresh) {
+          expect(refreshed).toBe(false)
+          refreshed = true
+          return route.fulfill({
+            json: {
+              sources: details.map((d) => d.next),
+              sourceDetails: details,
+            },
+          })
+        }
+        if (refreshed) {
+          checks.push(expectedFile)
+          expect(requestedAudio).toBe(language)
+          if (from === 2)
+            return route.fulfill({
+              status: 451,
+              json: { error: 'file_restricted' },
+            })
+          return route.fulfill({
+            json: {
+              ...details[from],
+              url: `http://localhost:${GOOGLE_PORT}/720.mkv?temporary`,
+            },
+          })
+        }
         if (!from) original = (await (await route.fetch()).json()) as object
         else {
           attempts.push(from + 1)
@@ -370,6 +404,32 @@ for (const episode of [true, false])
             .getByRole('alert'),
         ).toContainText('indisponível')
         await expect(video).toHaveAttribute('data-original', 'yes')
+        const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+        await snap(page, info, episode ? 'vlc-exhausted' : 'vlc-film', panel)
+        await expect(
+          panel.getByText(/Talvez você precise escolher a faixa/),
+        ).toBeVisible()
+        await expect(
+          panel.getByText(/Se o VLC não retomar em 0:32/),
+        ).toBeVisible()
+        expect(checks).toEqual([])
+        const open = panel.getByRole('button', { name: 'Abrir no VLC' })
+        if (info.project.name === 'mobile') await open.tap()
+        else await open.press('Enter')
+        await expect(panel.getByText(/Acesso indisponível/)).toBeVisible()
+        expect(checks).toEqual(['3'])
+        const menu = panel.getByRole('combobox', { name: 'Fonte para o VLC' })
+        await menu.selectOption({
+          index: (await menu.locator('option').count()) - 1,
+        })
+        await open.click()
+        await expect(panel.getByText(/Se o VLC não abriu/)).toBeVisible()
+        expect(checks).toEqual(['3', '7'])
+        await expect(video).toHaveAttribute('data-original', 'yes')
+        await snap(page, info, 'vlc-return', panel)
+        await expect(
+          panel.getByRole('button', { name: 'Abrir no VLC' }),
+        ).toBeVisible()
       }
       expect(attempts).toEqual([2, 3, 4, 5, 6, 7])
       await expect(video).toHaveJSProperty('paused', true)

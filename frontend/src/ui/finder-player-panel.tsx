@@ -337,16 +337,19 @@ export function PlayerPanel({
   busy = false,
   onClose,
   footer,
+  children,
 }: {
   title: string
   groups: readonly PanelGroup[]
   /** A source is loading: the choices wait for it. */
   busy?: boolean
   onClose: () => void
+  children?: ReactNode
   footer?: ReactNode
 }) {
   return (
     <PanelFrame title={title} onClose={onClose}>
+      {children}
       {groups.map((group) => (
         <Choices
           key={group.label}
