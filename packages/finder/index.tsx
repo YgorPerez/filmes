@@ -2,6 +2,7 @@
 import './global.css'
 import {
   showAction,
+  seasonFor,
   chooseEpisode,
   caughtUpLabel,
   type ShowProgressView,
@@ -9,7 +10,6 @@ import {
 import { TvSearch } from './tv-search'
 import { cardInfo, restoreCard, returnToShelf, withProgress } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
-import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
   Catalog,
@@ -626,6 +626,7 @@ function PhoneRemote({
 }
 
 function ShowEpisodes({
+  reveal,
   chooser,
   show,
   seriesImage,
@@ -637,6 +638,7 @@ function ShowEpisodes({
   viewerProgress,
   actions,
 }: {
+  reveal: (target: View) => void
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
   actions: ReactNode
@@ -675,7 +677,7 @@ function ShowEpisodes({
   const [locked, setLocked] = useState<Profile>()
   const [choosing, setChoosing] = useState(false)
   // Android scrolls to a new focus target only after the rows have a layout.
-  const [laidOut, setLaidOut] = useState<number>()
+  const targetRef = useRef<View>(null)
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined
   const { play: primary, caughtUp } = showAction(
@@ -698,21 +700,19 @@ function ShowEpisodes({
       active = false
     }
   }, [person, show, seasons])
-  const selectedSeason =
-    seasons?.find((row) => row.number === (current ?? primary?.item.season)) ??
-    seasons?.find((row) =>
-      row.episodes.some((item) => item.code === viewer?.next),
-    ) ??
-    seasons?.[0]
-  const seasonNumber = download ? selectedSeason?.number : undefined
+  const selectedSeason = seasonFor(seasons ?? [], current, {
+    interrupted,
+    next: viewer?.next,
+  })
+  const seasonNumber = selectedSeason?.number
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return
-    let active = true
+    const controller = new AbortController()
     void client.seasons(person, show, seasonNumber).then(
       (rows) => {
         const season = rows.find((row) => row.number === seasonNumber)
-        if (active && season)
+        if (!controller.signal.aborted && season)
           setDetails(
             new Map(season.episodes.map((item) => [item.episode, item])),
           )
@@ -722,7 +722,7 @@ function ShowEpisodes({
       },
     )
     return () => {
-      active = false
+      controller.abort()
     }
   }, [person, show, seasonNumber])
   if (seasons === undefined)
@@ -767,6 +767,10 @@ function ShowEpisodes({
     )
   const counts = episodeCounts(seasons, new Set(progress?.watched))
   const chosen = selectedSeason
+  const target =
+    chosen.episodes.find((e) => e.episode === interrupted) ??
+    chosen.episodes.find((e) => e.code === viewer?.next) ??
+    chosen.episodes[0]
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
@@ -784,12 +788,12 @@ function ShowEpisodes({
           primary={!primary}
           preferred={!primary && !choosing}
           onPress={() => {
-            setLaidOut(undefined)
-            setChoosing(!choosing)
+            if (targetRef.current) reveal(targetRef.current)
+            setChoosing(true)
           }}
         >
           <Text className={primary ? label : 'text-title-s text-on-brand'}>
-            {choosing ? 'Fechar episódios' : chooseEpisode}
+            {chooseEpisode}
           </Text>
         </Choice>
       </View>
@@ -858,47 +862,20 @@ function ShowEpisodes({
       )}
       {actions}
       <EpisodePicker
-        seasons={!choosing ? [] : download ? [chosen] : seasons}
+        seasons={[chosen]}
         resume={interrupted}
-        season={(number, rows) => (
-          <View
-            key={number}
-            style={{ gap: 8 }}
-            onLayout={
-              !download && chosen.number === number
-                ? () => setLaidOut(number)
-                : undefined
-            }
-          >
-            {download ? (
-              <SeasonSelector
-                seasons={seasons}
-                chosen={chosen}
-                select={setCurrent}
-                download={download(chosen)}
-              />
-            ) : (
-              <Choice
-                selected={chosen.number === number}
-                onPress={() => setCurrent(number)}
-              >
-                <Text
-                  className={label}
-                  style={{
-                    color:
-                      chosen.number === number
-                        ? theme.color.brandInk
-                        : theme.color.fg,
-                  }}
-                >
-                  {chosen.number === number
-                    ? 'Temporada atual · '
-                    : 'Temporada '}
-                  {number}
-                </Text>
-              </Choice>
-            )}
-            {chosen.number === number && rows}
+        season={(_, rows) => (
+          <View style={{ gap: 8 }}>
+            <SeasonSelector
+              seasons={seasons}
+              chosen={chosen}
+              select={(number) => {
+                setChoosing(false)
+                setCurrent(number)
+              }}
+              download={download?.(chosen)}
+            />
+            {rows}
           </View>
         )}
         row={(item, resumed) => {
@@ -953,68 +930,21 @@ function ShowEpisodes({
                 </Text>
               </Choice>
             ))
-          if (download)
-            return (
-              <PhoneEpisode
-                key={item.episode}
-                item={details?.get(item.episode) ?? item}
-                seriesImage={seriesImage}
-                watched={watched}
-                resumed={resumed}
-                next={next}
-                mark={mark}
-                position={resumed ? resume?.position : undefined}
-                play={() => play(item, attendees)}
-                download={download(item)}
-              />
-            )
           return (
-            // One press plays the episode, as on the web and Netflix (#2103):
-            // the row is the play button, and the one she stopped in has the
-            // TV's focus.
-            <View
+            <PhoneEpisode
               key={item.episode}
-              className="flex-row flex-wrap items-center gap-2 pl-4"
-            >
-              <View className="grow basis-[200px]">
-                <Choice
-                  selected={resumed}
-                  preferred={
-                    laidOut === chosen.number &&
-                    item ===
-                      (primary?.item.season === chosen.number
-                        ? primary.item
-                        : chosen.episodes[0])
-                  }
-                  accessibilityLabel={episodePlayLabel(item, {
-                    watched,
-                    position: resumed ? resume?.position : undefined,
-                  })}
-                  onPress={() => play(item, attendees)}
-                >
-                  <Text
-                    className={label}
-                    style={{
-                      color: resumed ? theme.color.brandInk : theme.color.fg,
-                    }}
-                  >
-                    ▶ {item.code} · {item.title}
-                  </Text>
-                  {((resumed && !!resume?.position) || next) && (
-                    <Text className="text-title-s text-brand-ink">
-                      {episodeStatus(
-                        resumed ? resume?.position : undefined,
-                        next,
-                      )}
-                    </Text>
-                  )}
-                  {watched && (
-                    <Text className="text-title-s text-ok">{watchedLabel}</Text>
-                  )}
-                </Choice>
-              </View>
-              {mark}
-            </View>
+              targetRef={item === target ? targetRef : undefined}
+              preferred={choosing && item === target}
+              item={details?.get(item.episode) ?? item}
+              seriesImage={seriesImage}
+              watched={watched}
+              resumed={resumed}
+              next={next}
+              mark={mark}
+              position={resumed ? resume?.position : undefined}
+              play={() => play(item, attendees)}
+              download={download?.(item)}
+            />
           )
         }}
       />
@@ -1194,6 +1124,7 @@ function Finder() {
     return () => listener.remove()
   }, [setScreen, homeResume])
   const scroll = useRef<ScrollView>(null)
+  const filmOffset = useRef(0)
   const offset = useRef(0)
   const [shelfOffset, saveOffset] = useState({ x: 0, y: 0, index: 0 })
   const [column, rememberColumn] = useState<number>()
@@ -2529,6 +2460,22 @@ function Finder() {
                   <>
                     {film.kind === 'show' ? (
                       <ShowEpisodes
+                        reveal={(target) => {
+                          const view = scroll.current
+                          if (!view) return
+                          target.measureInWindow((_, top) =>
+                            view
+                              .getNativeScrollRef()
+                              ?.measureInWindow((_, origin) =>
+                                view.scrollTo({
+                                  y: Math.max(
+                                    0,
+                                    filmOffset.current + top - origin - 12,
+                                  ),
+                                }),
+                              ),
+                          )
+                        }}
                         key={film.id}
                         show={film.id}
                         seriesImage={film.backdrop || film.poster}
@@ -3165,11 +3112,15 @@ function Finder() {
       keyboardShouldPersistTaps="handled"
       ref={scroll}
       onScroll={
-        page === 'search'
+        page === 'film'
           ? (event) => {
-              offset.current = event.nativeEvent.contentOffset.y
+              filmOffset.current = event.nativeEvent.contentOffset.y
             }
-          : undefined
+          : page === 'search'
+            ? (event) => {
+                offset.current = event.nativeEvent.contentOffset.y
+              }
+            : undefined
       }
       key={device.television ? page : screen.kind}
       style={{ backgroundColor: canvas }}
