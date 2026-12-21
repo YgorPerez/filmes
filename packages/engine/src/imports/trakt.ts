@@ -937,6 +937,14 @@ export const traktFactCounts = (
 /** Her Trakt Fatos on Séries de TV (#514): Notas and watchlist. */
 type TraktShowCounts = Readonly<Record<'ratings' | 'watchlist', number>>
 
+const showFactChanges = (after: TraktShowCounts, before: TraktShowCounts) => ({
+  showFacts: after,
+  newShowFacts: {
+    ratings: after.ratings - before.ratings,
+    watchlist: after.watchlist - before.watchlist,
+  },
+})
+
 const traktShowCounts = (
   db: Connection,
   slug: string,
@@ -1053,11 +1061,7 @@ export const importTrakt = (
           const showsAfter = yield* traktShowCounts(db, person.slug)
           return {
             ...report,
-            showFacts: showsAfter,
-            newShowFacts: {
-              ratings: showsAfter.ratings - showsBefore.ratings,
-              watchlist: showsAfter.watchlist - showsBefore.watchlist,
-            },
+            ...showFactChanges(showsAfter, showsBefore),
             episodes,
             person: person.slug,
             file: kept.file,
@@ -1253,11 +1257,7 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
     facts: after,
     changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
     newFacts: filmFactDifference(after, before),
-    showFacts: showsAfter,
-    newShowFacts: {
-      ratings: showsAfter.ratings - showsBefore.ratings,
-      watchlist: showsAfter.watchlist - showsBefore.watchlist,
-    },
+    ...showFactChanges(showsAfter, showsBefore),
     episodes,
     attributions: [TRAKT_ATTRIBUTION],
     ...(showsFailed !== null && {
