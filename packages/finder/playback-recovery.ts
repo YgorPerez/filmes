@@ -30,6 +30,8 @@ export const RESOLVER_TIMEOUT_MS = 60_000
  * - `rules`: the title is past a child's classification.
  * - `session`: this device or browser is no longer signed in.
  * - `profile`: the profile is locked.
+ * - `playback`: the Casa does not play (#2610), or someone who watches has
+ *   not accepted the Termos de reprodução (#2611).
  * - `server`: the Finder is busy, down, or behind a gateway page.
  * - `network`: the request did not reach the Finder, or timed out.
  * - `request`: the Finder refused the request, found nothing to play, or
@@ -45,6 +47,7 @@ export type RecoveryKind =
   | 'rules'
   | 'session'
   | 'profile'
+  | 'playback'
   | 'server'
   | 'network'
   | 'request'
@@ -59,13 +62,16 @@ export type RecoveryKind =
  * - `casa`: the Casa's page, where its account and key are: on Android,
  *   Administrar a Casa.
  * - `signin`: the login again: /entrar on the web, the app's start on
- *   Android. */
+ *   Android.
+ * - `terms`: the Termos de reprodução of who watched, on this device: the
+ *   web's dialog, the app's terms screen on Android. */
 export type RecoveryAction =
   | 'sources'
   | 'settings'
   | 'retry'
   | 'casa'
   | 'signin'
+  | 'terms'
 
 export type Recovery = {
   kind: RecoveryKind
@@ -82,6 +88,7 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   retry: 'Tentar novamente',
   casa: 'Abrir a Casa',
   signin: 'Entrar de novo',
+  terms: 'Ver os termos',
 }
 
 const KINDS: Record<string, RecoveryKind> = {
@@ -96,6 +103,8 @@ const KINDS: Record<string, RecoveryKind> = {
   age_rating: 'rules',
   unauthorized: 'session',
   locked: 'profile',
+  playback_off: 'playback',
+  playback_terms: 'playback',
   busy: 'server',
   unavailable: 'server',
   gateway_error: 'server',
@@ -165,6 +174,11 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
   locked: [
     'Este perfil está bloqueado. Desbloqueie o perfil e tente novamente.',
     ['retry'],
+  ],
+  playback_off: ['A reprodução não está liberada nesta Casa.', []],
+  playback_terms: [
+    'Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho.',
+    ['terms'],
   ],
   busy: [
     'Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente.',

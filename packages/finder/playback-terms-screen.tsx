@@ -3,6 +3,7 @@ import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { alert, body, heading } from './cinema'
 import type { PlaybackTerms } from './client'
+import { PLAYBACK_TERMS_COPY as COPY } from './playback-terms-copy'
 
 // The Termos de reprodução (#2611) on the phone and the TV: the first play of
 // a profile that has not accepted them opens this screen in place of the
@@ -10,19 +11,20 @@ import type { PlaybackTerms } from './client'
 // remote's and the phone's back, return with nothing played. On the TV the
 // focus starts on Aceito, and the two choices sit side by side for the D-pad.
 
-const FAILED = 'Não foi possível registrar o aceite. Tente de novo.'
-
 type Asking = {
-  /** The play, as the native player takes it. */
-  body: string
   person: string
   household: string
   terms: PlaybackTerms
+  /** What goes on once she accepts. */
+  after: () => void
 }
 
 /** The terms the Casa's profiles still have to accept (`known`, from the
- * profiles' answer), and `watch`, which opens the player or else asks them
- * first. Accepting records them and opens the same play. */
+ * profiles' answer); `watch`, which opens the player or else asks them
+ * first: each profile that watches and has not accepted, one at a time, as
+ * the server asks all of them; and `ask`, the same for one profile before
+ * something else that plays (the phone's Assistir na TV). Accepting records
+ * them and goes on. */
 export function usePlaybackTerms(
   open: (body: string) => void,
   record: (household: string, person: string, version: number) => Promise<void>,
@@ -32,29 +34,51 @@ export function usePlaybackTerms(
   const known = useCallback((next?: PlaybackTerms) => {
     terms.current = next
   }, [])
+  /** Asks each of `people` still pending, one at a time, then `then`. */
+  const ask = useCallback(function ask(
+    household: string,
+    people: readonly string[],
+    then: () => void,
+  ) {
+    const current = terms.current
+    const person = people.find((p) => current?.pending.includes(p))
+    if (!current || !person) return then()
+    setAsking({
+      person,
+      household,
+      terms: current,
+      after: () => ask(household, people, then),
+    })
+  }, [])
   const watch = useCallback(
     (body: string) => {
-      const { chooser, household } = JSON.parse(body) as {
+      const { attendees, chooser, household } = JSON.parse(body) as {
+        attendees?: string[]
         chooser?: string
         household?: string
       }
-      const current = terms.current
-      if (!current || !chooser || !household) return open(body)
-      if (!current.pending.includes(chooser)) return open(body)
-      setAsking({ body, person: chooser, household, terms: current })
+      if (!household) return open(body)
+      ask(household, attendees ?? (chooser ? [chooser] : []), () => open(body))
     },
-    [open],
+    [open, ask],
   )
   const accept = async () => {
     if (!asking) return
-    const { body, person, household, terms: shown } = asking
+    const { person, household, terms: shown, after } = asking
     await record(household, person, shown.version)
     const pending = shown.pending.filter((p) => p !== person)
     terms.current = pending.length ? { ...shown, pending } : undefined
     setAsking(undefined)
-    open(body)
+    after()
   }
-  return { known, watch, asking, accept, decline: () => setAsking(undefined) }
+  return {
+    known,
+    watch,
+    ask,
+    asking,
+    accept,
+    decline: () => setAsking(undefined),
+  }
 }
 
 export function PlaybackTermsScreen({
@@ -92,7 +116,7 @@ export function PlaybackTermsScreen({
         <Text className={heading} accessibilityRole="header">
           {terms.title}
         </Text>
-        <Text className={body}>Perfil: {name}</Text>
+        <Text className={body}>{COPY.profile(name)}</Text>
         {terms.text.map((line) => (
           <Text key={line} className={body}>
             {line}
@@ -100,15 +124,15 @@ export function PlaybackTermsScreen({
         ))}
         {failed && (
           <Text className={alert} accessibilityRole="alert">
-            {FAILED}
+            {COPY.failed}
           </Text>
         )}
         <View className="flex-row flex-wrap gap-3">
           <Choice primary preferred={tv} onPress={agree}>
-            <Text className={label}>{busy ? 'Registrando…' : 'Aceito'}</Text>
+            <Text className={label}>{busy ? COPY.recording : COPY.accept}</Text>
           </Choice>
           <Choice onPress={decline}>
-            <Text className={label}>Agora não</Text>
+            <Text className={label}>{COPY.decline}</Text>
           </Choice>
         </View>
       </ScrollView>

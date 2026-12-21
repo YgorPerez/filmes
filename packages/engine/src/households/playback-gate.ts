@@ -3,16 +3,16 @@ import { Effect } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { casefold } from '../compat/text.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { AccountAccess } from '../runtime/Run.ts'
-import { engineError, Today } from '../runtime/EngineError.ts'
+import { AccountAccess, Run } from '../runtime/Run.ts'
+import { engineError } from '../runtime/EngineError.ts'
 import { PLAYBACK_TERMS } from '../people/terms.ts'
 import { readHouseholdFile, readHouseholds } from './Household.ts'
 
 // Reprodução liberada (#2610): only a Casa an admin enabled gets playback sources. The mark is a row of
 // `household_playback` in users.sqlite, outside the Casa's document, so no member turns it on. `playbackGate` is the
 // one check every source resolution passes (through `playbackCredential`) and the clients read to show the play
-// action. Its second condition is the Termos de reprodução (#2611): who plays accepted the version in force, on the
-// Conta that answers for her (`answering`).
+// action. Its second condition is the Termos de reprodução (#2611): each Pessoa who plays accepted the version in
+// force, on a Conta that answers for her (`responsibleAccounts`).
 
 const enabledOn = (db: DatabaseSync, household: string) => {
   const row = db
@@ -22,7 +22,7 @@ const enabledOn = (db: DatabaseSync, household: string) => {
 }
 
 /** The Contas that answer for a Pessoa: her own, else the ones that keep her (a profile with no Conta of its own). */
-const answering = (db: DatabaseSync, person: string): string[] => {
+const responsibleAccounts = (db: DatabaseSync, person: string): string[] => {
   const own = db.prepare('SELECT id FROM accounts WHERE person = ?').get(person)
   if (own !== undefined) return [String(own['id'])]
   return db
@@ -33,61 +33,81 @@ const answering = (db: DatabaseSync, person: string): string[] => {
     .map((row) => String(row['account']))
 }
 
-/** Whether a Conta that answers for her accepted the Termos de reprodução in force. A Pessoa no Conta answers for
- * has no one to ask: the fixture's Pessoas of before sign-up, never one made in the app. */
-const termsAccepted = (db: DatabaseSync, person: string) => {
-  const accounts = answering(db, person)
-  if (accounts.length === 0) return true
-  return accounts.some((account) => {
-    const row = db
-      .prepare('SELECT playback_terms_version FROM accounts WHERE id = ?')
-      .get(account)
-    const version = row?.['playback_terms_version']
-    return typeof version === 'number' && version >= PLAYBACK_TERMS.version
-  })
+const acceptedOn = (db: DatabaseSync, account: string) => {
+  const version = db
+    .prepare('SELECT playback_terms_version FROM accounts WHERE id = ?')
+    .get(account)?.['playback_terms_version']
+  return typeof version === 'number' && version >= PLAYBACK_TERMS.version
 }
 
-/** Whether the Casa may play: `off` until an admin enabled it, then `terms` while `player` has not accepted the
- * Termos de reprodução in force, else `open`. Without a player, only the Casa counts: whether it shows the play
+/** Whether a Conta that answers for her accepted the Termos de reprodução in force. A Pessoa no Conta answers for
+ * counts on the Conta that asks (`requester`); with none (a paired device, a script) she has no one to ask: the
+ * fixture's Pessoas of before sign-up, never one made in the app. */
+const termsAccepted = (
+  db: DatabaseSync,
+  person: string,
+  requester: string | null,
+) => {
+  const own = responsibleAccounts(db, person)
+  const accounts = own.length > 0 || requester === null ? own : [requester]
+  return accounts.length === 0 || accounts.some((a) => acceptedOn(db, a))
+}
+
+/** Whether the Casa may play: `off` until an admin enabled it, then `terms` while one of `players` has not accepted
+ * the Termos de reprodução in force, else `open`. Without players, only the Casa counts: whether it shows the play
  * action, where the play itself asks for the terms. */
 export type PlaybackGate = 'open' | 'off' | 'terms'
 
-export const playbackGate = (household: string, player?: string) =>
-  readAccounts((db): PlaybackGate => {
+export const playbackGate = Effect.fnUntraced(function* (
+  household: string,
+  players: readonly string[] = [],
+) {
+  const requester = (yield* AccountAccess)?.account ?? null
+  return yield* readAccounts((db): PlaybackGate => {
     if (enabledOn(db, household) === null) return 'off'
-    return player === undefined || termsAccepted(db, player) ? 'open' : 'terms'
+    return players.every((person) => termsAccepted(db, person, requester))
+      ? 'open'
+      : 'terms'
   })
+})
 
-/** The refusal of a Casa the gate keeps closed. */
-export const playbackClosed = () =>
-  engineError(
-    'invalid_usage',
-    'A reprodução não está liberada nesta Casa.',
-    'playback_off',
-  )
+/** The refusals of a gate that is not open, by its state. */
+const PLAYBACK_REFUSALS = {
+  off: 'A reprodução não está liberada nesta Casa.',
+  terms: 'Aceite os Termos de reprodução antes de assistir.',
+} as const
 
 /** The refusal of a gate that is not open. */
-export const playbackRefusal = (gate: Exclude<PlaybackGate, 'open'>) =>
-  gate === 'off'
-    ? playbackClosed()
-    : engineError(
-        'invalid_usage',
-        'Aceite os Termos de reprodução antes de assistir.',
-        'playback_terms',
-      )
+const playbackRefusal = (gate: Exclude<PlaybackGate, 'open'>) =>
+  engineError(
+    'invalid_usage',
+    PLAYBACK_REFUSALS[gate],
+    gate === 'off' ? 'playback_off' : 'playback_terms',
+  )
+
+/** Fails with the gate's refusal unless it is open for `players`. */
+export const requirePlayback = Effect.fnUntraced(function* (
+  household: string,
+  players: readonly string[] = [],
+) {
+  const gate = yield* playbackGate(household, players)
+  if (gate !== 'open') return yield* playbackRefusal(gate)
+})
 
 /** Records that `person` accepted the Termos de reprodução of `version`, today, on each Conta that answers for her:
- * her own, or the ones that keep a profile with no Conta of its own. Only the version in force is accepted. The
- * caller checked that she plays in the Casa (`acceptPlaybackTerms`). */
+ * her own, or the ones that keep a profile with no Conta of its own, else the Conta that asks. Only the version in
+ * force is accepted. The caller checked that she plays in the Casa (`acceptPlaybackTerms`). */
 export const recordPlaybackTerms = Effect.fnUntraced(function* (input: {
   readonly person: string
   readonly version: number
 }) {
   if (input.version !== PLAYBACK_TERMS.version)
     return yield* playbackRefusal('terms')
-  const today = yield* (yield* Today).date
+  const { today } = yield* Run
+  const requester = (yield* AccountAccess)?.account
   const accounts = yield* writeAccounts((db) => {
-    const found = answering(db, input.person)
+    const own = responsibleAccounts(db, input.person)
+    const found = own.length || requester === undefined ? own : [requester]
     const update = db.prepare(
       'UPDATE accounts SET playback_terms_version = ?, playback_terms_on = ? WHERE id = ?',
     )
@@ -110,7 +130,7 @@ export const playbackTermsOf = (household: string, people: readonly string[]) =>
       ? null
       : {
           ...PLAYBACK_TERMS,
-          pending: people.filter((person) => !termsAccepted(db, person)),
+          pending: people.filter((person) => !termsAccepted(db, person, null)),
         },
   )
 
@@ -165,7 +185,7 @@ export const setHouseholdPlayback = Effect.fnUntraced(function* (input: {
       'unknown_household',
       `nenhuma Casa '${input.household}'`,
     )
-  const today = yield* (yield* Today).date
+  const { today } = yield* Run
   yield* writeAccounts((db) =>
     input.enabled
       ? db

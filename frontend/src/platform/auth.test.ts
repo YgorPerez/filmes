@@ -631,6 +631,47 @@ describe('auth', () => {
     })
   })
 
+  describe('the sign-ups’ IP summaries, swept (#2531)', () => {
+    it('sweeps nothing, and makes no database, before the first login (#2531)', () => {
+      const missing = join(
+        mkdtempSync(join(tmpdir(), 'auth-')),
+        'not-yet',
+        'auth.sqlite',
+      )
+      const { engine } = setup()
+      const fresh = new Auth({
+        databasePath: missing,
+        accounts: consentingAccounts(engine),
+      })
+      expect(() => fresh.sweepSignUps()).not.toThrow()
+      expect(existsSync(missing)).toBe(false)
+    })
+
+    it('keeps no IP summary past its hour, with no sign-up to clear it (#2531)', async () => {
+      let now = Date.UTC(2026, 10, 20, 12)
+      const { auth, googleReturn, request, databasePath, setIdentity } = setup({
+        now: () => now,
+      })
+      setIdentity({ email: 'nova@example.org', email_verified: true })
+      await googleReturn((await request('/auth/google'))!, '', '203.0.113.7')
+      const summaries = () => {
+        const db = openAuthDatabase(databasePath)
+        try {
+          return db.prepare('SELECT COUNT(*) AS n FROM sign_ups').get()?.n
+        } finally {
+          db.close()
+        }
+      }
+      expect(summaries()).toBe(1)
+      now += 59 * 60 * 1000
+      auth.sweepSignUps()
+      expect(summaries()).toBe(1)
+      now += 60 * 1000
+      auth.sweepSignUps()
+      expect(summaries()).toBe(0)
+    })
+  })
+
   describe('the MCP connector’s login, sign-ups by IP (#527)', () => {
     it('counts its new accounts with the web’s, and refuses one past the limit', async () => {
       const { request, googleReturn, connectorCode, setIdentity } = setup()

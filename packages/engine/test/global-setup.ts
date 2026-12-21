@@ -31,14 +31,8 @@ import {
 } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { Effect } from 'effect'
-import { DatabaseSync } from 'node:sqlite'
-import {
-  DataStore,
-  ENGINE_AUTHOR,
-  makeEngine,
-  playbackGate,
-  rebuild,
-} from '../src/index.ts'
+import { DataStore, ENGINE_AUTHOR, makeEngine, rebuild } from '../src/index.ts'
+import { writeAccounts } from '../src/data/DataStore.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY, ROOT } from './paths.ts'
 
 /** What the fixture is built from, relative to the repo root. */
@@ -142,8 +136,9 @@ async function buildUsers(work: string, usersDb: string): Promise<void> {
   }
 }
 
-/** The fixture's Casa, let play in the users.sqlite of each store: the
- * engine opens (and migrates) the file, then the row goes in. */
+/** The fixture's Casa, let play in the users.sqlite of each store, as the
+ * migration lets play a Casa that played before the gate: the row goes in
+ * through the DataStore, since no admin is in the fixture to set it. */
 async function letPlay(work: string, users: Record<string, string>) {
   const engine = makeEngine({
     FILMES_CONFIG: join(work, 'config'),
@@ -154,21 +149,17 @@ async function letPlay(work: string, users: Record<string, string>) {
     ...users,
   })
   try {
-    const outcome = await engine.run(playbackGate(PLAYING_HOUSEHOLD))
+    const outcome = await engine.run(
+      writeAccounts((db) =>
+        db
+          .prepare('INSERT INTO household_playback VALUES (?, ?)')
+          .run(PLAYING_HOUSEHOLD, FIXTURE_TODAY),
+      ),
+    )
     if (outcome.exitCode !== 0)
       throw new Error(`users.sqlite: ${JSON.stringify(outcome.output)}`)
   } finally {
     await engine.dispose()
-  }
-  const path = users.FILMES_USERS_DB ?? join(work, 'filmes-users.sqlite')
-  const db = new DatabaseSync(path)
-  try {
-    db.prepare('INSERT INTO household_playback VALUES (?, ?)').run(
-      PLAYING_HOUSEHOLD,
-      FIXTURE_TODAY,
-    )
-  } finally {
-    db.close()
   }
 }
 

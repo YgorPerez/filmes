@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   accountConsent,
@@ -8,6 +7,7 @@ import {
   signIn,
   TERMS,
 } from '../../src/index.ts'
+import { setAccountRow } from '../data/accounts.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 
 // The sign-up step (#2534): a Conta declares she is 18 or older and accepts
@@ -137,16 +137,12 @@ describe('the sign-up step', () => {
 const profileOf = (fixture: Fixture, person: string) =>
   fixture.ok(publicProfile({ handle: person, viewer: person }))
 
-const beforeTheChoice = (fixture: Fixture, account: string) => {
-  const db = new DatabaseSync(fixture.usersDb)
-  try {
-    db.prepare('UPDATE accounts SET visibility_on = NULL WHERE id = ?').run(
-      account,
-    )
-  } finally {
-    db.close()
-  }
-}
+const beforeTheChoice = (fixture: Fixture, account: string) =>
+  setAccountRow(
+    fixture,
+    'UPDATE accounts SET visibility_on = NULL WHERE id = ?',
+    account,
+  )
 
 test.each([
   ['public' as const, { public: true, showHistory: true }],
@@ -187,7 +183,7 @@ test('a Conta that accepted the Termos before the choice is asked only the choic
     }),
   )
   // As a Conta of before #2535: her age and the Termos, and no choice.
-  beforeTheChoice(fixture, lia.account)
+  await beforeTheChoice(fixture, lia.account)
   expect(await fixture.ok(accountLogin(lia.account))).toBeNull()
   expect(await fixture.ok(accountConsent(lia.account))).toMatchObject({
     missing: ['visibility'],

@@ -7,7 +7,8 @@
     "settings": "Você › Reprodução",
     "retry": "Tentar novamente",
     "casa": "Abrir a Casa",
-    "signin": "Entrar de novo"
+    "signin": "Entrar de novo",
+    "terms": "Ver os termos"
   },
   "position": {
     "message": "Não deu para carregar onde você parou. O progresso salvo continua guardado.",
@@ -197,6 +198,22 @@
       "message": "Este título passa da classificação do perfil infantil.",
       "actions": [],
       "details": "Detalhes: age_rating"
+    },
+    {
+      "error": "playback_off",
+      "status": 403,
+      "kind": "playback",
+      "message": "A reprodução não está liberada nesta Casa.",
+      "actions": [],
+      "details": "Detalhes: playback_off · HTTP 403"
+    },
+    {
+      "error": "playback_terms",
+      "status": 403,
+      "kind": "playback",
+      "message": "Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho.",
+      "actions": ["terms"],
+      "details": "Detalhes: playback_terms · HTTP 403"
     },
     {
       "error": "something_new",

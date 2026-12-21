@@ -395,8 +395,11 @@ export function FilmPlayer({
       <ViewingOutcome player={player} viewing={viewing} playback={props} />
       <PlaybackTerms
         open={player.failure?.terms === true}
-        onAccept={async (version) => {
-          await acceptPlaybackTerms(props, version)
+        people={props.shared?.viewers ?? [{ person: props.person }]}
+        onAccept={(version, person) =>
+          acceptPlaybackTerms(props, version, person)
+        }
+        onAccepted={() => {
           player.dismissFailure()
           void player.play(0)
         }}

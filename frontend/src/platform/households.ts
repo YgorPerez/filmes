@@ -1854,9 +1854,14 @@ async function submitDeviceRequest(
   )
 }
 
+/** The gate's refusals (#2610, #2611), which the clients show as they are. */
+const gateRefusal = (reason?: string) =>
+  reason === 'playback_off' || reason === 'playback_terms'
+
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
-  if (PLAYBACK_REFUSALS.has(done.output.error.reason ?? ''))
+  const { reason } = done.output.error
+  if (reason === 'profile_locked' || gateRefusal(reason))
     return playbackDenied(done.output.error)
   switch (done.output.error.code) {
     case 'unknown_household':
@@ -2780,10 +2785,6 @@ async function debridPlayback(
     })) ?? viaDebrid
   )
 }
-/** The profile that chose the play, when the body names one. */
-const chooserOf = ({ chooser }: Record<string, unknown>) =>
-  typeof chooser === 'string' ? chooser : undefined
-
 async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -2798,7 +2799,7 @@ async function sourceAnswer(
   // Resolving asks the Termos de reprodução too (#2611); listing does not.
   const authorizePlayback = () =>
     engine.run(
-      playCredential(household, attendees, token, session, chooserOf(body)),
+      playCredential(household, attendees, token, session),
       owner ? { owner: owner.person } : undefined,
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
@@ -3098,18 +3099,9 @@ function playbackOptions(
   }
 }
 
-/** The refusals a player tells apart: a locked profile, a Casa that does not
- * play (#2610) and the Termos de reprodução still to accept (#2611). */
-const PLAYBACK_REFUSALS: ReadonlySet<string> = new Set([
-  'profile_locked',
-  'playback_off',
-  'playback_terms',
-])
-
 function playbackDenied({ code, reason }: { code: string; reason?: string }) {
   if (reason === 'profile_locked') return response({ error: 'locked' }, 403)
-  if (reason === 'playback_off' || reason === 'playback_terms')
-    return response({ error: reason }, 403)
+  if (gateRefusal(reason)) return response({ error: reason }, 403)
   if (code === 'invalid_usage' || code === 'closed_session') return invalid()
   return ['not_found', 'unknown_household'].includes(code)
     ? response({ error: 'unauthorized' }, 401)
