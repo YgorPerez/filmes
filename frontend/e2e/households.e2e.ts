@@ -14,6 +14,7 @@ import {
 import {
   callPresente,
   engineRun,
+  letPlay,
   expect,
   loginAs,
   loginAsBruno,
@@ -25,6 +26,7 @@ import {
   snap,
   tab,
   test,
+  pastSignUpStep,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -133,7 +135,8 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     section.getByRole('link', { name: 'Pegar a chave no TorBox' }),
   ).toBeVisible()
 
-  // Only a TV paired with the Casa gets the key back.
+  // Only a TV paired with the Casa gets the key back, once the Casa plays.
+  letPlay(slug)
   const tv = await engineRun((engine) =>
     engine.run(pairTv(slug), { owner: 'bruno' }),
   )
@@ -325,6 +328,7 @@ test('the TV QR survives Google login and the Casa can disconnect the TV', async
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await expect(page.getByLabel('Código da TV')).toHaveValue(code)
   await expect(
     page.getByLabel('É uma Android TV ou Fire TV Stick'),

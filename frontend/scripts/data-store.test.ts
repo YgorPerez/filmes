@@ -6,8 +6,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vite-plus/test'
-import { makeEngine, signIn, type SchemaMigration } from '@filmes/engine'
+import { makeEngine, type SchemaMigration } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../packages/engine/test/consent.ts'
 import { runDataStore } from './data-store.ts'
 
 const git = (cwd: string, ...args: string[]) => {
@@ -138,7 +139,7 @@ describe('one-off data transfer', () => {
     })
     for (const who of ['bruno', 'vera', 'iara'])
       await engine.run(
-        signIn({ sub: who, email: `${who}@example.org`, name: who }),
+        signedUp({ sub: who, email: `${who}@example.org`, name: who }),
       )
     await engine.dispose()
     const social = (...argv: string[]) =>

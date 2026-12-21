@@ -1,6 +1,7 @@
 {
   "name": "filmes",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "prepare": "effect-tsgo patch --typescript --oxlint",

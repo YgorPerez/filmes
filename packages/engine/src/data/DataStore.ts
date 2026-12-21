@@ -217,6 +217,53 @@ const USERS_MIGRATIONS: readonly string[] = [
   ALTER TABLE catalog_additions ADD COLUMN year INTEGER;
   ALTER TABLE catalog_additions ADD COLUMN poster TEXT;
   `,
+  // The sign-up step (#2534): the day the Conta declared she is 18 or
+  // older, and the version of the Termos she accepted, with its day. A
+  // Conta of before it has none, and confirms on her next visit.
+  `
+  ALTER TABLE accounts ADD COLUMN adult_on TEXT;
+  ALTER TABLE accounts ADD COLUMN terms_version INTEGER;
+  ALTER TABLE accounts ADD COLUMN terms_on TEXT;
+  `,
+  // The Visibilidade of the sign-up step (#2535): the day the Conta chose a
+  // public or a private Perfil. A Conta of before it chooses on her next
+  // visit, even with the Termos accepted.
+  `
+  ALTER TABLE accounts ADD COLUMN visibility_on TEXT;
+  `,
+  // Reprodução liberada (#2610): the Casas an admin let play. The Casas
+  // that played before it stay on: one with a debrid key, or one a
+  // Pessoa's document records a playback position in (`household: <slug>`
+  // is only written there, in a flow mapping or a block). In the git store
+  // the documents are not here, so only the debrid key counts. Their day is
+  // the day of the decision (2026-12-21), a constant: a migration's text is
+  // checksummed on every open, so it cannot take Today, and the day they
+  // first played is not recorded anywhere.
+  `
+  CREATE TABLE household_playback (
+    household TEXT PRIMARY KEY,
+    enabled_on TEXT NOT NULL
+  ) STRICT;
+  INSERT INTO household_playback (household, enabled_on)
+  SELECT household, '2026-12-21' FROM household_debrid;
+  INSERT OR IGNORE INTO household_playback (household, enabled_on)
+  SELECT slug, '2026-12-21' FROM (
+    SELECT substr(path, 12, length(path) - 14) AS slug
+    FROM documents WHERE path LIKE 'households/%.md'
+  )
+  WHERE EXISTS (
+    SELECT 1 FROM documents, (SELECT ',' AS ending UNION SELECT '}' UNION SELECT char(10))
+    WHERE path LIKE 'people/%.md'
+      AND instr(CAST(body AS TEXT), 'playback_positions:') > 0
+      AND instr(CAST(body AS TEXT), 'household: ' || slug || ending) > 0
+  );
+  `,
+  // The Termos de reprodução (#2611): the version the Conta accepted last,
+  // and the day. A Conta of before them is asked at her next play.
+  `
+  ALTER TABLE accounts ADD COLUMN playback_terms_version INTEGER;
+  ALTER TABLE accounts ADD COLUMN playback_terms_on TEXT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

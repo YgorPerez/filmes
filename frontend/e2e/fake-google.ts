@@ -281,7 +281,9 @@ function serveClip(
  * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
  * commentary at 1320 Hz, which this Chrome cannot play as they are.
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
- * subtitle sync by the audio, #2641). */
+ * subtitle sync by the audio, #2641).
+ * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
+ * German AAC. */
 const CLIPS = new Set([
   '/fixture.webm',
   '/fixture-96.webm',
@@ -291,6 +293,7 @@ const CLIPS = new Set([
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',
   '/dialogue.webm',
+  '/sustained.mkv',
 ])
 
 async function handle(request: IncomingMessage, response: ServerResponse) {

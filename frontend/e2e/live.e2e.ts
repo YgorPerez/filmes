@@ -20,6 +20,7 @@ import {
   test,
   loginAsBruno,
   snap,
+  pastSignUpStep,
 } from './support'
 
 test.describe.configure({ mode: 'default' })
@@ -889,6 +890,7 @@ test('a phone signs in with Google and chooses a Casa on the same device', async
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await page.getByRole('combobox', { name: 'Casa' }).selectOption(household)
   await snap(page, info, 'phone-casa')
   await expect(page.getByLabel('Código do celular')).toHaveValue(code)

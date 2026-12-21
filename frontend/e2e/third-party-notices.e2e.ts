@@ -50,3 +50,56 @@ test('a visitor reads the media libraries’ licenses from the credits', async (
     ac3.getByText(/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/),
   ).toBeVisible()
 })
+
+// AGPL §13 (#2536): whoever uses the site reaches its source from the credits,
+// which also say the tags derived from Wikipedia plots are CC BY-SA.
+test('a visitor finds the source code and its licence on the credits', async ({
+  page,
+}) => {
+  await page.goto('/creditos')
+  const source = page.getByRole('region', { name: 'Código-fonte' })
+  await expect(source.getByText(/AGPL-3\.0/)).toBeVisible()
+  await expect(source.getByText(/GPLv3/)).toBeVisible()
+  await expect(
+    source.getByRole('link', { name: 'Código-fonte no GitHub' }),
+  ).toHaveAttribute('href', 'https://github.com/YgorPerez/filmes')
+  await expect(
+    page
+      .getByRole('list', { name: 'Fontes' })
+      .getByText(/tags .*CC BY-SA 4\.0/),
+  ).toBeVisible()
+})
+
+// The playback's sources (#2537): the subtitle sources, DeepL and IntroDB
+// are linked with what their terms ask, and IMDb's line is the statement its
+// non-commercial datasets' licence asks for.
+test('a visitor finds the playback sources and IMDb’s statement on the credits', async ({
+  page,
+}) => {
+  await page.goto('/creditos')
+  const sources = page.getByRole('list', { name: 'Fontes' })
+  for (const [name, href] of [
+    ['OpenSubtitles', 'https://www.opensubtitles.com'],
+    ['Subdl', 'https://subdl.com'],
+    ['SubSource', 'https://subsource.net'],
+    ['DeepL', 'https://www.deepl.com'],
+    ['IntroDB', 'https://introdb.app'],
+  ])
+    await expect(
+      sources.getByRole('heading', { level: 2 }).getByRole('link', {
+        name,
+        exact: true,
+      }),
+    ).toHaveAttribute('href', href)
+  await expect(sources.getByText(/“traduzida · DeepL”/)).toBeVisible()
+  await expect(
+    sources.getByText(
+      'Contains data from IntroDB (introdb.app), available under the ODbL.',
+    ),
+  ).toBeVisible()
+  await expect(
+    sources.getByText(
+      'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
+    ),
+  ).toBeVisible()
+})

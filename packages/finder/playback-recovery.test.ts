@@ -38,6 +38,8 @@ const CASES: Case[] = [
   { error: 'invalid_key' },
   { error: 'file_restricted', status: 451, others: true },
   { error: 'age_rating' },
+  { error: 'playback_off', status: 403 },
+  { error: 'playback_terms', status: 403 },
   { error: 'something_new', status: 500 },
   { episode: true },
   { error: 'addon_throttled', status: 502 },

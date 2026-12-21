@@ -20,8 +20,10 @@ import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as PerfisRouteImport } from './routes/perfis'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
@@ -30,6 +32,8 @@ import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
+import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
+import { Route as AceiteExcluirContaRouteImport } from './routes/aceite/excluir-conta'
 import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
@@ -178,6 +182,11 @@ const PerfisRoute = PerfisRouteImport.update({
   path: '/perfis',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReivindicarRoute = ReivindicarRouteImport.update({
   id: '/reivindicar',
   path: '/reivindicar',
@@ -186,6 +195,11 @@ const ReivindicarRoute = ReivindicarRouteImport.update({
 const SaudeRoute = SaudeRouteImport.update({
   id: '/saude',
   path: '/saude',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TraktRoute = TraktRouteImport.update({
@@ -227,6 +241,16 @@ const OwnerVoceRoute = OwnerVoceRouteImport.update({
   id: '/voce',
   path: '/voce',
   getParentRoute: () => OwnerRoute,
+} as any)
+const AceiteIndexRoute = AceiteIndexRouteImport.update({
+  id: '/aceite/',
+  path: '/aceite/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AceiteExcluirContaRoute = AceiteExcluirContaRouteImport.update({
+  id: '/aceite/excluir-conta',
+  path: '/aceite/excluir-conta',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AvataresSplatRoute = AvataresSplatRouteImport.update({
   id: '/avatares/$',
@@ -729,8 +753,10 @@ export interface FileRoutesByFullPath {
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
@@ -739,6 +765,7 @@ export interface FileRoutesByFullPath {
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -758,6 +785,7 @@ export interface FileRoutesByFullPath {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
+  '/aceite/': typeof AceiteIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -843,8 +871,10 @@ export interface FileRoutesByTo {
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
@@ -853,6 +883,7 @@ export interface FileRoutesByTo {
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -872,6 +903,7 @@ export interface FileRoutesByTo {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
+  '/aceite': typeof AceiteIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
   '/fila': typeof FilaIndexRoute
@@ -960,8 +992,10 @@ export interface FileRoutesById {
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
@@ -970,6 +1004,7 @@ export interface FileRoutesById {
   '/_owner/reproducao': typeof OwnerReproducaoRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -989,6 +1024,7 @@ export interface FileRoutesById {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
+  '/aceite/': typeof AceiteIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -1077,8 +1113,10 @@ export interface FileRouteTypes {
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
     | '/chegou'
     | '/dica'
@@ -1087,6 +1125,7 @@ export interface FileRouteTypes {
     | '/reproducao'
     | '/tv'
     | '/voce'
+    | '/aceite/excluir-conta'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1106,6 +1145,7 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
+    | '/aceite/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -1191,8 +1231,10 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/meus-dados.zip'
     | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
     | '/chegou'
     | '/dica'
@@ -1201,6 +1243,7 @@ export interface FileRouteTypes {
     | '/reproducao'
     | '/tv'
     | '/voce'
+    | '/aceite/excluir-conta'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1220,6 +1263,7 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
+    | '/aceite'
     | '/exportar'
     | '/feedback'
     | '/fila'
@@ -1307,8 +1351,10 @@ export interface FileRouteTypes {
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
     | '/_owner/chegou'
     | '/_owner/dica'
@@ -1317,6 +1363,7 @@ export interface FileRouteTypes {
     | '/_owner/reproducao'
     | '/_owner/tv'
     | '/_owner/voce'
+    | '/aceite/excluir-conta'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1336,6 +1383,7 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
+    | '/aceite/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -1424,9 +1472,12 @@ export interface RootRouteChildren {
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   PerfisRoute: typeof PerfisRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   ReivindicarRoute: typeof ReivindicarRoute
   SaudeRoute: typeof SaudeRoute
+  TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
+  AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
   AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
@@ -1444,6 +1495,7 @@ export interface RootRouteChildren {
   NomeIdRoute: typeof NomeIdRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   SerieIdRoute: typeof SerieIdRoute
+  AceiteIndexRoute: typeof AceiteIndexRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
@@ -1557,6 +1609,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PerfisRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reivindicar': {
       id: '/reivindicar'
       path: '/reivindicar'
@@ -1569,6 +1628,13 @@ declare module '@tanstack/react-router' {
       path: '/saude'
       fullPath: '/saude'
       preLoaderRoute: typeof SaudeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/trakt': {
@@ -1626,6 +1692,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/voce'
       preLoaderRoute: typeof OwnerVoceRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/aceite/': {
+      id: '/aceite/'
+      path: '/aceite'
+      fullPath: '/aceite/'
+      preLoaderRoute: typeof AceiteIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aceite/excluir-conta': {
+      id: '/aceite/excluir-conta'
+      path: '/aceite/excluir-conta'
+      fullPath: '/aceite/excluir-conta'
+      preLoaderRoute: typeof AceiteExcluirContaRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/avatares/$': {
       id: '/avatares/$'
@@ -2415,9 +2495,12 @@ const rootRouteChildren: RootRouteChildren = {
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   PerfisRoute: PerfisRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   ReivindicarRoute: ReivindicarRoute,
   SaudeRoute: SaudeRoute,
+  TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
+  AceiteExcluirContaRoute: AceiteExcluirContaRoute,
   AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
@@ -2436,6 +2519,7 @@ const rootRouteChildren: RootRouteChildren = {
   NomeIdRoute: NomeIdRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   SerieIdRoute: SerieIdRoute,
+  AceiteIndexRoute: AceiteIndexRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,

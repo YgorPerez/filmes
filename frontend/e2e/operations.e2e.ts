@@ -180,3 +180,41 @@ test('the admin replays the Sessions in the worker while the site answers', asyn
   ).toBeVisible()
   await snap(page, info, 'operacoes-repetir')
 })
+
+/** The film page's play button. */
+const watch = (page: Page) =>
+  page.getByRole('button', { name: 'Assistir filme' })
+
+test('the admin stops a Casa from playing and lets it play again', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  // Before: her Casa plays, and the film page offers Assistir.
+  await page.goto('/filme/tt9000102')
+  await expect(watch(page)).toBeVisible()
+  await snap(page, info, 'filme-com-reproducao')
+  await page.goto('/operacoes#reproducao')
+  const casas = section(page, 'Reprodução nas Casas')
+  const casa = casas.getByRole('listitem').filter({ hasText: 'Casa do Bruno' })
+  await expect(casa).toContainText('Liberada em')
+  await snap(page, info, 'operacoes-reproducao', casas)
+
+  await casa.getByRole('button', { name: 'Bloquear Casa do Bruno' }).click()
+  await expect(casas.getByRole('status')).toHaveText(
+    'A Casa não reproduz mais.',
+  )
+  await expect(casa).toContainText('Sem reprodução')
+  await snap(page, info, 'operacoes-reproducao-bloqueada', casas)
+
+  // Her only Casa plays nothing: the film page says so in place of Assistir.
+  await page.goto('/filme/tt9000102')
+  await expect(
+    page.getByText('A reprodução não está liberada nas suas Casas.'),
+  ).toBeVisible()
+  await expect(watch(page)).toHaveCount(0)
+  await snap(page, info, 'filme-sem-reproducao')
+
+  await page.goto('/operacoes#reproducao')
+  await casa.getByRole('button', { name: 'Liberar Casa do Bruno' }).click()
+  await expect(casa).toContainText('Liberada em')
+})
