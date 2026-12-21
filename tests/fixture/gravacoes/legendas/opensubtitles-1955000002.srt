@@ -1,17 +1,17 @@
 ﻿6
 00:00:51,151 --> 00:00:53,140
-<i>Meu pai era fazendeiro.</i>
+<i>O rádio ficou mudo.</i>
 
 7
 00:00:54,372 --> 00:00:56,855
-Como todos naquela época.
+Como todos os da região.
 
 8
 00:00:58,840 --> 00:01:00,877
-Claro que ele
-não começou assim.
+Claro que nada
+começou assim.
 
 9
 00:01:06,633 --> 00:01:08,646
-<i>O computador indica
-proximidade.</i>
+<i>A estação informa
+movimento.</i>

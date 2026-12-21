@@ -27,7 +27,7 @@ const recorded = (name: string) =>
   )
 
 const HASH = '8e245d9679d31e12'
-const film = { imdb: 'tt0816692', hash: HASH, size: 12909756 }
+const film = { imdb: 'tt0063350', hash: HASH, size: 12909756 }
 /** The Casa that asks. */
 const CASA = { household: 'casa-do-bruno' }
 
@@ -46,12 +46,12 @@ function stub() {
       return new Response(
         recorded(
           url.pathname.includes('videoHash')
-            ? 'opensubtitles-v3-movie-tt0816692-hash.json'
-            : 'opensubtitles-v3-movie-tt0816692.json',
+            ? 'opensubtitles-v3-movie-tt0063350-hash.json'
+            : 'opensubtitles-v3-movie-tt0063350.json',
         ),
       )
     if (url.host === 'subs5.strem.io')
-      return new Response(recorded('opensubtitles-1954497730.srt'))
+      return new Response(recorded('opensubtitles-1955000002.srt'))
     return new Response(null, { status: 404 })
   })
   onTestFinished(() => {
@@ -61,12 +61,12 @@ function stub() {
 }
 
 test('the addon is asked by the title and, when the device read it, the file', () => {
-  expect(resource({ imdb: 'tt0816692' })).toBe('subtitles/movie/tt0816692.json')
+  expect(resource({ imdb: 'tt0063350' })).toBe('subtitles/movie/tt0063350.json')
   expect(resource(film)).toBe(
-    `subtitles/movie/tt0816692/videoHash=${HASH}&videoSize=12909756.json`,
+    `subtitles/movie/tt0063350/videoHash=${HASH}&videoSize=12909756.json`,
   )
-  expect(resource({ imdb: 'tt0903747', season: 2, episode: 3 })).toBe(
-    'subtitles/series/tt0903747:2:3.json',
+  expect(resource({ imdb: 'tt9050703', season: 2, episode: 3 })).toBe(
+    'subtitles/series/tt9050703:2:3.json',
   )
 })
 
@@ -88,7 +88,7 @@ test('the file matched by its hash comes first, then by the title, only in the l
 
 test('without a hash, every subtitle is by the title', async () => {
   stub()
-  const found = await findSubtitles({ imdb: 'tt0816692' }, 'pt-BR', CASA)
+  const found = await findSubtitles({ imdb: 'tt0063350' }, 'pt-BR', CASA)
   expect(found.length).toBeGreaterThan(0)
   expect(found.every((s) => s.match === 'imdb')).toBe(true)
 })
@@ -98,7 +98,7 @@ test('the second Casa to play the file gets the lookup and the file from the cac
   const [first] = await findSubtitles(film, 'pt-BR', CASA)
   const vtt = await subtitleFile(first!.id)
   expect(vtt).toMatch(
-    /^WEBVTT\n\n00:00:51\.151 --> 00:00:53\.140\n<i>Meu pai era fazendeiro\.<\/i>/,
+    /^WEBVTT\n\n00:00:51\.151 --> 00:00:53\.140\n<i>O rádio ficou mudo\.<\/i>/,
   )
   const before = asked.length
 

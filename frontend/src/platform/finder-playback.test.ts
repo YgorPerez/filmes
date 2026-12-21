@@ -1080,7 +1080,7 @@ test('a source reaches the player without the site it was found on or its seeds 
   stubRealDebrid(key, undefined, [
     {
       name: 'Torrentio\n720p',
-      title: 'Film.2021.720p.x264\n👤 31 💾 1.2 GB ⚙️ ThePirateBay',
+      title: 'Film.2021.720p.x264\n👤 31 💾 1.2 GB ⚙️ IndiceUm',
       infoHash: 'e'.repeat(40),
       behaviorHints: { filename: 'Film.2021.720p.mp4' },
     },
@@ -1105,7 +1105,7 @@ test('a source reaches the player without the site it was found on or its seeds 
   for (const sent of [...sourceDetails, ...torrents]) {
     expect(sent).not.toHaveProperty('seeds')
     expect(sent).not.toHaveProperty('site')
-    expect(JSON.stringify(sent)).not.toContain('ThePirateBay')
+    expect(JSON.stringify(sent)).not.toContain('IndiceUm')
   }
 })
 
@@ -1723,7 +1723,7 @@ function recordedSubtitles(): string[] {
     return new Response(
       readFileSync(
         new URL(
-          `../../../tests/fixture/gravacoes/legendas/opensubtitles-v3-movie-tt0816692${recording}.json`,
+          `../../../tests/fixture/gravacoes/legendas/opensubtitles-v3-movie-tt0063350${recording}.json`,
           import.meta.url,
         ),
       ),

@@ -17,7 +17,7 @@ const recorded = (name: string) =>
     'utf8',
   )
 
-const film = { imdb: 'tt0816692', hash: '8e245d9679d31e12', size: 12909756 }
+const film = { imdb: 'tt0063350', hash: '8e245d9679d31e12', size: 12909756 }
 const KEY = 'fake-deepl-key-for-tests:fx'
 const CASA = { household: 'casa-do-bruno' }
 const withKey = async () => KEY
@@ -35,7 +35,7 @@ type Asked = { host: string; path: string; body?: { text?: string[] } }
 /** The addon's recording with only its English subtitles. */
 function englishOnly() {
   const all = JSON.parse(
-    recorded('legendas/opensubtitles-v3-movie-tt0816692.json'),
+    recorded('legendas/opensubtitles-v3-movie-tt0063350.json'),
   ) as { subtitles: { lang: string }[] }
   return Response.json({
     subtitles: all.subtitles.filter((s) => s.lang === 'eng'),
@@ -73,7 +73,7 @@ function stub(
   const hosts: Record<string, Host> = {
     'opensubtitles-v3.strem.io': englishOnly,
     'subs5.strem.io': () =>
-      new Response(recorded('legendas/opensubtitles-en-tt0816692.srt')),
+      new Response(recorded('legendas/opensubtitles-en-tt0063350.srt')),
     'api-free.deepl.com': deepl(usage, translate),
     ...more,
   }
@@ -103,7 +103,7 @@ const OPENSUBTITLES_ENGLISH: Record<string, Host> = {
                   attributes: {
                     language: 'en',
                     moviehash_match: true,
-                    release: 'Interstellar.2014.1080p.BluRay',
+                    release: 'Night.of.the.Living.Dead.1968.1080p.BluRay',
                     files: [{ file_id: 4700001 }],
                   },
                 },
@@ -111,7 +111,7 @@ const OPENSUBTITLES_ENGLISH: Record<string, Host> = {
             : [],
         }),
   'www.opensubtitles.com': () =>
-    new Response(recorded('legendas/opensubtitles-en-tt0816692.srt')),
+    new Response(recorded('legendas/opensubtitles-en-tt0063350.srt')),
 }
 
 const timings = (vtt: string) =>
@@ -136,7 +136,7 @@ test('a translation of an OpenSubtitles.com file is kept for the Casa it was mad
   ])
   const mine = first.subtitles[0]!.id
   const vtt = await translatedFile(mine)
-  expect(vtt).toContain('<i>Meu pai era agricultor.</i>')
+  expect(vtt).toContain('<i>O rádio ficou em silêncio.</i>')
 
   const again = await subtitlesWithTranslation(film, 'pt-BR', CASA, noKey, NOW)
   expect(again.subtitles[0]!.id).toBe(mine)
@@ -192,8 +192,8 @@ test('a film with only English gets a pt-BR "traduzida" track whose timings are 
   const vtt = await translatedFile(translated!.id)
   const source = await subtitleFile(english!.id)
   expect(timings(vtt!)).toEqual(timings(source!))
-  expect(vtt).toContain('<i>Meu pai era agricultor.</i>')
-  expect(vtt).toContain('É claro que ele\nnão começou assim.')
+  expect(vtt).toContain('<i>O rádio ficou em silêncio.</i>')
+  expect(vtt).toContain('É claro que não\ncomeçou assim.')
 
   // Only the cue texts went to DeepL, never a timing.
   const sent = asked.filter((a) => a.path === '/v2/translate')

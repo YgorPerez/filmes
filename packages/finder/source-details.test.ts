@@ -6,7 +6,7 @@ const sourceDetails = [
   {
     next: 1,
     resolution: 1080,
-    release: 'Interestelar.2014.1080p.BluRay.x264',
+    release: 'A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.x264',
     codec: 'H.264',
     size: 2_995_739_771,
     audio: ['pt-BR', 'en'],
@@ -16,7 +16,7 @@ const sourceDetails = [
   {
     next: 2,
     resolution: 2160,
-    release: 'Interstellar.2014.2160p.REMUX.HDR10.DV.H265',
+    release: 'Night.of.the.Living.Dead.1968.2160p.REMUX.HDR10.DV.H265',
     codec: 'HEVC',
     hdr: ['DV', 'HDR10'],
     size: 95_100_000_000,
@@ -31,7 +31,7 @@ void test('Detalhes tells the source in play: picture, size, provider, release a
     {
       picture: 'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
       provider: 'Torrentio + MediaFusion',
-      release: 'Interstellar.2014.2160p.REMUX.HDR10.DV.H265',
+      release: 'Night.of.the.Living.Dead.1968.2160p.REMUX.HDR10.DV.H265',
       audio: 'Inglês',
     },
   )
@@ -40,7 +40,7 @@ void test('Detalhes tells the source in play: picture, size, provider, release a
     {
       picture: 'Fonte 1 · 1080p · H.264 · 2,8 GB',
       provider: 'Torrentio',
-      release: 'Interestelar.2014.1080p.BluRay.x264',
+      release: 'A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.x264',
       audio: 'Português e Inglês 5.1',
     },
   )

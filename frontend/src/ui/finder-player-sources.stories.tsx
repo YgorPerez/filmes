@@ -14,7 +14,8 @@ const source = {
     {
       next: 1,
       resolution: 1080,
-      release: 'Interestelar.2014.1080p.BluRay.5.1.x264.DUAL-WWW.BLUDV.COM.mkv',
+      release:
+        'A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.5.1.x264.DUAL-WWW.CINEFAROL.EXAMPLE.mkv',
       codec: 'H.264',
       size: 2_995_739_771,
       audio: ['pt-BR', 'en'],
@@ -25,7 +26,7 @@ const source = {
       next: 2,
       resolution: 2160,
       release:
-        'Interstellar.2014.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-KC',
+        'Night.of.the.Living.Dead.1968.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-LUA',
       codec: 'HEVC',
       hdr: ['DV', 'HDR10'],
       size: 95_100_000_000,
@@ -36,7 +37,8 @@ const source = {
     {
       next: 3,
       resolution: 720,
-      release: 'Interestelar (2014) BRrip IMAX Blu-Ray 720p 5.1 Ch Dublado',
+      release:
+        'A Noite dos Mortos Vivos (1968) BRrip IMAX Blu-Ray 720p 5.1 Ch Dublado',
       size: 1_621_350_000,
       audio: ['pt-BR'],
       channels: '5.1',

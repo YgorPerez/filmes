@@ -4,7 +4,7 @@
       "detail": {
         "next": 1,
         "resolution": 1080,
-        "release": "Interestelar.2014.1080p.BluRay.x264",
+        "release": "A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.x264",
         "codec": "H.264",
         "size": 2995739771,
         "audio": ["pt-BR", "en"],
@@ -17,7 +17,7 @@
       "playing": {
         "picture": "Fonte 1 · 1080p · H.264 · 2,8 GB",
         "provider": "Torrentio",
-        "release": "Interestelar.2014.1080p.BluRay.x264",
+        "release": "A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.x264",
         "audio": "Português e Inglês 5.1"
       }
     },
@@ -25,7 +25,7 @@
       "detail": {
         "next": 2,
         "resolution": 2160,
-        "release": "Interstellar.2014.2160p.REMUX.HDR10.DV.H265",
+        "release": "Night.of.the.Living.Dead.1968.2160p.REMUX.HDR10.DV.H265",
         "codec": "HEVC",
         "hdr": ["DV", "HDR10"],
         "size": 95100000000,
@@ -46,7 +46,7 @@
       "playing": {
         "picture": "Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB",
         "provider": "Torrentio + MediaFusion",
-        "release": "Interstellar.2014.2160p.REMUX.HDR10.DV.H265",
+        "release": "Night.of.the.Living.Dead.1968.2160p.REMUX.HDR10.DV.H265",
         "audio": "Inglês e Português 7.1"
       }
     },

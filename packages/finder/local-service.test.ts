@@ -47,7 +47,7 @@ const motor: LocalService = {
   kind: 'motor',
   remux: true,
 }
-const hash = '08ADA5A7A6183AAE1E09D831DF6748D566095A10'
+const hash = 'E8F4646F2F9980F97838B1CEA2A709AEEA44A530'
 
 await test('the site finds the Motor on the loopback, and Stremio only without it', async () => {
   const ready = () =>

@@ -34,9 +34,9 @@ function stub(
         headers: { 'content-type': 'application/json' },
       })
   const reply = {
-    torrentio: file('torrentio-movie-tt0816692.json'),
-    brazuca: file('brazuca-movie-tt0816692.json', 500),
-    mediafusion: file('mediafusion-movie-tt0816692.json'),
+    torrentio: file('torrentio-movie-tt0063350.json'),
+    brazuca: file('brazuca-movie-tt0063350.json', 500),
+    mediafusion: file('mediafusion-movie-tt0063350.json'),
     ...answers,
   }
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
@@ -75,7 +75,7 @@ function stub(
 }
 
 const allow = async () => null
-const film = { film: 'tt0816692', from: 0 }
+const film = { film: 'tt0063350', from: 0 }
 const pt = { language: 'pt-BR' }
 
 async function order(
@@ -112,10 +112,10 @@ test('A subtitled release is not Portuguese audio, and a dubbed or dual one is',
   const byName = (part: string) =>
     found.choices.find((c) => c.filename?.includes(part))?.audio ?? []
   expect(byName('Legendado')).toEqual(['en'])
-  expect(byName('Dublado - AndreTPF')).toContain('pt-BR')
-  expect(byName('DUAL-WWW.BLUDV')).toEqual(['pt-BR', 'en'])
+  expect(byName('Dublado - BetoFIC')).toContain('pt-BR')
+  expect(byName('DUAL-WWW.CINEFAROL')).toEqual(['pt-BR', 'en'])
   expect(
-    found.choices.find((c) => c.filename?.includes('DUAL-WWW.BLUDV')),
+    found.choices.find((c) => c.filename?.includes('DUAL-WWW.CINEFAROL')),
   ).toMatchObject({ ambiguousAudio: true })
 })
 

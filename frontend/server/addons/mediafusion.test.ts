@@ -31,7 +31,7 @@ function stub(answer: (signal: AbortSignal) => Promise<Response>) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
     if (url.host === 'torrentio.test')
-      return new Response(recorded('torrentio-movie-tt0816692.json'))
+      return new Response(recorded('torrentio-movie-tt0063350.json'))
     expect(url.host).toBe('filmes-mediafusion:8000')
     if (!init.signal) throw new Error('MediaFusion is asked with a signal')
     const headers = new Headers(init.headers)
@@ -47,7 +47,7 @@ function stub(answer: (signal: AbortSignal) => Promise<Response>) {
   return asked
 }
 
-const film = { film: 'tt0816692', from: 0 }
+const film = { film: 'tt0063350', from: 0 }
 const signal = () => AbortSignal.timeout(15000)
 const torrentioCount = async () => {
   forgetAddonAnswers()
@@ -56,7 +56,7 @@ const torrentioCount = async () => {
 
 test('our MediaFusion is asked with live search on, and its torrents join the others, one per infoHash', async () => {
   const asked = stub(
-    async () => new Response(recorded('mediafusion-self-movie-tt0816692.json')),
+    async () => new Response(recorded('mediafusion-self-movie-tt0063350.json')),
   )
   const alone = await torrentioCount()
 
@@ -64,7 +64,7 @@ test('our MediaFusion is asked with live search on, and its torrents join the ot
 
   expect(asked).toEqual([
     {
-      url: 'filmes-mediafusion:8000/stream/movie/tt0816692.json',
+      url: 'filmes-mediafusion:8000/stream/movie/tt0063350.json',
       configuration: expect.any(String),
     },
   ])
@@ -75,7 +75,7 @@ test('our MediaFusion is asked with live search on, and its torrents join the ot
   // 8 torrents, 2 of them also Torrentio's.
   expect(found).toHaveLength(alone + 6)
   expect(
-    found.find((s) => s.hash === '86bb6ae15a5cec1a3be3cf8b1eba1f15a48b9913'),
+    found.find((s) => s.hash === 'fd58c6d6e2a383e63f0b29e5e57d4fbbb50127f1'),
   ).toMatchObject({ resolution: 2160, seeds: 19 })
 })
 
@@ -102,7 +102,7 @@ test('resolution stops waiting for a cold title, and the request goes on until M
 
   expect(found).toHaveLength(alone)
   expect(hungUp).toBe(false)
-  answer(new Response(recorded('mediafusion-self-movie-tt0816692.json')))
+  answer(new Response(recorded('mediafusion-self-movie-tt0063350.json')))
 })
 
 test('our MediaFusion unreachable leaves the list to the other addons', async () => {
@@ -132,7 +132,7 @@ test('without our address, or with one that is not an http address ending in a s
   ])
     await mediafusionAt(base, PUBLIC)?.streams(film, signal())
 
-  expect(asked).toEqual(Array(4).fill(PUBLIC + 'stream/movie/tt0816692.json'))
+  expect(asked).toEqual(Array(4).fill(PUBLIC + 'stream/movie/tt0063350.json'))
 })
 
 test('without our address and without the public one, MediaFusion is off, and the log names the variable alone', () => {
