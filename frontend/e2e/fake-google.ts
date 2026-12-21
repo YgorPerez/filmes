@@ -236,7 +236,7 @@ function serveClip(
   if (range)
     response.setHeader('content-range', `bytes ${start}-${end}/${clip.length}`)
   response.writeHead(range ? 206 : 200, {
-    'content-type': 'video/webm',
+    'content-type': path.endsWith('.mkv') ? 'video/x-matroska' : 'video/webm',
     'accept-ranges': 'bytes',
     'content-length': end + 1 - start,
     // The page reads both ends of the clip for its subtitles' hash (#1942).
@@ -248,7 +248,12 @@ function serveClip(
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
-  if (url.pathname === '/fixture.webm' || url.pathname === '/fixture-96.webm')
+  // 720.mkv muxes fixture.webm with a 440 Hz Opus track for the audio preview.
+  if (
+    url.pathname === '/fixture.webm' ||
+    url.pathname === '/fixture-96.webm' ||
+    url.pathname === '/720.mkv'
+  )
     return serveClip(url.pathname, request.headers.range, response)
   const reply = await route(request, url)
   response.writeHead(reply.status, {

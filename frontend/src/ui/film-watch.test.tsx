@@ -437,48 +437,97 @@ it('keeps file failures from parallel reads through an outage and an explicit re
   expect(history[2]).toEqual(['bad', 'dead'])
 })
 
-it('keeps searching after an unreadable file, ambiguous audio and a missing German track', async () => {
-  const sourceDetails = ['en', 'de', 'de', 'de', 'de', 'deu'].map((tag, i) => ({
-    next: i + 1,
-    fileId: String(i + 1),
-    audio: [tag],
-    ambiguousAudio: i === 3,
-  }))
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
-    if (typeof init.body !== 'string')
-      throw new Error('Expected a resolver body')
-    const { from } = JSON.parse(init.body) as { from: number }
-    if (from === 1)
-      return Response.json({ error: 'file_restricted' }, { status: 451 })
-    return Response.json({
-      url: 'https://fixture.test/' + from,
-      next: from + 1,
-      fileId: String(from + 1),
-      sources: [1, 2, 3, 4, 5, 6],
-      sourceDetails,
-    })
-  })
-  const { result } = renderHook(() => usePlayer(film, () => {}))
-  await act(() => result.current.play(0))
-  await act(async () => {
-    void result.current.chooseSource(2, 'de')
-  })
-  for (const next of [3, 4, 5, 6]) {
-    expect(result.current.source?.next).toBe(1)
-    expect(result.current.replacement?.source.next).toBe(next)
-    expect(result.current.recovering).toBe('Procurando áudio em Alemão')
-    const video = document.createElement('video')
-    if (next === 5)
-      Object.defineProperty(video, 'audioTracks', {
-        value: [{ language: 'en' }],
-      })
-    await act(async () =>
-      result.current.replacement?.check(next === 3 ? undefined : video),
+it.each(['restricted', 'missing', 'unreadable'])(
+  'keeps searching after a %s first file, ambiguous audio and a missing German track',
+  async (first) => {
+    const sourceDetails = ['en', 'de', 'de', 'de', 'de', 'deu'].map(
+      (tag, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [tag],
+        ambiguousAudio: i === 3,
+      }),
     )
-  }
-  expect(result.current.source?.next).toBe(6)
-})
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from === 1 && first === 'missing')
+        return Response.json({ error: 'no_source' }, { status: 404 })
+      if (from === 1 && first === 'restricted')
+        return Response.json({ error: 'file_restricted' }, { status: 451 })
+      return Response.json({
+        url: 'https://fixture.test/' + from,
+        next: from + 1,
+        fileId: String(from + 1),
+        sources: [1, 2, 3, 4, 5, 6],
+        sourceDetails,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(async () => {
+      void result.current.chooseSource(2, 'de')
+    })
+    if (first === 'unreadable')
+      await act(async () => result.current.replacement?.check())
+    for (const next of [3, 4, 5, 6]) {
+      expect(result.current.source?.next).toBe(1)
+      expect(result.current.replacement?.source.next).toBe(next)
+      expect(result.current.audioResults[next]).toBe('pending')
+      expect(result.current.recovering).toBe('Procurando áudio em Alemão')
+      const video = document.createElement('video')
+      if (next === 5)
+        Object.defineProperty(video, 'audioTracks', {
+          value: [{ language: 'en' }],
+        })
+      await act(async () =>
+        result.current.replacement?.check(next === 3 ? undefined : video),
+      )
+    }
+    expect(result.current.source?.next).toBe(6)
+    expect(result.current.audioResults).toEqual({
+      2: first === 'unreadable' ? 'incompatible' : first,
+      3: 'incompatible',
+      4: 'unconfirmed',
+      5: 'unconfirmed',
+      6: 'playable',
+    })
+  },
+)
+
+it.each(['provider_denied', 'provider_unavailable', 'addon_throttled'])(
+  'stops the language search on %s and keeps the original file',
+  async (error) => {
+    const attempts: number[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from) {
+        attempts.push(from + 1)
+        return Response.json({ error }, { status: 502 })
+      }
+      return Response.json({
+        url: 'https://fixture.test/original',
+        next: 1,
+        sources: [1, 2, 3],
+        sourceDetails: [
+          { next: 2, audio: ['de'] },
+          { next: 3, audio: ['de'] },
+        ],
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(() => result.current.chooseSource(2, 'de'))
+    expect(attempts).toEqual([2])
+    expect(result.current.source?.next).toBe(1)
+    expect(result.current.failure?.details).toContain(error)
+  },
+)
 
 it('ignores late media events after cancellation and a newer source choice', async () => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -565,3 +614,46 @@ it.each(['showing', 'disabled'])(
     await act(async () => detach?.())
   },
 )
+
+it('tries only the chosen file, then skips it and its duplicates within the quality limit', async () => {
+  const attempts: number[] = []
+  const sourceDetails = [
+    'playing',
+    'large',
+    'alternative',
+    'manual',
+    'manual',
+    'playing',
+  ].map((fileId, i) => ({
+    next: i + 1,
+    fileId,
+    audio: ['fr'],
+    resolution: i === 1 ? 1080 : 720,
+  }))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    if (from) {
+      attempts.push(from + 1)
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    }
+    return Response.json({
+      url: 'https://fixture.test/start',
+      next: 1,
+      fileId: 'playing',
+      sources: [1, 2, 3, 4, 5, 6],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.chooseSource(4, 'fr', 'only'))
+  expect(attempts).toEqual([4])
+  expect(result.current.audioResults).toEqual({ 4: 'missing' })
+  await act(() => result.current.chooseSource(4, 'fr', 'others'))
+  expect(attempts).toEqual([4, 3])
+  expect(result.current.audioResults).toEqual({ 4: 'missing', 3: 'missing' })
+  expect(result.current.source?.next).toBe(1)
+})

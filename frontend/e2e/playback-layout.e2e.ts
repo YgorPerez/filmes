@@ -1,5 +1,6 @@
 // This file gets a fresh fixture. Both layouts seek Bruno's episode and
 // require manual skip independently of playback preference and resume tests.
+import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
   holdResolver,
@@ -295,3 +296,82 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   await page.getByRole('button', { name: 'Áudio e legendas' }).click()
   await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
 })
+
+for (const episode of [true, false])
+  for (const success of [true, false])
+    test(`MKV audio without the Motor in a ${episode ? 'series' : 'film'}: ${success ? '720p success' : 'exhaustion'} @layout`, async ({
+      page,
+    }) => {
+      await loginAsBruno(page)
+      await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+        route.abort('connectionrefused'),
+      )
+      const language = episode ? 'de' : 'fr'
+      const details = Array.from({ length: 7 }, (_, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [i ? language : 'en'],
+        resolution: i < 4 ? 1080 : 720,
+        release: i ? `Title.${i}.mkv` : 'Title.mp4',
+      }))
+      const attempts: number[] = []
+      let original: object = {}
+      await page.route('**/api/tv/resolver', async (route) => {
+        const { from } = route.request().postDataJSON() as { from: number }
+        if (!from) original = (await (await route.fetch()).json()) as object
+        else {
+          attempts.push(from + 1)
+          if (from === 1)
+            return route.fulfill({ status: 404, json: { error: 'no_source' } })
+        }
+        const detail = details[from]!
+        await route.fulfill({
+          json: {
+            ...original,
+            ...detail,
+            sources: details.map((d) => d.next),
+            sourceDetails: details,
+            ...(from && {
+              remux: true,
+              url:
+                success && from === 6
+                  ? `http://localhost:${GOOGLE_PORT}/720.mkv`
+                  : from === 5
+                    ? `http://localhost:${GOOGLE_PORT}/fixture.webm?silent`
+                    : `data:video/x-matroska,broken${from}`,
+            }),
+          },
+        })
+      })
+      await page.goto(episode ? '/serie/tt9050703' : '/filme/tt9000101')
+      const start = page.getByRole('button', {
+        name: episode ? 'Reproduzir T1E2' : /Assistir filme|Continuar de/,
+      })
+      await reactHydrated(start)
+      await start.click()
+      const video = page.getByLabel(
+        episode ? 'Reprodução de T1E2' : 'Reprodução do filme',
+      )
+      await video.evaluate(async (v: HTMLVideoElement) => {
+        await v.play()
+        v.pause()
+        v.currentTime = 32
+        v.dataset.original = 'yes'
+      })
+      await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+      await page
+        .getByRole('radio', { name: episode ? /Alemão/ : /Francês/ })
+        .click()
+      if (success) await expect(video).toHaveAttribute('src', /720.mkv$/)
+      else {
+        await expect(
+          page
+            .getByRole('group', { name: 'Áudio', exact: true })
+            .getByRole('alert'),
+        ).toContainText('indisponível')
+        await expect(video).toHaveAttribute('data-original', 'yes')
+      }
+      expect(attempts).toEqual([2, 3, 4, 5, 6, 7])
+      await expect(video).toHaveJSProperty('paused', true)
+      await expect(video).toHaveJSProperty('currentTime', 32)
+    })
