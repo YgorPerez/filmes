@@ -699,6 +699,9 @@ export type Source = {
   /** She switched to it (a source or a quality) from one that played: the
    * player tells it in a notice (#2097). */
   chosen?: boolean
+  /** A file of this device or a link she gave (#2569): never sent to the
+   * server, saved or handed to another player. */
+  supplied?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -1172,6 +1175,13 @@ function handoff(
   source: Source,
   resume: PlaybackResume,
 ): Failure {
+  if (source.supplied)
+    return {
+      mediaFailed: true,
+      message:
+        'O arquivo ou o link escolhido parou de tocar. Escolha outro, ou tente as fontes do Finder.',
+      actions: ['retry'],
+    }
   const file = source.file ?? (source.local ? undefined : source.url)
   const links = file
     ? playbackLinks(playbackTarget(props), file, undefined, undefined, resume)
@@ -1842,7 +1852,34 @@ function useSource(
       })
     }
   }
+  /** Plays a file or link she gave, already opened on this device: a play
+   * in flight stops, and its late answer is dropped. */
+  function supply(url: string) {
+    controller.current?.abort()
+    revision.current++
+    held.current = undefined
+    tried.current = 0
+    stalled.current = 0
+    setPending(false)
+    setFailure(undefined)
+    setReplacement(undefined)
+    setVlc(undefined)
+    setEndSearch(undefined)
+    setRecovering('')
+    show(
+      {
+        url,
+        next: 0,
+        sources: source?.sources ?? [],
+        sourceDetails: source?.sourceDetails,
+        manual: true,
+        supplied: true,
+      },
+      maxResolution,
+    )
+  }
   return {
+    supply,
     vlc: vlc && {
       ...vlc,
       files: vlc.files.filter(
