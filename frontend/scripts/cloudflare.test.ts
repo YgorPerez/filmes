@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   CACHE_RULES,
+  FORWARD_VARIABLE,
   HOST,
   OLD_HOST,
   PROXIED_HOSTS,
@@ -24,6 +25,18 @@ type Record_ = {
   type: string
   proxied: boolean
   proxiable: boolean
+  content?: string
+}
+
+const OWNER_MAILBOX = 'owner-mailbox@example.test'
+
+type Address = { id: string; email: string; verified: string | null }
+type EmailRule = {
+  id?: string
+  name?: string
+  matchers?: { type: string; field?: string; value?: string }[]
+  actions?: { type: string; value?: string[] }[]
+  enabled?: boolean
 }
 
 /** A zone as the owner's wizard leaves it: records imported, defaults on. */
@@ -32,6 +45,10 @@ function fakeZone(
     settings?: Record<string, { value: string; editable?: boolean } | undefined>
     records?: Record_[]
     rules?: unknown[] | undefined
+    emailRouting?: { enabled: boolean; status: string }
+    addresses?: Address[]
+    emailRules?: EmailRule[]
+    tokenWithoutEmail?: boolean
   } = {},
 ) {
   const settings: Record<
@@ -83,8 +100,52 @@ function fakeZone(
       proxied: true,
       proxiable: true,
     },
-    { id: 'r7', name: ZONE, type: 'MX', proxied: false, proxiable: false },
-    { id: 'r8', name: ZONE, type: 'TXT', proxied: false, proxiable: false },
+    {
+      id: 'r7',
+      name: ZONE,
+      type: 'MX',
+      content: '_dc-mx.old-host.temestudo.cloud',
+      proxied: false,
+      proxiable: false,
+    },
+    {
+      id: 'r8',
+      name: ZONE,
+      type: 'TXT',
+      content: 'google-site-verification=abc',
+      proxied: false,
+      proxiable: false,
+    },
+    {
+      id: 'r10',
+      name: `rsend.${ZONE}`,
+      type: 'MX',
+      content: 'feedback.forge.rmta.net',
+      proxied: false,
+      proxiable: false,
+    },
+    {
+      id: 'r11',
+      name: `rsend.${ZONE}`,
+      type: 'TXT',
+      content: 'v=spf1 include:_spf.forge.rmta.net ~all',
+      proxied: false,
+      proxiable: false,
+    },
+  ]
+  const emailRouting = overrides.emailRouting ?? {
+    enabled: false,
+    status: 'unconfigured',
+  }
+  const addresses: Address[] = overrides.addresses ?? []
+  const emailRules: EmailRule[] = overrides.emailRules ?? [
+    {
+      id: 'catch',
+      name: 'catch-all',
+      matchers: [{ type: 'all' }],
+      actions: [{ type: 'drop' }],
+      enabled: true,
+    },
   ]
   let rules = 'rules' in overrides ? overrides.rules : undefined
   const calls: string[] = []
@@ -97,7 +158,12 @@ function fakeZone(
       ),
       { status },
     )
-  type Body = { value?: string; proxied?: boolean; rules?: object[] }
+  type Body = {
+    value?: string
+    proxied?: boolean
+    rules?: object[]
+    email?: string
+  } & EmailRule
   type Route = (method: string, found: RegExpMatchArray, body: Body) => Response
   const setting: Route = (method, [, id], body) => {
     const current = settings[id]
@@ -105,10 +171,65 @@ function fakeZone(
     if (method === 'PATCH' && body.value) current.value = body.value
     return reply(200, { id, ...current })
   }
-  const record: Route = (_, [, id], body) => {
+  const record: Route = (method, [, id], body) => {
     const found = records.find((r) => r.id === id)
-    if (found) found.proxied = Boolean(body.proxied)
+    if (!found) return reply(404, null)
+    if (method === 'DELETE') records.splice(records.indexOf(found), 1)
+    else found.proxied = Boolean(body.proxied)
     return reply(200, found)
+  }
+  /** Enabling adds Cloudflare's MX and SPF at the root, and refuses while
+   * another MX or SPF is there, as Cloudflare does. */
+  const routing: Route = (method) => {
+    if (method === 'GET') return reply(200, { ...emailRouting })
+    const root = records.filter((r) => r.name === ZONE)
+    if (
+      root.some(
+        (r) =>
+          (r.type === 'MX' && !r.content?.endsWith('.mx.cloudflare.net')) ||
+          (r.type === 'TXT' && r.content?.startsWith('v=spf1')),
+      )
+    )
+      return reply(400, null)
+    for (const n of [1, 2, 3])
+      records.push({
+        id: `mx${n}`,
+        name: ZONE,
+        type: 'MX',
+        content: `route${n}.mx.cloudflare.net`,
+        proxied: false,
+        proxiable: false,
+      })
+    records.push({
+      id: 'spf',
+      name: ZONE,
+      type: 'TXT',
+      content: 'v=spf1 include:_spf.mx.cloudflare.net ~all',
+      proxied: false,
+      proxiable: false,
+    })
+    Object.assign(emailRouting, { enabled: true, status: 'ready' })
+    return reply(200, emailRouting)
+  }
+  const address: Route = (method, _, body) => {
+    if (overrides.tokenWithoutEmail) return reply(403, null)
+    if (method === 'GET') return reply(200, addresses)
+    const added = {
+      id: `a${addresses.length}`,
+      email: body.email ?? '',
+      verified: null,
+    }
+    addresses.push(added)
+    return reply(200, added)
+  }
+  const emailRule: Route = (method, [, id], body) => {
+    if (method === 'GET') return reply(200, emailRules)
+    const { matchers, actions, enabled, name } = body
+    const rule = { matchers, actions, enabled, name }
+    if (method === 'POST')
+      emailRules.push({ id: `e${emailRules.length}`, ...rule })
+    else Object.assign(emailRules.find((r) => r.id === id) ?? {}, rule)
+    return reply(200, rule)
   }
   const cacheRules: Route = (method, _, body) => {
     if (method === 'PUT')
@@ -121,7 +242,13 @@ function fakeZone(
     return rules ? reply(200, { rules }) : reply(404, null)
   }
   const routes: [RegExp, Route][] = [
-    [/^\/zones\?name=temestudo\.cloud$/, () => reply(200, [{ id: 'z1' }])],
+    [
+      /^\/zones\?name=temestudo\.cloud$/,
+      () => reply(200, [{ id: 'z1', account: { id: 'acc1' } }]),
+    ],
+    [/^\/zones\/z1\/email\/routing(?:\/dns)?$/, routing],
+    [/^\/zones\/z1\/email\/routing\/rules(?:\/(\w+))?(?:\?.*)?$/, emailRule],
+    [/^\/accounts\/acc1\/email\/routing\/addresses(?:\?.*)?$/, address],
     [/^\/zones\/z1\/settings\/(\w+)$/, setting],
     [/^\/zones\/z1\/dns_records\?/, () => reply(200, records)],
     [/^\/zones\/z1\/dns_records\/(\w+)$/, record],
@@ -150,15 +277,22 @@ function fakeZone(
     calls,
     settings,
     records,
+    emailRouting,
+    addresses,
+    emailRules,
     rules: () => rules as { ref?: string; id?: string }[] | undefined,
   }
 }
 
-async function run(zone: ReturnType<typeof fakeZone>, argv: string[] = []) {
+async function run(
+  zone: ReturnType<typeof fakeZone>,
+  argv: string[] = [],
+  env: NodeJS.ProcessEnv = { [FORWARD_VARIABLE]: OWNER_MAILBOX },
+) {
   const lines: string[] = []
   await runCommand({
     argv,
-    env: { [TOKEN_VARIABLE]: TOKEN },
+    env: { [TOKEN_VARIABLE]: TOKEN, ...env },
     fetch: zone.fetcher,
     say: (line) => lines.push(line),
   })
@@ -207,6 +341,119 @@ describe('pnpm cloudflare', () => {
       `${ZONE}: nothing to change.`,
     )
     expect(writes(zone.calls)).toEqual([])
+  })
+})
+
+const PRIVACY = `privacidade@${ZONE}`
+
+describe('Email Routing for the privacy address', () => {
+  test('a dry run plans the routing, keeps the subdomain mail, and never prints the mailbox', async () => {
+    const zone = fakeZone()
+    const out = await run(zone)
+    expect(out).toContain(
+      `would   MX ${ZONE} _dc-mx.old-host.temestudo.cloud: remove, Email Routing takes the root MX`,
+    )
+    expect(out).toContain('would   email routing: enable')
+    expect(out).toContain(
+      `would   email destination ${FORWARD_VARIABLE}: add, Cloudflare e-mails it a link to confirm`,
+    )
+    expect(out).toContain(
+      `would   email rule ${PRIVACY} → ${FORWARD_VARIABLE}: add`,
+    )
+    expect(out).not.toContain(`rsend.${ZONE}: remove`)
+    expect(out).not.toContain(OWNER_MAILBOX)
+    expect(writes(zone.calls)).toEqual([])
+  })
+
+  test('--apply forwards the privacy address and a second run has nothing to change', async () => {
+    const zone = fakeZone()
+    const out = await run(zone, ['--apply'])
+    expect(out).not.toContain(OWNER_MAILBOX)
+    expect(zone.emailRouting).toEqual({ enabled: true, status: 'ready' })
+    const mx = zone.records.filter((r) => r.type === 'MX')
+    expect(mx.map((r) => `${r.name} ${r.content}`)).toEqual([
+      `rsend.${ZONE} feedback.forge.rmta.net`,
+      `${ZONE} route1.mx.cloudflare.net`,
+      `${ZONE} route2.mx.cloudflare.net`,
+      `${ZONE} route3.mx.cloudflare.net`,
+    ])
+    expect(
+      zone.records.some((r) => r.content === 'google-site-verification=abc'),
+    ).toBe(true)
+    expect(zone.addresses.map((a) => a.email)).toEqual([OWNER_MAILBOX])
+    expect(zone.emailRules).toContainEqual(
+      expect.objectContaining({
+        matchers: [{ type: 'literal', field: 'to', value: PRIVACY }],
+        actions: [{ type: 'forward', value: [OWNER_MAILBOX] }],
+        enabled: true,
+      }),
+    )
+    expect(zone.emailRules[0]?.name).toBe('catch-all')
+
+    zone.calls.length = 0
+    const again = await run(zone, ['--apply'])
+    expect(again).toContain(`${ZONE}: nothing to change.`)
+    expect(again).toContain(
+      `ok      email destination ${FORWARD_VARIABLE}: waiting for the Owner to confirm`,
+    )
+    expect(writes(zone.calls)).toEqual([])
+  })
+
+  test('a rule that forwards elsewhere is pointed at the mailbox again', async () => {
+    const zone = fakeZone({
+      emailRouting: { enabled: true, status: 'ready' },
+      addresses: [
+        { id: 'a0', email: OWNER_MAILBOX, verified: '2026-12-21T10:00:00Z' },
+      ],
+      emailRules: [
+        {
+          id: 'e0',
+          name: 'old',
+          matchers: [{ type: 'literal', field: 'to', value: PRIVACY }],
+          actions: [{ type: 'forward', value: ['someone@example.test'] }],
+          enabled: true,
+        },
+      ],
+    })
+    const out = await run(zone)
+    expect(out).toContain(
+      `ok      email destination ${FORWARD_VARIABLE}: confirmed`,
+    )
+    expect(out).toContain(
+      `would   email rule ${PRIVACY} → ${FORWARD_VARIABLE}: change`,
+    )
+    await run(zone, ['--apply'])
+    expect(zone.emailRules).toHaveLength(1)
+    expect(zone.emailRules[0]?.actions).toEqual([
+      { type: 'forward', value: [OWNER_MAILBOX] },
+    ])
+  })
+
+  test('refuses a root SPF it would have to merge', async () => {
+    const zone = fakeZone()
+    zone.records.push({
+      id: 'spf0',
+      name: ZONE,
+      type: 'TXT',
+      content: 'v=spf1 include:mail.example.test ~all',
+      proxied: false,
+      proxiable: false,
+    })
+    await expect(run(zone)).rejects.toThrow(`an SPF record on ${ZONE}`)
+  })
+
+  test("a token without Email Routing's permissions points to the wizard", async () => {
+    const zone = fakeZone({ tokenWithoutEmail: true })
+    await expect(run(zone)).rejects.toThrow('cloudflare-email-wizard.sh')
+  })
+
+  test('without the mailbox, says so and plans the rest', async () => {
+    const zone = fakeZone()
+    const out = await run(zone, [], {})
+    expect(out).toContain(
+      `skip    email routing: ${FORWARD_VARIABLE} is not set (cloudflare-email-wizard.sh)`,
+    )
+    expect(out).toContain('would   ssl: full → strict')
   })
 })
 
