@@ -210,8 +210,10 @@ import {
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
+import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
 import { peopleFromEngine } from './people'
+import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
@@ -4242,6 +4244,41 @@ function homeProgress(
   ])
 }
 
+async function householdTitleAction(
+  engine: Engine,
+  film: string,
+  person: string,
+  page: TitlePage,
+  action: string,
+) {
+  if (!page.you) return null
+  if (action.startsWith('nota:')) {
+    const rating = parseFilmAction({ action: 'nota', rating: action.slice(5) })
+    if (rating?.kind !== 'rate') return null
+    const current = await engine.run(filmPage({ id: film, viewer: person }), {
+      owner: person,
+    })
+    if (current.exitCode !== 0) return null
+    return { ...rating, replaces: current.output.viewer?.rating?.id }
+  }
+  return selectedTitleAction(page.you.actions, action)
+}
+
+function selectedTitleAction(
+  actions: NonNullable<TitlePage['you']>['actions'],
+  action: string,
+) {
+  const choice = actions.find(
+    (item) =>
+      (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
+      action,
+  )
+  if (!choice) return null
+  if (choice.kind === 'veto')
+    return { kind: 'veto' as const, text: 'nunca mais' }
+  return choice.kind === 'unveto' ? choice : { kind: choice.kind }
+}
+
 /** Only a title in this browser's freshly authorized selection. Related
  * titles are not implicitly part of the selection. */
 type TitleSelection = {
@@ -4279,20 +4316,12 @@ export async function householdTitle(
   const page = await read()
   if (!page || page === 'unknown') return null
   if (!action) return page
-  const choice = page.you?.actions.find(
-    (item) =>
-      (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
-      action,
-  )
+  const choice = await householdTitleAction(engine, film, person, page, action)
   if (!choice) return null
   const done = await runFilmAction(
     peopleFromEngine(engine),
     { person, name: person, email: '' },
-    choice.kind === 'veto'
-      ? { kind: 'veto', text: 'nunca mais' }
-      : choice.kind === 'unveto'
-        ? choice
-        : { kind: choice.kind },
+    choice,
     film,
   )
   if (done.exitCode !== 0) return null

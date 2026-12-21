@@ -32,7 +32,7 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = {
-  rateShow(
+  rateTitle(
     person: string,
     film: string,
     rating: number,
@@ -152,7 +152,7 @@ export function TitleSections({
     setBusy(true)
     const request =
       typeof action === 'number'
-        ? client.rateShow(person, film, action)
+        ? client.rateTitle(person, film, action)
         : client.titleAction(person, film, action)
     return request
       .then(
@@ -326,29 +326,15 @@ function ShowRating({
       </View>
       {editing && (
         <>
-          <Text className={label}>Nota de 1 a 10</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((value) => (
-              <Choice
-                key={value}
-                compact
-                selected={rating === value}
-                accessibilityLabel={'Nota ' + value}
-                onPress={() =>
-                  void save(value).then((ok) => {
-                    if (ok) setEditing(false)
-                    if (ok !== undefined) setFailed(!ok)
-                  })
-                }
-              >
-                <Text className={rating === value ? link : label}>{value}</Text>
-              </Choice>
-            ))}
-          </View>
-          <View className="flex-row justify-between">
-            <Text className={quiet}>1 · não gostei</Text>
-            <Text className={quiet}>adorei · 10</Text>
-          </View>
+          <RatingScale
+            rating={rating}
+            choose={(value) => {
+              void save(value).then((ok) => {
+                if (ok) setEditing(false)
+                if (ok !== undefined) setFailed(!ok)
+              })
+            }}
+          />
           {failed && (
             <Text accessibilityLiveRegion="polite" className={quiet}>
               {TITLE_PAGE.failed}
@@ -624,4 +610,38 @@ function About({ page }: { page: TitlePage }) {
   )
   if (!facts.length) return null
   return <Text className={quiet}>{facts.join(' · ')}</Text>
+}
+
+export function RatingScale({
+  rating,
+  choose,
+  focus = false,
+}: {
+  rating?: number
+  choose: (value: number) => void
+  focus?: boolean
+}) {
+  return (
+    <>
+      <Text className={label}>Nota de 1 a 10</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((value) => (
+          <Choice
+            key={value}
+            compact
+            selected={rating === value}
+            accessibilityLabel={'Nota ' + value}
+            preferred={focus && value === (rating ?? 1)}
+            onPress={() => choose(value)}
+          >
+            <Text className={rating === value ? link : label}>{value}</Text>
+          </Choice>
+        ))}
+      </View>
+      <View className="flex-row justify-between">
+        <Text className={quiet}>1 · não gostei</Text>
+        <Text className={quiet}>adorei · 10</Text>
+      </View>
+    </>
+  )
 }

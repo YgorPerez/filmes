@@ -349,7 +349,7 @@ export const GALLERY_RATING = {
   keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
   /** Whose taste, for another Pessoa; her own page is just "Dar notas"
    * (#1558): "Avaliando o seu gosto" read as a judgment of her taste. */
-  as: (name: string, self: boolean) => (self ? null : `Avaliando como ${name}`),
+  as: (name: string) => `Avaliando como ${name}`,
   /** The count and the goal as every screen says them (#923): the written
    * Notas, and apart the ones that wait for Pronto (#968). */
   progress: (rated: number, needed: number, self: boolean, waiting = 0) =>
