@@ -3666,7 +3666,7 @@ async function deviceCommand(
   token: string,
 ) {
   const body: unknown =
-    action === 'administrar'
+    action === 'administrar' || action === 'importar'
       ? await importBody(request)
       : await request.json().catch(() => null)
   if (action === 'nome' && object(body) && typeof body.name === 'string')

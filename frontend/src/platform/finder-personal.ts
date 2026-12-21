@@ -46,6 +46,7 @@ import { accountZip } from '../../server/account-zip'
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
+import { finderImport } from './finder-import'
 import { applyEdit } from './personal-edits'
 export type PersonalDeps = {
   editLock?: string
@@ -273,6 +274,7 @@ function isWrite(action: string) {
     isSocialAction(action) ||
     [
       'pacote',
+      'importar',
       'editar',
       'marcar',
       'aparencia',
@@ -325,6 +327,8 @@ export async function personalRequest(
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
     if (action === 'pacote') return confirmedZip(request, as, signed, deps)
+    if (action === 'importar')
+      return finderImport(as, signed.owner, await importBody(request))
     if (action === 'editar')
       return reply(
         await applyEdit(

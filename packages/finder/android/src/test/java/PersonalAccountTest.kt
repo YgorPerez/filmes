@@ -51,6 +51,26 @@ class PersonalAccountTest {
         "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
     ))
 
+    @Test fun fullSizeExportStaysBelowGatewayLimitAndUsesPersonalBearer() {
+        val site = site()
+        val file = ImportFile()
+        val phone = PersonalAccount(site.client, records, file)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        site.routes["/api/pessoal/importar"] = mutableListOf(200 to "{}")
+        val bytes = ByteArray(20 * 1024 * 1024) { 65 }
+        val metadata = JSONObject(file.select("seen.csv", bytes)).put("person", "bruno").put("action", "preview")
+        assertEquals(200, phone.act("importar", metadata.toString()).first)
+        val (_, bearer, body) = site.seen.last()
+        assertEquals("Bearer access-1", bearer)
+        assertTrue(body.length in bytes.size until 25 * 1024 * 1024)
+        assertTrue(body.contains("application/octet-stream"))
+        assertTrue(body.contains(metadata.toString()))
+        file.clear()
+        assertThrows(IllegalArgumentException::class.java) { phone.act("importar", metadata.toString()) }
+    }
+
     @Test fun pendingEditsRequireFreshVerificationAndSurviveLeavingTheHousehold() {
         val site = site()
         val phone = PersonalAccount(site.client, records)

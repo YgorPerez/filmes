@@ -83,7 +83,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
-    private val account = PersonalAccount(client, DeviceRecords(context))
+    private val account = PersonalAccount(client, DeviceRecords(context), importFile)
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
         worker.execute {
@@ -264,7 +264,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             "agir" -> {
                 val body = input.getJSONObject("body")
-                if (input.getString("path") == "editar" && account.reader() != body.getString("person")) {
+                if (input.getString("path") in setOf("editar", "importar") && account.reader() != body.getString("person")) {
                     promise.reject("pair", "Personal grant changed")
                     return
                 }
@@ -482,7 +482,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "titulo", "acao",
+                    "nome", "importar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "hoje" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
@@ -497,6 +497,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     promise.reject(when {
                         rejected -> "pair"
+                        action == "importar" && status == 400 -> "file"
                         status in setOf(403, 404) && (!reactApplicationContext.isTelevision() ||
                             action in setOf("buscar", "explorar", "titulo", "episodios")) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"

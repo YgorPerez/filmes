@@ -130,11 +130,15 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
-        val upload = if (action == "administrar" && input?.optString("action") == "preview") importFile.upload(input) else null
+        val upload = when {
+            action == "importar" -> importFile.upload(requireNotNull(input))
+            action == "administrar" && input?.optString("action") == "preview" -> importFile.upload(input)
+            else -> null
+        }
         if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = when (action) {
             "resolver" -> resolver
-            "prateleiras", "sessao" -> recommendations
+            "prateleiras", "sessao", "importar" -> recommendations
             "legendas" -> subtitles
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client

@@ -349,6 +349,13 @@ export function personalClient(request: Request) {
     },
     /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
      * one-use link with her token and opens it, so the link never reaches JS. */
+    importFile(person: string, input: Record<string, unknown>) {
+      return request('conta', {
+        op: 'agir',
+        path: 'importar',
+        body: { ...input, person },
+      })
+    },
     async openSite(this: void, path: SitePath) {
       await request('conta', { op: 'site', path })
     },

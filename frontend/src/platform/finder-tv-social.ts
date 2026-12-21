@@ -1,3 +1,4 @@
+import { finderImport } from './finder-import'
 import { tvProfiles, type Engine } from '@filmes/engine'
 import { LIST_ID, reply as json, viewRefusal } from './app-reply'
 import { historyPage, profilePage, publicList } from './lists'
@@ -34,7 +35,14 @@ const answer = viewRefusal
 /** Her Perfil, Listas and Histórico on the Casa's TV (#2155): only what her
  * followers see, from the site's own builders (ADR 0017). The TV is the
  * Casa's, not hers, so nothing she alone sees reaches the living room. */
-export const TV_SOCIAL: Readonly<Record<'perfil' | 'lista', Play>> = {
+export const TV_SOCIAL: Readonly<
+  Record<'perfil' | 'lista' | 'importar', Play>
+> = {
+  importar: async (engine, token, body) => {
+    const shown = await shownProfile(engine, token, body.person)
+    if (typeof shown !== 'string') return shown
+    return finderImport(engine, { person: shown, name: shown, email: '' }, body)
+  },
   perfil: async (engine, token, { person }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown

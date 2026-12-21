@@ -1,5 +1,6 @@
 import { listVersion, newList, type Answer } from '@filmes/finder/edits'
 import { listSaveBody, personalClient } from '@filmes/finder/personal'
+import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
 import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
@@ -23,7 +24,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
@@ -1355,4 +1356,246 @@ test('Conta ZIP requires independent confirmation, previews and restores her his
   expect((await send(target, 'restore', { token })).status).toBe(200)
   expect(await historyPage()).toContain('Cópia sintética.')
   expect((await send(target, 'restore', { token })).status).toBe(409)
+})
+
+test('Finder previews a Netflix file for its owner without changing history (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const read = async () => (await ask('historico', bearer('phone'))).json()
+  const before = await read()
+  const file = {
+    person: 'bruno',
+    original: 'view.csv',
+    content: Buffer.from(
+      'Title,Date\nFronteira,01/02/2025\nReprise,02/02/2025\n',
+    ).toString('base64'),
+  }
+  expect(
+    (await act(ask, 'importar', { ...file, action: 'preview', person: 'vera' }))
+      .status,
+  ).toBe(403)
+  const preview = await act(ask, 'importar', { ...file, action: 'preview' })
+  expect(await preview.json()).toMatchObject({
+    source: 'netflix',
+    facts: 1,
+    queue: [{ name: 'Reprise' }],
+  })
+  expect(await read()).toEqual(before)
+  expect(
+    (await act(ask, 'importar', { ...file, action: 'apply', content: 'YmFk' }))
+      .status,
+  ).toBe(400)
+  expect(await read()).toEqual(before)
+  const applied = await act(ask, 'importar', { ...file, action: 'apply' })
+  expect(applied.status).toBe(200)
+  const { queue } = (await applied.json()) as { queue: { id: string }[] }
+  const item = { person: 'bruno', id: queue[0]!.id }
+  for (const change of [
+    { action: 'search', query: 'x'.repeat(201) },
+    { action: 'resolve', film: '9012601' },
+    { action: 'resolve', film: 'tt9012601', id: 'unknown' },
+  ]) {
+    expect((await act(ask, 'importar', { ...item, ...change })).status).toBe(
+      400,
+    )
+  }
+  const choices = await act(ask, 'importar', {
+    ...item,
+    action: 'search',
+    query: 'Reprise',
+  })
+  expect(await choices.json()).toMatchObject({
+    films: expect.arrayContaining([
+      expect.objectContaining({ id: 'tt9012601' }),
+      expect.objectContaining({ id: 'tt9012602' }),
+    ]),
+  })
+  const resolved = await act(ask, 'importar', {
+    ...item,
+    action: 'resolve',
+    film: 'tt9012601',
+  })
+  expect(await resolved.json()).toMatchObject({ queue: [] })
+  expect(await read()).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({ film: 'tt9012601' }),
+      expect.objectContaining({ film: 'tt9000401' }),
+    ]),
+  })
+})
+
+test('Finder rejects malformed files and requires a mapping to apply a custom CSV (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const file = {
+    person: 'bruno',
+    action: 'apply',
+    original: 'seen.csv',
+    content: Buffer.from('Obra,Dia\nFronteira,2025-04-01\n').toString('base64'),
+  }
+  for (const change of [
+    {},
+    { original: '../seen.csv' },
+    { content: '%%%' },
+    { mapping: { tipo: 1 } },
+    { mapping: {} },
+  ]) {
+    const result = await act(ask, 'importar', { ...file, ...change })
+    expect(result.status).toBe(400)
+    expect(await result.json()).toEqual({ error: 'invalid_file' })
+  }
+  const body = exportForm('bruno', 100)
+  body.set('metadata', '{')
+  const denied = await ask('importar', {
+    ...bearer('phone'),
+    method: 'POST',
+    body,
+  })
+  expect(denied.status).toBe(403)
+  expect(await denied.json()).toEqual({ error: 'forbidden' })
+})
+
+function exportForm(person: string, size: number) {
+  const form = new FormData()
+  form.set(
+    'metadata',
+    JSON.stringify({ action: 'preview', person, original: 'seen.csv' }),
+  )
+  form.set('file', new Blob(['Obra,Dia\n'.padEnd(size, 'X')]), 'export')
+  return form
+}
+
+test('Finder accepts a 20 MiB export and refuses one extra byte (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const preview = (size: number) =>
+    ask('importar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: exportForm('bruno', size),
+    })
+  const limit = 20 * 1024 * 1024
+  expect(await (await preview(limit)).json()).toEqual({
+    columns: ['Obra', 'Dia'],
+  })
+  expect((await preview(limit + 1)).status).toBe(400)
+})
+
+test('TV imports a mapped CSV only after the intended profile unlocks (#2372)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const file = {
+    action: 'preview',
+    person: 'iara',
+    original: 'seen.csv',
+    content: Buffer.from(
+      'Obra,Dia,Código\nReprise,2025-04-02,\nFronteira,2025-04-01,tt9000401\n',
+    ).toString('base64'),
+  }
+  expect((await api('importar', partial, file)).status).toBe(403)
+  const form = exportForm('iara', 100)
+  expect((await api('importar', partial, form)).status).toBe(403)
+  const token = await complete('0456')
+  expect(await (await api('importar', token, form)).json()).toEqual({
+    columns: ['Obra', 'Dia'],
+  })
+  expect(await (await api('importar', token, file)).json()).toMatchObject({
+    columns: ['Obra', 'Dia', 'Código'],
+  })
+  const mapped = {
+    ...file,
+    mapping: {
+      tipo: 'vistos',
+      'col-titulo': 'Obra',
+      'col-data': 'Dia',
+      'col-imdb': 'Código',
+    },
+  }
+  expect(await (await api('importar', token, mapped)).json()).toMatchObject({
+    source: 'csv',
+    matched: 1,
+    facts: 1,
+    queue: [{ name: 'Reprise' }],
+  })
+  expect(
+    await (await api('importar', token, { ...mapped, action: 'apply' })).json(),
+  ).toMatchObject({ facts: 1 })
+  expect(
+    await (
+      await api('importar', token, { person: 'iara', action: 'queue' })
+    ).json(),
+  ).toMatchObject({ queue: [{ name: 'Reprise' }] })
+})
+
+test('IMDb preview names titles outside the catalog and separates them from matches (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const content = Buffer.from(
+    'Const,Your Rating,Date Rated,Title\ntt9000303,7,2024-11-30,Rio Abaixo\ntt9028501,8,2025-01-04,Cais\n',
+  ).toString('base64')
+  const result = await act(ask, 'importar', {
+    person: 'bruno',
+    action: 'preview',
+    original: 'ratings.csv',
+    content,
+  })
+  expect(await result.json()).toMatchObject({
+    source: 'imdb',
+    facts: 1,
+    outside: 1,
+    unmatched: ['Cais'],
+  })
+})
+
+test('a new IMDb preview leaves out earlier files (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const upload = (action: string, row: string) =>
+    act(ask, 'importar', {
+      person: 'bruno',
+      original: 'ratings.csv',
+      action,
+      content: Buffer.from(
+        'Const,Your Rating,Date Rated,Title\n' + row,
+      ).toString('base64'),
+    })
+  expect((await upload('apply', 'tt9028501,8,2025-01-04,Cais\n')).status).toBe(
+    200,
+  )
+  const preview = await upload('preview', 'tt9000303,7,2024-11-30,Rio Abaixo\n')
+  expect(await preview.json()).toMatchObject({
+    matched: 1,
+    outside: 0,
+    unmatched: [],
+  })
+})
+
+test('Trakt reports shows and episodes it could not identify (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const show = {
+    title: 'Vila Perdida',
+    year: 2010,
+    ids: { imdb: 'tt9999901' },
+  }
+  const rating = { rated_at: '2025-03-01T23:00:00.000Z', rating: 7, show }
+  const content = zipOf([
+    ['ratings-movies.json', '[]'],
+    ['ratings-shows.json', JSON.stringify([{ ...rating, type: 'show' }])],
+    [
+      'ratings-episodes.json',
+      JSON.stringify([
+        {
+          ...rating,
+          type: 'episode',
+          episode: { season: 1, number: 2, ids: { imdb: 'tt9999912' } },
+        },
+      ]),
+    ],
+  ])
+  const result = await act(ask, 'importar', {
+    person: 'bruno',
+    action: 'preview',
+    original: 'trakt.zip',
+    content: Buffer.from(content).toString('base64'),
+  })
+  expect(await result.json()).toMatchObject({
+    source: 'trakt',
+    outside: 0,
+    unresolvedShows: 1,
+    unresolvedEpisodes: 1,
+  })
 })
