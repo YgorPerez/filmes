@@ -2529,6 +2529,30 @@ async function withFilm(
   return response({ ...found, details: playerFilm(page.output) })
 }
 
+/** The Casa's debrid, or an independent source once it refuses (#2568). */
+async function debridPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  key: string,
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+  recovery: PlaybackRecovery,
+) {
+  const viaDebrid = await addonPlayback(
+    engine,
+    request,
+    body,
+    key,
+    authorize,
+    recovery,
+  )
+  return (
+    (await independentPlayback(engine, request, body, viaDebrid, {
+      authorize,
+      refused: recovery.failures,
+    })) ?? viaDebrid
+  )
+}
 async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -2549,23 +2573,17 @@ async function sourceAnswer(
   if (access instanceof Response) return access
   if (body.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
-  if (dynamicSources()) {
-    if (!access.output?.torrentio) return torrentPlayback(engine, request, body)
-    const viaDebrid = await addonPlayback(
-      engine,
-      request,
-      body,
-      access.output.key,
-      authorizePlayback,
-      recovery,
-    )
-    return (
-      (await independentPlayback(engine, request, body, viaDebrid, {
-        authorize: authorizePlayback,
-        refused: recovery.failures,
-      })) ?? viaDebrid
-    )
-  }
+  if (dynamicSources())
+    return access.output?.torrentio
+      ? debridPlayback(
+          engine,
+          request,
+          body,
+          access.output.key,
+          authorizePlayback,
+          recovery,
+        )
+      : torrentPlayback(engine, request, body)
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
