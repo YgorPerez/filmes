@@ -4897,7 +4897,8 @@ for (const outcome of [
       ).toHaveCount(0)
       const stopped = ['denied', 'cancel', 'end-search'].includes(outcome)
       expect(refreshes).toBe(stopped ? 0 : 1)
-      expect(attempts).toEqual(stopped ? [4, 6] : [4, 6, 9])
+      // After 4 failed, 6 and 9 prepare side by side (#2567).
+      expect(attempts).toEqual([4, 6, 9])
       return
     }
     await expect(panel).toHaveCount(0)
@@ -4912,7 +4913,9 @@ for (const outcome of [
       ),
     ).toBeVisible()
     expect(refreshes).toBe(outcome === 'late' ? 1 : 0)
-    expect(attempts).toEqual(outcome === 'late' ? [4, 6, 9, 10] : [4, 6, 9])
+    // After 4 failed, 6 and 9 prepare side by side (#2567); 9, cancelled
+    // once 6 won, is asked again when 6 does not speak German.
+    expect(attempts).toEqual(outcome === 'late' ? [4, 6, 9, 10] : [4, 6, 9, 9])
   })
 
 test('manual source changes retain styled subtitles by language and explicit off @layout', async ({

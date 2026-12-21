@@ -515,7 +515,9 @@ for (const episode of [true, false])
           panel.getByRole('button', { name: 'Abrir no VLC' }),
         ).toBeVisible()
       }
-      expect(attempts).toEqual([2, 3, 4, 5, 6, 7])
+      // After the first failure, the files in that language prepare two at a
+      // time (#2567): one cancelled beside a winner is asked again later.
+      expect([...new Set(attempts)]).toEqual([2, 3, 4, 5, 6, 7])
       await expect(video).toHaveJSProperty('paused', true)
       await expect(video).toHaveJSProperty('currentTime', long ? 2220 : 32)
     })
