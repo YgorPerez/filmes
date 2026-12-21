@@ -1,5 +1,6 @@
 import { signingKey } from './session-link'
 import {
+  createHash,
   createCipheriv,
   createDecipheriv,
   createHmac,
@@ -77,55 +78,33 @@ export async function changeEpisodes(
   // Bind the exact additions to this account and show. An undo never accepts a caller's episode list.
   const bound = 'mark:' + account + '\0' + owner.person + '\0' + show
   if (undo !== undefined) {
-    const ids = openCursor(key, bound, undo)
+    const payload = openCursor(key, bound, undo)
+    const [ids, receipt] = payload?.split(':') ?? []
     if (!ids) return invalid()
     const result = await engine.run(
-      unmarkEpisodes({ ...by, episodes: ids.split(',') }),
+      unmarkEpisodes({ ...by, receipt, episodes: ids.split(',') }),
     )
     return result.exitCode === 0 ? reply({ ok: true }) : invalid()
   }
   const requestId = body.requestId
-  if (
-    requestId !== undefined &&
-    (typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(requestId))
-  )
-    return invalid()
-  const save = async () => {
-    const result = await engine.run(markEpisodes({ ...by, show, upTo }))
-    if (result.exitCode !== 0) return undefined
-    const added = result.output.marked.map((item) => item.episode)
-    return sealCursor(key, bound, added.length ? added.join(',') : null)
-  }
-  const undoToken = requestId
-    ? await episodeReceipt(
-        createHmac('sha256', key)
-          .update(JSON.stringify([bound, upTo, requestId]))
-          .digest('hex'),
-        save,
-      )
-    : await save()
-  return undoToken === undefined
-    ? invalid()
-    : reply({ ok: true, undo: undoToken })
+  if (requestId !== undefined && !validRequestId(requestId)) return invalid()
+  const receipt = requestId
+    ? episodeReceipt(bound, [show, upTo], requestId)
+    : undefined
+  const result = await engine.run(markEpisodes({ ...by, show, upTo, receipt }))
+  if (result.exitCode !== 0) return invalid()
+  const added = result.output.marked.map((item) => item.episode)
+  const token = added.length
+    ? added.join(',') + (receipt ? ':' + receipt : '')
+    : null
+  return reply({ ok: true, undo: sealCursor(key, bound, token) })
 }
 
-// Coalesce concurrent retries and recover the exact additions after a lost response.
-// Only the undo result is retained. Eviction falls back to the engine's idempotent mark.
-type Saved = Promise<string | null | undefined>
-const recent = new Map<string, Saved>()
-export async function episodeReceipt(id: string, save: () => Saved) {
-  const previous = recent.get(id)
-  if (previous) return previous
-  const pending = save()
-  recent.set(id, pending)
-  if (recent.size > 512) recent.delete(recent.keys().next().value!)
-  let saved
-  try {
-    saved = await pending
-    return saved
-  } finally {
-    if (saved === undefined && recent.get(id) === pending) recent.delete(id)
-  }
-}
+export const validRequestId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(value)
+export const episodeReceipt = (actor: string, action: unknown, id: string) =>
+  createHash('sha256')
+    .update(JSON.stringify([actor, action, id]))
+    .digest('hex')
 
 export const episodeKey = () => signingKey(undefined, true)

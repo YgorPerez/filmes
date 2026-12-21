@@ -60,15 +60,20 @@ export function playerEpisodes(
   number: number,
   available: (season: number, number: number) => boolean,
 ) {
+  const groups = new Map<string | null, number>()
+  for (const e of episodes) groups.set(e.code, (groups.get(e.code) ?? 0) + 1)
+  const unique = (e: Episode) => groups.get(e.code) === 1
   const at = episodes.findIndex(
     (e) => e.season === season && e.number === number,
   )
-  if (at < 0) return {}
+  if (at < 0 || !unique(episodes[at]!)) return {}
   const nextEpisode = episodes
     .slice(at + 1)
-    .find((e) => e.season && e.number && available(e.season, e.number))
+    .find(
+      (e) => unique(e) && e.season && e.number && available(e.season, e.number),
+    )
   const allEpisodes = episodes.flatMap((e, index) => {
-    if (!e.season || !e.number || !e.code) return []
+    if (!unique(e) || !e.season || !e.number || !e.code) return []
     const current = index === at
     return [
       {

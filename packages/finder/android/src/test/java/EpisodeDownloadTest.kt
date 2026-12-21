@@ -376,7 +376,10 @@ class EpisodeDownloadTest {
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun offlineCatalogSuccessorCanCrossSeasons() = playSeason(boundary = true)
 
-    private fun playSeason(gap: Boolean = false, boundary: Boolean = false, downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun offlineLookupAsksForTheMissingEpisodeOnline() = playSeason(gap = true, lookup = true)
+
+    private fun playSeason(lookup: Boolean = false, gap: Boolean = false, boundary: Boolean = false, downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
                            protectedSeason: Boolean = false, paired: Boolean = false,
                            cancel: Boolean = false, autoplay: Boolean = true, remote: Boolean = false) {
         OfflinePreferences.slots.clear()
@@ -445,6 +448,15 @@ class EpisodeDownloadTest {
         if (gap) {
             shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
             assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
+            if (lookup) {
+                buttons.single { it.text == "Procurar T2E2 online" }.performClick()
+                val result = JSONObject(shadowOf(activity).resultIntent.getStringExtra("playback")!!)
+                assertEquals("tt9050701", result.getString("findShow"))
+                assertEquals("bruno", result.getString("person"))
+                assertEquals("T2E2", result.getString("code"))
+                assertTrue(activity.isFinishing)
+                return
+            }
             buttons.single { it.text == "Pular para T2E4" }.performClick()
             assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, player().url)
             return

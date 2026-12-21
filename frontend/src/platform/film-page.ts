@@ -1,4 +1,4 @@
-import { episodeReceipt } from './episode-marks'
+import { episodeReceipt, validRequestId } from './episode-marks'
 import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
 import { titlePageOf } from './title-page'
@@ -1164,13 +1164,13 @@ interface ShowShelf {
   episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
   mark(
-    input: By & { show: string; upTo: string; date?: string },
+    input: By & { show: string; upTo: string; receipt?: string; date?: string },
   ): Promise<Outcome<{ marked: readonly EpisodeJson[] }>>
   /** Today, for the episode "Vi" marks; null when the engine cannot say
    * (the episode goes "sem data"). */
   today(): Promise<string | null>
   unmark(
-    input: By & { episodes: string[] },
+    input: By & { episodes: string[]; receipt?: string },
   ): Promise<Outcome<Pick<UnmarkEpisodesResult, 'removed'>>>
 }
 
@@ -1215,7 +1215,11 @@ async function act(
   action: ShowAction,
   owner: ShowProgressOwner,
   shelf: ShowShelf,
+  operation?: string,
 ): Promise<ShowDone> {
+  const receipt =
+    operation &&
+    episodeReceipt(owner.person, [action.person, action.show], operation)
   const by = { person: action.person, author: ownerAuthor(owner) }
   if (action.kind === 'mark') {
     const date = action.now ? await shelf.today() : null
@@ -1223,6 +1227,7 @@ async function act(
       ...by,
       show: action.show,
       upTo: action.upTo,
+      receipt,
       ...(date !== null && { date }),
     })
     if (done.exitCode !== 0) {
@@ -1232,10 +1237,11 @@ async function act(
     return {
       kind: 'marked',
       show: action.show,
+      ...(operation && { receipt: operation }),
       episodes: done.output.marked.map((e) => e.episode),
     }
   }
-  const done = await shelf.unmark({ ...by, episodes: action.episodes })
+  const done = await shelf.unmark({ ...by, receipt, episodes: action.episodes })
   if (done.exitCode !== 0) {
     logEngineError(done)
     return { kind: 'refused', show: action.show }
@@ -1249,23 +1255,16 @@ async function markOnce(
   shelf: ShowShelf,
   requestId?: string,
 ): Promise<ShowDone> {
-  if (
-    action.kind !== 'mark' ||
-    !requestId ||
-    !/^[a-zA-Z0-9-]{1,80}$/.test(requestId)
+  if (requestId === undefined) return act(action, owner, shelf)
+  if (!validRequestId(requestId)) return { kind: 'refused', show: action.show }
+  return act(
+    action,
+    owner,
+    shelf,
+    action.kind === 'mark'
+      ? episodeReceipt(owner.person, action, requestId)
+      : requestId,
   )
-    return act(action, owner, shelf)
-  const key = JSON.stringify([owner.person, action, requestId])
-  const episodes = await episodeReceipt(key, async () => {
-    const done = await act(action, owner, shelf)
-    return done.kind === 'marked' ? done.episodes.join(',') : undefined
-  })
-  if (episodes === undefined) return { kind: 'refused', show: action.show }
-  return {
-    kind: 'marked',
-    show: action.show,
-    episodes: episodes ? episodes.split(',') : [],
-  }
 }
 
 /** Where the list is on the page: the answer comes back there. On the
@@ -1353,18 +1352,18 @@ export async function appSeasonPreviews(
   {
     show,
     season,
-    casa,
-  }: { show: string; season: number; casa?: SeasonSelection },
+    household,
+  }: { show: string; season: number; household?: SeasonSelection },
 ) {
   // The visitor can browse catalog episodes without contacting TMDB.
-  if (!casa && !owner) return []
+  if (!household && !owner) return []
   let visible: Set<string> | undefined
-  if (casa) {
+  if (household) {
     const view = await householdView(
       request,
-      casa.person,
-      casa.session,
-      casa.explore,
+      household.person,
+      household.session,
+      household.explore,
       show,
       'refresh',
     )

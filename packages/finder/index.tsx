@@ -404,7 +404,7 @@ type Screen =
         { kind: 'ready'; shelf: ShelfData } | { kind: 'refused' | 'failed' }
       >
       failedShelves?: boolean
-      film?: Film
+      film?: Film & { lookupCode?: string }
       originSession?: Extract<Screen, { kind: 'session' }>
       target: boolean
       viewers: Profile[]
@@ -627,6 +627,7 @@ function PhoneRemote({
 }
 
 function ShowEpisodes({
+  lookupCode,
   reveal,
   chooser,
   show,
@@ -639,6 +640,7 @@ function ShowEpisodes({
   viewerProgress,
   actions,
 }: {
+  lookupCode?: string
   reveal: (target: View) => void
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
@@ -671,7 +673,9 @@ function ShowEpisodes({
   const [menu, setMenu] = useState<string>()
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
-  const [current, setCurrent] = useState<number>()
+  const [current, setCurrent] = useState<number | undefined>(() =>
+    lookupCode ? Number(/^T(\d+)E/.exec(lookupCode)?.[1]) : undefined,
+  )
   const person = initialAttendees[0]
   const [tvAttendees, setAttendees] = useState(initialAttendees)
   const attendees = device.television ? tvAttendees : initialAttendees
@@ -769,6 +773,7 @@ function ShowEpisodes({
   const counts = episodeCounts(seasons, new Set(progress?.watched))
   const chosen = selectedSeason
   const target =
+    chosen.episodes.find((e) => e.code === lookupCode) ??
     chosen.episodes.find((e) => e.episode === interrupted) ??
     chosen.episodes.find((e) => e.code === viewer?.next) ??
     chosen.episodes[0]
@@ -1073,15 +1078,6 @@ function Finder() {
   const [viewingRevision, setViewingRevision] = useState(0)
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener(
-      'FinderPlayback',
-      (data: string) => {
-        setPlayback(JSON.parse(data) as PhonePlayback)
-      },
-    )
-    return () => listener.remove()
-  }, [])
-  useEffect(() => {
     if (device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
@@ -1234,6 +1230,41 @@ function Finder() {
       profiles: home.profiles,
     }
   }, [])
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlayback',
+      (data: string) => {
+        const result = JSON.parse(data) as
+          | PhonePlayback
+          | { findShow: string; person: string; title: string; code: string }
+        if (!('findShow' in result)) return setPlayback(result)
+        void open(
+          async () => {
+            const fresh = await client.onlinePhone()
+            if (fresh.kind !== 'profiles') return fresh
+            const profile = fresh.profiles.find(
+              (p) => p.person === result.person,
+            )
+            if (!profile || profile.locked) return fresh
+            const page = await client.title(profile.person, result.findShow)
+            if (page.kind !== 'show') return fresh
+            const shelf = await openViewers(fresh, [profile], profile)
+            return {
+              ...shelf,
+              film: {
+                lookupCode: result.code,
+                id: page.id,
+                title: result.title,
+                kind: page.kind,
+              },
+            }
+          },
+          { shelves: true },
+        )
+      },
+    )
+    return () => listener.remove()
+  }, [open, openViewers])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(
@@ -2464,6 +2495,7 @@ function Finder() {
                   <>
                     {film.kind === 'show' ? (
                       <ShowEpisodes
+                        lookupCode={screen.film?.lookupCode}
                         reveal={(target) => {
                           const view = scroll.current
                           if (!view) return

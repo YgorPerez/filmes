@@ -319,8 +319,8 @@ void test('Explore reopens by Casa and chooser with independent film and series 
     if (memory) storage.set(String(key), JSON.stringify(memory))
     return JSON.parse(storage.get(String(key)) ?? '{}')
   }
-  const reopen = (person = 'ana', casa = 'home') =>
-    catalogPage(call, casa, person, undefined, {}, false)
+  const reopen = (person = 'ana', household = 'home') =>
+    catalogPage(call, household, person, undefined, {}, false)
   const first = await reopen()
   const films = await catalogPage(
     call,

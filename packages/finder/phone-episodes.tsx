@@ -1,3 +1,4 @@
+import { seasonLabel, synopsisLabel } from './title-page'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Image, BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
@@ -36,9 +37,7 @@ export function SeasonSelector({
           style={{ flexBasis: 170 * fontScale }}
         >
           <Choice
-            accessibilityLabel={
-              'Escolher temporada. Temporada ' + chosen.number
-            }
+            accessibilityLabel={seasonLabel(chosen.number)}
             expanded={!!choosing}
             restore={choosing === false}
             onPress={() => open(!choosing)}
@@ -206,9 +205,7 @@ export function PhoneEpisode({
             }
             onPress={() => setExpanded(!expanded)}
           >
-            <Text className={link}>
-              {expanded ? 'Recolher' : 'Ler sinopse'}
-            </Text>
+            <Text className={link}>{synopsisLabel(expanded)}</Text>
           </Choice>
         )}
         {mark}

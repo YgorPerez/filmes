@@ -309,6 +309,7 @@ export const personDelete = (
       yield* store.ready
       yield* store.remove(personFile(person.slug))
       yield* store.remove(favoritesPath(person.slug))
+      yield* store.remove(`episode-receipts/${person.slug}.json`)
       // The retired Stremio add-on (#1818) may have left her link's hash and openings.
       yield* store.remove(`stremio/${person.slug}.json`)
       if (db !== null)

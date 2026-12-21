@@ -22,7 +22,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
     private var gap = false
     val gapVisible get() = gap && panel?.visibility == View.VISIBLE
 
-    fun show(code: String, autoplay: Boolean, missing: String? = null, find: (() -> Unit)? = null, play: () -> Unit) {
+    fun show(code: String, autoplay: Boolean, missing: String? = null, online: Boolean = false, find: (() -> Unit)? = null, play: () -> Unit) {
         clear()
         advance = play
         gap = missing != null
@@ -50,7 +50,12 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
             setPadding(dp(16), dp(20), dp(16), dp(16))
             addView(title)
             if (find != null && missing != null) addView(Button(activity).apply {
-                text = if (missing.isEmpty()) "Ver episódios" else "Procurar $missing"
+                text = when {
+                    online && missing.isEmpty() -> "Ver série online"
+                    online -> "Procurar $missing online"
+                    missing.isEmpty() -> "Ver episódios"
+                    else -> "Procurar $missing"
+                }
                 cinemaStyle()
                 setOnClickListener { clear(); find() }
             })

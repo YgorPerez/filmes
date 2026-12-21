@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { seasonFor } from '@filmes/finder/title-page'
+import {
+  seasonFor,
+  seasonLabel,
+  synopsisLabel,
+} from '@filmes/finder/title-page'
 import { readSeason, type SeasonSelection } from '#/content/season-previews'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
 
 export type Preview = {
   episode: string
@@ -19,9 +23,9 @@ function useSeasonDetails(
   const [details, setDetails] = useState<ReadonlyMap<string, Preview>>()
   useEffect(() => {
     if (season === undefined || !access) return
-    const casa = access === true ? undefined : access
+    const household = access === true ? undefined : access
     const controller = new AbortController()
-    void readSeason({ data: { show, season, casa } }).then(
+    void readSeason({ data: { show, season, household } }).then(
       (rows) => {
         if (!controller.signal.aborted)
           setDetails(new Map(rows.map((e) => [e.episode, e])))
@@ -105,8 +109,8 @@ function SeasonOptions({ seasons, current, select }: SelectorProps) {
           ref={number === current ? selected : undefined}
           aria-pressed={number === current}
           className={buttonClass({
-            variant: number === current ? 'primary' : 'secondary',
-            className: 'min-h-12',
+            variant: 'secondary',
+            className: 'min-h-12 ' + CHOSEN_PRESSED,
           })}
           onClick={() => select(number)}
         >
@@ -139,7 +143,7 @@ function Selector({ seasons, current, select }: SelectorProps) {
         ref={opener}
         className={buttonClass({ variant: 'secondary', className: 'min-h-12' })}
         aria-expanded={open}
-        aria-label={'Escolher temporada. Temporada ' + current}
+        aria-label={seasonLabel(current)}
         onClick={() => setOpen(!open)}
       >
         Temporada {current} ▾
@@ -257,7 +261,7 @@ function EpisodeSynopsis({ item }: { item: Preview }) {
             }
             onClick={() => expand(!expanded)}
           >
-            {expanded ? 'Recolher' : 'Ler sinopse'}
+            {synopsisLabel(expanded)}
           </button>
         )}
       </>

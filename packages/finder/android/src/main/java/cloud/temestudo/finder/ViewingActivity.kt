@@ -348,8 +348,12 @@ open class ViewingActivity : Activity() {
             if (current.season == next.season) "T${current.season}E${current.number + 1}" else ""
         }
         val missing = expected.takeUnless { it == code }
-        nextEpisode.show(code, !paused && store.autoplay(person), missing, find = {
-            openEpisodes("Episódios baixados")
+        nextEpisode.show(code, !paused && store.autoplay(person), missing, online = true, find = {
+            if (store.libraryIfUnlocked(person) == null) return@show finish()
+            val lookup = JSONObject().put("findShow", current.show).put("person", person)
+                .put("code", expected).put("title", current.title.substringBefore(" · "))
+            setResult(RESULT_OK, Intent().putExtra("playback", lookup.toString()))
+            finish()
         }) {
             if (!ended) playDownload(person, next.id)
         }

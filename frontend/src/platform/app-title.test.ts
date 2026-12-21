@@ -1,7 +1,7 @@
 import { finderClient } from '@filmes/finder/client'
 import * as engines from './engine'
 import { appSeasonPreviews } from './film-page'
-import { householdTitle } from './households'
+import { householdEpisodeChange, householdTitle } from './households'
 import * as sessionLink from './session-link'
 import { expect, test, vi } from 'vite-plus/test'
 import { childBirthYearSet } from '@filmes/engine'
@@ -88,13 +88,22 @@ test('the title page says the Ficha, the cast, the rating and the related films'
 test('visitors and an unverified Casa never request season details', async () => {
   const request = new Request('https://example.org/')
   const season = { show: 'tt9050701', season: 2 }
-  const casa = { person: 'bruno', session: '' }
+  const household = { person: 'bruno', session: '' }
   const engine = vi.spyOn(engines, 'appEngine')
   try {
     expect(await appSeasonPreviews(request, null, season)).toEqual([])
-    expect(await appSeasonPreviews(request, null, { ...season, casa })).toEqual(
-      [],
-    )
+    expect(
+      await appSeasonPreviews(request, null, { ...season, household }),
+    ).toEqual([])
+    expect(
+      await householdEpisodeChange(request, {
+        ...household,
+        film: season.show,
+        chooser: 'bruno',
+        episode: 'tt9050711',
+        requestId: 'unverified',
+      }),
+    ).toBeNull()
     expect(engine).not.toHaveBeenCalled()
   } finally {
     engine.mockRestore()
@@ -249,6 +258,16 @@ test('ratings require the chosen profile unlock and an integer on the scale', as
   const { api, partial, complete } = await protectedPair(useFixture())
   const body = { person: 'iara', film: 'tt9050701', acao: 'nota', rating: 7 }
   expect((await api('acao', partial, body)).status).toBe(400)
+  expect(
+    (
+      await api('acao', partial, {
+        ...body,
+        acao: 'marcar',
+        upTo: 'tt9050712',
+        requestId: 'locked',
+      })
+    ).status,
+  ).toBe(400)
   const movie = { ...body, film: FICHA_COMPLETA }
   expect((await api('acao', partial, movie)).status).toBe(400)
   const token = await complete('0456')
@@ -271,6 +290,9 @@ test('a paired profile recovers a lost mark response and undoes only the new epi
   const read = async () => (await call('progresso')).json()
   const save = (upTo: string) =>
     call('marcar', { upTo, requestId: 'episode-' + upTo })
+  expect(
+    (await call('marcar', { upTo: 'tt9050711', requestId: 'bad id' })).status,
+  ).toBe(400)
   expect((await save('tt9050711')).status).toBe(200)
   await save('tt9050713')
   const { undo } = (await (await save('tt9050713')).json()) as { undo: string }
@@ -282,6 +304,16 @@ test('a paired profile recovers a lost mark response and undoes only the new epi
   expect((await call('marcar', { undo }, 'bruno')).status).toBe(400)
   expect((await call('marcar', { undo })).status).toBe(200)
   expect(await read()).toMatchObject({ watched: ['tt9050711'], next: 'T1E2' })
+  expect(await (await save('tt9050713')).json()).toEqual({
+    ok: true,
+    undo: null,
+  })
+  await save('tt9050712')
+  expect((await call('marcar', { undo })).status).toBe(200)
+  expect(await read()).toMatchObject({
+    watched: ['tt9050711', 'tt9050712'],
+    next: 'T2E1',
+  })
 })
 
 test('Bruno sees the same Estação Norte title and actions on Casa web, personal web and paired Finder', async () => {
@@ -300,14 +332,14 @@ test('Bruno sees the same Estação Norte title and actions on Casa web, persona
   expect(app).not.toHaveBeenCalled()
   const paired = async () =>
     await (await api('titulo', deviceToken, { person: chooser, film })).json()
-  const casa = await householdTitle(selection, film)
-  expect(casa).toMatchObject({
+  const household = await householdTitle(selection, film)
+  expect(household).toMatchObject({
     id: film,
     kind: 'show',
     you: { actions: expect.arrayContaining([{ kind: 'veto' }]) },
   })
-  expect(casa).toEqual(await paired())
-  expect(casa).toEqual(
+  expect(household).toEqual(await paired())
+  expect(household).toEqual(
     await titlePage(engine, film, chooser, { log: () => {} }),
   )
   expect(await householdTitle(selection, film, 'unveto:unknown')).toBeNull()

@@ -84,3 +84,25 @@ void test('the immediate catalog successor can cross seasons but a later source 
     undefined,
   )
 })
+
+void test('an ambiguous successor blocks automatic advance even across seasons', () => {
+  for (const season of [1, 2]) {
+    const rows = [1, 2, 2, 3].map((number, index) => ({
+      episode: 'tt' + index,
+      season: number === 1 ? 1 : season,
+      number,
+      code: 'T' + (number === 1 ? 1 : season) + 'E' + number,
+      title: 'Parte',
+    }))
+    const result = playerEpisodes(rows, 1, 1, () => true)
+    assert.deepEqual(result.nextEpisode, { ...rows[3], missing: rows[1] })
+    assert.deepEqual(
+      result.allEpisodes?.map((e) => e.number),
+      [1, 3],
+    )
+    assert.deepEqual(
+      playerEpisodes(rows, season, 2, () => true),
+      {},
+    )
+  }
+})

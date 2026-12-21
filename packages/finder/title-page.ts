@@ -432,3 +432,8 @@ export function seasonFor<
     seasons[0]
   )
 }
+
+export const seasonLabel = (number: number) =>
+  'Escolher temporada. Temporada ' + number
+export const synopsisLabel = (expanded: boolean) =>
+  expanded ? 'Recolher' : 'Ler sinopse'

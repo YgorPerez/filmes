@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -403,6 +404,39 @@ test.each([true, false])(
     expect(accessToken).toHaveBeenCalledWith('bruno', expect.anything())
   },
 )
+
+test('the resolver preserves an ambiguous gap before the next season', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const db = new DatabaseSync(f.database)
+  try {
+    db.exec(
+      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 1, 2, 'Outra linha', 2017, 30)",
+    )
+  } finally {
+    db.close()
+  }
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources(
+    { ...direct, ...first },
+    { ...direct, ...first, episode: 2 },
+    { ...direct, ...first, season: 2 },
+  )
+  for (const navigationOnly of [true, false]) {
+    const response = await api('resolver', deviceToken, {
+      ...first,
+      household: tvCasa,
+      attendees: ['bruno'],
+      episodeId: 'tt9050731',
+      successor: true,
+      navigationOnly,
+    })
+    expect(await response.json()).toMatchObject({
+      nextEpisode: { code: 'T2E1', missing: { code: 'T1E2' } },
+      allEpisodes: [{ code: 'T1E1' }, { code: 'T2E1' }],
+    })
+  }
+})
 
 const episodesAcrossSeasons = [
   expect.objectContaining({ code: 'T1E1', current: true }),

@@ -110,14 +110,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Both guest routes load the same nomination controls.
+                // The guest steps share session controls and route imports.
                 {
-                  name: 'nomination-pages',
-                  test: /\/routes\/participar\/(?:indicar|perguntas)\/index\.tsx\?/,
+                  name: 'guest-pages',
+                  test: /\/routes\/participar\/(?:(?:indicar|perguntas)\/index|votar|index)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
-                // The session steps and the two title list routes each
+                // The session steps and title routes each
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
@@ -129,13 +129,7 @@ export default defineConfig({
                 // Share the route imports without pulling them into Explore.
                 {
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                {
-                  name: 'title-lists',
-                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -188,7 +182,7 @@ export default defineConfig({
                 // The Casa film page and the personal ficha share one player.
                 {
                   name: 'viewing',
-                  test: /\/(?:ui\/film-watch\.tsx$|finder\/web-player\.ts$)/,
+                  test: /\/(?:ui\/(?:film-watch|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
                   priority: 7,
                 },
                 // Widely used by editors and detail screens, but not by Home.

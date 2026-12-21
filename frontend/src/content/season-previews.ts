@@ -11,25 +11,32 @@ export type SeasonSelection = {
 export const readSeason = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(
-    (input: { show: string; season: number; casa?: SeasonSelection }) => {
+    (input: { show: string; season: number; household?: SeasonSelection }) => {
       if (
         typeof input?.show !== 'string' ||
         !/^tt[0-9]+$/u.test(input.show) ||
         !Number.isSafeInteger(input.season)
       )
         throw new Error('Invalid season')
-      const { show, season, casa } = input
-      if (!casa) return { show, season }
-      if (typeof casa.person !== 'string' || typeof casa.session !== 'string')
+      const { show, season, household } = input
+      if (!household) return { show, season }
+      if (
+        typeof household.person !== 'string' ||
+        typeof household.session !== 'string'
+      )
         throw new Error('Invalid selection')
       const explore =
-        typeof casa.explore === 'string'
-          ? casa.explore.slice(0, 8000)
+        typeof household.explore === 'string'
+          ? household.explore.slice(0, 8000)
           : undefined
       return {
         show,
         season,
-        casa: { person: casa.person, session: casa.session, explore },
+        household: {
+          person: household.person,
+          session: household.session,
+          explore,
+        },
       }
     },
   )

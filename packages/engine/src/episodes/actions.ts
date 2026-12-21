@@ -1,3 +1,4 @@
+import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import { unknownToTrakt } from '../sessions/history.ts'
 import {
@@ -239,6 +240,8 @@ export const showEpisodes = (input: {
   )
 
 export interface MarkEpisodesInput extends WrittenBy {
+  /** Opaque digest of the authorized actor, target and client operation. */
+  readonly receipt?: string
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The Série de TV (tt...). */
@@ -345,6 +348,82 @@ const changesRating = (line: WatchedEpisode, rating: number | null) =>
 const episodeLabel = (e: EpisodeJson) =>
   e.code === null ? e.title : `${e.code} ${e.title}`
 
+// Keep receipts in the same document transaction as history. An empty entry
+// remains a completed request even after undo. Never persist device credentials.
+const receiptsFor = Effect.fnUntraced(function* (slug: string) {
+  const store = yield* DataStore
+  const path = 'episode-receipts/' + slug + '.json'
+  const raw = yield* store.read(path)
+  const entries: Record<string, string[]> = raw
+    ? (JSON.parse(raw) as Record<string, string[]>)
+    : {}
+  const save = () => store.write(path, JSON.stringify(entries) + '\n')
+  return { entries, save }
+})
+
+function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
+  const ids = new Set(prior)
+  return {
+    marked: episodes.filter((e) => ids.has(e.episode)),
+    already: episodes.filter((e) => !ids.has(e.episode)),
+    history: [],
+    ratings: [],
+  }
+}
+
+function addMarks(
+  lines: WatchedEpisode[],
+  episodes: readonly EpisodeJson[],
+  rating: number | null,
+  entry: Omit<WatchedEpisode, 'episode' | 'episodeLabel' | 'rating'>,
+) {
+  const marked: EpisodeJson[] = []
+  const already: EpisodeJson[] = []
+  const history: WatchedEpisode[] = []
+  const ratings: WatchedEpisode[] = []
+  for (const e of episodes) {
+    const at = lines.findIndex((h) => h.episode === e.episode)
+    let line: WatchedEpisode
+    if (at === -1) {
+      line = {
+        ...entry,
+        rating,
+        episode: e.episode,
+        episodeLabel: episodeLabel(e),
+      }
+      lines.push(line)
+      marked.push(e)
+      history.push(line)
+    } else {
+      already.push(e)
+      const before = lines[at]!
+      if (!changesRating(before, rating)) continue
+      line = { ...before, rating }
+      lines[at] = line
+    }
+    if (rating !== null) ratings.push(line)
+  }
+
+  return { marked, already, history, ratings }
+}
+
+const markingReceipt = Effect.fnUntraced(function* (
+  slug: string,
+  receipt?: string,
+) {
+  if (receipt === undefined) return
+  if (!/^[a-f0-9]{64}$/.test(receipt))
+    return yield* invalidUsage('recibo inválido')
+  const book = yield* receiptsFor(slug)
+  return {
+    prior: book.entries[receipt],
+    record(marked: readonly EpisodeJson[]) {
+      book.entries[receipt] = marked.map((e) => e.episode)
+      return book.save()
+    },
+  }
+})
+
 const writeMarking = (input: MarkEpisodesInput) =>
   writePerson(input, `episódios ${input.person}: ${input.show}`, (maybeDb) =>
     Effect.gen(function* () {
@@ -358,33 +437,25 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const lines = [...(yield* readHistory(person.slug))]
       const show = input.show
       const undated = input.date === undefined
-      const marked: EpisodeJson[] = []
-      const already: EpisodeJson[] = []
-      const history: WatchedEpisode[] = []
-      const ratings: WatchedEpisode[] = []
-      for (const e of episodes) {
-        const at = lines.findIndex((h) => h.episode === e.episode)
-        let line: WatchedEpisode
-        if (at === -1) {
-          const entry = { date, undated, source, show, showLabel, rating }
-          line = { ...entry, episode: e.episode, episodeLabel: episodeLabel(e) }
-          lines.push(line)
-          marked.push(e)
-          history.push(line)
-        } else {
-          already.push(e)
-          const before = lines[at]!
-          if (!changesRating(before, rating)) continue
-          line = { ...before, rating }
-          lines[at] = line
-        }
-        if (rating !== null) ratings.push(line)
-      }
+      const receipt = yield* markingReceipt(person.slug, input.receipt)
+      const prior = receipt?.prior
+      const { marked, already, history, ratings } = prior
+        ? replayMark(episodes, prior)
+        : addMarks(lines, episodes, rating, {
+            date,
+            undated,
+            source,
+            show,
+            showLabel,
+          })
       const [rated] = ratings
       if (rated?.source === finderSource)
         yield* savePerson(yield* onlineRating(person, rated.episode))
-      yield* writeHistory(person.slug, lines)
-      yield* syncEpisodes(db, person.slug)
+      if (!prior) {
+        if (receipt) yield* receipt.record(marked)
+        yield* writeHistory(person.slug, lines)
+        yield* syncEpisodes(db, person.slug)
+      }
       const { shows } = yield* progressIn(db, person.slug)
       const progress = shows.find((s) => s.show === show) ?? null
       const result = { person: person.slug, show, marked, already, progress }
@@ -419,6 +490,7 @@ export const unmarkEpisode = (
   )
 
 export interface UnmarkEpisodesInput extends WrittenBy {
+  readonly receipt?: string
   readonly person: string
   /** The episodes (tt...), as a marking gave them: undoing it (#520). */
   readonly episodes: readonly string[]
@@ -442,8 +514,23 @@ export const unmarkEpisodes = (
         `desmarcar ${String(input.episodes.length)} episódios`,
       )
 
+function revokeAdditions(
+  entries: Record<string, string[]>,
+  gone: ReadonlySet<string>,
+) {
+  let changed = false
+  for (const [key, ids] of Object.entries(entries)) {
+    const remaining = ids.filter((id) => !gone.has(id))
+    if (remaining.length !== ids.length) {
+      entries[key] = remaining
+      changed = true
+    }
+  }
+  return changed
+}
+
 const unmarkIn = (
-  by: WrittenBy & { readonly person: string },
+  by: WrittenBy & { readonly person: string; readonly receipt?: string },
   episodes: readonly string[],
   what: string,
 ) =>
@@ -452,11 +539,16 @@ const unmarkIn = (
       const db = yield* required(maybeDb)
       const person = yield* resolvePerson(by.person)
       const history = yield* readHistory(person.slug)
-      const gone = new Set(episodes)
+      const book = yield* receiptsFor(person.slug)
+      const allowed = new Set(
+        by.receipt ? (book.entries[by.receipt] ?? []) : episodes,
+      )
+      const gone = new Set(episodes.filter((id) => allowed.has(id)))
       const removed = history
         .filter((h) => gone.has(h.episode))
         .map((h) => h.episode)
       if (removed.length > 0) {
+        if (revokeAdditions(book.entries, gone)) yield* book.save()
         yield* writeHistory(
           person.slug,
           history.filter((h) => !gone.has(h.episode)),

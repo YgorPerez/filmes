@@ -1,3 +1,10 @@
+import {
+  episodeCounts,
+  confirmEpisodes,
+  saveEpisodes,
+  type Change,
+  type Receipt,
+} from '@filmes/finder/episode-marks'
 import { EpisodePreview, useSeason } from '#/ui/season-previews'
 import { useShowControls } from '#/ui/show-controls'
 import {
@@ -112,6 +119,33 @@ const changeTitle = createServerFn({ method: 'POST' })
     )
       return null
     return householdTitle(view.selected, data.film, data.action)
+  })
+
+const historyText = (value: unknown) => searchText(value) ?? ''
+const changeHistory = createServerFn({ method: 'POST' })
+  .validator(
+    (
+      value: Change & {
+        person?: string
+        session?: string
+        explore?: string
+        film: string
+        chooser: string
+      },
+    ) => ({
+      person: historyText(value.person),
+      session: historyText(value.session),
+      explore: searchText(value.explore)?.slice(0, 8000),
+      film: historyText(value.film),
+      chooser: historyText(value.chooser),
+      episode: historyText(value.episode),
+      requestId: historyText(value.requestId),
+      undo: searchText(value?.undo),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { householdEpisodeChange } = await import('#/platform/households')
+    return householdEpisodeChange(getRequest(), data)
   })
 
 function searchText(value: unknown) {
@@ -544,7 +578,13 @@ function CasaPlayer({
   return (
     <>
       {item.kind === 'show' ? (
-        <CasaShow details={details} selected={selected} playback={playback} />
+        <CasaShow
+          key={chooser.person + item.id}
+          viewer={title?.you ? chooser : undefined}
+          details={details}
+          selected={selected}
+          playback={playback}
+        />
       ) : (
         <FilmPlayer {...playback} />
       )}
@@ -555,6 +595,7 @@ function CasaPlayer({
 }
 
 function CasaShow({
+  viewer,
   details,
   selected,
   playback,
@@ -562,6 +603,7 @@ function CasaShow({
   selected: NonNullable<View['selected']>
   details: React.ReactNode
   playback: ComponentProps<typeof CasaEpisodes>['playback']
+  viewer?: { person: string; name: string }
 }) {
   const item = playback.details
   if (!selected.seasons.length)
@@ -574,6 +616,7 @@ function CasaShow({
     )
   return (
     <CasaEpisodes
+      viewer={viewer}
       details={details}
       viewerProgress={selected.viewerProgress}
       playback={playback}
@@ -634,6 +677,7 @@ function RemoveFromContinue({
 
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
+  viewer,
   details,
   viewerProgress,
   playback,
@@ -641,6 +685,7 @@ function CasaEpisodes({
   resume,
 }: {
   details: React.ReactNode
+  viewer?: { person: string; name: string }
   viewerProgress: NonNullable<View['selected']>['viewerProgress']
   playback: Omit<
     ComponentProps<typeof EpisodeAction>,
@@ -671,6 +716,7 @@ function CasaEpisodes({
         className="flex flex-col gap-4"
       >
         <CasaEpisodePicker
+          viewer={viewer}
           viewerProgress={viewerProgress}
           selection={show.selection}
           resume={resume}
@@ -683,6 +729,7 @@ function CasaEpisodes({
 }
 
 type CasaEpisodeRowProps = {
+  history: React.ReactNode
   viewerProgress: ComponentProps<typeof CasaEpisodes>['viewerProgress']
   interrupted?: string
   playback: ComponentProps<typeof CasaEpisodes>['playback']
@@ -696,6 +743,7 @@ type CasaEpisodeRowProps = {
 }
 
 function casaEpisodeRow({
+  history,
   viewerProgress,
   interrupted,
   playback,
@@ -743,12 +791,14 @@ function casaEpisodeRow({
           }}
           advance={(id) => advance(id, playback.household)}
         />
+        {history}
       </div>
     </li>
   )
 }
 
 function CasaEpisodePicker({
+  viewer,
   viewerProgress,
   selection,
   resume,
@@ -759,6 +809,12 @@ function CasaEpisodePicker({
 }) {
   const item = playback.details
   const interrupted = item.position ? item.episode?.episode : undefined
+  const history = useEpisodeHistory(
+    viewer,
+    playback.film,
+    seasons,
+    viewerProgress,
+  )
   const browse = useSeason(
     playback.film,
     seasons,
@@ -771,6 +827,7 @@ function CasaEpisodePicker({
   return (
     <>
       {browse.selector}
+      {history.notice}
       <EpisodePicker
         selection={selection}
         resume={resume}
@@ -778,6 +835,7 @@ function CasaEpisodePicker({
         season={browse.list}
         row={(episode, playing, select, advance) =>
           casaEpisodeRow({
+            history: history.action(episode.episode, episode.code),
             viewerProgress,
             interrupted,
             playback,
@@ -1057,3 +1115,119 @@ const Browser = createWebDiscovery({
   }),
   backClass: buttonClass({ variant: 'secondary', className: 'self-start' }),
 })
+
+function useEpisodeHistory(
+  viewer: ComponentProps<typeof CasaEpisodes>['viewer'],
+  film: string,
+  seasons: ComponentProps<typeof CasaEpisodes>['seasons'],
+  progress: ComponentProps<typeof CasaEpisodes>['viewerProgress'],
+) {
+  const router = useRouter()
+  const deps = Route.useLoaderDeps()
+  const [receipt, remember] = useState<Receipt>()
+  const [retry, setRetry] = useState<Change>()
+  const [status, setStatus] = useState<'saving' | 'refresh' | 'saved'>()
+  const counts = episodeCounts(seasons, new Set(progress?.watched))
+  async function run(change: Change) {
+    if (!viewer) return
+    setStatus('saving')
+    setRetry(undefined)
+    const result = await saveEpisodes(
+      change,
+      async (action) => {
+        const done = await changeHistory({
+          data: { ...deps, film, chooser: viewer.person, ...action },
+        })
+        if (!done) throw new Error('Episode change refused')
+        return done.undo
+      },
+      () => router.invalidate(),
+    )
+    if (result.failed === 'write') {
+      setRetry(change)
+      setStatus(undefined)
+      return
+    }
+    remember(result.receipt)
+    setStatus(result.failed ? 'refresh' : 'saved')
+  }
+  function mark(episode: string, count: number) {
+    if (
+      viewer &&
+      (count === 1 || window.confirm(confirmEpisodes(viewer.name, count)))
+    )
+      void run({ episode, requestId: crypto.randomUUID() })
+  }
+  async function refresh() {
+    await router.invalidate()
+    setStatus('saved')
+  }
+  const disabled = status === 'saving' || !!retry || status === 'refresh'
+  const style = buttonClass({ variant: 'quiet' })
+  function notice() {
+    if (!viewer || !progress) return null
+    return (
+      <div role="status">
+        {status === 'saving' && 'Salvando…'}
+        {status === 'saved' && 'Histórico atualizado. '}
+        {retry && (
+          <>
+            Não foi possível confirmar a alteração.{' '}
+            <button className={style} onClick={() => void run(retry)}>
+              Tentar salvar novamente
+            </button>
+          </>
+        )}
+        {status === 'refresh' && (
+          <>
+            Salvo. Não foi possível atualizar.{' '}
+            <button className={style} onClick={() => void refresh()}>
+              Atualizar
+            </button>
+          </>
+        )}
+        {receipt && (
+          <button
+            className={style}
+            disabled={!!retry || status === 'saving'}
+            onClick={() =>
+              void run({
+                episode: receipt.episode,
+                undo: receipt.token,
+                requestId: crypto.randomUUID(),
+              })
+            }
+          >
+            Desfazer
+          </button>
+        )}
+      </div>
+    )
+  }
+  return {
+    notice: notice(),
+    action(episode: string, code: string) {
+      const count = counts.get(episode)
+      if (!viewer || !progress || !count) return null
+      const button = (
+        <button
+          className={style}
+          disabled={disabled}
+          onClick={() => mark(episode, count)}
+        >
+          Vi até aqui
+        </button>
+      )
+      return progress.next === code || (!progress.next && count === 1) ? (
+        button
+      ) : (
+        <details>
+          <summary className="cursor-pointer py-2">
+            Mais opções de {code}
+          </summary>
+          {button}
+        </details>
+      )
+    },
+  }
+}

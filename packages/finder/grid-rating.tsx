@@ -54,7 +54,7 @@ export function GridRating({
   }
   return (
     <Modal transparent onRequestClose={cancel}>
-      <View className="flex-1 items-center justify-center bg-black/60 p-4">
+      <View className="flex-1 items-center justify-center bg-scrim p-4">
         <View className="w-full max-w-[620px] rounded-md bg-canvas p-4">
           <ScrollView>
             <View className="gap-3">
@@ -66,7 +66,22 @@ export function GridRating({
                 {rating != null && ` · ${rating}/10`}
               </Text>
               {status === 'loading' && (
-                <Text className={label}>Consultando nota…</Text>
+                <View
+                  accessibilityLabel="Consultando nota"
+                  accessibilityState={{ busy: true }}
+                  className="gap-3"
+                >
+                  <View className="h-5 w-32 rounded-md bg-raised" />
+                  <View className="flex-row flex-wrap gap-2">
+                    {Array.from({ length: 10 }, (_, i) => (
+                      <View
+                        key={i}
+                        className="h-12 w-12 rounded-md bg-raised"
+                      />
+                    ))}
+                  </View>
+                  <View className="h-5 w-full rounded-md bg-raised" />
+                </View>
               )}
               {status === 'saving' && (
                 <Text className={label}>Salvando nota…</Text>

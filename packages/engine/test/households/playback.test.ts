@@ -6,6 +6,7 @@ import {
   deleteHousehold,
   recommendSession,
   markEpisodes,
+  unmarkEpisodes,
   progress,
   addHouseholdMember,
   createHousehold,
@@ -630,4 +631,27 @@ test('phone episodes match the recorded season and retain titles without transla
   expect((await list(3)).episodes).toMatchObject([
     { episode: 'tt9050715', title: 'Despedida' },
   ])
+})
+
+test('a fresh engine recovers the exact mark, and a replay after undo cannot remove a later watch', async () => {
+  const f = useFixture()
+  const person = 'iara'
+  const show = VILA
+  await f.ok(markEpisodes({ person, show, upTo: 'tt9050711' }))
+  const receipt = 'a'.repeat(64)
+  const mark = () =>
+    f.ok(markEpisodes({ person, show, upTo: 'tt9050713', receipt }), {})
+  await mark()
+  const episodes = (await mark()).marked.map((e) => e.episode)
+  expect(episodes).toEqual(['tt9050712', 'tt9050713'])
+  const undo = () => f.ok(unmarkEpisodes({ person, episodes, receipt }), {})
+  expect((await undo()).removed).toEqual(episodes)
+  await f.ok(markEpisodes({ person, show, upTo: 'tt9050712' }))
+  expect((await undo()).removed).toEqual([])
+  expect((await mark()).marked).toEqual([])
+  expect(
+    (await f.ok(markEpisodes({ person, show, upTo: 'tt9050713' }))).marked.map(
+      (e) => e.episode,
+    ),
+  ).toEqual(['tt9050713'])
 })

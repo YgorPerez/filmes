@@ -1,3 +1,4 @@
+import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
@@ -2370,11 +2371,8 @@ async function playbackEpisodes(
   const result = await engine.run(showEpisodes({ show: film }))
   if (result.exitCode !== 0) return {}
   const available = episodeAvailability()
-  return playerEpisodes(
-    unambiguousEpisodes(result.output.episodes),
-    season,
-    episode,
-    (s, n) => available(household, film, s, n, credential),
+  return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
+    available(household, film, s, n, credential),
   )
 }
 
@@ -4811,11 +4809,10 @@ function groupTitles<T extends { id: string; title?: string | null }>(
   const key = searchKey(query ?? '')
   return key.length < 2
     ? cards
-    : cards.filter((card) => matchesGroupTitle(card.title, key))
-}
-
-function matchesGroupTitle(title: string, key: string) {
-  return searchKey(title).includes(key)
+    : cards.filter(({ title }) => {
+        const normalized: string = searchKey(title)
+        return normalized.includes(key)
+      })
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen
@@ -5064,4 +5061,59 @@ async function casting(
   if (allowed.exitCode !== 0) return result(allowed)
   if (!allowed.output) return response({ error: 'age_rating' }, 403)
   return response(titles.output.filter((entry) => entry.film === film))
+}
+
+export async function householdEpisodeChange(
+  request: Request,
+  input: {
+    person: string
+    session: string
+    explore?: string
+    film: string
+    chooser: string
+    episode: string
+    requestId: string
+    undo?: string
+  },
+) {
+  const { person, session, explore, film, chooser, episode, requestId, undo } =
+    input
+  const entry = sharedSession(request)
+  if (!entry) return null
+  const view = await householdView(
+    request,
+    person,
+    session,
+    explore,
+    film,
+    'refresh',
+  )
+  const selected = view?.selected
+  if (
+    !selected ||
+    selected.chooser !== chooser ||
+    !selected.viewerProgress ||
+    !selected.seasons.some((s) =>
+      s.episodes.some((e) => e.episode === episode),
+    ) ||
+    !(await householdTitle(selected, film))?.you
+  )
+    return null
+  const key = episodeKey()
+  if (!key) return null
+  const actor = { person: chooser, name: chooser, email: '' }
+  const result = await changeEpisodes(
+    {
+      show: film,
+      requestId,
+      ...(undo === undefined ? { upTo: episode } : { undo }),
+    },
+    appEngine(),
+    actor,
+    'browser:' + entry.access.browser,
+    key,
+  )
+  if (!result.ok) return null
+  const body = (await result.json()) as { undo?: string }
+  return { undo: body.undo ?? null }
 }

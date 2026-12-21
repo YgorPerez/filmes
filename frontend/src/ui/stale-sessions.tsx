@@ -376,6 +376,7 @@ function ShowDoneStatus({
               serie: done.show,
               acao: 'desfazer',
               episodio: done.episodes,
+              ...(done.receipt && { operacao: done.receipt }),
             }}
             action={target.action}
           >
