@@ -164,4 +164,43 @@ class AudioLanguagePickTest {
         ready()
         assertEquals("https://fixture.test/1", viewing.player().url)
     }
+
+    /** The only German file is tried and does not open. */
+    private fun tried() = JSONObject("""{"advance":{"next":2,"fileId":"$german","reason":"no_source","remaining":0}}""")
+
+    /** The refreshed list, with the German file that failed and nothing else in German. */
+    private fun nothingNew() = JSONObject().put("sourceDetails", source(1, english, "en").getJSONArray("sourceDetails"))
+
+    @Test fun aPickWhoseFilesAllFailKeepsWhatPlays() {
+        val viewing = open(false)
+        viewing.reply(source(1, english, "en"))
+        ready()
+        viewing.pick("Alemão", false)
+        viewing.reply(tried())
+        assertTrue(viewing.asked.last().getBoolean("refresh"))
+        val count = viewing.asked.size
+        viewing.reply(nothingNew())
+        // Nothing new in German: no request for another language, and what plays goes on.
+        assertEquals(count, viewing.asked.size)
+        assertEquals("https://fixture.test/1", viewing.player().url)
+        assertEquals("Nenhuma fonte com áudio em Alemão.", ShadowToast.getTextOfLatestToast())
+        // The pick is undone: the next failover asks for the profile's language.
+        PlayerEvents.listener.onPlayerError(
+            androidx.media3.common.PlaybackException("unplayable", null, androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("pt-BR", viewing.asked.last().getString("requestedAudio"))
+    }
+
+    @Test fun aPickBeforeTheFirstFrameWhoseFilesAllFailPlaysAnotherLanguageAndSaysSo() {
+        val viewing = open(false)
+        viewing.pick("Alemão", false)
+        viewing.reply(tried())
+        assertTrue(viewing.asked.last().getBoolean("refresh"))
+        viewing.reply(nothingNew())
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        assertEquals("Nenhuma fonte com áudio em Alemão. Tocando outro idioma.", ShadowToast.getTextOfLatestToast())
+        viewing.reply(source(1, english, "en"))
+        ready()
+        assertEquals("https://fixture.test/1", viewing.player().url)
+    }
 }
