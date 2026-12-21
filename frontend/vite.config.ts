@@ -147,10 +147,10 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Both list routes already import the same list UI. Keep the
-                  // two thin route modules with it instead of repeating the imports.
+                  // Owner lists, public lists and watched films all use film-list.
+                  // Keep their route wrappers with the UI to share imports.
                   name: 'film-list',
-                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
+                  test: /\/(?:routes\/(?:_owner\/listas\/(?:index|\$id)|u\/\$handle\/(?:lista\/\$id|viu\/\$film))\.tsx\?|ui\/film-list\.tsx$)/,
                   priority: 7,
                 },
                 {

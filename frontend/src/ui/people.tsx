@@ -136,7 +136,7 @@ import {
   type TraktLinkView,
   type ExportList,
 } from './imports'
-import { PERSON_IMPORTS, rssUser, type Resolved } from './import-status'
+import { PERSON_IMPORTS as COPY, rssUser, type Resolved } from './import-status'
 
 /** The create form as it comes back: why it was refused, what was typed. */
 export type CreateState = {
@@ -3469,8 +3469,6 @@ function SeenFields({ s }: { s: SeenItem }) {
     </>
   )
 }
-
-const COPY = PERSON_IMPORTS
 
 /** A Pessoa's imports, whether she is the Dono looking at them and, on
  * the app, what the page knows of her Trakt (#269). */

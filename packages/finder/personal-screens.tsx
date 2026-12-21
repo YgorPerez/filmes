@@ -1,3 +1,4 @@
+import { EpisodeHistory } from './episode-history'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -48,11 +49,13 @@ const NOTICES = {
 /** Her Histórico, the pages read so far, with "Mais do Histórico". */
 function HistorySection({
   history,
+  remove,
   more,
   nextPage,
   nav,
 }: {
   history: HistoryView
+  remove: (episode: string) => Promise<void>
   more: 'idle' | 'busy' | 'failed'
   nextPage: () => void
   nav: SocialNav
@@ -60,7 +63,8 @@ function HistorySection({
   return (
     <>
       <Heading>Histórico</Heading>
-      {history.items.length === 0 && (
+      <EpisodeHistory series={history.series ?? []} remove={remove} />
+      {!history.series?.length && history.items.length === 0 && (
         <Text className={body}>
           O que você vir aparece aqui, do mais novo para o mais antigo.
         </Text>
@@ -98,6 +102,7 @@ async function signedInState(account: PersonalClient): Promise<State> {
 
 /** The screen a route opens over the tabs. */
 function RouteScreen({
+  remove,
   state,
   more,
   nextPage,
@@ -105,6 +110,7 @@ function RouteScreen({
   nav,
   back,
 }: {
+  remove: (episode: string) => Promise<void>
   state: Extract<State, { kind: 'in' }>
   more: 'idle' | 'busy' | 'failed'
   nextPage: () => void
@@ -159,6 +165,7 @@ function RouteScreen({
           {backChoice(back)}
           <HistorySection
             history={state.history}
+            remove={remove}
             more={more}
             nextPage={nextPage}
             nav={nav}
@@ -489,7 +496,13 @@ function SignedIn({
     setMore('busy')
     try {
       const page = await account.history(state.history.next)
-      change({ ...state, history: appendPage(state.history, page) })
+      change({
+        ...state,
+        history: {
+          ...appendPage(state.history, page),
+          series: state.history.series,
+        },
+      })
       setMore('idle')
     } catch {
       setMore('failed')
@@ -498,6 +511,10 @@ function SignedIn({
   if (top)
     return (
       <RouteScreen
+        remove={async (episode) => {
+          await account.removeEpisode(nav.me, episode)
+          change({ ...state, history: await account.history() })
+        }}
         state={state}
         more={more}
         nextPage={() => void nextPage()}

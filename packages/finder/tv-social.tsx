@@ -2,6 +2,7 @@ import { useCallback, useState, useMemo, useEffect } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
+import { EpisodeHistory } from './episode-history'
 import type { TvProfile } from './client'
 import { CreateList, ListEditor } from './list-editor'
 import type { finderClient } from './client'
@@ -34,7 +35,7 @@ export type SocialSection = 'history' | 'lists' | 'preview'
 /** The TV client's reads of a Perfil and a Lista. */
 type Reads = Pick<
   ReturnType<typeof finderClient>,
-  'createList' | 'saveList' | 'search' | 'sharedList'
+  'removeEpisode' | 'createList' | 'saveList' | 'search' | 'sharedList'
 > & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
@@ -76,12 +77,14 @@ function ListCards({
 }
 
 function ProfilePage({
+  remove,
   section,
   page,
   open,
   back,
 }: {
   section: SocialSection
+  remove: (episode: string) => Promise<void>
   page: TvProfile
   open: (id: string) => void
   back: () => void
@@ -118,7 +121,13 @@ function ProfilePage({
           <Text accessibilityRole="header" className={label}>
             Histórico
           </Text>
-          {page.history.items.length === 0 && (
+          {section === 'history' && (
+            <EpisodeHistory
+              series={page.history.series ?? []}
+              remove={remove}
+            />
+          )}
+          {!page.history.series?.length && page.history.items.length === 0 && (
             <Text className={body}>Nenhum registro no Histórico.</Text>
           )}
           {page.history.items.map((watch) => (
@@ -216,6 +225,7 @@ export function TvSocial({
     [client, person, section],
   )
   const { value, reload } = useRead(readProfile)
+  const [updated, setUpdated] = useState<{ person: string; page: TvProfile }>()
   const [opened, setOpened] = useState<string | null>(null)
   const [link, setLink] = useState('')
   const [shared, setShared] = useState<string | null>(null)
@@ -257,7 +267,15 @@ export function TvSocial({
     <>
       <ProfilePage
         section={section}
-        page={value}
+        page={
+          section === 'history' && updated?.person === person
+            ? updated.page
+            : value
+        }
+        remove={async (episode) => {
+          await client.removeEpisode(person, episode)
+          setUpdated({ person, page: await readProfile() })
+        }}
         open={setOpened}
         back={back}
       />

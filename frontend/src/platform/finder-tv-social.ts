@@ -7,6 +7,7 @@ import {
 } from './finder-personal-stats'
 import { writeTvList } from './finder-social'
 import {
+  correctEpisode,
   accountIdByEmail,
   accountLogin,
   resolvePerson,
@@ -291,13 +292,26 @@ export const TV_SOCIAL = {
     )
   },
 
+  'desmarcar-episodio': async (engine, token, { person, episode }) => {
+    const shown = await shownProfile(engine, token, person)
+    if (typeof shown !== 'string') return shown
+    if (typeof episode !== 'string' || !/^tt[0-9]+$/.test(episode))
+      return json({ error: 'invalid_request' }, 400)
+    const result = await engine.run(
+      correctEpisode({ person: shown, episode }),
+      { owner: shown },
+    )
+    return result.exitCode === 0
+      ? json({ ok: true })
+      : new Response(null, { status: 403 })
+  },
   perfil: async (engine, token, { person, personal }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
     const as = personal === true ? 'self' : 'follower'
     const [profile, history] = await Promise.all([
       profilePage(engine, shown, shown, as),
-      historyPage(engine, shown, shown, undefined, as),
+      historyPage(engine, shown, shown, undefined, as, true),
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },

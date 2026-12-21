@@ -5,7 +5,9 @@
 // the desktop's never meet on the shared server. `E2E_SCREENSHOTS=<folder>`
 // saves a capture of each screen.
 
+import { markEpisodes } from '@filmes/engine'
 import {
+  engineRun,
   addOwner,
   expect,
   loginAs,
@@ -74,4 +76,47 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
   await row.getByRole('button', { name: 'Sim, apagar' }).click()
   await expect(notice(page)).toHaveText('Apagado do Histórico.')
   await expect(page.getByText('Nada no Histórico ainda')).toBeVisible()
+})
+
+test('private episodes @layout', async ({ page }, info) => {
+  const person = 'episodios-' + info.project.name
+  const email = person + '@example.org'
+  await addOwner('Episodios ' + info.project.name, email)
+  for (const [episode, source] of [
+    ['tt9050711', 'Finder TV'],
+    ['tt9050712', 'Trakt'],
+    ['tt9050713', 'Finder TV'],
+  ] as const)
+    await engineRun((engine) =>
+      engine.run(
+        markEpisodes({
+          person,
+          show: 'tt9050701',
+          episodes: [episode],
+          date: '2025-01-05',
+          source,
+          rating: 8,
+        }),
+      ),
+    )
+  await loginAs(page, email)
+  await page.goto('/historico')
+  await snap(page, info, 'episodios-inicio')
+  await page
+    .getByText(/Vila Serena/)
+    .first()
+    .click()
+  await page.getByText(/Temporada 1/).click()
+  await expect(page.getByText(/A Maré Volta/)).toBeVisible()
+  await snap(page, info, 'episodios')
+  await page.getByRole('button', { name: 'Desmarcar T1E1' }).click()
+  await expect(page.getByText(/Chegada/)).toHaveCount(0)
+  await page.reload()
+  await page
+    .getByText(/Vila Serena/)
+    .first()
+    .click()
+  await page.getByText(/Temporada 1/).click()
+  await expect(page.getByText(/A Maré Volta/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Desmarcar/ })).toHaveCount(0)
 })

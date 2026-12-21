@@ -37,6 +37,7 @@ function HistoryRoute() {
       ? null
       : {
           items: read.flatMap((page) => page.items),
+          series: first.series,
           total: first.total,
           more: read.at(-1)?.next != null,
         }

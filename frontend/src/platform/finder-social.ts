@@ -119,6 +119,7 @@ async function readHistory(url: URL, engine: Engine, caller: SocialCaller) {
       url.searchParams.get('como') === 'seguidor'
       ? 'follower'
       : 'self',
+    !url.searchParams.has('de'),
   )
   return answer<HistoryView>(page)
 }

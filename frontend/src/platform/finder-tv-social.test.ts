@@ -1,7 +1,9 @@
+import { finderClient } from '@filmes/finder/client'
 import { expect, test } from 'vite-plus/test'
 import {
   type Engine,
   markEpisodes,
+  personRate,
   personStats,
   listCreate,
   personSeen,
@@ -215,6 +217,89 @@ test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)'
   const withoutAccount = await read({ person: 'iara', people: ['iara'] })
   expect(withoutAccount.status).toBe(200)
   expect(await withoutAccount.json()).not.toHaveProperty('sharePath')
+})
+
+test('only personal history groups episodes and accepts corrections from local sources', async () => {
+  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+  const person = 'bruno'
+  const show = 'tt9050701'
+  for (const [episode, rating, source] of [
+    ['tt9050711', 6, 'Finder TV'],
+    ['tt9050712', 8, 'Trakt'],
+    ['tt9050713', 9, 'Finder TV'],
+  ] as const) {
+    expect(
+      (
+        await engine.run(
+          markEpisodes({
+            person,
+            show,
+            episodes: [episode],
+            rating,
+            source,
+            date: '2025-01-05',
+          }),
+          { owner: person },
+        )
+      ).exitCode,
+    ).toBe(0)
+  }
+  const open = () =>
+    finderClient(async (action, body) =>
+      (await api(action, deviceToken, body ?? {})).json(),
+    )
+  const read = (personal: boolean) => open().socialProfile(person, personal)
+  expect(await read(false)).not.toHaveProperty('history.series')
+  expect(await read(true)).toMatchObject({
+    history: {
+      series: [
+        {
+          show,
+          rating: 8,
+          derived: true,
+          seasons: [
+            {
+              season: 1,
+              episodes: [
+                { episode: 'tt9050711', date: '2025-01-05', editable: true },
+                { episode: 'tt9050712', editable: false },
+              ],
+            },
+            { season: 2, episodes: [{ title: 'Inverno' }] },
+          ],
+        },
+      ],
+    },
+  })
+  const remove = (episode: string) =>
+    api('desmarcar-episodio', deviceToken, { person, episode })
+  expect((await remove('tt9050712')).status).toBe(403)
+  await open().removeEpisode(person, 'tt9050711')
+  expect(await read(true)).toMatchObject({
+    history: {
+      series: [
+        {
+          rating: null,
+          seasons: [
+            { episodes: [{ episode: 'tt9050712', editable: false }] },
+            { season: 2 },
+          ],
+        },
+      ],
+    },
+  })
+
+  expect(
+    (
+      await engine.run(
+        personRate({ person, ratings: [{ film: show, rating: 7 }] }),
+        { owner: person },
+      )
+    ).exitCode,
+  ).toBe(0)
+  expect(await read(true)).toMatchObject({
+    history: { series: [{ show, rating: 7, derived: false }] },
+  })
 })
 
 test('TV: a locked profile opens neither its Perfil nor its Listas without the PIN (#2155)', async () => {
