@@ -37,6 +37,29 @@ export function LegalList({ children }: { children: ReactNode }) {
   return <ul className="flex list-disc flex-col gap-xs pl-xl">{children}</ul>
 }
 
+/** The 720px column of a page of text under the bar, opened by its title and lead: the legal pages and the
+ * third-party notices (#2591) share it. */
+export function TextColumn({
+  title,
+  lead,
+  className,
+  children,
+}: {
+  title: string
+  lead: string
+  className: string
+  children: ReactNode
+}) {
+  return (
+    <main
+      className={`mx-auto flex w-full max-w-[720px] flex-col px-2xl py-3xl ${className}`}
+    >
+      <PageHead title={title} lead={lead} />
+      {children}
+    </main>
+  )
+}
+
 export function LegalPage({
   title,
   lead,
@@ -51,14 +74,17 @@ export function LegalPage({
 }) {
   return (
     <OutsideShell>
-      <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl text-pretty [&_strong]:font-semibold">
-        <PageHead title={title} lead={lead} />
+      <TextColumn
+        title={title}
+        lead={lead}
+        className="gap-2xl text-pretty [&_strong]:font-semibold"
+      >
         <p className="text-meta text-ink-2">
           Versão {version.version}, em vigor desde {longDate(version.effective)}
           .
         </p>
         {children}
-      </main>
+      </TextColumn>
     </OutsideShell>
   )
 }
