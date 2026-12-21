@@ -15,7 +15,7 @@ import { browserStorage } from '@filmes/finder/settings'
 import { languageName } from '@filmes/finder/web-player'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { STABLE_APK, useStableApk } from './finder-apk'
+import { ApkLink, useStableApk } from './finder-apk'
 
 const HELD = 'finder-continuation'
 
@@ -28,15 +28,7 @@ function continuationHeld() {
 function InstallFinder() {
   const { data: ready } = useStableApk()
   if (!ready) return null
-  return (
-    <a
-      href={STABLE_APK}
-      download
-      className={buttonClass({ variant: 'secondary' })}
-    >
-      Instalar o Finder
-    </a>
-  )
+  return <ApkLink>Instalar o Finder</ApkLink>
 }
 
 /** Abrir no Finder and Instalar o Finder, when the browser's options ran
@@ -46,17 +38,20 @@ export function OpenInFinder({
   href,
   label,
   continueInApp,
+  primary = false,
 }: {
   href: string
   label: string
   continueInApp?: (plain: string) => Promise<string>
+  /** The main way out, ahead of VLC. */
+  primary?: boolean
 }) {
   return (
     <>
       <AppLink
         href={href}
         rel="noreferrer"
-        className={buttonClass({ variant: 'secondary' })}
+        className={buttonClass({ variant: primary ? 'primary' : 'secondary' })}
         onClick={
           continueInApp
             ? (event) => {
@@ -76,12 +71,15 @@ export function OpenInFinder({
   )
 }
 
-/** Another language plays because the files in the profile's did not play
- * in this browser (#2578): the app may play them, at this place, in that
- * language. Nothing opens by itself. */
+/** Another language plays because the files in the profile's, or in the
+ * language she chose, did not play in this browser (#2578, #2567): the app
+ * may play them, at this place, in that language. Nothing opens by itself. */
 export function PreferredInApp({
   offer,
+  primary,
 }: {
+  /** In the VLC options: the app is the main action there (#2567). */
+  primary?: boolean
   offer?: {
     language: string
     href: string
@@ -103,6 +101,7 @@ export function PreferredInApp({
         href={offer.href}
         label={offer.label}
         continueInApp={offer.continueInApp}
+        primary={primary}
       />
     </section>
   )

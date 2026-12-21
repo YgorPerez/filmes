@@ -777,11 +777,7 @@ class PlaybackProblem extends Error {
   }
 }
 class TorrentOnly extends Error {
-  constructor(
-    readonly torrents: Torrent[],
-    /** Why the Casa's debrid did not open it, when the Casa has one (#2568). */
-    readonly debrid?: string,
-  ) {
+  constructor(readonly torrents: Torrent[]) {
     super('torrent_only')
   }
 }
@@ -892,10 +888,7 @@ async function post(
         : fallback
     trace?.(response, code, data !== null)
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
-      throw new TorrentOnly(
-        data.torrents,
-        typeof data.debrid === 'string' ? data.debrid : undefined,
-      )
+      throw new TorrentOnly(data.torrents)
     if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }
@@ -1169,15 +1162,14 @@ function failureOf(
 ): Failure {
   if (error instanceof TorrentOnly) {
     const installers = motorInstallers()
-    const why = error.debrid
-      ? 'O debrid da Casa não abriu este título agora, mas ele toca por torrent'
-      : 'Sem Real-Debrid na Casa, este título toca por torrent'
+    // The outcome, never the way the file would travel (#2567).
+    const why = 'Este título não abre direto neste navegador agora'
     return {
       mediaFailed,
       message: installers.length
         ? why +
-          '. Instale o Motor do filmes neste computador e toque em Assistir de novo, ou abra no app.'
-        : why + ' no app.',
+          '. Instale o programa do filmes neste computador e toque em Assistir de novo, ou abra no app.'
+        : why + '. No app ele toca.',
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,
@@ -1341,6 +1333,12 @@ function useSource(
   }>()
   const [endSearch, setEndSearch] = useState<() => void>()
   const mismatches = useRef(new Set<string>())
+  /** Files that reached this browser and did not play in it: a media
+   * failure, or a preview that could not open them. */
+  const unplayableHere = useRef(new Set<string>())
+  /** Her chosen language ran out here while files in it did not play in this
+   * browser: the app is offered for it, VLC after it. */
+  const [languageInApp, setLanguageInApp] = useState<string>()
   const [selectedLanguage, setSelectedLanguage] = useState<string>()
   const [selectedSource, setSelectedSource] = useState<number>()
   const [maxResolution, setMaxResolution] = useState(
@@ -1496,7 +1494,10 @@ function useSource(
     trace.media(trigger)
     if (attempt.current && attempt.current.fileId === source?.fileId)
       report(false)
-    if (source?.fileId) failedFiles.current.add(source.fileId)
+    if (source?.fileId) {
+      failedFiles.current.add(source.fileId)
+      unplayableHere.current.add(source.fileId)
+    }
     const wanted = automaticLanguage(props)
     if (wanted && !source?.manual && speaks(source?.audio, wanted))
       preferredUnplayable.current++
@@ -1518,6 +1519,7 @@ function useSource(
     )
       return
     setVlc(undefined)
+    setLanguageInApp(undefined)
     setEndSearch(undefined)
     began.current = performance.now()
     if (mode !== 'others') setAudioResults(restrictions(source))
@@ -1638,6 +1640,8 @@ function useSource(
         },
       )
       work.signal.throwIfAborted()
+      if (result === 'incompatible' && candidate.fileId)
+        unplayableHere.current.add(candidate.fileId)
       if (result) {
         setReplacement(undefined)
         engine.activate(source?.url)
@@ -1647,10 +1651,15 @@ function useSource(
     /** After a failed source, the next ones prepare side by side (#2575):
      * the best ready starts, a worse one waits at most five seconds for a
      * better one in its language, and losers are cancelled. Undefined when
-     * fewer than two remain or none opened: the server's own step goes on. */
-    async function prepareAlternatives(files: SourceDetail[]) {
+     * fewer than two remain or none opened: the server's own step goes on.
+     * In a language she chose, only files in it take part, and each failed
+     * one is told to `failedOne` (#2567). */
+    async function prepareAlternatives(
+      files: SourceDetail[],
+      failedOne?: (d: SourceDetail, error: unknown) => void,
+    ) {
       if (files.length < 2 || !source || source.local || source.supplied) return
-      const wanted = props.profile.preferredAudioLanguage
+      const wanted = requestedAudio ?? props.profile.preferredAudioLanguage
       const speaks = (d: SourceDetail) =>
         Boolean(d.audio?.some((tag) => language(tag) === language(wanted)))
       try {
@@ -1682,6 +1691,7 @@ function useSource(
               error instanceof PlaybackProblem ? error.code : 'no_source',
             )
             recovery.skipped()
+            failedOne?.(d, error)
           },
         })
         return value
@@ -1802,6 +1812,15 @@ function useSource(
           seen.add(id)
           return true
         })
+        if (
+          details.some(
+            (d) =>
+              d.fileId &&
+              unplayableHere.current.has(d.fileId) &&
+              speaks(d.audio, requestedAudio),
+          )
+        )
+          setLanguageInApp(requestedAudio)
         setVlc({
           files,
           language: requestedAudio,
@@ -1919,6 +1938,29 @@ function useSource(
         : from + 1
       let lastAttempt = from + 1
       let exhausted: unknown = new NoSource()
+      /** A file in her language failed: the next ones prepare side by side. */
+      let afterFailure = false
+      /** The files in her language still to try, best first, once each. */
+      function inLanguage() {
+        const seen = new Set<string>()
+        return details.filter(
+          (d) =>
+            d.fileId !== undefined &&
+            (refreshed || !attempted.has(d.next)) &&
+            eligible(d) &&
+            !seen.has(d.fileId) &&
+            seen.add(d.fileId),
+        )
+      }
+      /** A file that failed while it prepared beside another. */
+      function failedBeside(d: SourceDetail, error: unknown) {
+        attempted.add(d.next)
+        const result = fileFailure(error)
+        if (result === 'restricted')
+          restrict(listing ?? source!, d.next, d.fileId)
+        else if (result)
+          setAudioResults((results) => ({ ...results, [d.next]: result }))
+      }
       while (true) {
         if (!next) {
           if (refreshed) {
@@ -1982,6 +2024,19 @@ function useSource(
           if (!next) continue
         }
 
+        let prepared: Source | undefined
+        if (afterFailure) {
+          if (requestedAudio) setSelectedSource(next)
+          prepared = await prepareAlternatives(inLanguage(), failedBeside)
+          work.signal.throwIfAborted()
+          // One failure, then a race over every file left: none opened.
+          afterFailure = false
+          if (!prepared) {
+            next = alternative()?.next
+            continue
+          }
+          next = prepared.next
+        }
         const number: number = next
         lastAttempt = number
         attempted.add(number)
@@ -1989,7 +2044,7 @@ function useSource(
         const id = details.find((d) => d.next === number)?.fileId
         if (id) triedFiles.add(id)
         try {
-          const candidate = await resolve(number - 1, id)
+          const candidate = prepared ?? (await resolve(number - 1, id))
           work.signal.throwIfAborted()
           if (validate) await preview(candidate)
           work.signal.throwIfAborted()
@@ -2005,6 +2060,7 @@ function useSource(
             setAudioResults((results) => ({ ...results, [number]: result }))
           if (!requestedAudio || mode === 'only') throw error
           exhausted = error
+          afterFailure = true
           next = alternative()?.next
         }
       }
@@ -2159,6 +2215,7 @@ function useSource(
     setFailure(undefined)
     setReplacement(undefined)
     setVlc(undefined)
+    setLanguageInApp(undefined)
     setEndSearch(undefined)
     setRecovering('')
     show(
@@ -2184,6 +2241,7 @@ function useSource(
       dismiss: () => setVlc(undefined),
     },
     endSearch: pending ? endSearch : undefined,
+    languageInApp,
     diagnostics: trace.read,
     selectedSource,
     selectedLanguage,
@@ -2757,7 +2815,7 @@ export function usePlayer(
       }
     },
   )
-  const { found, stalledVideo, ...shared } = controls
+  const { found, stalledVideo, languageInApp, ...shared } = controls
   const shown = controls.source
   const fileId = shown?.fileId
   // Once the source plays (its metadata in), the server's subtitles for it;
@@ -2879,7 +2937,7 @@ export function usePlayer(
    * it in this browser (#2578), on an Android phone: the app gets her place
    * with that language, never the one playing here. */
   function preferredInApp(playing?: Source) {
-    const wanted = playing?.preferredAudio
+    const wanted = languageInApp ?? playing?.preferredAudio
     const app = wanted && finderLinks(playbackTarget(props))[0]
     if (!playing || !wanted || !app) return undefined
     return {

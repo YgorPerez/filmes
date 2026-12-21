@@ -1,4 +1,6 @@
+import type { MouseEventHandler, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { buttonClass } from './ds/button-class'
 
 /** The stable Finder for Android, served by this site. */
 export const STABLE_APK = '/android/estavel/Finder.apk'
@@ -26,4 +28,24 @@ export function useStableApk() {
       )
     },
   })
+}
+
+/** The download link of the stable APK, for every screen that offers it. */
+export function ApkLink({
+  children,
+  onClick,
+}: {
+  children: ReactNode
+  onClick?: MouseEventHandler<HTMLAnchorElement>
+}) {
+  return (
+    <a
+      href={STABLE_APK}
+      download
+      className={buttonClass({ variant: 'secondary' })}
+      onClick={onClick}
+    >
+      {children}
+    </a>
+  )
 }

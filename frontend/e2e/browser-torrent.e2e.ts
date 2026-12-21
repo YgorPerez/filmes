@@ -258,7 +258,9 @@ test('with no peer, the search waits a bounded time and then hands the title to 
   await play(page)
   await expect.poll(() => signaling.open()).toBe(1)
   await page.clock.fastForward(20_000)
-  await expect(page.getByText(/este título toca por torrent/u)).toBeVisible()
+  await expect(
+    page.getByText(/Este título não abre direto neste navegador/u),
+  ).toBeVisible()
   await expect.poll(() => signaling.open()).toBe(0)
 })
 
@@ -270,7 +272,9 @@ test('a browser without WebRTC never asks for a torrent it cannot reach and keep
   })
   const asked = await torrentCasa(page, 'f'.repeat(40))
   await play(page)
-  await expect(page.getByText(/este título toca por torrent/u)).toBeVisible()
+  await expect(
+    page.getByText(/Este título não abre direto neste navegador/u),
+  ).toBeVisible()
   expect(asked.length).toBeGreaterThan(0)
   expect(asked.every((body) => body.webTorrents === undefined)).toBe(true)
 })

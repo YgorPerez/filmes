@@ -335,7 +335,9 @@ test('a peer that never answers holds the play only for the bounded wait, then t
   await expect.poll(() => peer.offers(), { timeout: 20_000 }).toBeGreaterThan(0)
   await expect.poll(() => peer.others()).toBe(1)
   await page.clock.fastForward(20_000)
-  await expect(page.getByText(/este título toca por torrent/u)).toBeVisible()
+  await expect(
+    page.getByText(/Este título não abre direto neste navegador/u),
+  ).toBeVisible()
   // The page left the swarm.
   await expect.poll(() => peer.others()).toBe(0)
   await other.close()

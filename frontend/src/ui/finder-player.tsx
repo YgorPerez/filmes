@@ -1,4 +1,5 @@
 import { VlcGuidance } from './vlc-guidance'
+import { PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
@@ -928,6 +929,7 @@ function Panel(props: PanelProps) {
       {kind === 'tracks' && player.vlc && (
         <VlcOptions
           options={player.vlc}
+          app={player.preferredInApp}
           video={props.video}
           styled={styled.styled[styled.chosen ?? -1]}
         />
@@ -938,11 +940,15 @@ function Panel(props: PanelProps) {
 
 function VlcOptions({
   options,
+  app,
   video,
   styled,
 }: {
   styled?: StyledSubtitle
   options: NonNullable<PlayerControls['vlc']>
+  /** Files in her language did not play in this browser: the app comes
+   * first, and VLC after it (#2567). */
+  app?: PlayerControls['preferredInApp']
   video: HTMLVideoElement | null
 }) {
   const [selected, select] = useState(0)
@@ -999,6 +1005,7 @@ function VlcOptions({
   }
   return (
     <div className="grid gap-2 rounded-sm border border-line p-3 text-body-m">
+      <PreferredInApp offer={app} primary />
       {file ? (
         <>
           <p>
@@ -1027,7 +1034,7 @@ function VlcOptions({
           <button
             type="button"
             disabled={checking}
-            className={tap + ' min-h-11 bg-lifted'}
+            className={tap + (app ? ' min-h-11' : ' min-h-11 bg-lifted')}
             onClick={() => void open()}
           >
             Abrir no VLC

@@ -1,4 +1,4 @@
-import { STABLE_APK, useStableApk } from './finder-apk'
+import { ApkLink, useStableApk } from './finder-apk'
 import { AppLink } from './ds/button'
 import {
   lazy,
@@ -78,16 +78,13 @@ function AndroidInstall({
           Android.
         </p>
       )}
-      <a
-        href={STABLE_APK}
-        download
-        className={buttonClass({ variant: 'secondary' })}
+      <ApkLink
         onClick={(event) => {
           if (migration && hasPendingEdits()) event.preventDefault()
         }}
       >
         Baixar o Finder para Android
-      </a>
+      </ApkLink>
       {dismissible && (
         <button
           type="button"

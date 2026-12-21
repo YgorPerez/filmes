@@ -3043,7 +3043,7 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   await reactHydrated(start)
   await start.click()
   await expect(
-    page.getByText(/Instale o Motor do filmes neste computador/),
+    page.getByText(/Instale o programa do filmes neste computador/),
   ).toBeVisible()
   // Playwright's desktop Chrome says Windows: its installer alone.
   await expect(
@@ -3110,10 +3110,10 @@ test('when the Casa’s debrid refuses, the web asks for independent sources and
   })
   await reactHydrated(start)
   await start.click()
-  await expect(
-    page.getByText(/O debrid da Casa não abriu este título agora/),
-  ).toBeVisible()
-  await expect(page.getByText(/Sem Real-Debrid na Casa/)).toHaveCount(0)
+  // The outcome, with no word on debrid or torrent (#2567).
+  const outcome = page.getByText(/Este título não abre direto neste navegador/)
+  await expect(outcome).toBeVisible()
+  await expect(outcome).not.toContainText(/debrid|torrent|Motor/i)
   expect(asked[0]?.independent).toBe(true)
 })
 
@@ -5475,5 +5475,63 @@ test.describe('automatic language', () => {
     // The app is asked for pt-BR, never the English playing here.
     await expect.poll(() => continued).toHaveLength(1)
     expect(continued[0]).toMatchObject({ audio: 'pt-BR' })
+  })
+})
+
+test.describe('chosen language', () => {
+  test.use(ANDROID_PHONE)
+  test('when the files in the chosen language do not play in this browser, the app comes first and VLC after it (#2567)', async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    const details = [
+      { next: 1, fileId: 'a'.repeat(64), resolution: 1080, audio: ['en'] },
+      { next: 2, fileId: 'b'.repeat(64), resolution: 1080, audio: ['de'] },
+      { next: 3, fileId: 'c'.repeat(64), resolution: 1080, audio: ['de'] },
+    ]
+    const listing = { sources: [1, 2, 3], sourceDetails: details }
+    await page.route('**/api/tv/resolver', async (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      if (body.refresh) return route.fulfill({ json: listing })
+      const file = details[Number(body.from ?? 0)] ?? details[0]!
+      // The German files reach the browser and do not play in it.
+      const url =
+        file.next === 1
+          ? `http://localhost:${GOOGLE_PORT}/fixture.webm`
+          : `data:video/x-matroska,broken${file.next}`
+      return route.fulfill({ json: { ...listing, ...file, url } })
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /fixture\.webm/)
+    const audio = await audioGroup(page)
+    await audio.getByRole('radio', { name: /Alemão/ }).click()
+    const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+    const app = panel.getByRole('region', { name: 'Áudio no app' })
+    await expect(app).toContainText(/áudio em alemão/i)
+    const open = app.getByRole('link', { name: 'Abrir no Finder' })
+    const vlc = panel.getByRole('button', { name: 'Abrir no VLC' })
+    await expect(open).toBeVisible()
+    await expect(vlc).toBeVisible()
+    // The app is the main action, VLC the one after it.
+    await expect(open).toHaveClass(/\bbg-brand\b/)
+    expect(
+      await open.evaluate(
+        (a, button) =>
+          Boolean(
+            button &&
+            a.compareDocumentPosition(button) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+        await vlc.elementHandle(),
+      ),
+    ).toBe(true)
+    await expect(video).toHaveAttribute('src', /fixture\.webm/)
+    await snap(page, info, 'chosen-language-app', panel)
   })
 })
