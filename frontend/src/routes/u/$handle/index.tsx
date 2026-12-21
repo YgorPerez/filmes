@@ -109,7 +109,6 @@ function ProfilePending() {
 function ProfileRoute() {
   const { owner, queryClient } = Route.useRouteContext()
   const { handle } = Route.useParams()
-  const { follow } = Route.useLoaderData()
   const search = Route.useSearch()
   const asFollower = asFollowerOf(handle, owner?.person, search.como)
   const query = profileQuery(handle, asFollower)
@@ -143,13 +142,9 @@ function ProfileRoute() {
           favorites={<ProfileFavorites favorites={page.favorites} />}
           lists={ownedLists(page, viewer)}
           follow={
-            follow && (
-              <FollowButton
-                handle={profile.handle}
-                name={profile.name}
-                following={follow.following}
-                notice={search.seguir}
-              />
+            owner &&
+            viewer !== profile.handle && (
+              <ProfileFollow name={owner.name} profile={profile} />
             )
           }
           notice={
@@ -163,6 +158,30 @@ function ProfileRoute() {
         />
       </PostAnswers>
     </PublicShell>
+  )
+}
+
+function ProfileFollow({
+  name,
+  profile,
+}: {
+  name: string
+  profile: ProfileView['profile']
+}) {
+  const { follow } = Route.useLoaderData()
+  const search = Route.useSearch()
+  return (
+    <>
+      <p className="text-body-m text-fg-2">Agindo como {name}</p>
+      {follow && (
+        <FollowButton
+          handle={profile.handle}
+          name={profile.name}
+          following={follow.following}
+          notice={search.seguir}
+        />
+      )}
+    </>
   )
 }
 

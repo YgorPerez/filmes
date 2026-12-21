@@ -1702,3 +1702,37 @@ await test('the Explore filter panel restores the other kind without carrying th
     decada: '1990',
   })
 })
+
+await test('Amigos keeps the chosen actor when opening another profile and switches on re-entry', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return {
+      profile: { handle: 'iara' },
+      lists: [],
+      ok: true,
+      items: [],
+      next: null,
+    }
+  })
+  const bruno = client.friends('bruno')
+  await bruno.profile('iara')
+  await bruno.act('seguir', { handle: 'iara', on: true })
+  await client.friends('iara').feed()
+  assert.deepEqual(calls, [
+    [
+      'amigos',
+      { person: 'bruno', op: 'ler', path: 'perfil', query: { de: 'iara' } },
+    ],
+    [
+      'amigos',
+      {
+        person: 'bruno',
+        op: 'agir',
+        path: 'seguir',
+        body: { handle: 'iara', on: true },
+      },
+    ],
+    ['amigos', { person: 'iara', op: 'ler', path: 'feed' }],
+  ])
+})

@@ -375,6 +375,15 @@ export async function socialAction(
   poster: Owner,
 ) {
   const raw: unknown = await request.json().catch(() => null)
+  return runSocialAction(action, raw, engine, poster)
+}
+
+export function runSocialAction(
+  action: SocialAction,
+  raw: unknown,
+  engine: Engine,
+  poster: Owner,
+) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
     return invalid()
   const body = BODIES[action](raw as Record<string, unknown>)
