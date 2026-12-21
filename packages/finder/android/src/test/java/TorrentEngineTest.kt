@@ -24,6 +24,7 @@ class FakeEngine : EngineServer {
     var failStart = false
     var files = 3
     var create = 200
+    var stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
 
     init {
         http.dispatcher = object : Dispatcher() {
@@ -36,6 +37,7 @@ class FakeEngine : EngineServer {
                             .put("guessedFileIdx", 1).toString()
                     )
                     path.endsWith("/remove") -> MockResponse()
+                    path.endsWith("/stats.json") -> MockResponse().setBody(stats)
                     path.startsWith("/proxy/stream") -> relay(request)
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -137,5 +139,18 @@ class TorrentEngineTest {
             engine.open(JSONObject().put("infoHash", "../settings").put("fileIdx", 0))
         }
         assertEquals(0, fake.starts)
+    }
+
+    @Test fun aTorrentOpenSaysThePeersAndThroughputTheEngineSees() {
+        engine.open(JSONObject().put("infoHash", hash.uppercase()).put("fileIdx", 0))
+        assertEquals(TorrentObservation(12, 812345), engine.observe(hash))
+        assertTrue(fake.paths().last() == "GET /$hash/stats.json")
+        fake.stats = "{}"
+        assertNull(engine.observe(hash))
+        engine.close(hash)
+        // A torrent no longer open is not asked about.
+        val asked = fake.paths().size
+        assertNull(engine.observe(hash))
+        assertEquals(asked, fake.paths().size)
     }
 }

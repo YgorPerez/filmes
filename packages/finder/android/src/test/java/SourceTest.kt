@@ -192,6 +192,11 @@ class SourceTest {
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
+        /** The alternatives' resolver requests after a failure (#2588), each answered by hand. */
+        val alternatives = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
+        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+            alternatives += body to done
+        }
         var resolutions = 0
         lateinit var request: JSONObject
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
@@ -1616,5 +1621,92 @@ class SourceTest {
         assertEquals("unreadable", trace.last().format)
         assertFalse(Regex("private|fixture|bruno|https|tt9000101").containsMatchIn(trace.toString()))
         phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aBrokenFileOnThePhonePreparesTwoAlternativesAtOnce() = alternativesSideBySide(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aBrokenFileOnTheTvPreparesTwoAlternativesAtOnce() = alternativesSideBySide(true)
+
+    /** Runs the main looper until its clock reads [at]: other tasks on it may move the clock as well. */
+    private fun idleUntil(at: Long) {
+        while (android.os.SystemClock.uptimeMillis() < at)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(at - android.os.SystemClock.uptimeMillis()))
+    }
+
+    /** #2588: the web's race after a broken file, on Media3, with the looper's clock. */
+    private fun alternativesSideBySide(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        fun file(n: Int) = n.toString().repeat(64)
+        val details = org.json.JSONArray((1..4).map {
+            JSONObject().put("next", it).put("fileId", file(it)).put("audio", org.json.JSONArray("[\"pt-BR\"]"))
+        })
+        fun answer(n: Int) = JSONObject().put("url", "https://fixture.test/$n").put("next", n).put("fileId", file(n))
+            .put("sources", org.json.JSONArray("[1,2,3,4]")).put("sourceDetails", details)
+        phone.answer(answer(1))
+        assertTrue(phone.request.has("capabilities"))
+        assertTrue(phone.request.getJSONObject("capabilities").has("audio"))
+        ready()
+        player.seekTo(13000)
+        error()
+        // The next two files prepare at once, each asked for by its file; the resolver's step waits.
+        assertEquals(listOf(file(2), file(3)), phone.alternatives.map { it.first.getString("expectedFile") })
+        assertTrue(phone.alternatives.all { it.first.getBoolean("manual") })
+        assertEquals(1, phone.resolutions)
+        assertEquals(listOf("Cancelar"), shownButtons().filter { it.isNotBlank() })
+        if (tv) assertTrue(shownButton("Cancelar").hasFocus())
+        // A file that will not open is replaced by the next.
+        phone.alternatives[0].second(JSONObject("""{"error":"no_source"}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(file(4), phone.alternatives[2].first.getString("expectedFile"))
+        assertTrue(phone.alternatives[2].first.getJSONArray("failedFiles").toString().contains(file(2)))
+        // A worse file ready in the same language waits five seconds for the better one.
+        val answered = android.os.SystemClock.uptimeMillis()
+        phone.alternatives[2].second(answer(4))
+        idleUntil(answered + SourceRace.GRACE_MS - 1)
+        assertTrue(views.isEmpty())
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == READY_WAIT })
+        idleUntil(answered + SourceRace.GRACE_MS)
+        ready()
+        assertEquals("https://fixture.test/4", player.url)
+        assertEquals(13000L, player.currentPosition)
+        // The better file's late answer changes nothing.
+        phone.alternatives[1].second(answer(3))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://fixture.test/4", player.url)
+        assertEquals(1, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun withOneAlternativeLeftTheResolversStepGoesOn() {
+        fun file(n: Int) = n.toString().repeat(64)
+        val details = org.json.JSONArray((1..2).map { JSONObject().put("next", it).put("fileId", file(it)) })
+        phone.answer(source(1).put("fileId", file(1)).put("sourceDetails", details))
+        ready()
+        error()
+        assertTrue(phone.alternatives.isEmpty())
+        assertEquals(2, phone.resolutions)
+        assertEquals("""["${file(1)}"]""", phone.request.getJSONArray("failedFiles").toString())
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aProviderFailureDuringTheRaceGoesBackToTheResolversStep() {
+        fun file(n: Int) = n.toString().repeat(64)
+        val details = org.json.JSONArray((1..3).map { JSONObject().put("next", it).put("fileId", file(it)) })
+        phone.answer(source(1).put("fileId", file(1)).put("sources", org.json.JSONArray("[1,2,3]")).put("sourceDetails", details))
+        ready()
+        error()
+        assertEquals(2, phone.alternatives.size)
+        phone.alternatives[0].second(JSONObject("""{"error":"invalid_key","status":403}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, phone.resolutions)
+        phone.answer(JSONObject("""{"error":"invalid_key","status":403}"""))
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("chave do Real-Debrid") })
+        // The other candidate's late answer changes nothing.
+        phone.alternatives[1].second(source(3).put("fileId", file(3)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(views.isEmpty())
     }
 }
