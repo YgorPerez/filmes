@@ -13,6 +13,7 @@ import {
   forgetOpenSubtitlesCom,
   type LoginReader,
 } from './opensubtitles-com'
+import { byRelease } from './release-match'
 import { downloadSource, NEXT_SOURCES } from './sources'
 import { subtitleStore, type SubtitleStore } from './store'
 import { toVtt } from './vtt'
@@ -74,8 +75,9 @@ async function offersOf(
 const addonOffers = (query: SubtitleQuery) =>
   offersOf('v3', query, '*', (signal) => openSubtitlesV3(query, signal))
 
-/** The subtitles in `language` for the file, the closest fit first: v3's,
- * else the first of the next sources (#1956) that has one. A source that
+/** The subtitles in `language` for the file, the closest fit first (by its
+ * hash, then by its release name, #2640): v3's, else the first of the next
+ * sources (#1956) that has one. A source that
  * fails gives none: the film still plays. `login` is the Casa's
  * OpenSubtitles account, which pays the downloads it finds. */
 export async function findSubtitles(
@@ -92,7 +94,7 @@ export async function findSubtitles(
         next.find(query, language, signal),
       )) ?? []
   }
-  return listed(offers, login)
+  return listed(byRelease(offers, query.release), login)
 }
 
 function listed(offers: Offer[], login?: LoginReader) {
@@ -119,7 +121,7 @@ export async function moreLanguages(
   )
   const hers = new Set([primary, ...fallbacks])
   const rest = (await addonOffers(query))?.filter((s) => !hers.has(group(s)))
-  return [...others.flat(), ...listed(rest ?? [])]
+  return [...others.flat(), ...listed(byRelease(rest ?? [], query.release))]
 }
 
 /** A file's WebVTT, downloaded the first time any Casa asks; null when the

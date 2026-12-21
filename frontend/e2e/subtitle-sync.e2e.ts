@@ -12,6 +12,7 @@ import {
   snap,
   test,
 } from './support'
+import { GOOGLE_PORT } from './servers'
 
 // Sincronização automática (#2048): Sal e Ferrugem (tt9000105) has a
 // Portuguese subtitle matched by the clip's hash and another found by the
@@ -361,4 +362,154 @@ test('with the automatic sync off in Reprodução, the subtitle keeps its own ti
     panel.getByRole('heading', { name: 'Sincronização' }),
   ).toHaveCount(0)
   expect(readings).toEqual(['/filmes/embedded'])
+})
+
+// Sync by the audio in the browser (#2641): with no Motor, the page reads the
+// speech of dialogue.webm itself (WASM voice detection) and the server aligns
+// the one subtitle found for it, by the title, whose lines all show 3 s after
+// they are spoken (fake-google.ts). The clip is a recording: 40 lines over
+// music, the first spoken at 2 s.
+
+const FIRST_LINE = 'Where did you put the keys?'
+
+/** Sal e Ferrugem plays `path` from the stand-in server, with the automatic
+ * sync on (a test above turns it off); nothing she does here is saved, so no
+ * other test finds its position or delay. */
+async function playDialogue(page: Page, path: string) {
+  await engineRun((engine) =>
+    engine.run(
+      audioProfileSet({ person: 'bruno', profile: DEFAULT_AUDIO_PROFILE }),
+      { owner: 'bruno' },
+    ),
+  )
+  await page.route('**/api/tv/posicao', (route) => {
+    const sample = route.request().postDataJSON() as { position?: number }
+    return route.fulfill({
+      json: { position: sample.position ?? 0, revisions: [] },
+    })
+  })
+  await page.route('**/api/tv/assistida', (route) =>
+    route.fulfill({ json: {} }),
+  )
+  await page.route('**/api/tv/legendas', (route) =>
+    typeof route.request().postDataJSON()?.delay === 'number'
+      ? route.fulfill({ json: {} })
+      : route.continue(),
+  )
+  await page.route('**/api/tv/resolver', async (route) => {
+    const original = (await (await route.fetch()).json()) as object
+    await route.fulfill({
+      json: {
+        ...original,
+        url: `http://localhost:${GOOGLE_PORT}/${path}`,
+        remux: false,
+        sourceDetails: undefined,
+      },
+    })
+  })
+  await loginAsBruno(page)
+  return (await playSal(page)).video
+}
+
+/** When the showing subtitle's line with `text` starts, in s. */
+const lineStart = (video: Locator, text: string) =>
+  video.evaluate((v: HTMLVideoElement, text) => {
+    const track = Array.from(v.textTracks).find((t) => t.mode === 'showing')
+    const cue = Array.from(track?.cues ?? []).find(
+      (c) => (c as VTTCue).text === text,
+    )
+    return cue?.startTime
+  }, text)
+
+/** Opens Áudio e legendas, paused, with the Portuguese subtitle chosen:
+ * an earlier test may have left this film with none. */
+async function choosePortuguese(page: Page, video: Locator) {
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const portuguese = panel.getByRole('radio', { name: /^Português/ })
+  await portuguese.click()
+  await expect(portuguese).toBeChecked()
+  return panel
+}
+
+const aligning = (page: Page) =>
+  page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/tv/legendas') &&
+      Boolean(response.request().postDataJSON()?.alignment),
+  )
+
+test('with no Motor, the browser syncs a subtitle found by the title to the audio', async ({
+  page,
+}, info) => {
+  const aligned = aligning(page)
+  const video = await playDialogue(page, 'dialogue.webm')
+  const panel = await choosePortuguese(page, video)
+  const response = await aligned
+  const sent = response.request().postDataJSON().alignment as {
+    speech: number[][]
+  }
+  expect(sent.speech.length).toBeGreaterThanOrEqual(20)
+  const { alignment } = (await response.json()) as {
+    alignment: { ratio: number; offset: number }
+  }
+  expect(alignment.ratio).toBe(1)
+  expect(Math.abs(alignment.offset + 3000)).toBeLessThan(200)
+  await expect
+    .poll(async () => Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2))
+    .toBeLessThan(0.2)
+  await expect(
+    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    panel.getByRole('radio', { name: /sincronizada pelo áudio/ }),
+  ).toBeChecked()
+  await snap(page, info, 'subtitle-speech-sync', panel)
+  // The delay goes on top of the fit.
+  const synced = (await lineStart(video, FIRST_LINE))!
+  await panel.getByRole('button', { name: '0,1 s depois' }).click()
+  await expect
+    .poll(async () => (await lineStart(video, FIRST_LINE))! - synced)
+    .toBeCloseTo(0.1, 3)
+  // Sincronizar de novo reads the audio again from where it is.
+  const again = aligning(page)
+  await panel.getByRole('button', { name: 'Sincronizar de novo' }).click()
+  const fresh = (await (await again).json()) as { alignment: typeof alignment }
+  expect(Math.abs(fresh.alignment.offset + 3000)).toBeLessThan(200)
+  await expect(
+    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
+  ).toBeVisible()
+  // Another stretch of speech may move the fit by a few ms.
+  await expect
+    .poll(async () => (await lineStart(video, FIRST_LINE))! - synced)
+    .toBeCloseTo(0.1, 1)
+})
+
+test('audio this page cannot read leaves the subtitle to the delay, and says so', async ({
+  page,
+}, info) => {
+  let asked = false
+  page.on('request', (request) => {
+    if (
+      request.url().endsWith('/api/tv/legendas') &&
+      request.postDataJSON()?.alignment
+    )
+      asked = true
+  })
+  const video = await playDialogue(page, 'no-cors/dialogue.webm')
+  const panel = await choosePortuguese(page, video)
+  await expect(
+    panel.getByText(
+      'Não deu para ler o áudio deste arquivo. Acerte a legenda pelo atraso.',
+    ),
+  ).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Desfazer' })).toHaveCount(0)
+  await snap(page, info, 'subtitle-audio-unreadable', panel)
+  const before = (await showing(video)).start!
+  await panel.getByRole('button', { name: '0,1 s depois' }).click()
+  await expect
+    .poll(async () => (await showing(video)).start)
+    .toBeCloseTo(before + 0.1, 3)
+  expect(asked).toBe(false)
 })
