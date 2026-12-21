@@ -23,6 +23,8 @@ import { expect, loginAsBruno, reactHydrated, test } from './support'
 
 const CLIP =
   process.env.SUSTAINED_CLIP ?? `${import.meta.dirname}/sustained.mkv`
+/** The committed clip's length; ffprobe reads another clip's (CI has none). */
+const COMMITTED_SECONDS = 60
 const WATCH = Number(process.env.SUSTAINED_SECONDS ?? 12)
 /** How often a long run reads the marks and the memory. */
 const SAMPLE_EVERY = Math.min(30, Math.max(3, WATCH / 4))
@@ -529,6 +531,7 @@ function report(info: TestInfo, name: string, result: object) {
 
 /** The clip's length in seconds, as ffprobe reads it. */
 async function clipSeconds(file: string) {
+  if (!process.env.SUSTAINED_CLIP) return COMMITTED_SECONDS
   const { execFileSync } = await import('node:child_process')
   const args = ['-v', 'error', '-show_entries', 'format=duration']
   return Number(
