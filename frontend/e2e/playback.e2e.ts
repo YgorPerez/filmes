@@ -1948,8 +1948,10 @@ async function chooseSource(page: Page, name: string) {
   await page.keyboard.press('Escape')
 }
 
-function playbackTracks(page: Page) {
-  const video = page.getByLabel('Reprodução do filme')
+function playbackTracks(
+  page: Page,
+  video = page.getByLabel('Reprodução do filme'),
+) {
   const switchSource = (name: string) => chooseSource(page, name)
   async function addSubtitles(keepOriginal = false) {
     await expect
@@ -3509,7 +3511,7 @@ test('two media errors keep the position on the third file and exhaust without a
   expect(requests).toEqual([[], ['a'], ['a', 'b']])
 })
 
-test('reopening a film prefers the file that played after recovery', async ({
+test('reopening a film prefers the file that played after recovery @layout', async ({
   page,
 }) => {
   await stubAudioTracks(page)
@@ -3557,6 +3559,7 @@ test('reopening a film prefers the file that played after recovery', async ({
     ),
   ).toBe(true)
   expect(await addSubtitles()).toBe('disabled')
+  await switchAudio('pt')
   await page.evaluate(() => localStorage.setItem('finder-max-quality', '720'))
   await expect(await open()).toHaveAttribute('src', /fixture.webm/)
   await page.evaluate(() => localStorage.removeItem('finder-max-quality'))
@@ -3571,6 +3574,79 @@ test('reopening a film prefers the file that played after recovery', async ({
   await loginAs(page, email)
   await expect(await open()).toHaveAttribute('src', /fixture.webm/)
   expect(await addSubtitles(true)).toBe('showing')
+  await page.context().clearCookies()
+  await loginAsBruno(page)
+  // The resolver now refuses the remembered file.
+  await page.route(
+    '**/api/tv/resolver',
+    async (route) => {
+      const { preferredFile } = route.request().postDataJSON() as {
+        preferredFile?: string
+      }
+      expect(preferredFile).toBeTruthy()
+      await route.fulfill({
+        json: {
+          advance: {
+            next: 2,
+            fileId: preferredFile,
+            reason: 'file_restricted',
+            remaining: 1,
+          },
+        },
+      })
+    },
+    { times: 1 },
+  )
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  await addSubtitles(true)
+})
+
+test('a manual episode switch only replaces the saved audio once it plays @layout', async ({
+  page,
+}) => {
+  await stubAudioTracks(page)
+  await loginAsBruno(page)
+  const open = async (episode: string) => {
+    await page.goto('/serie/tt9050703')
+    const start = page.getByRole('button', { name: 'Reproduzir ' + episode })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução de ' + episode)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    return video
+  }
+  const video = await open('T2E1')
+  await chooseSource(page, 'Fonte 2')
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 3),
+    )
+    .toBe(true)
+  const { switchAudio } = playbackTracks(page, video)
+  await switchAudio('pt')
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await chooseSource(page, 'Fonte 1')
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.readyState),
+    )
+    .toBeTruthy()
+  await switchAudio('en')
+  await expect(await open('T1E2')).toHaveAttribute('src', /fixture.webm/)
+  await expect(await open('T2E1')).toHaveAttribute('src', /fixture-96.webm/)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /Português/ }),
+  ).toBeChecked()
+  // The same file can pass authorization but fail to decode on the next play.
+  await page.route('**/fixture-96.webm', (route) =>
+    route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+  )
+  await expect(await open('T2E1')).toHaveAttribute('src', /fixture.webm/)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /Inglês/ }),
+  ).toBeChecked()
 })
 
 test('a local seek survives a failed checkpoint until the server revision advances', async ({
