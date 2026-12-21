@@ -96,13 +96,6 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
-                // These thin routes share the same screen and client imports.
-                {
-                  name: 'stats-pages',
-                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {
@@ -113,7 +106,7 @@ export default defineConfig({
                 },
                 {
                   name: 'transfer-pages',
-                  test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -209,11 +202,6 @@ export default defineConfig({
                   test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,
                   priority: 7,
                 },
-                {
-                  name: 'imports',
-                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
-                  priority: 7,
-                },
                 // Explore uses the same carousel as the streamed shelves.
                 // A row must never fetch the entire Friends screen.
                 {
@@ -269,7 +257,7 @@ export default defineConfig({
                 {
                   name: 'profiles',
                   priority: 1,
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?|\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],
