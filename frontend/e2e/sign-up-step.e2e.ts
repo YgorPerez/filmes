@@ -20,11 +20,12 @@ test('nothing opens until she declares her age and accepts the Termos', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Antes de começar' }),
   ).toBeVisible()
+  // The footer of the page also links its own "Termos de uso" (#2533).
   await expect(
-    page.getByRole('link', { name: 'Termos de Uso' }),
+    page.getByRole('link', { name: 'Termos de Uso', exact: true }),
   ).toHaveAttribute('href', '/termos')
   await expect(
-    page.getByRole('link', { name: 'Política de Privacidade' }),
+    page.getByRole('link', { name: 'Política de Privacidade', exact: true }),
   ).toHaveAttribute('href', '/privacidade')
   await snap(page, info, 'sign-up-step')
 
