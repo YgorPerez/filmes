@@ -349,6 +349,9 @@ export const allowedShelves = (
 ): ShelvesEffect<Shelves> =>
   Effect.map(eligibleShelves(request, limit), firstShelfPages)
 
+const validCursor = (cursor: number) =>
+  Number.isInteger(cursor) && cursor >= 0 && cursor <= SHELF_MAX
+
 /** A page of one of her shelves (#1479), from `cursor` on, in the order
  * of `shelves`: its first page with `cursor` 0 and `size` 12 is the row
  * the home opens on. A shelf she has none of today is `not_found`. */
@@ -363,7 +366,7 @@ export const shelfPage = (
         'invalid_usage',
         'Uma página de Prateleira tem 12 ou 24 filmes.',
       )
-    if (!Number.isInteger(cursor) || cursor < 0 || cursor > SHELF_MAX)
+    if (!validCursor(cursor))
       return yield* engineError(
         'invalid_usage',
         `O cursor vai de 0 a ${SHELF_MAX}.`,
