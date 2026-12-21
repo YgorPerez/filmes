@@ -9,6 +9,7 @@ import {
 import { readShowProgressView } from './title-page'
 import {
   compatibleTorrent,
+  refreshAddon,
   resolveAddon,
   torrentSources,
   validateAccount,
@@ -2156,6 +2157,17 @@ async function addonPlayback(
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
   const check = addonAuthorization(authorize, key)
+  if (body.refresh === true) {
+    const found = await refreshAddon(request, key, {
+      ...sourceOptions(body),
+      ...recovery,
+    })
+    if (found.error !== undefined) return addonFailure(found.error)
+    return (
+      (await check()) ??
+      response(playbackOptions(found.choices, body, undefined))
+    )
+  }
   const resolved = await resolveAddon(
     request,
     key,
@@ -2225,6 +2237,7 @@ function sourceOptions(body: Record<string, unknown>) {
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
     expectedFile:
       typeof body.expectedFile === 'string' ? body.expectedFile : undefined,
+    refresh: body.refresh === true,
     preparingOnly: body.preparingOnly === true,
     step:
       body.step === true && strings(body.failedFiles) && body.manual !== true,
@@ -2261,6 +2274,8 @@ async function torrentPlayback(
   const options = sourceOptions(body)
   const found = await torrentSources(request, options)
   if (found.error !== undefined) return addonFailure(found.error)
+  if (options.refresh)
+    return response(playbackOptions(found.choices, body, undefined))
   if (!found.choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents) return torrentList(found.choices)
   const eligible = found.choices.filter((c) =>
@@ -2708,6 +2723,8 @@ async function curatedPlayback(
       resolution === undefined ||
       (validResolution(resolution) && resolution <= cap),
   )
+  if (body.refresh === true)
+    return response(playbackOptions(choices, body, undefined))
   const ranked = [...choices]
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
@@ -4782,17 +4799,23 @@ async function discoveryResults(
       ? suggestionCards(engine, person, filters.q, group)
       : undefined,
   ])
-  const cards = rows.map((card) => ({ ...card, title: card.title ?? card.id }))
-  const key = searchKey(search.q ?? '')
-  const films =
-    key.length < 2
-      ? cards
-      : cards.filter((card) => matchesGroupTitle(card.title, key))
+  const films = groupTitles(rows, search.q)
   return { ...results, films, suggestions, total: films.length }
 }
 
-function matchesGroupTitle(title: string | undefined, key: string) {
-  return title !== undefined && searchKey(title).includes(key)
+function groupTitles<T extends { id: string; title?: string | null }>(
+  rows: readonly T[],
+  query: string | undefined,
+) {
+  const cards = rows.map((card) => ({ ...card, title: card.title ?? card.id }))
+  const key = searchKey(query ?? '')
+  return key.length < 2
+    ? cards
+    : cards.filter((card) => matchesGroupTitle(card.title, key))
+}
+
+function matchesGroupTitle(title: string, key: string) {
+  return searchKey(title).includes(key)
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen

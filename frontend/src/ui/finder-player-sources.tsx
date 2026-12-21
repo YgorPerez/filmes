@@ -92,7 +92,11 @@ export function SourceList({
   choose: (next: number) => void
 }) {
   const name = useId()
-  const groups = sourceGroups(detailsOf(source), source.next)
+  const available = new Set(source.sources)
+  const groups = sourceGroups(
+    detailsOf(source).filter((file) => available.has(file.next)),
+    source.next,
+  )
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {groups.map((group) => (
