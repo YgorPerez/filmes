@@ -15,6 +15,9 @@
         <activity android:name=".ViewingActivity" android:exported="false" android:screenOrientation="landscape"
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <activity android:name=".SuppliedActivity" android:exported="false" android:screenOrientation="landscape"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".MainActivity" android:launchMode="singleTask" android:exported="true"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode">
             <intent-filter>

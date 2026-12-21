@@ -5,8 +5,10 @@
 // the whole file is never in memory: reads go through a bounded cache, the
 // muxer waits while the buffer is AHEAD seconds past the playhead, what is
 // BEHIND it is evicted, and a seek out of the buffer cancels the copy and
-// starts another at the keyframe before it. The page loads this module only
-// when the viewer opens the audio list of a file the browser cannot list.
+// starts another at the keyframe before it. A seek while reads fail opens
+// the file again, so the copy starts there once the connection is back
+// (#2609). The page loads this module only when the viewer opens the audio
+// list of a file the browser cannot list.
 // A Dolby track the browser cannot play is decoded and encoded again on the
 // device (embedded-audio-convert.ts, #2572); the video is still copied.
 
@@ -46,9 +48,10 @@ const CACHE_BYTES = 16 * 1024 * 1024
 /** How long a switch may take to show its first frame. */
 const SWITCH_MS = 15_000
 /** The waits between reads of a file already read once, when the
- * connection drops (about 15 s, the player's stall watch): the stream
- * waits for it as the browser's own does for a direct file. */
-const RECONNECT_SECONDS = [1, 2, 4, 4, 4]
+ * connection drops: a second each for about 15 s, the player's stall
+ * watch, so the stream goes on soon after the connection is back, as the
+ * browser's own does for a direct file. */
+const RECONNECT_SECONDS = Array.from({ length: 15 }, () => 1)
 /** Seconds behind the latest copied packet that may not be in the buffer
  * yet: the fragment being written. */
 const IN_FLIGHT = 5
@@ -109,38 +112,87 @@ export type EmbeddedFile = {
 
 export type EmbeddedPlayback = { stop(): void }
 
+/** The file as the page reads it, by ranges. Before the first read, a
+ * failed fetch may be CORS: it is not retried for long. After it, a failed
+ * fetch is the connection (#2579). A reader stuck on reads that fail goes
+ * on reading where they stopped once the connection is back; `renew` drops
+ * them and opens the file again (#2609). */
+class Reader {
+  read = false
+  /** A read failed, and nothing came since. */
+  failing = false
+  input: Input
+
+  constructor(private readonly url: string) {
+    this.input = this.open()
+  }
+
+  private open(): Input {
+    const input: Input = new Input({
+      source: new UrlSource(this.url, {
+        maxCacheSize: CACHE_BYTES,
+        fetchFn: async (...args) => {
+          const response = await fetch(...args)
+          if (input === this.input) this.failing = false
+          return response
+        },
+        getRetryDelay: (attempts, error) => {
+          if (input === this.input && error instanceof TypeError)
+            this.failing = true
+          return this.read && error instanceof TypeError
+            ? (RECONNECT_SECONDS[attempts - 1] ?? null)
+            : attempts < 2
+              ? 1
+              : null
+        },
+        handleUnhandledError: () => undefined,
+      }),
+      formats: [MATROSKA, WEBM, MP4],
+    })
+    return input
+  }
+
+  async tracks() {
+    const [video, audio] = await Promise.all([
+      this.input.getPrimaryVideoTrack(),
+      this.input.getAudioTracks(),
+    ])
+    return { video, audio }
+  }
+
+  /** `pair` from the file opened again. Reads of the old one end: only a
+   * cancelled copy may still be on it. */
+  async renew(pair: Pair): Promise<Pair> {
+    this.input.dispose()
+    this.input = this.open()
+    this.failing = false
+    const { video, audio } = await this.tracks()
+    const sound = audio.find((track) => track.id === pair.audio.id)
+    if (!video || !sound) throw new EmbeddedSwitchError('format')
+    return { ...pair, video, audio: sound }
+  }
+
+  dispose() {
+    this.input.dispose()
+  }
+}
+
 /** Reads the file's tracks; undefined when it has no video, one audio track
  * the browser plays as it is, or cannot be read from this page (CORS, no
  * ranges, another format). */
 export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
-  // Before the first read, a failed fetch may be CORS: it is not retried
-  // for long. After it, a failed fetch is the connection (#2579).
-  let read = false
-  const input = new Input({
-    source: new UrlSource(url, {
-      maxCacheSize: CACHE_BYTES,
-      getRetryDelay: (attempts, error) =>
-        read && error instanceof TypeError
-          ? (RECONNECT_SECONDS[attempts - 1] ?? null)
-          : attempts < 2
-            ? 1
-            : null,
-      handleUnhandledError: () => undefined,
-    }),
-    formats: [MATROSKA, WEBM, MP4],
-  })
+  const reader = new Reader(url)
   try {
-    const video = await input.getPrimaryVideoTrack()
-    const audio = await input.getAudioTracks()
-    read = true
+    const { video, audio } = await reader.tracks()
+    reader.read = true
     const converts = await Promise.all(
       audio.map(async (track) => !(await playsNatively(track))),
     )
     if (!video || !(audio.length > 1 || converts[0])) {
-      input.dispose()
+      reader.dispose()
       return undefined
     }
-    const duration = await input.computeDuration()
+    const duration = await reader.input.computeDuration()
     return {
       tracks: audio.map((track, index) => ({
         id: track.id,
@@ -157,15 +209,21 @@ export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
         ...(converts[index] ? { converts: true as const } : {}),
       })),
       play: async (element, id, time, lost) => {
-        const index = audio.findIndex((track) => track.id === id)
-        if (index < 0) throw new EmbeddedSwitchError('format')
-        const pair = { video, audio: audio[index]!, convert: converts[index]! }
-        return start(element, pair, duration, time, lost)
+        // The reader may have opened the file again since.
+        const current = await reader.tracks()
+        const index = current.audio.findIndex((track) => track.id === id)
+        if (index < 0 || !current.video) throw new EmbeddedSwitchError('format')
+        const tracks = {
+          video: current.video,
+          audio: current.audio[index]!,
+          convert: converts[index]!,
+        }
+        return start(element, reader, tracks, duration, time, lost)
       },
-      dispose: () => input.dispose(),
+      dispose: () => reader.dispose(),
     }
   } catch {
-    input.dispose()
+    reader.dispose()
     return undefined
   }
 }
@@ -236,6 +294,7 @@ async function attach(element: HTMLVideoElement, media: MediaSource) {
 
 async function start(
   element: HTMLVideoElement,
+  reader: Reader,
   tracks: { video: InputVideoTrack; audio: InputAudioTrack; convert: boolean },
   duration: number,
   time: number,
@@ -247,7 +306,7 @@ async function start(
     tracks.convert,
   )
   const media = new MediaSource()
-  const stream = new Stream(element, media, pair)
+  const stream = new Stream(element, media, reader, pair)
   try {
     await attach(element, media)
     media.duration = duration
@@ -407,12 +466,18 @@ class Stream {
   /** Hears a failure once the element plays. */
   lost?: (error: EmbeddedSwitchError) => void
   private readonly stopped = new AbortController()
+  /** The pair in the file as it is open now, or while it opens again: every
+   * copy waits for the last opening, never on the tracks it dropped. */
+  private current: Pair | Promise<Pair>
 
   constructor(
     private readonly element: HTMLVideoElement,
     private readonly media: MediaSource,
+    private readonly reader: Reader,
     private readonly pair: Pair,
-  ) {}
+  ) {
+    this.current = pair
+  }
 
   open(buffer: SourceBuffer) {
     this.buffer = buffer
@@ -481,8 +546,10 @@ class Stream {
     if (!this.covers(time) && !coming) this.seek(time)
   }
 
-  /** Cancels the copy in flight and starts one at `time`. */
+  /** Cancels the copy in flight and starts one at `time`; while reads
+   * fail, from a fresh reader, never behind the reads that failed. */
   seek(time: number) {
+    if (this.reader.failing) this.current = this.reader.renew(this.pair)
     this.run?.abort()
     const run = new AbortController()
     this.run = run
@@ -504,8 +571,10 @@ class Stream {
   }
 
   private async copy(from: number, signal: AbortSignal) {
-    const remux = await this.remux(signal)
-    for await (const { kind, item } of interleave(this.pair, from)) {
+    const pair = await this.current
+    if (signal.aborted) return
+    const remux = await this.remux(pair, signal)
+    for await (const { kind, item } of interleave(pair, from)) {
       await this.room(item.timestamp, signal)
       if (signal.aborted) {
         if (kind === 'audio') release(item)
@@ -521,7 +590,7 @@ class Stream {
   }
 
   /** The fragmented MP4 the copy writes into the buffer; `signal` cancels it. */
-  private async remux(signal: AbortSignal) {
+  private async remux(pair: Pair, signal: AbortSignal) {
     const target = new AppendOnlyStreamTarget(
       new WritableStream<Uint8Array>({
         write: (chunk) => this.append(chunk, signal),
@@ -534,7 +603,7 @@ class Stream {
       }),
       target,
     })
-    const { video, audio, conversion } = this.pair
+    const { video, audio, conversion } = pair
     const pictures = new EncodedVideoPacketSource(video.codec!)
     const sounds: AudioSource =
       conversion?.source() ?? new EncodedAudioPacketSource(audio.codec!)
@@ -569,14 +638,25 @@ class Stream {
       this.media.endOfStream()
   }
 
+  /** Where the element plays. A fresh one says 0 until the first fragment
+   * gives it metadata and `ready` moves it: the copy's start stands in, or
+   * a copy far into the film waits for a playhead its own packets would
+   * move, and the switch times out (#2617). */
+  private playhead() {
+    const { element } = this
+    return element.readyState === HTMLMediaElement.HAVE_NOTHING
+      ? Math.max(element.currentTime, this.from)
+      : element.currentTime
+  }
+
   /** Waits while the buffer holds AHEAD seconds past the playhead. */
   private room(timestamp: number, signal: AbortSignal) {
     const { element } = this
-    if (timestamp <= element.currentTime + AHEAD) return
+    if (timestamp <= this.playhead() + AHEAD) return
     return new Promise<void>((resolve) => {
       const stop = new AbortController()
       const check = () => {
-        if (signal.aborted || timestamp <= element.currentTime + AHEAD) {
+        if (signal.aborted || timestamp <= this.playhead() + AHEAD) {
           stop.abort()
           resolve()
         }

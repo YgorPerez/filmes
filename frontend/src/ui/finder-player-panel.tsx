@@ -1,4 +1,5 @@
 import { EstimateBar } from './estimate-bar'
+import type { SyncState } from '@filmes/finder/web-player'
 import { useEstimate } from '@filmes/finder/progress'
 import {
   useId,
@@ -641,17 +642,26 @@ export function LoadingScreen({
   )
 }
 
+/** What the sync says of the chosen subtitle. */
+const SYNC_STATUS: Record<SyncState, string> = {
+  synced: 'Sincronizada automaticamente',
+  speech: 'Legenda sincronizada pelo áudio',
+  raw: 'No tempo original da legenda',
+  reading: 'Sincronizando a legenda pelo áudio…',
+  unreadable:
+    'Não deu para ler o áudio deste arquivo. Acerte a legenda pelo atraso.',
+}
+
 /** Sincronização automática (#2048), under the subtitles when the chosen one
- * came aligned to the file: Desfazer puts back the timing it came with, and
- * Sincronizar de novo aligns it again around what is playing now. The delay
- * below still moves it on top. */
+ * came aligned to the file or is synced by the audio (#2641): Desfazer puts
+ * back the timing it came with, and Sincronizar de novo aligns it again
+ * around what is playing now. The delay below still moves it on top. */
 export function SyncControls({
-  synced,
+  state,
   onUndo,
   onAgain,
 }: {
-  /** False after Desfazer. */
-  synced: boolean
+  state: SyncState
   onUndo: () => void
   onAgain: () => void
 }) {
@@ -664,12 +674,10 @@ export function SyncControls({
         Sincronização
       </h3>
       <p role="status" className="text-body-m">
-        {synced
-          ? 'Sincronizada automaticamente'
-          : 'No tempo original da legenda'}
+        {SYNC_STATUS[state]}
       </p>
       <div className="flex gap-2">
-        {synced && (
+        {(state === 'synced' || state === 'speech') && (
           <button type="button" className={action} onClick={onUndo}>
             Desfazer
           </button>

@@ -2,8 +2,16 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { shifted, spans, synced } from './align'
 import { findSubtitles, forgetSubtitles } from './index'
 import {
+  audioSyncedFile,
+  forgetLocal,
+  keepReading,
+  liveAlignment,
+  withLocalReading,
+} from './local'
+import {
   fileDelay,
   forgetSync,
+  keptServed,
   saveDelay,
   servedSubtitle,
   subtitleAnswer,
@@ -14,6 +22,7 @@ import { toVtt } from './vtt'
 beforeEach(() => {
   forgetSubtitles()
   forgetSync()
+  forgetLocal()
 })
 
 /** A dialogue of `count` lines, each 1 to 4 s long with 0.5 to 6 s between
@@ -270,4 +279,157 @@ test('Sincronizar de novo aligns around the time it is asked from', async () => 
   expect(Math.abs(again[350]!.start - reference[350]!.start)).toBeLessThan(40)
   // The kept alignment stays: asking again from the start gives the first.
   expect(spans((await servedSubtitle(subtitle!.id))!.vtt)).toEqual(first)
+})
+
+/** The episode of #2640: no hash, the file is CLARAO's WEBRip. */
+const episode = {
+  imdb: 'tt9050703',
+  season: 1,
+  episode: 2,
+  release:
+    'Estacao.Norte.The.Last.Train.Home.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv',
+}
+
+/** The addon by the title alone: pt-BR made for other releases, one for
+ * CLARAO's on the reference timing, and English for another release. */
+function releases(
+  subtitles: {
+    url: string
+    lang: string
+    m?: string
+    movieReleaseName: string
+  }[],
+) {
+  const late = reference.map(({ start, end }) => ({
+    start: start + 4200,
+    end: end + 4200,
+  }))
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.pathname.startsWith('/subtitles/'))
+      return Response.json({ subtitles })
+    if (/-clarao$/i.test(url.pathname)) return new Response(srt(reference))
+    return new Response(srt(late))
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
+
+const other = (lang: string, name: string) => ({
+  url: `https://subs.test/${lang}-${name}`,
+  lang,
+  m: 'i',
+  movieReleaseName: `Estacao.Norte.S01E02.${name}`,
+})
+
+test('without the hash, the subtitle of the same group and source ranks above the other title matches (#2640)', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-NEBLINA'),
+    other('pob', '1080p.AMZN.WEB-DL.DDP5.1.H.264-LUa'),
+    other('pob', '1080p.WEB.h264-clarao'),
+    other('eng', '1080p.WEB.h264-clarao'),
+  ])
+  const found = await findSubtitles(episode, 'pt-BR', CASA)
+  expect(found.map((s) => s.release)).toEqual([
+    'Estacao.Norte.S01E02.1080p.WEB.h264-clarao',
+    'Estacao.Norte.S01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264-LUa',
+    'Estacao.Norte.S01E02.720p.HDTV.x264-NEBLINA',
+  ])
+  // Without the file's release, in the addon's order.
+  const { release: _release, ...title } = episode
+  expect((await findSubtitles(title, 'pt-BR', CASA))[0]!.release).toBe(
+    'Estacao.Norte.S01E02.720p.HDTV.x264-NEBLINA',
+  )
+})
+
+test('without the hash, the best release match is the reference the others align to (#2640)', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-NEBLINA'),
+    other('pob', '1080p.WEB.h264-clarao'),
+  ])
+  const found = await syncedSubtitles(
+    episode,
+    await findSubtitles(episode, 'pt-BR', CASA),
+    CASA,
+  )
+  expect(found[0]).not.toHaveProperty('synced')
+  const vtt = (await servedSubtitle(found[1]!.id))!.vtt
+  expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
+})
+
+test('aligned to a release-name guess, a subtitle is not "synced", and the audio syncs it from what plays', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-NEBLINA'),
+    other('pob', '1080p.WEB.h264-clarao'),
+  ])
+  const found = await syncedSubtitles(
+    episode,
+    await findSubtitles(episode, 'pt-BR', CASA),
+    CASA,
+  )
+  const aligned = found[1]!
+  expect(aligned).not.toHaveProperty('synced')
+  expect(aligned.raw).not.toBe(aligned.url)
+  // The guess was wrong by 5 s: the speech moves the lines the player got.
+  await servedSubtitle(aligned.id)
+  const speech = reference
+    .slice(0, 60)
+    .map(({ start, end }) => [start + 5000, end + 5000])
+  const heard = { subtitle: aligned.id, speech }
+  const alignment = liveAlignment(heard, true, keptServed)?.alignment
+  expect(alignment?.ratio).toBe(1)
+  expect(Math.abs(alignment!.offset - 5000)).toBeLessThan(50)
+  // With the file's speech read (#1945), it aligns from its own timing.
+  const file = { ...episode, hash: 'a'.repeat(16), size: 1000 }
+  keepReading(file, { speech, embedded: false })
+  const answer = withLocalReading(file, 'pt-BR', { subtitles: found })
+  const heardOne = answer.subtitles[1]!
+  expect(heardOne).toMatchObject({ synced: true, raw: aligned.raw })
+  expect(
+    Math.abs(
+      spans((await audioSyncedFile(heardOne.id))!.vtt)[0]!.start -
+        (reference[0]!.start + 5000),
+    ),
+  ).toBeLessThan(50)
+})
+
+test('a release match in English serves as reference too, and none of another release does (#2640)', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-NEBLINA'),
+    other('eng', '1080p.WEB.h264-CLARAO'),
+  ])
+  const [aligned] = await syncedSubtitles(
+    episode,
+    await findSubtitles(episode, 'pt-BR', CASA),
+    CASA,
+  )
+  expect(spans((await servedSubtitle(aligned!.id))!.vtt)[0]!.start).toBe(
+    reference[0]!.start,
+  )
+  const elsewhere = {
+    ...episode,
+    release: 'Estacao.Norte.S01E02.2160p.BluRay-GRP',
+  }
+  const [unaligned] = await syncedSubtitles(
+    elsewhere,
+    await findSubtitles(elsewhere, 'pt-BR', CASA),
+    CASA,
+  )
+  expect(unaligned).not.toHaveProperty('synced')
+})
+
+test('a hash match still comes first and stays the reference over a release match (#2640)', async () => {
+  addon()
+  const withRelease = { ...film, release: 'Film.2014.1080p.WEB-GRP' }
+  const found = await findSubtitles(withRelease, 'en', CASA)
+  expect(found[0]!.match).toBe('hash')
+  const [subtitle] = await syncedSubtitles(
+    withRelease,
+    await findSubtitles(withRelease, 'pt-BR', CASA),
+    CASA,
+  )
+  expect(spans((await servedSubtitle(subtitle!.id))!.vtt)[0]!.start).toBe(
+    reference[0]!.start,
+  )
 })

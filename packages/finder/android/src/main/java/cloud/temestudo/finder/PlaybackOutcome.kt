@@ -1,0 +1,106 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import org.json.JSONObject
+
+// What the app tells the server of a play for the anonymous ranking aggregates (#2594, the web's
+// packages/finder/playback-outcome.ts, #2576): a coarse device class and network type, the addon that
+// lists the file and how it arrived. Never the file, the link, the title, who watches or the device.
+
+/**
+ * `context` of the resolver and of each outcome: `tv` on a television, else `phone` below 600 dp
+ * on the short side and `tablet` above; the network from its transports, `unknown` when it says none
+ * of Wi-Fi, mobile data or a cable.
+ */
+internal fun playbackContext(television: Boolean, smallestWidthDp: Int, transports: Set<Int>): JSONObject {
+    val device = if (television) "tv" else if (smallestWidthDp < 600) "phone" else "tablet"
+    val network = NETWORKS.firstOrNull { it.first in transports }?.second ?: "unknown"
+    return JSONObject().put("device", device).put("network", network)
+}
+
+private val NETWORKS = listOf(
+    NetworkCapabilities.TRANSPORT_ETHERNET to "wired",
+    NetworkCapabilities.TRANSPORT_WIFI to "wifi",
+    NetworkCapabilities.TRANSPORT_CELLULAR to "cellular",
+)
+
+/** This device's context now: the network can change during a play. */
+internal fun Context.playbackContext(): JSONObject {
+    val transports = runCatching {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val capabilities = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+        NETWORKS.map { it.first }.filter { capabilities?.hasTransport(it) == true }.toSet()
+    }.getOrDefault(emptySet())
+    return playbackContext(isTelevision(), resources.configuration.smallestScreenWidthDp, transports)
+}
+
+/** What a report of one file would say: the file only to tell attempts apart, never sent. */
+internal data class OutcomeAttempt(val fileId: String, val provider: String, val route: String)
+
+/**
+ * The attempt a resolver answer [data] hands the player, or none for a file no addon lists, a copy on
+ * the device, or one that came neither through the Casa's debrid (`linkId`) nor as a torrent the
+ * engine plays. The provider is the first addon that lists the file, as the resolver ranks by it.
+ */
+internal fun outcomeAttempt(data: JSONObject): OutcomeAttempt? {
+    val fileId = data.optString("fileId").takeIf { it.isNotBlank() } ?: return null
+    val route = when {
+        data.optString("linkId").isNotBlank() -> "debrid"
+        data.optJSONObject("torrent") != null -> "torrent"
+        else -> return null
+    }
+    val details = data.optJSONArray("sourceDetails") ?: return null
+    val provider = (0 until details.length()).mapNotNull(details::optJSONObject)
+        .firstOrNull { it.optString("fileId") == fileId }?.optJSONArray("addons")?.optString(0)
+        ?.takeIf { it.isNotBlank() } ?: return null
+    return OutcomeAttempt(fileId, provider, route)
+}
+
+/**
+ * One report per file the player was handed (the web's `show`): played, with the milliseconds from
+ * the search that found it to its first rendered frame, or not played when Media3 fails before it. A
+ * file replaced or left before either, or prepared beside others and never handed over, is not
+ * reported; nor is a file already reported in this viewing. Runs on the main thread.
+ */
+internal class PlaybackOutcomes(
+    private val clock: () -> Long,
+    private val context: () -> JSONObject,
+    private val send: (JSONObject) -> Unit,
+) {
+    private var began = clock()
+    private var attempt: Pair<OutcomeAttempt, Long>? = null
+    private val reported = mutableSetOf<String>()
+
+    /** The player starts looking for a source: the next file's first frame counts from here. */
+    fun search() {
+        began = clock()
+    }
+
+    /** The player was handed the file of [data]; the same file again (a direct link after a relay) goes on. */
+    fun begin(data: JSONObject) {
+        val next = outcomeAttempt(data)
+        if (next != null && next.fileId == attempt?.first?.fileId) return
+        attempt = next?.takeIf { it.fileId !in reported }?.let { it to began }
+    }
+
+    /** The first frame of the file in play. */
+    fun rendered() = report(true)
+
+    /** The file in play failed: what plays next is looked for from now. */
+    fun failed() {
+        report(false)
+        search()
+    }
+
+    private fun report(played: Boolean) {
+        val (shown, since) = attempt ?: return
+        attempt = null
+        reported += shown.fileId
+        val outcome = JSONObject().put("provider", shown.provider).put("route", shown.route)
+            .put("context", context()).put("played", played)
+        if (played) outcome.put("firstFrame", (clock() - since).coerceAtLeast(0))
+        send(outcome)
+    }
+}

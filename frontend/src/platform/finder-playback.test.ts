@@ -931,6 +931,35 @@ test.each([
   },
 )
 
+test('a TV says the codecs it decodes, and its torrent is one it plays (#2664)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  stubRealDebrid('tv-codecs', 'Film.2021.1080p.x265.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.x264.mkv' },
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+  }
+  const hash = async (body: object) => {
+    const answer = await api('resolver', deviceToken, { ...request, ...body })
+    expect(answer.status).toBe(200)
+    return ((await answer.json()) as { torrent: { infoHash: string } }).torrent
+      .infoHash
+  }
+  // An older app says nothing: the 1080p comes first, as before.
+  expect(await hash({})).toBe('a'.repeat(40))
+  const tv = { video: ['H.264'], audio: [] }
+  expect(await hash({ capabilities: tv })).toBe('b'.repeat(40))
+})
+
 test('a file the player blocked never returns through an independent source, with or without Real-Debrid (#2568)', async () => {
   const fixture = useFixture()
   const { api, deviceToken } = await pairedDevice(fixture)
@@ -1505,6 +1534,129 @@ test('a browser that plays torrents gets only one its WebRTC peers can reach, an
   }
 })
 
+/** Two torrents whose peers reach a browser (#2639), beside the one of
+ * the fixture they do not. */
+function stubFonteReasons() {
+  const webTracker = 'wss://tracker.webtorrent.dev/'
+  stubRealDebrid('fonte-reasons', undefined, [
+    {
+      name: 'Torrentio 1080p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker],
+      behaviorHints: { filename: 'Film.2021.1080p.x265.mkv' },
+    },
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'c'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker],
+      behaviorHints: { filename: 'Film.2021.720p.mp4' },
+    },
+  ])
+}
+
+/** Each listed torrent's reason, by the first letter of its hash. */
+type Listed = { torrents: { magnet: string; reason?: string }[] }
+const fonteReasons = async (answer: Response) => {
+  expect(answer.status).toBe(422)
+  const { torrents } = (await answer.json()) as Listed
+  return Object.fromEntries(
+    torrents.map((t) => [t.magnet.slice(20, 21), t.reason]),
+  )
+}
+
+test('each torrent handed off to a browser says why it does not play there (#2639)', async () => {
+  const { post } = personalPlayback(useFixture())
+  stubFonteReasons()
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+  }
+  // A browser that plays no torrent at all.
+  expect(await fonteReasons(await post('resolver', request))).toEqual({
+    a: 'browser',
+    b: 'browser',
+    c: 'browser',
+  })
+  // One that does, once the two its peers reach did not open in it.
+  const web = {
+    ...request,
+    webTorrents: true,
+    capabilities: { video: ['H.264'], repackage: ['mkv'] },
+    step: true,
+  }
+  const failedFiles: string[] = []
+  let answer = await post('resolver', { ...web, failedFiles })
+  while (answer.status === 200 && failedFiles.length < 3) {
+    failedFiles.push(((await answer.json()) as { fileId: string }).fileId)
+    answer = await post('resolver', { ...web, failedFiles })
+  }
+  expect(failedFiles).toHaveLength(2)
+  expect(await fonteReasons(answer)).toEqual({
+    a: 'peers',
+    b: 'format',
+    c: 'failed',
+  })
+  // An older client gets the list as it was.
+  const plain = await post('resolver', { ...request, browser: undefined })
+  expect(JSON.stringify(await plain.json())).not.toContain('reason')
+})
+
+test('without Real-Debrid, the torrents handed off to a browser name the language it asked for when none in it reaches the browser (#2638)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const german = {
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.German.1080p.WEB.H264.mkv\n👤 56 ⚙️ IndiceDois',
+    infoHash: 'b'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('web-language', undefined, [german])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    webTorrents: true,
+  }
+  const language = async (body: object) => {
+    const answer = await post('resolver', { ...request, ...body })
+    expect(answer.status).toBe(422)
+    return ((await answer.json()) as { language?: string }).language
+  }
+  expect(await language({ audio: 'de' })).toBe('de')
+  expect(await language({ audio: 'en', requestedAudio: 'de' })).toBe('de')
+  // None of them in Italian, or the original asked: nothing to name.
+  expect(await language({ audio: 'it' })).toBeUndefined()
+  expect(await language({ audio: 'original' })).toBeUndefined()
+  // An older client gets the list as it was.
+  const plain = await post('resolver', {
+    ...request,
+    audio: 'de',
+    browser: undefined,
+  })
+  expect(await plain.json()).not.toHaveProperty('language')
+  // The German one reached the browser and did not open in it: no language
+  // to blame the browser's reach for.
+  stubRealDebrid('web-language', undefined, [
+    { ...german, sources: ['tracker:wss://tracker.webtorrent.dev/'] },
+  ])
+  const played = await post('resolver', {
+    ...request,
+    audio: 'de',
+    step: true,
+    failedFiles: [],
+  })
+  const { fileId } = (await played.json()) as { fileId?: string }
+  expect(
+    await language({ audio: 'de', step: true, failedFiles: [fileId] }),
+  ).toBeUndefined()
+})
+
 test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'finder-tracker'
@@ -1780,9 +1932,26 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
       expect.objectContaining({ match: 'imdb' }),
     ]),
   })
+  // Without the hash, the playing file's release ranks them (#2640): the
+  // subtitle of FiCTiCiO's release first, the reference the others align to.
+  const byRelease = await post('legendas', {
+    ...request,
+    release: 'Night.of.the.Living.Dead.1968.TS.x264-FiCTiCiO.mkv',
+  })
+  const ranked = (
+    (await byRelease.json()) as {
+      subtitles: { release?: string; synced?: true }[]
+    }
+  ).subtitles
+  expect(ranked[0]).toMatchObject({ release: 'HDCAM-ILHA-TS.XViD-FiCTiCiO' })
+  expect(ranked[0]).not.toHaveProperty('synced')
+  // A release name is a guess: the audio still syncs what aligned to it.
+  expect(ranked[1]).toMatchObject({ raw: expect.any(String) })
+  expect(ranked[1]).not.toHaveProperty('synced')
   for (const wrong of [
     { hash: 'not-a-hash', size: 1 },
     { hash: file.hash },
+    { release: 7 },
     { language: 'tlh' },
     { season: 1, episode: 999.5 },
     { autosync: 'sim' },

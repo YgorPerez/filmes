@@ -15,6 +15,7 @@ import {
   forgetOpenSubtitlesCom,
   type LoginReader,
 } from './opensubtitles-com'
+import { byRelease } from './release-match'
 import {
   downloadSource,
   keptPerCasa,
@@ -129,9 +130,10 @@ async function offersOf(
 const addonOffers = (query: SubtitleQuery) =>
   offersOf('v3', query, '*', (signal) => openSubtitlesV3(query, signal))
 
-/** The subtitles in `language` for the file, the closest fit first: v3's,
- * else the first of the next sources (#1956) that has one. A source that
- * fails gives none: the film still plays. */
+/** The subtitles in `language` for the file, the closest fit first (by its
+ * hash, then by its release name, #2640): v3's, else the first of the next
+ * sources (#1956) that has one. A source that fails gives none: the film
+ * still plays. */
 export async function findSubtitles(
   query: SubtitleQuery,
   language: string,
@@ -139,10 +141,12 @@ export async function findSubtitles(
 ): Promise<Subtitle[]> {
   const addon = await addonOffers(query)
   const offers = addon?.filter((s) => group(s) === language) ?? []
-  if (offers.length) return listed(offers, query, asker)
+  if (offers.length)
+    return listed(byRelease(offers, query.release), query, asker)
   for (const next of NEXT_SOURCES) {
     const found = await nextOffers(next, query, language, asker)
-    if (found.length) return listed(found, query, asker)
+    if (found.length)
+      return listed(byRelease(found, query.release), query, asker)
   }
   return []
 }
@@ -196,7 +200,10 @@ export async function moreLanguages(
   )
   const hers = new Set([primary, ...fallbacks])
   const rest = (await addonOffers(query))?.filter((s) => !hers.has(group(s)))
-  return [...others.flat(), ...listed(rest ?? [], query, asker)]
+  return [
+    ...others.flat(),
+    ...listed(byRelease(rest ?? [], query.release), query, asker),
+  ]
 }
 
 /** A file's WebVTT, downloaded the first time its id is asked for; null

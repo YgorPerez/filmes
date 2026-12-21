@@ -10,6 +10,7 @@ import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import org.json.JSONObject
@@ -139,6 +140,68 @@ class AudioFingerprintTest {
         play(0)
         repeat(20) { play(267_000L + it * 1400) }
         assertEquals(267_500L, start)
+    }
+
+    /** A mix of [channels] at 8 kHz, cycling every 12 s: lines spoken where [lines] says, music
+     * swelling where [swells] says, in buffers of 100 ms; [voice] and [music] say which channels
+     * carry each, the others a faint hiss. */
+    private fun mix(sink: AudioSink, channels: Int, voice: Set<Int>, music: Set<Int>, seconds: Int) {
+        val rate = 8000
+        var state = 11
+        var at = 0
+        while (at < seconds * rate) {
+            val buffer = ByteBuffer.allocateDirect(800 * channels * 2).order(ByteOrder.nativeOrder())
+            for (i in at until at + 800) {
+                state = state * 1664525 + 1013904223
+                val noise = state.toDouble() / Int.MAX_VALUE
+                val ms = (i.toLong() * 1000 / rate) % 12_000
+                val talking = lines.any { (from, to) -> ms >= from && ms < to }
+                val swelling = swells.any { (from, to) -> ms >= from && ms < to }
+                val said = if (talking) 6000 * noise + 4000 * sin(2 * PI * 220 * i / rate) else 0.0
+                val played = if (swelling) 9000 * sin(2 * PI * 110 * i / rate) + 3000 * noise else 0.0
+                repeat(channels) { c ->
+                    val v = (if (c in voice) said else 0.0) + (if (c in music) played else 0.0) + 20 * noise
+                    buffer.putShort(Math.round(v).coerceIn(-32768, 32767).toInt().toShort())
+                }
+            }
+            buffer.flip()
+            sink.handleBuffer(buffer, at * 1_000_000L / rate, 1)
+            at += 800
+        }
+    }
+
+    private val lines = listOf(1000 to 2500, 4000 to 6000, 9000 to 11000)
+    private val swells = listOf(6800 to 8200)
+
+    /** What [HeardSpeech] heard of the 11th of 16 cycles of a [channels] mix, in ms within it. */
+    private fun speechOf(channels: Int, voice: Set<Int>, music: Set<Int>): List<Pair<Long, Long>> {
+        val heard = HeardSpeech(JSONObject())
+        val sink = HeardAudioSink(Speaker().sink) { heard }
+        sink.configure(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT)
+            .setChannelCount(channels).setSampleRate(8000).build(), 0, null)
+        mix(sink, channels, voice, music, 16 * 12)
+        val spans = heard.upload()!!
+        // One cycle well past the start, where the detector has settled.
+        return List(spans.length()) { spans.getJSONArray(it).getLong(0) to spans.getJSONArray(it).getLong(1) }
+            .filter { it.first in 120_000L until 132_000L }.map { it.first - 120_000 to it.second - 120_000 }
+    }
+
+    private fun assertLines(spans: List<Pair<Long, Long>>) {
+        assertEquals(lines.size, spans.size)
+        spans.zip(lines).forEach { (got, want) ->
+            assertTrue("$got vs $want", abs(got.first - want.first) <= 40 && abs(got.second - want.second) <= 40)
+        }
+    }
+
+    @Test fun inA51MixTheSpeechIsTheDialogueNotTheMusic() {
+        // 5.1 as Android orders it: FL FR FC LFE BL BR. The dialogue is the centre's.
+        assertLines(speechOf(6, voice = setOf(2), music = setOf(0, 1, 3, 4, 5)))
+        // 7.1 too.
+        assertLines(speechOf(8, voice = setOf(2), music = setOf(0, 1, 3, 4, 5, 6, 7)))
+    }
+
+    @Test fun inStereoTheSpeechIsBothChannels() {
+        assertLines(speechOf(2, voice = setOf(1), music = emptySet()))
     }
 
     @Test fun nothingHeardUploadsNothing() {

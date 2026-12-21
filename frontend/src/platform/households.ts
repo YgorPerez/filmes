@@ -18,11 +18,15 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
-import { capabilitiesOf, observedOf } from '../../server/sources'
+import { browserOpens, capabilitiesOf, observedOf } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { playerEpisodes } from '@filmes/finder/player-options'
-import type { SourceDetail } from '@filmes/finder/source-details'
+import {
+  languageBase,
+  type SourceDetail,
+  type TorrentReason,
+} from '@filmes/finder/source-details'
 import {
   administration,
   sharedAccess,
@@ -52,7 +56,7 @@ import {
   type ForHousehold,
 } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
-import { subtitleAnswer } from '../../server/subtitles/sync'
+import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
 import {
@@ -2545,13 +2549,14 @@ async function torrentPlayback(
     return response(playbackOptions(choices, body, undefined))
   if (!choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents && !options.webTorrents)
-    return torrentList(choices, debrid)
+    return torrentList(choices, options, debrid)
   const eligible = choices.filter(
     (c) =>
       (options.torrents || webReachable(c)) &&
       compatibleTorrent(c, request, options),
   )
-  if (!options.torrents && !eligible.length) return torrentList(choices, debrid)
+  if (!options.torrents && !eligible.length)
+    return torrentList(choices, options, debrid)
   preferFile(eligible, options.preferredFile, playbackFile)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
@@ -2599,15 +2604,51 @@ const webReachable = (c: Stream) =>
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }
 
-function torrentList(choices: (Stream & { next: number })[], debrid?: string) {
+/** Why a browser does not play the torrent (#2639): it plays no torrent,
+ * no peer of it reaches the browser, the browser does not open its format,
+ * or it already failed there. */
+function browserReason(
+  c: Stream,
+  options: ReturnType<typeof sourceOptions>,
+): TorrentReason | undefined {
+  if (!options.webTorrents) return 'browser'
+  if (!webReachable(c)) return 'peers'
+  if (!browserOpens(c, options.capabilities)) return 'format'
+  if (options.failedFiles?.has(playbackFile(c))) return 'failed'
+}
+
+function torrentList(
+  choices: (Stream & { next: number })[],
+  options: ReturnType<typeof sourceOptions>,
+  debrid?: string,
+) {
   const torrents = choices.map((c) => ({
     next: c.next,
     magnet: magnet(c),
     resolution: c.resolution,
     audio: c.audio,
     filename: c.filename,
+    // Only a browser shows it; an older client gets the list as it was.
+    reason: options.browser ? browserReason(c, options) : undefined,
   }))
-  return response({ error: 'torrent_only', debrid, torrents }, 422)
+  const language = options.browser ? spokenIn(choices, options) : undefined
+  return response({ error: 'torrent_only', debrid, language, torrents }, 422)
+}
+
+/** The language the browser asked for, when torrents speak it and none of
+ * them reaches it (no WebRTC, or no peer): the page names it (#2638). */
+function spokenIn(
+  choices: readonly Stream[],
+  options: ReturnType<typeof sourceOptions>,
+) {
+  const wanted = options.requestedAudio ?? options.language
+  if (wanted === 'original') return undefined
+  const speaking = choices.filter((c) =>
+    c.audio.some((tag) => languageBase(tag) === languageBase(wanted)),
+  )
+  const unreachable = (c: Stream) =>
+    ['browser', 'peers'].includes(browserReason(c, options) ?? '')
+  return speaking.length && speaking.every(unreachable) ? wanted : undefined
 }
 const magnet = ({ hash, trackers = [] }: Stream) =>
   'magnet:?xt=urn:btih:' +
@@ -2842,12 +2883,20 @@ async function sourceAnswer(
     recovery,
   )
 }
+/** The playing file's release name (#2640), as the resolver listed it: none,
+ * or a name cut to 300 characters; anything else is refused. */
+function releaseOf(value: unknown): { release?: string } | null {
+  if (value === undefined || value === '') return {}
+  return typeof value === 'string' ? { release: value.slice(0, 300) } : null
+}
+
 /** The file the device plays, by the hash it read from the bytes, when it
  * could, and the language the subtitles are wanted in. */
 function subtitleQuery(body: Record<string, unknown>, film: string) {
   const { season, episode, hash, size, language } = body
   const read = hash === undefined && size === undefined
-  if (castCode(body) === undefined) return null
+  const named = releaseOf(body.release)
+  if (castCode(body) === undefined || !named) return null
   if (!read && !(validId(hash, /^[0-9a-f]{16}$/) && positive(size))) return null
   const wanted = AUDIO_LANGUAGES.find((l) => l === language)
   if (!wanted) return null
@@ -2855,6 +2904,7 @@ function subtitleQuery(body: Record<string, unknown>, film: string) {
     imdb: film,
     season: season as number,
     episode: episode as number,
+    ...named,
   }
   return { language: wanted, query: read ? title : { ...title, hash, size } }
 }
@@ -2957,7 +3007,7 @@ async function translatedSubtitles(
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined) {
-    const result = liveAlignment(body.alignment, autosync)
+    const result = liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
   // What the device's local server read from the file (#1945) comes first:

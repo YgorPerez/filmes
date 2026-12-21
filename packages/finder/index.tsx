@@ -184,6 +184,7 @@ import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { GridRating } from './grid-rating'
 import { ExploreChips } from './explore-chips'
 import { ViewingChoices } from './viewing-choices'
+import { SuppliedChoice } from './supplied-choice'
 import { TellSession } from './tell-session'
 import { SessionScreen } from './session-screen'
 import { InvitationScreen, useInvitation } from './invitation-screen'
@@ -2884,6 +2885,9 @@ function Finder() {
                   </View>
                 </View>
               )}
+              {/* A series offers it once, over its episodes: the file or the
+                  link is hers and is tied to no Episode. */}
+              {!device.television && plays && <SuppliedChoice key={film.id} />}
               {device.television &&
                 film.kind !== 'show' &&
                 plays &&

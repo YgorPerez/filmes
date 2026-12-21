@@ -84,17 +84,32 @@ async function pace(
 
 /** The source's server: it sends the clip by ranges at `rate` bytes a
  * second (twice the clip's own rate unless told), counts what left, and can
- * drop every connection for a while. */
+ * drop every connection for a while: a request meanwhile is refused, or
+ * held until the connection is back. */
 async function clipServer(file: string, duration: number) {
   const size = statSync(file).size
   const rate = Number(process.env.SUSTAINED_RATE ?? (2 * size) / duration)
   const sockets = new Set<Socket>()
-  const state = { served: 0, requests: 0, open: 0, cutUntil: 0 }
+  const state = {
+    served: 0,
+    requests: 0,
+    refused: 0,
+    open: 0,
+    cutUntil: 0,
+    hold: false,
+  }
   const timeline: Array<[number, number]> = []
   const server: Server = createServer((request, response) => {
-    if (Date.now() < state.cutUntil) return void request.socket.destroy()
-    state.requests++
-    send(request.headers.range, response)
+    const serve = () => {
+      if (request.socket.destroyed) return
+      state.requests++
+      send(request.headers.range, response)
+    }
+    const wait = state.cutUntil - Date.now()
+    if (wait <= 0) return serve()
+    state.refused++
+    if (state.hold) setTimeout(serve, wait)
+    else request.socket.destroy()
   })
   server.on('connection', (socket) => {
     sockets.add(socket)
@@ -125,8 +140,9 @@ async function clipServer(file: string, duration: number) {
     /** Bytes that had left by `at` (epoch ms). */
     servedBy: (at: number) =>
       timeline.findLast(([time]) => time <= at)?.[1] ?? 0,
-    cut(ms: number) {
+    cut(ms: number, hold = false) {
       state.cutUntil = Date.now() + ms
+      state.hold = hold
       for (const socket of sockets) socket.destroy()
     },
     close: () =>
@@ -345,13 +361,17 @@ type Marks = {
 
 /** Reads the marks away from a mark's edge (the picture, the analyser and
  * the cue each lag a little there) and expects the three to agree with the
- * clock on `track`. */
+ * clock on `track`. A failure lists every reading and the ms it took, since
+ * the last one alone hides one that hung (#2695). */
 async function expectMarks(page: Page, track: Track) {
   const read = () =>
     page.evaluate(() => (window as unknown as { marks(): Marks }).marks())
   let marks = await read()
-  await expect(async () => {
+  const readings: string[] = []
+  const agree = expect(async () => {
+    const began = Date.now()
     marks = await read()
+    readings.push(`${Date.now() - began} ms ${JSON.stringify(marks)}`)
     const away = marks.edge > 1 && marks.edge < MARK_SECONDS - 1
     const { clock } = marks
     expect({ away, ...marks }).toMatchObject({
@@ -361,6 +381,10 @@ async function expectMarks(page: Page, track: Track) {
       subtitle: clock,
     })
   }).toPass({ timeout: 10_000, intervals: [100] })
+  await agree.catch((error: unknown) => {
+    console.log(`marks on ${track}:\n${readings.join('\n')}`)
+    throw error
+  })
   return marks
 }
 
@@ -512,6 +536,30 @@ async function dropped(
   return recovered
 }
 
+/** The connection drops for `ms` and, once a read has failed against it,
+ * she seeks to `time`, out of what the page buffered. */
+async function seekWhileDropped(
+  video: Locator,
+  clip: ClipServer,
+  { ms, time, hold }: { ms: number; time: number; hold?: boolean },
+) {
+  const refused = clip.state.refused
+  clip.cut(ms, hold)
+  await expect.poll(() => clip.state.refused).toBeGreaterThan(refused)
+  await video.evaluate((v: HTMLVideoElement, time) => {
+    v.currentTime = time
+    void v.play()
+  }, time)
+}
+
+/** Plays on from `time`, more than a second past it. */
+const playsPast = (video: Locator, time: number) =>
+  expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+      timeout: 60_000,
+    })
+    .toBeGreaterThan(time + 1)
+
 /** Leaving the film stops the transfer: every response ends, then the
  * browser closes every connection to the source, so no byte can leave. */
 async function leave(page: Page, clip: ClipServer) {
@@ -631,3 +679,82 @@ for (const mode of ['direct', 'processing'] as const)
       await clip.close()
     }
   })
+
+test('a seek while the connection is down plays the chosen track at her seek once it is back, and a drop past the stall watch gives the file its own audio back and says so (#2609)', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+  const clip = await clipServer(CLIP, await clipSeconds(CLIP))
+  try {
+    await instrument(page, new URL(clip.url).origin)
+    await markSubtitles(page, COMMITTED_SECONDS)
+    await loginAsBruno(page)
+    const { video } = await playClip(page, clip)
+    await listen(video)
+    await expectMarks(page, 'eng')
+    await chooseGerman(page, video)
+
+    // An 8 s drop: the copy restarts at her seek, not where the read stopped.
+    await seekWhileDropped(video, clip, { ms: 8000, time: 46.5 })
+    await playsPast(video, 46.5)
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expectMarks(page, 'ger')
+
+    // Longer than the stall watch, its requests held meanwhile: the
+    // player's recovery gives the file its own audio, the Áudio panel says
+    // why, and the file plays on once the connection is back.
+    await seekWhileDropped(video, clip, { ms: 20_000, time: 21.5, hold: true })
+    await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+    const audio = page
+      .getByRole('dialog', { name: 'Áudio e legendas' })
+      .getByRole('group', { name: 'Áudio' })
+    await expect(audio.getByRole('alert')).toContainText(
+      'A faixa escolhida parou de carregar.',
+      { timeout: 30_000 },
+    )
+    await expect(
+      audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
+    ).toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(video).toHaveAttribute('src', clip.url)
+    await playsPast(video, 21.5)
+    await expectMarks(page, 'eng')
+  } finally {
+    await clip.close()
+  }
+})
+
+test('a second seek while the file opens again keeps the chosen track, at the last seek', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const clip = await clipServer(CLIP, await clipSeconds(CLIP))
+  try {
+    await instrument(page, new URL(clip.url).origin)
+    await markSubtitles(page, COMMITTED_SECONDS)
+    await loginAsBruno(page)
+    const { video } = await playClip(page, clip)
+    await listen(video)
+    await chooseGerman(page, video)
+    // A read is refused, then the seek opens the file again and that read is
+    // held: the second seek comes before the file is open.
+    clip.cut(6000)
+    const refused = clip.state.refused
+    await expect.poll(() => clip.state.refused).toBeGreaterThan(refused)
+    clip.state.hold = true
+    for (const time of [34.5, 46.5]) {
+      const asked = clip.state.refused
+      await video.evaluate((v: HTMLVideoElement, time) => {
+        v.currentTime = time
+        void v.play().catch(() => undefined)
+      }, time)
+      if (time === 34.5)
+        await expect.poll(() => clip.state.refused).toBeGreaterThan(asked)
+    }
+    await playsPast(video, 46.5)
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expectMarks(page, 'ger')
+  } finally {
+    await clip.close()
+  }
+})

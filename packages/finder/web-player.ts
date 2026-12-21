@@ -16,7 +16,7 @@ import {
 } from './handoff'
 import type { Profile } from './client'
 import type { playerEpisodes } from './player-options'
-import type { SourceDetail } from './source-details'
+import type { SourceDetail, TorrentReason } from './source-details'
 import {
   POSITION_FAILURE,
   httpFailure,
@@ -68,7 +68,7 @@ import {
   type ExternalSubtitle,
   type SubtitleCandidate,
 } from './subtitles'
-export { delayLabel } from './subtitle-delay'
+export { delayLabel, NUDGE_STEP } from './subtitle-delay'
 export {
   languageName,
   subtitleCredit,
@@ -76,8 +76,15 @@ export {
   type ListedTrack,
 } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
-import { subtitleFor, useSpeechSync } from './speech-sync'
+import {
+  subtitleFor,
+  useSpeechSync,
+  type SpeechReader,
+  type SpeechStatus,
+} from './speech-sync'
 import { pause, readLocally } from './local-reading'
+
+export type { SpeechReader } from './speech-sync'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -380,7 +387,16 @@ export async function externalSubtitles(
       ? fileHash(url)
       : sourceHash(url, () => knownLocalService(browserStorage()))
   ).catch(() => undefined)
-  return listedSubtitles(props, file)
+  return listedSubtitles(props, file, releaseOf(source))
+}
+
+/** The release name of the file `source` plays, which ranks the subtitles
+ * found by the title alone (#2640). */
+function releaseOf(source: Source) {
+  const release = source.sourceDetails?.find(
+    (d) => d.next === source.next,
+  )?.release
+  return release ? { release } : {}
 }
 
 /** The server's subtitles for `file`, sending what the Motor read of it
@@ -452,14 +468,15 @@ export async function saveSubtitleAppearance(
 }
 
 /** The subtitle delay of what plays (#1943): the one saved for the file
- * once the server says it, moved by the panel's − and +. Each press is saved
+ * once the server says it, moved by the panel's − and + and by the nudge in
+ * the controls (#2642), a `step` of 0,5 s. Each press is saved
  * for the file, in order, so the phone and the TV show the same; before the
  * file is known the delay still moves, for this browser only. */
 function useSubtitleDelay(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
-  fit: ReturnType<typeof useSpeechSync>,
+  fit: ReturnType<typeof useSpeechSync>['fit'],
 ) {
   const file = shown?.subtitleFile
   const key = file && `${file.hash}-${file.size}`
@@ -489,8 +506,8 @@ function useSubtitleDelay(
     return () => stop.abort()
   }, [video, delay, fit])
   const saving = useRef(Promise.resolve())
-  function shift(by: -1 | 1) {
-    const next = steppedDelay(delay, by)
+  function shift(by: -1 | 1, step?: number) {
+    const next = steppedDelay(delay, by, step)
     setMoved({ key, delay: next })
     if (!shown) return
     saving.current = saving.current.then(() =>
@@ -500,9 +517,10 @@ function useSubtitleDelay(
   return { value: delay, shift }
 }
 
-/** How a subtitle the server aligned shows (#2048): aligned, or with the
- * timing it came with after Desfazer. */
-export type SyncState = 'synced' | 'raw'
+/** How the chosen subtitle shows: aligned by the server (#2048) or by the
+ * audio (`speech`, #2641), with the timing it came with after Desfazer
+ * (`raw`), or while the audio is read and when it could not be. */
+export type SyncState = 'synced' | 'speech' | 'raw' | SpeechStatus
 
 const original: Record<string, boolean> = {}
 
@@ -515,13 +533,14 @@ function useSubtitleSync(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
+  readSpeech?: SpeechReader,
 ) {
   const [changed, setChanged] = useState<{
     source?: Source
     raw: Record<string, boolean>
   }>({ raw: {} })
   const raw = changed.source === shown ? changed.raw : original
-  const fit = useSpeechSync(
+  const { fit, status } = useSpeechSync(
     video,
     props.profile.subtitleAutosync !== false ? shown : undefined,
     raw,
@@ -538,14 +557,15 @@ function useSubtitleSync(
       }
       return result.alignment
     },
+    readSpeech,
   )
-  return syncControls(shown, video, fit, raw, setChanged)
+  return syncControls(shown, video, { fit, status }, raw, setChanged)
 }
 
 function syncControls(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
-  fit: ReturnType<typeof useSpeechSync>,
+  { fit, status }: ReturnType<typeof useSpeechSync>,
   raw: Record<string, boolean>,
   setChanged: (change: {
     source?: Source
@@ -569,9 +589,10 @@ function syncControls(
     fit,
     provider: (track: string) => subtitleFor(shown, track)?.provider,
     state(track: string): SyncState | undefined {
-      if (fit?.key === track) return 'synced'
-      if (!subtitleOf(track) && !raw[track]) return undefined
-      return raw[track] ? 'raw' : 'synced'
+      if (fit?.key === track) return 'speech'
+      if (raw[track]) return 'raw'
+      if (subtitleOf(track)) return 'synced'
+      return status?.key === track ? status.state : undefined
     },
     undo(track: string) {
       const subtitle = subtitleOf(track)
@@ -743,6 +764,23 @@ export type Torrent = {
   resolution?: number
   audio: string[]
   filename?: string
+  /** Why this browser does not play it, as the server judged (#2639). */
+  reason?: TorrentReason
+}
+/** Under each Fonte (#2639): the outcome, never how the file travels. */
+export const TORRENT_REASONS: Record<TorrentReason, string> = {
+  browser: 'Este navegador não abre esta fonte',
+  peers: 'Sem conexão com esta fonte pelo navegador',
+  format: 'Formato não suportado neste navegador',
+  failed: 'Não abriu neste navegador',
+}
+/** The torrents handed off to this browser (#2639), kept while she tries one
+ * in the player: the failure that listed them, the one she chose, and why it
+ * did not play. */
+export type TorrentChoice = {
+  failure: Failure & { torrents: Torrent[] }
+  chosen?: number
+  error?: string
 }
 type AudioMode = 'only' | 'others'
 type AudioResult =
@@ -782,7 +820,11 @@ class PlaybackProblem extends Error {
   }
 }
 class TorrentOnly extends Error {
-  constructor(readonly torrents: Torrent[]) {
+  constructor(
+    readonly torrents: Torrent[],
+    /** The language asked for, when some of them speak it (#2638). */
+    readonly language?: string,
+  ) {
     super('torrent_only')
   }
 }
@@ -904,6 +946,7 @@ async function post(
       failures?: Record<string, string>
       torrents?: Torrent[]
       debrid?: string
+      language?: string
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
     if (data?.error === 'playback_terms') {
@@ -926,7 +969,10 @@ async function post(
         : fallback
     trace?.(response, code, data !== null)
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
-      throw new TorrentOnly(data.torrents)
+      throw new TorrentOnly(
+        data.torrents,
+        typeof data.language === 'string' ? data.language : undefined,
+      )
     if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }
@@ -1204,14 +1250,24 @@ function failureOf(
   if (error instanceof TermsRequired) return { mediaFailed, terms: true }
   if (error instanceof TorrentOnly) {
     const installers = motorInstallers()
-    // The outcome, never the way the file would travel (#2567).
-    const why = 'Este título não abre direto neste navegador agora'
+    // The outcome, never the way the file would travel (#2567); with the
+    // language asked for, that this browser reaches none in it (#2638).
+    const why = error.language
+      ? 'Este navegador não alcança as fontes com áudio em ' +
+        languageName(error.language).toLocaleLowerCase('pt-BR') +
+        ' deste título'
+      : 'Este título não abre direto neste navegador agora'
     return {
       mediaFailed,
       message: installers.length
         ? why +
           '. Instale o programa do filmes neste computador e toque em Assistir de novo, ou abra no app.'
-        : why + '. No app ele toca.',
+        : // The app reaches the peers; whether it hears the language, it
+          // checks there.
+          why +
+          (error.language
+            ? '. O app alcança essas fontes.'
+            : '. No app ele toca.'),
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,
@@ -1335,6 +1391,9 @@ function nativeOffer(
   }
 }
 
+/** A Fonte she chose that opened and did not play in this browser. */
+const NOT_PLAYED = 'Não tocou neste navegador'
+
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 
 /** The language an automatic play looks for first (#2578): the profile's,
@@ -1355,6 +1414,25 @@ function useSource(
   const { restore, startOver } = checkpoint
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
+  const [torrents, setTorrents] = useState<TorrentChoice>()
+  /** A failed play, and what it says of the Fonte she chose from the
+   * torrents' list (#2639). */
+  function fail(failed: Failure, chosen?: number, error?: string) {
+    setTorrents((now) => {
+      const list = failed.torrents
+        ? { ...failed, torrents: failed.torrents }
+        : now?.failure
+      if (!list) return undefined
+      if (chosen === undefined) return { failure: list }
+      const reason = failed.torrents?.find((t) => t.next === chosen)?.reason
+      return {
+        failure: list,
+        chosen,
+        error: reason ? TORRENT_REASONS[reason] : (error ?? failed.message),
+      }
+    })
+    setFailure(failed)
+  }
   const [pending, setPending] = useState(false)
   const [replacement, setReplacement] = useState<{
     source: Source
@@ -1567,6 +1645,10 @@ function useSource(
     if (mode !== 'others') setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
+    if (!mediaFailed)
+      setTorrents((now) =>
+        manual && now ? { failure: now.failure, chosen: from + 1 } : undefined,
+      )
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
     if (!mediaFailed) {
@@ -1611,8 +1693,10 @@ function useSource(
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      setFailure(
+      fail(
         handoff(props, source, playbackResume(source), selectedLanguage),
+        torrents?.chosen,
+        NOT_PLAYED,
       )
       return
     }
@@ -2139,8 +2223,9 @@ function useSource(
         error instanceof NoSource
       ) {
         setSource(source)
-        setFailure(
+        fail(
           handoff(props, source, playbackResume(source), selectedLanguage),
+          manual ? from + 1 : undefined,
         )
       } else {
         const failed =
@@ -2169,7 +2254,7 @@ function useSource(
             languageName(requestedAudio) +
             ' indisponível. ' +
             failed.message
-        setFailure(failed)
+        fail(failed, manual ? from + 1 : undefined)
       }
       setPending(false)
       return
@@ -2219,8 +2304,10 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return setFailure(
+      return fail(
         handoff(props, source, playbackResume(source), selectedLanguage),
+        torrents?.chosen,
+        NOT_PLAYED,
       )
     }
     const attempt = stalled.current++
@@ -2255,6 +2342,7 @@ function useSource(
     stalled.current = 0
     setPending(false)
     setFailure(undefined)
+    setTorrents(undefined)
     setReplacement(undefined)
     setVlc(undefined)
     setLanguageInApp(undefined)
@@ -2295,8 +2383,12 @@ function useSource(
     source,
     pending,
     failure,
+    torrents,
     /** Puts a failure away with nothing tried: she declined the terms. */
-    dismissFailure: () => setFailure(undefined),
+    dismissFailure: () => {
+      setFailure(undefined)
+      setTorrents(undefined)
+    },
     play,
     chooseSource: (next: number, language?: string, mode?: AudioMode) =>
       play(next - 1, false, maxResolution, undefined, true, language, mode),
@@ -2308,6 +2400,7 @@ function useSource(
     stopRecovery,
     recovered: () => {
       if (!pending) setRecovering('')
+      setTorrents(undefined)
       if (attempt.current?.fileId === source?.fileId) report(true)
     },
   }
@@ -2692,6 +2785,19 @@ function useLocalEngine(props: FilmPlayerProps) {
       if (file) observations.current.set(file, () => NO_PEERS)
       const remaining =
         chosen.remaining ?? chosen.sources.filter((n) => n > chosen.next).length
+      if (recovery.manual && file)
+        // The torrents to hand off (TorrentOnly), each with why it does not
+        // play here, this one too (#2639).
+        return request<Source>(
+          {
+            ...options(cap),
+            from,
+            browser: true,
+            independent: true,
+            webTorrents: true,
+          },
+          { ...recovery, failedFiles: [...recovery.failedFiles, file] },
+        )
       if (recovery.manual || remaining <= 0)
         // The server answers with the torrents to hand off (TorrentOnly).
         return request<Source>(
@@ -2808,6 +2914,8 @@ export function useAudioMarkers(
 export function usePlayer(
   props: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
+  /** Reads the speech in the browser when no Motor does (#2641). */
+  readSpeech?: SpeechReader,
 ) {
   const checkpoint = useCheckpoint(props)
   const { position, save, rememberPosition, finished } = checkpoint
@@ -2882,7 +2990,12 @@ export function usePlayer(
     }, 500)
     return () => window.clearInterval(timer)
   }, [video])
-  const { fit, ...subtitleSync } = useSubtitleSync(props, shown, video)
+  const { fit, ...subtitleSync } = useSubtitleSync(
+    props,
+    shown,
+    video,
+    readSpeech,
+  )
   const subtitleDelay = useSubtitleDelay(props, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
     if (!source.subtitles)
@@ -2894,7 +3007,10 @@ export function usePlayer(
     if (embedded !== undefined)
       found(
         source,
-        await listedSubtitles(props, source.subtitleFile, { embedded }),
+        await listedSubtitles(props, source.subtitleFile, {
+          embedded,
+          ...releaseOf(source),
+        }),
       )
   })
   useEffect(() => {
@@ -3142,14 +3258,16 @@ const languageNames: Record<string, string> = {
   ru: 'russo',
   hi: 'hindi',
 }
-/** "1080p · áudio em português e inglês". */
+/** "1080p · áudio em português e inglês"; a torrent that names no audio says
+ * so (#2639). */
 export function torrentLabel({ resolution, audio }: Torrent) {
   const names = audio.flatMap((a) => languageNames[a] ?? [])
   const last = names.pop()
   return [
     resolution === 2160 ? '4K' : resolution ? resolution + 'p' : undefined,
-    last &&
-      'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last),
+    last
+      ? 'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last)
+      : 'áudio não informado',
   ]
     .filter(Boolean)
     .join(' · ')

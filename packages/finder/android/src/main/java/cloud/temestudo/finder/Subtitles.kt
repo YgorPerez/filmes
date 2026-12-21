@@ -74,9 +74,18 @@ data class ExternalSubtitle(
     }
 }
 
+/** The ISO 639-2 codes a file may write as in a library (`ger`), and the ones Java's locales give (`deu`). */
+private val BIBLIOGRAPHIC = mapOf(
+    "alb" to "sqi", "arm" to "hye", "baq" to "eus", "bur" to "mya", "chi" to "zho", "cze" to "ces", "dut" to "nld",
+    "fre" to "fra", "geo" to "kat", "ger" to "deu", "gre" to "ell", "ice" to "isl", "mac" to "mkd", "mao" to "mri",
+    "may" to "msa", "per" to "fas", "rum" to "ron", "slo" to "slk", "tib" to "bod", "wel" to "cym",
+)
+
+/** The language of a tag, one code for all its forms: `de`, `de-AT`, `deu` and `ger` are the same. */
 internal fun language(tag: String): String {
     val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
-    return runCatching { locale.isO3Language }.getOrDefault(locale.language)
+    val code = runCatching { locale.isO3Language }.getOrDefault(locale.language)
+    return BIBLIOGRAPHIC[code] ?: code
 }
 
 /**
@@ -145,11 +154,13 @@ private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String,
 
 /**
  * What the lookup sends beside the playback [body]: her other subtitle languages, in order (#2047),
- * and whether the server aligns the subtitles made for another release (#2048; on by default).
+ * whether the server aligns the subtitles made for another release (#2048; on by default) and the
+ * release name of the file the resolver's [source] plays, which ranks the ones found by the title (#2640).
  */
-internal fun subtitleRequest(body: JSONObject, profile: JSONObject?): JSONObject {
+internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSONObject? = null): JSONObject {
     val ask = JSONObject(body.toString())
     profile?.optJSONArray("subtitleFallbacks")?.let { ask.put("subtitleFallbacks", it) }
+    source?.let { playingRelease(it.optJSONArray("sourceDetails"), it.optInt("next")) }?.let { ask.put("release", it) }
     return ask.put("autosync", profile?.optBoolean("subtitleAutosync", true) ?: true)
 }
 

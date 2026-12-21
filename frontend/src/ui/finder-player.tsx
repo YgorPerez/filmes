@@ -67,6 +67,7 @@ import {
   type usePlayer,
   useSeekThumbnails,
   delayLabel,
+  NUDGE_STEP,
   subtitleCredit,
   subtitleSections,
   type ListedTrack,
@@ -666,8 +667,12 @@ function trackDescription(
 ) {
   if (!track.id.startsWith('finder-'))
     return ['embutida', track.label].filter(Boolean).join(' · ')
-  const synced = sync.state(track.id) === 'synced'
-  return [track.label, synced && 'sincronizada automaticamente']
+  const state = sync.state(track.id)
+  return [
+    track.label,
+    state === 'synced' && 'sincronizada automaticamente',
+    state === 'speech' && 'sincronizada pelo áudio',
+  ]
     .filter(Boolean)
     .join(' · ')
 }
@@ -1223,7 +1228,7 @@ function TracksFooter({
     <>
       {state && (
         <SyncControls
-          synced={state === 'synced'}
+          state={state}
           onUndo={() => sync.undo(chosen)}
           onAgain={() => sync.again(chosen, video?.currentTime ?? 0)}
         />
@@ -1334,7 +1339,13 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
 }
 
 /** At the top, the way back and Detalhes; what is playing is in the bar. */
-function TopBar({ details }: { details?: () => void }) {
+function TopBar({
+  details,
+  children,
+}: {
+  details?: () => void
+  children?: ReactNode
+}) {
   return (
     <div
       data-dpad
@@ -1360,6 +1371,7 @@ function TopBar({ details }: { details?: () => void }) {
           <InlineIcon name="info" />
         </button>
       )}
+      {children}
     </div>
   )
 }
@@ -1748,6 +1760,7 @@ function Chrome({
   episode,
   panel,
   src,
+  delay,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'title'> & {
@@ -1756,6 +1769,7 @@ function Chrome({
     panel: boolean
     /** What the player reads, for the seek-bar thumbnails. */
     src?: string
+    delay: PlayerControls['subtitleDelay']
   }) {
   const idle = useFade(frame, panel)
   useTurnToFullscreen(frame)
@@ -1781,7 +1795,9 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar details={details && (() => row.open('details'))} />
+        <TopBar details={details && (() => row.open('details'))}>
+          <SubtitleNudge delay={delay} />
+        </TopBar>
         {!panel && <Center />}
         <div
           data-controls-bottom
@@ -1795,6 +1811,56 @@ function Chrome({
         </div>
       </Controls.Content>
     </Controls.Root>
+  )
+}
+
+/** While a subtitle shows, a quick nudge of its delay at the right of the
+ * top bar, clear of the bottom row in a small frame (#2642): − and + move it 0,5 s, as G and H do, saved for the file as the
+ * panel's Atraso da legenda. The value reads between them. */
+function SubtitleNudge({ delay }: { delay: PlayerControls['subtitleDelay'] }) {
+  const showing = useMediaStore((s) => s.subtitlesShowing)
+  if (!showing) return null
+  return <Nudge delay={delay} />
+}
+
+function Nudge({ delay }: { delay: PlayerControls['subtitleDelay'] }) {
+  const earlier = () => delay.shift(-1, NUDGE_STEP)
+  const later = () => delay.shift(1, NUDGE_STEP)
+  useHotkey({ keys: 'g', onActivate: earlier })
+  useHotkey({ keys: 'h', onActivate: later })
+  const step = tap + ' size-11 text-title-s'
+  return (
+    <div
+      role="group"
+      aria-label="Atraso da legenda"
+      className="ms-auto flex items-center gap-1 rounded-full bg-canvas/60 ps-3"
+    >
+      <span className="text-caption text-fg-2">Legenda</span>
+      <button
+        type="button"
+        aria-label="0,5 s antes"
+        data-hint="0,5 s antes (g)"
+        className={step}
+        onClick={earlier}
+      >
+        −
+      </button>
+      <output
+        aria-live="polite"
+        className="min-w-14 text-center text-body-m tabular-nums"
+      >
+        {delayLabel(delay.value)}
+      </output>
+      <button
+        type="button"
+        aria-label="0,5 s depois"
+        data-hint="0,5 s depois (h)"
+        className={step}
+        onClick={later}
+      >
+        +
+      </button>
+    </div>
   )
 }
 
@@ -2195,6 +2261,7 @@ function PlaybackControls({
       <Chrome
         frame={frame}
         panel={Boolean(panel)}
+        delay={props.player.subtitleDelay}
         // A remuxed file's frames come from the file, not the playlist.
         src={source.file ?? source.url}
         details={details}

@@ -257,3 +257,33 @@ test('a live fit follows noisy speech without rewriting the served file', async 
     ),
   ).toEqual({ alignment: null })
 })
+
+/** What the app heard of Tears of Steel (CC-BY, Blender Foundation), its
+ * Dolby 5.1 track downmixed (`downmix`) and as the mean of its six channels
+ * (`mean`), and its official English subtitle's timings (#2643). */
+const surround = JSON.parse(
+  readFileSync(new URL('./surround-speech.json', import.meta.url), 'utf8'),
+) as Record<'cues' | 'downmix' | 'mean', [number, number][]>
+
+/** The live fit to the speech heard, for the subtitle moved by `shift`. */
+function surroundFit(speech: [number, number][], shift: number) {
+  const end = speech.at(-1)![1]
+  const cues = surround.cues
+    .map(([start, stop]) => [start + shift, stop + shift])
+    .filter(([, stop]) => stop! <= end)
+  return liveAlignment({ speech, cues }, true)?.alignment
+}
+
+test('a full mix fits a subtitle from another release, and leaves one in sync as it is', () => {
+  for (const shift of [3000, -2000, 8000]) {
+    const fit = surroundFit(surround.downmix, shift)
+    expect(fit, `shift ${shift}`).toBeTruthy()
+    for (const [start] of surround.cues.slice(0, 60))
+      expect(
+        Math.abs((start + shift) * fit!.ratio + fit!.offset - start),
+      ).toBeLessThan(250)
+  }
+  expect(surroundFit(surround.downmix, 0)).toBeNull()
+  // The mean of every channel hears the music as speech: no peak stands.
+  expect(surroundFit(surround.mean, 3000)).toBeNull()
+})

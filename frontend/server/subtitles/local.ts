@@ -253,25 +253,31 @@ type Listed = Omit<Subtitle, 'match'> & {
   match: string
   note?: string
   synced?: true
+  raw?: string
 }
 
+const servedId = (url: string) => /([0-9a-f]{32})\.vtt$/.exec(url)?.[1]
+
 /** The list with each subtitle found only by the title, and aligned to no
- * text, served aligned to the speech the device read from the file; `raw`
- * keeps its own timing, for Desfazer (#2048). */
+ * text of this file, served aligned to the speech the device read from it:
+ * from the timing it came with (`raw`), which stays for Desfazer (#2048),
+ * even when it was aligned to one of the same release (#2640). */
 function audioSynced<T extends Listed>(file: string, listed: T[]): T[] {
   return listed.map((subtitle) => {
     if (subtitle.match !== 'imdb' || subtitle.synced) return subtitle
+    const raw = subtitle.raw ?? subtitle.url
+    const found = servedId(raw) ?? subtitle.id
     const id = createHash('sha256')
-      .update(`audio ${subtitle.id} ${file}`)
+      .update(`audio ${found} ${file}`)
       .digest('hex')
       .slice(0, 32)
-    store().offer(id, subtitle.id, file)
+    store().offer(id, found, file)
     return {
       ...subtitle,
       id,
       url: `/api/legendas/${id}.vtt`,
       synced: true,
-      raw: subtitle.url,
+      raw,
     }
   })
 }
@@ -324,6 +330,11 @@ export function withLocalReading<T extends object>(
  * was left to gain: speech found in music and noise matches more by chance
  * than two subtitles do, so it asks less than the text sync. */
 const STANDS_OUT = 0.25
+/** The least a live fit must overlap. Speech heard in a full mix spills into
+ * music and effects, so a right shift of a 5.1 downmix overlaps 0.55 to 0.6
+ * (#2658): what keeps a chance match out is that the peak is unambiguous,
+ * stands out of the typical shift and gains over the clock as it is. */
+const LIVE_FLOOR = 0.5
 
 /** `incoming` moved onto the speech, or as it was when no shift fits
  * clearly better; with `from`, fitted around that time (#2048). */
@@ -361,9 +372,12 @@ export async function audioSyncedFile(
   return { ...incoming, vtt }
 }
 
+/** The WebVTT a player got under an id, or null. */
+type KeptLines = (id: string) => string | null
+
 // For embedded or already retimed dialogue the player observes the actual
 // cue intervals. A provider id might instead resolve to the original file.
-function liveCues(value: object, autosync: boolean) {
+function liveCues(value: object, autosync: boolean, kept: KeptLines) {
   if ('cues' in value)
     return 'subtitle' in value ? null : speechSpans(value.cues)
   if (
@@ -372,16 +386,20 @@ function liveCues(value: object, autosync: boolean) {
     !/^[0-9a-f]{32}$/.test(value.subtitle)
   )
     return null
-  const vtt = autosync && keptSubtitle(value.subtitle)
+  const vtt = autosync && kept(value.subtitle)
   return vtt ? spans(vtt) : []
 }
 
 /** A stateless fit to the playing track. The client owns the source/track
  * lifetime and applies cueMs * ratio + offset before its manual delay.
  * Never populate the legacy file-wide speech cache from a live request. */
-export function liveAlignment(value: unknown, autosync: boolean) {
+export function liveAlignment(
+  value: unknown,
+  autosync: boolean,
+  kept: KeptLines = keptSubtitle,
+) {
   if (!value || typeof value !== 'object' || !('speech' in value)) return null
-  const cues = liveCues(value, autosync)
+  const cues = liveCues(value, autosync, kept)
   if (!cues) return null
   if (Array.isArray(value.speech) && !value.speech.length)
     return { alignment: null }
@@ -424,14 +442,16 @@ function dialogueFit(
     // visible over time, so use a smaller margin than for the first shift.
     best.score < best.prior + 0.01 ||
     best.ambiguous ||
-    best.score < 0.7 ||
+    best.score < LIVE_FLOOR ||
     best.score - best.typical < STANDS_OUT * (1 - best.typical)
   )
     return null
   // A null response keeps the current fit. Explicitly restore the clock
   // when later speech strongly favors the original over the previous fit.
   if (best.score < best.before + GAIN)
-    return previous && best.before >= 0.7 && best.before >= best.prior + GAIN
+    return previous &&
+      best.before >= LIVE_FLOOR &&
+      best.before >= best.prior + GAIN
       ? { ratio: 1, offset: 0 }
       : null
   return { ratio: best.ratio, offset: best.offset }

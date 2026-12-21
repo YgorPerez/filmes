@@ -70,6 +70,11 @@
     right: 0;
     translate: none;
   }
+  /* The top bar's (the subtitle nudge, #2642): under the button. */
+  [data-controls-top] [data-hint]::after {
+    bottom: auto;
+    top: calc(100% + 0.5rem);
+  }
 }
 
 /* A side panel covers the picture's right: the controls move beside it, so

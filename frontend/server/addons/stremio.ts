@@ -74,15 +74,60 @@ const words: [RegExp, string][] = [
   [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
   [/\benglish\b/i, 'en'],
   [/\bspanish\b|\blatino\b/i, 'es'],
+  [/\b(?:ger|german|deu|deutsch)\b/i, 'de'],
+  [/\b(?:ita|italian[oa]?)\b/i, 'it'],
+  [/(?:\b|\dx)(?:rus|russian)\b/i, 'ru'],
 ]
+// The language codes release names use in a subtitle list.
+const listed: [RegExp, string][] = [
+  [/^(?:por|pt-?br|portugu[eê]se?)$/i, 'pt-BR'],
+  [/^(?:eng|english)$/i, 'en'],
+  [/^(?:spa|esp|spanish|latino)$/i, 'es'],
+  [/^(?:fre|fra|french)$/i, 'fr'],
+  [/^(?:ger|german|deu|deutsch)$/i, 'de'],
+  [/^(?:ita|italian[oa]?)$/i, 'it'],
+  [/^(?:jpn|japanese)$/i, 'ja'],
+  [/^(?:kor|korean)$/i, 'ko'],
+  [/^(?:chi|chs|cht|chinese)$/i, 'zh'],
+  [/^(?:rus|russian)$/i, 'ru'],
+  [/^(?:ukr|ukrainian)$/i, 'uk'],
+  [/^(?:hin|hindi)$/i, 'hi'],
+]
+const listedCode = (token: string) =>
+  listed.find(([pattern]) => pattern.test(token))?.[1]
+/** The languages `text` lists as subtitles (`Sub (Rus Deu)`, `SUB ITA`),
+ * and `text` without those lists. */
+function subtitleLists(text: string) {
+  const subtitles = new Set<string>()
+  const rest = text.replace(
+    /\b(?:[em]?subs?|subtitles?)\b(\s*\([^)\n]*\)?|[^\n]*)/gi,
+    (_, list: string) => {
+      const tokens = list.split(/[\s.,/+&()]+/).filter(Boolean)
+      const inParentheses = list.trimStart().startsWith('(')
+      let kept = 0
+      for (const token of tokens) {
+        const code = listedCode(token)
+        if (code) subtitles.add(code)
+        else if (!inParentheses) break
+        kept++
+      }
+      return inParentheses ? ' ' : ' ' + tokens.slice(kept).join(' ')
+    },
+  )
+  return { subtitles, rest }
+}
 /** The audio languages a stream's text names. A Portuguese release marked
  * "legendado" only has Portuguese subtitles, unless it is also
- * dubbed or dual audio. */
+ * dubbed or dual audio. A flag of a language the text lists only as a
+ * subtitle (Rutracker's `Sub (Rus Deu)`) is not audio. */
 function namedLanguages(text: string) {
-  const found = new Set<string>()
+  const { subtitles, rest } = subtitleLists(text)
+  const named = new Set<string>()
+  for (const [pattern, code] of words) if (pattern.test(rest)) named.add(code)
+  const found = new Set(named)
   for (const [flag, code] of Object.entries(flags))
-    if (text.includes(flag)) found.add(code)
-  for (const [pattern, code] of words) if (pattern.test(text)) found.add(code)
+    if (text.includes(flag) && !(subtitles.has(code) && !named.has(code)))
+      found.add(code)
   if (/legendad[oa]/i.test(text) && !/\bdublad[oa]\b|\bdual\b/i.test(text))
     found.delete('pt-BR')
   return [...found]
