@@ -110,10 +110,53 @@ export const ADDONS = {
     /** The address the app asks (`FILMES_MEDIAFUSION_URL`). */
     url: 'http://filmes-mediafusion:8000/',
   },
-  /** The public torrent indexers Prowlarr starts with, by its definition
-   * names; the ones Cloudflare blocks without FlareSolverr are left out. */
-  indexerNames: ['yts', 'thepiratebay', 'Knaben', 'limetorrents'],
 } as const
+
+/** The addon settings a deploy brings from its secrets (#2613), so the code
+ * names no addon address and no indexer, by their variable's name: the
+ * public addons' addresses the app asks (an http(s) address ending in `/`),
+ * Prowlarr's starting indexers (definition names, separated by spaces), and
+ * the settings of Comet's and our MediaFusion's searches (`NAME=value`
+ * lines of their env files). Each one given replaces the VPS's, and each
+ * one left out keeps it: an addon whose settings the VPS has never had is
+ * off. */
+export const ADDON_SETTINGS = {
+  FILMES_TORRENTIO_URL: 'url',
+  FILMES_BRAZUCA_URL: 'url',
+  FILMES_MEDIAFUSION_PUBLIC_URL: 'url',
+  FILMES_PROWLARR_INDEXERS: 'indexers',
+  FILMES_COMET_SETTINGS: 'lines',
+  FILMES_MEDIAFUSION_SETTINGS: 'lines',
+} as const
+export type AddonSettings = Partial<Record<keyof typeof ADDON_SETTINGS, string>>
+
+/** Each kind of setting reaches the VPS inside a script: no quote,
+ * backslash or space beyond its separators. */
+const SETTING_LINE = String.raw`[A-Z][A-Z0-9_]*=[^\s'"\\]*`
+const SETTING_KINDS = {
+  url: [
+    /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/(?:[^\s'"\\?#]*\/)?$/,
+    'an http(s) address ending in /',
+  ],
+  indexers: [
+    /^[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/,
+    'indexer names separated by spaces',
+  ],
+  lines: [
+    new RegExp(`^${SETTING_LINE}(?:\\n${SETTING_LINE})*$`),
+    'NAME=value lines',
+  ],
+} as const
+
+/** What is wrong with a setting's value, by the variable's name, never the
+ * value; none when it is right. */
+export function addonSettingProblem(
+  name: keyof typeof ADDON_SETTINGS,
+  value: string,
+) {
+  const [pattern, shape] = SETTING_KINDS[ADDON_SETTINGS[name]]
+  if (!pattern.test(value)) return `${name} is not ${shape}.`
+}
 
 /** MediaFusion's databases, on the owner's own accounts: a Postgres URL
  * and a Redis URL (`rediss://` on Upstash). */
@@ -320,16 +363,59 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
 const APP_ORIGIN = `https://${APP.host}`
 
 /** The volume, users.sqlite's place in it and the app's address, in
- * `app.env`; MediaFusion's databases, when the deploy brings them, and its
- * address for the app while the VPS has them. */
-function volumeStep(paths: VpsPaths, stores?: MediaFusionStores) {
+ * `app.env`; the addon settings and MediaFusion's databases the deploy
+ * brings, and the addresses of Comet and our MediaFusion for the app while
+ * the VPS has what each needs. */
+function volumeStep(
+  paths: VpsPaths,
+  settings: AddonSettings,
+  stores?: MediaFusionStores,
+) {
   return String.raw`${ensureVolume(paths)}${setAppEnv({
     APP_ORIGIN,
     FILMES_USERS_DB: USERS_DB,
-    FILMES_COMET_URL: ADDONS.comet.url,
   })}
 echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
-${mediafusionStores(paths, stores)}`
+${addonSettings(paths, settings)}${mediafusionStores(paths, stores)}`
+}
+
+/** The files of the addon settings that are not addresses, in the addons
+ * folder. */
+const SETTING_FILES = {
+  FILMES_PROWLARR_INDEXERS: 'prowlarr.indexers',
+  FILMES_COMET_SETTINGS: 'comet.settings',
+  FILMES_MEDIAFUSION_SETTINGS: 'mediafusion.settings',
+} as const
+
+/** The settings the deploy brings: the addresses in `app.env`, the rest in
+ * files only root reads, each kept when the deploy does not bring it. The
+ * app asks Comet while the VPS has Prowlarr's indexers and Comet's
+ * settings. The values reach the VPS inside the script, through ssh's
+ * stdin, never on a command line. */
+function addonSettings(paths: VpsPaths, settings: AddonSettings) {
+  const folder = `${paths.folder}/${ADDONS.folder}`
+  const files = Object.entries(SETTING_FILES).map(([name, file]) => {
+    const value = settings[name as keyof typeof SETTING_FILES]
+    if (value === undefined) return ''
+    return String.raw`( umask 077; cat > "${folder}/${file}.new" <<'FILMES_ADDON'
+${value}
+FILMES_ADDON
+)
+mv -f "${folder}/${file}.new" "${folder}/${file}"
+`
+  })
+  const urls = Object.fromEntries(
+    Object.entries(settings).filter(
+      ([name]) => ADDON_SETTINGS[name as keyof AddonSettings] === 'url',
+    ),
+  )
+  return String.raw`install -d -m 700 ${folder}
+${files.join('')}${Object.keys(urls).length ? `${setAppEnv(urls)}\n` : ''}if [ -s "${folder}/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}" ] && [ -s "${folder}/${SETTING_FILES.FILMES_COMET_SETTINGS}" ]; then
+${setAppEnv({ FILMES_COMET_URL: ADDONS.comet.url })}
+else
+${setAppEnv({}, ['FILMES_COMET_URL'])}
+fi
+`
 }
 
 /** MediaFusion's URLs in a file only root reads, written when the deploy
@@ -347,8 +433,7 @@ FILMES_MEDIAFUSION
 mv -f "${file}.new" "${file}"
 `
     : ''
-  return String.raw`install -d -m 700 ${paths.folder}/${ADDONS.folder}
-${write}if [ -s "${file}" ]; then
+  return String.raw`${write}if [ -s "${file}" ] && [ -s "${paths.folder}/${ADDONS.folder}/${SETTING_FILES.FILMES_MEDIAFUSION_SETTINGS}" ]; then
 ${setAppEnv({ FILMES_MEDIAFUSION_URL: ADDONS.mediafusion.url })}
 else
 ${setAppEnv({}, ['FILMES_MEDIAFUSION_URL'])}
@@ -808,6 +893,13 @@ function addonsSetup(paths: VpsPaths) {
   const { comet, prowlarr, network, indexers } = ADDONS
   return String.raw`ADDONS=${paths.folder}/${ADDONS.folder}
 install -d -m 700 "$ADDONS"
+if [ ! -s "$ADDONS/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}" ] || [ ! -s "$ADDONS/${SETTING_FILES.FILMES_COMET_SETTINGS}" ]; then
+  for NAME in ${comet.container} ${prowlarr.container}; do
+    if docker inspect "$NAME" >/dev/null 2>&1; then docker rm -f "$NAME" >/dev/null || true; rm -f "$ADDONS/$NAME.spec"; fi
+  done
+  echo "Warning: Comet and Prowlarr are off: the deploy has no FILMES_PROWLARR_INDEXERS and FILMES_COMET_SETTINGS."
+  exit 0
+fi
 install -d -m 750 "$ADDONS/comet" "$ADDONS/prowlarr"
 chown ${NODE_USER} "$ADDONS/comet" "$ADDONS/prowlarr"
 if [ ! -s "$ADDONS/prowlarr.key" ]; then
@@ -817,10 +909,12 @@ KEY=$(cat "$ADDONS/prowlarr.key")
 ( umask 077
   printf '%s\n' PUID=1000 PGID=1000 TZ=America/Sao_Paulo "PROWLARR__AUTH__APIKEY=$KEY" \
     PROWLARR__AUTH__METHOD=External PROWLARR__LOG__ANALYTICSENABLED=False > "$ADDONS/prowlarr.env"
-  printf '%s\n' TZ=America/Sao_Paulo DATABASE_TYPE=sqlite DATABASE_PATH=data/comet.db \
-    USE_GUNICORN=False FASTAPI_WORKERS=1 EXECUTOR_MAX_WORKERS=1 BACKGROUND_SCRAPER_ENABLED=False \
-    ANIME_MAPPING_ENABLED=False DOWNLOAD_GENERIC_TRACKERS=False LIVE_SCRAPE_TIMEOUT=8 \
-    SCRAPE_PROWLARR=live PROWLARR_URL=http://${prowlarr.container}:9696 "PROWLARR_API_KEY=$KEY" > "$ADDONS/comet.env" )
+  { cat "$ADDONS/${SETTING_FILES.FILMES_COMET_SETTINGS}"
+    printf '%s\n' TZ=America/Sao_Paulo DATABASE_TYPE=sqlite DATABASE_PATH=data/comet.db \
+      USE_GUNICORN=False FASTAPI_WORKERS=1 EXECUTOR_MAX_WORKERS=1 BACKGROUND_SCRAPER_ENABLED=False \
+      ANIME_MAPPING_ENABLED=False DOWNLOAD_GENERIC_TRACKERS=False LIVE_SCRAPE_TIMEOUT=8 \
+      PROWLARR_URL=http://${prowlarr.container}:9696 "PROWLARR_API_KEY=$KEY"
+  } > "$ADDONS/comet.env" )
 for NET in ${network} ${indexers}; do
   docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
 done
@@ -833,7 +927,7 @@ done
 
 /** Prowlarr, its indexers, then Comet. */
 function addonsStart() {
-  const { comet, prowlarr, network, indexers, cpuShares, indexerNames } = ADDONS
+  const { comet, prowlarr, network, indexers, cpuShares } = ADDONS
   const common = `--restart unless-stopped --cpu-shares ${cpuShares} --security-opt no-new-privileges --log-opt max-size=10m --log-opt max-file=3`
   return String.raw`# Starts the container with the flags given, unless it runs with those
 # already: 0 when it started it, 1 when it was left alone.
@@ -860,7 +954,7 @@ done
 [ "$UP" = 1 ] || { echo "Prowlarr did not answer on 127.0.0.1:${prowlarr.port}; the app is live, and Comet stays as it was." >&2; exit 1; }
 docker run --rm -i --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
   --user ${NODE_USER} --network ${indexers} --env-file "$ADDONS/prowlarr.env" --entrypoint python ${comet.image} \
-  - ${indexerNames.join(' ')} <<'FILMES_SEED' || echo "Could not add Prowlarr's indexers; add them on its page." >&2
+  - $(cat "$ADDONS/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}") <<'FILMES_SEED' || echo "Could not add Prowlarr's indexers; add them on its page." >&2
 ${SEED_INDEXERS}FILMES_SEED
 if start_addon ${comet.container} "$ADDONS/comet.env" ${common} --init \
   --read-only --tmpfs /tmp:size=64m --cap-drop ALL --user ${NODE_USER} \
@@ -876,10 +970,10 @@ echo "Comet answers the app at ${comet.url}; Prowlarr's page is on 127.0.0.1:${p
 /** Our MediaFusion, after the swap and before Comet: it never fails the
  * deploy, and without its databases it is stopped and the app asks the
  * public one. Its secret key is made once, in a file only root reads; the
- * env file joins it to the URLs and MediaFusion's settings: live search
- * without Torrentio (the app asks Torrentio itself), no usenet, no
- * scheduler (no worker runs) and no watchdog pinging debrid services, and
- * few database connections, closed when idle. The container is replaced
+ * env file joins it to the URLs, the search settings the deploy brought
+ * (`FILMES_MEDIAFUSION_SETTINGS`) and MediaFusion's own: no scheduler (no
+ * worker runs), no watchdog pinging debrid services, and few database
+ * connections, closed when idle. The container is replaced
  * only when its image, flags or env file changed. Nothing here prints the
  * URLs, the key or the container's log. */
 function mediafusionStep(paths: VpsPaths) {
@@ -887,9 +981,9 @@ function mediafusionStep(paths: VpsPaths) {
   const name = mediafusion.container
   return String.raw`ADDONS=${paths.folder}/${ADDONS.folder}
 install -d -m 700 "$ADDONS"
-if [ ! -s "$ADDONS/mediafusion.stores" ]; then
+if [ ! -s "$ADDONS/mediafusion.stores" ] || [ ! -s "$ADDONS/${SETTING_FILES.FILMES_MEDIAFUSION_SETTINGS}" ]; then
   if docker inspect ${name} >/dev/null 2>&1; then docker rm -f ${name} >/dev/null || true; rm -f "$ADDONS/${name}.spec"; fi
-  echo "Warning: MediaFusion is off: the deploy has no FILMES_MEDIAFUSION_POSTGRES_URL and FILMES_MEDIAFUSION_REDIS_URL (frontend/scripts/mediafusion-wizard.sh). The app asks the public one."
+  echo "Warning: MediaFusion is off: the deploy has no FILMES_MEDIAFUSION_POSTGRES_URL, FILMES_MEDIAFUSION_REDIS_URL and FILMES_MEDIAFUSION_SETTINGS (frontend/scripts/mediafusion-wizard.sh). The app asks the public one, if it has its address."
   exit 0
 fi
 mediafusion() {
@@ -897,10 +991,9 @@ mediafusion() {
     ( umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$ADDONS/mediafusion.key" ) || return 1
   fi
   ( umask 077
-    { cat "$ADDONS/mediafusion.stores"
+    { cat "$ADDONS/mediafusion.stores" "$ADDONS/${SETTING_FILES.FILMES_MEDIAFUSION_SETTINGS}"
       printf 'SECRET_KEY=%s\n' "$(cat "$ADDONS/mediafusion.key")"
-      printf '%s\n' TZ=America/Sao_Paulo HOST_URL=${mediafusion.url.slice(0, -1)} IS_PUBLIC_INSTANCE=true \
-        IS_SCRAP_FROM_TORRENTIO=false IS_SCRAP_FROM_PUBLIC_USENET_INDEXERS=false ENABLE_RATE_LIMIT=false \
+      printf '%s\n' TZ=America/Sao_Paulo HOST_URL=${mediafusion.url.slice(0, -1)} IS_PUBLIC_INSTANCE=true ENABLE_RATE_LIMIT=false \
         DISABLE_ALL_SCHEDULER=true EGRESS_WATCHDOG_ENABLED=false \
         DB_POOL_SIZE=4 DB_POOL_MIN=0 DB_IDLE_TIMEOUT_SECS=120 REDIS_MAX_CONNECTIONS=8
     } > "$ADDONS/mediafusion.env" ) || return 1
@@ -955,17 +1048,26 @@ export function publishPlan({
   sha,
   dataRepo: data,
   mediafusion,
+  addons = {},
   paths = ON_VPS,
 }: {
   sha: string
   dataRepo?: DataRepo
+  /** The addon settings; each one left out keeps the VPS's. */
+  addons?: AddonSettings
   /** MediaFusion's databases; without them the VPS keeps the ones it has. */
   mediafusion?: MediaFusionStores
   paths?: VpsPaths
 }): Step[] {
   checkSha(sha)
   if (data) checkDataRepo(data)
-  const problem = mediafusion && mediafusionStoresProblem(mediafusion)
+  const problem =
+    (mediafusion && mediafusionStoresProblem(mediafusion)) ||
+    Object.entries(addons)
+      .map(([name, value]) =>
+        addonSettingProblem(name as keyof AddonSettings, value),
+      )
+      .find(Boolean)
   if (problem) throw new Error(problem)
   return [
     {
@@ -974,7 +1076,7 @@ export function publishPlan({
       script: 'rm -rf upload && mkdir -p upload',
     },
     { name: 'Pull', script: pullImage(sha) },
-    { name: 'Volume', script: volumeStep(paths, mediafusion) },
+    { name: 'Volume', script: volumeStep(paths, addons, mediafusion) },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
     {
       name: 'Swap',

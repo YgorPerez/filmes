@@ -55,6 +55,7 @@ import {
   reloadData,
 } from '../../src/index.ts'
 import { useFixture, type Fixture, doc, onSqlite, ROOT } from '../fixture.ts'
+import { signedUp } from '../consent.ts'
 import { writeFileSync, copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -157,7 +158,10 @@ describe('accounts', () => {
 
   test('a warm engine sees a rename and a revocation by another engine', async () => {
     const fixture = useFixture()
-    const vera = await account(fixture, google('g-vera', 'vera@example.org'))
+    const vera = await fixture.ok(
+      signedUp(google('g-vera', 'vera@example.org')),
+    )
+    if (vera.kind !== 'account') throw new Error(`no account: ${vera.kind}`)
     const engine = makeEngine(fixture.vars)
     onTestFinished(() => engine.dispose())
     const login = () => engine.run(accountLogin(vera.account))

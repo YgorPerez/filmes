@@ -630,6 +630,8 @@ export interface FilmPageViewer {
     profile: PlaybackProfile
   }
   readonly playbackFraction?: number
+  /** Her Casas exist and none plays: no admin let them (#2610). */
+  readonly playbackOff?: true
   readonly playbackPosition?: {
     household: string
     position: number

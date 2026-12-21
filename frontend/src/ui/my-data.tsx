@@ -113,17 +113,22 @@ function afterConfirmation(to: string, form: HTMLFormElement) {
 }
 
 /** The confirmation page; `deletion` null when this server cannot delete
- * a Conta (the git store). */
+ * a Conta (the git store). `back` leaves it: Você, or the sign-up step for
+ * a Conta that has not given it (#2534). */
 export function AccountDeletionScreen({
   deletion,
   error,
+  back = YOU_BACK,
+  cancel = myTastePath('conta'),
 }: {
   deletion: AccountDeletion | null
   error?: AccountDeletionError
+  back?: { href: string; label: string }
+  cancel?: string
 }) {
   const errorId = useId()
   return (
-    <Screen title={ACCOUNT_DELETION.title} back={YOU_BACK}>
+    <Screen title={ACCOUNT_DELETION.title} back={back}>
       {deletion === null ? (
         <Alert>{ACCOUNT_DELETION.unavailable}</Alert>
       ) : (
@@ -198,7 +203,7 @@ export function AccountDeletionScreen({
                   {ACCOUNT_DELETION.submit}
                 </button>
                 <AppLink
-                  href={myTastePath('conta')}
+                  href={cancel}
                   className={buttonClass({ variant: 'secondary' })}
                 >
                   {ACCOUNT_DELETION.cancel}

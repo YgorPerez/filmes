@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { discover, forgetAddonAnswers } from '../sources'
-import { mediafusionAt, PUBLIC_MEDIAFUSION } from './mediafusion'
-import torrentio from './torrentio'
+import { mediafusionAt } from './mediafusion'
+import { stremioAddon } from './stremio'
+
+const torrentio = stremioAddon('torrentio', 'https://torrentio.test/')
 
 const recorded = (name: string) =>
   readFileSync(
@@ -14,7 +16,12 @@ beforeEach(() => {
   forgetAddonAnswers()
 })
 
-const ours = mediafusionAt('http://filmes-mediafusion:8000/')
+const PUBLIC = 'https://mediafusion.test/public/'
+function present<T>(value: T | undefined) {
+  if (value === undefined) throw new Error('the address is valid')
+  return value
+}
+const ours = present(mediafusionAt('http://filmes-mediafusion:8000/', PUBLIC))
 
 type Asked = { url: string; configuration: string | null }
 /** Torrentio answers from its recording and our MediaFusion as `answer`
@@ -23,7 +30,7 @@ function stub(answer: (signal: AbortSignal) => Promise<Response>) {
   const asked: Asked[] = []
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
-    if (url.host === 'torrentio.strem.fun')
+    if (url.host === 'torrentio.test')
       return new Response(recorded('torrentio-movie-tt0816692.json'))
     expect(url.host).toBe('filmes-mediafusion:8000')
     if (!init.signal) throw new Error('MediaFusion is asked with a signal')
@@ -84,9 +91,11 @@ test('resolution stops waiting for a cold title, and the request goes on until M
         })
       }),
   )
-  const cold = mediafusionAt('http://filmes-mediafusion:8000/', {
-    timeout: 1,
-  })
+  const cold = present(
+    mediafusionAt('http://filmes-mediafusion:8000/', undefined, {
+      timeout: 1,
+    }),
+  )
   const alone = await torrentioCount()
 
   const found = await discover(film, signal(), [torrentio, cold])
@@ -121,9 +130,24 @@ test('without our address, or with one that is not an http address ending in a s
     'http://filmes-mediafusion:8000',
     'file:///etc/',
   ])
-    await mediafusionAt(base).streams(film, signal())
+    await mediafusionAt(base, PUBLIC)?.streams(film, signal())
 
-  expect(asked).toEqual(
-    Array(4).fill(PUBLIC_MEDIAFUSION + 'stream/movie/tt0816692.json'),
-  )
+  expect(asked).toEqual(Array(4).fill(PUBLIC + 'stream/movie/tt0816692.json'))
+})
+
+test('without our address and without the public one, MediaFusion is off, and the log names the variable alone', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => {
+    warn.mockRestore()
+  })
+
+  expect(mediafusionAt(undefined, undefined)).toBeUndefined()
+  expect(mediafusionAt(undefined, 'ftp://secret.example/')).toBeUndefined()
+
+  expect(warn.mock.calls).toEqual([
+    ['Addon mediafusion is off: FILMES_MEDIAFUSION_PUBLIC_URL is not set.'],
+    [
+      'Addon mediafusion is off: FILMES_MEDIAFUSION_PUBLIC_URL is not an http(s) address ending in /.',
+    ],
+  ])
 })

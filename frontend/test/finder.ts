@@ -6,6 +6,9 @@ import { expect, onTestFinished, vi } from 'vite-plus/test'
 import {
   type TraktConnection,
   type Engine,
+  acceptPlaybackTerms,
+  PLAYBACK_TERMS,
+  setHouseholdPlayback,
   tvPosition,
   progress,
   createHousehold,
@@ -14,10 +17,11 @@ import {
   setHouseholdDebrid,
   removeHouseholdMember,
   makeEngine,
-  signIn,
   setProfilePin,
 } from '@filmes/engine'
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../packages/engine/test/consent.ts'
+import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
 import * as engines from '#/platform/engine'
 import * as owners from '#/platform/owners'
 import {
@@ -305,7 +309,7 @@ function premiumizeFixture(key: string, link: string) {
 
 export async function protectedPair(fixture: Fixture) {
   const { engine, api, deviceToken } = await pairedDevice(fixture)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   const protect = async (person: string, pin: string) => {
     expect(
       (await engine.run(setProfilePin(person, pin), { owner: 'bruno' }))
@@ -371,6 +375,12 @@ export async function seriesWithTwoHouses(fixture: Fixture) {
     createHousehold({ name: 'Sala' }),
     undefined,
     owner,
+  )
+  // A Casa that plays (#2610), as the fixture's.
+  await fixture.ok(
+    setHouseholdPlayback({ household, enabled: true }),
+    undefined,
+    await asAdmin(fixture),
   )
   const film = 'tt9050701'
   const first = { season: 1, number: 2, episode: 'tt9050712', completed: true }
@@ -487,7 +497,16 @@ export async function setFinderPin(
   person: string,
   pin: string | null,
 ) {
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
+  // Bruno's Conta now answers for the Casa's profiles: it accepted the
+  // Termos de reprodução (#2611), as the Casa played before it.
+  const terms = acceptPlaybackTerms({
+    household: tvCasa,
+    person: 'bruno',
+    version: PLAYBACK_TERMS.version,
+    token: null,
+  })
+  expect((await engine.run(terms, { owner: 'bruno' })).exitCode).toBe(0)
   const result = await engine.run(setProfilePin(person, pin), {
     owner: 'bruno',
   })
@@ -520,7 +539,7 @@ export const credentials = {
 }
 export async function approvedDevice(fixture: Fixture, shared = false) {
   const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   if (shared)
     await engine.run(
       setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
@@ -607,7 +626,7 @@ export async function rejoin(engine: ReturnType<typeof makeEngine>) {
 
 export async function administrationDevices(fixture: Fixture) {
   const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   const tv = await pair()
   const phone = await pair()
   await engine.run(setProfilePin('bruno', '0123'), { owner: 'bruno' })
