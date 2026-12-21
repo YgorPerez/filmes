@@ -149,6 +149,44 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    @Test fun backgroundDeliveryAfterChangingViewerRechecksBothMemberships() {
+        val phone = store
+        phone.pair(token)
+        val roster = """{"profiles":[{"person":"iara","membership":"one"},{"person":"bruno","membership":"two"}]}"""
+        phone.rememberLocks(token, token, JSONObject(roster))
+        val instant = java.time.Instant.parse("2026-11-20T18:00:00Z").toEpochMilli()
+        phone.record(film, 0, true, 8, instant)
+        phone.record(film.copy(person = "bruno", name = "Bruno"), 0, true, 6, instant + 1)
+        val locked = JSONObject(roster)
+        locked.getJSONArray("profiles").getJSONObject(0).put("locked", true)
+        var current = locked.toString()
+        val sent = mutableListOf<Pair<String, Int>>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val reply = when (request.url.encodedPath) {
+                "/api/tv/perfis" -> current
+                "/api/tv/sincronizar" -> {
+                    val buffer = okio.Buffer()
+                    request.body!!.writeTo(buffer)
+                    val event = JSONObject(buffer.readUtf8())
+                    sent.add(event.getString("person") to event.getInt("rating"))
+                    "{}"
+                }
+                else -> error("Unexpected route")
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(reply.toResponseBody()).build()
+        }.build()
+        fun reconnect() = FinderRequests(client, store).refreshDownloads()
+        reconnect()
+        assertEquals(listOf("bruno" to 6), sent)
+        current = roster
+        reconnect()
+        reconnect()
+        assertEquals(listOf("bruno" to 6, "iara" to 8), sent)
+        assertFalse(store.pendingSync())
+    }
+
     @Test fun offlineRetriesSurviveRestartAndValidateTheRosterBeforePosting() {
         val instant = java.time.Instant.parse("2026-09-14T18:00:00Z").toEpochMilli()
         val phone = FinderStore(app, { instant }) { key }

@@ -102,6 +102,25 @@ class DownloadTest {
         assertSame(network.socketFactory, network.downloadClient(wifi, false)!!.socketFactory)
     }
 
+    @Test fun interruptedFirstCopyAndRetrySurviveOfflineRestartForEachViewer() {
+        val other = film.copy(person = "iara", name = "Iara")
+        DownloadStore(app).save(other, "hers".byteInputStream(), 4) {}
+        assertThrows(SocketException::class.java) {
+            DownloadStore(app).save(film, "half".byteInputStream(), 8) {
+                throw SocketException("Wi-Fi lost")
+            }
+        }
+        val offline = DownloadStore(app)
+        assertEquals(mapOf("iara" to "Iara"), offline.profiles())
+        assertNull(offline.file(film.person, film.id))
+        assertEquals("hers", offline.file(other.person, other.id)!!.readText())
+        offline.save(film, "complete".byteInputStream(), 8) {}
+        val restarted = DownloadStore(app)
+        assertEquals(mapOf("iara" to "Iara", "bruno" to "Bruno"), restarted.profiles())
+        assertEquals("complete", restarted.file(film.person, film.id)!!.readText())
+        assertEquals("hers", restarted.file(other.person, other.id)!!.readText())
+    }
+
     @Test fun losingTheBoundSocketMidTransferKeepsThePreviousFilm() {
         val store = DownloadStore(app)
         store.save(film, "clip".byteInputStream(), 4) {}
