@@ -718,6 +718,9 @@ export type Source = {
   /** A file of this device or a link she gave (#2569): never sent to the
    * server, saved or handed to another player. */
   supplied?: boolean
+  /** The profile's language, whose files did not play in this browser: this
+   * source plays another one, and the app is offered for it (#2578). */
+  preferredAudio?: string
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -1219,7 +1222,9 @@ function handoff(
         'O arquivo ou o link escolhido parou de tocar. Escolha outro, ou tente as fontes do Finder.',
       actions: ['retry'],
     }
-  const resume = audio ? { ...place, audio } : place
+  // Her explicit pick, else the language the fallback stands in for.
+  const wanted = audio ?? source.preferredAudio
+  const resume = wanted ? { ...place, audio: wanted } : place
   const file = source.file ?? (source.local ? undefined : source.url)
   const links = file
     ? playbackLinks(playbackTarget(props), file, undefined, undefined, resume)
@@ -1291,6 +1296,15 @@ function nativeOffer(
 
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 
+/** The language an automatic play looks for first (#2578): the profile's,
+ * unless it asks for the original. */
+function automaticLanguage(props: FilmPlayerProps) {
+  const wanted = props.profile.preferredAudioLanguage
+  return wanted && wanted !== 'original' ? wanted : undefined
+}
+const speaks = (audio: readonly string[] | undefined, wanted: string) =>
+  Boolean(audio?.some((tag) => language(tag) === language(wanted)))
+
 function useSource(
   props: FilmPlayerProps,
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
@@ -1345,6 +1359,12 @@ function useSource(
   }
   /** Sources of this play that did not open in the browser (#2092). */
   const failedFiles = useRef(new Set<string>())
+  /** In an automatic play (#2578): files in the profile's language that
+   * failed to open, those that opened and did not play in this browser (the
+   * app may play them), and whether the list was refreshed for them. */
+  const preferredMissed = useRef(0)
+  const preferredUnplayable = useRef(0)
+  const preferredRefreshed = useRef(false)
   const tried = useRef(0)
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
@@ -1384,6 +1404,13 @@ function useSource(
     },
     [],
   )
+  /** Where she is, with the language a fallback stands in for (#2578). */
+  function intended(shown: Source): PlaybackResume {
+    const place = playbackResume(shown)
+    return shown.preferredAudio
+      ? { ...place, audio: shown.preferredAudio }
+      : place
+  }
   const stalled = useRef(0)
   const [recovering, setRecovering] = useState('')
   function stopRecovery(choose: boolean) {
@@ -1409,7 +1436,7 @@ function useSource(
         mediaFailed: true,
         message: 'Escolha uma fonte para continuar.',
         actions: ['sources'],
-        ...nativeOffer(props, source && playbackResume(source)),
+        ...nativeOffer(props, source && intended(source)),
       })
     else {
       setFailure(undefined)
@@ -1464,6 +1491,9 @@ function useSource(
     if (attempt.current && attempt.current.fileId === source?.fileId)
       report(false)
     if (source?.fileId) failedFiles.current.add(source.fileId)
+    const wanted = automaticLanguage(props)
+    if (wanted && !source?.manual && speaks(source?.audio, wanted))
+      preferredUnplayable.current++
     if (source?.linkId && !links.current.includes(source.linkId))
       links.current.push(source.linkId)
   }
@@ -1493,6 +1523,9 @@ function useSource(
       preparing.current.clear()
       stalled.current = 0
       setRecovering('')
+      preferredMissed.current = 0
+      preferredUnplayable.current = 0
+      preferredRefreshed.current = false
     }
     // Preparation is temporary. Keep confirmed failures across explicit retries.
     const work = new AbortController()
@@ -1569,6 +1602,9 @@ function useSource(
       }
     }
     const validate = manual && source && !failure?.mediaFailed
+    const automatic = !manual && !mode && !requestedAudio
+    /** The language an automatic play looks for first (#2578). */
+    const preference = automatic ? automaticLanguage(props) : undefined
     async function preview(candidate: Source) {
       const result = await new Promise<PreviewFailure['result'] | undefined>(
         (finish) => {
@@ -1654,6 +1690,57 @@ function useSource(
         if (error instanceof Exhausted || transient) return
         throw error
       }
+    }
+    /** An automatic play goes through the files in the profile's language
+     * first (#2578): the alternatives side by side after a failure, then
+     * the server's step, then one refresh for new ones. Undefined once they
+     * ran out: another language plays. A play she reopens on a file that
+     * worked goes to it directly. */
+    async function preferredFirst(
+      wanted: string,
+      cap: number,
+      alternatives: SourceDetail[],
+    ): Promise<Source | undefined> {
+      if (!mediaFailed && previousPlay(props).fileId) return
+      const missed = () => failedFiles.current.size + preparing.current.size
+      const before = missed()
+      async function inLanguage() {
+        try {
+          return await engine.resolve(from, quality, {
+            ...recovery,
+            requestedAudio: wanted,
+            trace: trace.begin(mediaFailed ? 'replacement' : 'start'),
+          })
+        } catch (error) {
+          work.signal.throwIfAborted()
+          if (!(error instanceof NoSource || fileFailure(error))) throw error
+          return undefined
+        }
+      }
+      const found =
+        (await prepareAlternatives(
+          alternatives.filter((d) => speaks(d.audio, wanted)),
+        )) ?? (await inLanguage())
+      if (found) return found
+      if (missed() > before) preferredMissed.current++
+      const tried = preferredMissed.current + preferredUnplayable.current
+      if (!tried || preferredRefreshed.current) return
+      preferredRefreshed.current = true
+      setRecovering('Atualizando fontes para áudio em ' + languageName(wanted))
+      const fresh = await engine.refresh(cap, {
+        ...recovery,
+        requestedAudio: wanted,
+        trace: trace.begin('retry'),
+      })
+      work.signal.throwIfAborted()
+      const unseen = fresh.sourceDetails?.some(
+        (d) =>
+          d.fileId &&
+          !failedFiles.current.has(d.fileId) &&
+          !blocked.current.has(d.fileId) &&
+          speaks(d.audio, wanted),
+      )
+      return unseen ? inLanguage() : undefined
     }
     async function search() {
       let details = [...(source?.sourceDetails ?? [])].sort(
@@ -1811,15 +1898,20 @@ function useSource(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
         )
       }
-      if (mediaFailed && !manual && !mode && !requestedAudio) {
-        const seen = new Set<string>()
+      const seen = new Set<string>()
+      const alternatives = details.filter(
+        (d) =>
+          automaticAlternative(d) &&
+          !seen.has(d.fileId!) &&
+          seen.add(d.fileId!),
+      )
+      if (preference) {
+        const preferred = await preferredFirst(preference, cap, alternatives)
+        if (preferred) return preferred
+      }
+      if (mediaFailed && automatic) {
         const prepared = await prepareAlternatives(
-          details.filter(
-            (d) =>
-              automaticAlternative(d) &&
-              !seen.has(d.fileId!) &&
-              seen.add(d.fileId!),
-          ),
+          alternatives.filter((d) => !failedFiles.current.has(d.fileId!)),
         )
         if (prepared) return prepared
       }
@@ -1924,8 +2016,14 @@ function useSource(
     }
     let chosen: Source
     try {
+      const found = await search()
       chosen = {
-        ...(await search()),
+        ...found,
+        // Another language plays for the profile's, which did not play in
+        // this browser: the app is offered for it (#2578).
+        ...(preference &&
+          preferredUnplayable.current > 0 &&
+          !speaks(found.audio, preference) && { preferredAudio: preference }),
         ...(manual && { manual: true }),
         // The player says the last one did not open (#2052), or that the
         // one she chose took over (#2097).
@@ -2042,7 +2140,7 @@ function useSource(
         message:
           'A reprodução parou de avançar. Escolha outra fonte ou tente de novo.',
         actions: ['sources', 'retry'],
-        ...nativeOffer(props, playbackResume(source)),
+        ...nativeOffer(props, intended(source)),
       })
     }
   }
@@ -2769,6 +2867,25 @@ export function usePlayer(
     },
     [profile, save, key, fileId, initialTracks],
   )
+  /** Abrir no Finder for the profile's language while another stands in for
+   * it in this browser (#2578), on an Android phone: the app gets her place
+   * with that language, never the one playing here. */
+  function preferredInApp(playing?: Source) {
+    const wanted = playing?.preferredAudio
+    const app = wanted && finderLinks(playbackTarget(props))[0]
+    if (!playing || !wanted || !app) return undefined
+    return {
+      language: wanted,
+      href: app.href,
+      label: app.label,
+      continueInApp: (plain: string) =>
+        continueInApp(
+          props,
+          { ...playbackResume(playing), audio: wanted },
+          plain,
+        ),
+    }
+  }
   return {
     ...shared,
     recovered: () => {
@@ -2778,6 +2895,9 @@ export function usePlayer(
         keepPlay(key, fileId, selection.current, current.current)
     },
     cacheScope: cacheScope(props),
+    /** While another language stands in for the profile's, which did not
+     * play in this browser: the app, at this place, in that one (#2578). */
+    preferredInApp: preferredInApp(shown),
     /** Continuar no app once more (#2577): the server holds the place the
      * browser kept again, after the last hold expired. */
     continueAgain: (place: PlaybackResume) => {

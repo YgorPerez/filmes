@@ -22,7 +22,11 @@ import {
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
 import { SuppliedMedia } from './supplied-media'
-import { HeldContinuation, OpenInFinder } from './continue-in-app'
+import {
+  HeldContinuation,
+  OpenInFinder,
+  PreferredInApp,
+} from './continue-in-app'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -276,6 +280,7 @@ export function FilmPlayer({
         {...removal}
       />
       <SuppliedMedia playing={source?.url} supply={player.supply} />
+      <PreferredInApp offer={player.preferredInApp} />
       <HeldContinuation
         target={{
           film: props.film,
