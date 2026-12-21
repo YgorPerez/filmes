@@ -381,7 +381,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "amigos",
+                    "amigos", "gosto",
                     "lista-criar", "lista-salvar",
                     "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje" ->

@@ -2175,7 +2175,9 @@ function NotesList({
                 parts={[
                   PERSON.ratingText(r.rating),
                   shortDate(r.date),
-                  PERSON.ratingSource(r.rating, r.source, page.name),
+                  r.factId.startsWith('notas_de_episodios:')
+                    ? 'Nota calculada pelos episódios'
+                    : PERSON.ratingSource(r.rating, r.source, page.name),
                 ]}
               />
             </Item>

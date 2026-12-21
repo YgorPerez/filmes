@@ -212,6 +212,7 @@ import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
 import { TV_SOCIAL } from './finder-tv-social'
+import { appTaste } from './app-taste'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
 import { editBillboard, deviceCriteria } from './billboard-actions'
@@ -3184,6 +3185,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     return discoveryResponse(page)
   },
   // The title page (#2153): the view model the web's `/filme` reads.
+  gosto: (engine, token, body) => appTaste(engine, token, body, result),
   titulo: async (engine, token, body) => {
     const asked = askedOf(body)
     return asked

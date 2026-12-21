@@ -346,6 +346,9 @@ function youOf(
       },
       breakdown,
       rating: viewer.rating?.value,
+      ...(viewer.rating?.id.startsWith('notas_de_episodios:') && {
+        derived: true,
+      }),
       facts: viewerFacts(viewer),
     }),
   }

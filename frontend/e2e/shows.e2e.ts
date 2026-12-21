@@ -82,3 +82,35 @@ test('a new account that marks an episode keeps Continuar assistindo under the g
   await expect(list.getByText('T1E2 a seguir')).toBeVisible()
   await snap(page, info, 'continuar-assistindo-primeira-visita')
 })
+
+test('Meu gosto identifies a series rating from episodes', async ({
+  page,
+}, info) => {
+  const person = 'gosto-' + info.project.name
+  const email = person + '@example.org'
+  await addOwner('Gosto ' + info.project.name, email)
+  for (const [episode, rating] of [
+    ['tt9050711', 6],
+    ['tt9050712', 8],
+    ['tt9050713', 9],
+  ] as const)
+    await engineRun((engine) =>
+      engine.run(
+        markEpisodes({ person, show: VILA, episodes: [episode], rating }),
+      ),
+    )
+  await loginAs(page, email)
+  await page.goto('/meu-gosto')
+  const notes = section(page, 'Notas')
+  await notes.getByText('Ver as Notas, uma a uma').click()
+  await expect(notes).toContainText('Nota calculada pelos episódios')
+  await snap(page, info, 'taste', notes)
+  await page.goto('/serie/' + VILA)
+  await expect(page.getByText(/Nota calculada pelos episódios/)).toBeVisible()
+  await snap(page, info, 'series')
+  await page.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
+  await snap(page, info, 'series-personal')
+})

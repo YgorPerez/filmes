@@ -133,7 +133,8 @@ import { PersonalArea } from './personal-screens'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { PairedFriends, TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
-import { TASTE_PATH, type SitePath } from './site-pages'
+import { TasteScreen } from './taste-screen'
+import type { SitePath } from './site-pages'
 import {
   opening,
   screenTab,
@@ -407,7 +408,7 @@ type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {
       kind: 'social'
-      section: SocialSection | 'friends' | 'stats' | 'review'
+      section: SocialSection | 'friends' | 'taste' | 'stats' | 'review'
       person: string
       menu: Menu
     }
@@ -1436,21 +1437,8 @@ function Finder() {
     const person = from.back?.chooser.person
     if (!person) return
     const menu = { ...from, focus: kind }
-    if (kind === 'preview' || kind === 'friends')
+    if (kind === 'preview' || kind === 'friends' || kind === 'taste')
       return setScreen({ kind: 'social', section: kind, person, menu })
-    if (kind === 'taste') {
-      const target = TASTE_PATH
-      if (device.television) return setScreen({ kind: 'site', menu, target })
-      void liveAccount
-        .profile()
-        .then((view) => {
-          if (view.profile.handle !== person)
-            return Alert.alert('Entre na Conta de quem está assistindo.')
-          return account.openSite(target)
-        })
-        .catch(() => Alert.alert('Entre na sua Conta para abrir o site.'))
-      return
-    }
     const shared: Screen = { kind: 'social', section: kind, person, menu }
     if (device.television) return setScreen(shared)
     void open(
@@ -2071,6 +2059,16 @@ function Finder() {
           />
         )
       case 'social':
+        if (screen.section === 'taste')
+          return (
+            <TasteScreen
+              key={screen.person}
+              person={screen.person}
+              name={screen.menu.back?.chooser.name ?? screen.person}
+              client={liveClient}
+              back={() => setScreen(screen.menu)}
+            />
+          )
         if (screen.section === 'friends')
           return (
             <PairedFriends
@@ -2149,14 +2147,7 @@ function Finder() {
                   preferred={screen.focus === kind}
                   onPress={() => shortcut(screen, kind)}
                 >
-                  <Text className={label}>
-                    {shortcuts[kind]}
-                    {kind === 'taste'
-                      ? device.television
-                        ? ' · no celular'
-                        : ' · no site'
-                      : ''}
-                  </Text>
+                  <Text className={label}>{shortcuts[kind]}</Text>
                 </Choice>
               ))}
             {device.television &&

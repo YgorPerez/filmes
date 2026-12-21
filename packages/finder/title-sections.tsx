@@ -210,6 +210,11 @@ export function TitleSections({
           {!television && page.kind !== 'show' && page.you?.rating != null && (
             <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
           )}
+          {page.you?.derived && (
+            <Text className={quiet}>
+              Nota calculada pelos episódios · {page.you.rating}/10
+            </Text>
+          )}
           <About page={page} />
           {page.you && (
             <Actions you={page.you} run={run} notice={shown.notice} />
