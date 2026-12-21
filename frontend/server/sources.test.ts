@@ -1169,9 +1169,12 @@ test('While Real-Debrid still fetches a file, a device that plays it itself gets
     ]).finally(() => {
       settled = true
     })
-    // Each check of the job waits half a second.
-    for (let i = 0; i < 10 && !settled; i++)
+    // Each check of the job waits half a second; real work in between gets
+    // its turn before the clock moves again.
+    for (let i = 0; i < 200 && !settled; i++) {
+      await new Promise((done) => setImmediate(done))
       await vi.advanceTimersByTimeAsync(500)
+    }
     return resolved
   }
   expect(await play({ ...step, independent: () => true })).toMatchObject({
