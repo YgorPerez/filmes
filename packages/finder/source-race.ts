@@ -1,0 +1,150 @@
+// After a source fails, the play prepares the next alternatives side by side
+// (#2575, map #2567): up to two at once, best first, a failed one replaced by
+// the next. The best ready source starts; a worse one ready in the same
+// language waits at most GRACE_MS for a better one still preparing, and
+// starts sooner if that one fails. What lost is cancelled, and a late answer
+// changes nothing. The web player and the TV share it, with their own timers.
+
+/** How long a ready source waits for a better one in its language. */
+export const GRACE_MS = 5_000
+/** Alternatives prepared at once. */
+export const PREPARED_AT_ONCE = 2
+
+export type Timers = {
+  setTimeout: (run: () => void, ms: number) => unknown
+  clearTimeout: (handle: unknown) => void
+}
+
+export type SourceRace<C, T> = {
+  /** Best first, as the resolver ranked them. */
+  candidates: readonly C[]
+  /** Gets a candidate ready to start: rejects when it will not open. */
+  prepare: (candidate: C, signal: AbortSignal) => Promise<T>
+  sameLanguage: (a: C, b: C) => boolean
+  /** A failure of the provider or the account as a whole, not of a file:
+   * the race stops and throws it. */
+  fatal?: (error: unknown) => boolean
+  /** Told of each candidate that failed, as it fails. */
+  failed?: (candidate: C, error: unknown) => void
+  /** Told once a ready candidate starts waiting for a better one. */
+  waiting?: (ready: C) => void
+  signal?: AbortSignal
+  timers?: Timers
+}
+
+/** No candidate opened: the last failure is its cause. */
+export class Exhausted extends Error {
+  constructor(cause: unknown) {
+    super('exhausted', { cause })
+  }
+}
+
+type State<T> =
+  | { status: 'idle' | 'failed' }
+  | { status: 'preparing'; stop: AbortController }
+  | { status: 'ready'; stop: AbortController; value: T }
+
+const browserTimers: Timers = {
+  setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+  clearTimeout: (handle) =>
+    globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
+}
+
+export function raceSources<C, T>({
+  candidates,
+  prepare,
+  sameLanguage,
+  fatal = () => false,
+  failed,
+  waiting,
+  signal,
+  timers = browserTimers,
+}: SourceRace<C, T>): Promise<{ candidate: C; value: T }> {
+  const states: State<T>[] = candidates.map(() => ({ status: 'idle' }))
+  type Won = { candidate: C; value: T }
+  let resolve!: (won: Won) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<Won>((ok, fail) => {
+    resolve = ok
+    reject = fail
+  })
+  let done = false
+  let lastError: unknown
+  let graceOver = false
+  let timer: unknown
+
+  function finish(winner?: number, error?: unknown) {
+    done = true
+    if (timer !== undefined) timers.clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+    states.forEach((state, i) => {
+      if (i !== winner && 'stop' in state) state.stop.abort()
+    })
+    const won = winner === undefined ? undefined : states[winner]
+    if (won?.status === 'ready')
+      resolve({ candidate: candidates[winner!], value: won.value })
+    else reject(error)
+  }
+  function cancel() {
+    if (!done) finish(undefined, signal?.reason)
+  }
+  function start(i: number) {
+    const stop = new AbortController()
+    states[i] = { status: 'preparing', stop }
+    prepare(candidates[i], stop.signal).then(
+      (value) => {
+        if (done) return
+        states[i] = { status: 'ready', stop, value }
+        decide()
+      },
+      (error: unknown) => {
+        if (done) return
+        states[i] = { status: 'failed' }
+        if (fatal(error)) return finish(undefined, error)
+        lastError = error
+        failed?.(candidates[i], error)
+        decide()
+        if (!done) launch()
+      },
+    )
+  }
+  function launch() {
+    let active = states.filter((s) => 'stop' in s).length
+    for (let i = 0; i < states.length && active < PREPARED_AT_ONCE; i++)
+      if (states[i].status === 'idle') {
+        start(i)
+        active++
+      }
+  }
+  function decide() {
+    const ready = states.findIndex((s) => s.status === 'ready')
+    if (ready < 0) {
+      if (states.every((s) => s.status === 'failed'))
+        finish(undefined, new Exhausted(lastError))
+      return
+    }
+    const better = states
+      .slice(0, ready)
+      .map((s, i) => (s.status === 'preparing' ? i : -1))
+      .filter((i) => i >= 0)
+    const held = better.some(
+      (i) => !graceOver || !sameLanguage(candidates[i], candidates[ready]),
+    )
+    if (!held) return finish(ready)
+    if (timer !== undefined) return
+    timer = timers.setTimeout(() => {
+      graceOver = true
+      if (!done) decide()
+    }, GRACE_MS)
+    waiting?.(candidates[ready])
+  }
+
+  if (signal?.aborted) {
+    finish(undefined, signal.reason)
+    return promise
+  }
+  signal?.addEventListener('abort', cancel, { once: true })
+  if (!candidates.length) finish(undefined, new Exhausted(undefined))
+  else launch()
+  return promise
+}
