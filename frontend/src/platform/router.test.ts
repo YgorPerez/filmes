@@ -545,15 +545,27 @@ describe('stats-routes', () => {
     expect(search(PublicReview)({})).toEqual({ tipo: undefined })
   })
 
-  it('keeps the group’s slugs, each once', () => {
-    for (const route of [GroupStats, GroupReview]) {
-      expect(search(route)({ p: 'bruno,iara,bruno' })).toEqual({
-        p: 'bruno,iara',
-      })
-      expect(deps(route)({ search: { p: 'bruno,iara' } })).toEqual({
-        people: ['bruno', 'iara'],
-      })
-    }
+  it('keeps each group member once, with the selected year or all years', () => {
+    const p = 'bruno,iara,bruno'
+    const people = ['bruno', 'iara']
+    const selected = search(GroupStats)({ p, ano: '2025' })
+    expect(selected).toEqual({ p: 'bruno,iara', ano: 2025 })
+    expect(deps(GroupStats)({ search: selected })).toEqual({
+      people,
+      year: 2025,
+    })
+
+    const all = search(GroupStats)({ p })
+    expect(all).toEqual({ p: 'bruno,iara', ano: undefined })
+    expect(deps(GroupStats)({ search: all })).toEqual({ people, year: null })
+  })
+
+  it('keeps only the group’s unique slugs for the Retrospectiva', () => {
+    const group = search(GroupReview)({ p: 'bruno,iara,bruno' })
+    expect(group).toEqual({ p: 'bruno,iara' })
+    expect(deps(GroupReview)({ search: group })).toEqual({
+      people: ['bruno', 'iara'],
+    })
   })
 
   it('is the 404 for a path that is no year, or a group of no one', async () => {
