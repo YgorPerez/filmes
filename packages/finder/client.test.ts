@@ -1744,3 +1744,18 @@ await test('the Explore filter panel restores the other kind without carrying th
     decada: '1990',
   })
 })
+
+await test('CSV destination picker permits one background trip without extending the grant', async () => {
+  const { administrationExit } = await import('./client.ts')
+  const session = administrationExit(() => {})
+  session.picker(true)
+  session.state('background')
+  session.state('active')
+  assert.ok(session.active())
+  session.state('background')
+  assert.equal(session.active(), false)
+  const expired = administrationExit(() => {})
+  expired.picker(true)
+  expired.timeout()
+  assert.equal(expired.active(), false)
+})

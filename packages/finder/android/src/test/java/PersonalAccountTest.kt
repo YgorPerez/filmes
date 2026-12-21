@@ -76,6 +76,26 @@ class PersonalAccountTest {
         assertThrows(IllegalArgumentException::class.java) { restarted.edits(ask) }
     }
 
+    @Test fun csvOnlyUsesTheCurrentVerifiedProfile() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        val body = JSONObject().put("person", "bruno").put("format", "imdb")
+        site.routes["/api/pessoal/perfil"] = mutableListOf(
+            200 to """{"profile":{"handle":"bruno"}}""", 200 to """{"profile":{"handle":"ana"}}""",
+        )
+        val path = "/api/pessoal/exportar"
+        site.routes[path] = mutableListOf(200 to "csv")
+        assertEquals(403, account.exportCsv(body).first)
+        account.read("perfil")
+        assertEquals(200, account.exportCsv(body).first)
+        account.read("perfil")
+        assertEquals(403, account.exportCsv(body).first)
+        assertEquals(Triple(path, "Bearer access-1", body.toString()), site.seen.single { it.first == path })
+    }
+
     @Test fun personalProgressRequiresThePhoneGrant() {
         val site = site()
         val account = PersonalAccount(site.client, records)

@@ -1,3 +1,4 @@
+import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
 import {
   claimLinkState,
@@ -464,6 +465,24 @@ async function run(
   if (entry.personal && entry.personal !== approved.owner.person) {
     if (!includes(entry.personal)) return forbidden()
     return keeperPin(entry, approved, entry.personal, body)
+  }
+  if (body.action === 'exportar') {
+    if (
+      !entry.confirmed ||
+      !entry.personal ||
+      body.person !== entry.personal ||
+      !profiles.some((p) => p.person === entry.personal && !p.locked)
+    )
+      return forbidden()
+    entry.proof = newProof()
+    const result = await personCsv(
+      approved.authorized,
+      approved.account,
+      entry.personal,
+      body,
+      entry.proof,
+    )
+    return approved.active() ? result : forbidden()
   }
   return execute(state, engine, entry, approved, id, body)
 }

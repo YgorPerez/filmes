@@ -741,3 +741,28 @@ test('Casa administration checks a debrid key with its service and shows its sta
     },
   })
 })
+
+test('CSV requires a confirmed personal grant on the same installation', async () => {
+  const { tv, phone, api, send, start, confirm, expire } =
+    await administrationDevices(useFixture())
+  const { code, proof } = await start('bruno')
+  const request = { action: 'exportar', person: 'bruno', format: 'imdb', proof }
+  expect((await send(request)).status).toBe(403)
+  expect((await confirm(code)).status).toBe(303)
+  expect((await api('administrar', phone.deviceToken, request)).status).toBe(
+    403,
+  )
+  expect((await send({ ...request, person: 'iara' })).status).toBe(403)
+  expect((await api('administrar', tv.deviceToken, request)).status).toBe(403)
+  const result = await send(request)
+  expect(result.status).toBe(200)
+  const csv = (await result.json()) as { proof: string }
+  expect(csv).toMatchObject({
+    person: 'bruno',
+    format: 'imdb',
+    content: expect.stringContaining('tt'),
+  })
+  expect((await send(request)).status).toBe(403)
+  expire()
+  expect((await send({ ...request, proof: csv.proof })).status).toBe(403)
+})
