@@ -605,7 +605,7 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aPositionThatCannotBeReadIsAskedAgainAndThenResumes() {
         val button = positionFails()
         phone.positionDown = false
@@ -614,6 +614,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("https://fixture.test/1", player.url)
         assertEquals(42000L, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
         phone.finish()
     }
 
