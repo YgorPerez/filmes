@@ -1045,10 +1045,11 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    // Paused: a playing fixture moves the position these compare.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun phonePicksAnEpisodeFromThePlayer() = pickEpisode()
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun tvPicksAnEpisodeFromThePlayer() {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
             .setSystemFeature("amazon.hardware.fire_tv", true)
@@ -1623,10 +1624,11 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    // Paused: a playing fixture moves the position these compare.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aBrokenFileOnThePhonePreparesTwoAlternativesAtOnce() = alternativesSideBySide(false)
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aBrokenFileOnTheTvPreparesTwoAlternativesAtOnce() = alternativesSideBySide(true)
 
     /** Runs the main looper until its clock reads [at]: other tasks on it may move the clock as well. */
