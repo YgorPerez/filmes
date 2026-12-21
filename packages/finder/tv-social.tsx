@@ -3,11 +3,14 @@ import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import type { TvProfile } from './client'
+import { CreateList, ListEditor } from './list-editor'
+import type { finderClient } from './client'
 import { listDetails, memberSince, profileCounts } from './personal'
 import {
   Busy,
   Cover,
   Failed,
+  Field,
   Heading,
   backChoice,
   card,
@@ -20,7 +23,10 @@ import type { ListJsonView, ListView } from './social-views'
 export type SocialSection = 'history' | 'lists' | 'preview'
 
 /** The TV client's reads of a Perfil and a Lista. */
-type Reads = {
+type Reads = Pick<
+  ReturnType<typeof finderClient>,
+  'createList' | 'saveList' | 'search' | 'sharedList'
+> & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
     person: string,
@@ -116,13 +122,19 @@ function ProfilePage({
 }
 
 function OpenList({
+  client,
+  person,
   read,
+  origin,
   back,
 }: {
+  origin: string
+  person: string | null
+  client: Reads
   read: () => Promise<ListView>
   back: () => void
 }) {
-  const { value } = useRead(read)
+  const { value, reload } = useRead(read)
   if (value === 'busy') return <Busy />
   if (value === 'failed' || value === 'missing')
     return (
@@ -132,6 +144,23 @@ function OpenList({
       </>
     )
   const { list } = value
+  if (person && value.viewer === 'owner' && list.owner === person)
+    return (
+      <>
+        {backChoice(back)}
+        <Heading>{list.title}</Heading>
+        <ListEditor
+          tv
+          origin={origin}
+          view={value}
+          search={(query) => client.search(person, query)}
+          save={async (body) => {
+            await client.saveList(person, body)
+            reload()
+          }}
+        />
+      </>
+    )
   return (
     <>
       {backChoice(back)}
@@ -163,11 +192,13 @@ function OpenList({
 
 /** One shortcut for the active Casa profile. The preview always reads as a follower. */
 export function TvSocial({
+  origin,
   section,
   client,
   person,
   back,
 }: {
+  origin: string
   section: SocialSection
   client: Reads
   person: string
@@ -177,16 +208,34 @@ export function TvSocial({
     () => client.socialProfile(person, section !== 'preview'),
     [client, person, section],
   )
-  const { value } = useRead(readProfile)
+  const { value, reload } = useRead(readProfile)
   const [opened, setOpened] = useState<string | null>(null)
+  const [link, setLink] = useState('')
+  const [shared, setShared] = useState<string | null>(null)
   const readList = useCallback(
     () =>
-      opened
-        ? client.socialList(person, opened, section !== 'preview')
-        : Promise.reject(new Error('none')),
-    [client, person, opened, section],
+      shared
+        ? client.sharedList(person, shared)
+        : opened
+          ? client.socialList(person, opened, section !== 'preview')
+          : Promise.reject(new Error('none')),
+    [client, person, opened, section, shared],
   )
-  if (opened) return <OpenList read={readList} back={() => setOpened(null)} />
+  if (opened || shared)
+    return (
+      <OpenList
+        origin={origin}
+        key={opened ?? shared}
+        client={client}
+        person={section === 'lists' ? person : null}
+        read={readList}
+        back={() => {
+          setShared(null)
+          setOpened(null)
+          reload()
+        }}
+      />
+    )
   if (value === 'busy') return <Busy />
   if (value === 'failed' || value === 'missing')
     return (
@@ -200,6 +249,32 @@ export function TvSocial({
       </>
     )
   return (
-    <ProfilePage section={section} page={value} open={setOpened} back={back} />
+    <>
+      <ProfilePage
+        section={section}
+        page={value}
+        open={setOpened}
+        back={back}
+      />
+      {section === 'lists' && (
+        <>
+          <CreateList
+            actor={value.profile.profile.name}
+            create={async (title) =>
+              setOpened(await client.createList(person, title))
+            }
+          />
+          <Field
+            title="Link da Lista"
+            value={link}
+            change={setLink}
+            limit={256}
+          />
+          <Choice onPress={() => setShared(link.trim() || null)}>
+            <Text className={label}>Abrir Lista compartilhada</Text>
+          </Choice>
+        </>
+      )}
+    </>
   )
 }

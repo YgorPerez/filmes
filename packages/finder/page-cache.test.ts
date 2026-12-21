@@ -386,9 +386,8 @@ void test('phone keeps shared lists only for the verified reader and drops them 
   await pages.request('conta', list)
   assert.equal(store.pages.size, 2)
   denied = true
-  pages.invalidate()
-  assert.deepEqual(await pages.request('conta', list), ['shared'])
-  await settle()
+  await assert.rejects(pages.request('conta', list))
+  assert.equal(store.pages.size, 1)
   await assert.rejects(pages.request('conta', list))
 })
 

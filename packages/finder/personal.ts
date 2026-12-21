@@ -77,7 +77,7 @@ export type ShowProgress = {
   next: string | null
 }
 
-export function personalClient(request: Request) {
+export function personalClient(request: Request, origin = '') {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
   async function signedIn() {
     const state = await request('conta', { op: 'estado' })
@@ -93,6 +93,7 @@ export function personalClient(request: Request) {
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
   return {
+    origin,
     async reader() {
       return ((await request('conta', { op: 'leitor' })) as { person?: string })
         .person
@@ -238,6 +239,13 @@ export function personalClient(request: Request) {
           ano: year ? String(year) : null,
         }),
       )
+    },
+    async listFilms(this: void, query: string) {
+      const result = (await read('lista-filmes', { q: query })) as {
+        films: { id: string; title: string; year: number | null }[]
+      }
+      if (!Array.isArray(result.films)) throw new Error('Invalid films')
+      return result.films
     },
     /** Her Listas, or with `of` the ones of that Perfil she may see. */
     async lists(this: void, of?: string | null) {

@@ -1,3 +1,4 @@
+import { writeTvList } from './finder-social'
 import { readPersonalStats, personalStatsOf } from './finder-personal-stats'
 import {
   accountIdByEmail,
@@ -113,8 +114,29 @@ const answer = viewRefusal
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
 export const TV_SOCIAL: Readonly<
-  Record<'perfil' | 'lista' | 'estatisticas', Play>
+  Record<
+    'perfil' | 'lista' | 'lista-criar' | 'lista-salvar' | 'estatisticas',
+    Play
+  >
 > = {
+  'lista-criar': async (engine, token, body) => {
+    const person = await shownProfile(engine, token, body.person)
+    return typeof person === 'string'
+      ? writeTvList(engine, person, 'lista-criar', body)
+      : person
+  },
+  'lista-salvar': async (engine, token, { person, list }) => {
+    const shown = await shownProfile(engine, token, person)
+    if (typeof shown !== 'string') return shown
+    if (!list || typeof list !== 'object')
+      return json({ error: 'invalid_request' }, 400)
+    return writeTvList(
+      engine,
+      shown,
+      'lista-salvar',
+      list as Record<string, unknown>,
+    )
+  },
   estatisticas: async (
     engine,
     token,
@@ -154,14 +176,20 @@ export const TV_SOCIAL: Readonly<
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },
-  lista: async (engine, token, { person, id, personal }) => {
+  lista: async (engine, token, { person, id, personal, owner = person }) => {
     if (typeof id !== 'string' || !LIST_ID.test(id))
       return json({ error: 'invalid_request' }, 400)
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
+    if (
+      (owner !== shown && personal !== true) ||
+      typeof owner !== 'string' ||
+      !/^[\w.-]{1,64}$/.test(owner)
+    )
+      return json({ error: 'invalid_request' }, 400)
     const list = await publicList(
       engine,
-      shown,
+      owner,
       id,
       personal === true ? shown : null,
     )

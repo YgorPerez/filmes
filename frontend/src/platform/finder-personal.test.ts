@@ -58,7 +58,11 @@ async function signedIn(
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
   }
+  const readers = new Map<string, { account: string; owner: typeof tvOwner }>()
   const verify = async (token: string) => {
+    const reader = readers.get(token)
+    if (reader)
+      return { token, clientId: 'client', scopes: ['finder'], extra: reader }
     const scopes = tokens[token]
     if (!scopes) throw new Error('invalid token')
     return {
@@ -84,7 +88,7 @@ async function signedIn(
   const bearer = (token: string) => ({
     headers: { authorization: 'Bearer ' + token },
   })
-  return { engine, account, ask, bearer }
+  return { engine, account, ask, bearer, readers }
 }
 
 test('Entrada pessoal: only a live finder token opens her screens; a cookie, an MCP token or another verb do not (#2102)', async () => {
@@ -587,11 +591,27 @@ test('Entrada pessoal: from the phone she finds, reports and blocks another Perf
 })
 
 test('Entrada pessoal: she makes, edits, copies and deletes Listas from the phone (#2155)', async () => {
-  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const { engine, account, ask, bearer, readers } = await signedIn(useFixture())
   const ana = await anaFollowed(engine, account)
+  readers.set('ana', {
+    account: ana.account,
+    owner: {
+      person: ana.owner,
+      name: 'Ana',
+      email: 'ana@example.org',
+      admin: false,
+    },
+  })
   const theirs = await made(engine, ana, {
     title: 'Da Ana',
     items: [{ film: 'tt9000101', note: 'Lindo' }],
+  })
+  const matches = await ask('lista-filmes?q=Farol', bearer('phone'))
+  expect(matches.status).toBe(200)
+  expect(await matches.json()).toMatchObject({
+    films: expect.arrayContaining([
+      expect.objectContaining({ id: 'tt9000101' }),
+    ]),
   })
   const created = (await (
     await act(ask, 'lista-criar', { title: 'Faróis' })
@@ -619,6 +639,15 @@ test('Entrada pessoal: she makes, edits, copies and deletes Listas from the phon
     visibility: 'public',
     items: [{ film: 'tt9000102' }, { film: 'tt9000101', note: 'O melhor' }],
   })
+  const reopen = () => ask('lista?de=bruno&id=' + created.id, bearer('ana'))
+  expect(await (await reopen()).json()).toMatchObject({
+    viewer: 'other',
+    list: save,
+  })
+  const hidden = { ...save, visibility: 'private' }
+  expect((await act(ask, 'lista-salvar', hidden)).status).toBe(200)
+  expect((await open(created.id)).list).toMatchObject(hidden)
+  expect((await reopen()).status).toBe(404)
   const unknown = { ...save, items: [{ film: 'tt0000000', note: null }] }
   expect((await act(ask, 'lista-salvar', unknown)).status).toBe(400)
   // Another's Lista she may only copy.
