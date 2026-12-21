@@ -1,0 +1,239 @@
+// The file's own audio tracks when the browser hides them (#2570, map #2567).
+// The player asks for them when the viewer opens Áudio e legendas; only then
+// does the page load Mediabunny (embedded-audio-stream.ts). A switch is tried
+// on a muted element of its own first: the picture on screen changes only
+// once the new pair plays, and a switch that fails there, or later on the
+// screen, gives the element its file back at the same point. The player puts
+// back the position, the pause and the subtitle on `loadedmetadata`.
+
+import { useEffect, useMemo, useState } from 'react'
+import { switchNotice } from '@filmes/finder/play-labels'
+import {
+  embeddedLabel,
+  type EmbeddedTrack,
+} from '@filmes/finder/embedded-audio'
+import type { Source } from '@filmes/finder/web-player'
+import type {
+  EmbeddedFile,
+  EmbeddedPlayback,
+  SwitchFailure,
+} from './embedded-audio-stream'
+
+const HLS = /\.m3u8($|[?#])/i
+
+const FAILURES: Record<SwitchFailure, string> = {
+  format: 'O navegador não reproduz esta faixa. O áudio anterior continua.',
+  connection:
+    'A troca de áudio não carregou a tempo. O áudio anterior continua.',
+  memory:
+    'O navegador ficou sem memória para trocar o áudio. O áudio anterior continua.',
+}
+
+/** A failure once the picture on screen had switched: it plays the file's
+ * own audio again. */
+const RESTORED =
+  'A faixa escolhida parou de carregar. O vídeo voltou ao áudio original do arquivo.'
+
+class Restored extends Error {}
+
+type State = {
+  /** The file's audio tracks, once read; none when it has one, or the
+   * browser cannot read it. */
+  tracks: readonly EmbeddedTrack[]
+  /** The track that plays, by its id. */
+  playing?: number
+  /** The track being tried. */
+  switching?: number
+  failure?: string
+}
+
+export type EmbeddedAudio = State & {
+  /** Reads the file's tracks, once. */
+  request: () => void
+  choose: (id: number) => void
+}
+
+/** Only a file this page may read: never a playlist, a data or blob URL. */
+function readable(source: Source) {
+  if (HLS.test(source.url)) return undefined
+  try {
+    const url = new URL(source.url, location.href)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+      ? url.href
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** What the browser plays of an MKV: its first track. */
+const direct = (tracks: readonly EmbeddedTrack[]) => tracks[0]?.id
+
+async function trial(file: EmbeddedFile, id: number, time: number) {
+  const element = document.createElement('video')
+  element.muted = true
+  element.preload = 'auto'
+  try {
+    const playback = await file.play(element, id, time)
+    playback.stop()
+  } finally {
+    element.removeAttribute('src')
+    element.load()
+  }
+}
+
+const EMPTY: State = { tracks: [] }
+
+/** One file on one element: its tracks, the one that plays and a switch. */
+class EmbeddedSession {
+  state: State = EMPTY
+  private file?: Promise<EmbeddedFile | undefined>
+  private playback?: EmbeddedPlayback
+  /** The element's own file, put back when a switch fails. */
+  private original?: string
+  private stopGuard?: () => void
+  private stopped = false
+
+  constructor(
+    private readonly url: string | undefined,
+    private readonly video: HTMLVideoElement | null,
+    private readonly tell: (notice: string) => void,
+    private readonly changed: (session: EmbeddedSession, state: State) => void,
+  ) {}
+
+  /** A session stopped says nothing: the page shows another one's state. */
+  private set(change: Partial<State>) {
+    if (this.stopped) return
+    this.state = { ...this.state, ...change }
+    this.changed(this, this.state)
+  }
+
+  request = () => {
+    const { url } = this
+    if (!url || this.file) return
+    const file = import('./embedded-audio-stream')
+      .then((stream) => stream.inspect(url))
+      .catch(() => undefined)
+    this.file = file
+    void file.then((read) => {
+      if (this.file !== file) return read?.dispose()
+      if (read) this.set({ tracks: read.tracks, playing: direct(read.tracks) })
+    })
+  }
+
+  /** A failure of our stream must not start the player's recovery: the
+   * element gets its own file back instead. */
+  private guard(video: HTMLVideoElement) {
+    const failed = (event: Event) => {
+      event.stopImmediatePropagation()
+      this.set({ failure: RESTORED })
+      this.restore(video)
+    }
+    video.addEventListener('error', failed, true)
+    this.stopGuard = () => video.removeEventListener('error', failed, true)
+  }
+
+  /** Gives the element its own file back where it was. */
+  private restore(video: HTMLVideoElement) {
+    this.playback?.stop()
+    this.playback = undefined
+    this.stopGuard?.()
+    this.stopGuard = undefined
+    if (this.original) video.src = this.original
+    this.set({ playing: direct(this.state.tracks) })
+  }
+
+  choose = (id: number) => {
+    const { video, file } = this
+    const { tracks, playing, switching } = this.state
+    if (!video || !file || id === playing || switching !== undefined) return
+    this.set({ failure: undefined, switching: id })
+    if (this.original === undefined)
+      this.original = video.currentSrc || video.getAttribute('src') || ''
+    const track = tracks.find((item) => item.id === id)
+    void this.attempt(video, file, id)
+      .then(() => {
+        this.set({ playing: id })
+        if (track && this.file === file)
+          this.tell(
+            switchNotice({ kind: 'audio', label: embeddedLabel(track) }),
+          )
+      })
+      .catch((error: unknown) => {
+        const reason = (error as { reason?: SwitchFailure }).reason
+        this.set({
+          failure:
+            error instanceof Restored ? RESTORED : FAILURES[reason ?? 'format'],
+        })
+      })
+      .finally(() => this.set({ switching: undefined }))
+  }
+
+  private async attempt(
+    video: HTMLVideoElement,
+    reading: Promise<EmbeddedFile | undefined>,
+    id: number,
+  ) {
+    const file = await reading
+    if (!file) throw new Error('Unreadable file')
+    if (id === direct(this.state.tracks)) return this.restore(video)
+    const time = video.currentTime
+    await trial(file, id, time)
+    // Stopped meanwhile: the element is no longer ours.
+    if (this.file !== reading) return
+    // The element on screen leaves the file that played from here on.
+    this.playback?.stop()
+    this.playback = undefined
+    this.stopGuard?.()
+    this.guard(video)
+    try {
+      this.playback = await file.play(video, id, time, () => {
+        this.set({ failure: RESTORED })
+        this.restore(video)
+      })
+    } catch {
+      this.restore(video)
+      throw new Restored('Embedded audio switch failed on screen')
+    }
+  }
+
+  /** Stops the stream and the reads; a new start reads the file again. */
+  resume() {
+    this.stopped = false
+  }
+
+  stop() {
+    this.stopped = true
+    this.stopGuard?.()
+    this.stopGuard = undefined
+    this.playback?.stop()
+    this.playback = undefined
+    void this.file?.then((file) => file?.dispose())
+    this.file = undefined
+    this.state = EMPTY
+  }
+}
+
+export function useEmbeddedAudio(
+  video: HTMLVideoElement | null,
+  source: Source,
+  tell: (notice: string) => void,
+): EmbeddedAudio {
+  const url = readable(source)
+  const [shown, show] = useState<{ session?: EmbeddedSession; state: State }>({
+    state: EMPTY,
+  })
+  const session = useMemo(
+    () =>
+      new EmbeddedSession(url, video, tell, (from, state) =>
+        show({ session: from, state }),
+      ),
+    [url, video, tell],
+  )
+  useEffect(() => {
+    session.resume()
+    return () => session.stop()
+  }, [session])
+  const state = shown.session === session ? shown.state : EMPTY
+  return { ...state, request: session.request, choose: session.choose }
+}
