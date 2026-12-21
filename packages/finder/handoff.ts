@@ -22,7 +22,13 @@ function playPath({ film, season, episode }: Target) {
   )
 }
 /** An Android intent that opens `uri` in `app`, or this page without it. */
-function intent(uri: string, app: string, page: string, hash = 'player') {
+function intent(
+  uri: string,
+  app: string,
+  page: string,
+  hash = 'player',
+  extras = '',
+) {
   const fallback = new URL(page)
   fallback.hash = hash
   const scheme = uri.slice(0, uri.indexOf(':'))
@@ -35,6 +41,7 @@ function intent(uri: string, app: string, page: string, hash = 'player') {
     scheme +
     type +
     (app ? ';package=' + app : '') +
+    extras +
     ';S.browser_fallback_url=' +
     encodeURIComponent(fallback.href) +
     ';end'
@@ -45,17 +52,67 @@ const finderApp = (page: string) =>
     ? 'cloud.temestudo.finder.fixture'
     : 'cloud.temestudo.finder'
 
+export type PlaybackResume = {
+  position: number
+  subtitleUrl?: string
+  subtitles?: string | null
+}
+
+function parsed(url: string, page?: string) {
+  try {
+    return new URL(url, page)
+  } catch {
+    return null
+  }
+}
+
+function vlcExtras(
+  { position, subtitleUrl, subtitles }: PlaybackResume,
+  page: string,
+) {
+  let extras =
+    Number.isSafeInteger(position) && position > 0
+      ? ';l.position=' + position
+      : ''
+  if (subtitleUrl && subtitles !== null) {
+    const url = parsed(subtitleUrl, page)
+    if (
+      url &&
+      url.origin === new URL(page).origin &&
+      /^\/api\/legendas\/[a-f0-9]{32}\.vtt$/.test(url.pathname)
+    )
+      extras +=
+        ';S.subtitles_location=' + encodeURIComponent(url.origin + url.pathname)
+  }
+  return extras
+}
+
 export function playbackLinks(
   target: Target,
   url: string,
   agent = navigator.userAgent,
   page = location.href,
+  resume?: PlaybackResume,
 ) {
+  const media = parsed(url)
+  if (
+    !media ||
+    !/^https?:\/\/[^#]+$/i.test(url) ||
+    media.username ||
+    media.password
+  )
+    return []
   if (!/Android/i.test(agent))
     return [{ label: 'Abrir no VLC', href: 'vlc://' + url }]
   const vlc = {
     label: 'Abrir no VLC',
-    href: intent(url, 'org.videolan.vlc', page),
+    href: intent(
+      url,
+      'org.videolan.vlc',
+      page,
+      'player',
+      resume && vlcExtras(resume, page),
+    ),
   }
   if (/\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i.test(agent))
     return [vlc]

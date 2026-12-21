@@ -107,7 +107,7 @@ export default defineConfig({
                 // import screens together instead of repeating their imports.
                 {
                   name: 'account-pages',
-                  test: /\/ui\/(?:my-taste-page|link-weight-preview)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
+                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -154,9 +154,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Pairing and Casa management both render the household UI.
+                  // New sessions already import the Casa UI alongside its preset form.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -258,6 +258,13 @@ export default defineConfig({
                   test: /\/routes\/explorar\.tsx\?/,
                   priority: 5,
                   includeDependenciesRecursively: true,
+                },
+                // Lists and moderation use the profile controls alone. The
+                // profile routes and people UI already import each other.
+                {
+                  name: 'profile-controls',
+                  test: /\/ui\/profile\.tsx$/,
+                  priority: 2,
                 },
                 {
                   name: 'profiles',
