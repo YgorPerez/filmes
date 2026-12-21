@@ -120,6 +120,8 @@ async function clipServer(file: string, duration: number) {
     url: `http://localhost:${port}/clip.mkv`,
     size,
     state,
+    /** Connections the browser still holds to the source. */
+    connections: () => sockets.size,
     /** Bytes that had left by `at` (epoch ms). */
     servedBy: (at: number) =>
       timeline.findLast(([time]) => time <= at)?.[1] ?? 0,
@@ -510,15 +512,17 @@ async function dropped(
   return recovered
 }
 
-/** Leaving the film stops the transfer: nothing is open and no byte leaves
- * after a moment. */
+/** Leaving the film stops the transfer: every response ends, then the
+ * browser closes every connection to the source, so no byte can leave. */
 async function leave(page: Page, clip: ClipServer) {
   await page.goto('/')
   await expect.poll(() => clip.state.open, { timeout: 10_000 }).toBe(0)
   const served = clip.state.served
-  await page.waitForTimeout(3000)
+  const requests = clip.state.requests
+  // An idle keep-alive connection closes by the server's own timeout.
+  await expect.poll(() => clip.connections(), { timeout: 15_000 }).toBe(0)
   expect(clip.state.served).toBe(served)
-  expect(clip.state.open).toBe(0)
+  expect(clip.state.requests).toBe(requests)
 }
 
 function report(info: TestInfo, name: string, result: object) {
