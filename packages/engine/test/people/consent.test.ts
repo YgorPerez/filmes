@@ -1,8 +1,10 @@
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   accountConsent,
   accountLogin,
   giveConsent,
+  publicProfile,
   signIn,
   TERMS,
 } from '../../src/index.ts'
@@ -29,13 +31,19 @@ describe('the sign-up step', () => {
     expect(await fixture.ok(accountConsent(lia.account))).toEqual({
       person: 'lia',
       name: 'Lia',
-      missing: ['adult', 'terms'],
+      missing: ['adult', 'terms', 'visibility'],
       adultOn: null,
       terms: null,
+      visibilityOn: null,
     })
 
     await fixture.ok(
-      giveConsent({ account: lia.account, adult: true, terms: TERMS.version }),
+      giveConsent({
+        account: lia.account,
+        adult: true,
+        terms: TERMS.version,
+        visibility: 'public',
+      }),
     )
 
     expect(await fixture.ok(accountLogin(lia.account))).toMatchObject({
@@ -45,6 +53,7 @@ describe('the sign-up step', () => {
       missing: [],
       adultOn: '2026-11-20',
       terms: { version: TERMS.version, on: '2026-11-20' },
+      visibilityOn: '2026-11-20',
     })
     const again = await signedUp(fixture, 'lia@example.org')
     expect(again.consentPending).toBe(false)
@@ -70,9 +79,22 @@ describe('the sign-up step', () => {
   })
 
   test.each([
-    [{ adult: false, terms: TERMS.version }, 'adult_required'],
-    [{ adult: true, terms: 0 }, 'terms_required'],
-    [{ adult: true, terms: TERMS.version + 1 }, 'terms_required'],
+    [
+      { adult: false, terms: TERMS.version, visibility: 'public' as const },
+      'adult_required',
+    ],
+    [
+      { adult: true, terms: 0, visibility: 'public' as const },
+      'terms_required',
+    ],
+    [
+      { adult: true, terms: TERMS.version + 1, visibility: 'private' as const },
+      'terms_required',
+    ],
+    [
+      { adult: true, terms: TERMS.version, visibility: null },
+      'visibility_required',
+    ],
   ])('refuses %j: %s, and records nothing', async (answers, reason) => {
     const fixture = useFixture()
     const lia = await signedUp(fixture, 'lia@example.org')
@@ -86,7 +108,7 @@ describe('the sign-up step', () => {
       output: { error: { code: 'invalid_usage', reason } },
     })
     expect(await fixture.ok(accountConsent(lia.account))).toMatchObject({
-      missing: ['adult', 'terms'],
+      missing: ['adult', 'terms', 'visibility'],
     })
   })
 
@@ -96,11 +118,105 @@ describe('the sign-up step', () => {
     expect(await fixture.ok(accountConsent('nobody'))).toBeNull()
     expect(
       await fixture.run(
-        giveConsent({ account: 'nobody', adult: true, terms: TERMS.version }),
+        giveConsent({
+          account: 'nobody',
+          adult: true,
+          terms: TERMS.version,
+          visibility: 'public',
+        }),
       ),
     ).toMatchObject({
       exitCode: 2,
       output: { error: { code: 'invalid_usage' } },
+    })
+  })
+})
+
+// The Visibilidade of the Perfil (#2535): no default. She picks a public or a
+// private Perfil, and the one choice sets the Perfil and her Histórico.
+const beforeTheChoice = (fixture: Fixture, account: string) => {
+  const db = new DatabaseSync(fixture.usersDb)
+  try {
+    db.prepare('UPDATE accounts SET visibility_on = NULL WHERE id = ?').run(
+      account,
+    )
+  } finally {
+    db.close()
+  }
+}
+
+describe('the visibility choice of the sign-up step', () => {
+  const profileOf = (fixture: Fixture, person: string) =>
+    fixture.ok(publicProfile({ handle: person, viewer: person }))
+
+  test.each([
+    ['public' as const, { public: true, showHistory: true }],
+    ['private' as const, { public: false, showHistory: false }],
+  ])(
+    'a %s Perfil sets the Perfil and the Histórico together',
+    async (choice, profile) => {
+      const fixture = useFixture()
+      const lia = await signedUp(fixture, 'lia@example.org')
+
+      await fixture.ok(
+        giveConsent({
+          account: lia.account,
+          adult: true,
+          terms: TERMS.version,
+          visibility: choice,
+        }),
+      )
+
+      expect(await profileOf(fixture, 'lia')).toMatchObject(profile)
+      // A private Perfil is no one else's to see.
+      const seen = await fixture.run(
+        publicProfile({ handle: 'lia', viewer: null }),
+      )
+      expect(seen.exitCode === 0).toBe(choice === 'public')
+    },
+  )
+
+  test('a Conta that accepted the Termos before the choice is asked only the choice', async () => {
+    const fixture = useFixture()
+    const lia = await signedUp(fixture, 'lia@example.org')
+    await fixture.ok(
+      giveConsent({
+        account: lia.account,
+        adult: true,
+        terms: TERMS.version,
+        visibility: 'public',
+      }),
+    )
+    // As a Conta of before #2535: her age and the Termos, and no choice.
+    beforeTheChoice(fixture, lia.account)
+    expect(await fixture.ok(accountLogin(lia.account))).toBeNull()
+    expect(await fixture.ok(accountConsent(lia.account))).toMatchObject({
+      missing: ['visibility'],
+      visibilityOn: null,
+    })
+
+    // Her age and the Termos stay given: only the choice is required.
+    await fixture.ok(
+      giveConsent({
+        account: lia.account,
+        adult: false,
+        terms: 0,
+        visibility: 'private',
+      }),
+    )
+
+    expect(await fixture.ok(accountLogin(lia.account))).toMatchObject({
+      person: 'lia',
+    })
+    expect(await fixture.ok(accountConsent(lia.account))).toMatchObject({
+      missing: [],
+      adultOn: '2026-11-20',
+      terms: { version: TERMS.version, on: '2026-11-20' },
+      visibilityOn: '2026-11-20',
+    })
+    expect(await profileOf(fixture, 'lia')).toMatchObject({
+      public: false,
+      showHistory: false,
     })
   })
 })

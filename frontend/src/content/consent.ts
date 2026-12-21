@@ -8,7 +8,7 @@ import { TERMS } from './terms'
 
 export type ConsentStepPage = {
   readonly name: string
-  readonly missing: readonly ('adult' | 'terms')[]
+  readonly missing: readonly ('adult' | 'terms' | 'visibility')[]
   /** The version of the Termos the form accepts. */
   readonly terms: number
 }

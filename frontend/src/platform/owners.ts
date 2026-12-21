@@ -18,6 +18,8 @@ import {
   accountConsent,
   giveConsent,
   type AccountConsent,
+  type GiveConsentInput,
+  type ProfileChoice,
   signIn,
   type Outcome,
   type SignIn,
@@ -192,7 +194,10 @@ export interface AccountDirectory {
   /** The sign-up step of an account (#2534): what it still has to give. */
   consent(account: string): Promise<AccountConsent | null>
   /** Records the step: whether the engine took it. */
-  giveConsent(account: string, adult: boolean, terms: number): Promise<boolean>
+  giveConsent(
+    account: string,
+    answers: Omit<GiveConsentInput, 'account'>,
+  ): Promise<boolean>
 }
 
 /** The value of an engine run, or null with the error in the log. */
@@ -218,8 +223,8 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
       valueOr(await engine.run(accountIdByEmail(email))),
     consent: async (account) =>
       valueOr(await engine.run(accountConsent(account))),
-    giveConsent: async (account, adult, terms) =>
-      (await engine.run(giveConsent({ account, adult, terms }))).exitCode === 0,
+    giveConsent: async (account, answers) =>
+      (await engine.run(giveConsent({ account, ...answers }))).exitCode === 0,
   }
 }
 
@@ -786,6 +791,11 @@ function clientMetadata(text: string | null) {
 }
 
 type SignedAccount = Extract<SignIn, { kind: 'account' }>
+
+/** `/aceite`'s "perfil" field (#2535): "Perfil público" or "Perfil
+ * privado"; null for none, or anything else. */
+const profileChoice = (field: string | null): ProfileChoice | null =>
+  field === 'publico' ? 'public' : field === 'privado' ? 'private' : null
 
 /** The account the MCP connector's login gives a code to, or why not, as
  * the OAuth error and its description. */
@@ -1998,7 +2008,7 @@ export class Auth {
     return consent && consent.missing.length > 0 ? consent : null
   }
 
-  /** `/aceite`'s form (#2534): every box ticked records the step and goes
+  /** `/aceite`'s form (#2534): every choice it asks records the step and goes
    * on to the page she came for; one missing comes back to the page. */
   private async consent(request: Request) {
     const session = this.verifiedSession(request)
@@ -2009,11 +2019,11 @@ export class Auth {
     const text = await readBody(request)
     const form = new URLSearchParams(text ?? '')
     const back = loginBack(form.get('voltar'))
-    const given = await this.options.accounts.giveConsent(
-      account,
-      form.get('adulto') === 'sim',
-      form.get('aceito') === 'sim' ? Number(form.get('termos')) : 0,
-    )
+    const given = await this.options.accounts.giveConsent(account, {
+      adult: form.get('adulto') === 'sim',
+      terms: form.get('aceito') === 'sim' ? Number(form.get('termos')) : 0,
+      visibility: profileChoice(form.get('perfil')),
+    })
     return given ? redirect(back ?? '/') : redirect(consentPath(back, 'faltou'))
   }
 

@@ -1759,6 +1759,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: the sign-up step (#2534).
   adult_required: 'indisponivel',
   terms_required: 'indisponivel',
+  visibility_required: 'indisponivel',
   // Not met on create: closing a Perfil not her own (#591).
   not_self: 'indisponivel',
   // Not met on create: a Lista over its films (#595).

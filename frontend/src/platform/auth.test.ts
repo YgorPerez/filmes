@@ -102,11 +102,14 @@ describe('auth', () => {
   }
 
   /** An engine with `data` as filmes-dados and its own users.sqlite. */
-  function engineOver(data: string) {
+  function engineOver(
+    data: string,
+    usersDb = join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite'),
+  ) {
     const engine = makeEngine({
       FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
       FILMES_DADOS: data,
-      FILMES_USERS_DB: join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite'),
+      FILMES_USERS_DB: usersDb,
       FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
     })
     onTestFinished(() => engine.dispose())
@@ -152,6 +155,8 @@ describe('auth', () => {
       now?: () => number
       /** The sign-up step left to her, as the app does (#2534). */
       step?: boolean
+      /** Where the engine keeps users.sqlite. */
+      usersDb?: string
     } = {},
   ) {
     let identity: Identity | 'down' = {
@@ -160,7 +165,7 @@ describe('auth', () => {
     }
     const google = fakeGoogle(options.identity ?? (() => identity))
     const data = options.data ?? dataCopy()
-    const engine = engineOver(data)
+    const engine = engineOver(data, options.usersDb)
     const databasePath = join(
       mkdtempSync(join(tmpdir(), 'auth-')),
       'auth.sqlite',
@@ -270,6 +275,7 @@ describe('auth', () => {
       session,
       owner,
       setIdentity: (next: Identity | 'down') => (identity = next),
+      engine,
     }
   }
 
@@ -326,6 +332,13 @@ describe('auth', () => {
     })
   })
 
+  /** Her Perfil's switches, as her file keeps them. */
+  const profileOf = async (engine: Engine, person: string) => {
+    const people = await engine.run(readPeople)
+    if (people.exitCode !== 0) throw new Error('no people')
+    return people.output.find((each) => each.slug === person)?.profile
+  }
+
   /** `/aceite`'s form, posted with `body` from `origin` (#2534). */
   const accept = (
     request: ReturnType<typeof setup>['request'],
@@ -345,9 +358,8 @@ describe('auth', () => {
 
   describe('the sign-up step (#2534)', () => {
     it('sends a new login to the step, and lets her in once she gives it', async () => {
-      const { request, googleReturn, session, owner, auth, login } = setup({
-        step: true,
-      })
+      const { request, googleReturn, session, owner, auth, login, engine } =
+        setup({ step: true })
       const start = (await request('/auth/google?voltar=/filme/tt0000001'))!
       const back = (await googleReturn(start))!
       expect(back.headers.get('location')).toBe(
@@ -358,10 +370,10 @@ describe('auth', () => {
       const asHer = new Request(ORIGIN, { headers: { cookie } })
       expect(await auth.pendingConsent(asHer)).toMatchObject({
         person: 'bruno',
-        missing: ['adult', 'terms'],
+        missing: ['adult', 'terms', 'visibility'],
       })
 
-      const all = `adulto=sim&aceito=sim&termos=${TERMS.version}&voltar=%2Ffilme%2Ftt0000001`
+      const all = `adulto=sim&aceito=sim&termos=${TERMS.version}&perfil=privado&voltar=%2Ffilme%2Ftt0000001`
       expect(
         (await accept(request, cookie, all, 'https://evil.test'))!.status,
       ).toBe(403)
@@ -369,7 +381,15 @@ describe('auth', () => {
         (await accept(
           request,
           cookie,
-          `adulto=sim&termos=${TERMS.version}&voltar=%2Ffilme%2Ftt0000001`,
+          `adulto=sim&termos=${TERMS.version}&perfil=publico&voltar=%2Ffilme%2Ftt0000001`,
+        ))!.headers.get('location'),
+      ).toBe('/aceite?voltar=%2Ffilme%2Ftt0000001&recusa=faltou')
+      // Nothing chosen for her: no Visibilidade, no step.
+      expect(
+        (await accept(
+          request,
+          cookie,
+          `adulto=sim&aceito=sim&termos=${TERMS.version}&voltar=%2Ffilme%2Ftt0000001`,
         ))!.headers.get('location'),
       ).toBe('/aceite?voltar=%2Ffilme%2Ftt0000001&recusa=faltou')
       expect(await owner(cookie)).toBeNull()
@@ -379,8 +399,46 @@ describe('auth', () => {
       ).toBe('/filme/tt0000001')
       expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
       expect(await auth.pendingConsent(asHer)).toBeNull()
+      // "Perfil privado" closed the Perfil and the Histórico.
+      expect(await profileOf(engine, 'bruno')).toEqual({
+        public: false,
+        showHistory: false,
+      })
       // Her next login goes straight in.
       expect((await login())!.headers.get('location')).toBe('/')
+    })
+
+    it('asks a Conta of before the Visibilidade only it, and keeps her age and Termos', async () => {
+      const usersDb = join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite')
+      const { request, session, owner, auth, login, engine } = setup({
+        step: true,
+        usersDb,
+      })
+      const cookie = session((await login())!)!
+      const all = `adulto=sim&aceito=sim&termos=${TERMS.version}&perfil=privado`
+      expect(
+        (await accept(request, cookie, all))!.headers.get('location'),
+      ).toBe('/')
+      // As a Conta that gave the step before #2535.
+      const db = new DatabaseSync(usersDb)
+      db.prepare('UPDATE accounts SET visibility_on = NULL').run()
+      db.close()
+      const asHer = new Request(ORIGIN, { headers: { cookie } })
+      expect(await auth.pendingConsent(asHer)).toMatchObject({
+        missing: ['visibility'],
+      })
+
+      // The page asks only the choice: nothing else is posted.
+      expect(
+        (await accept(request, cookie, 'perfil=publico'))!.headers.get(
+          'location',
+        ),
+      ).toBe('/')
+      expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
+      expect(await profileOf(engine, 'bruno')).toEqual({
+        public: true,
+        showHistory: true,
+      })
     })
 
     it('refuses the MCP connector until she gives the step on the site', async () => {
@@ -1043,7 +1101,7 @@ describe('owners', () => {
           origin: ORIGIN,
           'content-type': 'application/x-www-form-urlencoded',
         },
-        body: `adulto=sim&aceito=sim&termos=${TERMS.version}`,
+        body: `adulto=sim&aceito=sim&termos=${TERMS.version}&perfil=publico`,
       }),
     )
     expect(accepted!.headers.get('location')).toBe('/')

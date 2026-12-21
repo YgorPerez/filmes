@@ -195,6 +195,7 @@ const ERROR_REASONS = [
   // 18 or older, or did not accept the Termos in force.
   'adult_required',
   'terms_required',
+  'visibility_required',
   // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
   // Conta that is no admin, a target of no known kind, a reason not in the
   // list, "other" with no text, a text too long.
