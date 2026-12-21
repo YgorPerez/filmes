@@ -1,7 +1,9 @@
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
   accountShelves,
+  castVotes,
   makeEngine,
+  recommendSession,
   tvPosition,
   watchlistAdd,
 } from '../../src/index.ts'
@@ -58,4 +60,39 @@ test('a reload costs no computation, a playback position neither, and a new watc
   expect(added.exitCode).toBe(0)
   await home.load('bruno')
   expect(home.computed()).toBe(2)
+})
+
+test('a Session of others costs no computation, and each change in hers does', async () => {
+  const home = homeEngine(useFixture().vars)
+  const open = async (attendees: string[]) => {
+    const [owner = ''] = attendees
+    const outcome = await home.engine.run(recommendSession({ attendees }), {
+      owner,
+    })
+    if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+    const { session, films } = outcome.output
+    return { owner, session: session.id, film: films[0]!.id }
+  }
+  const swipeNo = async (on: Awaited<ReturnType<typeof open>>) => {
+    const voted = await home.engine.run(
+      castVotes({
+        session: on.session,
+        person: on.owner,
+        version: 1,
+        votes: [{ film: on.film, vote: 'no' }],
+      }),
+      { owner: on.owner },
+    )
+    expect(voted.exitCode).toBe(0)
+  }
+  await home.load('bruno')
+  await swipeNo(await open(['iara', 'teo']))
+  await home.load('bruno')
+  expect(home.computed()).toBe(1)
+  const hers = await open(['bruno', 'teo'])
+  await home.load('bruno')
+  expect(home.computed()).toBe(2)
+  await swipeNo(hers)
+  await home.load('bruno')
+  expect(home.computed()).toBe(3)
 })

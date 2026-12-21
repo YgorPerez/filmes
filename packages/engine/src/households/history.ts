@@ -56,6 +56,7 @@ import {
   sharedRead,
 } from '../runtime/Run.ts'
 import {
+  attendedSessions,
   listSessions,
   OpeningTv,
   type RecommendSessionRequest,
@@ -1011,7 +1012,9 @@ const tasteOf = (viewer: Person) => {
 
 /** The same eligible rows as the Casa, plus the page totals the site needs.
  * One computation per Pessoa and day while her taste is the same (#2632):
- * the loads that ask meanwhile wait for it, and a reload reads it back. */
+ * the loads that ask meanwhile wait for it, and a reload reads it back.
+ * Of the Sessions, only those she is or was in count: a Voto in one of
+ * strangers leaves her rows alone. */
 export const accountShelves = Effect.fnUntraced(function* (person: string) {
   const viewer = yield* resolvePerson(person)
   const slug = viewer.slug
@@ -1020,7 +1023,11 @@ export const accountShelves = Effect.fnUntraced(function* (person: string) {
     [slug, tasteOf(viewer)],
     accountRows(viewer),
     {
-      scope: { catalog: true, sessions: true, others: [slug] },
+      scope: {
+        catalog: true,
+        sessions: yield* attendedSessions(slug),
+        others: [slug],
+      },
       perViewer: false,
       clone: false,
     },
