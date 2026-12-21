@@ -123,8 +123,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val csv = CsvPicker(worker)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
+        context.addActivityEventListener(csv)
         context.addActivityEventListener(playback)
         if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
@@ -133,6 +135,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     override fun invalidate() {
+        reactApplicationContext.removeActivityEventListener(csv)
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
@@ -307,6 +310,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 "{}"
             }
             else -> error("Unsupported page request")
+        }
+    }
+
+    @ReactMethod fun exportCsv(person: String, format: String, paired: Boolean, promise: Promise) {
+        reactApplicationContext.runOnUiQueueThread {
+            csv.choose(reactApplicationContext.currentActivity, CsvExport(person, format), promise::resolve) {
+                val body = JSONObject().put("person", person).put("format", format)
+                val token = store.deviceToken()
+                when {
+                    paired && token != null -> requests.request("administrar", token, body.put("action", "exportar").toString())
+                    !paired && !reactApplicationContext.isTelevision() -> account.exportCsv(body)
+                    else -> 403 to ""
+                }
+            }
         }
     }
 

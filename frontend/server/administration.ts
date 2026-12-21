@@ -1,3 +1,4 @@
+import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
 import {
   claimLinkState,
@@ -461,11 +462,35 @@ async function run(
   }
   const approved = memberApproval(entry, includes)
   if (!approved) return forbidden()
-  if (entry.personal && entry.personal !== approved.owner.person) {
-    if (!includes(entry.personal)) return forbidden()
-    return keeperPin(entry, approved, entry.personal, body)
-  }
+  if (entry.personal && entry.personal !== approved.owner.person)
+    return keeperPin(entry, approved, entry.personal, body, includes)
+  if (body.action === 'exportar')
+    return exportCsv(entry, approved, body, profiles)
   return execute(state, engine, entry, approved, id, body)
+}
+
+async function exportCsv(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  profiles: readonly { person: string; locked?: boolean }[],
+) {
+  if (
+    !entry.confirmed ||
+    !entry.personal ||
+    body.person !== entry.personal ||
+    !profiles.some((p) => p.person === entry.personal && !p.locked)
+  )
+    return forbidden()
+  entry.proof = newProof()
+  const result = await personCsv(
+    approved.authorized,
+    approved.account,
+    entry.personal,
+    body,
+    entry.proof,
+  )
+  return approved.active() ? result : forbidden()
 }
 
 async function execute(
@@ -708,7 +733,9 @@ async function keeperPin(
   approved: Approved,
   person: string,
   body: Body,
+  includes: (person: string) => boolean,
 ) {
+  if (!includes(person)) return forbidden()
   const { authorized, owner, active } = approved
   const change = keeperChange(approved, person, body)
   if (!change) return forbidden()
