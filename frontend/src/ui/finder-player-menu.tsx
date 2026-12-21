@@ -1,3 +1,4 @@
+import type { Source } from '@filmes/finder/web-player'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from './ds/icons'
 import { Choices, PanelFrame, type PanelGroup } from './finder-player-panel'
@@ -79,6 +80,7 @@ function menuKeys(
 ) {
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
+    if (target instanceof HTMLSelectElement) return
     if (view() !== undefined) {
       if (event.key !== 'ArrowLeft' && event.key !== 'Backspace') return
       event.preventDefault()
@@ -91,7 +93,9 @@ function menuKeys(
       target.click()
     } else if (step) {
       const items = [
-        ...dialog.querySelectorAll<HTMLElement>('button,a[href]'),
+        ...dialog.querySelectorAll<HTMLElement>(
+          'button:enabled,a[href],select',
+        ),
       ].filter(visible)
       event.preventDefault()
       items[items.indexOf(target) + step]?.focus()
@@ -177,4 +181,67 @@ export function PlayerMenu({
       </div>
     </PanelFrame>
   )
+}
+
+export function EpisodeMenu({
+  source,
+  advance,
+  onClose,
+}: {
+  source: Pick<Source, 'seasonEpisodes' | 'allEpisodes'>
+  advance?: (episode: string) => void
+  onClose: () => void
+}) {
+  const items = source.allEpisodes ?? source.seasonEpisodes ?? []
+  const seasons = [...new Set(items.map((item) => item.season))]
+  const [season, setSeason] = useState(
+    items.find((item) => item.current)?.season ?? seasons[0],
+  )
+  const rows: MenuRow[] = []
+  if (seasons.length > 1)
+    rows.push({
+      label: 'Temporada',
+      render: () => (
+        <select
+          aria-label="Temporada"
+          className="min-h-11 rounded-sm bg-lifted px-2 text-body-m"
+          value={season}
+          onChange={(event) => {
+            event.currentTarget.focus()
+            setSeason(Number(event.currentTarget.value))
+          }}
+        >
+          {seasons.map((number) => (
+            <option key={number} value={number}>
+              Temporada {number}
+            </option>
+          ))}
+        </select>
+      ),
+    })
+  for (const item of items) {
+    if (item.season !== season) continue
+    const unavailable = 'unavailable' in item && item.unavailable === true
+    rows.push({
+      label: item.label,
+      value: unavailable ? 'Indisponível' : undefined,
+      icon: item.current && <Icon name="check" size={20} />,
+      render: ({ className, children }) => (
+        <button
+          type="button"
+          className={className}
+          disabled={unavailable}
+          data-disabled={unavailable || undefined}
+          aria-current={item.current}
+          onClick={() => {
+            onClose()
+            if (!item.current) advance?.(item.episode)
+          }}
+        >
+          {children}
+        </button>
+      ),
+    })
+  }
+  return <PlayerMenu title="Episódios" rows={rows} onClose={onClose} />
 }

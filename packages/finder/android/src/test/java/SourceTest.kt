@@ -1021,9 +1021,10 @@ class SourceTest {
     private fun pickEpisode() {
         val episodes = org.json.JSONArray("""[
             {"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true},
-            {"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}
+            {"episode":"tt9050714","season":3,"number":1,"title":"Verão","code":"T3E1","label":"T3E1 · Verão","current":false},
+            {"episode":"tt9050715","season":3,"number":2,"title":"Fim","code":"T3E2","label":"T3E2 · Fim","current":false,"unavailable":true}
         ]""")
-        intent.putExtra("post", true).putExtra("source", source(1).put("seasonEpisodes", episodes).toString())
+        intent.putExtra("post", true).putExtra("source", source(1).put("allEpisodes", episodes).toString())
         openEpisode()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
@@ -1032,10 +1033,16 @@ class SourceTest {
         assertTrue(bar("Episódios").isShown)
         bar("Episódios").performClick()
         assertTrue(shownButton("T2E1 · Inverno").isSelected)
+        shownButton("›").performClick()
+        assertFalse(shownButton("T3E2 · Fim · Indisponível").isEnabled)
+        assertEquals(13000L, player.currentPosition)
+        closePanel()
+        bar("Episódios").performClick()
         shownButton("T2E1 · Inverno").performClick()
         assertEquals(1, phone.resolutions)
         bar("Episódios").performClick()
-        shownButton("T2E2 · Verão").performClick()
+        shownButton("›").performClick()
+        shownButton("T3E1 · Verão").performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
         val saved = phone.posts.single { it.first == "posicao" && it.second.has("position") }.second
