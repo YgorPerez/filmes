@@ -315,7 +315,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aFilmResumesOnMedia3WithTheChoosersLanguages() {
         intent.putExtra("post", true)
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
@@ -327,7 +327,7 @@ class SourceTest {
         assertTrue(screen.allViews.none { it is android.widget.VideoView || it is android.widget.MediaController })
         assertEquals("https://fixture.test/1", player.url)
         assertEquals(42000L, player.currentPosition)
-        assertTrue(player.playWhenReady)
+        assertTrue(openedPlayback!!.playWhenReady)
         fun tracks(mime: String, vararg languages: String): Tracks.Group {
             val group = TrackGroup(*languages.map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }.toTypedArray())
             return Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
