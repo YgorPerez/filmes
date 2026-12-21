@@ -29,7 +29,7 @@ import type {
 } from './social-views.ts'
 
 /** A Sessão in a list (#2172). */
-export type SessionListed = { id: string; date: string }
+export type SessionListed = { id: string; date: string; active?: string[] }
 
 type SessionAction = 'sessao-votar' | 'sessao-hoje' | 'sessao-pedir'
 

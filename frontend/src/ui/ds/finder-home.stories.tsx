@@ -107,11 +107,41 @@ export const TrailerOnRequest: Story = {
   },
 }
 
-/** A group: the group's recommendation is Para você. */
+export const Active: Story = {
+  args: {
+    attendees: ['Iara', 'Teo'],
+    rows: homeRows({
+      shelves,
+      unfinished,
+      chooser: 'Iara',
+      group: films.slice(2),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: 'Sessão em andamento' }),
+    ).toBeVisible()
+    await expect(page.getByText('Iara e Teo')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+    await expect(
+      page
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.textContent)
+        .slice(0, 3),
+    ).toEqual([
+      'Sessão em andamento',
+      'Continuar assistindo · Iara',
+      'Para vocês',
+    ])
+  },
+}
+
+/** The group's recommendation without an active session. */
 export const Group: Story = {
   args: {
     heading: 'Sugestões para Iara e Teo',
-    rows: homeRows({ shelves, group: films.slice(2) }),
+    rows: homeRows({ shelves, chooser: 'Iara', group: films.slice(2) }),
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)

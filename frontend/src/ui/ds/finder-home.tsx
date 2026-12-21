@@ -1,6 +1,6 @@
 import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
-  heroRow,
+  homeFeature,
   trailerAutoplay,
   trailerEmbed,
   type HomeRow,
@@ -167,7 +167,7 @@ function HeroActions({
   film: HomeFilm
   href: string
   trailer: boolean
-  ask: (asked: boolean) => void
+  ask?: (asked: boolean) => void
 }) {
   const action = heroAction(film)
   return (
@@ -182,7 +182,7 @@ function HeroActions({
         <InlineIcon name="play" />
         {action.label}
       </a>
-      {trailer && (
+      {trailer && ask && (
         <button
           type="button"
           data-home-row={-1}
@@ -408,12 +408,14 @@ export function FinderBarActions({
 }
 
 export function FinderHome({
+  attendees,
   rows,
   href,
   heading,
   empty,
   trailerDevice,
 }: {
+  attendees?: readonly string[]
   rows: readonly HomeRow<HomeFilm>[]
   href: (id: string) => string
   /** The page's name for a screen reader: whose home it is. */
@@ -422,8 +424,8 @@ export function FinderHome({
   empty: ReactNode
   trailerDevice?: TrailerDevice
 }) {
-  const lead = heroRow(rows)
-  const hero = lead?.films[0]
+  const feature = homeFeature(rows, attendees)
+  const first = rows.find((row) => row.key === 'grupo')?.films[0]
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = home.current
@@ -437,16 +439,45 @@ export function FinderHome({
   return (
     <div ref={home} className="flex flex-col gap-6 pb-12">
       <h1 className="sr-only">{heading}</h1>
-      {lead && hero ? (
+      {feature?.kind === 'session' ? (
+        <section
+          aria-labelledby="active-session"
+          className="mx-4 mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 sm:mx-8 lg:mx-12"
+        >
+          <h2 id="active-session" className="text-title-l">
+            {feature.title}
+          </h2>
+          <p className="text-body-m text-fg-2">{feature.attendees}</p>
+          {first ? (
+            <>
+              <p className="text-title-m">{first.title}</p>
+              <HeroActions film={first} href={href(first.id)} trailer={false} />
+            </>
+          ) : (
+            empty
+          )}
+        </section>
+      ) : feature ? (
         <FinderHero
-          title={lead.title}
-          film={hero}
-          href={href(hero.id)}
+          title={feature.title}
+          film={feature.film}
+          href={href(feature.film.id)}
           trailerDevice={trailerDevice}
         />
       ) : (
         <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
       )}
+      <div className="px-4 sm:px-8 lg:px-12">
+        <a
+          data-reload
+          href="/perfis"
+          data-home-row={-1}
+          data-home-col={feature?.kind === 'recommendation' || first ? 1 : 0}
+          className={buttonClass({ variant: 'secondary', className: FOCUS })}
+        >
+          Pedir filme
+        </a>
+      </div>
       <div className="flex flex-col gap-6">
         {rows.map((row, index) => (
           <FinderRow key={row.key} row={row} index={index} href={href} />

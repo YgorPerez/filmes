@@ -78,7 +78,7 @@ import {
   type SetupStep,
   type SetupStepState,
   shelfPage,
-  shelves,
+  accountShelves,
   type RecommendedFilm,
   type ShelfKey,
 } from '@filmes/engine'
@@ -2298,7 +2298,7 @@ export type ShelfFilm = TitleCard
 /** One row of the home. */
 export type ShelfView = {
   /** Hers, or a visitor's (#2063): Nos cinemas, or a genre. */
-  readonly key: ShelfKey | 'cinema' | 'genre'
+  readonly key: ShelfKey | 'cinema' | 'genre' | 'series' | 'releases'
   readonly title: string
   /** Its name in the address: `/prateleiras/<slug>`. */
   readonly slug: string
@@ -2333,23 +2333,23 @@ async function homeShelves(
   person: string,
 ): Promise<HomeShelves> {
   const options = { owner: person }
-  const out = valueOf(await engine.run(shelves({ person }), options))
-  if (out === null) return NONE
-  const [context, draw] = await Promise.all([
+  const rows = valueOf(await engine.run(accountShelves(person), options))
+  if (!rows) return NONE
+  const [context, cards] = await Promise.all([
     shelfContext(engine, person),
-    drawing(
+    titleCards(
       engine,
-      out.person,
-      out.shelves.flatMap((s) => s.films),
+      person,
+      rows.flatMap((row) => row.films),
     ),
   ])
+  // A release can repeat a personalized card without its prediction.
+  const byId = new Map(cards.toReversed().map((card) => [card.id, card]))
   return {
-    shelves: out.shelves.map((s) => ({
-      key: s.key,
-      title: context.title(s.slug, s.title),
-      slug: s.slug,
-      total: s.total,
-      films: s.films.flatMap(draw),
+    shelves: rows.map((row) => ({
+      ...row,
+      title: context.title(row.slug, row.title),
+      films: row.films.flatMap((f) => byId.get(f.id) ?? []),
     })),
   }
 }

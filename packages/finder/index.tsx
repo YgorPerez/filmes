@@ -2545,6 +2545,24 @@ function Finder() {
         if (!search)
           return (
             <Catalog
+              key={screen.chooser.person}
+              personalSessions={
+                verifiedPerson === screen.chooser.person &&
+                screen.viewers.length === 1
+                  ? liveAccount.sessions
+                  : undefined
+              }
+              chooser={screen.chooser.name}
+              attendees={screen.viewers.map((v) => v.name)}
+              openSession={(id) => {
+                interrupt()
+                setScreen({
+                  kind: 'session',
+                  id,
+                  access: sessionAccess(screen.chooser.person),
+                  back: screen,
+                })
+              }}
               dismissInvitation={
                 shelf.home?.invite && !skipped.includes(screen.chooser.person)
                   ? () => skip((current) => [...current, screen.chooser.person])
@@ -2925,6 +2943,12 @@ function Finder() {
     television: device.television,
     catalog,
   })
+  function sessionAccess(person: string) {
+    return verifiedPerson === person
+      ? personalSessions(account, client)
+      : casaSessions(client, person)
+  }
+
   function navigation(shell: ShelfScreen) {
     const { chooser } = shell
     const go = {
@@ -2938,10 +2962,7 @@ function Finder() {
         )
       },
       sessions: () => {
-        const access =
-          verifiedPerson === chooser.person
-            ? personalSessions(account, client)
-            : casaSessions(client, chooser.person)
+        const access = sessionAccess(chooser.person)
         interrupt()
         setScreen({ kind: 'sessions', access, back: shell })
       },
@@ -3228,7 +3249,7 @@ async function groupHome(attendees: string[], chooser: string) {
     client.group(attendees),
     client.shelf(chooser, attendees).catch(() => null),
   ])
-  if (!own) return group
+  if (!own) return { ...group, home: { shelves: [], group: group.films } }
   return {
     ...own,
     title: group.title,

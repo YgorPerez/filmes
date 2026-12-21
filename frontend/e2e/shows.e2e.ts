@@ -74,10 +74,10 @@ test('a new account that marks an episode keeps Continuar assistindo under the g
   await expect(notice(page)).toContainText('Vila Serena: 1 episódio marcado.')
 
   await page.goto('/')
-  // No Nota yet: the guide still leads, with nothing to ask for a film.
+  // No Nota yet: the guide still leads, with Pedir filme available.
   const guide = page.getByRole('region', { name: 'Para começar' })
   await expect(guide).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   const list = section(page, 'Continuar assistindo')
   await expect(list.getByText('T1E2 a seguir')).toBeVisible()
   await snap(page, info, 'continuar-assistindo-primeira-visita')
