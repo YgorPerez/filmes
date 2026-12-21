@@ -1359,6 +1359,7 @@ function GuestFeedback({ film, name }: { film: string; name: string }) {
           rating,
         }),
       })
+      if (!response.ok) return show('failed')
       const result = (await response.json()) as { view?: { saved?: boolean } }
       show(result.view?.saved ? 'saved' : 'failed')
     } catch {

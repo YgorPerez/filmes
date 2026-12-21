@@ -1402,6 +1402,9 @@ export async function quickReactionLink(
     : new URL(quickReactionHome(session, person, chave), origin).href
 }
 
+export const attendeesOf = (front: YamlMapping) =>
+  attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+
 /** The film the Session is about, as the Lembrete has it: the Feedback's
  * (null for "não vimos nada"), or tonight's once confirmed. */
 export function filmOf(
@@ -1438,7 +1441,7 @@ async function resolve(
   ])
   if (read.exitCode !== 0 || people.exitCode !== 0) return null
   const front = read.output.frontmatter
-  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  const attendees = attendeesOf(front)
   const her = people.output.find((p) => p.slug === person)
   if (!attendees.includes(person) || her === undefined) return null
   return {

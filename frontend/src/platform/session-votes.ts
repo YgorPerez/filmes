@@ -26,6 +26,7 @@ import {
   identity,
 } from './form-post'
 import {
+  addReaction,
   answerGroupPick,
   answerPairwise,
   decidePairwise,
@@ -1732,6 +1733,8 @@ export const appNominationCheck = (
 // client also sent its cookie. Use the same Link checks as the web.
 const linkDatabase = () => serverEnv().AUTH_DATABASE_PATH
 export const anonymousLink = {
+  tell: (session: string, person: string, film: string, rating: number) =>
+    appLinkEngine().run(addReaction({ session, person, film, rating })),
   accepts: (http: Request) => fromThisSite(http, serverEnv().APP_ORIGIN),
   read: (search: SessionLinkSearch) =>
     resolveSessionLink(search, appLinkEngine(), linkDatabase(), null),
