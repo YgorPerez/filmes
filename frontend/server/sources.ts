@@ -162,7 +162,7 @@ function sustainable(stream: Stream, seen?: Observation) {
   if (seen?.peers === 0) return false
   if (seen?.throughput === undefined) return true
   const height = stream.resolution ?? 0
-  const needed = NEEDED.find(([h]) => height >= h)![1]
+  const needed = NEEDED.find(([h]) => height >= h)?.[1] ?? 0
   return seen.throughput >= needed
 }
 
@@ -231,35 +231,61 @@ export function browserPlays(stream: Pick<Stream, 'filename'>) {
   return !stream.filename || /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
 }
 
+type Delivery = 'direct' | 'converted' | undefined
+
+const containerOf = (stream: Stream) =>
+  /\.(\w+)$/.exec(stream.filename ?? '')?.[1].toLowerCase() ?? ''
+
+const decodesVideo = ({ codec }: Stream, { video }: Capabilities) =>
+  !codec || !video || video.includes(codec)
+
+/** Whether the audio is converted on the device: false when it plays as it
+ * is, undefined when the device can do neither. */
+function audioConversion(stream: Stream, capabilities: Capabilities) {
+  const audio = stream.audioCodec
+  if (!audio || PLAIN_AUDIO.has(audio) || capabilities.audio?.includes(audio))
+    return false
+  return capabilities.convertAudio?.includes(audio) ? true : undefined
+}
+
+/** How a browser that said what it does plays the stream. */
+function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
+  const repackaged = !browserPlays(stream)
+  if (repackaged && !capabilities.repackage?.includes(containerOf(stream)))
+    return undefined
+  if (!decodesVideo(stream, capabilities)) return undefined
+  const converted = audioConversion(stream, capabilities)
+  if (converted === undefined) return undefined
+  return repackaged || converted ? 'converted' : 'direct'
+}
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
-function delivery(
-  stream: Stream,
-  ranking: Ranking,
-): 'direct' | 'converted' | undefined {
+function delivery(stream: Stream, ranking: Ranking): Delivery {
   const { debrid, browser, torrents, remux, capabilities } = ranking
   // Without Real-Debrid, only a device with its own torrent engine plays.
   if (!debrid) return torrents === true && !browser ? 'direct' : undefined
   if (!browser || remux === true) return 'direct'
-  if (!capabilities) return browserPlays(stream) ? 'direct' : undefined
-  const container = /\.(\w+)$/.exec(stream.filename ?? '')?.[1].toLowerCase()
-  const repackaged = !browserPlays(stream)
-  if (repackaged && !capabilities.repackage?.includes(container ?? ''))
-    return undefined
-  const video = stream.codec
-  if (video && capabilities.video && !capabilities.video.includes(video))
-    return undefined
-  const audio = stream.audioCodec
-  const converted = Boolean(
-    audio && !PLAIN_AUDIO.has(audio) && !capabilities.audio?.includes(audio),
-  )
-  if (converted && !capabilities.convertAudio?.includes(audio!))
-    return undefined
-  return repackaged || converted ? 'converted' : 'direct'
+  if (capabilities) return probedDelivery(stream, capabilities)
+  return browserPlays(stream) ? 'direct' : undefined
 }
 
 const held = (s: Stream, { debrid, cached }: Ranking) =>
   debrid && Boolean(cached?.has(s.hash))
+
+/** 1 sorts after 0. */
+const last = (yes: boolean) => (yes ? 1 : 0)
+
+/** Whether the stream has audio in `language`. */
+const speaks = (s: Stream, language: string) =>
+  s.audio.some((tag) => languageBase(tag) === languageBase(language)) ||
+  (language === 'en' && s.assumedEnglish === true)
+
+/** More throughput, then more peers, the device saw first. */
+const seenOrder = (seen?: Observation) => [
+  -(seen?.throughput ?? 0),
+  -(seen?.peers ?? 0),
+]
 
 /** The order source choice follows (#2575): plays on this device > audio in
  * the requested language, else the profile's > sustainable by what the device
@@ -272,17 +298,13 @@ export function rank(streams: readonly Stream[], ranking: Ranking) {
     const way = delivery(s, ranking)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
-      way ? 0 : 1,
-      s.audio.some((tag) => languageBase(tag) === languageBase(language)) ||
-      (language === 'en' && s.assumedEnglish)
-        ? 0
-        : 1,
-      sustainable(s, seen) ? 0 : 1,
+      last(way === undefined),
+      last(!speaks(s, language)),
+      last(!sustainable(s, seen)),
       -(s.resolution ?? 0),
-      way === 'converted' ? 1 : 0,
-      held(s, ranking) ? 0 : 1,
-      -(seen?.throughput ?? 0),
-      -(seen?.peers ?? 0),
+      last(way === 'converted'),
+      last(!held(s, ranking)),
+      ...seenOrder(seen),
       -(s.seeds ?? 0),
     ]
   }
