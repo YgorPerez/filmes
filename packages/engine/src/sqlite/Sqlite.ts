@@ -730,12 +730,17 @@ export class Sqlite extends Context.Service<
         'social',
       ])
 
+      /** Her data changed: in her own document, or outside it. */
+      const bumpPerson = (slug: string, inDocument: boolean) => {
+        bumpMap(personVersions, slug)
+        if (!inDocument) bumpMap(otherVersions, slug)
+      }
+
       const bumpPath = (raw: string) => {
         const [head = '', second = ''] = raw.replace(/^\/+/u, '').split('/')
         const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
         if (PERSON_HEADS.has(head) && slug) {
-          bumpMap(personVersions, slug)
-          if (head !== 'people') bumpMap(otherVersions, slug)
+          bumpPerson(slug, head === 'people')
           socialVersion += 1
         } else if (head === 'sessions' && slug) {
           bumpMap(sessionVersions, slug)
@@ -743,10 +748,7 @@ export class Sqlite extends Context.Service<
           socialVersion += 1
         } else if (SOCIAL_HEADS.has(head)) {
           socialVersion += 1
-          if (slug) {
-            bumpMap(personVersions, slug)
-            bumpMap(otherVersions, slug)
-          }
+          if (slug) bumpPerson(slug, false)
         } else if (head === CATALOG_FOLDER) {
           catalogVersion += 1
           globalVersion += 1
