@@ -42,8 +42,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-test('paired downloads reconcile a lost reply and isolate the receiving library', async () => {
-  const fixture = useFixture()
+const downloadItems = async (response: Response) =>
+  (
+    (await response.json()) as {
+      items: { operation: string; reports: unknown }[]
+    }
+  ).items
+
+async function pairedPhones(fixture: ReturnType<typeof useFixture>) {
   const { api, deviceToken, id, engine, act } = await pairedDevice(fixture)
   const second = await engine.run(pairTv(tvCasa), { owner: 'bruno' })
   if (second.exitCode !== 0) throw new Error('pairing')
@@ -70,26 +76,8 @@ test('paired downloads reconcile a lost reply and isolate the receiving library'
     })
   const send = () => api('baixar', tv, { ...target, destination: id })
   const { post } = personalPlayback(fixture)
-  const items = async (response: Response) =>
-    (
-      (await response.json()) as {
-        items: { operation: string; reports: unknown }[]
-      }
-    ).items
   const status = async () =>
-    (await items(await post('baixar', target)))[0].reports
-  expect((await send()).ok).toBe(false)
-  expect(await (await inbox()).json()).toEqual({ items: [] })
-  expect((await send()).ok).toBe(true)
-  const [first] = await items(await inbox())
-  expect(first).toMatchObject({ id: target.episodeId, status: 'requested' })
-  expect((await send()).ok).toBe(true)
-  expect(await items(await inbox())).toEqual([first])
-  expect(await items(await inbox({ person: 'iara' }))).toEqual([])
-  const receipt = { operation: first.operation, status: 'received' }
-  expect((await inbox({ ...receipt, person: 'iara' })).ok).toBe(false)
-  expect((await inbox(receipt, tv)).ok).toBe(false)
-  expect(await status()).toEqual([{ device: id, status: 'requested' }])
+    (await downloadItems(await post('baixar', target)))[0].reports
   const library: Download[] = []
   const enqueued: object[] = []
   const phone = downloadReceiver(async (action, body) => {
@@ -110,6 +98,33 @@ test('paired downloads reconcile a lost reply and isolate the receiving library'
     if (!response.ok) throw new Error('refused')
     return response.json()
   })
+  return {
+    sender: { api, tv, id, act, target },
+    inbox,
+    send,
+    status,
+    items: downloadItems,
+    receiver: { library, enqueued, phone },
+  }
+}
+
+test('paired downloads reconcile a lost reply and isolate the receiving library', async () => {
+  const { sender, inbox, send, status, items, receiver } =
+    await pairedPhones(useFixture())
+  const { api, tv, id, act, target } = sender
+  const { library, enqueued, phone } = receiver
+  expect((await send()).ok).toBe(false)
+  expect(await (await inbox()).json()).toEqual({ items: [] })
+  expect((await send()).ok).toBe(true)
+  const [first] = await items(await inbox())
+  expect(first).toMatchObject({ id: target.episodeId, status: 'requested' })
+  expect((await send()).ok).toBe(true)
+  expect(await items(await inbox())).toEqual([first])
+  expect(await items(await inbox({ person: 'iara' }))).toEqual([])
+  const receipt = { operation: first.operation, status: 'received' }
+  expect((await inbox({ ...receipt, person: 'iara' })).ok).toBe(false)
+  expect((await inbox(receipt, tv)).ok).toBe(false)
+  expect(await status()).toEqual([{ device: id, status: 'requested' }])
   const [request] = await phone.read(tvCasa, 'bruno')
   const accept = () => phone.accept(tvCasa, tvOwner, request)
   await expect(

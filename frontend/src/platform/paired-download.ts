@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type { TvDevice } from '@filmes/engine'
-import { serverEnv } from './server-env'
+import { authDatabasePath } from './auth-database-path'
 
 type Scope = {
   household: string
@@ -33,7 +33,7 @@ export function downloadExchange(
   body: Record<string, unknown>,
   titles: Title[],
 ) {
-  const db = new DatabaseSync(serverEnv().AUTH_DATABASE_PATH + '.downloads')
+  const db = new DatabaseSync(authDatabasePath() + '.downloads')
   try {
     db.exec(`PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS phones (household TEXT, device TEXT, PRIMARY KEY(household,device));
@@ -91,16 +91,16 @@ function inbox(
   return reply({ items })
 }
 
-function send(
+function registeredPhones(
   db: DatabaseSync,
-  { household, person, name, devices, receiver }: Scope,
-  body: Record<string, unknown>,
-  titles: Title[],
+  household: string,
+  devices: TvDevice[],
+  receiver?: string,
 ) {
   const registered = db
     .prepare('SELECT device FROM phones WHERE household=?')
     .all(household)
-  const phones = devices
+  return devices
     .filter(
       (d) =>
         !d.target &&
@@ -111,6 +111,15 @@ function send(
       id: d.id,
       name: (d.name || 'Celular') + ' · ' + d.id.slice(-4).toUpperCase(),
     }))
+}
+
+function send(
+  db: DatabaseSync,
+  { household, person, name, devices, receiver }: Scope,
+  body: Record<string, unknown>,
+  titles: Title[],
+) {
+  const phones = registeredPhones(db, household, devices, receiver)
   const { destination } = body
   if (
     destination !== undefined &&

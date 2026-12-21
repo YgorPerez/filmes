@@ -4462,16 +4462,16 @@ async function sharedPlayback(request: Request, action: string) {
   if (!entry) return response({ error: 'unauthorized' }, 401)
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
-  if (action === 'baixar') {
-    const audience = sharedAudience(entry, body)
-    if (
-      !audience ||
-      typeof body.person !== 'string' ||
-      !audience.people.has(body.person)
-    )
-      return invalid()
-    return pairedDownload(appEngine(), entry.access, body)
-  }
+  if (action === 'baixar') return sharedDownload(entry, body)
+  return playSelection(request, action, entry, body)
+}
+
+function playSelection(
+  request: Request,
+  action: string,
+  entry: SharedSession,
+  body: Record<string, unknown>,
+) {
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
   const { key, binding } = selection
@@ -4974,13 +4974,82 @@ function availableTitles(household: string, sources = configuredSources()) {
     return titles
   }
 }
+
+function sharedDownload(entry: SharedSession, body: Record<string, unknown>) {
+  const audience = sharedAudience(entry, body)
+  if (
+    !audience ||
+    typeof body.person !== 'string' ||
+    !audience.people.has(body.person)
+  )
+    return invalid()
+  return pairedDownload(appEngine(), entry.access, body)
+}
+
+async function downloadScope(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  household: string,
+  person: string,
+  owner?: Owner,
+) {
+  if (token === null)
+    return ownerDownloadScope(engine, household, person, owner)
+  const group = await engine.run(groupMembers(token))
+  if (group.exitCode !== 0) return null
+  const member = group.output.members.find((m) => m.slug === person)
+  if (!member || group.output.h.slug !== household) return null
+  return {
+    household,
+    person,
+    name: member.name,
+    devices: pairedDevices(group.output.h),
+    receiver: typeof token === 'string' ? group.output.id : undefined,
+  }
+}
+
+async function ownerDownloadScope(
+  engine: Engine,
+  household: string,
+  person: string,
+  owner?: Owner,
+) {
+  if (!owner || owner.person !== person) return null
+  const list = await engine.run(householdTvs(household), {
+    owner: owner.person,
+  })
+  if (list.exitCode !== 0) return null
+  return { household, person, name: owner.name, devices: list.output }
+}
+
+async function downloadCodes(
+  engine: Engine,
+  film: string,
+  season: unknown,
+  episodeId: unknown,
+) {
+  const codes = new Set<string>()
+  if (positive(season)) {
+    const show = await engine.run(showEpisodes({ show: film }))
+    if (show.exitCode !== 0) return null
+    for (const item of show.output.episodes)
+      if (
+        item.season === season &&
+        item.code &&
+        (!episodeId || item.episode === episodeId)
+      )
+        codes.add(item.code)
+  } else codes.add('')
+  return codes
+}
+
 async function pairedDownload(
   engine: Engine,
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
   owner?: Owner,
 ) {
-  const { household, person, film, season } = body
+  const { household, person } = body
   if (typeof household !== 'string' || typeof person !== 'string')
     return invalid()
   const options = owner ? { owner: owner.person } : undefined
@@ -4989,40 +5058,25 @@ async function pairedDownload(
     options,
   )
   if (access.exitCode !== 0) return forbidden()
-  let devices: TvDevice[]
-  let name: string
-  let receiver: string | undefined
-  if (token !== null) {
-    const group = await engine.run(groupMembers(token))
-    if (group.exitCode !== 0) return forbidden()
-    const member = group.output.members.find((m) => m.slug === person)
-    if (!member || group.output.h.slug !== household) return forbidden()
-    name = member.name
-    devices = pairedDevices(group.output.h)
-    if (typeof token === 'string') receiver = group.output.id
-  } else {
-    if (!owner || owner.person !== person) return forbidden()
-    const list = await engine.run(householdTvs(household), options)
-    if (list.exitCode !== 0) return forbidden()
-    devices = list.output
-    name = owner.name
-  }
-  const scope = { household, person, name, devices, receiver }
+  const scope = await downloadScope(engine, token, household, person, owner)
+  if (!scope) return forbidden()
   if (body.inbox === true) return downloadExchange(scope, body, [])
+  return sendDownload(engine, token, body, scope, options)
+}
+
+async function sendDownload(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  scope: Parameters<typeof downloadExchange>[0],
+  options?: { owner: string },
+) {
+  const { household, person } = scope
+  const { film, season } = body
   if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
     return invalid()
-  const codes = new Set<string>()
-  if (positive(season)) {
-    const show = await engine.run(showEpisodes({ show: film }))
-    if (show.exitCode !== 0) return invalid()
-    for (const item of show.output.episodes)
-      if (
-        item.season === season &&
-        item.code &&
-        (!body.episodeId || item.episode === body.episodeId)
-      )
-        codes.add(item.code)
-  } else codes.add('')
+  const codes = await downloadCodes(engine, film, season, body.episodeId)
+  if (!codes) return invalid()
   const titles = await engine.run(
     castTitles(household, [person], token, () => new Map([[film, codes]]), ''),
     options,
