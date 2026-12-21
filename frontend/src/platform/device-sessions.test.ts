@@ -94,6 +94,29 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
   expect(after).not.toHaveProperty('invite')
   expect(after).not.toHaveProperty('canConfirm')
   expect(after).not.toHaveProperty('canShareVoting')
+  const tell = (person: string, extra: object = {}) =>
+    call('sessao-contar', { session, person, ...extra })
+  expect((await tell('teo', { film, rating: 8 })).status).toBe(400)
+  expect(
+    (
+      await tell('bruno', {
+        film,
+        rating: 8,
+        reports: [{ person: 'iara', level: 'liked' }],
+      })
+    ).status,
+  ).toBe(400)
+  expect((await read({ session })).open).toBe(true)
+  expect((await tell('iara', { film, rating: 8 })).status).toBe(200)
+  expect(
+    await (await call('sessoes', { includeTold: true })).json(),
+  ).toMatchObject({ sessions: [{ id: session, told: true }] })
+  expect(await (await tell('iara')).json()).toMatchObject({ film, rating: 8 })
+  expect(await (await tell('bruno')).json()).toMatchObject({
+    film,
+    rating: null,
+    reports: [],
+  })
 })
 
 test('Finder TV: a Sessão the web opened for the Casa is read, but not its to confirm; one outside the Casa is refused without unpairing', async () => {

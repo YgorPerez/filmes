@@ -48,8 +48,9 @@ test('Finder TV: reads its own Sessão and one the web opened for the Casa, and 
     'Iara',
   ])
   const { sessions } = await f.ok(tvSessions(token))
-  expect(sessions.map((s) => s.id).toSorted()).toEqual(
-    [own.session, web.session.id].toSorted(),
+  expect(sessions).toHaveLength(2)
+  expect(sessions.map((s) => s.id)).toEqual(
+    expect.arrayContaining([own.session, web.session.id]),
   )
 })
 
@@ -66,6 +67,8 @@ test('Finder TV: a Sessão outside its Casa is not its to read, nor to list', as
   )
   const { sessions } = await f.ok(tvSessions(token))
   expect(sessions.map((s) => s.id)).not.toContain(elsewhere.session.id)
+  const recent = await f.ok(tvSessions(token, true))
+  expect(recent.sessions.map((s) => s.id)).not.toContain(elsewhere.session.id)
 })
 
 test('Finder TV: the Sessão it reads follows the Votos, with who still has to vote', async () => {

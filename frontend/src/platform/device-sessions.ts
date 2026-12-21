@@ -74,8 +74,11 @@ export async function deviceSessionRead(
 }
 
 /** `sessoes`: the open Sessões of the device's Casa. */
-export const deviceSessions = (engine: Engine, token: string) =>
-  engine.run(tvSessions(token))
+export const deviceSessions = (
+  engine: Engine,
+  token: string,
+  includeTold = false,
+) => engine.run(tvSessions(token, includeTold))
 
 /** A Voto as the phone and the TV send it (#2172). */
 export type VoteAsked = {

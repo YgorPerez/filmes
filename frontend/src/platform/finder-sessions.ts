@@ -19,6 +19,7 @@ import { personSessionView, voteAsked, voted } from './device-sessions'
 import { editBillboard } from './billboard-actions'
 import { openAsked } from './film-page'
 import type { SocialCaller } from './finder-social'
+import { sessionResponse } from './session-response'
 import { voteNow } from './session-votes'
 
 /** The engine's refusal as the phone reads it: the code, with its status. */
@@ -36,18 +37,24 @@ function refused({ output }: { output: ErrorOutput }) {
 const answer = <A>(outcome: Outcome<A>) =>
   outcome.exitCode === 0 ? reply(outcome.output) : refused(outcome)
 
-/** How many open Sessões the phone lists: the latest she sees. */
+/** How many recent Sessões the phone lists: the latest she sees. */
 const LISTED = 10
 
-/** `GET sessoes`: the open Sessões she sees, the latest first. */
+/** `GET sessoes`: the latest open and told Sessões she sees. */
 async function readSessions(_url: URL, engine: Engine) {
   const listed = await engine.run(listSessions)
   if (listed.exitCode !== 0) return refused(listed)
-  const sessions = listed.output.sessions
-    .filter((s) => s.open)
-    .slice(0, LISTED)
-    .map(({ id, date }) => ({ id, date }))
-  return reply({ sessions })
+  const sessions = listed.output.sessions.filter((s) => s.open || s.chosen)
+  const recent = [
+    ...sessions.filter((s) => s.open).slice(0, LISTED),
+    ...sessions.filter((s) => !s.open).slice(0, LISTED),
+  ].map(({ id, date, open, chosen, tonight }) => ({
+    id,
+    date,
+    ...(!open && { told: true }),
+    ...((chosen || tonight) && { film: chosen ?? tonight }),
+  }))
+  return reply({ sessions: recent })
 }
 
 const SESSION = /^[\w.-]{1,80}$/
@@ -116,6 +123,8 @@ const ask: SessionAct = async (body, engine, poster) => {
 }
 
 const SESSION_ACTS: Readonly<Record<string, SessionAct>> = {
+  'sessao-contar': (body, engine, poster) =>
+    sessionResponse(engine, body, poster.person),
   'sessao-votar': vote,
   'sessao-editar': (body, engine, poster) =>
     editBillboard(engine, body, poster.person),

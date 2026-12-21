@@ -30,6 +30,7 @@ import {
   nameIn,
   type Member,
 } from './household-settings'
+import { ShareButton } from './film-view'
 import { AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import {
@@ -43,6 +44,7 @@ import {
   publicStatsPath,
   publicYearInReviewPath,
   publicYearInReviewImagePath,
+  householdYearInReviewPath,
   groupYearInReviewPath,
   groupStatsPath,
   sessionPath,
@@ -1597,6 +1599,10 @@ const reviewOf = (
       ? current
       : null
 
+function focusReview(link: HTMLAnchorElement | null) {
+  if (link && window.location.hash === '#' + link.id) link.focus()
+}
+
 function StatsYearTabs({
   slug,
   years,
@@ -1618,7 +1624,12 @@ function StatsYearTabs({
   links?: StatsLinks
 }) {
   if (years.length === 0 && current === null) return null
-  const tabs = [null, ...years.toReversed()]
+  const tabs = [
+    null,
+    ...new Set(
+      [...(current === null ? [] : [current]), ...years].sort((a, b) => b - a),
+    ),
+  ]
   const review = reviewOf(current, reviewYears, links)
   return (
     <div className="flex flex-col items-start gap-md">
@@ -1629,6 +1640,8 @@ function StatsYearTabs({
       />
       {review !== null && (
         <AppLink
+          id={'retrospectiva-' + review}
+          ref={focusReview}
           href={links.review(slug, review, kind)}
           className={formButtonClass({ variant: 'link' })}
         >
@@ -1639,7 +1652,7 @@ function StatsYearTabs({
   )
 }
 
-function YearTabs({
+export function YearTabs({
   tabs,
   current,
   pathOf,
@@ -2206,6 +2219,34 @@ type Covers = YearInReviewPage['covers']
 type ShownReview = YearStory &
   Partial<Pick<YearInReview, 'sessions' | 'favouriteChoice'>>
 
+function PersonalShare({
+  slug,
+  name,
+  year,
+  kind,
+}: {
+  slug: string
+  name: string
+  year: number
+  kind: StatsKind
+}) {
+  return (
+    <>
+      <AppLink
+        className={formButtonClass({ variant: 'link' })}
+        href={publicYearInReviewPath(slug, year, kind)}
+      >
+        Ver como aparece no Perfil
+      </AppLink>
+      <YearInReviewShare
+        href={publicYearInReviewImagePath(slug, year, 'story')}
+        fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
+        title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
+      />
+    </>
+  )
+}
+
 export function YearInReviewScreen({
   slug,
   own,
@@ -2228,14 +2269,17 @@ export function YearInReviewScreen({
     <Screen
       title={YEAR_IN_REVIEW.title(own, name, year)}
       lead={YEAR_IN_REVIEW.lead(own, name, year)}
-      back={{ href: statsPath(slug, null, kind), label: YEAR_IN_REVIEW.back }}
+      back={{
+        href: statsPath(slug, year, kind) + '#retrospectiva-' + year,
+        label: YEAR_IN_REVIEW.back,
+      }}
     >
       {page === null ? (
         <Alert>{YEAR_IN_REVIEW.unavailable}</Alert>
       ) : 'soon' in page ? (
         <ReviewSoon
           text={YEAR_IN_REVIEW.soon(own, name, year)}
-          statsHref={statsPath(slug, year, kind)}
+          statsHref={statsPath(slug, year, kind) + '#retrospectiva-' + year}
         />
       ) : (
         <ReviewBody
@@ -2252,11 +2296,7 @@ export function YearInReviewScreen({
           {/* Her own story's image to share, as on her Perfil (#1044):
               the Perfil's image, which she always sees. */}
           {own && (
-            <YearInReviewShare
-              href={publicYearInReviewImagePath(slug, year, 'story')}
-              fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
-              title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
-            />
+            <PersonalShare slug={slug} name={name} year={year} kind={kind} />
           )}
         </ReviewBody>
       )}
@@ -2821,7 +2861,7 @@ export function PublicYearInReviewScreen({
   return (
     <ImportsFrame
       back={YEAR_IN_REVIEW.back}
-      backTo={publicStatsPath(handle, year, kind)}
+      backTo={publicStatsPath(handle, year, kind) + '#retrospectiva-' + year}
     >
       <PageHead
         title={YEAR_IN_REVIEW.title(false, name, year)}
@@ -2965,7 +3005,13 @@ export function GroupStatsScreen({
       {page && <GroupYearTabs page={page} year={year} slugs={slugs} />}
       {page && (
         <ReviewYears
-          years={page.reviewYears}
+          years={
+            year === null
+              ? page.reviewYears
+              : slugs.includes(viewer ?? '')
+                ? [year]
+                : []
+          }
           pathOf={(year) => groupYearInReviewPath(slugs, year)}
         />
       )}
@@ -3333,6 +3379,8 @@ export function ReviewYears({
         {years.map((year) => (
           <li key={year}>
             <AppLink
+              id={'retrospectiva-' + year}
+              ref={focusReview}
               href={pathOf(year)}
               className="inline-flex min-h-11 items-center gap-1 text-control-s text-brand-ink underline-offset-4 hover:underline"
             >
@@ -3371,8 +3419,25 @@ function householdNameOf(
   return name ?? target.household
 }
 
-/** What the page holds under its head: why there is no review yet, or
- * the review. */
+/** Share just the address. Membership is checked again when it opens. */
+function HouseholdShare({ slug, year }: { slug: string; year: number }) {
+  const hydrated = useHydrated()
+  if (!hydrated) return null
+  return (
+    <div className="flex flex-col items-start gap-xs">
+      <ShareButton
+        url={window.location.origin + householdYearInReviewPath(slug, year)}
+        title={'Retrospectiva de ' + year}
+        text={'Retrospectiva de ' + year}
+        className={buttonClass({ variant: 'secondary' })}
+      />
+      <p className="text-meta text-ink-2">
+        Só quem tem acesso à Casa pode abrir o link.
+      </p>
+    </div>
+  )
+}
+
 function GroupReviewBody({
   page,
   members,
@@ -3424,14 +3489,21 @@ export function GroupYearInReviewScreen({
       back={{
         href:
           'household' in target
-            ? householdPath(target.household)
-            : groupStatsPath(slugs),
+            ? householdPath(target.household) +
+              '?ano=' +
+              year +
+              '#retrospectiva-' +
+              year
+            : groupStatsPath(slugs, year) + '#retrospectiva-' + year,
         label:
           household === null
             ? GROUP_YEAR_IN_REVIEW.backToGroup
             : GROUP_YEAR_IN_REVIEW.backToHousehold,
       }}
     >
+      {'household' in target && page && 'review' in page && (
+        <HouseholdShare slug={target.household} year={year} />
+      )}
       <GroupReviewBody
         page={page}
         members={members}

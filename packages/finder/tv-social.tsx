@@ -1,8 +1,8 @@
-import { EpisodeHistory } from './episode-history'
 import { useCallback, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
+import { EpisodeHistory } from './episode-history'
 import type { TvProfile } from './client'
 import { listDetails, memberSince, profileCounts } from './personal'
 import {

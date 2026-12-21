@@ -172,8 +172,15 @@ function RouteScreen({
           />
         </>
       )
+    case 'review':
     case 'stats':
-      return <PersonalStatsArea account={nav.account} back={back} />
+      return (
+        <PersonalStatsArea
+          account={nav.account}
+          shortcut={route.kind === 'review'}
+          back={back}
+        />
+      )
   }
 }
 
@@ -190,7 +197,7 @@ function YouTab({
   return (
     <>
       <Heading>Seus atalhos</Heading>
-      {(['history', 'lists', 'stats'] as const).map((kind) => (
+      {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
         <Choice
           key={kind}
           preferred={focus === kind}
@@ -198,9 +205,12 @@ function YouTab({
         >
           <Text className={label}>
             {
-              { history: 'Histórico', lists: 'Listas', stats: 'Estatísticas' }[
-                kind
-              ]
+              {
+                history: 'Histórico',
+                lists: 'Listas',
+                stats: 'Estatísticas',
+                review: 'Retrospectiva',
+              }[kind]
             }
           </Text>
         </Choice>
@@ -233,7 +243,7 @@ export function PersonalArea({
   listen,
   accountChanged,
 }: {
-  initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
+  initial?: { person: string; kind: 'history' | 'lists' | 'stats' | 'review' }
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -448,7 +458,7 @@ function SignedIn({
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
-  initial?: 'history' | 'lists' | 'stats'
+  initial?: 'history' | 'lists' | 'stats' | 'review'
   leave: () => void
   change: (state: State) => void
   signOut: () => void

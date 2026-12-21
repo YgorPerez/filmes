@@ -199,6 +199,10 @@ function Entry({ initial, post }: Pick<Props, 'initial'> & Pick<Page, 'post'>) {
 
 function Step(page: Page) {
   const { view, post } = page
+  if (view.saved)
+    return (
+      <Text className={heading}>Resposta gravada para {view.selected}.</Text>
+    )
   if (!view.selected)
     return (
       <>
@@ -225,11 +229,29 @@ function Step(page: Page) {
   return <Films {...page} />
 }
 function Films({ view, go, post }: Page) {
+  const [telling, tell] = useState(false)
   const voted = view.films.some((f) => f.vote)
   return (
     <>
       {view.confirmed ? (
-        <Text className={heading}>Hoje é este • {view.confirmed}</Text>
+        <>
+          <Text className={heading}>Hoje é este • {view.confirmed}</Text>
+          {!telling ? (
+            button('Contar como foi', () => tell(true))
+          ) : (
+            <>
+              <Text className={body}>{view.selected}, qual é a sua nota?</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((rating) =>
+                  button(String(rating), () =>
+                    post({ action: 'tell', film: view.film, rating }),
+                  ),
+                )}
+              </View>
+              {button('Agora não', () => tell(false))}
+            </>
+          )}
+        </>
       ) : (
         <>
           {button('Votar', () => go('/votar'))}

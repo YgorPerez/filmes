@@ -257,6 +257,68 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   expect((await ask('estatisticas', bearer('mcp'))).status).toBe(403)
 })
 
+test('the phone opens the selected year and shares only the Perfil address (#2368)', async () => {
+  const { ask, bearer, engine } = await signedIn(useFixture())
+  const read = (year: number, p = 'bruno') =>
+    ask(
+      'estatisticas?ano=' + year + '&p=' + p + '&retrospectiva=1',
+      bearer('phone'),
+    )
+  const watch = await engine.run(
+    personSeen({
+      person: 'bruno',
+      film: 'tt9000101',
+      watched: '2025-01-01',
+      source: 'página do filme',
+      private: true,
+    }),
+    { owner: 'bruno' },
+  )
+  expect(watch.exitCode).toBe(0)
+  for (const year of [2025, 1901]) {
+    const stats = await engine.run(
+      personStats({ person: 'bruno', period: { year } }),
+      { owner: 'bruno' },
+    )
+    if (stats.exitCode !== 0) throw new Error('no stats')
+    const { films, minutes } = stats.output.totals
+    expect(await (await read(year)).json()).toMatchObject({
+      year,
+      name: 'Bruno',
+      totals: { films, minutes },
+      shows: { episodes: stats.output.shows.episodes },
+      sharePath: '/u/bruno/retrospectiva/' + year + '?tipo=tudo',
+      sessions: expect.any(Number),
+    })
+  }
+  expect(await (await read(2026)).json()).toMatchObject({
+    year: 2026,
+    soon: true,
+  })
+  expect((await read(1901, 'ninguem')).status).toBe(404)
+  expect(await (await read(1901, 'iara')).json()).not.toHaveProperty(
+    'sharePath',
+  )
+})
+
+test('the phone keeps Casa statistics separate from personal history (#2368)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const read = (query: string) =>
+    ask('estatisticas?casa=' + query, bearer('phone'))
+  expect(await (await read(tvCasa + '&ano=1901')).json()).toMatchObject({
+    year: 1901,
+    sessions: 0,
+  })
+  const result = await (await read(tvCasa + '&ano=1901&retrospectiva=1')).json()
+  expect(result).toMatchObject({
+    year: 1901,
+    sessions: 0,
+    sharePath: '/casas/casa-do-bruno/retrospectiva/1901',
+  })
+  expect(result).not.toHaveProperty('totals')
+  expect((await read('outra&ano=2025&retrospectiva=1')).status).toBe(404)
+})
+
 test('a comparison uses the same period for both people and refuses unknown viewers (#2367)', async () => {
   const { ask, bearer } = await signedIn(useFixture())
   const compare = (person: string) =>
@@ -325,6 +387,11 @@ test('a comparison cannot read a different account by its known slug (#2367)', a
   )
   expect(denied.status).toBe(404)
   expect(await denied.json()).toEqual({ error: 'not_found' })
+  const annual = await ask(
+    'estatisticas?ano=1901&retrospectiva=1&p=' + asAna.owner,
+    bearer('phone'),
+  )
+  expect(annual.status).toBe(404)
 })
 
 test('Entrada pessoal: her Listas and the public ones of another Perfil (#2110)', async () => {

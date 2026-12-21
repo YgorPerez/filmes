@@ -133,7 +133,7 @@ import { PersonalArea } from './personal-screens'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
-import { REVIEW_PATH, TASTE_PATH, type SitePath } from './site-pages'
+import { TASTE_PATH, type SitePath } from './site-pages'
 import {
   opening,
   screenTab,
@@ -149,10 +149,12 @@ import {
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
+import { TellSession } from './tell-session'
 import { SessionScreen } from './session-screen'
 import { InvitationScreen, useInvitation } from './invitation-screen'
 import { SessionsScreen } from './sessions-screen'
 import {
+  afterFilm,
   casaSessions,
   personalSessions,
   type SessionAccess,
@@ -381,7 +383,10 @@ type Screen =
   /** Sua Conta on a phone (#2102), back to where it opened. */
   | {
       kind: 'you'
-      initial?: { person: string; kind: 'stats' | 'history' | 'lists' }
+      initial?: {
+        person: string
+        kind: 'stats' | 'history' | 'lists' | 'review'
+      }
       back?: Screen
     }
   /** The open Sessões and Pedir filme (#2172), back to the home. */
@@ -401,7 +406,7 @@ type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {
       kind: 'social'
-      section: SocialSection | 'stats'
+      section: SocialSection | 'stats' | 'review'
       person: string
       menu: Menu
     }
@@ -419,6 +424,7 @@ type Screen =
       >
       failedShelves?: boolean
       film?: Film
+      fromSession?: Extract<Screen, { kind: 'session' }>
       target: boolean
       viewers: Profile[]
       chooser: Profile
@@ -1431,8 +1437,8 @@ function Finder() {
     const menu = { ...from, focus: kind }
     if (kind === 'preview')
       return setScreen({ kind: 'social', section: kind, person, menu })
-    if (kind === 'review' || kind === 'taste') {
-      const target = kind === 'review' ? REVIEW_PATH : TASTE_PATH
+    if (kind === 'taste') {
+      const target = TASTE_PATH
       if (device.television) return setScreen({ kind: 'site', menu, target })
       void liveAccount
         .profile()
@@ -1554,7 +1560,7 @@ function Finder() {
     }
     if (screen.kind !== 'shelf') return false
     if (screen.film) {
-      setScreen({ ...screen, film: undefined })
+      setScreen(screen.fromSession ?? { ...screen, film: undefined })
     } else if (screen.search?.editing) {
       setScreen({ ...screen, search: { ...screen.search, editing: false } })
     } else if (screen.search) {
@@ -2064,11 +2070,17 @@ function Finder() {
           />
         )
       case 'social':
-        if (screen.section === 'stats')
+        if (screen.section === 'stats' || screen.section === 'review')
           return (
             <PersonalStatsArea
               key={screen.person}
-              tv={{ person: screen.person, read: client.socialStats }}
+              shortcut={screen.section === 'review'}
+              tv={{
+                person: screen.person,
+                read: liveClient.socialStats,
+                review: liveClient.socialReview,
+                householdStats: liveClient.socialHouseholdStats,
+              }}
               back={() => setScreen(screen.menu)}
             />
           )
@@ -2128,7 +2140,7 @@ function Finder() {
                 >
                   <Text className={label}>
                     {shortcuts[kind]}
-                    {['taste', 'review'].includes(kind)
+                    {kind === 'taste'
                       ? device.television
                         ? ' · no celular'
                         : ' · no site'
@@ -2207,7 +2219,9 @@ function Finder() {
               screen.list ? 'Voltar às Sessões' : 'Voltar às Prateleiras'
             }
             posterWidth={cardWidth}
-            open={(card) => setScreen({ ...screen.back, film: card })}
+            open={(card) =>
+              setScreen({ ...screen.back, film: card, fromSession: screen })
+            }
           />
         )
       case 'sessions':
@@ -2395,6 +2409,13 @@ function Finder() {
                   )}
                 </FilmIdentity>
               </View>
+              {afterFilm(playback, chooser.person, film.id) && (
+                <PlaybackResponse
+                  key={film.id + chooser.person}
+                  shelf={screen}
+                  film={film.id}
+                />
+              )}
               {!device.television && film.kind !== 'show' && (
                 <View className="gap-2">
                   <View className="flex-row flex-wrap gap-2">
@@ -3243,8 +3264,34 @@ function ShellNavigation({
   )
 }
 
-/** Who acts in a Sessão here (#2172): her Conta on a phone signed in with
- * it, else the Casa for the profile chosen on the home. */
+function PlaybackResponse({
+  shelf,
+  film,
+}: {
+  shelf: ShelfScreen
+  film: string
+}) {
+  const [match, setMatch] = useState<{ access: SessionAccess; id: string }>()
+  useEffect(() => {
+    let active = true
+    async function find() {
+      const access = shelf.fromSession?.access ?? (await sessionAccess(shelf))
+      const id =
+        shelf.fromSession?.id ??
+        (await access.sessions()).find((s) => !s.told && s.film === film)?.id
+      if (active && id) setMatch({ access, id })
+    }
+    void find().catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [shelf, film])
+  return match ? (
+    <TellSession access={match.access} session={match.id} film={film} />
+  ) : null
+}
+
+/** Use the signed-in phone account or the selected Casa profile. */
 async function sessionAccess(shelf: ShelfScreen): Promise<SessionAccess> {
   const personal =
     !device.television && (await account.signedIn().catch(() => false))

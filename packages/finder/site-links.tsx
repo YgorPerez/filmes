@@ -2,12 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Image, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body, heading } from './cinema'
-import {
-  REVIEW_PATH,
-  TASTE_PATH,
-  SITE_PAGES,
-  type SitePath,
-} from './site-pages'
+import { TASTE_PATH, SITE_PAGES, type SitePath } from './site-pages'
 
 /** "No site" in Você (#2173): Importar, the Casa's settings and Baixar meus dados open in the browser, signed in. */
 export function SiteLinks({
@@ -38,11 +33,6 @@ export function SiteLinks({
             label: 'Meu gosto',
             path: TASTE_PATH,
             hint: 'Notas, Vetos e Programas',
-          },
-          {
-            label: 'Retrospectiva',
-            path: REVIEW_PATH,
-            hint: 'Seu ano em filmes e séries',
           },
           ...SITE_PAGES,
         ] as const

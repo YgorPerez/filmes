@@ -1,4 +1,9 @@
-import { readPersonalStats, personalStatsOf } from './finder-personal-stats'
+import {
+  readHouseholdPeriod,
+  readReview,
+  readPersonalStats,
+  personalStatsOf,
+} from './finder-personal-stats'
 import {
   correctEpisode,
   accountIdByEmail,
@@ -43,7 +48,9 @@ async function unlockedProfiles(
   token: string,
   person: unknown,
   people: string[],
-): Promise<{ person: string; unlocked: Set<string> } | Response> {
+): Promise<
+  { person: string; unlocked: Set<string>; household: string } | Response
+> {
   const access = await engine.run(tvProfiles(token))
   if (access.exitCode !== 0) return json({ error: 'unauthorized' }, 401)
   const unlocked = new Set(
@@ -56,7 +63,7 @@ async function unlockedProfiles(
   )
     return new Response(null, { status: 403 })
 
-  return { person, unlocked }
+  return { person, unlocked, household: access.output.household }
 }
 
 async function profileEngine(
@@ -77,22 +84,31 @@ async function profileEngine(
   }
 }
 
+const onlySelf = (selected: string[], person: string) =>
+  selected.length === 1 && selected[0] === person
+
 async function ownStats(
   engine: Engine,
   person: string,
   name: string,
   selected: string[],
   year: number | null,
+  review: boolean,
 ) {
   // A profile without a Conta can read only its own history.
-  if (selected.length !== 1 || selected[0] !== person)
-    return new Response(null, { status: 403 })
+  if (!onlySelf(selected, person)) return new Response(null, { status: 403 })
+  if (review && year !== null)
+    return periodReply(await readReview(engine, null, person, year, name))
   const result = await engine.run(
     personStats({ person, period: year === null ? 'all' : { year } }),
     { owner: person },
   )
   return result.exitCode === 0
-    ? json({ ...personalStatsOf(result.output, year), name })
+    ? json({
+        ...personalStatsOf(result.output, year),
+        name,
+        selected: [person],
+      })
     : json({ error: 'unavailable' }, 503)
 }
 
@@ -110,12 +126,73 @@ function validYear(year: unknown): year is number | null {
   )
 }
 
+function validPeriod(year: unknown, review: unknown): year is number | null {
+  return (
+    validYear(year) && typeof review === 'boolean' && (!review || year !== null)
+  )
+}
+
+async function pairedPeriod(
+  scoped: Engine | null,
+  access: { person: string; household: string },
+  selected: string[],
+  household: unknown,
+  year: number | null,
+  review: boolean,
+) {
+  if (
+    !scoped ||
+    household !== access.household ||
+    !onlySelf(selected, access.person)
+  )
+    return new Response(null, { status: 403 })
+  return periodReply(
+    await readHouseholdPeriod(scoped, access.person, household, year, review),
+  )
+}
+
+function periodReply(stats: object | 'unknown' | null) {
+  if (stats === 'unknown') return new Response(null, { status: 403 })
+  return stats ? json(stats) : json({ error: 'unavailable' }, 503)
+}
+
 const answer = viewRefusal
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
-export const TV_SOCIAL: Readonly<
-  Record<'desmarcar-episodio' | 'perfil' | 'lista' | 'estatisticas', Play>
-> = {
+export const TV_SOCIAL = {
+  estatisticas: async (
+    engine,
+    token,
+    { person: active, people, year = null, review: annual = false, household },
+  ) => {
+    const review = annual === true
+    if (!validSelection(people) || !validPeriod(year, annual))
+      return json({ error: 'invalid_request' }, 400)
+    const access = await unlockedProfiles(engine, token, active, people)
+    if (access instanceof Response) return access
+    const { person, unlocked } = access
+    const selected = [...new Set(people)]
+    const viewer = await engine.run(resolvePerson(person))
+    if (viewer.exitCode !== 0 || viewer.output.slug !== person)
+      return new Response(null, { status: 403 })
+    const scoped = await profileEngine(engine, person, viewer.output.email)
+    if (household !== undefined)
+      return pairedPeriod(scoped, access, selected, household, year, review)
+    if (scoped) {
+      const stats = await readPersonalStats(
+        scoped,
+        person,
+        year,
+        selected.join(','),
+        unlocked,
+        review,
+        access.household,
+      )
+      return periodReply(stats)
+    }
+    return ownStats(engine, person, viewer.output.name, selected, year, review)
+  },
+
   'desmarcar-episodio': async (engine, token, { person, episode }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
@@ -129,35 +206,6 @@ export const TV_SOCIAL: Readonly<
       ? json({ ok: true })
       : new Response(null, { status: 403 })
   },
-  estatisticas: async (
-    engine,
-    token,
-    { person: active, people, year = null },
-  ) => {
-    if (!validSelection(people) || !validYear(year))
-      return json({ error: 'invalid_request' }, 400)
-    const access = await unlockedProfiles(engine, token, active, people)
-    if (access instanceof Response) return access
-    const { person, unlocked } = access
-    const selected = [...new Set(people)]
-    const viewer = await engine.run(resolvePerson(person))
-    if (viewer.exitCode !== 0 || viewer.output.slug !== person)
-      return new Response(null, { status: 403 })
-    const scoped = await profileEngine(engine, person, viewer.output.email)
-    if (scoped) {
-      const stats = await readPersonalStats(
-        scoped,
-        person,
-        year,
-        selected.join(','),
-        unlocked,
-      )
-      if (stats === 'unknown') return new Response(null, { status: 403 })
-      return stats ? json(stats) : json({ error: 'unavailable' }, 503)
-    }
-    return ownStats(engine, person, viewer.output.name, selected, year)
-  },
-
   perfil: async (engine, token, { person, personal }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
@@ -181,4 +229,4 @@ export const TV_SOCIAL: Readonly<
     )
     return answer(list) ?? json(list)
   },
-}
+} satisfies Record<string, Play>

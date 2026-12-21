@@ -7,6 +7,7 @@ import {
 import type { SessionCard } from '@filmes/finder/session-view'
 import { sessionLinkSearch, type SessionLinkSearch } from '#/content/paths'
 import { votesInput } from '#/content/session-link'
+import { validRating } from './session-response'
 import { serveJoinCode } from './push'
 import { serveGuestJoin, serveGuestImport } from './imports'
 import { anonymousLink, serveGroupPick } from './session-votes'
@@ -81,7 +82,10 @@ async function viewOf({ link, path, search }: Guest): Promise<GuestResponse> {
   if (!link.selected) return { view }
   view.selected = link.selected.name
   view.guest = link.selected.guest
-  if (link.tonight?.confirmed) view.confirmed = link.tonight.title
+  if (link.tonight?.confirmed) {
+    view.confirmed = link.tonight.title
+    view.film = link.tonight.film
+  }
   if (step === '/votar' && !view.confirmed) {
     const deck = await anonymousLink.deck(search)
     if (!deck) return expired
@@ -265,7 +269,36 @@ async function participate(guest: Guest): Promise<GuestResponse> {
   const { body, link } = guest
   if (!body.action) return viewOf(guest)
   if (!link.selected) return body.action === 'join' ? join(guest) : refused
-  return submit(guest)
+  return body.action === 'tell' ? tell(guest, link.selected) : submit(guest)
+}
+
+async function tell(
+  { body, link, path }: Guest,
+  selected: NonNullable<SessionLinkView['selected']>,
+) {
+  if (selected.owner || body.person !== undefined || body.reports !== undefined)
+    return refused
+  const { rating, film } = body
+  if (!link.tonight?.confirmed || film !== link.tonight.film) return refused
+  if (!validRating(rating)) return refused
+  const saved = await anonymousLink.tell(
+    link.session,
+    selected.person,
+    film,
+    rating,
+  )
+  if (saved.exitCode !== 0) return refused
+  return {
+    view: {
+      path,
+      step: '',
+      names: [],
+      selected: selected.name,
+      films: [],
+      version: link.version,
+      saved: true,
+    },
+  }
 }
 async function submit(guest: Guest) {
   const { body, path } = guest
