@@ -949,6 +949,8 @@ export type CountsByPath = Readonly<Record<ResolutionPath, number>>
 /** How many of the Pessoa's films each path resolved, which were discarded
  * and which wait in the queue (`relatorio`). */
 export interface LetterboxdReport {
+  /** Distinct films identified in this upload, including direct IDs. */
+  readonly matched?: number
   readonly person: string
   readonly films: number
   readonly resolved: CountsByPath
@@ -977,16 +979,34 @@ export const letterboxdReport = (
   db: Connection,
   slug: string,
   ids?: ReadonlySet<string>,
+  file?: {
+    rows: readonly LetterboxdRow[]
+    outside: readonly { film: string }[]
+  },
 ): Effect.Effect<LetterboxdReport, SqliteError> =>
   Effect.gen(function* () {
+    const titled = file && (yield* withCatalogTitles(db, file.rows))
+    const selected = titled ? new Set(byFilm(titled).keys()) : ids
     const among = (rows: readonly Record<string, unknown>[]) =>
-      ids === undefined ? rows : rows.filter((row) => ids.has(String(row.id)))
+      selected === undefined
+        ? rows
+        : rows.filter((row) => selected.has(String(row.id)))
     const counted = among(
       yield* db.all(
-        'SELECT id, situacao, caminho FROM itens_letterboxd WHERE pessoa = ? ORDER BY situacao, caminho, id',
+        'SELECT id, situacao, caminho, filme_id FROM itens_letterboxd WHERE pessoa = ? ORDER BY situacao, caminho, id',
         slug,
       ),
     )
+    const matched = new Set(
+      titled?.flatMap((row) => (row.imdb ? [row.imdb] : [])),
+    )
+    for (const row of file?.outside ?? []) matched.delete(row.film)
+    if (file) {
+      for (const row of counted) {
+        if (row.situacao === 'resolvido' && typeof row.filme_id === 'string')
+          matched.add(row.filme_id)
+      }
+    }
     const count = (status: ItemStatus) =>
       Object.fromEntries(
         RESOLUTION_PATHS.map((path) => [
@@ -1012,6 +1032,7 @@ export const letterboxdReport = (
     }))
     return {
       person: slug,
+      ...(file && { matched: matched.size }),
       films: counted.length,
       resolved: count('resolvido'),
       discarded: count('descartado'),
@@ -1067,6 +1088,8 @@ export interface LetterboxdImport extends LetterboxdReport {
 }
 
 export interface LetterboxdImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -1109,6 +1132,7 @@ const importRows = (
   rows: readonly LetterboxdRow[],
   original: ImportOriginal,
   author: Author,
+  reportFile = false,
 ): Effect.Effect<
   LetterboxdImport,
   EngineError | SqliteError | GitError,
@@ -1145,7 +1169,12 @@ const importRows = (
             found.slug,
           )
           return {
-            ...(yield* letterboxdReport(db, found.slug)),
+            ...(yield* letterboxdReport(
+              db,
+              found.slug,
+              undefined,
+              reportFile ? { rows, outside: [] } : undefined,
+            )),
             file: stored.file,
             newFile: stored.new,
             facts: after,
@@ -1188,6 +1217,7 @@ export const importLetterboxd = (
         extension: 'zip',
       },
       input.author,
+      input.reportFile,
     )
   })
 

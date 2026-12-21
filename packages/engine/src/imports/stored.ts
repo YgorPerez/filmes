@@ -461,6 +461,16 @@ export const resolveFilmIds = (
       : null
   })
 
+/** Count each resolved title once, preferring a direct IMDb match. */
+export function resolutionCounts(
+  found: readonly (readonly [unknown, readonly [string, ResolvedBy]])[],
+) {
+  const ids = { imdb: new Set<string>(), tmdb: new Set<string>() }
+  for (const [, [id, by]] of found) ids[by].add(id)
+  for (const id of ids.imdb) ids.tmdb.delete(id)
+  return { imdb: ids.imdb.size, tmdb: ids.tmdb.size }
+}
+
 /** Each row whose film the Catálogo has, with its tconst and the id that
  * gave it, and the films it does not have, each once: `key` tells two
  * rows of the same film apart, `resolve` finds the film, `unresolved` is

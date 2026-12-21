@@ -39,6 +39,7 @@ import {
   leftOutFilm,
   resolveFilmIds,
   resolveRows,
+  resolutionCounts,
   type LeftOutFilm,
   type FilmResolution,
   type ResolvedBy,
@@ -1088,7 +1089,13 @@ export interface SimklReport {
 
 /** Each row whose film the Catálogo has, with its tconst, and the films it
  * does not have, each once. */
-const resolveSimklRows = (db: Connection, { rows, answers }: PersonBackups) =>
+const resolveSimklRows = <Row extends SimklRow>(
+  db: Connection,
+  {
+    rows,
+    answers,
+  }: { rows: readonly Row[]; answers: PersonBackups['answers'] },
+) =>
   resolveRows(db, rows, {
     key: (film: SimklFilm) => JSON.stringify(film),
     resolve: (film, wikidata) => resolveFilm(db, film, wikidata, answers),
@@ -1127,15 +1134,12 @@ const loadPerson = (
         person.slug,
       )
     const source = `Simkl de ${person.name}`
-    const resolved = { imdb: new Set<string>(), tmdb: new Set<string>() }
     const { found, unresolved } = yield* resolveSimklRows(db, backups)
-    for (const [row, [id, by]] of found) {
-      resolved[by].add(id)
+    for (const [row, [id]] of found) {
       yield* insertFact(db, person.slug, source, id, row)
     }
-    for (const id of resolved.imdb) resolved.tmdb.delete(id)
     return {
-      resolved: { imdb: resolved.imdb.size, tmdb: resolved.tmdb.size },
+      resolved: resolutionCounts(found),
       unresolved,
     }
   })
@@ -1257,6 +1261,8 @@ export interface SimklImport extends SimklReport {
 }
 
 export interface SimklImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -1307,7 +1313,17 @@ export const importSimkl = (
             rows,
           )
           const backups = yield* personSimklBackups(saved)
-          const report = yield* loadPerson(db, saved, backups)
+          let report = yield* loadPerson(db, saved, backups)
+          if (input.reportFile) {
+            const file = yield* resolveSimklRows(db, {
+              rows,
+              answers: backups.answers,
+            })
+            report = {
+              resolved: resolutionCounts(file.found),
+              unresolved: file.unresolved,
+            }
+          }
           const after = yield* simklFactCounts(db, person.slug)
           return {
             ...report,

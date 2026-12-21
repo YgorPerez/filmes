@@ -11,6 +11,7 @@ import {
   leftOutFilm,
   resolveFilmIds,
   resolveRows,
+  resolutionCounts,
   type FilmResolution,
   type LeftOutFilm,
   type ResolvedBy,
@@ -831,20 +832,16 @@ const loadPersonTrakt = (
         person.slug,
       )
     const source = `Trakt de ${person.name}`
-    const resolved = { imdb: new Set<string>(), tmdb: new Set<string>() }
     const { found, unresolved } = yield* resolveTraktRows(db, rows.films)
-    for (const [row, [id, by]] of found) {
-      resolved[by].add(id)
+    for (const [row, [id]] of found) {
       yield* insertFact(db, person.slug, source, id, row)
     }
-    // A direct id wins the count when more than one export has the film.
-    for (const id of resolved.imdb) resolved.tmdb.delete(id)
     const shows = yield* resolveShowRows(db, rows.shows)
     for (const [row, [id]] of shows.found)
       yield* insertFact(db, person.slug, source, id, row)
     yield* applyTraktEdits(db, person.slug, source, person.traktEdits ?? [])
     return {
-      resolved: { imdb: resolved.imdb.size, tmdb: resolved.tmdb.size },
+      resolved: resolutionCounts(found),
       unresolved,
       shows: {
         resolved: new Set(shows.found.map(([, [id]]) => id)).size,
@@ -970,6 +967,8 @@ export interface TraktImport extends TraktReport {
 }
 
 export interface TraktImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -1008,7 +1007,7 @@ export const importTrakt = (
 > =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
-    yield* readExport(input.original, input.content)
+    const file = yield* readExport(input.original, input.content)
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -1031,11 +1030,23 @@ export const importTrakt = (
             input.content,
             'zip',
           )
-          const report = yield* loadPersonTrakt(
+          let report = yield* loadPersonTrakt(
             db,
             kept.person,
             yield* personTraktRows(kept.person),
           )
+          if (input.reportFile) {
+            const films = yield* resolveTraktRows(db, file.rows)
+            const shows = yield* resolveShowRows(db, file.shows)
+            report = {
+              resolved: resolutionCounts(films.found),
+              unresolved: films.unresolved,
+              shows: {
+                resolved: new Set(shows.found.map(([, [id]]) => id)).size,
+                unresolved: shows.unresolved,
+              },
+            }
+          }
           const episodes = yield* mergeTraktEpisodes(
             db,
             kept.person,
