@@ -96,6 +96,7 @@ function preload(file: string) {
     'subtitle-sync.e2e.ts',
     'subtitle-appearance.e2e.ts',
     'embedded-audio.e2e.ts',
+    'sustained-playback.e2e.ts',
   ].includes(file)
     ? '--import ./e2e/live-clock.ts '
     : ''

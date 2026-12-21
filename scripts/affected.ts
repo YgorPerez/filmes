@@ -133,6 +133,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
     ['embedded-audio.e2e.ts'],
   ],
   [
+    /embedded-audio|finder-player|web-player|film-watch|sustained/,
+    ['sustained-playback.e2e.ts'],
+  ],
+  [
     /subtitle-appearance|subtitle-cue|finder-player|film-watch|audio-profile|reproducao/,
     ['subtitle-appearance.e2e.ts'],
   ],
