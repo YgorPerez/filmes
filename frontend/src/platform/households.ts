@@ -1,3 +1,4 @@
+import { viewingGrants } from '../../server/viewing-grants'
 import { downloadExchange } from './paired-download'
 import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
@@ -225,6 +226,7 @@ import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
 import {
   confirmation,
+  finderSigningKey,
   attemptLimit,
   type AttemptLimit,
   clientIpHash,
@@ -1689,13 +1691,18 @@ async function confirm(
 
 /** One server process owns the short handshake. Only the Casa grant
  * survives a restart. Never put the poll token or device token in a URL. */
-export function tvPairing(now: () => number = Date.now) {
+export function tvPairing(
+  now: () => number = Date.now,
+  secret?: () => Uint8Array,
+) {
+  const ephemeral = randomBytes(32)
   const exchange: Exchange = {
     now,
     pending: new Map(),
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
+    delivery: viewingGrants(secret ?? (() => ephemeral)),
     admin: administration(
       now,
       householdsFromEngine,
@@ -1715,7 +1722,7 @@ export function tvPairing(now: () => number = Date.now) {
   }
 }
 
-const pairing = tvPairing()
+const pairing = tvPairing(Date.now, finderSigningKey)
 
 export const approveOwnProfile = pairing.admin.approveSelf
 
@@ -3668,6 +3675,47 @@ function deviceBearer(action: string, token: string) {
   return /^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token)
 }
 
+async function departedRequest(
+  request: Request,
+  action: string,
+  engine: Engine,
+  delivery: ReturnType<typeof viewingGrants>,
+  token: string,
+) {
+  const grant = delivery.open(token)
+  if (!grant) return response({}, 401)
+  if (action === 'sair' && grant.person === undefined)
+    return result(await engine.run(signOutDevice(grant.token)))
+  if (action !== 'sincronizar' || !grant.person) return forbidden()
+  const body: unknown = await request.json().catch(() => null)
+  if (!object(body) || !delivery.matches(grant, body)) return forbidden()
+  return PLAY.sincronizar!(engine, grant.token, body)
+}
+
+async function deviceProfiles(
+  request: Request,
+  engine: Engine,
+  delivery: ReturnType<typeof viewingGrants>,
+  token: string,
+) {
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0 || !request.headers.has('x-finder-delivery'))
+    return result(roster)
+  const { profiles } = roster.output
+  return response({
+    ...roster.output,
+    departure: delivery.issue(token),
+    profiles: profiles.map((profile) =>
+      profile.locked
+        ? profile
+        : {
+            ...profile,
+            delivery: delivery.issue(token, profile.person, profile.membership),
+          },
+    ),
+  })
+}
+
 async function deviceRequest(
   request: Request,
   action: string,
@@ -3679,10 +3727,23 @@ async function deviceRequest(
   )?.[1]
   if (!token) return response({ error: 'unauthorized' }, 401)
   if (action === 'token') return exchange.poll(token)
+  if (token.startsWith('delivery.v1.'))
+    return departedRequest(request, action, engine, exchange.delivery, token)
   if (!deviceBearer(action, token))
     return response({ error: 'unauthorized' }, 401)
+  return pairedRequest(request, action, engine, exchange, token)
+}
+
+async function pairedRequest(
+  request: Request,
+  action: string,
+  engine: Engine,
+  exchange: ReturnType<typeof tvPairing>,
+  token: string,
+) {
   if (action === 'sair') return result(await engine.run(signOutDevice(token)))
-  if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
+  if (action === 'perfis')
+    return deviceProfiles(request, engine, exchange.delivery, token)
   if (action === 'debrid') return debrid(engine, token)
   return deviceCommand(request, action, engine, exchange.admin, token)
 }

@@ -27,6 +27,9 @@ class FinderRequestsTest {
     private val store get() = FinderStore(app) { key }
     private val queue get() = DeviceRecords(app) { key }
 
+    private fun FinderStore.select(person: String) =
+        selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
+
     @Test fun onlyTheOriginalViewerResolvesAndAnUnrelatedEditStillArrives() {
         val device = store
         device.pair(token)
@@ -43,7 +46,11 @@ class FinderRequestsTest {
         fun rows(input: JSONObject) = device.viewingChoices(token, input).getJSONArray("choices")
         val author = JSONObject().put("person", "iara")
         val choice = JSONObject().put("person", "bruno").put("id", id).put("mine", true).put("current", 4)
-        assertEquals(0, rows(choice).length())
+        device.select("bruno")
+        assertEquals(0, rows(author).length())
+        assertEquals(0, rows(choice.put("person", "iara")).length())
+        assertFalse(device.exitViewings("iara", true))
+        device.select("iara")
         assertEquals(7, rows(author).getJSONObject(0).getInt("mine"))
         assertEquals(0, rows(choice.put("person", "iara")).length())
         device.sendViewings(token) {
@@ -51,9 +58,11 @@ class FinderRequestsTest {
             409 to """{"conflict":6}"""
         }
         assertEquals(6, rows(choice).getJSONObject(0).getInt("current"))
-        device.disconnect({ _, _ -> error("Cannot resend a disputed rating") }, {})()
+        device.disconnect()
         device.pair(token)
         device.rememberLocks(token, token, roster)
+        assertEquals(0, rows(author).length())
+        device.select("iara")
         assertEquals(6, rows(author).getJSONObject(0).getInt("current"))
         rows(choice.put("mine", false).put("current", 6))
         assertFalse(device.pendingViewing(setOf(id)))
@@ -123,8 +132,9 @@ class FinderRequestsTest {
         var status = 200
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val req = chain.request()
-            assertEquals("Bearer $token", req.header("Authorization"))
             val path = req.url.pathSegments.last()
+            val expected = if (path == "sair") "exit" else if (device.deviceToken() == null) "scoped" else token
+            assertEquals("Bearer $expected", req.header("Authorization"))
             if (path == "sincronizar") {
                 val body = okio.Buffer()
                 req.body!!.writeTo(body)
@@ -136,11 +146,13 @@ class FinderRequestsTest {
                 .code(if (path == "sair") 200 else status).message("Fixture").body("""{"saved":true}""".toResponseBody()).build()
         }.build()
         val requests = FinderRequests(client, device)
-        val roster = JSONObject("""{"household":"casa","profiles":[{"person":"ana","membership":"a"},{"person":"bruno","membership":"b"}]}""")
+        fun roster() = JSONObject("""{"household":"home","departure":"exit","profiles":[{"person":"ana","delivery":"scoped","membership":"a"},{"person":"bruno","membership":"b"}]}""")
         val watch = JSONObject("""{"film":"tt9000102","viewers":[{"person":"ana","rating":8}]}""")
-        device.rememberLocks(token, token, roster)
+        device.rememberLocks(token, token, roster())
+        device.select("bruno")
         val ana = device.saveViewing(token, watch)
         assertFalse(requests.exitEdits("bruno", "pending"))
+        assertFalse(requests.exitEdits("ana", "discard"))
         val bruno = device.saveViewing(token, JSONObject("""{"film":"tt9000102","viewers":[{"person":"bruno"}]}"""))
         assertTrue(requests.exitEdits("bruno", "pending"))
         status = 0
@@ -156,20 +168,33 @@ class FinderRequestsTest {
         assertTrue(signedOut.isEmpty())
         assertThrows(java.io.IOException::class.java) { finish() }
         assertTrue(device.pendingViewing(ana))
+        assertTrue(signedOut.isEmpty())
+        val restarted = store
+        val background = FinderRequests(client, restarted)
+        status = 503
+        background.refreshDownloads()
+        assertTrue(restarted.pendingViewing(ana))
+        status = 200
+        background.refreshDownloads()
+        background.refreshDownloads()
+        assertFalse(restarted.pendingSync())
         assertEquals(1, signedOut.size)
-        for (code in listOf(401, 200)) {
-            device.pair(token)
-            device.rememberLocks(token, token, roster)
-            assertTrue(requests.exitEdits("ana", "pending"))
-            assertFalse(requests.exitEdits("bruno", "pending"))
-            status = code
-            val complete = requests.disconnect()
-            assertNull(device.deviceToken())
-            complete()
-            assertEquals(code == 401, device.pendingViewing(ana))
-        }
-        assertEquals(3, signedOut.size)
         assertEquals(List(3) { ana.single() }, sent.drop(1).map { it.getString("id") })
+        restarted.pair(token)
+        restarted.rememberLocks(token, token, roster())
+        val denied = restarted.saveViewing(token, watch)
+        status = 401
+        background.disconnect()()
+        background.refreshDownloads()
+        assertTrue(restarted.pendingViewing(denied))
+        assertEquals(5, sent.size)
+        restarted.pair("renewed")
+        restarted.rememberLocks("renewed", "renewed", roster())
+        restarted.sendViewings("renewed") {
+            assertEquals(denied.single(), it.getString("id"))
+            200 to """{"saved":true}"""
+        }
+        assertFalse(restarted.pendingSync())
     }
 
     @Test fun recoveryRetainsRejectedFilesWhenTheOtherReadIsThrottled() {

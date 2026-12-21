@@ -20,6 +20,7 @@ import {
 } from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
+  finderSigningKey,
   authFromEnvironment,
   FINDER_SCOPE,
   requestLimit,
@@ -45,7 +46,6 @@ import { importBody } from './finder-upload'
 import { accountZip } from '../../server/account-zip'
 import { personCsv } from '../../server/person-csv'
 import { serverEnv } from './server-env'
-import { signingKey } from './session-link'
 
 import { finderImport } from './finder-import'
 import { applyEdit } from './personal-edits'
@@ -405,7 +405,7 @@ export function servePersonal(
 ) {
   const auth = authFromEnvironment()
   const { oauth } = auth
-  const cursorKey = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
+  const cursorKey = finderSigningKey()
   if (!oauth || !cursorKey) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
     verify: (token) => oauth.verifyAccessToken(token),

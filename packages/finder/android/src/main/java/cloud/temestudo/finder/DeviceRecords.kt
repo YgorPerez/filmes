@@ -12,6 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+internal const val DEPARTURES = 10
 internal const val VIEWING_EDITS = 9
 private const val DEVICE_FILE = "finder_device"
 private const val DEVICE_KEY = "${DEVICE_FILE}_$ORIGIN"
@@ -90,7 +91,7 @@ internal class DeviceRecords(context: Context, private val testKey: ((String) ->
 
     fun clear() = update {
         // Leaving a Casa must preserve independent personal edits, even after expiry.
-        val retained = setOf(RecordSlot(EDIT_SLOT).name, RecordSlot(VIEWING_EDITS).name)
+        val retained = setOf(RecordSlot(EDIT_SLOT).name, RecordSlot(VIEWING_EDITS).name, RecordSlot(DEPARTURES).name)
         for (name in file.all.keys) if (name !in retained) remove(name)
     }
 }

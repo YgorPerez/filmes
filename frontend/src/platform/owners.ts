@@ -57,6 +57,9 @@ import {
 // (`session-link.ts`), so a key the app never issued is refused before the engine reads anything. The key rides in
 // the query, which the Nginx log leaves out, as the Session link's does. Server only.
 
+export const finderSigningKey = () =>
+  signingKey(serverEnv().AUTH_DATABASE_PATH, true)!
+
 const KEY_SHAPE = /^[\w-]{43}\.[\w-]{43}$/u
 
 const sign = (token: string, key: Uint8Array) =>

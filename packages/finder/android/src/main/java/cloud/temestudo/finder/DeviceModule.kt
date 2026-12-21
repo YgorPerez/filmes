@@ -101,6 +101,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val remote = LiveSocket(store) { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
+    private val deliveryWorker = Executors.newSingleThreadScheduledExecutor()
+    private fun retryDepartures(delay: Long = 5) {
+        if (deliveryWorker.isShutdown || !store.hasDepartures()) return
+        deliveryWorker.schedule({
+            runCatching { requests.finishDepartures() }
+            retryDepartures(minOf(delay * 2, 300))
+        }, delay, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     private fun reconnect() {
         if (!worker.isShutdown) worker.execute {
             runCatching {
@@ -132,6 +141,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         connectivity?.registerDefaultNetworkCallback(network)
+        deliveryWorker.execute { retryDepartures() }
     }
 
     override fun invalidate() {
@@ -147,6 +157,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         worker.shutdownNow()
         shelfWorker.shutdownNow()
         pageWorker.shutdownNow()
+        deliveryWorker.shutdownNow()
     }
 
     @Volatile private var editing = false
@@ -420,7 +431,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     pages.clear("")
                     runCatching { VideoCache.clear(reactApplicationContext) }
                     val finish = requests.disconnect()
-                    client.dispatcher.executorService.execute { runCatching { finish() } }
+                    deliveryWorker.execute {
+                        runCatching { finish() }
+                        retryDepartures()
+                    }
                     promise.resolve("{}")
                     return@execute
                 }
@@ -464,7 +478,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 if (action == "ultimo") {
-                    last.save(requireNotNull(body))
+                    store.selectViewers(JSONObject(requireNotNull(body)))
+                    last.save(body)
                     promise.resolve("{}")
                     return@execute
                 }

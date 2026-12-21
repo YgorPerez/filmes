@@ -97,7 +97,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "desbloquear") return response
         val input = JSONObject(requireNotNull(body))
         store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))
-        if (store.hasEvents()) {
+        if (store.hasEvents() || store.hasDeliveryAccess()) {
             refreshDownloads()
             if (store.deviceToken() != token) return 401 to ""
         }
@@ -124,6 +124,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     fun refreshDownloads() {
+        runCatching { finishDepartures() }
         val token = store.deviceToken() ?: return
         val bearer = store.bearer(token)
         val (status, data) = try {
@@ -145,6 +146,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
+        if (action == "perfis") builder.header("X-Finder-Delivery", "1")
         val upload = when {
             action == "importar" -> importFile.upload(requireNotNull(input))
             action == "administrar" && input?.optString("action") in setOf("preview", "files") && input != null -> importFile.upload(input)
@@ -213,6 +215,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     fun exitEdits(person: String, op: String): Boolean {
         require(op in setOf("pending", "sync", "discard"))
+        if (!store.active(person)) return false
         if (op == "sync") {
             val token = requireNotNull(store.deviceToken())
             store.sendViewings(token, person) { entry ->
@@ -222,13 +225,22 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return store.exitViewings(person, op == "discard")
     }
 
-    fun disconnect(): () -> Unit = store.disconnect({ bearer, row ->
-        // The server checks this receipt's author, membership revision and PIN proof.
-        val request = Request.Builder().url("$ORIGIN/api/tv/sincronizar")
+    fun disconnect(): () -> Unit {
+        val legacy = store.deviceToken()?.takeUnless { store.hasDeliveryAccess() }
+        store.disconnect()
+        return {
+            if (legacy != null) request("sair", legacy)
+            finishDepartures()
+        }
+    }
+
+    @Synchronized fun finishDepartures() = store.finishDepartures { bearer, row ->
+        val action = if (row == null) "sair" else "sincronizar"
+        val request = Request.Builder().url("$ORIGIN/api/tv/$action")
             .header("Authorization", "Bearer $bearer")
-            .post(row.toString().toRequestBody("application/json".toMediaType())).build()
+            .post((row ?: JSONObject()).toString().toRequestBody("application/json".toMediaType())).build()
         client.newCall(request).execute().use { it.code to (it.body?.string() ?: "{}") }
-    }, { request("sair", it) })
+    }
 
     fun sendViewings(token: String) {
         store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()) }
