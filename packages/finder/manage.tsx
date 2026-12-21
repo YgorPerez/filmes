@@ -14,7 +14,7 @@ import {
   statusLine,
   SERVICE_SITES,
   type DebridService,
-  type ServiceStatuses,
+  type DeviceStatuses,
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
@@ -35,6 +35,7 @@ type Props = {
   television: boolean
   id: string
   code: string
+  path?: string
   personal?: string
   /** The app's address, where the Avatars are (#1951). */
   origin: string
@@ -42,7 +43,7 @@ type Props = {
     command: Command,
   ) => Promise<AdminPage | AccountPage | { kind: 'login' }>
   /** The live status of the Casa's services (#2132). */
-  serviceStatus: () => Promise<ServiceStatuses>
+  serviceStatus: () => Promise<DeviceStatuses>
   signedOut: (screen: { kind: 'login' }) => void
   exit: () => void
 }
@@ -73,6 +74,7 @@ export function Manage({
   account,
   id,
   code,
+  path,
   personal,
   origin,
   send,
@@ -92,6 +94,7 @@ export function Manage({
   const [busy, setBusy] = useState(false)
   const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
   const [hooks] = useState(() => administrationExit(exit, !television))
+  const web = path && origin + path
   // The page each status answer belongs to: an older one is dropped.
   const pages = useRef(0)
   /** The Casa page opens without the live status of its services, and it
@@ -122,7 +125,7 @@ export function Manage({
       const next = await send(command)
       if (!hooks.active()) return
       if ('kind' in next) return signedOut(next)
-      if (personal && !next.saved && command.action !== 'open')
+      if (!next.saved && command.action !== 'open')
         Alert.alert(
           'Não foi possível salvar',
           'Confira os dados e tente novamente.',
@@ -143,11 +146,12 @@ export function Manage({
     } catch {
       if (!hooks.active()) return
       if (data) {
-        if (personal)
-          Alert.alert(
-            'Alteração não confirmada',
-            'Abra o perfil novamente para conferir se a alteração foi salva.',
-          )
+        Alert.alert(
+          'Alteração não confirmada',
+          personal
+            ? 'Abra o perfil novamente para conferir se a alteração foi salva.'
+            : 'Confira a conexão e autorize a Casa novamente para verificar se a alteração foi salva.',
+        )
         hooks.exit()
       } else
         setMessage(
@@ -340,6 +344,25 @@ export function Manage({
               >
                 <Text className={label}>Já autorizei</Text>
               </Choice>
+              {web && !personal && (
+                <>
+                  <Text className={body}>
+                    Você também pode administrar esta Casa pelo site. Use a
+                    Conta de um Dono da Casa e volte ao Finder quando terminar.
+                  </Text>
+                  <Text selectable className={body}>
+                    {web}
+                  </Text>
+                  {!television &&
+                    button('Abrir esta Casa no navegador', () => {
+                      Linking.openURL(web).catch(() =>
+                        setMessage(
+                          'Não foi possível abrir o navegador. Use o endereço acima em outro aparelho.',
+                        ),
+                      )
+                    })}
+                </>
+              )}
             </>
           )}
         </>
@@ -428,6 +451,7 @@ export function Manage({
         ) : (
           <Settings
             data={data}
+            id={id}
             television={television}
             save={(cmd) => void change(cmd)}
           />
@@ -438,10 +462,12 @@ export function Manage({
 
 function Settings({
   data,
+  id,
   television,
   save,
 }: {
   data: AdminPage
+  id: string
   television: boolean
   save: (cmd: Command) => void
 }) {
@@ -482,12 +508,22 @@ function Settings({
       </View>
     )
   }
-  function confirm(title: string, command: Command) {
+  function confirm(title: string, command: Command, clear?: () => void) {
     return button(title, () =>
-      Alert.alert(title + '?', 'A mudança vale para toda a Casa.', [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Confirmar', onPress: () => save(command) },
-      ]),
+      Alert.alert(
+        title + '?',
+        'A mudança vale para toda a Casa · ' + data.name,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Confirmar',
+            onPress: () => {
+              clear?.()
+              save(command)
+            },
+          },
+        ],
+      ),
     )
   }
   function field(
@@ -515,7 +551,7 @@ function Settings({
         page.rename,
         <>
           {field(page.renameField, name, setName)}
-          {button(page.renameSubmit, () => save({ action: 'renomear', name }))}
+          {confirm(page.renameSubmit, { action: 'renomear', name })}
         </>,
       )}
       {fold(
@@ -543,9 +579,10 @@ function Settings({
           />
           {data.others.map((member) => (
             <View key={member.person}>
-              {button(page.add + ' · ' + member.name, () =>
-                save({ action: 'por', person: member.person }),
-              )}
+              {confirm(page.add + ' · ' + member.name, {
+                action: 'por',
+                person: member.person,
+              })}
             </View>
           ))}
         </>,
@@ -568,8 +605,7 @@ function Settings({
                 : field(title, identifier, setIdentifier)
             }
             submit={(title) =>
-              button(title, () => {
-                save({ action: 'login', identifier, password })
+              confirm(title, { action: 'login', identifier, password }, () => {
                 setPassword('')
                 setIdentifier('')
               })
@@ -583,7 +619,12 @@ function Settings({
           devices={data.devices.map((id) => ({ id }))}
           row={(_, suffix, command) => (
             <View key={command.device}>
-              {confirm('Desconectar ' + suffix, command)}
+              {confirm(
+                'Desconectar ' +
+                  suffix +
+                  (command.device === id ? ' (este aparelho)' : ''),
+                command,
+              )}
             </View>
           )}
         />,
@@ -591,9 +632,10 @@ function Settings({
       {fold(
         'Serviços',
         <>
-          {button('Salvar serviços', () =>
-            save({ action: 'servicos', services: chosen.map(String) }),
-          )}
+          {confirm('Salvar serviços', {
+            action: 'servicos',
+            services: chosen.map(String),
+          })}
           {data.offered.map(({ id, name }) => {
             const selected = chosen.includes(id)
             return button((selected ? '✓ ' : '') + name, () =>
@@ -610,7 +652,11 @@ function Settings({
           {site(SERVICE_SITES.debrid(service as DebridService))}
           {data.status?.debrid && (
             <Text className={body}>
-              {statusLine(data.status.debrid, DEBRID_STATUS)}
+              {statusLine(data.status.debrid, {
+                refused: DEBRID_STATUS.refused,
+                active: (detail) =>
+                  DEBRID_STATUS.active({ ...detail, account: 'da Casa' }),
+              })}
             </Text>
           )}
           <DebridFields
@@ -623,8 +669,7 @@ function Settings({
             }
             secret={(title, limit) => field(title, key, setKey, true, limit)}
             submit={(title) =>
-              button(title, () => {
-                save({ action: 'debrid', service, key })
+              confirm(title, { action: 'debrid', service, key }, () => {
                 setKey('')
               })
             }
@@ -644,8 +689,7 @@ function Settings({
             </Text>
           )}
           {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
-          {button(page.deeplSave, () => {
-            save({ action: 'deepl', key: deeplKey })
+          {confirm(page.deeplSave, { action: 'deepl', key: deeplKey }, () => {
             setDeeplKey('')
           })}
           {data.deepl && confirm(page.deeplRemove, { action: 'deepl-remover' })}
@@ -656,13 +700,15 @@ function Settings({
         <>
           {site(SERVICE_SITES.openSubtitles)}
           {data.openSubtitles && (
-            <Text className={body}>
-              {OPEN_SUBTITLES.linked(data.openSubtitles)}
-            </Text>
+            <Text className={body}>Conta do OpenSubtitles ligada.</Text>
           )}
           {data.status?.opensubtitles && (
             <Text className={body}>
-              {statusLine(data.status.opensubtitles, OPEN_SUBTITLES)}
+              {statusLine(data.status.opensubtitles, {
+                refused: OPEN_SUBTITLES.refused,
+                active: (detail) =>
+                  OPEN_SUBTITLES.active({ ...detail, username: 'da Casa' }),
+              })}
             </Text>
           )}
           {field(
@@ -679,14 +725,18 @@ function Settings({
             true,
             256,
           )}
-          {button(OPEN_SUBTITLES.link, () => {
-            save({
+          {confirm(
+            OPEN_SUBTITLES.link,
+            {
               action: 'opensubtitles',
               username: subtitleUser,
               password: subtitlePassword,
-            })
-            setSubtitlePassword('')
-          })}
+            },
+            () => {
+              setSubtitleUser('')
+              setSubtitlePassword('')
+            },
+          )}
           {data.openSubtitles &&
             confirm(OPEN_SUBTITLES.unlink, { action: 'opensubtitles-remover' })}
         </>,
