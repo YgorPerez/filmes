@@ -405,21 +405,22 @@ async function memory(cdp: CDPSession, video: Locator) {
   }
 }
 
+/** The resident memory of every process of this browser (Linux only). */
 async function browserRss(page: Page) {
   const browser = page.context().browser()
   if (process.platform !== 'linux' || !browser) return undefined
-  const { execFileSync } = await import('node:child_process')
+  const { readFileSync } = await import('node:fs')
   const session = await browser.newBrowserCDPSession()
-  const { arguments: args } = await session
-    .send('Browser.getBrowserCommandLine')
-    .catch(() => ({ arguments: [] as string[] }))
+  const { processInfo } = await session.send('SystemInfo.getProcessInfo')
   await session.detach()
-  const profile = args.find((arg) => arg.startsWith('--user-data-dir='))
-  if (!profile) return undefined
-  const kb = execFileSync('ps', ['-eo', 'rss=,args='], { encoding: 'utf8' })
-    .split('\n')
-    .filter((line) => line.includes(profile))
-    .reduce((sum, line) => sum + Number(line.trim().split(/\s+/)[0]), 0)
+  const kb = processInfo.reduce((sum, { id }) => {
+    try {
+      const status = readFileSync(`/proc/${id}/status`, 'utf8')
+      return sum + Number(/VmRSS:\s+(\d+)/.exec(status)?.[1] ?? 0)
+    } catch {
+      return sum
+    }
+  }, 0)
   return Math.round(kb / 1024)
 }
 
