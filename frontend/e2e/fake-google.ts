@@ -147,7 +147,7 @@ function openSubtitles(path: string): Reply {
   if (!path.includes('/movie/tt9000105')) return json(200, { subtitles: [] })
   const origin = `http://localhost:${process.env.PORT ?? 4513}/opensubtitles-v3/file/`
   if (
-    ['/dialogue.webm', '/dialogue-surround.webm'].some(
+    ['/dialogue.webm', '/dialogue-surround.mkv'].some(
       (clip) => clipHash(clip) === hash,
     )
   )
@@ -285,9 +285,9 @@ function serveClip(
  * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
  * commentary at 1320 Hz, which this Chrome cannot play as they are.
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
- * subtitle sync by the audio, #2641). dialogue-surround.webm is the same in
- * 5.1: the lines on the centre alone, louder copies of them out of step on
- * the other five.
+ * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
+ * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
+ * them, out of step, on the front pair.
  * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
  * German AAC. */
 const CLIPS = new Set([
@@ -299,7 +299,7 @@ const CLIPS = new Set([
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',
   '/dialogue.webm',
-  '/dialogue-surround.webm',
+  '/dialogue-surround.mkv',
   '/sustained.mkv',
 ])
 

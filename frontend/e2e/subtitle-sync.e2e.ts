@@ -418,7 +418,7 @@ async function playDialogue(page: Page, path: string) {
   await page.route('**/api/tv/legendas', (route) =>
     typeof route.request().postDataJSON()?.delay === 'number'
       ? route.fulfill({ json: {} })
-      : route.continue(),
+      : route.fallback(),
   )
   await page.route('**/api/tv/resolver', async (route) => {
     const original = (await (await route.fetch()).json()) as object
@@ -514,7 +514,7 @@ test('the browser hears the dialogue of a 5.1 track on its centre channel', asyn
   page,
 }) => {
   const aligned = aligning(page)
-  const video = await playDialogue(page, 'dialogue-surround.webm')
+  const video = await playDialogue(page, 'dialogue-surround.mkv')
   const panel = await choosePortuguese(page, video)
   const { alignment } = (await (await aligned).json()) as {
     alignment: { ratio: number; offset: number } | null
@@ -565,8 +565,12 @@ test('audio that fits nothing is read again only past what was read, and later e
       for (let frame = 0; frame < 2; frame++)
         await new Promise((drawn) => requestAnimationFrame(drawn))
     }, seconds)
+    if (read)
+      await expect
+        .poll(() => requests, `at ${seconds} s`)
+        .toBeGreaterThan(before)
     await expect(reading).toHaveCount(0)
-    expect(requests > before, `at ${seconds} s`).toBe(read)
+    if (!read) expect(requests, `at ${seconds} s`).toBe(before)
   }
 })
 

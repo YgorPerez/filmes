@@ -728,12 +728,22 @@ test('a second seek while the file opens again keeps the chosen track, at the la
     const { video } = await playClip(page, clip)
     await listen(video)
     await chooseGerman(page, video)
-    // The first seek opens the file again, and that read is held.
-    await seekWhileDropped(video, clip, { ms: 6000, time: 46.5, hold: true })
-    const held = clip.state.refused
-    await expect.poll(() => clip.state.refused).toBeGreaterThan(held)
-    await seekTo(video, 34.5)
-    await playsPast(video, 34.5)
+    // A read is refused, then the seek opens the file again and that read is
+    // held: the second seek comes before the file is open.
+    clip.cut(6000)
+    const refused = clip.state.refused
+    await expect.poll(() => clip.state.refused).toBeGreaterThan(refused)
+    clip.state.hold = true
+    for (const time of [34.5, 46.5]) {
+      const asked = clip.state.refused
+      await video.evaluate((v: HTMLVideoElement, time) => {
+        v.currentTime = time
+        void v.play().catch(() => undefined)
+      }, time)
+      if (time === 34.5)
+        await expect.poll(() => clip.state.refused).toBeGreaterThan(asked)
+    }
+    await playsPast(video, 46.5)
     await expect(video).toHaveAttribute('src', /^blob:/)
     await expectMarks(page, 'ger')
   } finally {
