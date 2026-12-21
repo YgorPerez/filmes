@@ -15,6 +15,7 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
+import { capabilitiesOf, observedOf } from '../../server/sources'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -2254,6 +2255,8 @@ function sourceOptions(body: Record<string, unknown>) {
     remux: body.remux === true,
     torrents: body.torrents === true,
     webTorrents: body.webTorrents === true,
+    capabilities: capabilitiesOf(body.capabilities),
+    observed: observedOf(body.observed),
   }
 }
 /** Failures of the Casa's debrid account as a whole, not of one file. */
