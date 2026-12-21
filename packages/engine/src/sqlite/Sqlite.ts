@@ -617,7 +617,7 @@ export interface CacheScope {
   /** Person slugs whose data other than her own `people/<slug>` document is
    * read (imports, social): a caller that keys her document by its content
    * (#2632) is not invalidated by a write that changes only her playback. */
-  readonly others?: ReadonlyArray<string>
+  readonly outsideDocument?: ReadonlyArray<string>
   /** Include the logged-in `Owner` slug in `people` when present. */
   readonly viewer?: boolean
   /** Session ids read, or `true` for all sessions. */
@@ -816,7 +816,7 @@ export class Sqlite extends Context.Service<
         else if (Array.isArray(scope.sessions))
           out += scopedVersions('s', scope.sessions, sessionVersions)
         out += scopedVersions('p', scope.people, personVersions)
-        out += scopedVersions('o', scope.others, otherVersions)
+        out += scopedVersions('o', scope.outsideDocument, otherVersions)
         return out
       }
 

@@ -1026,7 +1026,7 @@ export const accountShelves = Effect.fnUntraced(function* (person: string) {
       scope: {
         catalog: true,
         sessions: yield* attendedSessions(slug),
-        others: [slug],
+        outsideDocument: [slug],
       },
       perViewer: false,
       clone: false,
