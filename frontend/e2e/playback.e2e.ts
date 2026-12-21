@@ -1,8 +1,15 @@
+import {
+  holdResolver,
+  shownSubtitle,
+  stubAudioTracks,
+} from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
+  addHouseholdMember,
   createHousehold,
+  listCreate,
   markEpisodes,
   editSessionAttendees,
   removeHouseholdMember,
@@ -16,7 +23,9 @@ import {
 import {
   engineRun,
   expect,
+  loginAs,
   loginAsBruno,
+  ownOwner,
   reactHydrated,
   snap,
   test,
@@ -167,6 +176,63 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   ).toBeVisible()
 })
 
+test.describe('navigation during playback', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('cancel keeps the playing sheet and Explore filters @layout', async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?q=farol&ordem=nota')
+    const explore = page.url()
+    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    await sheet
+      .getByRole('button', { name: /^(Assistir filme|Continuar de)/ })
+      .click()
+    const video = sheet.getByLabel('Reprodução do filme')
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(time).toBeGreaterThan(0)
+    const origin = page.url()
+    const release = Promise.withResolvers<void>()
+    await page.clock.install()
+    await page.route('**/_serverFn/**', async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    try {
+      const started = await time()
+      const request = page.waitForRequest('**/_serverFn/**')
+      await sheet
+        .getByRole('link', { name: 'Helena Prado' })
+        .first()
+        .click({ timeout: 4000 })
+      await request
+      await page.clock.fastForward(3000)
+      await snap(page, info, 'playing-recovery')
+      const alert = sheet
+        .getByRole('alert')
+        .filter({ hasText: 'A página está demorando.' })
+      const again = page.waitForRequest('**/_serverFn/**', { timeout: 5000 })
+      await alert.getByRole('button', { name: 'Tentar de novo' }).click()
+      await again
+      await page.clock.fastForward(10000)
+      await expect.poll(time).toBeGreaterThan(started)
+      const before = await time()
+      await alert.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(page).toHaveURL(origin)
+      await expect(alert).toHaveCount(0)
+      await expect.poll(time).toBeGreaterThan(before)
+    } finally {
+      release.resolve()
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(explore)
+    await expect(sheet).toHaveCount(0)
+  })
+})
+
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({
   page,
 }) => {
@@ -187,9 +253,12 @@ test('a search link opens the ficha and a failed source advances to the next aut
     route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
   )
   const attempts: number[] = []
+  const times: number[] = []
   page.on('request', (request) => {
-    if (request.url().endsWith('/api/tv/resolver'))
+    if (request.url().endsWith('/api/tv/resolver')) {
+      times.push(performance.now())
       attempts.push((request.postDataJSON() as { from?: number }).from ?? 0)
+    }
   })
   await start.click()
   await expect.poll(() => attempts).toEqual([0, 1])
@@ -200,6 +269,10 @@ test('a search link opens the ficha and a failed source advances to the next aut
         .evaluate((v: HTMLVideoElement) => v.currentTime),
     )
     .toBeGreaterThan(0)
+  console.log(
+    'Resolver request interval (ms)',
+    Math.round(times[1]! - times[0]!),
+  )
   // Detalhes says the source was swapped on its own (#2052).
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   await expect(
@@ -388,13 +461,6 @@ async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Áudio' })
 }
 
-/** The video's subtitle shown, by language. */
-const shownSubtitle = (video: Locator) =>
-  video.evaluate(
-    (v: HTMLVideoElement) =>
-      Array.from(v.textTracks).find((t) => t.mode === 'showing')?.language,
-  )
-
 async function pauseWithSubtitles(video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
@@ -464,21 +530,6 @@ async function expectPlaying(
         })
         .getByRole('definition'),
     ).toHaveText(lines)
-}
-
-/** Holds the next source lookup until the returned function lets it go. */
-async function holdResolver(page: Page) {
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
-  await page.route(
-    '**/api/tv/resolver',
-    async (route) => {
-      await held
-      await route.continue()
-    },
-    { times: 1 },
-  )
-  return answer
 }
 
 /** From here the page's clock moves only by runFor. The controls fade 5 s
@@ -1026,6 +1077,7 @@ test('on a phone held upright a pause leaves only the controls, and turning it s
   await page.setViewportSize({ width: 844, height: 390 })
   await page.clock.runFor(1000)
   expect(await inFullscreen(page)).toBe(false)
+  expect((await video.boundingBox())?.height).toBeLessThan(390)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
@@ -1880,44 +1932,6 @@ test('a media error after playback keeps the pause and manual subtitles', async 
     )
     .toEqual([true, 13, 'showing'])
 })
-
-/** Two audio tracks, English on, as a remuxed source has: the browser's own
- * list is empty for the fixture. */
-function stubAudioTracks(page: Page) {
-  return page.addInitScript(() => {
-    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
-    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
-      get(this: HTMLVideoElement) {
-        if (!lists.has(this))
-          lists.set(
-            this,
-            Object.assign(new EventTarget(), {
-              length: 2,
-              0: {
-                id: 'en',
-                kind: 'main',
-                label: '',
-                language: 'en',
-                enabled: true,
-              },
-              1: {
-                id: 'pt',
-                kind: 'translation',
-                label: '',
-                language: 'pt',
-                enabled: false,
-              },
-              [Symbol.iterator]: Array.prototype[Symbol.iterator],
-              getTrackById(this: ArrayLike<{ id: string }>, id: string) {
-                return Array.from(this).find((t) => t.id === id) ?? null
-              },
-            }),
-          )
-        return lists.get(this)
-      },
-    })
-  })
-}
 
 const playerText = (page: Page, text: string) =>
   page.getByRole('group', { name: 'Reprodutor de mídia' }).getByText(text)
@@ -3319,6 +3333,51 @@ test('a legally restricted file offers neither retry nor external playback', asy
   expect(calls).toBe(1)
 })
 
+test(
+  'replacement actions remain reachable after a broken file',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await page.route('**/fixture.webm', (route) =>
+      route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+    )
+    const held = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { from } = route.request().postDataJSON() as { from?: number }
+      if (from === 1) await held.promise
+      await route.continue()
+    })
+    try {
+      await start.click()
+      const choose = page.getByRole('button', {
+        name: 'Escolher fonte',
+        exact: true,
+      })
+      await expect(choose).toBeVisible()
+      await snap(
+        page,
+        info,
+        'replacement',
+        page.getByLabel('Reprodução do filme').locator('..'),
+      )
+      await page
+        .getByRole('button', { name: 'Cancelar', exact: true })
+        .click({ trial: true })
+      await choose.click()
+      await expect(
+        page.getByText('Escolha uma fonte para continuar.', { exact: true }),
+      ).toBeVisible()
+    } finally {
+      held.resolve()
+    }
+  },
+)
+
 async function holdSecondCandidate(page: Page, cancel: boolean) {
   const requests: string[][] = []
   let release = () => {}
@@ -3356,40 +3415,48 @@ async function holdSecondCandidate(page: Page, cancel: boolean) {
 }
 
 for (const cancel of [false, true]) {
-  test(`initial recovery ${cancel ? 'cancels during the second resolver request' : 'opens only the third compatible file'}`, async ({
-    page,
-  }, info) => {
-    await loginAsBruno(page)
-    const { requests, release } = await holdSecondCandidate(page, cancel)
-    await page.goto('/filme/tt9000303')
-    const start = page.getByRole('button', {
-      name: /Assistir filme|Continuar de/,
-    })
-    await reactHydrated(start)
-    await start.click()
-    const video = page.getByLabel('Reprodução do filme')
-    if (cancel) {
-      await expect(page.getByText(/tentativa 2/)).toBeVisible()
-      await snap(page, info, 'cancel-resolver')
-      const aborted = page.waitForEvent('requestfailed', (req) =>
-        req.url().endsWith('/resolver'),
-      )
-      await page
-        .getByRole('button', { name: 'Cancelar', exact: true })
-        .press('Enter')
-      release()
-      await aborted
-      await expect(video).toHaveCount(0)
-      expect(requests).toEqual([[], ['1']])
-    } else {
-      await expect(video).toHaveAttribute('src', /file=third/)
-      await video.dispatchEvent('error')
-      await expect(
-        page.getByRole('link', { name: 'Abrir no VLC' }),
-      ).toHaveAttribute('href', /file=third/)
-      expect(requests).toEqual([[], ['1'], ['1', '2']])
-    }
-  })
+  test(
+    `initial recovery ${cancel ? 'cancels during the second resolver request' : 'opens only the third compatible file'}`,
+    { tag: cancel ? ['@layout'] : [] },
+    async ({ page }, info) => {
+      await loginAsBruno(page)
+      const { requests, release } = await holdSecondCandidate(page, cancel)
+      await page.goto('/filme/tt9000303')
+      const start = page.getByRole('button', {
+        name: /Assistir filme|Continuar de/,
+      })
+      await reactHydrated(start)
+      await start.click()
+      const video = page.getByLabel('Reprodução do filme')
+      if (cancel) {
+        await expect(page.getByText(/tentativa 2/)).toBeVisible()
+        const frame = page.getByText(/tentativa 2/).locator('../..')
+        await snap(page, info, 'cancel-resolver', frame)
+        if (info.project.name === 'mobile') {
+          await page.setViewportSize({ width: 844, height: 390 })
+          await snap(page, info, 'cancel-landscape', frame)
+        }
+        await expect(frame.getByRole('status')).toHaveCount(1)
+        const aborted = page.waitForEvent('requestfailed', (req) =>
+          req.url().endsWith('/resolver'),
+        )
+        await page
+          .getByRole('button', { name: 'Cancelar', exact: true })
+          .click()
+        release()
+        await aborted
+        await expect(video).toHaveCount(0)
+        expect(requests).toEqual([[], ['1']])
+      } else {
+        await expect(video).toHaveAttribute('src', /file=third/)
+        await video.dispatchEvent('error')
+        await expect(
+          page.getByRole('link', { name: 'Abrir no VLC' }),
+        ).toHaveAttribute('href', /file=third/)
+        expect(requests).toEqual([[], ['1'], ['1', '2']])
+      }
+    },
+  )
 }
 
 test('two media errors keep the position on the third file and exhaust without another request', async ({
@@ -3440,4 +3507,426 @@ test('two media errors keep the position on the third file and exhaust without a
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', /file=c/)
   expect(requests).toEqual([[], ['a'], ['a', 'b']])
+})
+
+test('reopening a film prefers the file that played after recovery', async ({
+  page,
+}) => {
+  await stubAudioTracks(page)
+  await loginAsBruno(page)
+  const open = async () => {
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    return startFilm(page, button)
+  }
+  let calls = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver')) calls++
+  })
+  await page.route('**/fixture.webm', (route) =>
+    route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+  )
+  const first = await open()
+  await expect(first).toHaveAttribute('src', /fixture-96.webm/)
+  const { addSubtitles, switchAudio } = playbackTracks(page)
+  expect(await addSubtitles(true)).toBe('showing')
+  await first.evaluate(async (v: HTMLVideoElement) => {
+    const changed = new Promise<void>((resolve) =>
+      v.textTracks.addEventListener('change', () => resolve(), { once: true }),
+    )
+    v.textTracks[0]!.mode = 'disabled'
+    await changed
+  })
+  await switchAudio('pt')
+  expect(calls).toBe(2)
+  await page.unroute('**/fixture.webm')
+  const again = await open()
+  await expect(again).toHaveAttribute('src', /fixture-96.webm/)
+  expect(calls).toBe(3)
+  expect(
+    await again.evaluate(
+      (v: HTMLVideoElement) =>
+        (
+          v as HTMLVideoElement & {
+            audioTracks: ArrayLike<{ enabled: boolean }>
+          }
+        ).audioTracks[1]?.enabled,
+    ),
+  ).toBe(true)
+  expect(await addSubtitles()).toBe('disabled')
+  await page.evaluate(() => localStorage.setItem('finder-max-quality', '720'))
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  await page.evaluate(() => localStorage.removeItem('finder-max-quality'))
+  const { person, email } = await ownOwner('Retomada')
+  await engineRun((engine) =>
+    engine.run(addHouseholdMember({ household: 'casa-do-bruno', person }), {
+      owner: 'bruno',
+      account: null,
+    }),
+  )
+  await page.context().clearCookies()
+  await loginAs(page, email)
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  expect(await addSubtitles(true)).toBe('showing')
+})
+
+test('a local seek survives a failed checkpoint until the server revision advances', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  let revision = 1
+  await page.route('**/api/tv/posicao', (route) => {
+    if (route.request().postDataJSON().position !== undefined)
+      return route.fulfill({ status: 503 })
+    return route.fulfill({
+      json: { revisions: [revision], position: revision === 1 ? 0 : 7000 },
+    })
+  })
+  const open = async () => {
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    const video = await startFilm(page, button)
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+    return video
+  }
+  const video = await open()
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    const seek = new Promise<void>((resolve) =>
+      v.addEventListener('seeked', () => resolve(), { once: true }),
+    )
+    v.currentTime = 20
+    await seek
+  })
+  expect(
+    await (await open()).evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeCloseTo(20, -1)
+  revision++
+  expect(
+    await (await open()).evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeCloseTo(7, -1)
+})
+
+test('video cache reuses verified bytes only in the authorized profile', async ({
+  page,
+  context,
+}) => {
+  await enterCasa(page)
+  await page.goto('/perfis?ajustes=aparelho')
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  const clip = readFileSync(new URL('fixture.webm', import.meta.url))
+  let etag = '"fixture"'
+  let nativeOnly = false
+  let cors = true
+  let valid = true
+  let allowed = true
+  await context.route('**/test-clip.webm*', async (route) => {
+    if (nativeOnly && (await route.request().headerValue('origin')))
+      return route.fulfill({
+        status: 403,
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    if (!allowed) return route.fulfill({ status: 403 })
+    const body = valid ? clip : Buffer.alloc(clip.length)
+    return route.fulfill({
+      status: 206,
+      headers: {
+        'content-range': 'bytes 0-' + (clip.length - 1) + '/' + clip.length,
+        'content-length': String(clip.length),
+        'content-type': 'video/webm',
+        'access-control-allow-origin': cors ? '*' : 'https://elsewhere.example',
+        'access-control-expose-headers': 'etag,content-range',
+        etag,
+        'cache-control': 'no-cache',
+      },
+      body,
+    })
+  })
+  let ticket = 0
+  const load = (scope: string, fileId = 'a'.repeat(64)) =>
+    page.evaluate(
+      ({ scope, n, fileId }) =>
+        new Promise<boolean>((resolve) => {
+          const video = document.createElement('video')
+          const url = 'https://media.example/test-clip.webm?ticket=' + n
+          const channel = new MessageChannel()
+          navigator.serviceWorker.controller!.postMessage(
+            {
+              type: 'finder-video',
+              url,
+              scope,
+              fileId,
+            },
+            [channel.port2],
+          )
+          video.onloadeddata = () => resolve(true)
+          video.onerror = () => resolve(false)
+          channel.port1.onmessage = () => {
+            channel.port1.close()
+            video.src = url
+            video.load()
+          }
+        }),
+      { scope, n: ++ticket, fileId },
+    )
+  expect(await load('one')).toBe(true)
+  // A shrinking quota must evict old blocks even on a cache hit.
+  const worker = context.serviceWorkers()[0]!
+  const quota = (mib: number) =>
+    worker.evaluate((free) => {
+      navigator.storage.estimate = async () => ({
+        usage: 0,
+        quota: free * 1024 * 1024,
+      })
+    }, mib)
+  const blocks = () =>
+    page.evaluate(
+      async () => (await (await caches.open('finder-video-v1')).keys()).length,
+    )
+  await expect.poll(blocks).toBe(1)
+  expect(await load('newer')).toBe(true)
+  await expect.poll(blocks).toBe(2)
+  valid = false
+  await quota(10)
+  expect(await load('newer')).toBe(true)
+  expect(await blocks()).toBe(1)
+  await quota(0)
+  expect(await load('newer')).toBe(false)
+  expect(await blocks()).toBe(0)
+  await quota(1024)
+  valid = true
+  expect(await load('one')).toBe(true)
+  await expect.poll(blocks).toBe(1)
+  valid = false
+  expect(await load('one')).toBe(true)
+  etag = '"changed"'
+  expect(await load('one')).toBe(false)
+  etag = 'W/"fixture"'
+  expect(await load('one')).toBe(false)
+  etag = '"fixture"'
+  expect(await load('two')).toBe(false)
+  expect(await load('one', 'b'.repeat(64))).toBe(false)
+  cors = false
+  expect(await load('one')).toBe(false)
+  valid = true
+  expect(await load('one')).toBe(true)
+  valid = false
+  cors = true
+  allowed = false
+  expect(await load('one')).toBe(false)
+  allowed = true
+  expect(await load('one')).toBe(true)
+  nativeOnly = true
+  expect(await load('one')).toBe(false)
+  valid = true
+  expect(await load('one')).toBe(true)
+  nativeOnly = false
+  valid = false
+  const clear = page.getByRole('button', { name: 'Limpar vídeos' })
+  await reactHydrated(clear)
+  await clear.click()
+  await expect(
+    page.getByText('Trechos removidos deste navegador.'),
+  ).toBeVisible()
+  expect(await load('one')).toBe(false)
+
+  await page.getByRole('button', { name: '256 MB' }).first().click()
+  await expect(page.getByText(/Limite de 256 MB salvo/)).toBeVisible()
+  // Exercise the persisted setting with just two small videos.
+  await page.evaluate(async () => {
+    const settings = await caches.open('finder-video-settings')
+    await settings.put('/__finder_video_limit', new Response('1'))
+  })
+  valid = true
+  expect(await load('third')).toBe(true)
+  expect(await load('fourth')).toBe(true)
+  valid = false
+  expect(await load('fourth')).toBe(true)
+  expect(await load('third')).toBe(false)
+  await page
+    .getByRole('button', { name: 'Desativar', exact: true })
+    .first()
+    .click()
+  await expect(page.getByText('Cache de vídeo desativado.')).toBeVisible()
+  valid = true
+  expect(await load('five')).toBe(true)
+  valid = false
+  expect(await load('five')).toBe(false)
+})
+
+for (const attempt of [1, 2]) {
+  const step = attempt === 1 ? 'discovering' : 'replacing'
+  test(`opening a film page from a list while ${step} a source keeps the original request @layout`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    const list = await engineRun((engine) =>
+      engine.run(
+        listCreate({
+          title: 'Faróis',
+          ranked: false,
+          visibility: 'private',
+          items: [{ film: 'tt9000101' }],
+        }),
+        { owner: 'bruno' },
+      ),
+    )
+    const origin = '/explorar?lista_id=' + list.id
+    await page.goto(origin)
+    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    if (attempt === 2) {
+      await page.route('**/fixture.webm', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'video/webm',
+          body: 'broken',
+        }),
+      )
+    }
+    const release = Promise.withResolvers<void>()
+    let requests = 0
+    await page.route('**/api/tv/resolver', async (route) => {
+      requests++
+      if (requests === attempt) await release.promise
+      await route.continue()
+    })
+    try {
+      await sheet
+        .getByRole('button', { name: /^(Assistir filme|Continuar de .*)$/ })
+        .click()
+      await expect.poll(() => requests).toBe(attempt)
+      await sheet.getByRole('link', { name: 'Abrir página' }).click()
+      await expect(page).toHaveURL(/\/filme\/tt9000101$/)
+      await expect(sheet).toHaveAttribute('data-size', 'page')
+    } finally {
+      release.resolve()
+    }
+    const video = sheet.locator('video')
+    await expect(video).toBeVisible()
+    await expect(video).toHaveJSProperty('paused', false)
+    await expect(video).toBeInViewport({ ratio: 0.99 })
+    await page.goBack()
+    await expect(sheet).toHaveAttribute('data-size', 'tall')
+    await expect(video).toHaveJSProperty('paused', false)
+    expect(requests).toBe(attempt)
+    await sheet
+      .getByRole('button', { name: 'Fechar', exact: true })
+      .first()
+      .click()
+    await expect(page.locator('video')).toHaveCount(0)
+    await expect(page).toHaveURL(origin)
+    await expect(poster).toBeVisible()
+  })
+}
+
+for (const surface of ['sheet', 'title']) {
+  test(`a refused fullscreen request fills the visible phone viewport on the ${surface} and allows a native retry @layout`, async ({
+    page,
+    isMobile,
+  }, info) => {
+    test.skip(!isMobile, 'Touch rotation')
+    await loginAsBruno(page)
+    await page.addInitScript(() => {
+      HTMLElement.prototype.requestFullscreen = () =>
+        Promise.reject(new Error('Denied'))
+    })
+    if (surface === 'sheet') {
+      await page.goto('/explorar?q=farol')
+      const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+      await reactHydrated(poster)
+      await poster.click()
+    } else {
+      await page.goto('/filme/tt9000101')
+    }
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    const video = await startFilm(page, start)
+    const frame = page.locator('[data-player]')
+    const enter = frame.getByRole('button', { name: 'Tela cheia', exact: true })
+    const back = frame.getByRole('button', { name: 'Voltar', exact: true })
+    const original = await video.elementHandle()
+    const position = await video.evaluate(
+      (v: HTMLVideoElement) => v.currentTime,
+    )
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 844, height: 390 })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(position)
+    await snap(page, info, 'fallback-landscape-' + surface, frame)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    await back.click()
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    // Restore the inherited browser API while the fallback is still visible.
+    await page.evaluate(() =>
+      Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen'),
+    )
+    await enter.click()
+    await expect.poll(() => inFullscreen(page)).toBe(true)
+    await back.click()
+    await expect.poll(() => inFullscreen(page)).toBe(false)
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    expect(
+      await original.evaluate(
+        (v: HTMLVideoElement) => v.isConnected && !v.paused,
+      ),
+    ).toBe(true)
+  })
+}
+
+test('keyboard and mouse expand the player when native fullscreen is denied', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestFullscreen = () =>
+      Promise.reject(new Error('Denied'))
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  const frame = page.locator('[data-player]')
+  const original = await video.boundingBox()
+  await frame
+    .getByRole('button', { name: 'Tela cheia', exact: true })
+    .press('f')
+  const viewport = { x: 0, y: 0, ...page.viewportSize() }
+  await expect.poll(() => video.boundingBox()).toEqual(viewport)
+  await frame.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect
+    .poll(async () => (await video.boundingBox())?.height)
+    .toEqual(original?.height)
+  await frame.dblclick()
+  await expect.poll(() => video.boundingBox()).toEqual(viewport)
 })

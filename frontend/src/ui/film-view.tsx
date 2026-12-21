@@ -17,7 +17,15 @@ import type {
   PredictionBreakdown,
 } from '@filmes/engine'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
-import { useId, type ReactNode, useState, useContext, useEffect } from 'react'
+import {
+  useSyncExternalStore,
+  type MouseEvent as PageClick,
+  useId,
+  type ReactNode,
+  useState,
+  useContext,
+  useEffect,
+} from 'react'
 import { BILLBOARD, SESSION_SHEET } from './billboard-lines'
 import { InlineIcon, Icon, type IconName } from './ds/icons'
 import {
@@ -2848,6 +2856,61 @@ type FilmSheetState =
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    playingPage?: string
+  }
+}
+
+// Mask the existing route with the title's canonical URL. The sheet already
+// renders FilmView. Keeping its tree alive preserves the media element and
+// any in-flight resolver. A reload opens the canonical page.
+function usePlayingPage(id: string, close: () => void) {
+  const router = useRouter({ warn: false }) as
+    | ReturnType<typeof useRouter>
+    | undefined
+  const expanded = useSyncExternalStore(
+    (notify) => router?.subscribe('onResolved', notify) ?? (() => {}),
+    () => router?.state.location.state.playingPage === id,
+    () => false,
+  )
+  useEffect(() => {
+    if (expanded)
+      document
+        .querySelector(
+          'dialog[data-size="page"][open] [data-playing] > :first-child',
+        )
+        ?.scrollIntoView({ block: 'center' })
+  }, [expanded])
+  function open(event: PageClick<HTMLAnchorElement>) {
+    if (
+      !router ||
+      event.button ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !event.currentTarget.closest('dialog')?.querySelector('[data-playing]')
+    )
+      return false
+    event.preventDefault()
+    void router.navigate({
+      to: '.',
+      search: true,
+      params: true,
+      state: (prev) => ({ ...prev, playingPage: id }),
+      mask: { to: event.currentTarget.pathname, unmaskOnReload: true },
+      resetScroll: false,
+    })
+    return true
+  }
+  return {
+    expanded,
+    open,
+    close: expanded ? () => router?.history.back() : close,
+  }
+}
+
 /** The sheet over the Galeria, as `state` has the film. */
 function FilmViewSheet({
   id,
@@ -2867,19 +2930,23 @@ function FilmViewSheet({
 }) {
   const page = state.status === 'ready' ? state.data.page : null
   const shown = page !== null && page !== 'unknown' ? page.kind : kind
+  const playback = usePlayingPage(id, onClose)
   return (
     <Sheet
       open={open}
-      onClose={onClose}
-      size="tall"
+      onClose={playback.close}
+      size={playback.expanded ? 'page' : 'tall'}
       title={FILM_PAGE.sheetTitle[shown]}
       action={
-        <AppLink
-          href={titlePath(id, shown)}
-          className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
-        >
-          {FILM_PAGE.openPage}
-        </AppLink>
+        !playback.expanded && (
+          <AppLink
+            onClick={playback.open}
+            href={titlePath(id, shown)}
+            className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
+          >
+            {FILM_PAGE.openPage}
+          </AppLink>
+        )
       }
     >
       <div ref={nameClicks(() => ({ film: id }))}>
@@ -3792,6 +3859,7 @@ function SessionFilmSheetView({
   const page = state.status === 'ready' ? state.data.page : null
   const shown = page !== null && page !== 'unknown' ? page.kind : kind
   const ready = page !== null && page !== 'unknown'
+  const playback = usePlayingPage(id, onClose)
   useOpenOn(section, ready)
   const top = <SheetTop actions={actions} film={ready ? page : null} />
   const people = <PresentesSection film={id} presentes={presentes} />
@@ -3805,12 +3873,22 @@ function SessionFilmSheetView({
   return (
     <Sheet
       open
-      onClose={onClose}
-      size="tall"
+      onClose={playback.close}
+      size={playback.expanded ? 'page' : 'tall'}
       dark={dark}
       bridge
       title={FILM_PAGE.sheetTitle[shown]}
-      action={<OpenFilmPage id={id} shown={shown} vote={vote} kept={kept} />}
+      action={
+        !playback.expanded && (
+          <OpenFilmPage
+            expand={playback.open}
+            id={id}
+            shown={shown}
+            vote={vote}
+            kept={kept}
+          />
+        )
+      }
     >
       <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>
         <SheetFilm
@@ -3826,6 +3904,7 @@ function SessionFilmSheetView({
 }
 
 function OpenFilmPage({
+  expand,
   id,
   shown,
   vote,
@@ -3834,13 +3913,16 @@ function OpenFilmPage({
   id: string
   shown: Kind
   vote: boolean
+  expand: (event: PageClick<HTMLAnchorElement>) => boolean
   kept: () => KeptSheet
 }) {
   return (
     <AppLink
       href={titlePath(id, shown)}
       // From a vote, the card comes back with Back (#1585).
-      onClick={vote ? keepOnOpen(kept) : undefined}
+      onClick={(event) => {
+        if (!expand(event) && vote) keepOnOpen(kept)(event)
+      }}
       className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
     >
       {FILM_PAGE.openPage}
