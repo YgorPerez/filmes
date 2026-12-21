@@ -2500,14 +2500,16 @@ export function FilmSheetHost({
   const [local, setFilm] = useState<string | null>(null)
   const film = sheet?.film ?? local
   // Back from a name in the sheet (#1534) opens it again on the film.
-  // After the first render: the server's had no sheet.
+  // Search already restores the sheet from history. Consume the saved
+  // copy without reopening it when Back clears the search entry.
+  const historySheet = sheet !== undefined
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      const kept = takeSheet()
-      if (kept && !sheet?.film) setFilm(kept.film)
+      const kept = takeSheet(sheet?.film)
+      if (kept && !historySheet) setFilm(kept.film)
     })
     return () => cancelAnimationFrame(frame)
-  }, [sheet?.film])
+  }, [historySheet, sheet?.film])
   return (
     <PosterActions.Provider
       value={{ ...actions, sessions, openFilm: sheet?.onOpen ?? setFilm }}
