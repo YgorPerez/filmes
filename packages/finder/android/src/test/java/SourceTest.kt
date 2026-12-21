@@ -1709,4 +1709,62 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(views.isEmpty())
     }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePhoneReportsEachFileItPlayedOrTriedOnce() = outcomesOfAPlay(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theTvReportsEachFileItPlayedOrTriedOnce() = outcomesOfAPlay(true)
+
+    /**
+     * #2594, the web's #2576: every resolver request says the device class and the network, and each
+     * file handed to Media3 is reported once, played with the time to its first frame or not. The
+     * alternatives a failure prepares beside the winner were never played, so they say nothing.
+     */
+    private fun outcomesOfAPlay(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        fun file(n: Int) = n.toString().repeat(64)
+        val details = org.json.JSONArray((1..4).map {
+            JSONObject().put("next", it).put("fileId", file(it)).put("audio", org.json.JSONArray("[\"pt-BR\"]"))
+                .put("addons", org.json.JSONArray(listOf(if (it % 2 == 0) "brazuca" else "torrentio", "comet")))
+        })
+        fun answer(n: Int) = JSONObject().put("url", "https://fixture.test/$n").put("next", n).put("fileId", file(n))
+            .put("linkId", "link-$n").put("sources", org.json.JSONArray("[1,2,3,4]")).put("sourceDetails", details)
+        fun outcomes(): List<JSONObject> {
+            phone.worker.runAll()
+            return phone.posts.filter { it.first == "desfecho" }.map { it.second }
+        }
+        val context = phone.request.getJSONObject("context")
+        assertEquals(if (tv) "tv" else "phone", context.getString("device"))
+        assertTrue(context.getString("network") in setOf("wifi", "cellular", "wired", "unknown"))
+        val asked = android.os.SystemClock.elapsedRealtime()
+        idleUntil(android.os.SystemClock.uptimeMillis() + 700)
+        phone.answer(answer(1))
+        ready()
+        PlayerEvents.listener.onRenderedFirstFrame()
+        val first = outcomes().single()
+        assertEquals("""{"provider":"torrentio","route":"debrid","context":$context,"played":true}""",
+            JSONObject(first.toString()).apply { remove("firstFrame") }.toString())
+        assertTrue(first.getLong("firstFrame") >= android.os.SystemClock.elapsedRealtime() - asked - 1)
+        // A stall's later failure of a file that already played says nothing more of it.
+        error()
+        assertEquals(1, outcomes().size)
+        // Two alternatives prepare: the one that will not open and the late one never played.
+        phone.alternatives[0].second(JSONObject("""{"error":"no_source"}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+        phone.alternatives[2].second(answer(4))
+        idleUntil(android.os.SystemClock.uptimeMillis() + SourceRace.GRACE_MS)
+        ready()
+        assertTrue(phone.alternatives.all { it.first.getJSONObject("context").toString() == context.toString() })
+        phone.alternatives[1].second(answer(3))
+        shadowOf(Looper.getMainLooper()).idle()
+        // The winner fails before its first frame: not played, and nothing of files 2 and 3.
+        error()
+        val reports = outcomes()
+        assertEquals(listOf(true, false), reports.map { it.getBoolean("played") })
+        assertEquals("brazuca", reports[1].getString("provider"))
+        assertFalse(reports[1].has("firstFrame"))
+        for (report in reports) assertFalse(Regex("1111|4444|fixture|link-|tt9000101|bruno|home").containsMatchIn(report.toString()))
+    }
 }
