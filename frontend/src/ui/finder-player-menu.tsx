@@ -183,6 +183,33 @@ export function PlayerMenu({
   )
 }
 
+function seasonSelector(
+  seasons: number[],
+  season: number,
+  setSeason: (season: number) => void,
+): MenuRow {
+  return {
+    label: 'Temporada',
+    render: () => (
+      <select
+        aria-label="Temporada"
+        className="min-h-12 rounded-sm bg-lifted px-2 text-body-m"
+        value={season}
+        onChange={(event) => {
+          event.currentTarget.focus()
+          setSeason(Number(event.currentTarget.value))
+        }}
+      >
+        {seasons.map((number) => (
+          <option key={number} value={number}>
+            Temporada {number}
+          </option>
+        ))}
+      </select>
+    ),
+  }
+}
+
 export function EpisodeMenu({
   source,
   advance,
@@ -195,30 +222,10 @@ export function EpisodeMenu({
   const items = source.allEpisodes ?? source.seasonEpisodes ?? []
   const seasons = [...new Set(items.map((item) => item.season))]
   const [season, setSeason] = useState(
-    items.find((item) => item.current)?.season ?? seasons[0],
+    () => items.find((item) => item.current)?.season ?? seasons[0],
   )
   const rows: MenuRow[] = []
-  if (seasons.length > 1)
-    rows.push({
-      label: 'Temporada',
-      render: () => (
-        <select
-          aria-label="Temporada"
-          className="min-h-12 rounded-sm bg-lifted px-2 text-body-m"
-          value={season}
-          onChange={(event) => {
-            event.currentTarget.focus()
-            setSeason(Number(event.currentTarget.value))
-          }}
-        >
-          {seasons.map((number) => (
-            <option key={number} value={number}>
-              Temporada {number}
-            </option>
-          ))}
-        </select>
-      ),
-    })
+  if (seasons.length > 1) rows.push(seasonSelector(seasons, season, setSeason))
   for (const item of items) {
     if (item.season !== season) continue
     const unavailable = 'unavailable' in item && item.unavailable === true

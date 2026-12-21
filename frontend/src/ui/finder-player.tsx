@@ -1734,17 +1734,18 @@ function Loading({
   )
 }
 
-function useNextEpisode(
-  next: Source['nextEpisode'],
-  advance: Props['advance'],
-) {
+function useEpisodeActions(source: Source, advance: Props['advance']) {
+  const next = source.nextEpisode
+  const episodes = Boolean(
+    advance && (source.allEpisodes ?? source.seasonEpisodes)?.length,
+  )
   const [gapRequest, setGapRequest] = useState(0)
-  if (!next || !advance) return { gapRequest }
+  if (!next || !advance) return { episodes, gapRequest }
   const requestNext = () => {
     if (next.missing) setGapRequest((request) => request + 1)
     else advance(next.episode)
   }
-  return { gapRequest, requestNext }
+  return { episodes, gapRequest, requestNext }
 }
 
 function PlaybackControls({
@@ -1755,8 +1756,8 @@ function PlaybackControls({
     frame: HTMLElement | null
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
-  const { gapRequest, requestNext } = useNextEpisode(
-    source.nextEpisode,
+  const { episodes, gapRequest, requestNext } = useEpisodeActions(
+    source,
     advance,
   )
   const [panel, setPanel] = useState<PanelKind>()
@@ -1771,9 +1772,7 @@ function PlaybackControls({
         details={details}
         episode={episode}
         next={requestNext}
-        episodes={Boolean(
-          advance && (source.allEpisodes ?? source.seasonEpisodes)?.length,
-        )}
+        episodes={episodes}
         open={(kind, trigger) => {
           opener.current =
             trigger ?? (document.activeElement as HTMLElement | null)
