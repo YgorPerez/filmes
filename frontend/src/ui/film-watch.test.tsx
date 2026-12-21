@@ -705,3 +705,105 @@ it('offers ambiguous audio but excludes a known mismatch after the last fresh fi
   await act(async () => result.current.replacement?.check())
   expect(result.current.vlc?.files.map((d) => d.next)).toEqual([2, 4])
 })
+
+it.each(['browser', 'vlc'])(
+  'keeps all aliases restricted after a %s refusal and another choice',
+  async (path) => {
+    const sourceDetails = ['playing', 'blocked', 'blocked', 'other'].map(
+      (fileId, i) => ({
+        next: i + 1,
+        fileId,
+        audio: [i ? 'de' : 'en'],
+      }),
+    )
+    let attempts = 0
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from === 1 && (++attempts > 1 || path === 'browser'))
+        return Response.json({ error: 'file_restricted' }, { status: 451 })
+      return Response.json({
+        ...sourceDetails[from],
+        url: 'https://fixture.test/' + from,
+        sources: [1, 2, 3, 4],
+        sourceDetails,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(async () => {
+      void result.current.chooseSource(2, 'de')
+    })
+    if (path === 'vlc') {
+      act(() => result.current.endSearch?.())
+      const vlc = result.current.vlc!
+      await act(async () => {
+        await vlc.verify(
+          vlc.files[0],
+          new AbortController().signal,
+          vlc.resume(),
+        )
+      })
+    }
+    expect(result.current.source?.sources).toEqual([1, 4])
+    await act(async () => {
+      void result.current.chooseSource(4, 'de', 'only')
+    })
+    await act(async () =>
+      result.current.replacement?.check(document.createElement('video')),
+    )
+    expect(result.current.audioResults).toMatchObject({
+      2: 'restricted',
+      3: 'restricted',
+    })
+    expect(result.current.source?.sources).toEqual([1, 4])
+  },
+)
+
+it('retains VLC choices during an outage and removes vanished, replaced and wrong-language files', async () => {
+  const sourceDetails = ['en', 'de', 'de', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  let verifying = false
+  let outage = true
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    if (verifying && outage)
+      return Response.json({ error: 'provider_unavailable' }, { status: 502 })
+    if (verifying && from === 1)
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2, 3, 4],
+      sourceDetails,
+      ...(verifying && (from === 2 ? { fileId: 'other' } : { audio: ['fr'] })),
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  act(() => result.current.endSearch?.())
+  verifying = true
+  const verify = () =>
+    act(async () => {
+      const vlc = result.current.vlc!
+      await vlc.verify(vlc.files[0], new AbortController().signal, vlc.resume())
+    })
+  await verify()
+  expect(result.current.vlc?.files).toHaveLength(3)
+  outage = false
+  for (const remaining of [2, 1, 0]) {
+    await verify()
+    expect(result.current.vlc?.files).toHaveLength(remaining)
+  }
+})

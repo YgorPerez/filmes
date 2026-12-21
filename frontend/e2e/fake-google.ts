@@ -252,6 +252,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   if (
     url.pathname === '/fixture.webm' ||
     url.pathname === '/fixture-96.webm' ||
+    url.pathname === '/long.webm' ||
     url.pathname === '/720.mkv'
   )
     return serveClip(url.pathname, request.headers.range, response)
