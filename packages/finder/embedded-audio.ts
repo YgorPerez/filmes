@@ -20,6 +20,9 @@ export type EmbeddedTrack = {
   channels?: number
   codec?: string
   role: AudioRole
+  /** The browser cannot play it as it is (AC-3 or E-AC-3 in Brave): the
+   * device decodes it and encodes it again (#2572). */
+  converts?: true
 }
 
 /** The flags a container gives a track (Matroska's FlagCommentary and
