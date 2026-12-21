@@ -24,6 +24,11 @@ export type Stream = {
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
+  /** Its secure WebSocket trackers, the only ones a browser announces to
+   * (#2573); never in `trackers`, which a native engine reads. */
+  webTrackers?: string[]
+  /** HTTPS addresses that serve its files (web seeds, BEP 19). */
+  webSeeds?: string[]
   /** The addons that list the torrent, by name. */
   addons: string[]
 } & Release
@@ -116,30 +121,41 @@ export const MAX_TRACKERS = 30
  * link-local, carrier-grade NAT, unspecified or a `.localhost` name. */
 const local =
   /^\[|\.localhost$|^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
-/** A public tracker's announce URL (UDP or HTTP, a dotted host, no
- * credential); anything else, a stray `dht:` entry included, is not one. */
-function trackerUrl(value: string) {
+/** A public address of `protocols` (a dotted host, no credential); anything
+ * else, a stray `dht:` entry included, is not one. */
+function publicUrl(value: string, protocols: RegExp) {
   const url = value.length <= 200 ? URL.parse(value) : null
   const fine =
     url !== null &&
-    /^(?:udp|https?):$/.test(url.protocol) &&
+    protocols.test(url.protocol) &&
     !url.username &&
     !url.password &&
     url.hostname.includes('.') &&
     !local.test(url.hostname)
   return fine ? url.href : undefined
 }
-/** The trackers of a Stremio stream's `sources` (`tracker:<announce URL>`). */
-function trackersOf(sources: unknown) {
+/** Of a Stremio stream's `sources`, the `<prefix><URL>` entries that are
+ * public addresses of `protocols`, at most MAX_TRACKERS. */
+function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
   if (!Array.isArray(sources)) return
   const found = new Set<string>()
   for (const source of sources) {
-    if (typeof source !== 'string' || !source.startsWith('tracker:')) continue
-    const url = trackerUrl(source.slice('tracker:'.length))
+    if (typeof source !== 'string' || !source.startsWith(prefix)) continue
+    const url = publicUrl(source.slice(prefix.length), protocols)
     if (url) found.add(url)
     if (found.size === MAX_TRACKERS) break
   }
   return found.size ? [...found] : undefined
+}
+/** A torrent's addresses in a Stremio stream's `sources`: the native
+ * trackers (`tracker:` UDP or HTTP), apart from the secure WebSocket ones a
+ * browser uses (`tracker:wss:`) and the web seeds (`webseed:https:`). */
+function addressesOf(sources: unknown) {
+  return {
+    trackers: sourceUrls(sources, 'tracker:', /^(?:udp|https?):$/),
+    webTrackers: sourceUrls(sources, 'tracker:', /^wss:$/),
+    webSeeds: sourceUrls(sources, 'webseed:', /^https:$/),
+  }
 }
 function parse(stream: unknown, addon: string): Stream[] {
   const torrent = torrentOf(stream)
@@ -161,7 +177,7 @@ function parse(stream: unknown, addon: string): Stream[] {
       resolution: height(label) ?? height(all),
       seeds: seedsOf(all),
       ...audioOf(all),
-      trackers: trackersOf(value.sources),
+      ...addressesOf(value.sources),
     },
   ]
 }

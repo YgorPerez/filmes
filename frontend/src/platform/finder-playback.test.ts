@@ -1147,6 +1147,73 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   expect(await device.json()).not.toHaveProperty('remux')
 })
 
+test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'web-torrents'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const webTracker = 'wss://tracker.webtorrent.dev/'
+  const webSeed = 'https://seed.example.org/files/'
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker, 'webseed:' + webSeed],
+    },
+  ])
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+  }
+  // An older browser still gets the list to hand off.
+  expect((await post('resolver', request)).status).toBe(422)
+  const web = await post('resolver', {
+    ...request,
+    webTorrents: true,
+    failedFiles: [],
+    step: true,
+  })
+  expect(web.status).toBe(200)
+  const played = (await web.json()) as { fileId: string }
+  expect(played).toMatchObject({
+    torrent: {
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      webTrackers: [webTracker],
+      webSeeds: [webSeed],
+    },
+    next: 2,
+    remaining: 0,
+  })
+  expect(played).not.toHaveProperty('torrent.trackers')
+  // The app's engine never gets a WebSocket tracker.
+  const native = await post('resolver', {
+    ...request,
+    torrents: true,
+    from: 1,
+  })
+  expect(await native.json()).toMatchObject({
+    torrent: { infoHash: 'b'.repeat(40), trackers: [] },
+  })
+  // Once its peers did not answer, the browser hands the title off.
+  for (const refused of [
+    { failedFiles: [played.fileId], step: true },
+    { blocked: [played.fileId] },
+  ]) {
+    const exhausted = await post('resolver', {
+      ...request,
+      webTorrents: true,
+      ...refused,
+    })
+    expect(exhausted.status).toBe(422)
+    expect(await exhausted.json()).toMatchObject({ error: 'torrent_only' })
+  }
+})
+
 test('Finder validates the Casa key before enabling Torrentio and keeps the bearer off the addon and the player', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'private-real-debrid-fixture'

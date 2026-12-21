@@ -353,6 +353,57 @@ test('Each torrent keeps the public trackers its addons listed, merged across ad
   })
 })
 
+test("A browser's secure WebSocket trackers and HTTPS web seeds stay apart from the native trackers, public only (#2573)", async () => {
+  const hash = 'c'.repeat(40)
+  const opentrackr = 'udp://tracker.opentrackr.org:1337/announce'
+  const webtorrent = 'wss://tracker.webtorrent.dev/'
+  const seed = 'https://seed.example.org/files/'
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Torrentio\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: [
+              'tracker:' + opentrackr,
+              'tracker:' + webtorrent,
+              'tracker:ws://tracker.example.org/',
+              'tracker:wss://192.168.0.2/',
+              'tracker:wss://user:secret@tracker.example.org/',
+              'webseed:' + seed,
+              'webseed:http://seed.example.org/',
+              'webseed:https://10.0.0.1/',
+              'dht:' + hash,
+            ],
+          },
+        ],
+      }),
+    brazuca: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Brazuca\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: ['tracker:wss://tracker.openwebtorrent.com/'],
+          },
+        ],
+      }),
+  })
+  const found = await torrentSources(film, { ...pt, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+  ])
+  expect(found.choices?.[0]).toMatchObject({
+    hash,
+    trackers: [opentrackr],
+    webTrackers: [webtorrent, 'wss://tracker.openwebtorrent.com/'],
+    webSeeds: [seed],
+  })
+})
+
 /** Real-Debrid as `stub` answers it, but the torrents of `dead` are dead and,
  * with `down`, any call after the list fails as an outage. */
 function failing(dead: (hash: string) => boolean, down = false) {
