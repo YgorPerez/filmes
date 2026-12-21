@@ -151,6 +151,7 @@ type Request = (
     | 'ultimo'
     | 'prateleiras'
     | 'estatisticas'
+    | 'desmarcar-episodio'
     | 'perfil'
     | 'lista'
     | 'codigo'
@@ -476,6 +477,13 @@ export function finderClient(request: Request) {
       )
     },
     /** Her Perfil and Histórico on the Casa's TV, in the public preview or her own view. */
+    async removeEpisode(person: string, episode: string) {
+      const result = (await request('desmarcar-episodio', {
+        person,
+        episode,
+      })) as { ok: boolean }
+      if (!result?.ok) throw new Error('Episode correction failed')
+    },
     async socialProfile(person: string, personal = false) {
       const page = (await request('perfil', {
         person,

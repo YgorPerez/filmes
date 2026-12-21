@@ -1,5 +1,6 @@
 import { readPersonalStats, personalStatsOf } from './finder-personal-stats'
 import {
+  correctEpisode,
   accountIdByEmail,
   accountLogin,
   resolvePerson,
@@ -113,8 +114,21 @@ const answer = viewRefusal
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
 export const TV_SOCIAL: Readonly<
-  Record<'perfil' | 'lista' | 'estatisticas', Play>
+  Record<'desmarcar-episodio' | 'perfil' | 'lista' | 'estatisticas', Play>
 > = {
+  'desmarcar-episodio': async (engine, token, { person, episode }) => {
+    const shown = await shownProfile(engine, token, person)
+    if (typeof shown !== 'string') return shown
+    if (typeof episode !== 'string' || !/^tt[0-9]+$/.test(episode))
+      return json({ error: 'invalid_request' }, 400)
+    const result = await engine.run(
+      correctEpisode({ person: shown, episode }),
+      { owner: shown },
+    )
+    return result.exitCode === 0
+      ? json({ ok: true })
+      : new Response(null, { status: 403 })
+  },
   estatisticas: async (
     engine,
     token,
@@ -150,7 +164,7 @@ export const TV_SOCIAL: Readonly<
     const as = personal === true ? 'self' : 'follower'
     const [profile, history] = await Promise.all([
       profilePage(engine, shown, shown, as),
-      historyPage(engine, shown, shown, undefined, as),
+      historyPage(engine, shown, shown, undefined, as, true),
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },

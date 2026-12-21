@@ -158,6 +158,17 @@ export function personalClient(request: Request) {
           (v.next === null || typeof v.next === 'string'),
       )
     },
+    async removeEpisode(this: void, person: string, episode: string) {
+      shaped<{ ok: boolean }>(
+        await request('conta', {
+          op: 'agir',
+          path: 'marcar',
+          body: { person, remove: episode },
+        }),
+        'remove episode',
+        (v) => v.ok === true,
+      )
+    },
     async markThrough(this: void, show: string, person: string, upTo: string) {
       return shaped<{ ok: boolean; undo: string | null }>(
         await request('conta', {

@@ -802,6 +802,32 @@ async function showWithPositionAndRating(fixture: Fixture) {
   return { ask, bearer, show, viewer, target, checkIndependentActivity }
 }
 
+function openPhone(
+  ask: Awaited<ReturnType<typeof signedIn>>['ask'],
+  bearer: Awaited<ReturnType<typeof signedIn>>['bearer'],
+) {
+  return personalClient(async (_, input) => {
+    const path = String(input.path)
+    const response =
+      input.op === 'ler'
+        ? await ask(
+            path +
+              '?' +
+              new URLSearchParams(
+                input.query as Record<string, string>,
+              ).toString(),
+            bearer('phone'),
+          )
+        : await ask(path, {
+            ...bearer('phone'),
+            method: 'POST',
+            body: JSON.stringify(input.body),
+          })
+    expect(response.status).toBe(200)
+    return response.json()
+  })
+}
+
 test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (#2249)', async () => {
   const { ask, bearer, show, viewer, target, checkIndependentActivity } =
     await showWithPositionAndRating(useFixture())
@@ -817,27 +843,7 @@ test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (
   expect(
     (await post({ show, person: viewer, upTo: target.episode }, 'mcp')).status,
   ).toBe(403)
-  const open = () =>
-    personalClient(async (_, input) => {
-      const path = String(input.path)
-      const response =
-        input.op === 'ler'
-          ? await ask(
-              path +
-                '?' +
-                new URLSearchParams(
-                  input.query as Record<string, string>,
-                ).toString(),
-              bearer('phone'),
-            )
-          : await ask(path, {
-              ...bearer('phone'),
-              method: 'POST',
-              body: JSON.stringify(input.body),
-            })
-      expect(response.status).toBe(200)
-      return response.json()
-    })
+  const open = () => openPhone(ask, bearer)
   const phone = open()
   const initial = await phone.showProgress(show)
   expect(initial).toMatchObject({ person: 'bruno', watched: [], next: 'T1E1' })
@@ -1206,4 +1212,50 @@ test('Gallery undo checks the version and replays the receipt after a lost answe
   expect(
     (await send({ ...add, action: 'tirar-da-lista' }, 'null')).current,
   ).toBe('Finder')
+})
+
+test('private phone history reopens after correction without sharing a mark', async () => {
+  const { ask, bearer, engine, account } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const person = 'bruno'
+  const show = 'tt9050701'
+  const episode = 'tt9050711'
+  const read = async (path: string) => (await ask(path, bearer('phone'))).json()
+  const before = await read('feed')
+  await engine.run(
+    markEpisodes({
+      person: ana.owner,
+      show,
+      episodes: [episode],
+      source: 'Trakt',
+    }),
+    ana,
+  )
+  const other = () => read('historico?de=' + ana.owner)
+  expect(await other()).not.toHaveProperty('series')
+  expect(await read('feed')).toEqual(before)
+  await engine.run(markEpisodes({ person, show, episodes: [episode] }), {
+    owner: person,
+  })
+  expect(await openPhone(ask, bearer).history()).toMatchObject({
+    series: [{ show, seasons: [{ episodes: [{ episode, date: null }] }] }],
+  })
+  expect(await read('historico?de=bruno&como=seguidor')).not.toHaveProperty(
+    'series',
+  )
+  const post = (who: string) =>
+    ask('marcar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: JSON.stringify({ person: who, remove: episode }),
+    })
+  expect((await post('iara')).status).toBe(403)
+  await openPhone(ask, bearer).removeEpisode(person, episode)
+  expect(await openPhone(ask, bearer).history()).toMatchObject({ series: [] })
+  expect(await openPhone(ask, bearer).showProgress(show)).toMatchObject({
+    watched: [],
+    next: 'T1E1',
+  })
+  expect(await other()).not.toHaveProperty('series')
+  expect(await read('feed')).toEqual(before)
 })

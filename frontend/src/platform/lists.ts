@@ -1,4 +1,7 @@
-import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
+import {
+  type HistorySeries,
+  FLAG_REASON_LABELS,
+} from '@filmes/finder/social-views'
 import { playbackFractions } from './playback-fractions'
 import {
   type Result,
@@ -10,6 +13,7 @@ import {
   rejected,
 } from './form-post'
 import {
+  episodeHistory,
   filmCovers,
   listClone,
   listCreate,
@@ -1239,6 +1243,7 @@ export const appFeedPage = (viewer: string, before?: string) =>
 export type HistoryCard = HistoryItem & { poster: string | null }
 
 export type HistoryScreenPage = {
+  series?: readonly HistorySeries[]
   items: readonly HistoryCard[]
   /** How many watches the viewer sees in all. */
   total: number
@@ -1254,6 +1259,7 @@ export async function historyPage(
   viewer: string | null,
   before?: string,
   as: ViewAs = 'self',
+  personal = false,
 ): Promise<HistoryScreenPage | 'unknown' | null> {
   const page = await engine.run(
     history({
@@ -1268,6 +1274,14 @@ export async function historyPage(
     logEngineError(page)
     return null
   }
+  const series =
+    personal && person === viewer && as === 'self' && !before
+      ? await engine.run(episodeHistory(person))
+      : undefined
+  if (series && series.exitCode !== 0) {
+    logEngineError(series)
+    return null
+  }
   const films = [...new Set(page.output.items.map((item) => item.film))]
   const covers =
     films.length === 0
@@ -1278,6 +1292,7 @@ export async function historyPage(
           return null
         })
   return {
+    ...(series && { series: series.output }),
     items: page.output.items.map((item) => ({
       ...item,
       poster: covers?.[item.film] ?? null,
@@ -1429,7 +1444,8 @@ export const appHistoryPage = (
   viewer: string | null,
   before?: string,
   as: ViewAs = 'self',
-) => historyPage(appEngine(), person, viewer, before, as)
+  personal = false,
+) => historyPage(appEngine(), person, viewer, before, as, personal)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: HistoryCommand) => {

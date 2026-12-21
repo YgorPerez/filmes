@@ -13,6 +13,7 @@ import {
   randomBytes,
 } from 'node:crypto'
 import {
+  correctEpisode,
   markEpisodes,
   unmarkEpisodes,
   subtitleAppearanceSet,
@@ -195,6 +196,18 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
+  if (typeof body.remove === 'string' && /^tt[0-9]+$/.test(body.remove)) {
+    const result = await engine.run(
+      correctEpisode({
+        person: owner.person,
+        episode: body.remove,
+        author: { name: owner.name, email: owner.email },
+      }),
+    )
+    return result.exitCode === 0
+      ? reply({ ok: true })
+      : reply({ error: 'forbidden' }, 403)
+  }
   const action = progressAction(body)
   const invalid = () => reply({ error: 'invalid_request' }, 400)
   if (!action) return invalid()

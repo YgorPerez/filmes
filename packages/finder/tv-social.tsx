@@ -1,3 +1,4 @@
+import { EpisodeHistory } from './episode-history'
 import { useCallback, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -21,6 +22,7 @@ export type SocialSection = 'history' | 'lists' | 'preview'
 
 /** The TV client's reads of a Perfil and a Lista. */
 type Reads = {
+  removeEpisode: (person: string, episode: string) => Promise<void>
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
     person: string,
@@ -61,12 +63,14 @@ function ListCards({
 }
 
 function ProfilePage({
+  remove,
   section,
   page,
   open,
   back,
 }: {
   section: SocialSection
+  remove: (episode: string) => Promise<void>
   page: TvProfile
   open: (id: string) => void
   back: () => void
@@ -103,7 +107,13 @@ function ProfilePage({
           <Text accessibilityRole="header" className={label}>
             Histórico
           </Text>
-          {page.history.items.length === 0 && (
+          {section === 'history' && (
+            <EpisodeHistory
+              series={page.history.series ?? []}
+              remove={remove}
+            />
+          )}
+          {!page.history.series?.length && page.history.items.length === 0 && (
             <Text className={body}>Nenhum registro no Histórico.</Text>
           )}
           {page.history.items.map((watch) => (
@@ -178,6 +188,7 @@ export function TvSocial({
     [client, person, section],
   )
   const { value } = useRead(readProfile)
+  const [updated, setUpdated] = useState<{ person: string; page: TvProfile }>()
   const [opened, setOpened] = useState<string | null>(null)
   const readList = useCallback(
     () =>
@@ -200,6 +211,19 @@ export function TvSocial({
       </>
     )
   return (
-    <ProfilePage section={section} page={value} open={setOpened} back={back} />
+    <ProfilePage
+      section={section}
+      page={
+        section === 'history' && updated?.person === person
+          ? updated.page
+          : value
+      }
+      remove={async (episode) => {
+        await client.removeEpisode(person, episode)
+        setUpdated({ person, page: await readProfile() })
+      }}
+      open={setOpened}
+      back={back}
+    />
   )
 }

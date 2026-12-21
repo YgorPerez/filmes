@@ -216,6 +216,74 @@ export const progress = (input: {
     return { person: person.slug, ...read }
   })
 
+const editableEpisode = (source: string) =>
+  source === finderSource || source === 'conversa com o Dono'
+
+/** Private marks only. A missing catalog number must not hide a saved mark. */
+export const episodeHistory = (person: string) =>
+  Effect.gen(function* () {
+    const db = yield* Sqlite
+    return yield* db.read(
+      Effect.fnUntraced(function* (connection: Connection) {
+        const rows = yield* connection.all(
+          `SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
+                  e.temporada, e.numero, e.titulo AS episode_title, ${displayTitleSql('f')} AS title
+           FROM episodios_vistos v
+           LEFT JOIN episodios e ON e.id = v.episodio_id
+           LEFT JOIN filmes f ON f.id = v.serie_id
+           WHERE v.pessoa = ? ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
+          person,
+        )
+        // Keep the latest rating per series, preferring an explicit Nota.
+        const ratings = yield* connection.all(
+          `SELECT filme_id, fato_id, nota FROM notas
+           WHERE pessoa = ? AND filme_id IN (SELECT serie_id FROM episodios_vistos WHERE pessoa = ?)
+           ORDER BY fato_id LIKE 'notas_de_episodios:%' DESC, data, fato_id`,
+          person,
+          person,
+        )
+        const values = new Map(
+          ratings.map((row) => [text(row, 'filme_id'), row]),
+        )
+        return Array.from(
+          Map.groupBy(rows, (r) => text(r, 'serie_id')),
+          ([show, marks]) => {
+            const first = marks[0]
+            const rating = values.get(show)
+            const value = rating && numOrNull(rating, 'nota')
+            return {
+              show,
+              title: String(first.title ?? show),
+              rating: value == null ? null : value * 2,
+              derived:
+                !!rating &&
+                text(rating, 'fato_id').startsWith('notas_de_episodios:'),
+              seasons: Array.from(
+                Map.groupBy(marks, (r) => numOrNull(r, 'temporada')),
+                ([season, entries]) => ({
+                  season,
+                  episodes: entries.map((r) => {
+                    const source = text(r, 'fonte')
+                    const episode = text(r, 'episodio_id')
+                    return {
+                      episode,
+                      title: String(r.episode_title ?? episode),
+                      code: codeOf(season, numOrNull(r, 'numero')),
+                      source,
+                      editable: editableEpisode(source),
+                      date: r.sem_data ? null : text(r, 'data'),
+                      rating: numOrNull(r, 'nota'),
+                    }
+                  }),
+                }),
+              ),
+            }
+          },
+        )
+      }),
+    )
+  })
+
 export interface ShowEpisodesResult {
   readonly show: string
   readonly title: string
@@ -442,10 +510,15 @@ export const unmarkEpisodes = (
         `desmarcar ${String(input.episodes.length)} episódios`,
       )
 
+/** Recheck the origin in the same transaction as the correction. */
+export const correctEpisode = (input: UnmarkEpisodeInput) =>
+  unmarkIn(input, [input.episode], `desmarcar ${input.episode}`, true)
+
 const unmarkIn = (
   by: WrittenBy & { readonly person: string },
   episodes: readonly string[],
   what: string,
+  personal = false,
 ) =>
   writePerson(by, `episódios ${by.person}: ${what}`, (maybeDb) =>
     Effect.gen(function* () {
@@ -453,6 +526,13 @@ const unmarkIn = (
       const person = yield* resolvePerson(by.person)
       const history = yield* readHistory(person.slug)
       const gone = new Set(episodes)
+      if (
+        personal &&
+        !history.some((h) => gone.has(h.episode) && editableEpisode(h.source))
+      )
+        return yield* invalidUsage(
+          'Não é possível desmarcar este episódio aqui.',
+        )
       const removed = history
         .filter((h) => gone.has(h.episode))
         .map((h) => h.episode)
