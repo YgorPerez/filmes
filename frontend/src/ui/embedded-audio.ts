@@ -27,6 +27,10 @@ const FAILURES: Record<SwitchFailure, string> = {
     'A troca de áudio não carregou a tempo. O áudio anterior continua.',
   memory:
     'O navegador ficou sem memória para trocar o áudio. O áudio anterior continua.',
+  video:
+    'Este navegador só reproduz o vídeo deste arquivo com o áudio original. Para ouvir esta faixa, escolha outra fonte. O áudio anterior continua.',
+  conversion:
+    'Este navegador não consegue converter o áudio desta faixa. O áudio anterior continua.',
 }
 
 /** A failure once the picture on screen had switched: it plays the file's
@@ -66,8 +70,10 @@ function readable(source: Source) {
   }
 }
 
-/** What the browser plays of an MKV: its first track. */
-const direct = (tracks: readonly EmbeddedTrack[]) => tracks[0]?.id
+/** What the browser plays of an MKV: its first track, unless it cannot
+ * play it (Dolby in Brave), when no track plays until one is chosen. */
+const direct = (tracks: readonly EmbeddedTrack[]) =>
+  tracks[0]?.converts ? undefined : tracks[0]?.id
 
 async function trial(file: EmbeddedFile, id: number, time: number) {
   const element = document.createElement('video')

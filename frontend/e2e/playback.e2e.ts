@@ -4839,3 +4839,67 @@ test('a file of this device or an authorized link replaces the video only once i
   await expect(again).toHaveAttribute('src', /fixture/)
   await expect(again).not.toHaveAttribute('src', /^blob:|media\.example/)
 })
+
+for (const better of ['late', 'within'] as const)
+  test(`after a broken file, two alternatives prepare at once and the better one ${better === 'late' ? 'gets five seconds' : 'wins within five seconds'} (#2575)`, async ({
+    page,
+  }) => {
+    await page.clock.install()
+    await loginAsBruno(page)
+    const files = ['a', 'b', 'c', 'd']
+    const prepared: string[] = []
+    const held = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { expectedFile } = route.request().postDataJSON() as {
+        expectedFile?: string
+      }
+      const fileId = expectedFile ?? 'a'
+      if (expectedFile) prepared.push(expectedFile)
+      if (fileId === 'b') await held.promise
+      return route
+        .fulfill({
+          json: {
+            fileId,
+            next: files.indexOf(fileId) + 1,
+            sources: [1, 2, 3, 4],
+            sourceDetails: files.map((id, i) => ({
+              next: i + 1,
+              fileId: id,
+              resolution: 1080,
+              audio: ['pt-BR'],
+            })),
+            url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+          },
+        })
+        .catch(() => {})
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=a/)
+    // From here the page's clock moves only when the test says.
+    const now = await page.evaluate(() => Date.now())
+    await page.clock.pauseAt(now + 100)
+    await video.dispatchEvent('error')
+    // The next two prepare side by side; the third waits its turn.
+    await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c'])
+    await expect(page.getByText(/Uma fonte já está pronta/)).toBeVisible()
+    await page.clock.runFor(4_900)
+    await expect(video).toHaveAttribute('src', /file=a/)
+    if (better === 'late') {
+      await page.clock.runFor(100)
+      await expect(video).toHaveAttribute('src', /file=c/)
+      // The better file answering late changes nothing.
+      held.resolve()
+      await page.clock.runFor(1_000)
+      await expect(video).toHaveAttribute('src', /file=c/)
+    } else {
+      held.resolve()
+      await expect(video).toHaveAttribute('src', /file=b/)
+    }
+    expect(prepared.toSorted()).toEqual(['b', 'c'])
+  })
