@@ -40,6 +40,7 @@ import {
 } from '../../test/finder'
 import { tvPairing, tvRequest } from './households'
 import { closeFingerprints } from '../../server/fingerprints'
+import { processSignaling } from '../../server/signaling'
 import { fingerprints, uploaded } from '../../test/fingerprints'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -1213,6 +1214,96 @@ test('a browser that plays torrents gets only one its WebRTC peers can reach, an
     expect(await exhausted.json()).toMatchObject({ error: 'torrent_only' })
   }
 })
+
+test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'finder-tracker'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const hash = 'c'.repeat(40)
+  // A listing with no secure WebSocket tracker: no public peer of a page.
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio 720p',
+      infoHash: hash,
+      fileIdx: 0,
+      sources: ['tracker:udp://tracker.example.org:1337/announce'],
+    },
+  ])
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    webTorrents: true,
+    failedFiles: [],
+    step: true,
+  }
+  expect((await post('resolver', request)).status).toBe(422)
+
+  // Another Finder page holds it now, through the tracker.
+  const tracker = processSignaling()
+  const holder = trackerSocket(tracker.grant(hash))
+  tracker.open(holder)
+  tracker.message(
+    holder,
+    JSON.stringify({
+      action: 'announce',
+      info_hash: Buffer.from(hash, 'hex').toString('latin1'),
+      peer_id: '-WW0208-holderholder',
+      left: 0,
+    }),
+  )
+  onTestFinished(() => holder.close())
+  const web = await post('resolver', request)
+  expect(web.status).toBe(200)
+  const played = (await web.json()) as { torrent: { signal: string } }
+  expect(played).toMatchObject({
+    torrent: { infoHash: hash, webTrackers: [], webSeeds: [] },
+  })
+  // The grant lets this page into that swarm, and into no other.
+  const viewer = trackerSocket(played.torrent.signal)
+  tracker.open(viewer)
+  expect(viewer.closed).toBe(false)
+  tracker.message(
+    viewer,
+    JSON.stringify({
+      action: 'announce',
+      info_hash: Buffer.from('d'.repeat(40), 'hex').toString('latin1'),
+      peer_id: '-WW0208-viewerviewer',
+    }),
+  )
+  expect(viewer.closed).toBe(true)
+  // The app's engine gets no grant: it never speaks WebRTC.
+  const native = await post('resolver', {
+    ...request,
+    webTorrents: undefined,
+    torrents: true,
+  })
+  expect(await native.json()).not.toHaveProperty('torrent.signal')
+})
+
+/** A page's socket to the Finder's tracker with `grant`. */
+function trackerSocket(grant: string) {
+  const socket = {
+    id: crypto.randomUUID(),
+    closed: false,
+    request: new Request(
+      'https://finder.example/api/tv/sinal?acesso=' + grant,
+      {
+        headers: { origin: 'https://finder.example', host: 'finder.example' },
+      },
+    ),
+    send: () => undefined,
+    close() {
+      if (socket.closed) return
+      socket.closed = true
+      processSignaling().close(socket)
+    },
+  }
+  return socket
+}
 
 test('Finder validates the Casa key before enabling Torrentio and keeps the bearer off the addon and the player', async () => {
   const { post, engine } = personalPlayback(useFixture())

@@ -16,6 +16,7 @@ import {
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
 import { capabilitiesOf, observedOf } from '../../server/sources'
+import { processSignaling } from '../../server/signaling'
 import {
   aggregates,
   playbackContextOf,
@@ -2347,7 +2348,7 @@ async function torrentPlayback(
     return torrentList(choices, debrid)
   const eligible = choices.filter(
     (c) =>
-      (options.torrents || c.webTrackers?.length) &&
+      (options.torrents || webReachable(c)) &&
       compatibleTorrent(c, request, options),
   )
   if (!options.torrents && !eligible.length) return torrentList(choices, debrid)
@@ -2385,14 +2386,22 @@ function torrentDetails(
       : {
           infoHash: selected.hash,
           fileIdx: selected.index,
-          webTrackers: selected.webTrackers,
+          webTrackers: selected.webTrackers ?? [],
           webSeeds: selected.webSeeds ?? [],
+          // The page joins the Finder's own tracker with it (#2574).
+          signal: processSignaling().grant(selected.hash),
         },
     next: selected.next,
     audio: selected.audio,
     title,
   }
 }
+
+/** A torrent a browser's WebRTC peers reach: one its listing names a
+ * secure WebSocket tracker for, or one other Finder pages hold now, found
+ * through the Finder's own tracker (#2574). */
+const webReachable = (c: Stream) =>
+  Boolean(c.webTrackers?.length) || processSignaling().peers(c.hash) > 0
 
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }

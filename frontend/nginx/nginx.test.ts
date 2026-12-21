@@ -300,6 +300,11 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
           name: '/api/tv/ao-vivo:websocket',
           args: ['upgrade'],
         }),
+        // The pages' WebTorrent tracker (#2574).
+        expect.objectContaining({
+          name: '/api/tv/sinal:websocket',
+          args: ['upgrade'],
+        }),
         expect.objectContaining({ name: 'default', args: [''] }),
       ]),
     )

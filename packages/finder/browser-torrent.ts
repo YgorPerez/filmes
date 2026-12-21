@@ -1,6 +1,9 @@
 // A torrent played in this browser (#2573): WebRTC peers found through the
-// secure WebSocket trackers the server validated, and the HTTPS web seeds;
-// never a native tracker, the DHT or the Finder's server. The <video> reads
+// secure WebSocket trackers the server validated and the Finder's own
+// tracker, which only passes offers and answers between pages that were
+// given the torrent (#2574), and the HTTPS web seeds; never a native
+// tracker or the DHT. Peers connect directly, with STUN and never a relay:
+// no byte of the file passes through the Finder's server. The <video> reads
 // the file through the service worker (`/webtorrent/`), and the peers and
 // what this browser shares last only while the play does.
 import { TorrentUnavailable } from './local-service'
@@ -12,6 +15,26 @@ export type BrowserTorrent = {
   fileIdx?: number
   webTrackers: string[]
   webSeeds?: string[]
+  /** The grant that admits this page to the Finder's tracker for this
+   * torrent (#2574). */
+  signal?: string
+}
+
+/** STUN only: it tells a page its public address, so two pages on distinct
+ * networks reach each other. Never a TURN server, which would relay the
+ * file (#2574). */
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }] }
+
+/** The Finder's tracker on this site, for the grant `signal`. */
+function finderTracker(signal: string) {
+  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return (
+    scheme +
+    '//' +
+    location.host +
+    '/api/tv/sinal?acesso=' +
+    encodeURIComponent(signal)
+  )
 }
 
 /** How long a torrent may take to reach a peer and read what it holds. */
@@ -26,11 +49,19 @@ export function browserTorrents() {
   )
 }
 
-function magnet({ infoHash, webTrackers, webSeeds = [] }: BrowserTorrent) {
+function magnet({
+  infoHash,
+  webTrackers,
+  webSeeds = [],
+  signal,
+}: BrowserTorrent) {
+  const trackers = signal
+    ? [finderTracker(signal), ...webTrackers]
+    : webTrackers
   return (
     'magnet:?xt=urn:btih:' +
     infoHash +
-    webTrackers.map((t) => '&tr=' + encodeURIComponent(t)).join('') +
+    trackers.map((t) => '&tr=' + encodeURIComponent(t)).join('') +
     webSeeds.map((s) => '&ws=' + encodeURIComponent(s)).join('')
   )
 }
@@ -53,6 +84,7 @@ async function start() {
     utp: false,
     natUpnp: false,
     natPmp: false,
+    tracker: { rtcConfig: ICE },
   })
   const server = client.createServer({ controller: registration })
   return {
@@ -89,10 +121,15 @@ function ready(
   })
 }
 
+/** What this browser saw of a torrent (#2575): the peers it holds and the
+ * bytes a second it gets from them. */
+export type TorrentObservation = { peers: number; throughput: number }
+
 /** The file of `source` this browser plays, once a peer gave the torrent's
- * metadata: its address for the <video>, and `close`, which stops its
- * peers, what this browser shares of it and its store, and the client with
- * the last one. A torrent nobody reaches within `wait` fails with
+ * metadata: its address for the <video>; `seen`, what it gets from its
+ * peers now (as it was at the close, once closed); and `close`, which stops
+ * its peers, what this browser shares of it and its store, and the client
+ * with the last one. A torrent nobody reaches within `wait` fails with
  * TorrentUnavailable; `signal` stops it all. */
 export async function openBrowserTorrent(
   source: BrowserTorrent,
@@ -105,8 +142,18 @@ export async function openBrowserTorrent(
   const session = shared
   let torrent: ReturnType<Client['add']> | undefined
   let closed = false
+  let last: TorrentObservation = { peers: 0, throughput: 0 }
+  function seen() {
+    if (!closed && torrent)
+      last = {
+        peers: torrent.numPeers,
+        throughput: Math.round(torrent.downloadSpeed),
+      }
+    return last
+  }
   function close() {
     if (closed) return
+    seen()
     closed = true
     torrent?.destroy({ destroyStore: true })
     if (--open > 0) return
@@ -127,7 +174,7 @@ export async function openBrowserTorrent(
     const file = torrent.files[source.fileIdx ?? 0]
     if (!file) throw new TorrentUnavailable('no_file')
     for (const other of torrent.files) if (other !== file) other.deselect()
-    return { url: file.streamURL, close }
+    return { url: file.streamURL, seen, close }
   } catch (error) {
     close()
     throw error
