@@ -134,6 +134,23 @@ export interface FilmTileMeta {
   readonly imdbRating: number | null
 }
 
+const tileNames = (rows: readonly Row[]) =>
+  new Map(
+    rows.map((row) => [
+      text(row, 'id'),
+      {
+        runtimeMinutes: numOrNull(row, 'duracao_min'),
+        seasonCount: numOrNull(row, 'season_count'),
+        brTitle: textOrNull(row, 'titulo_br'),
+        originalTitle: textOrNull(row, 'titulo_original') ?? '',
+        year: numOrNull(row, 'ano'),
+        kind:
+          text(row, 'kind') === 'show' ? ('show' as const) : ('film' as const),
+        imdbRating: numOrNull(row, 'nota_imdb'),
+      },
+    ]),
+  )
+
 /** Batched lightweight metadata (`title`, `poster`) for `ids`, in that order;
  * ids outside the Catálogo are omitted. Uses 1 batched SQLite title query +
  * batched TMDB `SourceCache`/LRU lookup instead of N+1 `filmDetails`. */
@@ -160,23 +177,7 @@ export const filmTileMeta = (
         JSON.stringify(unique),
       ),
     )
-    const namesById = new Map(
-      rows.map((row) => [
-        text(row, 'id'),
-        {
-          runtimeMinutes: numOrNull(row, 'duracao_min'),
-          seasonCount: numOrNull(row, 'season_count'),
-          brTitle: textOrNull(row, 'titulo_br'),
-          originalTitle: textOrNull(row, 'titulo_original') ?? '',
-          year: numOrNull(row, 'ano'),
-          kind:
-            text(row, 'kind') === 'show'
-              ? ('show' as const)
-              : ('film' as const),
-          imdbRating: numOrNull(row, 'nota_imdb'),
-        },
-      ]),
-    )
+    const namesById = tileNames(rows)
     if (namesById.size === 0) return []
     const tmdb = yield* Tmdb
     const cards = yield* tmdb.cards([...namesById.keys()])

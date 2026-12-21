@@ -1,5 +1,5 @@
 import { playbackFractions } from './playback-fractions'
-import { shelfContext } from './shelf-context'
+import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import type {
@@ -2335,23 +2335,10 @@ async function homeShelves(
   const options = { owner: person }
   const rows = valueOf(await engine.run(accountShelves(person), options))
   if (!rows) return NONE
-  const [context, cards] = await Promise.all([
-    shelfContext(engine, person),
-    titleCards(
-      engine,
-      person,
-      rows.flatMap((row) => row.films),
-    ),
-  ])
-  // A release can repeat a personalized card without its prediction.
-  const byId = new Map(cards.toReversed().map((card) => [card.id, card]))
-  return {
-    shelves: rows.map((row) => ({
-      ...row,
-      title: context.title(row.slug, row.title),
-      films: row.films.flatMap((f) => byId.get(f.id) ?? []),
-    })),
-  }
+  const { shelves } = await homeRows(engine, person, rows, (_, card) =>
+    card ? [card] : [],
+  )
+  return { shelves }
 }
 
 /** The card of each film of `films` for `person`, with her Nota prevista where the taste neighbours give one; a film

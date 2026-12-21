@@ -1,3 +1,4 @@
+import type { ThemePreference } from './viewer-theme'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
@@ -30,7 +31,7 @@ import type { PersonalClient, PersonalPairing } from './personal'
 
 type Command = Record<string, unknown>
 type Props = {
-  onTheme: (person: string, value: 'light' | 'dark' | 'system') => void
+  onTheme: (person: string, value: ThemePreference) => void
   account: PersonalClient
   television: boolean
   id: string

@@ -2,7 +2,11 @@
 import './global.css'
 import { Palette, useColors } from './palette'
 import { deviceDestinations } from './navigation'
-import { viewerTheme, viewingScreen } from './viewer-theme'
+import {
+  type ThemePreference,
+  viewerTheme,
+  viewingScreen,
+} from './viewer-theme'
 import {
   showAction,
   chooseEpisode,
@@ -10,7 +14,13 @@ import {
   type ShowProgressView,
 } from './title-page'
 import { TvSearch } from './tv-search'
-import { cardInfo, cardLabel, returnToShelf, withProgress } from './home'
+import {
+  groupShelf,
+  cardInfo,
+  cardLabel,
+  returnToShelf,
+  withProgress,
+} from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { titleFacts } from './title-facts'
@@ -654,7 +664,11 @@ function ShowEpisodes({
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
 }) {
-  const history = useShowProgress(show, device.television ? undefined : account)
+  const history = useShowProgress(
+    show,
+    chooser,
+    device.television ? undefined : account,
+  )
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number>()
@@ -1314,6 +1328,7 @@ function Finder() {
       if (screen.kind === 'profiles' && !device.television) void open(home)
       if (
         screen.kind === 'shelf' &&
+        !screen.pending &&
         (!device.television || screen.viewers.length === 1)
       ) {
         void (device.television ? client : liveClient)
@@ -1475,7 +1490,7 @@ function Finder() {
     lastShelf.keep(undefined)
     setSavedThemes({})
     setPlayback(undefined)
-    setScreen((current) => (current.kind === 'you' ? { kind: 'you' } : current))
+    void open(launchPhone, { switching: true, shelves: true })
   }
   const [exit] = useState(exitGuard)
   useEffect(() => {
@@ -1544,12 +1559,14 @@ function Finder() {
     }
     if (screen.kind !== 'shelf') return false
     if (screen.film) {
-      setScreen({ ...screen, film: undefined })
+      if (screen.pending && !screen.search) goHome()
+      else setScreen({ ...screen, film: undefined })
     } else if (screen.search?.editing) {
       setScreen({ ...screen, search: { ...screen.search, editing: false } })
     } else if (screen.search) {
       setSelected(undefined)
-      setScreen({ ...screen, search: screen.search.back })
+      if (screen.pending && !screen.search.back) goHome()
+      else setScreen({ ...screen, search: screen.search.back })
     } else return atHome()
     return true
   }
@@ -1595,7 +1612,7 @@ function Finder() {
   }
   /** Sua Conta (#2102): only a phone signs in as a person; a TV stays the Casa's. */
   function yourAccount() {
-    if (device.television) return null
+    if (device.television || verifiedPerson) return null
     return button('Sua Conta', () => setScreen({ kind: 'you', back: screen }))
   }
   const beginSearch = (
@@ -1645,6 +1662,29 @@ function Finder() {
     setSelected(undefined)
     setScreen({ ...screen, search: { query: '' } })
   }
+  function changeGroup(screen: ShelfScreen, viewers: Profile[]): ShelfScreen {
+    if (
+      viewers.length === screen.viewers.length &&
+      viewers.every((p, i) => p.person === screen.viewers[i].person) &&
+      screen.chooser.person === viewers[0].person
+    )
+      return screen
+    interrupt()
+    const home: ProfilesHome = {
+      kind: 'profiles',
+      household,
+      profiles: screen.profiles,
+      target: screen.target,
+    }
+    const updated = {
+      ...screen,
+      ...groupShelf(viewers, (group, chooser) =>
+        openViewers(home, group, chooser),
+      ),
+    }
+    lastShelf.keep(updated)
+    return updated
+  }
   const discoverFilms = (
     screen: Extract<Screen, { kind: 'shelf' }>,
     filters: Filters,
@@ -1653,15 +1693,11 @@ function Finder() {
     setSelected(undefined)
     const current = device.television
       ? screen
-      : {
-          ...screen,
-          viewers: discoveryViewers(
-            screen.viewers[0],
-            screen.profiles,
-            filters,
-          ),
-        }
-    const input = galleryVisit(screen.search, filters, text)
+      : changeGroup(
+          screen,
+          discoveryViewers(screen.viewers[0], screen.profiles, filters),
+        )
+    const input = galleryVisit(current.search, filters, text)
     const finish = beginSearch(current, { ...input, fromHome: !screen.search })
     finish(
       client
@@ -1704,8 +1740,13 @@ function Finder() {
         return (
           <PersonalArea
             key={screen.kind}
-            friendsOf={
-              screen.kind === 'friends' ? screen.back.chooser.person : undefined
+            friendsOnly={screen.kind === 'friends'}
+            viewer={
+              screen.kind === 'friends'
+                ? screen.back.chooser.person
+                : screen.back?.kind === 'menu'
+                  ? screen.back.back?.chooser.person
+                  : undefined
             }
             account={account}
             listen={device.television ? undefined : pages.listen}
@@ -2075,7 +2116,9 @@ function Finder() {
             }
             profile={() => profileSettings(screen)}
             account={
-              screen.back && !device.television
+              screen.back &&
+              !device.television &&
+              (!verifiedPerson || verifiedPerson === screen.back.chooser.person)
                 ? () => setScreen({ kind: 'you', back: screen })
                 : undefined
             }
@@ -2392,9 +2435,7 @@ function Finder() {
                 </View>
               )}
               {viewers.length > 1 && (
-                <View
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                >
+                <View className="flex-row items-center gap-2">
                   <ProfileAvatar
                     profile={chooser}
                     size={32}
@@ -2942,7 +2983,7 @@ function Finder() {
           ? 'search'
           : 'start'
   const [savedThemes, setSavedThemes] = useState<
-    Record<string, 'light' | 'dark' | 'system'>
+    Record<string, ThemePreference>
   >({})
   const system = useColorScheme()
   const viewer = shelfShell?.chooser
@@ -3136,26 +3177,32 @@ function Finder() {
         (screen.film || screen.viewers.length > 1) && (
           <WatchTogether
             unlock={client.unlock}
-            viewers={screen.viewers}
+            viewers={[
+              screen.chooser,
+              ...screen.viewers.filter(
+                (p) => p.person !== screen.chooser.person,
+              ),
+            ]}
             profiles={screen.profiles}
             apply={(viewers) => {
-              const chooser = playbackChooser(
-                viewers.map((p) => p.person),
-                screen.chooser,
-                viewers[0],
-              )
-              const search = screen.search
-              const filters = search?.filters && {
-                ...search.filters,
-                grupo: viewers
-                  .slice(1)
-                  .map((p) => p.person)
-                  .join(','),
+              const updated = changeGroup(screen, viewers)
+              if (updated === screen) return
+              if (screen.search?.filters)
+                discoverFilms(
+                  { ...updated, film: undefined },
+                  {
+                    ...screen.search.filters,
+                    grupo: viewers
+                      .slice(1)
+                      .map((p) => p.person)
+                      .join(','),
+                  },
+                )
+              else if (screen.film) setScreen(updated)
+              else {
+                setScreen(updated)
+                showShelf(updated)
               }
-              const updated = { ...screen, viewers, chooser }
-              if (filters && filters.grupo !== search?.filters?.grupo)
-                discoverFilms(updated, filters)
-              else setScreen(updated)
             }}
           />
         )}

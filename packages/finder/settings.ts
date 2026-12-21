@@ -1,3 +1,4 @@
+import type { ThemePreference } from './viewer-theme'
 import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
 
 /** The avatar menu's two areas (#1952), the same on the phone, the TV and
@@ -26,7 +27,7 @@ export const SETTINGS = {
 
 /** A Pessoa's playback preferences, as the engine's `PlaybackProfile`. */
 export type PlaybackPreferences = {
-  theme?: 'light' | 'dark' | 'system'
+  theme?: ThemePreference
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
   subtitleLanguage: string

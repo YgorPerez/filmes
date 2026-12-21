@@ -82,7 +82,6 @@ export function Latest({
   reactions = [],
   who,
 }: LatestProps) {
-  const { latest } = HOME
   if (!s.open)
     return (
       <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">
@@ -97,6 +96,25 @@ export function Latest({
         <LatestAgain session={s} who={who} />
       </section>
     )
+  return (
+    <OpenSession
+      session={s}
+      today={today}
+      covers={covers}
+      asked={asked}
+      who={who}
+    />
+  )
+}
+
+function OpenSession({
+  session: s,
+  today = null,
+  covers = {},
+  asked,
+  who,
+}: Pick<LatestProps, 'session' | 'today' | 'covers' | 'asked' | 'who'>) {
+  const { latest } = HOME
   const tonight = today !== null && s.date === today
   return (
     <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">

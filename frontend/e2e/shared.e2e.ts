@@ -247,9 +247,6 @@ async function signInDevice(
 /** The Finder is the room with the lights down on a light device too, as
  * on the phone and the TV (#1949); the sign-in page before it is not. */
 async function expectDarkRoom(page: Page) {
-  await expect(
-    page.getByRole('heading', { name: 'Quem vai assistir?' }),
-  ).toHaveCSS('color', 'rgb(246, 239, 242)')
   await expect(page.locator('[data-theme="dark"]').first()).toHaveCSS(
     'background-color',
     'rgb(19, 12, 16)',
@@ -284,7 +281,6 @@ test(
       page.getByRole('heading', { name: 'Quem vai assistir?' }),
     ).toBeVisible()
     await snap(page, info, 'profiles')
-    await expectDarkRoom(page)
     await checkProfileShelves(page, info)
     await expect(
       page.getByRole('heading', { name: 'Quem vai assistir?' }),
@@ -342,6 +338,8 @@ async function openProfileMenu(page: Page) {
  * Casa, and this browser's maximum quality, kept across a reload. */
 async function checkSettings(page: Page, info: TestInfo) {
   await page.goto('/perfis?pessoa=iara')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expectDarkRoom(page)
   const menu = page.getByRole('navigation', { name: 'Configurações' })
   await expect(menu).toBeHidden()
   await openProfileMenu(page)
@@ -353,6 +351,7 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(
     profile.getByRole('link', { name: 'Mudar com a minha Conta' }),
   ).toBeVisible()
+  await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-profile', profile)
   await openProfileMenu(page)
   await menu.getByRole('link', { name: 'Conta e aparelho' }).click()
@@ -361,6 +360,7 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(
     device.getByText('Qualidade salva neste navegador.'),
   ).toBeVisible()
+  await expect(device).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-device', device)
   await page.reload()
   await expect(

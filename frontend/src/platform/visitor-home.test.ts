@@ -1,3 +1,4 @@
+import { homeRows } from './shelf-context'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   addHouseholdMember,
@@ -164,4 +165,22 @@ test('the same viewer can browse the home, full shelf and paired device at zero,
     ).toBe(0)
     await read(count)
   }
+})
+
+test('a duplicate release keeps its own extras and the first prediction', async () => {
+  const engine = useFixtureEngine()
+  const predicted = { value: 8, confidence: 0.7 }
+  const rows = [undefined, predicted, { value: 5, confidence: 0.1 }].map(
+    (prediction, index) => ({
+      slug: 'releases',
+      title: 'Lançamentos',
+      films: [{ id: 'tt9000101', predicted: prediction, index }],
+    }),
+  )
+  const { shelves } = await homeRows(engine, 'iara', rows, (film, card) => [
+    { ...film, ...card },
+  ])
+  expect(shelves.map((row) => row.films[0])).toMatchObject(
+    [0, 1, 2].map((index) => ({ index, predicted })),
+  )
 })

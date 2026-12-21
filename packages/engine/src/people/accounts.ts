@@ -1,3 +1,4 @@
+import type { ThemePreference } from './audio-profile.ts'
 import {
   favoritesPath,
   personFile,
@@ -344,7 +345,7 @@ export const personDelete = (
 /** A Pessoa found by her e-mail. Server only: the e-mail never goes to the
  * browser. */
 export interface PersonLogin {
-  readonly theme?: 'light' | 'dark' | 'system'
+  readonly theme?: ThemePreference
   /** Her slug, the file name without `.md`. */
   readonly person: string
   readonly name: string

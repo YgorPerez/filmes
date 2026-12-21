@@ -104,6 +104,12 @@ export type ShelfData = {
   unfinished?: readonly (Film & { position: number; episode?: Episode })[]
 }
 
+/** The phone uses the chooser as the primary viewer for discovery and playback. */
+export function chooseViewer(viewers: Profile[], chooser: Profile) {
+  if (chooser.locked || !viewers.includes(chooser)) return viewers
+  return [chooser, ...viewers.filter((p) => p.person !== chooser.person)]
+}
+
 export function discoveryViewers(
   primary: Profile,
   profiles: Profile[],

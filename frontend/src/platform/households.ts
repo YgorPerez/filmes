@@ -205,7 +205,7 @@ import {
   type SessionRequestEditForm,
   type SessionRequestForm,
 } from '#/content/session-request'
-import { shelfContext } from './shelf-context'
+import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
@@ -217,7 +217,6 @@ import {
   deviceVote,
   deviceVoteAsked,
 } from './device-sessions'
-import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
 import {
   attemptLimit,
@@ -3188,43 +3187,12 @@ async function carded<F extends { id: string }>(
   return response({ ...found.output, films })
 }
 
-/** A row of her home, as the engine reads it. */
-type ShelfRow = {
-  readonly slug: string
-  readonly title: string
-  readonly films: readonly { id: string }[]
-}
-
-/** A row with its films' cards laid over them. */
-type CardedRow<Row extends ShelfRow> = Omit<Row, 'films'> & {
-  films: (Row['films'][number] & Partial<TitleCard>)[]
-}
-
-/** Her rows with the title cards (#2151): each film says what the web's
- * card says, beside where she stopped and its still. */
-async function cardedRows<Row extends ShelfRow>(
+function cardedRows<Row extends ShelfRow>(
   engine: Engine,
   person: string,
   rows: readonly Row[],
-): Promise<{ shelves: CardedRow<Row>[]; invite: boolean }> {
-  const [context, all] = await Promise.all([
-    shelfContext(engine, person),
-    withTitleCards(
-      engine,
-      person,
-      rows.flatMap((row) => row.films),
-    ),
-  ])
-  let at = 0
-  const shelves = rows.map((row) => {
-    at += row.films.length
-    return {
-      ...row,
-      title: context.title(row.slug, row.title),
-      films: all.slice(at - row.films.length, at),
-    }
-  })
-  return { shelves, invite: context.invite }
+) {
+  return homeRows(engine, person, rows, (film, card) => [{ ...film, ...card }])
 }
 
 /** `cardedRows` of a device's read, or the engine's refusal. */

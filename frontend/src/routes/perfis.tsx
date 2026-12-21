@@ -1,3 +1,4 @@
+import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useShowControls } from '#/ui/show-controls'
 import {
   createWebDiscovery,
@@ -114,15 +115,33 @@ function useVerifiedHome() {
   return { data, stale: !!id && update.isError }
 }
 
+function activeViewer(selected?: View['selected']) {
+  return selected?.viewers.find((p) => p.person === selected.chooser)
+}
+
+function useProfileFrame(selected?: View['selected']) {
+  const { explorar, filme, ajustes } = Route.useSearch()
+  const viewing = !!selected && !ajustes
+  return {
+    home: viewing && explorar === undefined && !filme,
+    palette: viewerTheme(
+      viewing,
+      activeViewer(selected)?.playbackProfile.theme,
+    ),
+  }
+}
+
 function Profiles() {
   const { data, stale } = useVerifiedHome()
-  const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
-  // After the picker, the home spans the screen under its hero (#1953).
-  const home = !!selected && explorar === undefined && !filme
+  const { home, palette } = useProfileFrame(selected)
   const frame = home ? FRAME.home : FRAME.page
   return (
-    <OutsideShell dark wide={home} aside={data && <Bar data={data} />}>
+    <OutsideShell
+      palette={palette}
+      wide={home}
+      aside={data && <Bar data={data} />}
+    >
       <div
         className={cx(frame.page, selected && 'pb-tab-room min-[900px]:pb-0')}
       >
@@ -149,21 +168,26 @@ function Casa({ data, settings }: { data: View; settings: string }) {
     <>
       <Settings data={data} className={settings} />
       {selected ? (
-        <Browser
-          selected={selected}
-          query={explorar}
-          person={pessoa}
-          film={filme}
-          refresh={() => router.invalidate()}
-          play={(item) => (
-            <CasaPlayer
-              key={selected.session + selected.chooser + item.id}
-              household={data.household}
-              selected={selected}
-              item={item}
-            />
-          )}
-        />
+        <div
+          data-theme="dark"
+          className="flex flex-col gap-4 bg-canvas text-fg scheme-dark"
+        >
+          <Browser
+            selected={selected}
+            query={explorar}
+            person={pessoa}
+            film={filme}
+            refresh={() => router.invalidate()}
+            play={(item) => (
+              <CasaPlayer
+                key={selected.session + selected.chooser + item.id}
+                household={data.household}
+                selected={selected}
+                item={item}
+              />
+            )}
+          />
+        </div>
       ) : data.locked ? (
         <Unlock person={data.locked.person} name={data.locked.name} />
       ) : (
@@ -228,7 +252,7 @@ type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
 function Settings({ data, className }: { data: View; className: string }) {
   const { ajustes } = Route.useSearch()
   const { selected } = data
-  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  const chooser = activeViewer(selected)
   if (!ajustes) return null
   return (
     <div className={className}>
@@ -293,7 +317,7 @@ function PlayerActions({
 function CasaPlayer(props: CasaPlayerProps) {
   const { household, selected, item } = props
   const { continuar } = Route.useSearch()
-  const chooser = selected.viewers.find((p) => p.person === selected.chooser)
+  const chooser = activeViewer(selected)
   if (!chooser) return null
   const continuing = cardInfo(item).continuing
   // `continuar=sim` plays at once: where she stopped, or a film from the

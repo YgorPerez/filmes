@@ -8,6 +8,36 @@ export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
 
 export { homeLink } from './home-link.ts'
 
+// Keep the detail open, but discard every row and pending response from the old group.
+// Prefetch now. Deliver failures through the usual Home error and retry path.
+export function groupShelf<P, Result>(
+  viewers: P[],
+  load: (viewers: P[], chooser: P) => Promise<Result>,
+) {
+  const chooser = viewers[0]
+  const read = () => load(viewers, chooser)
+  const ready = read().then(
+    (result) => () => result,
+    (error: unknown) => () => {
+      throw error
+    },
+  )
+  let first = true
+  return {
+    viewers,
+    chooser,
+    shelf: { title: '', films: [] },
+    search: undefined,
+    recovery: undefined,
+    failedShelves: false,
+    pending: async () => {
+      if (!first) return read()
+      first = false
+      return (await ready)()
+    },
+  }
+}
+
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
 export function returnToShelf<T extends { kind: 'shelf' }>(screen: T) {
   return { ...screen, film: undefined, search: undefined }

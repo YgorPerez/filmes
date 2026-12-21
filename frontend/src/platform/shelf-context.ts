@@ -1,3 +1,5 @@
+import { titleCards, type CardSource } from './title-cards'
+import type { TitleCard } from '@filmes/finder/title-card'
 import { setupGuide, type Engine } from '@filmes/engine'
 
 /** The same labels for the first page, its continuation and either Finder
@@ -20,4 +22,39 @@ export async function shelfContext(engine: Engine, person: string) {
     return original
   }
   return { invite, title }
+}
+
+export type ShelfRow = {
+  readonly slug: string
+  readonly title: string
+  readonly films: readonly CardSource[]
+}
+
+/** Resolve a repeated title once, keeping its first prediction even on a release row. */
+export async function homeRows<Row extends ShelfRow, Film>(
+  engine: Engine,
+  person: string,
+  rows: readonly Row[],
+  present: (film: Row['films'][number], card?: TitleCard) => Film[],
+) {
+  const films = new Map<string, CardSource>()
+  for (const row of rows)
+    for (const film of row.films) {
+      const first = films.get(film.id)
+      if (!first || (!first.predicted && film.predicted))
+        films.set(film.id, film)
+    }
+  const [context, cards] = await Promise.all([
+    shelfContext(engine, person),
+    titleCards(engine, person, [...films.values()]),
+  ])
+  const byId = new Map(cards.map((card) => [card.id, card]))
+  return {
+    invite: context.invite,
+    shelves: rows.map(({ films, ...row }) => ({
+      ...row,
+      title: context.title(row.slug, row.title),
+      films: films.flatMap((film) => present(film, byId.get(film.id))),
+    })),
+  }
 }

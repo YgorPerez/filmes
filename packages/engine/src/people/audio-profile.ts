@@ -1,3 +1,5 @@
+export type ThemePreference = 'light' | 'dark' | 'system'
+
 /** The languages offered by Finder TV's playback preferences. */
 export const AUDIO_LANGUAGES = [
   'pt-BR',
@@ -52,7 +54,7 @@ function isPosition(value: unknown): value is SubtitlePosition {
 
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
-  readonly theme?: 'light' | 'dark' | 'system'
+  readonly theme?: ThemePreference
   readonly preferredAudioLanguage: AudioLanguage | 'original'
   readonly fallbackAudioLanguage: AudioLanguage
   readonly subtitleLanguage: AudioLanguage

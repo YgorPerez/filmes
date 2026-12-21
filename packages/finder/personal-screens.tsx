@@ -11,6 +11,7 @@ import { PersonalStatsArea } from './personal-stats-screen'
 import { SiteLinks } from './site-links'
 import {
   appendPage,
+  signedInState,
   type PersonalClient,
   type PersonalPairing,
 } from './personal'
@@ -30,6 +31,7 @@ import {
 } from './social-screens'
 
 type State =
+  | { kind: 'locked' }
   | { kind: 'loading' }
   | { kind: 'out'; notice?: string }
   | { kind: 'pair'; pairing: PersonalPairing; notice?: string }
@@ -77,22 +79,6 @@ function HistorySection({
       )}
     </>
   )
-}
-
-/** Where she stands: out, or in with her Perfil (Favoritos and Listas) and the first page of her Histórico. A refused
- * sign-in (`pair`) is out. */
-async function signedInState(account: PersonalClient): Promise<State> {
-  try {
-    if (!(await account.signedIn())) return { kind: 'out' }
-    // Only the verified profile unlocks this reader's saved history.
-    const profile = await account.profile()
-    const history = await account.history()
-    return { kind: 'in', profile, history }
-  } catch (error) {
-    const code =
-      error instanceof Object && 'code' in error ? error.code : undefined
-    return code === 'pair' ? { kind: 'out' } : { kind: 'error' }
-  }
 }
 
 /** The screen a route opens over the tabs. */
@@ -190,14 +176,16 @@ function YouTab({
 /** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
  * Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
-  friendsOf,
+  viewer,
+  friendsOnly,
   account,
   openUrl,
   back,
   listen,
   accountChanged,
 }: {
-  friendsOf?: string
+  viewer?: string
+  friendsOnly: boolean
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -208,15 +196,15 @@ export function PersonalArea({
   const [state, setState] = useState<State>({ kind: 'loading' })
   const load = useCallback(() => {
     setState({ kind: 'loading' })
-    void signedInState(account).then(setState)
-  }, [account])
+    void signedInState(account, viewer).then(setState)
+  }, [account, viewer])
   const confirm = useCallback(
     async (pairing: PersonalPairing) => {
       try {
         const status = await account.poll()
         if (status === 'done') {
           accountChanged()
-          return load()
+          return
         }
         if (status === 'pending')
           return setState({ kind: 'pair', pairing, notice: NOTICES.pending })
@@ -225,11 +213,11 @@ export function PersonalArea({
         setState({ kind: 'error' })
       }
     },
-    [account, accountChanged, load],
+    [account, accountChanged],
   )
   useEffect(() => {
-    void signedInState(account).then(setState)
-  }, [account])
+    void signedInState(account, viewer).then(setState)
+  }, [account, viewer])
   useEffect(
     () =>
       listen?.((event) => {
@@ -240,13 +228,11 @@ export function PersonalArea({
           setState({ kind: 'out' })
         }
         if (event.kind === 'fresh' && event.key.startsWith('conta:'))
-          void signedInState(account).then((next) =>
-            setState((current) =>
-              current.kind === 'in' && next.kind === 'in' ? next : current,
-            ),
+          void signedInState(account, viewer).then((next) =>
+            setState((current) => (current.kind === 'in' ? next : current)),
           )
       }),
-    [account, accountChanged, listen],
+    [account, accountChanged, listen, viewer],
   )
   useEffect(() => {
     if (state.kind !== 'pair') return
@@ -369,12 +355,19 @@ export function PersonalArea({
           {backButton}
         </>
       )
+    case 'locked':
+      return (
+        <>
+          <Text className={body}>
+            Escolha o perfil da sua Conta para continuar.
+          </Text>
+          {backButton}
+        </>
+      )
     case 'in':
-      if (friendsOf && friendsOf !== state.profile.profile.handle)
-        return backButton
       return (
         <SignedIn
-          friendsOnly={!!friendsOf}
+          friendsOnly={friendsOnly}
           account={account}
           state={state}
           change={setState}
@@ -418,7 +411,8 @@ function SignedIn({
   const top = stack.at(-1)
   function back() {
     setStack((open) => open.slice(0, -1))
-    if (stack.length === 1) void signedInState(account).then(change)
+    if (stack.length === 1)
+      void signedInState(account, state.profile.profile.handle).then(change)
   }
   async function nextPage() {
     setMore('busy')

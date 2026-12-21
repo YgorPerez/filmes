@@ -1,9 +1,8 @@
+export type ThemePreference = 'light' | 'dark' | 'system'
+
 /** The catalog and playback keep the room dark. All other surfaces follow
  * the current Pessoa, falling back to the host's live color scheme. */
-export function viewerTheme(
-  viewing: boolean,
-  preference?: 'light' | 'dark' | 'system',
-) {
+export function viewerTheme(viewing: boolean, preference?: ThemePreference) {
   if (viewing) return 'dark'
   return preference === 'system' ? undefined : preference
 }

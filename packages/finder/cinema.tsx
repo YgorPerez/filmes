@@ -282,19 +282,12 @@ export function Artwork({
         // Leave the corners free for the menu, episode and seen mark.
         lettering={(title) =>
           lettering ? (
-            <View
-              style={{
-                flex: 1,
-                justifyContent: 'center',
-                paddingHorizontal: 10,
-              }}
-            >
+            <View className="flex-1 justify-center px-2.5">
               <Text
                 accessible={false}
-                className={ink}
+                className={`${ink} text-[15px] font-bold`}
                 numberOfLines={3}
                 maxFontSizeMultiplier={1.2}
-                style={{ fontSize: 15, fontWeight: '700' }}
               >
                 {title}
               </Text>
@@ -303,13 +296,8 @@ export function Artwork({
             <Image
               accessible={false}
               source={asset('cover')}
+              className="absolute right-0 bottom-0 h-[55%] w-4/5 opacity-50"
               style={{
-                position: 'absolute',
-                right: 0,
-                bottom: 0,
-                width: '80%',
-                height: '55%',
-                opacity: 0.5,
                 tintColor: color.brand,
               }}
             />

@@ -36,7 +36,7 @@ describe('pieces', () => {
     you: '/voce',
   }
 
-  describe('design system pieces', () => {
+  describe('tab navigation', () => {
     it('marks the current tab, and none outside the five', () => {
       render(<TabBar current="friends" hrefs={HREFS} />)
       expect(
@@ -75,7 +75,9 @@ describe('pieces', () => {
           .getAttribute('aria-current'),
       ).toBe('page')
     })
+  })
 
+  describe('design system pieces', () => {
     it('opens a row as a link, or ends it with an action', () => {
       render(
         <FilmRow

@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   finderClient,
+  chooseViewer,
+  type Profile,
   phoneAction,
   afterViewing,
   updateLibrary,
@@ -1707,4 +1709,20 @@ await test('the Explore filter panel restores the other kind without carrying th
     ordem: 'ano',
     decada: '1990',
   })
+})
+
+await test('changing chooser keeps every attendee and never promotes a locked profile', () => {
+  const child = {
+    ...profile,
+    person: 'child',
+    child: { age: 6, maxRating: 'L' },
+  }
+  const locked = { ...profile, person: 'ana', locked: true }
+  const group: Profile[] = [profile, child, locked]
+  assert.equal(chooseViewer(group, locked), group)
+  const ana = { ...locked, locked: false }
+  const viewers = chooseViewer([profile, child, ana], ana)
+  assert.equal(childRating(viewers), childRating(group))
+  assert.deepEqual(viewers, [ana, profile, child])
+  assert.equal(viewingSelection(viewers, viewers[0]).chooser, 'ana')
 })

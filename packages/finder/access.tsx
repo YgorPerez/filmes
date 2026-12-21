@@ -15,7 +15,12 @@ import {
 } from 'react-native'
 import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
-import { CHILD_BADGE, childDescription, type Profile } from './client'
+import {
+  chooseViewer,
+  CHILD_BADGE,
+  childDescription,
+  type Profile,
+} from './client'
 import type { LastViewers } from './last-viewers'
 import { avatarImage } from './avatars'
 
@@ -660,7 +665,16 @@ export function WatchTogether({
                   unlock={unlock}
                   cancel={() => setLocked(undefined)}
                   done={() => {
-                    setDraft((current) => current && [...current, locked])
+                    setDraft(
+                      (current) =>
+                        current &&
+                        (current.includes(locked)
+                          ? [
+                              { ...locked, locked: false },
+                              ...current.filter((p) => p !== locked),
+                            ]
+                          : [...current, { ...locked, locked: false }]),
+                    )
                     setLocked(undefined)
                   }}
                 />
@@ -669,7 +683,24 @@ export function WatchTogether({
                   <Text accessibilityRole="header" className={heading}>
                     Assistir junto
                   </Text>
-                  <Text className={label}>{draft[0].name} · Perfil atual</Text>
+                  <Text className={label}>Quem escolhe</Text>
+                  {draft.map((profile) => (
+                    <Choice
+                      key={profile.person}
+                      selected={profile === draft[0]}
+                      onPress={() =>
+                        profile.locked
+                          ? setLocked(profile)
+                          : setDraft(chooseViewer(draft, profile))
+                      }
+                    >
+                      <Text className={label}>
+                        {profile.name}
+                        {profile === draft[0] ? ' · Escolhe' : ''}
+                      </Text>
+                    </Choice>
+                  ))}
+                  <Text className={label}>Quem vai assistir?</Text>
                   {profiles
                     .filter((p) => p.person !== draft[0].person)
                     .map((profile) => {

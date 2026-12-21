@@ -1,3 +1,4 @@
+import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -100,7 +101,7 @@ export const ownerView = (
     person: string
     admin: boolean
     email: string
-    theme?: 'light' | 'dark' | 'system'
+    theme?: ThemePreference
   } | null,
 ) =>
   owner

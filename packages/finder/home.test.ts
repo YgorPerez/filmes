@@ -18,6 +18,7 @@ import {
   homeFeature,
   heroRow,
   focusRow,
+  groupShelf,
   returnToShelf,
   homeRows,
   trailerAutoplay,
@@ -432,4 +433,55 @@ void test('only the Continue row resumes on activation, with details always avai
   assert.equal(cardActions({}, 'grupo').play, 'Assistir')
   assert.equal(cardActions({ kind: 'show' }, 'grupo').play, null)
   assert.equal(cardActions(partial, 'continuar').details, 'Ver detalhes')
+})
+
+await test('adding a child clears adult rows immediately and only opens the latest group read', async () => {
+  const screen = {
+    kind: 'shelf' as const,
+    film: 'detail',
+    search: { films: ['adult'] },
+    shelf: { films: ['adult'] },
+    recovery: Promise.resolve('adult'),
+  }
+  let done!: (title: string) => void
+  const old = {
+    ...screen,
+    ...groupShelf(
+      ['adult', 'guest'],
+      () =>
+        new Promise<string>((resolve) => {
+          done = resolve
+        }),
+    ),
+  }
+  const updated = {
+    ...old,
+    ...groupShelf(['guest', 'adult', 'child'], async (viewers, chooser) => ({
+      viewers,
+      chooser,
+      films: ['safe'],
+    })),
+  }
+  done('late')
+  const { film, ...home } = updated
+  assert.equal(film, 'detail')
+  assert.equal(home.recovery, undefined)
+  assert.equal(home.search, undefined)
+  assert.deepEqual(home.shelf.films, [])
+  assert.deepEqual(await home.pending(), {
+    viewers: ['guest', 'adult', 'child'],
+    chooser: 'guest',
+    films: ['safe'],
+  })
+})
+
+await test('a refused group prefetch only retries when explicitly opened again', async () => {
+  let calls = 0
+  const { pending } = groupShelf(['ana'], async () => {
+    if (++calls === 1) throw new Error('pair')
+    return 'fresh'
+  })
+  await assert.rejects(pending(), /pair/)
+  assert.equal(calls, 1)
+  assert.equal(await pending(), 'fresh')
 })

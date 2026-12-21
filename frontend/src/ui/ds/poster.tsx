@@ -96,7 +96,7 @@ export function PlaybackBar({ fraction }: { fraction?: number }) {
 // sits on the poster's lower corner: a watched mark's Curtidas and
 // comments (#1681).
 
-export type PosterCardFilm = {
+type PosterCardFilm = {
   fraction?: number
   title: string
   /** The original title, when it differs from `title` (#1971): small, under it. */
@@ -111,15 +111,7 @@ export type PosterCardFilm = {
   confidence?: number | null
 }
 
-export function PosterCard({
-  film,
-  href,
-  seal,
-  badge,
-  facts: given,
-  priority,
-  className,
-}: {
+type PosterCardProps = {
   film: PosterCardFilm
   /** None: the card is not a link. */
   href?: string
@@ -130,7 +122,17 @@ export function PosterCard({
   facts?: string
   priority?: boolean
   className?: string
-}) {
+}
+
+export function PosterCard({
+  film,
+  href,
+  seal,
+  badge,
+  facts: given,
+  priority,
+  className,
+}: PosterCardProps) {
   const facts = given ?? [film.year, film.runtime].filter(Boolean).join(' · ')
   const Box = href === undefined ? 'div' : 'a'
   return (

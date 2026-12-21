@@ -15,6 +15,7 @@ import {
   memberSince,
   moveItem,
   personalClient,
+  signedInState,
   profileCounts,
   watchDetails,
   writeupDetails,
@@ -406,4 +407,20 @@ await test('opening a profile only uses an existing personal session and require
   const state = ['conta', { op: 'estado' }]
   const approval = ['conta', { op: 'autorizar-perfil', device: 'phone' }]
   assert.deepEqual(calls, [state, state, approval, state, approval])
+})
+
+await test('only the unlocked account chooser can read history after a cancelled PIN or profile switch', async () => {
+  const replies: unknown[] = [
+    { signedIn: true },
+    { signedIn: true },
+    { profile: { handle: 'ana' }, lists: [], favorites: [] },
+    { signedIn: true },
+    { profile: { handle: 'ana' }, lists: [], favorites: [] },
+    { items: [], total: 0, next: null },
+  ]
+  const account = personalClient(async () => replies.shift())
+  assert.equal((await signedInState(account)).kind, 'locked')
+  assert.equal((await signedInState(account, 'teo')).kind, 'locked')
+  assert.equal((await signedInState(account, 'ana')).kind, 'in')
+  assert.equal(replies.length, 0)
 })
