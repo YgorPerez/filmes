@@ -255,7 +255,6 @@ export default defineConfig({
                 {
                   name: 'profiles',
                   priority: 1,
-                  maxSize: 200000,
                   test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
