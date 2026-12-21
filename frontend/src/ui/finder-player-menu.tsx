@@ -31,7 +31,7 @@ export type MenuRow = {
 )
 
 const rowClass =
-  'flex min-h-11 w-full shrink-0 items-center gap-3 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg data-disabled:opacity-40 data-hidden:hidden [&_svg]:shrink-0'
+  'flex min-h-12 w-full shrink-0 items-center gap-3 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg data-disabled:opacity-40 data-hidden:hidden [&_svg]:shrink-0'
 
 function RowBody({ row, opens }: { row: MenuRow; opens: boolean }) {
   return (
@@ -204,7 +204,7 @@ export function EpisodeMenu({
       render: () => (
         <select
           aria-label="Temporada"
-          className="min-h-11 rounded-sm bg-lifted px-2 text-body-m"
+          className="min-h-12 rounded-sm bg-lifted px-2 text-body-m"
           value={season}
           onChange={(event) => {
             event.currentTarget.focus()
