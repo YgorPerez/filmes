@@ -1184,14 +1184,14 @@ interface SeedFacts {
 }
 
 /** A seed linked to an entity or a collection. */
-interface Seed {
+interface LinkedSeed {
   readonly row: Row
   readonly film: string
   readonly facts: SeedFacts
   readonly genres: ReadonlyArray<string>
 }
 
-type ReadSeed = (row: Row) => Seed
+type ReadSeed = (row: Row) => LinkedSeed
 
 /** Reads the Pessoa's seeds, each Nota's facts once. */
 const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
@@ -1274,7 +1274,7 @@ interface Edge {
   readonly entity: string
   /** Whether `entity` is a Portuguese label. */
   readonly portuguese: boolean
-  readonly linked: ReadonlyArray<Seed>
+  readonly linked: ReadonlyArray<LinkedSeed>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
   /** The elo, the link and the entity id (#1535). */
@@ -1357,54 +1357,81 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   )
 }
 
-const linkEvidence = (path: LinkPath) =>
-  Effect.gen(function* () {
-    const { db } = path.round
-    const params = [LINK_PREDICATE[path.link], path.person] as const
+/** How many Candidates' edges are read and folded before the event loop gets
+ * a turn (#2632): a Pessoa with a thousand Notas has a hundred thousand edges
+ * on a link, and one statement for all of them held the loop for a second. */
+const CANDIDATES_PER_TURN = 2000
 
-    const byEntity = Map.groupBy(
-      (yield* db.all(SEEDS, ...params)).map(path.readSeed),
-      (seed) => text(seed.row, 'entidade_id'),
-    )
+/** The Candidate ids in the order SQLite gives the edges, in JSON lists of
+ * `CANDIDATES_PER_TURN`. */
+const candidateTurns = (round: Round): ReadonlyArray<string> => {
+  const ids = [...round.candidates.keys()].sort()
+  const turns: string[] = []
+  for (let at = 0; at < ids.length; at += CANDIDATES_PER_TURN)
+    turns.push(JSON.stringify(ids.slice(at, at + CANDIDATES_PER_TURN)))
+  return turns
+}
 
-    const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
+const linkEvidence = Effect.fnUntraced(function* (
+  path: LinkPath,
+  turns: ReadonlyArray<string>,
+  into: EvidenceOutput,
+) {
+  const { db } = path.round
+  const params = [LINK_PREDICATE[path.link], path.person] as const
+
+  const byEntity = Map.groupBy(
+    (yield* db.all(SEEDS, ...params)).map(path.readSeed),
+    (seed) => text(seed.row, 'entidade_id'),
+  )
+
+  // Walking the entities costs the same for any number of Candidates.
+  const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
+  const entities = JSON.stringify([...byEntity.keys()])
+  for (const candidates of byEntityWalk
+    ? [candidatesJson(path.round)]
+    : turns) {
+    yield* Effect.yieldNow
     const edges = yield* byEntityWalk
-      ? db.all(
-          EDGES_BY_ENTITY,
-          params[0],
-          JSON.stringify([...byEntity.keys()]),
-          candidatesJson(path.round),
-        )
-      : db.all(EDGES, ...params, candidatesJson(path.round))
-    return (into: EvidenceOutput) => {
-      for (const row of edges) {
-        const candidate = text(row, 'candidato')
-        const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter(
-          (s) => s.film !== candidate,
-        )
-        const [first] = linked
-        if (first === undefined) continue
-        const credited = numOrNull(row, 'principal')
-        const principal = credited === null ? null : credited !== 0
-        const adjust = (strength: Strength): Strength =>
-          castStrength(strength, principal)
-        edgeEvidence(
-          path,
-          {
-            row,
-            candidate,
-            entity: text(first.row, 'entidade'),
-            portuguese: num(first.row, 'entidade_pt') === 1,
-            linked,
-            genres: genresOf(row),
-            adjust,
-            link: `${path.link}:${text(row, 'entidade_id')}`,
-          },
-          into,
-        )
-      }
-    }
-  })
+      ? db.all(EDGES_BY_ENTITY, params[0], entities, candidates)
+      : db.all(EDGES, ...params, candidates)
+    yield* Effect.yieldNow
+    for (const row of edges) addEdge(path, byEntity, row, into)
+  }
+})
+
+/** The Evidence of one stored edge, if a seed other than its Candidate is
+ * linked to the same entity. */
+const addEdge = (
+  path: LinkPath,
+  byEntity: ReadonlyMap<string, ReadonlyArray<LinkedSeed>>,
+  row: Row,
+  into: EvidenceOutput,
+) => {
+  const candidate = text(row, 'candidato')
+  const entityId = text(row, 'entidade_id')
+  const linked = (byEntity.get(entityId) ?? []).filter(
+    (s) => s.film !== candidate,
+  )
+  const [first] = linked
+  if (first === undefined) return
+  const credited = numOrNull(row, 'principal')
+  const principal = credited === null ? null : credited !== 0
+  edgeEvidence(
+    path,
+    {
+      row,
+      candidate,
+      entity: text(first.row, 'entidade'),
+      portuguese: num(first.row, 'entidade_pt') === 1,
+      linked,
+      genres: genresOf(row),
+      adjust: (strength) => castStrength(strength, principal),
+      link: `${path.link}:${entityId}`,
+    },
+    into,
+  )
+}
 
 const collectionEvidence = Effect.fnUntraced(function* (
   path: LinkPath,
@@ -1480,14 +1507,11 @@ const content: Signal = {
     Effect.gen(function* () {
       const out: Evidence[] = []
       const seeds = new Map<string, Evidence>()
-      const paths = yield* contentPaths(round, person)
-      // Fetch links together but fold their evidence in vocabulary order.
-      const links = yield* Effect.forEach(paths, linkEvidence, {
-        concurrency: 'unbounded',
-      })
-      for (const [index, add] of links.entries()) {
-        const path = paths[index]!
-        add({ out, seeds })
+      // One link at a time, not in one batch: read together, the edges of
+      // every link hold the event loop for seconds (#2632).
+      const turns = candidateTurns(round)
+      for (const path of yield* contentPaths(round, person)) {
+        yield* linkEvidence(path, turns, { out, seeds })
         if (path.link === 'series')
           yield* collectionEvidence(
             {
