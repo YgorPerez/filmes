@@ -115,3 +115,19 @@ void test('without what the server read, the source’s own audio, and nothing t
     others: [],
   })
 })
+
+void test('German is one choice across ISO codes and regions', () => {
+  const { others } = audioSources({
+    next: 1,
+    sources: [1, 2, 3],
+    sourceDetails: [
+      english,
+      { next: 2, audio: ['deu'] },
+      { next: 3, audio: ['de-AT'] },
+    ],
+  })
+  assert.deepEqual(
+    others.map((item) => item.language),
+    ['de'],
+  )
+})
