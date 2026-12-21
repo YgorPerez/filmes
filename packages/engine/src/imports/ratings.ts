@@ -905,6 +905,7 @@ export const imdbFactCounts = (
   })
 
 export interface ImdbImport {
+  readonly matched?: number
   readonly person: string
   /** The kept copy, relative to filmes-dados. */
   readonly file: string
@@ -919,6 +920,8 @@ export interface ImdbImport {
 }
 
 export interface ImdbImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -960,6 +963,10 @@ export const importImdb = (
             person,
             withLatestWatchlist([...stored, file], isWatchlist),
           )
+          const ids = new Set(file.rows.map((row) => row.film))
+          const outside = input.reportFile
+            ? outsideCatalog.filter((row) => ids.has(row.film))
+            : outsideCatalog
           const after = yield* imdbFactCounts(db, person.slug)
           const kept = yield* storeImport(
             person,
@@ -978,7 +985,8 @@ export const importImdb = (
               ratings: after.ratings - before.ratings,
               watchlist: after.watchlist - before.watchlist,
             },
-            outsideCatalog,
+            outsideCatalog: outside,
+            ...(input.reportFile && { matched: ids.size - outside.length }),
           }
         }),
     )

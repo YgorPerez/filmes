@@ -1,4 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useMemo,
+  useEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { useColors } from './palette'
 import { theme } from './theme'
 import { ink, body, heading, alert } from './cinema'
@@ -16,6 +23,7 @@ import {
 import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import {
+  pinAttempt,
   chooseViewer,
   CHILD_BADGE,
   childDescription,
@@ -122,9 +130,11 @@ function choiceClass(kind: {
 }
 
 export function Choice({
+  ref,
   onPress,
   children,
   accessibilityLabel,
+  expanded,
   excluded,
   selected,
   checked,
@@ -133,14 +143,17 @@ export function Choice({
   card = false,
   primary = false,
   preferred = false,
+  restore = false,
   width,
   testID,
 }: {
   onPress: () => void
+  ref?: Ref<View>
   // The tag Android TV focus reports in FinderFocus (MainActivity).
   testID?: string
   children: ReactNode
   accessibilityLabel?: string
+  expanded?: boolean
   excluded?: boolean
   selected?: boolean
   checked?: boolean
@@ -149,14 +162,26 @@ export function Choice({
   card?: boolean
   primary?: boolean
   preferred?: boolean
+  restore?: boolean
   width?: number
 }) {
+  const focus = useCallback(
+    (node: View | null) => {
+      node?.focus()
+      if (typeof ref === 'function') return ref(node)
+      if (ref) ref.current = node
+    },
+    [ref],
+  )
   return (
     <Pressable
+      ref={restore ? focus : ref}
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
-      accessibilityState={checked === undefined ? { selected } : { checked }}
+      accessibilityState={
+        checked === undefined ? { selected, expanded } : { checked }
+      }
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}
@@ -315,6 +340,8 @@ export function PinPrompt({
   cancel: () => void
   television: boolean
 }) {
+  const attempt = useMemo(() => pinAttempt(profile.person), [profile.person])
+  useEffect(() => attempt.cancel, [attempt])
   const [pin, setPin] = useState('')
   const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
   useEffect(() => {
@@ -350,9 +377,7 @@ export function PinPrompt({
             onPress={() => {
               setPin('')
               setStatus('busy')
-              void unlock(profile.person, pin).then(done, () =>
-                setStatus('failed'),
-              )
+              void attempt.submit(unlock, pin, done, () => setStatus('failed'))
             }}
           >
             <Text className={label}>Desbloquear</Text>
@@ -529,10 +554,10 @@ export function Ratings({
   save,
 }: {
   viewers: Profile[]
-  save: (ratings: Record<string, number>) => Promise<void>
+  save: (ratings: Record<string, number>) => Promise<void | 'pending'>
 }) {
   const [status, setStatus] = useState<
-    'idle' | 'editing' | 'saving' | 'saved' | 'failed'
+    'idle' | 'editing' | 'saving' | 'saved' | 'failed' | 'pending'
   >('idle')
   const [ratings, setRatings] = useState<Record<string, number>>({})
   const [index, setIndex] = useState(0)
@@ -541,7 +566,15 @@ export function Ratings({
     if (rating) setRatings({ ...ratings, [viewer.person]: rating })
     setIndex(index + 1)
   }
-  if (status === 'saved') return <Text className={label}>Assistida salva.</Text>
+  if (status === 'pending')
+    return (
+      <Text className={label}>
+        Salvo neste aparelho. Sem conflito, o envio é automático quando houver
+        conexão.
+      </Text>
+    )
+  if (status === 'saved')
+    return <Text className={label}>Assistida sincronizada.</Text>
   if (status === 'idle')
     return (
       <Choice onPress={() => setStatus('editing')}>
@@ -610,7 +643,7 @@ export function Ratings({
           onPress={() => {
             setStatus('saving')
             void save(ratings).then(
-              () => setStatus('saved'),
+              (result) => setStatus(result ?? 'saved'),
               () => setStatus('failed'),
             )
           }}

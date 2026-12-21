@@ -16,16 +16,18 @@ import { theme } from './theme'
 
 const hint = 'text-body-m text-fg-2'
 
-/** The avatar menu: Perfil and Conta e aparelho, then what the caller adds
- * (switching profile, from the shelves). */
+/** The same scopes as the web, with a separate personal sign-in on phones. */
 export function SettingsMenu({
+  restore,
   name,
   avatar,
   profile,
   account,
   device,
+  household,
   children,
 }: {
+  restore?: 'account' | 'device' | 'shortcut'
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
@@ -33,6 +35,7 @@ export function SettingsMenu({
   /** Sua Conta, on a phone only (#2102). */
   account?: () => void
   device: () => void
+  household?: () => void
   children?: ReactNode
 }) {
   return (
@@ -49,10 +52,21 @@ export function SettingsMenu({
       </View>
       {[
         [SETTINGS.profile, profile] as const,
-        ...(account ? [[SETTINGS.account, account] as const] : []),
         [SETTINGS.device, device] as const,
-      ].map(([area, go], index) => (
-        <Choice key={area.title} preferred={index === 0} onPress={go}>
+        ...(household ? [[SETTINGS.household, household] as const] : []),
+        ...(account ? [[SETTINGS.account, account] as const] : []),
+      ].map(([area, go]) => (
+        <Choice
+          key={area.title}
+          preferred={
+            restore === 'account'
+              ? area === SETTINGS.account
+              : restore === 'device'
+                ? area === SETTINGS.device
+                : !restore && area === SETTINGS.profile
+          }
+          onPress={go}
+        >
           <Text className={label}>{area.title}</Text>
           <Text className={hint}>{area.lead}</Text>
         </Choice>

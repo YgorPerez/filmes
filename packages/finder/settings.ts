@@ -1,8 +1,7 @@
 import type { ThemePreference } from './viewer-theme'
 import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
 
-/** The avatar menu's two areas (#1952), the same on the phone, the TV and
- * the web: Perfil is hers, Conta e aparelho is this device and its Casa. */
+/** Shared scopes for the web, phone and TV. */
 export const SETTINGS = {
   menu: 'Configurações',
   withoutPin:
@@ -11,8 +10,8 @@ export const SETTINGS = {
     'O PIN abre o perfil. Para mudar o PIN ou administrar a Casa, é preciso confirmar uma Conta com permissão.',
 
   profile: {
-    title: 'Perfil',
-    lead: 'Avatar, áudio, legendas, próximo episódio e PIN deste perfil.',
+    title: 'Meu perfil',
+    lead: 'Avatar, áudio, legendas e reprodução acompanham este perfil em todos os aparelhos.',
   },
   /** Only a phone signs in as a person (#2102). */
   account: {
@@ -20,8 +19,12 @@ export const SETTINGS = {
     lead: 'Seu Perfil, Listas, Histórico, Amigos e Estatísticas.',
   },
   device: {
-    title: 'Conta e aparelho',
-    lead: 'Nome e qualidade deste aparelho, downloads, Casa e debrid.',
+    title: 'Este aparelho',
+    lead: 'Qualidade máxima e armazenamento valem para todos os perfis só neste aparelho.',
+  },
+  household: {
+    title: 'Minha Casa',
+    lead: 'Pessoas, serviços e permissões valem para toda a Casa. Só um Dono pode administrar.',
   },
 } as const
 
@@ -149,7 +152,7 @@ export function saveMaxQuality(storage: Storage | undefined, value: number) {
   if (!MAX_QUALITIES.some(([v]) => v === value)) return false
   try {
     storage?.setItem(QUALITY_KEY, String(value))
-    return storage !== undefined
+    return storage?.getItem(QUALITY_KEY) === String(value)
   } catch {
     return false
   }

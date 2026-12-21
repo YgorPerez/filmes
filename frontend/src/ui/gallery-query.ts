@@ -348,7 +348,7 @@ export const GALLERY_RATING = {
   keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
   /** Whose taste, for another Pessoa; her own page is just "Dar notas"
    * (#1558): "Avaliando o seu gosto" read as a judgment of her taste. */
-  as: (name: string, self: boolean) => (self ? null : `Avaliando como ${name}`),
+  as: (name: string) => `Avaliando como ${name}`,
   /** The count and the goal as every screen says them (#923): the written
    * Notas, and apart the ones that wait for Pronto (#968). */
   progress: (rated: number, needed: number, self: boolean, waiting = 0) =>
@@ -449,10 +449,6 @@ export const GALLERY = {
   count: thousands,
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
-  films: 'Filmes',
-  /** The Séries de TV (#531): the switch, the count and the grid. */
-  kinds: 'Filmes ou séries',
-  shows: 'Séries',
   moreShows: 'Mais séries',
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
@@ -469,8 +465,6 @@ export const GALLERY = {
     n >= 1000
       ? `${thousands(n / 1000)} mil ou mais`
       : `${thousands(n)} ou mais`,
-  /** The editorial shelves (#658): a row of links, and their filters. */
-  shelves: 'Destaques',
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
@@ -529,7 +523,7 @@ export const GALLERY = {
   /** Explorar's search box (#1478). */
   clearSearch: 'Limpar a busca',
   /** With the search and filters on, nothing left: the search alone. */
-  searchWithoutFilters: 'Buscar sem os filtros',
+  searchWithoutFilters: 'Buscar em todo o catálogo',
   searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,
   searchEmptyHint: 'A busca soma com os filtros ligados.',
   /** The people the search finds, over the covers (#1478). */

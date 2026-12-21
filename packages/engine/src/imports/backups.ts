@@ -39,6 +39,8 @@ import {
   leftOutFilm,
   resolveFilmIds,
   resolveRows,
+  filmFactDifference,
+  resolutionCounts,
   type LeftOutFilm,
   type FilmResolution,
   type ResolvedBy,
@@ -1088,7 +1090,13 @@ export interface SimklReport {
 
 /** Each row whose film the Catálogo has, with its tconst, and the films it
  * does not have, each once. */
-const resolveSimklRows = (db: Connection, { rows, answers }: PersonBackups) =>
+const resolveSimklRows = <Row extends SimklRow>(
+  db: Connection,
+  {
+    rows,
+    answers,
+  }: { rows: readonly Row[]; answers: PersonBackups['answers'] },
+) =>
   resolveRows(db, rows, {
     key: (film: SimklFilm) => JSON.stringify(film),
     resolve: (film, wikidata) => resolveFilm(db, film, wikidata, answers),
@@ -1119,6 +1127,7 @@ const loadPerson = (
   db: Connection,
   person: Person,
   backups: PersonBackups,
+  reportRows?: readonly SimklRow[],
 ): Effect.Effect<SimklReport, SqliteError> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
@@ -1127,16 +1136,19 @@ const loadPerson = (
         person.slug,
       )
     const source = `Simkl de ${person.name}`
-    const resolved = { imdb: new Set<string>(), tmdb: new Set<string>() }
-    const { found, unresolved } = yield* resolveSimklRows(db, backups)
-    for (const [row, [id, by]] of found) {
-      resolved[by].add(id)
+    const films = yield* resolveSimklRows(db, backups)
+    for (const [row, [id]] of films.found) {
       yield* insertFact(db, person.slug, source, id, row)
     }
-    for (const id of resolved.imdb) resolved.tmdb.delete(id)
+    const reported = reportRows
+      ? yield* resolveSimklRows(db, {
+          rows: reportRows,
+          answers: backups.answers,
+        })
+      : films
     return {
-      resolved: { imdb: resolved.imdb.size, tmdb: resolved.tmdb.size },
-      unresolved,
+      resolved: resolutionCounts(reported.found),
+      unresolved: reported.unresolved,
     }
   })
 
@@ -1257,6 +1269,8 @@ export interface SimklImport extends SimklReport {
 }
 
 export interface SimklImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -1307,7 +1321,12 @@ export const importSimkl = (
             rows,
           )
           const backups = yield* personSimklBackups(saved)
-          const report = yield* loadPerson(db, saved, backups)
+          const report = yield* loadPerson(
+            db,
+            saved,
+            backups,
+            input.reportFile ? rows : undefined,
+          )
           const after = yield* simklFactCounts(db, person.slug)
           return {
             ...report,
@@ -1316,11 +1335,7 @@ export const importSimkl = (
             newFile: kept.new,
             facts: after,
             changes: yield* tasteChange(db, person.slug, SIMKL_KIND, taste),
-            newFacts: {
-              ratings: after.ratings - before.ratings,
-              seen: after.seen - before.seen,
-              watchlist: after.watchlist - before.watchlist,
-            },
+            newFacts: filmFactDifference(after, before),
             warnings: yield* (yield* Run).warnings,
             attributions: backups.answers.size > 0 ? [TMDB_ATTRIBUTION] : [],
           }

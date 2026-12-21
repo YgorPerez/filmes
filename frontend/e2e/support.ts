@@ -311,7 +311,7 @@ export async function toStep(page: Page, step: NewSessionStep) {
   const summary = stepScreen(page, 'resumo')
   const next = page
     .locator('[data-action-bar]')
-    .getByRole('button', { name: /^(Continuar|Ver o resumo)$/u })
+    .getByRole('button', { name: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
   for (let moves = 0; moves <= 12 && !(await summary.isVisible()); moves++) {
     const before = page.url()
     await expect(async () => {
@@ -518,4 +518,22 @@ export async function newCasa(
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
   )
+}
+
+export async function expectTouchTarget(control: Locator) {
+  const box = await control.boundingBox()
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(48)
+  return box
+}
+
+export async function sizeText(
+  page: Page,
+  width: number,
+  height: number,
+  scale: number,
+) {
+  await page.setViewportSize({ width, height })
+  await page.evaluate((percent) => {
+    document.documentElement.style.fontSize = percent + '%'
+  }, scale)
 }

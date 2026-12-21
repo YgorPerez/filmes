@@ -78,7 +78,7 @@ import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './request-summary'
 import { householdYearInReviewPath, sessionPath } from '#/content/paths'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
-import { ReviewYears, GroupStatsSections } from './stats'
+import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
 import {
   Meta,
   OwnerTag,
@@ -471,14 +471,20 @@ type HouseholdHistorySectionProps = {
   /** The Casa's slug, for the links to its Retrospectivas (#625). */
   household: string
   history: HouseholdHistoryView | null
+  year: number | null
 }
 
 /** The Casa's Sessões; `history` null when they did not open. */
 function HouseholdHistorySection({
   household,
   history,
+  year,
 }: HouseholdHistorySectionProps) {
   const heading = useId()
+  const sessions =
+    history?.sessions.filter(
+      (s) => year === null || s.date.startsWith(year + '-'),
+    ) ?? []
   return (
     <section
       aria-labelledby={heading}
@@ -486,21 +492,20 @@ function HouseholdHistorySection({
     >
       <div className="flex flex-col gap-xs">
         <h2 id={heading} className="font-display text-title">
-          {HISTORY.title}
+          <span id="ano-da-casa">{HISTORY.title}</span>
         </h2>
         <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
           {HISTORY.lead}
         </p>
         {history && (
-          <ReviewYears
-            years={history.reviewYears}
-            pathOf={(year) => householdYearInReviewPath(household, year)}
-          />
+          <HouseholdYears household={household} history={history} year={year} />
         )}
       </div>
       {history === null ? (
         <Alert>{HISTORY.unavailable}</Alert>
-      ) : history.sessions.length === 0 ? (
+      ) : year !== null && sessions.length === 0 ? (
+        <p>Nenhuma Sessão saiu desta Casa em {year}.</p>
+      ) : sessions.length === 0 ? (
         <div className="flex flex-col items-start gap-md">
           <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
             {HISTORY.none}
@@ -513,9 +518,45 @@ function HouseholdHistorySection({
           </AppLink>
         </div>
       ) : (
-        <HistorySessions history={history} />
+        <HistorySessions
+          history={{
+            sessions,
+            satisfaction: year === null ? history.satisfaction : [],
+            reviewYears: history.reviewYears,
+          }}
+        />
       )}
     </section>
+  )
+}
+
+function HouseholdYears({
+  household,
+  history,
+  year,
+}: HouseholdHistorySectionProps & { history: HouseholdHistoryView }) {
+  const years = new Set([
+    ...history.reviewYears,
+    ...history.sessions.map((s) => Number(s.date.slice(0, 4))),
+  ])
+  if (year !== null) years.add(year)
+  if (!years.size) return null
+  return (
+    <>
+      <YearTabs
+        tabs={[null, ...[...years].sort((a, b) => b - a)]}
+        current={year}
+        pathOf={(value) =>
+          householdPath(household) +
+          (value === null ? '' : '?ano=' + value) +
+          '#ano-da-casa'
+        }
+      />
+      <ReviewYears
+        years={year === null ? history.reviewYears : [year]}
+        pathOf={(y) => householdYearInReviewPath(household, y)}
+      />
+    </>
   )
 }
 
@@ -1239,12 +1280,22 @@ function HouseholdShows({
 // the Casa, and the same line twice was a whole empty section.
 
 /** The Casa's Estatísticas; `stats` null when they did not open. */
-function HouseholdStatsSection({ stats }: { stats: GroupStatsPage | null }) {
+function HouseholdStatsSection({
+  stats,
+  year,
+}: {
+  stats: GroupStatsPage | null
+  year?: number
+}) {
   if (stats !== null && stats.stats.sessions === 0) return null
   return (
     <FoldSection
       id="estatisticas"
-      title={HOUSEHOLD_STATS.title}
+      title={
+        year === undefined
+          ? HOUSEHOLD_STATS.title
+          : HOUSEHOLD_STATS.title + ' · ' + year
+      }
       summary={
         stats === null ? undefined : HOUSEHOLD_STATS.count(stats.stats.sessions)
       }
@@ -1655,6 +1706,7 @@ type HouseholdScreenProps = {
   >
   /** The Lista da Casa's section (#502), which its route reads apart. */
   list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
+  year?: number
   /** Its Estatísticas (#626), which its route reads apart; null when they
    * did not open. */
   stats?: GroupStatsPage | null
@@ -1800,6 +1852,7 @@ function HouseholdSections({
   collection,
   list,
   stats,
+  year,
   shows,
 }: HouseholdScreenProps & { household: HouseholdPage }) {
   return (
@@ -1821,8 +1874,11 @@ function HouseholdSections({
       <HouseholdHistorySection
         household={household.household}
         history={household.history}
+        year={year ?? null}
       />
-      {stats !== undefined && <HouseholdStatsSection stats={stats} />}
+      {stats !== undefined && (
+        <HouseholdStatsSection stats={stats} year={year} />
+      )}
     </>
   )
 }
@@ -2284,9 +2340,35 @@ const approvalButton = (title: string) => (
   </Button>
 )
 
+function deviceApprovals(household: HouseholdPage, self: string, id: string) {
+  const approval = {
+    slug: household.household,
+    holder: self,
+    field: FIELD,
+    submit: approvalButton,
+  }
+  return (
+    <>
+      <ApprovalForm {...approval} id={id} />
+      <ApprovalForm {...approval} id={id} personal={self} />
+      {household.members
+        .filter((member) => !member.owner && member.person !== self)
+        .map((member) => (
+          <ApprovalForm
+            key={member.person}
+            {...approval}
+            id={id}
+            personal={member.person}
+            keeper
+          />
+        ))}
+    </>
+  )
+}
+
 function householdTvs(household: HouseholdPage, self: string) {
   const slug = household.household
-  const approval = { slug, field: FIELD, submit: approvalButton }
+
   return (
     <Section id="tvs" title="Finder TV">
       {household.tvs === null ? (
@@ -2315,6 +2397,11 @@ function householdTvs(household: HouseholdPage, self: string) {
                       <BrowserCasting
                         household={slug}
                         person={self}
+                        viewer={
+                          household.members.find(
+                            (member) => member.person === self,
+                          )?.name ?? self
+                        }
                         id={id}
                         field={FIELD}
                         button={remoteButton}
@@ -2323,8 +2410,7 @@ function householdTvs(household: HouseholdPage, self: string) {
                   </>
                 )}
               </ValidatedForm>
-              <ApprovalForm {...approval} id={id} />
-              <ApprovalForm {...approval} id={id} personal={self} />
+              {deviceApprovals(household, self, id)}
             </div>
           )}
         />

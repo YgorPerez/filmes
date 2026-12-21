@@ -310,6 +310,7 @@ export const personDelete = (
       yield* store.ready
       yield* store.remove(personFile(person.slug))
       yield* store.remove(favoritesPath(person.slug))
+      yield* store.remove(`episode-receipts/${person.slug}.json`)
       // The retired Stremio add-on (#1818) may have left her link's hash and openings.
       yield* store.remove(`stremio/${person.slug}.json`)
       if (db !== null)
@@ -1297,6 +1298,10 @@ export const accountLogin = (id: string) =>
     if (login) cache.set(id, version, { login: { ...login }, file })
     return login
   })
+
+/** Reconfirm an existing Google identity without creating or updating an account. */
+export const accountIdBySubject = (subject: string) =>
+  readAccounts((db) => accountBySub(db, subject)?.id ?? null)
 
 /** The account Google's e-mail names, for a login cookie from before
  * accounts, which kept only the e-mail. */

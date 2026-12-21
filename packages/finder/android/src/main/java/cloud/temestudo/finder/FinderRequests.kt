@@ -13,7 +13,7 @@ import org.json.JSONObject
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
-internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false) {
+internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false, private val importFile: ImportFile = ImportFile()) {
     private val browsing by lazy {
         client.newBuilder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
     }
@@ -36,6 +36,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     // DeviceModule serializes requests. A pending approval never goes into
     // preferences, the JS bridge, profile unlocks or the live socket.
     private var proof: String? = null
+    private var recovery: String? = null
 
     fun approveSelf(account: PersonalAccount, device: String): Int {
         val current = proof ?: return 403
@@ -45,12 +46,25 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {
         val action = body.getString("action")
         if (action == "start") proof = null
+        if (action != "files") recovery = null
         body.put("proof", proof)
         if (action == "exit") proof = null
-        val (status, data) = send("administrar", token, token, body.toString())
+        val transfer = action in setOf("files", "exportar", "backup", "preview", "restore", "cancel")
+        val bearer = if (transfer) store.bearer(token) else token
+        val checking = action == "files" && body.optString("step") == "status"
+        if (action == "files" && !checking) {
+            val bytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            recovery = bytes.joinToString("") { "%02x".format(it) }
+            body.put("next", recovery)
+        }
+        val first = send("administrar", token, bearer, body.toString())
+        // Only retry a read. A command may have committed before its reply was lost.
+        val (status, data) = if (checking && first.first == 403 && recovery != null)
+            send("administrar", token, bearer, body.put("proof", recovery).toString()) else first
         if (status !in 200..299) return status to ""
         val result = JSONObject(data)
         val next = result.remove("proof")
+        recovery = null
         if (result.optBoolean("signedOut")) {
             proof = null
             store.revoke(token)
@@ -60,13 +74,42 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return status to result.toString()
     }
 
+    // Only the receiver activity owns this proof. Never unlock the profile in the shared store.
+    @Volatile var castProof: String? = null
+
+    fun castRoster(token: String): JSONObject {
+        val (status, data) = send("perfis", token, token, null)
+        check(status == 200)
+        return JSONObject(data)
+    }
+
+    fun castPin(token: String, person: String, pin: String): String {
+        val body = JSONObject().put("person", person).put("pin", pin)
+        val (status, data) = send("desbloquear", token, token, body.toString())
+        check(status == 200)
+        return JSONObject(data).getString("unlock")
+    }
+
+    fun castTitle(token: String, body: JSONObject, proof: String?): JSONObject {
+        val (status, data) = send("transmitir", token, bearer(token, proof), body.toString())
+        check(status == 200)
+        val titles = org.json.JSONArray(data)
+        return (0 until titles.length()).map { titles.getJSONObject(it) }.first {
+            it.getString("film") == body.getString("film") &&
+                it.optJSONObject("item")?.getString("episode") == (body.opt("episodeId") as? String)
+        }
+    }
+
+    private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")
+
     fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
         if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
         if (action == "perfis") {
             proof = null
+            recovery = null
             store.lockProfiles()
         }
-        val bearer = store.bearer(token)
+        val bearer = bearer(token, castProof)
         val response = send(action, token, bearer, body, trace)
         val (status, data) = response
         if (status !in 200..299) return response
@@ -82,7 +125,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "desbloquear") return response
         val input = JSONObject(requireNotNull(body))
         store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))
-        if (store.hasEvents()) {
+        if (store.hasEvents() || store.hasDeliveryAccess()) {
             refreshDownloads()
             if (store.deviceToken() != token) return 401 to ""
         }
@@ -109,6 +152,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     fun refreshDownloads() {
+        runCatching { finishDepartures() }
         val token = store.deviceToken() ?: return
         val bearer = store.bearer(token)
         val (status, data) = try {
@@ -130,10 +174,16 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
-        if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
+        if (action == "perfis") builder.header("X-Finder-Delivery", "1")
+        val upload = when {
+            action == "importar" -> importFile.upload(requireNotNull(input))
+            action == "administrar" && input?.optString("action") in setOf("preview", "files") && input != null -> importFile.upload(input)
+            else -> null
+        }
+        if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = when (action) {
             "resolver" -> resolver
-            "prateleiras", "sessao" -> recommendations
+            "prateleiras", "sessao", "importar", "administrar" -> recommendations
             "legendas" -> subtitles
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client
@@ -142,7 +192,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return transport.newCall(builder.build()).execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
-            if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
+            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar")
+            if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
             if (action == "resolver" && !it.isSuccessful) {
                 val header = it.header("X-Finder-Error")
                 val raw = try { it.body?.string().orEmpty() } catch (_: java.io.IOException) { "" }
@@ -155,7 +206,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                     header else PlaybackRecovery.httpFailure(it.code)
                 throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null, answer?.optJSONObject("failures"))
             }
-            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
+            it.code to if (readable) it.body?.string().orEmpty() else ""
         }
     }
 
@@ -184,7 +235,47 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     fun save(action: String, token: String, body: JSONObject) =
         request(action, token, body.toString()).first in 200..299
 
+    fun saveViewing(token: String, body: JSONObject): Boolean {
+        val ids = store.saveViewing(token, body)
+        try { sendViewings(token) } catch (_: java.io.IOException) { /* Retain the original IDs. */ }
+        return !store.pendingViewing(ids)
+    }
+
+    fun exitEdits(person: String, op: String): Boolean {
+        require(op in setOf("pending", "sync", "discard"))
+        if (!store.active(person)) return false
+        if (op == "sync") {
+            val token = requireNotNull(store.deviceToken())
+            store.sendViewings(token, person) { entry ->
+                request("sincronizar", token, entry.toString())
+            }
+        }
+        return store.exitViewings(person, op == "discard")
+    }
+
+    fun disconnect(): () -> Unit {
+        val legacy = store.deviceToken()?.takeUnless { store.hasDeliveryAccess() }
+        store.disconnect()
+        return {
+            if (legacy != null) request("sair", legacy)
+            finishDepartures()
+        }
+    }
+
+    @Synchronized fun finishDepartures() = store.finishDepartures { bearer, row ->
+        val action = if (row == null) "sair" else "sincronizar"
+        val request = Request.Builder().url("$ORIGIN/api/tv/$action")
+            .header("Authorization", "Bearer $bearer")
+            .post((row ?: JSONObject()).toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { it.code to (it.body?.string() ?: "{}") }
+    }
+
+    fun sendViewings(token: String) {
+        store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()) }
+    }
+
     private fun sync(token: String) {
+        sendViewings(token)
         store.sync(token) { entry -> request("sincronizar", token, entry.toString()).first }
     }
 

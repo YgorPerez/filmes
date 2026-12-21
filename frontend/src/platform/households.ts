@@ -1,3 +1,6 @@
+import { viewingGrants } from '../../server/viewing-grants'
+import { downloadExchange } from './paired-download'
+import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
@@ -114,6 +117,8 @@ import {
   deleteHousehold,
   householdHistory,
   householdTvs,
+  pairedDevices,
+  groupMembers,
   type TvDevice,
   type TvViewer,
   pairTv,
@@ -137,9 +142,11 @@ import {
   recommend,
   searchFilterItems,
   searchCatalog,
+  searchKey,
   searchTags,
   tvSearch,
   tvEpisodes,
+  tvTitles,
   tvWatchedEpisode,
   tvShelves,
   tvTonight,
@@ -211,16 +218,27 @@ import {
   type HouseholdRefusal,
   type NewHouseholdForm,
   parseRestrictions,
+  deviceRequestFields,
+  parseSessionRequest,
   type SessionRequestEditForm,
   type SessionRequestForm,
 } from '#/content/session-request'
 import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { sessionResponse } from './session-response'
 import { TV_SOCIAL } from './finder-tv-social'
 import { continuations, readPlace, type HandoffPlace } from './finder-handoff'
+import { appTaste } from './app-taste'
+import type { TitlePage } from '@filmes/finder/title-page'
+import { titlePage } from './title-page'
+import { peopleFromEngine } from './people'
+import { parseFilmAction } from '#/content/person-action'
+import { runFilmAction } from './film-action'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
+import { editBillboard, deviceCriteria } from './billboard-actions'
 import {
   deviceSessionRead,
   deviceSessions,
@@ -229,6 +247,8 @@ import {
 } from './device-sessions'
 import { playerFilm } from '#/content/player-details'
 import {
+  confirmation,
+  finderSigningKey,
   attemptLimit,
   type AttemptLimit,
   clientIpHash,
@@ -1567,6 +1587,8 @@ export const serveHouseholdAction = async (
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)
+  const prompt = owner && confirmation(request.http, 'casa', household)
+  if (prompt) return destination(prompt)
   return householdAction(request, household, owner, appHouseholds(), origin)
 }
 
@@ -1691,7 +1713,11 @@ async function confirm(
 
 /** One server process owns the short handshake. Only the Casa grant
  * survives a restart. Never put the poll token or device token in a URL. */
-export function tvPairing(now: () => number = Date.now) {
+export function tvPairing(
+  now: () => number = Date.now,
+  secret?: () => Uint8Array,
+) {
+  const ephemeral = randomBytes(32)
   const exchange: Exchange = {
     now,
     pending: new Map(),
@@ -1699,6 +1725,7 @@ export function tvPairing(now: () => number = Date.now) {
   }
   return {
     handoffs: continuations(now),
+    delivery: viewingGrants(secret ?? (() => ephemeral)),
     admin: administration(
       now,
       householdsFromEngine,
@@ -1718,7 +1745,7 @@ export function tvPairing(now: () => number = Date.now) {
   }
 }
 
-const pairing = tvPairing()
+const pairing = tvPairing(Date.now, finderSigningKey)
 
 export const approveOwnProfile = pairing.admin.approveSelf
 
@@ -1755,7 +1782,77 @@ export async function tvAction(
 
 export async function serveTvAction(request: TvCommand) {
   const { owner, origin } = await identity(request.http)
+  const prompt =
+    owner &&
+    request.data.household &&
+    confirmation(request.http, 'tv', request.data.household)
+  if (prompt) return destination(prompt)
   return tvAction(request, owner, origin, appEngine(), pairing)
+}
+
+async function deviceGuide(engine: Engine) {
+  const [panel, moods] = await Promise.all([
+    panelChoices(engine),
+    engine.run(readMoods),
+  ])
+  if (panel.exitCode !== 0) return result(panel)
+  if (moods.exitCode !== 0) return result(moods)
+  const { browse, sliders, popularTags } = panel.output
+  if (!browse) return response({ error: 'unavailable' }, 503)
+  const choices = moodChoices(moods.output)
+  return response({
+    lists: listOptionsOf(browse, choices, popularTags),
+    moods: choices.moods,
+    sliders,
+  })
+}
+
+async function deviceFilmRequest(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  if (
+    body.guide === undefined &&
+    body.request === undefined &&
+    strings(body.attendees)
+  )
+    return result(await engine.run(tvSession(token, body.attendees)))
+  const profiles = await engine.run(tvProfiles(token))
+  if (profiles.exitCode !== 0) return result(profiles)
+  if (body.guide === true) return deviceGuide(engine)
+  return submitDeviceRequest(engine, token, body)
+}
+
+async function submitDeviceRequest(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const form = deviceRequestFields(body)
+  if (!form) return invalid()
+  const parsed = parseSessionRequest(form)
+  if ('refused' in parsed) return invalid()
+  const { attendees, ...options } = parsed.ok
+  if (!options.request)
+    return result(await engine.run(tvSession(token, attendees, options)))
+  // A Casa can only read the film criteria. Its roster and PIN checks stay with tvSession.
+  const read = await engine.run(
+    readRequest({
+      text: options.request,
+      fields: deviceCriteria,
+    }),
+  )
+  if (read.exitCode !== 0) return result(read)
+  return result(
+    await engine.run(
+      tvSession(
+        token,
+        attendees,
+        mergeReadFields(read.output.request, options),
+      ),
+    ),
+  )
 }
 
 function result(done: Outcome<unknown>) {
@@ -2520,11 +2617,8 @@ async function playbackEpisodes(
   const result = await engine.run(showEpisodes({ show: film }))
   if (result.exitCode !== 0) return {}
   const available = episodeAvailability()
-  return playerEpisodes(
-    unambiguousEpisodes(result.output.episodes),
-    season,
-    episode,
-    (s, n) => available(household, film, s, n, credential),
+  return playerEpisodes(result.output.episodes, season, episode, (s, n) =>
+    available(household, film, s, n, credential),
   )
 }
 
@@ -3206,6 +3300,27 @@ type Play = (
   signal?: AbortSignal,
 ) => Promise<Response>
 
+function viewingReply(saved: Outcome<{ saved: boolean; conflict?: number }>) {
+  // Older Finders remove a queued entry on every 2xx response.
+  if (saved.exitCode === 0 && saved.output.conflict !== undefined)
+    return response(saved.output, 409)
+  return result(saved)
+}
+function viewingDetails(body: Record<string, unknown>) {
+  const details = syncDetails(body)
+  if (!details || body.manual === undefined) return details
+  if (
+    body.manual !== true ||
+    !details.completed ||
+    body.episodeId !== undefined
+  )
+    return null
+  const { expectedRating } = body
+  if (expectedRating !== undefined && typeof expectedRating !== 'number')
+    return null
+  return { ...details, manual: true, expectedRating }
+}
+
 function syncDetails(body: Record<string, unknown>) {
   const { at, completed, rating, membership } = body
   if (at !== undefined && typeof at !== 'number') return null
@@ -3224,6 +3339,12 @@ async function pairedEpisodes(
   show: string,
   season?: number,
 ) {
+  if (season !== undefined) {
+    const kept = await engine.run(tvTitles(token, person, [show]))
+    if (kept.exitCode !== 0) return result(kept)
+    if (!kept.output.includes(show))
+      return response({ error: 'not_found' }, 404)
+  }
   const catalog = await engine.run(tvEpisodes(token, person, show, season))
   if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
   const profiles = await engine.run(tvProfiles(token))
@@ -3249,6 +3370,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
+  baixar: pairedDownload,
   transmitir: casting,
   episodios: async (engine, token, { person, show, season }) =>
     typeof person === 'string' &&
@@ -3267,7 +3389,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       : invalid(),
   sincronizar: async (engine, token, body) => {
     const { id, person, film, day, position } = body
-    const details = syncDetails(body)
+    const details = viewingDetails(body)
     if (
       typeof id !== 'string' ||
       typeof person !== 'string' ||
@@ -3281,7 +3403,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     if (target === null || typeof target === 'string') return invalid()
     const data = { id, person, film, day, position }
     const event = { ...data, ...details, target }
-    return result(await engine.run(tvSync(token, event)))
+    return viewingReply(await engine.run(tvSync(token, event)))
   },
   posicao: (engine, token, body) => reportPosition(engine, token, body),
   explorar: async (engine, token, { person, filters, field, query }) => {
@@ -3298,6 +3420,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     return discoveryResponse(page)
   },
   // The title page (#2153): the view model the web's `/filme` reads.
+  gosto: (engine, token, body) => appTaste(engine, token, body, result),
   titulo: async (engine, token, body) => {
     const asked = askedOf(body)
     return asked
@@ -3337,13 +3460,11 @@ const PLAY: Readonly<Record<string, Play>> = {
           ),
         )
       : invalid(),
-  sessao: async (engine, token, { attendees }) =>
-    strings(attendees)
-      ? result(await engine.run(tvSession(token, attendees)))
-      : invalid(),
+  sessao: deviceFilmRequest,
   // The Sessões of the Casa on its screen (#2156): the list, and one as
   // the Sessão's view model, `{same: true}` while its revision holds.
-  sessoes: async (engine, token) => result(await deviceSessions(engine, token)),
+  sessoes: async (engine, token, body) =>
+    result(await deviceSessions(engine, token, body.includeTold === true)),
   'sessao-ler': async (engine, token, { session, revision, person, shared }) =>
     typeof session === 'string' &&
     (revision === undefined || typeof revision === 'string') &&
@@ -3358,6 +3479,14 @@ const PLAY: Readonly<Record<string, Play>> = {
             shared === true,
           ),
         )
+      : invalid(),
+  'sessao-contar': async (engine, token, body) =>
+    typeof body.person === 'string'
+      ? sessionResponse(engine, body, body.person, token)
+      : invalid(),
+  'sessao-editar': async (engine, token, body) =>
+    typeof body.person === 'string'
+      ? editBillboard(engine, body, body.person, token)
       : invalid(),
   // A Voto for the profile chosen on the device (#2172).
   'sessao-votar': async (engine, token, body) => {
@@ -3665,6 +3794,7 @@ const PERSONAL_PLAY: Readonly<
     ) => Promise<Response>
   >
 > = {
+  baixar: pairedDownload,
   transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
@@ -3907,6 +4037,47 @@ function deviceBearer(action: string, token: string) {
   return /^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token)
 }
 
+async function departedRequest(
+  request: Request,
+  action: string,
+  engine: Engine,
+  delivery: ReturnType<typeof viewingGrants>,
+  token: string,
+) {
+  const grant = delivery.open(token)
+  if (!grant) return response({}, 401)
+  if (action === 'sair' && grant.person === undefined)
+    return result(await engine.run(signOutDevice(grant.token)))
+  if (action !== 'sincronizar' || !grant.person) return forbidden()
+  const body: unknown = await request.json().catch(() => null)
+  if (!object(body) || !delivery.matches(grant, body)) return forbidden()
+  return PLAY.sincronizar!(engine, grant.token, body)
+}
+
+async function deviceProfiles(
+  request: Request,
+  engine: Engine,
+  delivery: ReturnType<typeof viewingGrants>,
+  token: string,
+) {
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0 || !request.headers.has('x-finder-delivery'))
+    return result(roster)
+  const { profiles } = roster.output
+  return response({
+    ...roster.output,
+    departure: delivery.issue(token),
+    profiles: profiles.map((profile) =>
+      profile.locked
+        ? profile
+        : {
+            ...profile,
+            delivery: delivery.issue(token, profile.person, profile.membership),
+          },
+    ),
+  })
+}
+
 /** The device actions that need nothing but the bearer, the Casa's profiles or its place. */
 const DEVICE_ANSWERS = new Map<
   string,
@@ -3924,7 +4095,8 @@ const DEVICE_ANSWERS = new Map<
   ],
   [
     'perfis',
-    async (_, engine, __, token) => result(await engine.run(tvProfiles(token))),
+    (request, engine, { delivery }, token) =>
+      deviceProfiles(request, engine, delivery, token),
   ],
   ['debrid', (_, engine, __, token) => debrid(engine, token)],
   ['retomar', takeHandoff],
@@ -3949,6 +4121,8 @@ async function deviceRequest(
   )?.[1]
   if (!token) return response({ error: 'unauthorized' }, 401)
   if (action === 'token') return exchange.poll(token)
+  if (token.startsWith('delivery.v1.'))
+    return departedRequest(request, action, engine, exchange.delivery, token)
   if (!deviceBearer(action, token))
     return response({ error: 'unauthorized' }, 401)
   const answer = DEVICE_ANSWERS.get(action)
@@ -3963,7 +4137,9 @@ async function deviceCommand(
   admin: ReturnType<typeof tvPairing>['admin'],
   token: string,
 ) {
-  const body: unknown = await request.json().catch(() => null)
+  const body: unknown = ['administrar', 'importar'].includes(action)
+    ? await importBody(request)
+    : await request.json().catch(() => null)
   if (action === 'nome' && object(body) && typeof body.name === 'string')
     return result(
       await engine.run(nameDevice(token, body.name, body.initial === true)),
@@ -4019,11 +4195,30 @@ export async function serveTv(request: Request, action: string) {
     !request.headers.has('authorization')
   ) {
     const { owner, origin } = await identity(request)
+    if (
+      action === 'aprovar' &&
+      owner &&
+      origin &&
+      request.headers.get('origin') === origin
+    ) {
+      const prompt = await tvConfirmation(request)
+      if (prompt) return sharedRedirect(prompt)
+    }
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }
   const origin =
     action === 'codigo' ? (await identity(request)).origin : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
+}
+
+async function tvConfirmation(request: Request) {
+  const household = (
+    await request
+      .clone()
+      .formData()
+      .catch(() => null)
+  )?.get('household')
+  return typeof household === 'string' && confirmation(request, 'tv', household)
 }
 
 // Shared browser sessions (#1845).
@@ -4174,7 +4369,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     if (previous) sessions.delete(previous)
     return sharedRedirect('/entrar', '', secure)
   }
-  if (!owner && personalAction(action)) return sharedPlayback(request, action)
+  if (!owner && (action === 'sessao-contar' || personalAction(action)))
+    return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
   if (action === 'pin' || action === 'desbloquear')
     return profileAction(request, action, owner, previous)
@@ -4189,6 +4385,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     const household = form?.get('casa')
     if (typeof household !== 'string' || !/^[a-z0-9-]+$/.test(household))
       return new Response(null, { status: 400 })
+    const prompt = confirmation(request, 'casa', household)
+    if (prompt) return sharedRedirect(prompt)
     const saved = await appEngine().run(
       setHouseholdLogin(household, identifier, password),
       { owner: owner.person },
@@ -4478,7 +4676,7 @@ export async function householdView(
     session,
     film,
   )
-  const selection = { viewers, session, chooser, page: undefined, seasons }
+  const selection = { viewers, session, chooser, seasons }
   if (explore !== undefined)
     return exploreView(
       entry,
@@ -4521,6 +4719,7 @@ async function homeView<C extends object, S extends object>(
     ...(cached && { refreshId: crypto.randomUUID() }),
     selected: {
       ...selection,
+      page: undefined,
       shelves,
       home: own.home,
       viewerProgress: await homeProgress(
@@ -4549,6 +4748,91 @@ function homeProgress(
     ...unfinished,
     ...(group?.films ?? []),
   ])
+}
+
+async function householdTitleAction(
+  engine: Engine,
+  film: string,
+  person: string,
+  page: TitlePage,
+  action: string,
+) {
+  if (!page.you) return null
+  if (action.startsWith('nota:')) {
+    const rating = parseFilmAction({ action: 'nota', rating: action.slice(5) })
+    if (rating?.kind !== 'rate') return null
+    const current = await engine.run(filmPage({ id: film, viewer: person }), {
+      owner: person,
+    })
+    if (current.exitCode !== 0) return null
+    return { ...rating, replaces: current.output.viewer?.rating?.id }
+  }
+  return selectedTitleAction(page.you.actions, action)
+}
+
+function selectedTitleAction(
+  actions: NonNullable<TitlePage['you']>['actions'],
+  action: string,
+) {
+  const choice = actions.find(
+    (item) =>
+      (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
+      action,
+  )
+  if (!choice) return null
+  if (choice.kind === 'veto')
+    return { kind: 'veto' as const, text: 'nunca mais' }
+  return choice.kind === 'unveto' ? choice : { kind: choice.kind }
+}
+
+/** Only a title in this browser's freshly authorized selection. Related
+ * titles are not implicitly part of the selection. */
+type TitleSelection = {
+  chooser: string
+  page?: { films: readonly { id: string }[] } | null
+  shelves: readonly { films: readonly { id: string }[] }[]
+  home: {
+    unfinished?: readonly { id: string }[]
+    group?: readonly { id: string }[]
+  }
+}
+
+export function includesTitle(selected: TitleSelection, film: string) {
+  const cards = selected.page?.films ?? [
+    ...selected.shelves.flatMap<{ id: string }>((row) => row.films),
+    ...(selected.home.group ?? []),
+    ...(selected.home.unfinished ?? []),
+  ]
+  return cards.some((card) => card.id === film)
+}
+
+export async function householdTitle(
+  selected: TitleSelection | null,
+  film?: string,
+  action?: string,
+) {
+  if (!selected || !film || !includesTitle(selected, film)) return null
+  const person = selected.chooser
+  const engine = appEngine()
+  const read = () =>
+    titlePage(engine, film, person, {
+      log: logEngineError,
+      allowed: async (ids) => ids.filter((id) => id === film),
+    })
+  const page = await read()
+  if (!page || page === 'unknown') return null
+  if (!action) return page
+  const choice = await householdTitleAction(engine, film, person, page, action)
+  if (!choice) return null
+  const done = await runFilmAction(
+    peopleFromEngine(engine),
+    { person, name: person, email: '' },
+    choice,
+    film,
+  )
+  if (done.exitCode !== 0) return null
+  const updated = await read()
+  return updated === 'unknown' ? null : updated
 }
 
 async function sessionHome(
@@ -4759,16 +5043,30 @@ async function sharedPlayback(request: Request, action: string) {
   if (!entry) return response({ error: 'unauthorized' }, 401)
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
+  if (action === 'baixar') return sharedDownload(entry, body)
+  return playSelection(request, action, entry, body)
+}
+
+function playSelection(
+  request: Request,
+  action: string,
+  entry: SharedSession,
+  body: Record<string, unknown>,
+) {
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
-  const { key, binding } = selection
   if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
-  if (entry.playing.get(key) !== binding) return invalid()
+  if (entry.playing.get(selection.key) !== selection.binding) return invalid()
   const bound = SHARED_BOUND.get(action)
   if (bound) return bound(entry, body, selection)
   if (typeof selection.episode === 'object') return invalid()
+  if (action === 'sessao-contar') {
+    const chooser = entry.groups.get(selection.session)?.chooser
+    if (!chooser || chooser !== body.person) return invalid()
+    return sessionResponse(appEngine(), body, chooser, entry.access)
+  }
   return sharedWatch(entry.access, selection, body)
 }
 
@@ -4859,8 +5157,11 @@ async function profileAction(
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
-  if (action === 'pin')
-    return owner ? savePin(owner, person, form) : forbidden()
+  if (action === 'pin') {
+    if (!owner) return forbidden()
+    const prompt = confirmation(request, 'pin', person)
+    return prompt ? sharedRedirect(prompt) : savePin(owner, person, form)
+  }
   if (owner) return forbidden()
   return unlockSharedProfile(request, form, person, previous)
 }
@@ -5026,13 +5327,28 @@ async function discoveryResults(
     ? groupResults(stored)
     : await groupFilms(engine, person, group, household, search, kind, unseen)
   if (!results) return null
-  const [films, suggestions] = await Promise.all([
+  const [rows, suggestions] = await Promise.all([
     groupCards(engine, person, results.films),
     group.length && validLookupQuery(filters.q)
       ? suggestionCards(engine, person, filters.q, group)
       : undefined,
   ])
-  return { ...results, films, suggestions }
+  const films = groupTitles(rows, search.q)
+  return { ...results, films, suggestions, total: films.length }
+}
+
+function groupTitles<T extends { id: string; title?: string | null }>(
+  rows: readonly T[],
+  query: string | undefined,
+) {
+  const cards = rows.map((card) => ({ ...card, title: card.title ?? card.id }))
+  const key = searchKey(query ?? '')
+  return key.length < 2
+    ? cards
+    : cards.filter(({ title }) => {
+        const normalized: string = searchKey(title)
+        return normalized.includes(key)
+      })
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen
@@ -5258,10 +5574,121 @@ function availableTitles(household: string, sources = configuredSources()) {
     return titles
   }
 }
+
+function sharedDownload(entry: SharedSession, body: Record<string, unknown>) {
+  const audience = sharedAudience(entry, body)
+  if (
+    !audience ||
+    typeof body.person !== 'string' ||
+    !audience.people.has(body.person)
+  )
+    return invalid()
+  return pairedDownload(appEngine(), entry.access, body)
+}
+
+async function downloadScope(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  household: string,
+  person: string,
+  owner?: Owner,
+) {
+  if (token === null)
+    return ownerDownloadScope(engine, household, person, owner)
+  const group = await engine.run(groupMembers(token))
+  if (group.exitCode !== 0) return null
+  const member = group.output.members.find((m) => m.slug === person)
+  if (!member || group.output.h.slug !== household) return null
+  return {
+    household,
+    person,
+    name: member.name,
+    devices: pairedDevices(group.output.h),
+    receiver: typeof token === 'string' ? group.output.id : undefined,
+  }
+}
+
+async function ownerDownloadScope(
+  engine: Engine,
+  household: string,
+  person: string,
+  owner?: Owner,
+) {
+  if (!owner || owner.person !== person) return null
+  const list = await engine.run(householdTvs(household), {
+    owner: owner.person,
+  })
+  if (list.exitCode !== 0) return null
+  return { household, person, name: owner.name, devices: list.output }
+}
+
+async function downloadCodes(
+  engine: Engine,
+  film: string,
+  season: unknown,
+  episodeId: unknown,
+) {
+  const codes = new Set<string>()
+  if (positive(season)) {
+    const show = await engine.run(showEpisodes({ show: film }))
+    if (show.exitCode !== 0) return null
+    for (const item of show.output.episodes)
+      if (
+        item.season === season &&
+        item.code &&
+        (!episodeId || item.episode === episodeId)
+      )
+        codes.add(item.code)
+  } else codes.add('')
+  return codes
+}
+
+async function pairedDownload(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const { household, person } = body
+  if (typeof household !== 'string' || typeof person !== 'string')
+    return invalid()
+  const options = owner ? { owner: owner.person } : undefined
+  const access = await engine.run(
+    playbackCredential(household, [person], token, ''),
+    options,
+  )
+  if (access.exitCode !== 0) return forbidden()
+  const scope = await downloadScope(engine, token, household, person, owner)
+  if (!scope) return forbidden()
+  if (body.inbox === true) return downloadExchange(scope, body, [])
+  return sendDownload(engine, token, body, scope, options)
+}
+
+async function sendDownload(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  scope: Parameters<typeof downloadExchange>[0],
+  options?: { owner: string },
+) {
+  const { household, person } = scope
+  const { film, season } = body
+  if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
+    return invalid()
+  const codes = await downloadCodes(engine, film, season, body.episodeId)
+  if (!codes) return invalid()
+  const titles = await engine.run(
+    castTitles(household, [person], token, () => new Map([[film, codes]]), ''),
+    options,
+  )
+  if (titles.exitCode !== 0 || !titles.output.length) return invalid()
+  return downloadExchange(scope, body, titles.output)
+}
+
 async function casting(
   engine: Engine,
   token: string | null,
-  { household, attendees }: Record<string, unknown>,
+  { household, attendees, film }: Record<string, unknown>,
   owner?: Owner,
 ) {
   if (typeof household !== 'string' || !strings(attendees)) return invalid()
@@ -5271,7 +5698,69 @@ async function casting(
     token,
     availableTitles(household),
   )
-  return result(
-    await engine.run(read, owner ? { owner: owner.person } : undefined),
+  const titles = await engine.run(
+    read,
+    owner ? { owner: owner.person } : undefined,
   )
+  if (titles.exitCode !== 0 || film === undefined) return result(titles)
+  if (typeof film !== 'string') return invalid()
+  const allowed = await engine.run(childMayPlay(attendees, film))
+  if (allowed.exitCode !== 0) return result(allowed)
+  if (!allowed.output) return response({ error: 'age_rating' }, 403)
+  return response(titles.output.filter((entry) => entry.film === film))
+}
+
+export async function householdEpisodeChange(
+  request: Request,
+  input: {
+    person: string
+    session: string
+    explore?: string
+    film: string
+    chooser: string
+    episode: string
+    requestId: string
+    undo?: string
+  },
+) {
+  const { person, session, explore, film, chooser, episode, requestId, undo } =
+    input
+  const entry = sharedSession(request)
+  if (!entry) return null
+  const view = await householdView(
+    request,
+    person,
+    session,
+    explore,
+    film,
+    'refresh',
+  )
+  const selected = view?.selected
+  if (
+    !selected ||
+    selected.chooser !== chooser ||
+    !selected.viewerProgress ||
+    !selected.seasons.some((s) =>
+      s.episodes.some((e) => e.episode === episode),
+    ) ||
+    !(await householdTitle(selected, film))?.you
+  )
+    return null
+  const key = episodeKey()
+  if (!key) return null
+  const actor = { person: chooser, name: chooser, email: '' }
+  const result = await changeEpisodes(
+    {
+      show: film,
+      requestId,
+      ...(undo === undefined ? { upTo: episode } : { undo }),
+    },
+    appEngine(),
+    actor,
+    'browser:' + entry.access.browser,
+    key,
+  )
+  if (!result.ok) return null
+  const body = (await result.json()) as { undo?: string }
+  return { undo: body.undo ?? null }
 }

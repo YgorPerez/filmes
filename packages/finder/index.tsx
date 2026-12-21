@@ -1,5 +1,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
+import { PhoneInbox } from './phone-inbox'
+import { Disconnect } from './disconnect'
 import { Palette, useColors } from './palette'
 import { deviceDestinations } from './navigation'
 import {
@@ -9,12 +11,14 @@ import {
 } from './viewer-theme'
 import {
   showAction,
+  seasonFor,
   chooseEpisode,
   caughtUpLabel,
   type ShowProgressView,
 } from './title-page'
 import { TvSearch } from './tv-search'
 import {
+  restoreCard,
   groupShelf,
   cardInfo,
   cardLabel,
@@ -22,7 +26,6 @@ import {
   withProgress,
 } from './home'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
-import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
   Catalog,
@@ -36,11 +39,16 @@ import {
   surface,
   canvas,
 } from './cinema'
+import { phoneDestination } from './send-to-phone'
+import { useEditSync } from './use-edit-sync'
 import { Casting } from './casting'
+import { catalogPage, switchCatalog } from './catalog-memory'
+import { viewerFilters } from './filter-fields'
 import { Manage } from './manage'
 import {
   DiscoveryFilters,
   discoveryStatus,
+  resultCount,
   usePredictionRetry,
   type Filters,
   useDiscovery,
@@ -82,7 +90,7 @@ import {
 import { EXIT_HINT, exitGuard } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
-import { Library, DownloadAction } from './downloads'
+import { Library, DownloadAction, DownloadDestination } from './downloads'
 import {
   Choice,
   Credential,
@@ -99,6 +107,7 @@ import {
   afterViewing,
   updateLibrary,
   type DownloadEvent,
+  downloadReceiver,
   discoveryViewers,
   screenNavigation,
   finderClient,
@@ -113,7 +122,11 @@ import {
   type ShelfData,
 } from './client'
 import {
+  canExpand,
+  catalogSearch,
+  titleFilters,
   searchEntry,
+  preferredHighlight,
   galleryText,
   switchGallery,
   galleryVisit,
@@ -141,13 +154,18 @@ import {
 } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
+import { SETTINGS } from './settings'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { confirmEpisodes, episodeCounts } from './episode-marks'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
-import { TvSocial } from './tv-social'
+import { ImportScreen } from './import-screen'
+import { PersonalStatsArea } from './personal-stats-screen'
+import { PairedFriends, TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
+import { TasteScreen } from './taste-screen'
 import type { SitePath } from './site-pages'
 import {
   opening,
@@ -163,14 +181,14 @@ import {
   type Tab,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
+import { GridRating } from './grid-rating'
 import { ExploreChips } from './explore-chips'
+import { ViewingChoices } from './viewing-choices'
+import { TellSession } from './tell-session'
 import { SessionScreen } from './session-screen'
+import { InvitationScreen, useInvitation } from './invitation-screen'
 import { SessionsScreen } from './sessions-screen'
-import {
-  casaSessions,
-  personalSessions,
-  type SessionAccess,
-} from './session-access'
+import { afterFilm, viewerSessions, type SessionAccess } from './session-access'
 import { TitleSections } from './title-sections'
 import {
   devicePageStore,
@@ -226,18 +244,19 @@ const pendingLink = pendingLinks({
       JSON.stringify({ held: held ?? '' }),
     )),
 })
-/** What she has seen stays on the phone across launches (#2152). */
+/** What she has seen stays on the device across launches (#2152). */
 const pages = authorizedPages(
   network,
   devicePageStore((action, body) => device.call(action, body)),
-  !device.television,
 )
 const request = pages.request
 const client = finderClient(request)
+
+const receiver = downloadReceiver(network)
 const liveClient = finderClient((action, body) =>
   pages.request(action, body, true),
 )
-const account = personalClient(request)
+const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
 const liveAccount = personalClient(network)
 /** The TV's QR of a page of the site (#2173), drawn natively. */
@@ -319,7 +338,9 @@ function StorageSettings({ television }: { television: boolean }) {
       show(next)
       tell(input.clear ? 'Cache limpo.' : '')
     } catch {
-      tell('Não foi possível atualizar o cache.')
+      tell(
+        'Não foi possível atualizar o cache. Escolha o limite ou limpe o cache novamente.',
+      )
     }
   }
   useEffect(() => {
@@ -330,6 +351,11 @@ function StorageSettings({ television }: { television: boolean }) {
   return (
     <>
       <Text className={heading}>Cache automático</Text>
+      {!status && notice !== '' && (
+        <Choice quiet onPress={() => void configure()}>
+          <Text className={link}>Tentar novamente</Text>
+        </Choice>
+      )}
       {status && (
         <>
           <Text className={body}>
@@ -372,23 +398,48 @@ function StorageSettings({ television }: { television: boolean }) {
 }
 function DeviceQuality() {
   const [value, setValue] = useState<number>()
-  const [failed, fail] = useState(false)
+  const [retry, setRetry] = useState<{ maxResolution?: number }>()
+  async function change(input?: { maxResolution?: number }) {
+    try {
+      const result = await network('qualidade', input)
+      if (
+        input?.maxResolution !== undefined &&
+        result.maxResolution !== input.maxResolution
+      )
+        return setRetry(input)
+      setValue(result.maxResolution)
+      setRetry(undefined)
+    } catch {
+      setRetry(input ?? {})
+    }
+  }
   useEffect(() => {
     network('qualidade').then(
       (read: { maxResolution: number }) => setValue(read.maxResolution),
-      () => fail(true),
+      () => setRetry({}),
     )
   }, [])
-  if (failed)
-    return <Text className={body}>Não foi possível ler a qualidade.</Text>
   return (
-    <QualitySettings
-      value={value}
-      choose={(maxResolution) => {
-        setValue(maxResolution)
-        network('qualidade', { maxResolution }).catch(() => fail(true))
-      }}
-    />
+    <>
+      {retry && (
+        <>
+          <Text accessibilityRole="alert" className={body}>
+            {retry.maxResolution
+              ? 'Não foi possível salvar a qualidade.'
+              : 'Não foi possível ler a qualidade.'}
+          </Text>
+          <Choice quiet onPress={() => void change(retry)}>
+            <Text className={link}>Tentar novamente</Text>
+          </Choice>
+        </>
+      )}
+      {(value !== undefined || !retry) && (
+        <QualitySettings
+          value={value}
+          choose={(maxResolution) => void change({ maxResolution })}
+        />
+      )}
+    </>
   )
 }
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
@@ -399,11 +450,33 @@ type SessionsScreen = {
   back: ShelfScreen
 }
 /** The avatar menu (#1952); from the shelves it goes back to them. */
-type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
+const shortcuts = {
+  friends: 'Amigos',
+  history: 'Histórico',
+  lists: 'Listas',
+  taste: 'Meu gosto',
+  stats: 'Estatísticas',
+  review: 'Retrospectiva',
+  preview: 'Como os outros me veem',
+} as const
+type Shortcut = keyof typeof shortcuts
+type Menu = {
+  focus?: Shortcut | 'device' | 'account'
+  kind: 'menu'
+  home: ProfilesHome
+  back?: ShelfScreen
+}
 type Screen =
   | Opening
   /** Sua Conta on a phone (#2102), back to where it opened. */
-  | { kind: 'you'; back?: Screen }
+  | {
+      kind: 'you'
+      initial?: {
+        person: string
+        kind: 'stats' | 'history' | 'lists' | 'review'
+      }
+      back?: Screen
+    }
   | { kind: 'friends'; back: ShelfScreen }
   /** The open Sessões and Pedir filme (#2172), back to the home. */
   | SessionsScreen
@@ -414,14 +487,27 @@ type Screen =
       access: SessionAccess
       back: ShelfScreen
       list?: SessionsScreen
+      originCard?: string
     }
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
-  | { kind: 'site'; menu: Menu }
+  | { kind: 'import'; menu: Menu; profile: Profile }
+  | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
-  | { kind: 'social'; person: string; menu: Menu }
-  | { kind: 'administration'; id: string; code: string; personal?: string }
+  | {
+      kind: 'social'
+      section: SocialSection | 'friends' | 'taste' | 'stats' | 'review'
+      person: string
+      menu: Menu
+    }
+  | {
+      kind: 'administration'
+      id: string
+      code: string
+      personal?: string
+      path?: string
+    }
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
   | Awaited<ReturnType<typeof client.startPhone>>
@@ -429,12 +515,14 @@ type Screen =
   | { kind: 'library'; person: string; name: string; films: Download[] }
   | {
       kind: 'shelf'
+      household: string
       shelf: ShelfData
       recovery?: Promise<
         { kind: 'ready'; shelf: ShelfData } | { kind: 'refused' | 'failed' }
       >
       failedShelves?: boolean
-      film?: Film
+      film?: Film & { lookupCode?: string }
+      fromSession?: Extract<Screen, { kind: 'session' }>
       target: boolean
       viewers: Profile[]
       chooser: Profile
@@ -496,6 +584,7 @@ function PhoneRemote({
   film,
   household,
   person,
+  viewer,
 }: {
   onHome: () => void
   downloads: () => void
@@ -503,7 +592,9 @@ function PhoneRemote({
   film?: Film
   household: string
   person: string
+  viewer: string
 }) {
+  const [destination, setDestination] = useState('')
   const color = useColors()
   const [frame, setFrame] = useState<RemoteFrame>()
   const [remote] = useState(() =>
@@ -585,10 +676,16 @@ function PhoneRemote({
           style={{ maxHeight: Math.min(320, height * 0.42) }}
         >
           <View style={{ gap: 8 }}>
+            {frame.type !== 'list' && (
+              <Text className={label}>
+                Transmitir como {viewer} · TV {destination}
+              </Text>
+            )}
             {frame.type === 'list' &&
               (frame.ids.length ? (
                 frame.ids.map((id) =>
-                  action('TV ' + id.slice(-4).toUpperCase(), () =>
+                  action('TV ' + id.slice(-4).toUpperCase(), () => {
+                    setDestination(id.slice(-4).toUpperCase())
                     device.control(
                       'send',
                       JSON.stringify({
@@ -597,8 +694,8 @@ function PhoneRemote({
                         person,
                         id,
                       }),
-                    ),
-                  ),
+                    )
+                  }),
                 )
               ) : (
                 <Text className={label}>Nenhuma TV em reprodução.</Text>
@@ -669,51 +766,83 @@ function PhoneRemote({
 }
 
 function ShowEpisodes({
+  lookupCode,
+  reveal,
+  chooser,
   show,
   seriesImage,
   resume,
   download,
+  paired,
   initialAttendees,
   profiles,
   play,
   viewerProgress,
-  chooser,
+  actions,
 }: {
-  chooser: string
+  lookupCode?: string
+  reveal: (target: View) => void
+  chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
+  actions: ReactNode
   show: string
   seriesImage?: string | null
   resume?: { episode?: Episode; position: number }
-  download?: (target: Season | Episode) => ReactNode
+  paired?: (season: number, episodeId?: string) => ReactNode
+  download: (target: Season | Episode) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
 }) {
+  const [pairedClient] = useState(() =>
+    personalClient(async (_, input) =>
+      network('acao', {
+        ...(input.body as Record<string, unknown> | undefined),
+        acao: input.path,
+        person: chooser.person,
+        film: show,
+      }),
+    ),
+  )
   const history = useShowProgress(
     show,
-    chooser,
-    device.television ? undefined : account,
+    chooser.person,
+    chooser.name,
+    device.television ? undefined : liveAccount,
+    pairedClient,
   )
+  const [menu, setMenu] = useState<string>()
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
-  const [current, setCurrent] = useState<number>()
+  const [current, setCurrent] = useState<number | undefined>(() =>
+    lookupCode ? Number(/^T(\d+)E/.exec(lookupCode)?.[1]) : undefined,
+  )
+  const [savedAt, setSavedAt] = useState<string>()
   const person = initialAttendees[0]
   const [tvAttendees, setAttendees] = useState(initialAttendees)
   const attendees = device.television ? tvAttendees : initialAttendees
   const [locked, setLocked] = useState<Profile>()
   const [choosing, setChoosing] = useState(false)
   // Android scrolls to a new focus target only after the rows have a layout.
-  const [laidOut, setLaidOut] = useState<number>()
-  const viewer = progress?.person === chooser ? progress : viewerProgress
+  const targetRef = useRef<View>(null)
+  const viewer = progress?.person === chooser.person ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined
   const { play: primary, caughtUp } = showAction(
     seasons?.flatMap((s) => s.episodes.filter((e) => e.playable)) ?? [],
-    attendees.includes(chooser) ? viewer : undefined,
-    attendees.includes(chooser) ? interrupted : undefined,
+    attendees.includes(chooser.person) ? viewer : undefined,
+    attendees.includes(chooser.person) ? interrupted : undefined,
   )
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
+    const stop = pages.listen((event) => {
+      if (
+        device.television &&
+        event.kind === 'saved' &&
+        event.key === pageKey('episodios', { person, show })
+      )
+        setSavedAt(event.savedAt)
+    })
     void client.seasons(person, show).then(
       (rows) => {
         if (active) setSeasons(rows)
@@ -724,23 +853,22 @@ function ShowEpisodes({
     )
     return () => {
       active = false
+      stop()
     }
   }, [person, show, seasons])
-  const selectedSeason =
-    seasons?.find((row) => row.number === (current ?? primary?.item.season)) ??
-    seasons?.find((row) =>
-      row.episodes.some((item) => item.code === viewer?.next),
-    ) ??
-    seasons?.[0]
-  const seasonNumber = download ? selectedSeason?.number : undefined
+  const selectedSeason = seasonFor(seasons ?? [], current, {
+    interrupted,
+    next: viewer?.next,
+  })
+  const seasonNumber = selectedSeason?.number
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return
-    let active = true
+    const controller = new AbortController()
     void client.seasons(person, show, seasonNumber).then(
       (rows) => {
         const season = rows.find((row) => row.number === seasonNumber)
-        if (active && season)
+        if (!controller.signal.aborted && season)
           setDetails(
             new Map(season.episodes.map((item) => [item.episode, item])),
           )
@@ -750,23 +878,36 @@ function ShowEpisodes({
       },
     )
     return () => {
-      active = false
+      controller.abort()
     }
   }, [person, show, seasonNumber])
   if (seasons === undefined)
-    return <View style={{ height: 90, backgroundColor: theme.color.sunken }} />
+    return (
+      <>
+        <View style={{ height: 90, backgroundColor: theme.color.sunken }} />
+        {actions}
+      </>
+    )
   if (seasons === null)
     return (
-      <Choice
-        onPress={() => {
-          setSeasons(undefined)
-        }}
-      >
-        <Text className={label}>Tentar buscar episódios novamente</Text>
-      </Choice>
+      <>
+        {actions}
+        <Choice
+          onPress={() => {
+            setSeasons(undefined)
+          }}
+        >
+          <Text className={label}>Tentar buscar episódios novamente</Text>
+        </Choice>
+      </>
     )
   if (!selectedSeason)
-    return <Text className={label}>Sem episódios numerados no Catálogo.</Text>
+    return (
+      <>
+        {actions}
+        <Text className={label}>Sem episódios numerados no Catálogo.</Text>
+      </>
+    )
   if (locked)
     return (
       <PinPrompt
@@ -780,7 +921,13 @@ function ShowEpisodes({
         }}
       />
     )
+  const counts = episodeCounts(seasons, new Set(progress?.watched))
   const chosen = selectedSeason
+  const target =
+    chosen.episodes.find((e) => e.code === lookupCode) ??
+    chosen.episodes.find((e) => e.episode === interrupted) ??
+    chosen.episodes.find((e) => e.code === viewer?.next) ??
+    chosen.episodes[0]
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
@@ -798,17 +945,22 @@ function ShowEpisodes({
           primary={!primary}
           preferred={!primary && !choosing}
           onPress={() => {
-            setLaidOut(undefined)
-            setChoosing(!choosing)
+            if (targetRef.current) reveal(targetRef.current)
+            setChoosing(true)
           }}
         >
           <Text className={primary ? label : 'text-title-s text-on-brand'}>
-            {choosing ? 'Fechar episódios' : chooseEpisode}
+            {chooseEpisode}
           </Text>
         </Choice>
       </View>
       {device.television && (
         <>
+          {savedAt && (
+            <Text className={label}>
+              Episódios salvos em {new Date(savedAt).toLocaleString('pt-BR')}
+            </Text>
+          )}
           <Text className={label}>Quem está assistindo?</Text>
           <View className="flex-row flex-wrap gap-2">
             {profiles.map((profile) => {
@@ -849,10 +1001,16 @@ function ShowEpisodes({
           </View>
         </>
       )}
-      {history.failed ? (
+      {history.busy ? (
+        <Text accessibilityLiveRegion="polite" className={label}>
+          Salvando…
+        </Text>
+      ) : history.failed ? (
         <Choice quiet onPress={history.retry}>
           <Text className={label}>
-            Falha ao atualizar o progresso. Tentar de novo
+            {history.failed === 'refresh'
+              ? 'Falha ao atualizar o progresso. Atualizar novamente'
+              : 'Não foi possível confirmar a gravação. Tentar salvar de novo'}
           </Text>
         </Choice>
       ) : (
@@ -864,134 +1022,101 @@ function ShowEpisodes({
           </Text>
         )
       )}
+      {actions}
       <EpisodePicker
-        seasons={!choosing ? [] : download ? [chosen] : seasons}
+        seasons={[chosen]}
         resume={interrupted}
-        season={(number, rows) => (
-          <View
-            key={number}
-            style={{ gap: 8 }}
-            onLayout={
-              !download && chosen.number === number
-                ? () => setLaidOut(number)
-                : undefined
-            }
-          >
-            {download ? (
-              <SeasonSelector
-                seasons={seasons}
-                chosen={chosen}
-                select={setCurrent}
-                download={download(chosen)}
-              />
-            ) : (
-              <Choice
-                selected={chosen.number === number}
-                onPress={() => setCurrent(number)}
-              >
-                <Text
-                  className={label}
-                  style={{
-                    color:
-                      chosen.number === number
-                        ? theme.color.brandInk
-                        : theme.color.fg,
-                  }}
-                >
-                  {chosen.number === number
-                    ? 'Temporada atual · '
-                    : 'Temporada '}
-                  {number}
-                </Text>
-              </Choice>
-            )}
-            {chosen.number === number && rows}
+        season={(_, rows) => (
+          <View style={{ gap: 8 }}>
+            <SeasonSelector
+              seasons={seasons}
+              chosen={chosen}
+              select={(number) => {
+                setChoosing(false)
+                setCurrent(number)
+              }}
+              download={
+                <>
+                  {paired?.(chosen.number)}
+                  {download(chosen)}
+                </>
+              }
+            />
+            {rows}
           </View>
         )}
         row={(item, resumed) => {
           const watched = (progress ?? viewer)?.watched.includes(item.episode)
           const undo = history.undo === item.episode
-          const next = viewer?.next === item.code
-          const mark = progress && !history.failed && (undo || !watched) && (
-            <Choice
-              quiet
-              compact
-              accessibilityLabel={
-                (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
-                item.code +
-                ', ' +
-                progress.name
-              }
-              onPress={() => {
-                setCurrent(item.season)
-                void history.change(item.episode)
-              }}
-            >
-              <Text className={label}>{undo ? 'Desfazer' : 'Vi até aqui'}</Text>
-            </Choice>
-          )
-          if (download)
-            return (
-              <PhoneEpisode
-                key={item.episode}
-                item={details?.get(item.episode) ?? item}
-                seriesImage={seriesImage}
-                watched={watched}
-                resumed={resumed}
-                next={next}
-                mark={mark}
-                position={resumed ? resume?.position : undefined}
-                play={() => play(item, attendees)}
-                download={download(item)}
-              />
-            )
-          return (
-            // One press plays the episode, as on the web and Netflix (#2103):
-            // the row is the play button, and the one she stopped in has the
-            // TV's focus.
-            <View
-              key={item.episode}
-              className="flex-row flex-wrap items-center gap-2 pl-4"
-            >
-              <View className="grow basis-[200px]">
-                <Choice
-                  selected={resumed}
-                  preferred={
-                    laidOut === chosen.number &&
-                    item ===
-                      (primary?.item.season === chosen.number
-                        ? primary.item
-                        : chosen.episodes[0])
+          const next = viewer ? viewer.next === item.code : resumed
+          const count = counts.get(item.episode) ?? 0
+          const mark =
+            progress &&
+            !history.busy &&
+            !history.failed &&
+            (undo || !watched) &&
+            (!undo && !next && menu !== item.episode ? (
+              <Choice
+                quiet
+                compact
+                accessibilityLabel={'Mais sobre ' + item.code}
+                onPress={() => setMenu(item.episode)}
+              >
+                <Text className={label}>•••</Text>
+              </Choice>
+            ) : (
+              <Choice
+                quiet
+                compact
+                accessibilityLabel={
+                  (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
+                  item.code +
+                  ', ' +
+                  progress.name
+                }
+                onPress={() => {
+                  setCurrent(item.season)
+                  const change = () => {
+                    setMenu(undefined)
+                    void history.change(item.episode)
                   }
-                  accessibilityLabel={episodePlayLabel(item, {
-                    watched,
-                    position: resumed ? resume?.position : undefined,
-                  })}
-                  onPress={() => play(item, attendees)}
-                >
-                  <Text
-                    className={label}
-                    style={{
-                      color: resumed ? theme.color.brandInk : theme.color.fg,
-                    }}
-                  >
-                    ▶ {item.code} · {item.title}
-                  </Text>
-                  {((resumed && !!resume?.position) || next) && (
-                    <Text className="text-title-s text-brand-ink">
-                      {episodeStatus(
-                        resumed ? resume?.position : undefined,
-                        next,
-                      )}
-                    </Text>
-                  )}
-                  {watched && (
-                    <Text className="text-title-s text-ok">{watchedLabel}</Text>
-                  )}
-                </Choice>
-              </View>
-              {mark}
-            </View>
+                  if (undo || count <= 1) change()
+                  else
+                    Alert.alert(
+                      'Vi até aqui',
+                      confirmEpisodes(progress.name, count),
+                      [
+                        { text: 'Cancelar', style: 'cancel' },
+                        { text: 'Confirmar', onPress: change },
+                      ],
+                    )
+                }}
+              >
+                <Text className={label}>
+                  {undo ? 'Desfazer' : 'Vi até aqui'}
+                </Text>
+              </Choice>
+            ))
+          return (
+            <PhoneEpisode
+              key={item.episode}
+              targetRef={item === target ? targetRef : undefined}
+              preferred={choosing && item === target}
+              item={details?.get(item.episode) ?? item}
+              seriesImage={seriesImage}
+              watched={watched}
+              resumed={resumed}
+              next={next}
+              mark={mark}
+              position={resumed ? resume?.position : undefined}
+              play={() => play(item, attendees)}
+              download={
+                <>
+                  {paired?.(item.season, item.episode)}
+                  {download(item)}
+                </>
+              }
+            />
           )
         }}
       />
@@ -1090,6 +1215,8 @@ function homeResumeState() {
 }
 
 function Finder() {
+  useEditSync(account, device.television)
+  const invitation = useInvitation()
   const {
     screen,
     shelfShell,
@@ -1100,8 +1227,20 @@ function Finder() {
     afterDownload,
   } = useScreen()
   // The Casa was refused while she saw kept pages: start over, as a launch.
-  const restart = useCallback(() => void open(home, { shelves: true }), [open])
-  const offline = useKeptPages(reread, restart)
+  const [lastShelf] = useState(lastShelfMemory)
+  const restart = useCallback(() => {
+    lastShelf.keep(undefined)
+    void open(home, { shelves: true })
+  }, [open, lastShelf])
+  const { offline, shelves, clearShelves } = useKeptPages(reread, restart)
+  useEffect(
+    () =>
+      pages.listen((event) => {
+        if (device.television && event.kind === 'profiles')
+          lastShelf.keep(undefined)
+      }),
+    [lastShelf],
+  )
   const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
   useEffect(() => {
     if (!recovery) return
@@ -1119,16 +1258,6 @@ function Finder() {
   const [viewingRevision, setViewingRevision] = useState(0)
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener(
-      'FinderPlayback',
-      (data: string) => {
-        setPlayback(JSON.parse(data) as PhonePlayback)
-      },
-    )
-    return () => listener.remove()
-  }, [])
-  useEffect(() => {
-    if (device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
       (data: string) => {
@@ -1177,7 +1306,10 @@ function Finder() {
     return () => listener.remove()
   }, [setScreen, homeResume])
   const scroll = useRef<ScrollView>(null)
+  const filmOffset = useRef(0)
   const offset = useRef(0)
+  const [shelfOffset, saveOffset] = useState({ x: 0, y: 0, index: 0 })
+  const [column, rememberColumn] = useState<number>()
   const [snapshot, setSnapshot] = useState<{
     key: string
     savedAt: string
@@ -1192,7 +1324,8 @@ function Finder() {
           setSnapshot((last) =>
             last?.key === event.key ? { ...last, changed: true } : last,
           )
-        if (event.kind === 'refused') setSnapshot(undefined)
+        if (event.kind === 'refused' || event.kind === 'profiles')
+          setSnapshot(undefined)
       }),
     [],
   )
@@ -1213,7 +1346,6 @@ function Finder() {
     const { results, offered } = predictionOrder(
       screen.search.results ?? next,
       next,
-      device.television,
     )
     setScreen((current) =>
       current === screen
@@ -1235,6 +1367,7 @@ function Finder() {
     page === 'search' &&
       screen.kind === 'shelf' &&
       !!screen.search?.results?.computing &&
+      !screen.search.rating &&
       !screen.search.offered,
     refresh,
   )
@@ -1271,6 +1404,7 @@ function Finder() {
     setSelected(undefined)
     return {
       kind: 'shelf',
+      household: home.household,
       ...(await recoveringShelves<ShelfData>(() => shelfFor(viewers, chooser), {
         title: '',
         films: [],
@@ -1281,6 +1415,41 @@ function Finder() {
       profiles: home.profiles,
     }
   }, [])
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlayback',
+      (data: string) => {
+        const result = JSON.parse(data) as
+          | PhonePlayback
+          | { findShow: string; person: string; title: string; code: string }
+        if (!('findShow' in result)) return setPlayback(result)
+        void open(
+          async () => {
+            const fresh = await client.onlinePhone()
+            if (fresh.kind !== 'profiles') return fresh
+            const profile = fresh.profiles.find(
+              (p) => p.person === result.person,
+            )
+            if (!profile || profile.locked) return fresh
+            const page = await client.title(profile.person, result.findShow)
+            if (page.kind !== 'show') return fresh
+            const shelf = await openViewers(fresh, [profile], profile)
+            return {
+              ...shelf,
+              film: {
+                lookupCode: result.code,
+                id: page.id,
+                title: result.title,
+                kind: page.kind,
+              },
+            }
+          },
+          { shelves: true },
+        )
+      },
+    )
+    return () => listener.remove()
+  }, [open, openViewers])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(
@@ -1308,6 +1477,7 @@ function Finder() {
       const load = () => openViewers(next, start.viewers, start.chooser)
       const shell: ShelfScreen = {
         kind: 'shelf',
+        household: next.household,
         shelf: { title: '', films: [] },
         target: next.target,
         viewers: start.viewers,
@@ -1332,7 +1502,7 @@ function Finder() {
   useEffect(() => {
     device.updates(false)
     if (device.television) {
-      void open(home)
+      void open(() => client.startPhone())
       return
     }
     return listenHandoff(
@@ -1364,11 +1534,12 @@ function Finder() {
         void (device.television ? client : liveClient)
           .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
           .then((shelf) => {
-            lastShelves.remember(
-              screen.viewers.map((v) => v.person),
-              screen.chooser.person,
-              shelf,
-            )
+            if (!device.television)
+              lastShelves.remember(
+                screen.viewers.map((v) => v.person),
+                screen.chooser.person,
+                shelf,
+              )
             setScreen((current) =>
               current.kind === 'shelf' && current.viewers === screen.viewers
                 ? { ...current, shelf }
@@ -1460,24 +1631,46 @@ function Finder() {
           const next = await home()
           if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
             return next
-          const { code } = await network('administrar', { action: 'start' })
-          return { kind: 'administration', id: next.id, code }
+          const { code, path } = await network('administrar', {
+            action: 'start',
+          })
+          return { kind: 'administration', id: next.id, code, path }
         }),
     )
     return () => listener.remove()
   }, [open])
   function administer(id: string, personal?: string) {
-    void open(async () => ({
-      kind: 'administration',
-      id,
-      personal,
-      code: (
-        await network('administrar', {
-          action: 'start',
-          ...(personal && { personal }),
-        })
-      ).code,
-    }))
+    void open(async () => {
+      const { code, path } = await network('administrar', {
+        action: 'start',
+        ...(personal && { personal }),
+      })
+      return {
+        kind: 'administration',
+        id,
+        personal,
+        code,
+        path,
+      }
+    })
+  }
+  function shortcut(from: Menu, kind: Shortcut) {
+    const person = from.back?.chooser.person
+    if (!person) return
+    const menu = { ...from, focus: kind }
+    if (kind === 'preview' || kind === 'friends' || kind === 'taste')
+      return setScreen({ kind: 'social', section: kind, person, menu })
+    const shared: Screen = { kind: 'social', section: kind, person, menu }
+    if (device.television) return setScreen(shared)
+    void open(
+      async () => {
+        const profile = await liveAccount.profile().catch(() => null)
+        return profile?.profile.handle === person
+          ? { kind: 'you', back: menu, initial: { person, kind } }
+          : shared
+      },
+      { shape: 'list', tab: 'you' },
+    )
   }
   function profileSettings(menu: Menu) {
     const { id, profiles } = menu.home
@@ -1505,8 +1698,6 @@ function Finder() {
     setSelected(undefined)
     showShelf(returnToShelf(shelfShell))
   }
-  // Downloads can return to her shelf until a profile switch (#2338).
-  const [lastShelf] = useState(lastShelfMemory)
   function switchProfile() {
     // A failed roster refresh or Back must not restore the previous viewer.
     lastShelf.keep(undefined)
@@ -1525,7 +1716,7 @@ function Finder() {
   const [exit] = useState(exitGuard)
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
-    else if (screen.kind === 'profiles' || screen.kind === 'login')
+    else if (['profiles', 'login', 'pair'].includes(screen.kind))
       lastShelf.keep(undefined)
     if (screen.kind !== 'shelf' || screen.film || screen.search) exit.reset()
   }, [screen, exit, lastShelf])
@@ -1562,7 +1753,12 @@ function Finder() {
     else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
     else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
     if (screen.kind === 'menu' || screen.kind === 'accounts') return true
-    if (screen.kind === 'device') {
+    if (
+      screen.kind === 'import' ||
+      screen.kind === 'device' ||
+      screen.kind === 'social' ||
+      screen.kind === 'site'
+    ) {
       setScreen(screen.menu)
       return true
     }
@@ -1589,10 +1785,13 @@ function Finder() {
     }
     if (screen.kind !== 'shelf') return false
     if (screen.film) {
-      if (screen.pending && !screen.search) goHome()
+      if (screen.fromSession) setScreen(screen.fromSession)
+      else if (screen.pending && !screen.search) goHome()
       else setScreen({ ...screen, film: undefined })
     } else if (screen.search?.editing) {
       setScreen({ ...screen, search: { ...screen.search, editing: false } })
+    } else if (screen.search?.rating) {
+      setScreen({ ...screen, search: { ...screen.search, rating: undefined } })
     } else if (screen.search) {
       setSelected(undefined)
       if (screen.pending && !screen.search.back) goHome()
@@ -1611,33 +1810,22 @@ function Finder() {
       </Choice>
     )
   }
-  function signOut() {
+  function signOut(person?: string) {
+    function disconnect() {
+      void open(async () => {
+        await request('sair')
+        lastShelf.keep(undefined)
+        setPlayback(undefined)
+        return home()
+      })
+    }
     return (
-      <Choice
-        quiet
-        onPress={() =>
-          Alert.alert(
-            'Sair deste aparelho?',
-            device.television
-              ? 'Entre de novo com a Casa ou peça outro código.'
-              : 'Os downloads de todos os perfis serão apagados deste celular.',
-            [
-              { text: 'Cancelar', style: 'cancel' },
-              {
-                text: 'Sair',
-                onPress: () =>
-                  void open(async () => {
-                    await request('sair')
-                    setPlayback(undefined)
-                    return home()
-                  }),
-              },
-            ],
-          )
-        }
-      >
-        <Text className={link}>Sair deste aparelho</Text>
-      </Choice>
+      <Disconnect
+        person={person}
+        network={network}
+        television={device.television}
+        disconnect={disconnect}
+      />
     )
   }
   /** Sua Conta (#2102): only a phone signs in as a person; a TV stays the Casa's. */
@@ -1655,11 +1843,9 @@ function Finder() {
     const finish = (result: Search) =>
       setScreen((current) => complete(current, result))
     return (read: Promise<Search>) => {
-      const load = device.television
-        ? read
-        : phoneRead(read, () =>
-            setScreen((current) => (current === pending ? slow : current)),
-          )
+      const load = phoneRead(read, () =>
+        setScreen((current) => (current === pending ? slow : current)),
+      )
       void load.then(finish, () => finish({ ...input, status: 'failed' }))
     }
   }
@@ -1690,7 +1876,9 @@ function Finder() {
       return liveSearch({ ...screen, viewers }, screen.search?.query ?? '')
     }
     setSelected(undefined)
-    setScreen({ ...screen, search: { query: '' } })
+    if (!screen.search?.filters)
+      return discoverFilms(screen, viewerFilters(screen.viewers), true)
+    setScreen({ ...screen, search: { ...screen.search, focusSearch: true } })
   }
   function changeGroup(screen: ShelfScreen, viewers: Profile[]): ShelfScreen {
     if (
@@ -1708,6 +1896,7 @@ function Finder() {
     }
     const updated = {
       ...screen,
+      fromSession: undefined,
       ...groupShelf(viewers, (group, chooser) =>
         openViewers(home, group, chooser),
       ),
@@ -1718,7 +1907,9 @@ function Finder() {
   const discoverFilms = (
     screen: Extract<Screen, { kind: 'shelf' }>,
     filters: Filters,
-    text?: string,
+    focusSearch = false,
+    save = false,
+    { text, highlight }: { text?: string; highlight?: string } = {},
   ) => {
     setSelected(undefined)
     const current = device.television
@@ -1728,12 +1919,51 @@ function Finder() {
           discoveryViewers(screen.viewers[0], screen.profiles, filters),
         )
     const input = galleryVisit(current.search, filters, text)
-    const finish = beginSearch(current, { ...input, fromHome: !screen.search })
-    finish(
-      client
-        .explore(screen.viewers[0].person, filters)
-        .then((results) => ({ ...input, films: results.films, results })),
-    )
+    const finish = beginSearch(current, {
+      ...input,
+      memory: current.search?.memory,
+      fromHome: !current.search,
+      focusSearch,
+    })
+    async function loadCatalog() {
+      const page = await catalogPage(
+        network,
+        screen.household,
+        current.chooser.person,
+        current.search,
+        filters,
+        save,
+      )
+      const visit = galleryVisit(current.search, page.filters, text)
+      const otherFilters =
+        (visit.otherFilters?.grupo === page.filters.grupo
+          ? visit.otherFilters
+          : undefined) ??
+        (page.filters.grupo
+          ? undefined
+          : switchCatalog(
+              page.memory,
+              page.filters,
+              switchGallery(page.filters),
+            ))
+      const loaded = {
+        ...visit,
+        memory: page.memory,
+        otherFilters,
+        focusSearch,
+        highlight,
+      }
+      try {
+        const results = await client.explore(
+          current.viewers[0].person,
+          page.filters,
+        )
+        return { ...loaded, films: results.films, results }
+      } catch {
+        return { ...loaded, status: 'failed' as const }
+      }
+    }
+    finish(loadCatalog())
   }
   const [skipped, skip] = useState<readonly string[]>([])
   function content() {
@@ -1757,11 +1987,12 @@ function Finder() {
               refused={screen.refused}
               pair={() => void open(client.challenge)}
             />
-            {!device.television && (
-              <Choice onPress={downloads}>
-                <Text className={label}>Downloads neste celular</Text>
-              </Choice>
-            )}
+            <Choice onPress={invitation.enter}>
+              <Text className={label}>Tenho um código de Sessão</Text>
+            </Choice>
+            <Choice onPress={downloads}>
+              <Text className={label}>Downloads neste aparelho</Text>
+            </Choice>
             {yourAccount()}
           </>
         )
@@ -1769,6 +2000,7 @@ function Finder() {
       case 'friends':
         return (
           <PersonalArea
+            initial={screen.kind === 'you' ? screen.initial : undefined}
             key={screen.kind}
             friendsOnly={screen.kind === 'friends'}
             viewer={
@@ -1820,7 +2052,7 @@ function Finder() {
               : screen.retry &&
                 device.television &&
                 button('Voltar aos perfis', () => void open(home))}
-            {!device.television && button('Downloads', downloads)}
+            {button('Downloads', downloads)}
           </>
         )
       case 'unlock':
@@ -1828,7 +2060,7 @@ function Finder() {
           <PinPrompt
             profile={screen}
             unlock={client.unlockDownloads}
-            television={false}
+            television={device.television}
             done={() => library(screen.person, screen.name)}
             cancel={downloads}
           />
@@ -1837,8 +2069,9 @@ function Finder() {
         return (
           <>
             <Text accessibilityRole="header" className={heading}>
-              Downloads neste celular
+              Downloads
             </Text>
+            <DownloadDestination client={client} />
             <DownloadAction
               client={client}
               mode="edit"
@@ -1878,18 +2111,38 @@ function Finder() {
             )}
             {button(
               'Abrir catálogo online',
-              () => void open(launchPhone, { shelves: true }),
+              () =>
+                void open(device.television ? home : launchPhone, {
+                  shelves: true,
+                }),
             )}
-            {signOut()}
+            {signOut(shelfShell?.chooser.person)}
           </>
         )
       case 'library':
         return (
           <>
             {button('Voltar aos downloads', downloads)}
+            {!device.television && household && (
+              <PhoneInbox
+                receiver={receiver}
+                key={screen.person}
+                household={household}
+                person={screen.person}
+                name={screen.name}
+                films={screen.films}
+              />
+            )}
+            <DownloadDestination
+              client={client}
+              key={screen.films.filter((film) => !film.progress).length}
+            />
             <Library
               name={screen.name}
               films={screen.films}
+              discard={(id, saved) =>
+                client.discardDownload(screen.person, id, saved)
+              }
               retry={(id) =>
                 afterDownload(
                   () => client.retry(screen.person, id),
@@ -2005,6 +2258,7 @@ function Finder() {
             id={screen.id}
             code={screen.code}
             personal={screen.personal}
+            path={screen.path}
             television={device.television}
             origin={device.origin}
             send={client.administer}
@@ -2045,12 +2299,15 @@ function Finder() {
               choose={(viewers, chooser) => {
                 const people = viewers.map((v) => v.person)
                 const saved =
-                  !target && lastShelves.recall(people, chooser.person)
+                  !device.television &&
+                  !target &&
+                  lastShelves.recall(people, chooser.person)
                 if (saved) {
                   // Her last shelves at once, the new ones when they come.
                   interrupt()
                   setScreen({
                     kind: 'shelf',
+                    household: screen.household,
                     shelf: saved,
                     target: screen.target,
                     viewers,
@@ -2099,6 +2356,9 @@ function Finder() {
                 )
               }}
             />
+            <Choice onPress={invitation.enter}>
+              <Text className={label}>Tenho um código de Sessão</Text>
+            </Choice>
             {screen.id && (
               <Choice
                 quiet
@@ -2118,11 +2378,73 @@ function Finder() {
           </>
         )
       }
+      case 'import':
+        return (
+          <ImportScreen
+            key={screen.profile.person}
+            name={screen.profile.name}
+            send={(input) =>
+              network('importar', { ...input, person: screen.profile.person })
+            }
+            back={() => setScreen(screen.menu)}
+            history={() =>
+              setScreen({
+                kind: 'social',
+                section: 'history',
+                person: screen.profile.person,
+                menu: screen.menu,
+              })
+            }
+            web={() => setScreen({ kind: 'site', menu: screen.menu })}
+          />
+        )
       case 'site':
-        return <SiteQrScreen qr={siteQr} back={() => setScreen(screen.menu)} />
+        return (
+          <SiteQrScreen
+            target={screen.target}
+            qr={siteQr}
+            back={() => setScreen(screen.menu)}
+          />
+        )
       case 'social':
+        if (screen.section === 'taste')
+          return (
+            <TasteScreen
+              key={screen.person}
+              person={screen.person}
+              name={screen.menu.back?.chooser.name ?? screen.person}
+              client={liveClient}
+              back={() => setScreen(screen.menu)}
+            />
+          )
+        if (screen.section === 'friends')
+          return (
+            <PairedFriends
+              key={screen.person}
+              person={screen.person}
+              client={client}
+              back={() => setScreen(screen.menu)}
+            />
+          )
+        if (screen.section === 'stats' || screen.section === 'review')
+          return (
+            <PersonalStatsArea
+              key={screen.person}
+              shortcut={screen.section === 'review'}
+              tv={{
+                person: screen.person,
+                read: liveClient.socialStats,
+                review: liveClient.socialReview,
+                householdStats: liveClient.socialHouseholdStats,
+              }}
+              back={() => setScreen(screen.menu)}
+            />
+          )
         return (
           <TvSocial
+            origin={device.origin}
+            section={screen.section}
+            key={screen.person}
             client={client}
             person={screen.person}
             back={() => setScreen(screen.menu)}
@@ -2131,6 +2453,13 @@ function Finder() {
       case 'menu':
         return (
           <SettingsMenu
+            restore={
+              screen.focus === 'device' || screen.focus === 'account'
+                ? screen.focus
+                : screen.focus
+                  ? 'shortcut'
+                  : undefined
+            }
             name={screen.back?.chooser.name}
             avatar={
               screen.back && (
@@ -2142,26 +2471,50 @@ function Finder() {
               )
             }
             profile={() => profileSettings(screen)}
+            household={
+              screen.home.id ? () => administer(screen.home.id!) : undefined
+            }
             account={
               screen.back &&
               !device.television &&
               (!verifiedPerson || verifiedPerson === screen.back.chooser.person)
-                ? () => setScreen({ kind: 'you', back: screen })
+                ? () =>
+                    setScreen({
+                      kind: 'you',
+                      back: { ...screen, focus: 'account' },
+                    })
                 : undefined
             }
             device={() =>
-              setScreen({ kind: 'device', home: screen.home, menu: screen })
+              setScreen({
+                kind: 'device',
+                home: screen.home,
+                menu: { ...screen, focus: 'device' },
+              })
             }
           >
             {screen.back &&
               device.television &&
-              button('Perfil e Listas', () =>
-                setScreen({
-                  kind: 'social',
-                  person: screen.back?.chooser.person ?? '',
-                  menu: screen,
-                }),
+              button(
+                'Importar histórico',
+                () =>
+                  screen.back &&
+                  setScreen({
+                    kind: 'import',
+                    menu: screen,
+                    profile: screen.back.chooser,
+                  }),
               )}
+            {screen.back &&
+              (Object.keys(shortcuts) as Shortcut[]).map((kind) => (
+                <Choice
+                  key={kind}
+                  preferred={screen.focus === kind}
+                  onPress={() => shortcut(screen, kind)}
+                >
+                  <Text className={label}>{shortcuts[kind]}</Text>
+                </Choice>
+              ))}
             {device.television &&
               button('No celular', () =>
                 setScreen({ kind: 'site', menu: screen }),
@@ -2185,8 +2538,9 @@ function Finder() {
         return (
           <>
             <Text accessibilityRole="header" className={heading}>
-              Conta e aparelho
+              {SETTINGS.device.title}
             </Text>
+            <Text className={body}>{SETTINGS.device.lead}</Text>
             {id && (
               <DeviceName
                 key={id}
@@ -2197,22 +2551,8 @@ function Finder() {
             )}
             <DeviceQuality />
             <StorageSettings television={device.television} />
-            {!device.television && button('Downloads', downloads)}
-            {id && (
-              <>
-                <Text accessibilityRole="header" className={label}>
-                  Casa
-                </Text>
-                <Text className={body}>
-                  Pessoas, serviços, aparelhos e o serviço de debrid. Um Dono da
-                  Casa autoriza com a Conta dele.
-                </Text>
-                {button('Administrar a Casa neste aparelho', () =>
-                  administer(id),
-                )}
-              </>
-            )}
-            {signOut()}
+            {button('Downloads', downloads)}
+            {signOut(screen.menu.back?.chooser.person)}
             <Choice quiet onPress={back}>
               <Text className={label}>Voltar</Text>
             </Choice>
@@ -2232,15 +2572,24 @@ function Finder() {
               screen.list ? 'Voltar às Sessões' : 'Voltar às Prateleiras'
             }
             posterWidth={cardWidth}
-            open={(card) => setScreen({ ...screen.back, film: card })}
+            originCard={screen.originCard}
+            open={(card) =>
+              setScreen({
+                ...screen.back,
+                film: card,
+                fromSession: { ...screen, originCard: card.id },
+              })
+            }
           />
         )
       case 'sessions':
         return (
           <SessionsScreen
+            enter={invitation.enter}
             tv={device.television}
             access={screen.access}
-            profiles={screen.back.profiles}
+            profiles={screen.back.profiles.filter((p) => !p.locked)}
+            viewers={screen.back.viewers.map((v) => v.person)}
             chosen={screen.back.chooser.person}
             back={back}
             open={(id) =>
@@ -2278,6 +2627,8 @@ function Finder() {
               ...(shelf.series ?? []),
             ]
         const explore = (filters: Filters) => discoverFilms(screen, filters)
+        const initialFilters = viewerFilters(viewers)
+        const applied = search?.filters ?? initialFilters
         if (
           device.television &&
           search?.editing &&
@@ -2290,8 +2641,8 @@ function Finder() {
               person={primary.person}
               page={search.results}
               otherFilters={search.otherFilters}
-              applied={search.filters}
-              apply={explore}
+              applied={titleFilters(search.filters, search.query)}
+              apply={(filters) => discoverFilms(screen, filters, false, true)}
               cancel={back}
             />
           )
@@ -2303,19 +2654,24 @@ function Finder() {
             return
           }
           setSelected(undefined)
-          if (query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
-            setScreen({ ...screen, search: { query, status: 'short' } })
+          if (query && query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
+            setScreen({
+              ...screen,
+              search: { ...search, filters: applied, query, status: 'short' },
+            })
             return
           }
-          const finish = beginSearch(screen, { query })
-          finish(
-            client
-              .search(attendees[0], query)
-              .then((films) => ({ query, films })),
-          )
+          explore(titleFilters(applied, query))
         }
         const unfinished = search ? [] : (shelf.unfinished ?? [])
-        const first = unfinished[0] ?? films[0]
+        const suggestionSelected =
+          column === undefined &&
+          !!selected &&
+          search?.results?.suggestions?.some((item) => item.id === selected)
+        const first = suggestionSelected
+          ? undefined
+          : (unfinished[0] ??
+            restoreCard(films, selected, selected ? column : 0))
         const view = (
           id?: string,
           episode?: Episode,
@@ -2362,13 +2718,23 @@ function Finder() {
           )
         }
         const resume = shelf.unfinished?.find((item) => item.id === film?.id)
+        const sendToPhone = phoneDestination(
+          household,
+          primary.person,
+          button,
+          network,
+        )
         if (film)
           return (
             <>
               {!device.television && (
                 <Choice quiet onPress={back}>
                   <Text className={link}>
-                    {search ? 'Voltar aos resultados' : 'Voltar ao catálogo'}
+                    {screen.fromSession
+                      ? 'Voltar à Sessão'
+                      : search
+                        ? 'Voltar aos resultados'
+                        : 'Voltar ao catálogo'}
                   </Text>
                 </Choice>
               )}
@@ -2418,28 +2784,34 @@ function Finder() {
                   )}
                 </FilmIdentity>
               </View>
-              {!device.television && film.kind !== 'show' && (
+              {afterFilm(playback, chooser.person, film.id) && (
+                <PlaybackResponse
+                  key={film.id + chooser.person}
+                  shelf={screen}
+                  film={film.id}
+                />
+              )}
+              <DownloadDestination client={client} viewer={viewers[0].name} />
+              {film.kind !== 'show' && (
                 <View className="gap-2">
                   <View className="flex-row flex-wrap gap-2">
-                    <Choice primary onPress={() => view(film.id)}>
-                      <Text className="text-title-s text-on-brand">
-                        {phoneAction(
-                          playback,
-                          chooser.person,
-                          film.id,
-                          shelf.unfinished,
-                        )}
-                      </Text>
-                    </Choice>
-                    {viewers.length > 1 && (
-                      <Text className={label}>
-                        Baixar para {viewers[0].name}
-                      </Text>
+                    {!device.television && (
+                      <Choice primary onPress={() => view(film.id)}>
+                        <Text className="text-title-s text-on-brand">
+                          {phoneAction(
+                            playback,
+                            chooser.person,
+                            film.id,
+                            shelf.unfinished,
+                          )}
+                        </Text>
+                      </Choice>
                     )}
                     <DownloadAction
                       client={client}
                       mode="single"
-                      title="Baixar"
+                      title={device.television ? 'Baixar nesta TV' : 'Baixar'}
+                      description={film.title + ' · ' + viewers[0].name}
                       key={film.id}
                       save={({ quality, cellular }) =>
                         afterDownload(
@@ -2461,6 +2833,9 @@ function Finder() {
                   </View>
                 </View>
               )}
+              {device.television &&
+                film.kind !== 'show' &&
+                sendToPhone(film.id)}
               {viewers.length > 1 && (
                 <View className="flex-row items-center gap-2">
                   <ProfileAvatar
@@ -2476,13 +2851,26 @@ function Finder() {
                   key={[film.id, ...attendees].join('/')}
                   viewers={viewers}
                   save={(ratings) =>
-                    client.watched(film.id, attendees, ratings)
+                    client
+                      .watched(film.id, attendees, ratings, film.title)
+                      .finally(() => setViewingRevision((r) => r + 1))
                   }
                 />
               )}
               {!device.television && film.kind !== 'show' && film.synopsis && (
-                <Text className="text-body-l text-fg">{film.synopsis}</Text>
+                <Text numberOfLines={6} className="text-body-l text-fg">
+                  {film.synopsis}
+                </Text>
               )}
+              {screen.viewers.length === 1 &&
+                viewers.length === 1 &&
+                primary.person === chooser.person && (
+                  <ViewingChoices
+                    key={primary.person + viewingRevision}
+                    person={primary.person}
+                    request={network}
+                  />
+                )}
               <TitleSections
                 title={film.title}
                 group={viewers.length > 1}
@@ -2493,8 +2881,14 @@ function Finder() {
                       key={JSON.stringify([film.id, ...attendees])}
                       viewers={viewers}
                       save={async (ratings) => {
-                        await client.watched(film.id, attendees, ratings)
+                        const result = await client.watched(
+                          film.id,
+                          attendees,
+                          ratings,
+                          film.title,
+                        )
                         setViewingRevision((revision) => revision + 1)
+                        return result
                       }}
                     />
                   )
@@ -2509,61 +2903,92 @@ function Finder() {
                 television={device.television}
                 open={(card) => setScreen({ ...screen, film: card })}
               >
-                {(viewerProgress) => (
+                {(viewerProgress, actions) => (
                   <>
-                    {film.kind === 'show' && (
+                    {film.kind === 'show' ? (
                       <ShowEpisodes
+                        paired={
+                          device.television
+                            ? (season, id) => sendToPhone(film.id, season, id)
+                            : undefined
+                        }
+                        lookupCode={screen.film?.lookupCode}
+                        reveal={(target) => {
+                          const view = scroll.current
+                          if (!view) return
+                          target.measureInWindow((_, top) =>
+                            view
+                              .getNativeScrollRef()
+                              ?.measureInWindow((_, origin) =>
+                                view.scrollTo({
+                                  y: Math.max(
+                                    0,
+                                    filmOffset.current + top - origin - 12,
+                                  ),
+                                }),
+                              ),
+                          )
+                        }}
                         key={film.id}
                         show={film.id}
                         seriesImage={film.backdrop || film.poster}
                         resume={resume}
-                        download={
-                          device.television
-                            ? undefined
-                            : (target) => (
-                                <DownloadAction
-                                  key={
+                        download={(target) => (
+                          <DownloadAction
+                            key={
+                              'episodes' in target
+                                ? target.number
+                                : target.episode
+                            }
+                            client={client}
+                            description={[
+                              film.title,
+                              viewers[0].name,
+                              ...('episodes' in target
+                                ? target.episodes
+                                : [target]
+                              ).map((item) => item.code),
+                            ].join(' · ')}
+                            mode={'episodes' in target ? 'season' : 'single'}
+                            title={
+                              'episodes' in target
+                                ? 'Baixar temporada ' + target.number
+                                : 'Baixar ' + target.code
+                            }
+                            short={
+                              'episodes' in target
+                                ? 'Baixar temporada inteira'
+                                : 'Baixar episódio'
+                            }
+                            save={async ({ quality, cellular }) => {
+                              const { person, name } = viewers[0]
+                              await afterDownload(
+                                () =>
+                                  client.downloadEpisodes(
+                                    viewers,
+                                    { ...film, household },
                                     'episodes' in target
-                                      ? target.number
-                                      : target.episode
-                                  }
-                                  client={client}
-                                  mode={
-                                    'episodes' in target ? 'season' : 'single'
-                                  }
-                                  title={
-                                    'episodes' in target
-                                      ? 'Baixar temporada ' + target.number
-                                      : 'Baixar ' + target.code
-                                  }
-                                  short="Baixar"
-                                  save={async ({ quality, cellular }) => {
-                                    const { person, name } = viewers[0]
-                                    await afterDownload(
-                                      () =>
-                                        client.downloadEpisodes(
-                                          viewers,
-                                          { ...film, household },
-                                          'episodes' in target
-                                            ? target.episodes
-                                            : [target],
-                                          quality,
-                                          cellular,
-                                        ),
-                                      () => library(person, name),
-                                    )
-                                  }}
-                                />
+                                      ? target.episodes
+                                      : [target],
+                                    quality,
+                                    cellular,
+                                  ),
+                                () => library(person, name),
                               )
-                        }
+                            }}
+                          />
+                        )}
                         profiles={profiles}
                         viewerProgress={viewerProgress}
-                        chooser={chooser.person}
+                        chooser={chooser}
+                        actions={actions}
                         initialAttendees={attendees}
                         play={(episode, attendees) =>
                           view(film.id, episode, attendees)
                         }
                       />
+                    ) : (
+                      actions
                     )}
                     {resume && cardInfo(resume).continuing && (
                       <Choice
@@ -2611,94 +3036,160 @@ function Finder() {
             </>
           )
         const find = () => openSearch(screen)
-        if (!search)
-          return (
-            <Catalog
-              key={screen.chooser.person}
-              personalSessions={
-                verifiedPerson === screen.chooser.person &&
-                screen.viewers.length === 1
-                  ? liveAccount.sessions
-                  : undefined
-              }
-              chooser={screen.chooser.name}
-              attendees={screen.viewers.map((v) => v.name)}
-              openSession={(id) => {
-                interrupt()
-                setScreen({
-                  kind: 'session',
-                  id,
-                  access: sessionAccess(screen.chooser.person),
-                  back: screen,
-                })
-              }}
-              dismissInvitation={
-                shelf.home?.invite && !skipped.includes(screen.chooser.person)
-                  ? () => skip((current) => [...current, screen.chooser.person])
-                  : undefined
-              }
-              recovery={
-                screen.recovery
-                  ? 'pending'
-                  : screen.failedShelves
-                    ? 'failed'
-                    : undefined
-              }
-              retry={() => {
-                const next = shelfFor(screen.viewers, screen.chooser)
-                setScreen({
-                  ...screen,
-                  failedShelves: false,
-                  recovery: shelfRecovery(next),
-                })
-              }}
-              selectedRow={selectedRow}
-              resume={(item, row) => {
-                setSelectedRow(row)
-                homeResume.mark(item.id)
-                view(
-                  item.id,
-                  shelf.unfinished?.find((f) => f.id === item.id)?.episode,
-                  attendees,
-                  item,
-                )
-              }}
-              shelf={shelf}
-              selected={selected}
-              tv={device.television}
-              select={(item, row) => {
-                setSelectedRow(row)
-                setSelected(item.id)
-                setScreen({ ...screen, film: item })
-              }}
-              menu={navigation(screen)}
-            />
+        if (!search) {
+          const shelfKey = pageKey(
+            'prateleiras',
+            screen.viewers.length === 1
+              ? { person: primary.person }
+              : { person: screen.chooser.person, attendees },
           )
+          const groupKey =
+            screen.viewers.length > 1
+              ? pageKey('sessao', { attendees })
+              : undefined
+          const kept = shelves.filter(
+            (item) => item.key === shelfKey || item.key === groupKey,
+          )
+          return (
+            <>
+              {kept.length > 0 && (
+                <Text className={label}>
+                  Salvo em {new Date(kept[0].savedAt).toLocaleString('pt-BR')}
+                </Text>
+              )}
+              {kept.some((item) => item.changed) &&
+                button('Atualizar Prateleiras', () => {
+                  clearShelves()
+                  setScreen({
+                    ...screen,
+                    recovery: shelfRecovery(
+                      shelfFor(screen.viewers, screen.chooser),
+                    ),
+                  })
+                })}
+              {screen.viewers.length === 1 && (
+                <ViewingChoices
+                  key={primary.person}
+                  person={primary.person}
+                  request={network}
+                />
+              )}
+              {!device.television && screen.viewers.length === 1 && (
+                <PhoneInbox
+                  receiver={receiver}
+                  key={primary.person}
+                  household={household}
+                  person={primary.person}
+                  name={primary.name}
+                  open={() => library(primary.person, primary.name)}
+                />
+              )}
+              <Catalog
+                key={screen.chooser.person}
+                personalSessions={
+                  verifiedPerson === screen.chooser.person &&
+                  screen.viewers.length === 1
+                    ? liveAccount.sessions
+                    : undefined
+                }
+                chooser={screen.chooser.name}
+                attendees={screen.viewers.map((v) => v.name)}
+                openSession={(id) => {
+                  void open(
+                    async () => ({
+                      kind: 'session',
+                      id,
+                      access: await sessionAccess(screen),
+                      back: screen,
+                    }),
+                    { shape: 'list', tab: 'today' },
+                  )
+                }}
+                dismissInvitation={
+                  shelf.home?.invite && !skipped.includes(screen.chooser.person)
+                    ? () =>
+                        skip((current) => [...current, screen.chooser.person])
+                    : undefined
+                }
+                recovery={
+                  screen.recovery
+                    ? 'pending'
+                    : screen.failedShelves
+                      ? 'failed'
+                      : undefined
+                }
+                retry={() => {
+                  const next = shelfFor(screen.viewers, screen.chooser)
+                  setScreen({
+                    ...screen,
+                    failedShelves: false,
+                    recovery: shelfRecovery(next),
+                  })
+                }}
+                offset={shelfOffset}
+                saveOffset={saveOffset}
+                selectedRow={selected ? selectedRow : undefined}
+                resume={(item, row) => {
+                  setSelectedRow(row)
+                  homeResume.mark(item.id)
+                  view(
+                    item.id,
+                    shelf.unfinished?.find((f) => f.id === item.id)?.episode,
+                    attendees,
+                    item,
+                  )
+                }}
+                shelf={shelf}
+                selected={selected}
+                tv={device.television}
+                select={(item, row) => {
+                  setSelectedRow(row)
+                  setSelected(item.id)
+                  setScreen({ ...screen, film: item })
+                }}
+                menu={navigation(screen)}
+              />
+            </>
+          )
+        }
         const person = screen.viewers[0].person
         const savedKey = search.filters
-          ? pageKey('explorar', { person, filters: search.filters }, true)
-          : pageKey('buscar', { person, query: search.query.trim() }, true)
+          ? pageKey('explorar', { person, filters: search.filters })
+          : pageKey('buscar', { person, query: search.query.trim() })
         const kept =
           search.films && snapshot?.key === savedKey ? snapshot : undefined
         const retry = () =>
           search.filters ? explore(search.filters) : submit(search.query)
-        const entry = searchEntry(search, device.television)
+        const entry = selected
+          ? 'field'
+          : searchEntry(search, device.television)
+        const highlight = preferredHighlight(
+          search.results?.chrome,
+          selected ? undefined : search.highlight,
+          device.television,
+        )
         const filters = search.filters
+        const rater = screen.viewers.find(
+          (v) => v.person === chooser.person && !v.locked,
+        )
+        const rating =
+          rater && search.rating?.person === rater.person
+            ? search.rating
+            : undefined
+        const rate = (film?: Film) => {
+          if (!rater || !search) return
+          setScreen({
+            ...screen,
+            search: { ...search, rating: { person: rater.person, film } },
+          })
+        }
         const suggestions = search.results?.suggestions
         const shortcut =
           suggestions && otherKind(suggestions, filters?.tipo === 'serie')
         const type = (query: string) => {
-          discoverFilms(
-            screen,
-            galleryText(
-              filters ??
-                (attendees.length > 1
-                  ? { grupo: attendees.slice(1).join(',') }
-                  : {}),
-              query,
-            ),
-            query,
-          )
+          discoverFilms(screen, galleryText(applied, query), false, false, {
+            text: query,
+          })
         }
         const messages = (
           <>
@@ -2718,12 +3209,27 @@ function Finder() {
             )}
           </>
         )
-        const openResult = (item: Film) => {
+        const rememberResult = (item: Film) => {
+          const index = films.indexOf(item)
+          rememberColumn(index < 0 ? undefined : index)
           setSelected(item.id)
-          setScreen({ ...screen, film: item })
+        }
+        const openResult = (item: Film) => {
+          rememberResult(item)
+          if (rating) return rate(item)
+          setScreen({
+            ...screen,
+            film: item,
+            search: {
+              ...search,
+              focusSearch: false,
+              fromHome: false,
+              query: search.query || applied.q || '',
+            },
+          })
         }
         const playResult = (item: Film) => {
-          setSelected(item.id)
+          rememberResult(item)
           view(
             item.id,
             shelf.unfinished?.find((f) => f.id === item.id)?.episode,
@@ -2827,7 +3333,12 @@ function Finder() {
                       <SearchField field={field} start={entry === 'focus'} />
                     </View>
                     <Choice
-                      preferred={!films.length && !!field.value}
+                      preferred={
+                        !highlight &&
+                        !suggestionSelected &&
+                        !films.length &&
+                        !!field.value
+                      }
                       primary
                       onPress={() => field.search()}
                     >
@@ -2850,13 +3361,22 @@ function Finder() {
                   {suggestions.map((item) => (
                     <View key={item.id}>
                       <Choice
+                        accessibilityLabel={cardLabel(
+                          withProgress(item, shelf.unfinished ?? []),
+                        )}
                         card
                         width={cardWidth}
-                        preferred={device.television && selected === item.id}
-                        onPress={() => {
-                          setSelected(item.id)
-                          setScreen({ ...screen, film: item })
-                        }}
+                        preferred={
+                          device.television &&
+                          suggestionSelected &&
+                          selected === item.id
+                        }
+                        restore={
+                          !device.television &&
+                          suggestionSelected &&
+                          selected === item.id
+                        }
+                        onPress={() => openResult(item)}
                       >
                         <TitleCard
                           film={item}
@@ -2901,6 +3421,49 @@ function Finder() {
                 <Text accessibilityRole="header" className={heading}>
                   Explorar
                 </Text>
+                {rater && !search.status && (
+                  <Choice
+                    selected={!!rating}
+                    onPress={() => (rating ? back() : rate())}
+                  >
+                    <Text className={label}>
+                      {rating ? 'Concluir' : 'Dar notas'} · {rater.name}
+                    </Text>
+                  </Choice>
+                )}
+                {rater && rating?.film && (
+                  <GridRating
+                    key={JSON.stringify([rater.person, rating.film.id])}
+                    profile={rater}
+                    film={rating.film}
+                    client={liveClient}
+                    close={(value) => {
+                      const id = rating.film?.id
+                      const update = (item: Film) =>
+                        item.id === id && value !== undefined
+                          ? { ...item, seen: value }
+                          : item
+                      setScreen((current) =>
+                        current !== screen
+                          ? current
+                          : {
+                              ...screen,
+                              search: {
+                                ...search,
+                                rating: { person: rater.person },
+                                films: search.films?.map(update),
+                                results: search.results && {
+                                  ...search.results,
+                                  films: search.results.films.map(update),
+                                  suggestions:
+                                    search.results.suggestions?.map(update),
+                                },
+                              },
+                            },
+                      )
+                    }}
+                  />
+                )}
                 {status?.notice && (
                   <Text className={label}>{status.notice}</Text>
                 )}
@@ -2910,15 +3473,34 @@ function Finder() {
                     <ExploreChips
                       chrome={search.results.chrome}
                       filters={search.filters}
-                      apply={explore}
+                      highlight={highlight}
+                      apply={(next, key) =>
+                        discoverFilms(
+                          screen,
+                          titleFilters(
+                            applied.tipo === next.tipo
+                              ? next
+                              : switchGallery(applied, search.otherFilters),
+                            search.query,
+                          ),
+                          false,
+                          true,
+                          { highlight: key },
+                        )
+                      }
                       more={() =>
                         setScreen({
                           ...screen,
-                          search: { ...search, editing: true },
+                          search: {
+                            ...search,
+                            editing: true,
+                          },
                         })
                       }
                       television={device.television}
-                      preferred={!films.length}
+                      preferred={
+                        !highlight && !suggestionSelected && !films.length
+                      }
                     />
                   </>
                 ) : (
@@ -2928,7 +3510,10 @@ function Finder() {
                       onPress={() =>
                         setScreen({
                           ...screen,
-                          search: { ...search, editing: true },
+                          search: {
+                            ...search,
+                            editing: true,
+                          },
                         })
                       }
                     >
@@ -2946,6 +3531,14 @@ function Finder() {
                 )}
               </>
             )}
+            {search.results &&
+              !search.status &&
+              search.query === applied.q &&
+              canExpand(applied, search.results) && (
+                <Choice onPress={() => explore(catalogSearch(applied))}>
+                  <Text className={label}>Buscar em todo o catálogo</Text>
+                </Choice>
+              )}
             {messages}
             <Shelf
               films={films}
@@ -2953,16 +3546,18 @@ function Finder() {
               card={(item) => (
                 <View key={item.id}>
                   <Choice
-                    card
-                    width={cardWidth}
                     accessibilityLabel={cardLabel(
                       withProgress(item, shelf.unfinished ?? []),
                     )}
-                    // The D-pad starts on a card; a phone keeps the search
-                    // and the chips in view, and its scroll comes back alone.
+                    card
+                    width={cardWidth}
+                    restore={
+                      !device.television && !!selected && item.id === first?.id
+                    }
                     preferred={
                       device.television &&
-                      item.id === (selected ?? first?.id) &&
+                      !highlight &&
+                      item.id === first?.id &&
                       !unfinished.some((film) => film.id === item.id)
                     }
                     onPress={() => openResult(item)}
@@ -3035,12 +3630,6 @@ function Finder() {
     television: device.television,
     catalog,
   })
-  function sessionAccess(person: string) {
-    return verifiedPerson === person
-      ? personalSessions(account, client)
-      : casaSessions(client, person)
-  }
-
   function navigation(shell: ShelfScreen) {
     const { chooser } = shell
     const go = {
@@ -3054,9 +3643,14 @@ function Finder() {
         )
       },
       sessions: () => {
-        const access = sessionAccess(chooser.person)
-        interrupt()
-        setScreen({ kind: 'sessions', access, back: shell })
+        void open(
+          async () => ({
+            kind: 'sessions',
+            access: await sessionAccess(shell),
+            back: shell,
+          }),
+          { shape: 'list', tab: 'today' },
+        )
       },
       friends: () => {
         interrupt()
@@ -3141,7 +3735,9 @@ function Finder() {
           : undefined
       }
       household={household}
-      person={shelfShell.viewers[0].person}
+      key={shelfShell.chooser.person}
+      person={shelfShell.chooser.person}
+      viewer={shelfShell.chooser.name}
     />
   )
   const standalone = catalog || tvSearch
@@ -3152,11 +3748,15 @@ function Finder() {
       keyboardShouldPersistTaps="handled"
       ref={scroll}
       onScroll={
-        page === 'search'
+        page === 'film'
           ? (event) => {
-              offset.current = event.nativeEvent.contentOffset.y
+              filmOffset.current = event.nativeEvent.contentOffset.y
             }
-          : undefined
+          : page === 'search'
+            ? (event) => {
+                offset.current = event.nativeEvent.contentOffset.y
+              }
+            : undefined
       }
       key={device.television ? page : screen.kind}
       className="bg-canvas"
@@ -3197,6 +3797,21 @@ function Finder() {
           system) === 'dark'
       }
     >
+      {invitation.start !== null && (
+        <InvitationScreen
+          key={invitation.start}
+          initial={invitation.start}
+          origin={device.origin}
+          send={(data) =>
+            device
+              .call('convite', JSON.stringify(data))
+              .then((raw) => JSON.parse(raw))
+          }
+          tv={device.television}
+          posterWidth={cardWidth}
+          exit={invitation.exit}
+        />
+      )}
       {remote}
       {phone &&
         screen.kind === 'shelf' &&
@@ -3280,8 +3895,13 @@ function Finder() {
                   person={screen.viewers[0].person}
                   page={screen.search.results}
                   otherFilters={screen.search.otherFilters}
-                  applied={screen.search.filters}
-                  apply={(filters) => discoverFilms(screen, filters)}
+                  applied={titleFilters(
+                    screen.search.filters,
+                    screen.search.query,
+                  )}
+                  apply={(filters) =>
+                    discoverFilms(screen, filters, false, true)
+                  }
                   cancel={back}
                 />
               </View>
@@ -3291,25 +3911,94 @@ function Finder() {
     </Palette>
   )
 }
+function PlaybackResponse({
+  shelf,
+  film,
+}: {
+  shelf: ShelfScreen
+  film: string
+}) {
+  const [match, setMatch] = useState<{ access: SessionAccess; id: string }>()
+  useEffect(() => {
+    let active = true
+    async function find() {
+      const access = shelf.fromSession?.access ?? (await sessionAccess(shelf))
+      const id =
+        shelf.fromSession?.id ??
+        (await access.sessions()).find((s) => !s.told && s.film === film)?.id
+      if (active && id) setMatch({ access, id })
+    }
+    void find().catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [shelf, film])
+  return match ? (
+    <TellSession access={match.access} session={match.id} film={film} />
+  ) : null
+}
+
+/** Use the signed-in phone account or the selected Casa profile. */
+async function sessionAccess(shelf: ShelfScreen): Promise<SessionAccess> {
+  return viewerSessions(
+    account,
+    client,
+    shelf.chooser.person,
+    device.television ? undefined : liveAccount,
+  )
+}
+
 /** When a kept page was saved, while the server does not answer; a newer
  * page reads the screen again, and a refused Casa starts over (#2152). */
 function useKeptPages(reread: () => Promise<void>, refused: () => void) {
   const [offline, setOffline] = useState<string>()
+  const [shelves, setShelves] = useState<
+    { key: string; savedAt: string; changed?: boolean }[]
+  >([])
+  const clearShelves = useCallback(() => setShelves([]), [])
   useEffect(() => {
     return pages.listen((event) => {
       if (event.kind === 'offline') setOffline(event.savedAt)
+      if (
+        event.kind === 'refused' ||
+        event.kind === 'revoked' ||
+        event.kind === 'profiles'
+      ) {
+        setOffline(undefined)
+        clearShelves()
+      }
+      if (
+        device.television &&
+        'key' in event &&
+        /^(prateleiras|sessao):/.test(event.key)
+      ) {
+        if (event.kind === 'saved')
+          setShelves((previous) =>
+            [event, ...previous.filter((row) => row.key !== event.key)].slice(
+              0,
+              2,
+            ),
+          )
+        if (event.kind === 'fresh')
+          setShelves((previous) =>
+            previous.map((row) =>
+              row.key === event.key ? { ...row, changed: true } : row,
+            ),
+          )
+      }
       if (event.kind === 'online') setOffline(undefined)
       if (event.kind === 'revoked' && !event.key.startsWith('conta:')) refused()
       if (
         event.kind === 'fresh' &&
         !event.key.startsWith('conta:') &&
-        (device.television || /^(prateleiras|sessao):/.test(event.key))
+        !device.television &&
+        /^(prateleiras|sessao):/.test(event.key)
       )
         void reread()
       if (event.kind === 'refused' && !event.personal) refused()
     })
-  }, [reread, refused])
-  return offline
+  }, [reread, refused, clearShelves])
+  return { offline, shelves, clearShelves }
 }
 
 /** The shelves she last saw with these people, kept for this run (#2148). */
@@ -3324,7 +4013,7 @@ async function shelfFor(viewers: Profile[], chooser: Profile) {
     title: 'Sem filmes nas Prateleiras',
     films: [],
   }
-  lastShelves.remember(people, chooser.person, shelf)
+  if (!device.television) lastShelves.remember(people, chooser.person, shelf)
   return shelf
 }
 
@@ -3422,9 +4111,7 @@ function useFilterLabel(
         : null
   return limited || total == null
     ? 'Aplicar filtros'
-    : 'Aplicar filtros · ' +
-        total +
-        (total === 1 ? ' resultado' : ' resultados')
+    : 'Aplicar filtros · ' + resultCount(total)
 }
 
 function FiltersPanel({

@@ -680,7 +680,9 @@ export function ProfileFilm({ item }: { item: Film }) {
           }}
         />
       </div>
-      {item.kind !== 'show' && item.synopsis && <p>{item.synopsis}</p>}
+      {item.kind !== 'show' && item.synopsis && (
+        <p className="line-clamp-5">{item.synopsis}</p>
+      )}
     </>
   )
 }
@@ -688,7 +690,9 @@ export function ProfileFilm({ item }: { item: Film }) {
 export function ProfileShelf({
   films,
   href,
+  rate,
 }: {
+  rate?: (film: Film) => void
   films: readonly Film[]
   href?: (id: string) => string
 }) {
@@ -703,7 +707,16 @@ export function ProfileShelf({
         </ol>
       )}
       card={(f, priority) =>
-        href ? (
+        rate ? (
+          <button
+            type="button"
+            className="w-full text-left"
+            onClick={() => rate(f)}
+            aria-label={cardLabel(f)}
+          >
+            <FinderCard film={f} priority={priority} />
+          </button>
+        ) : href ? (
           <a data-reload href={href(f.id)} aria-label={cardLabel(f)}>
             <FinderCard film={f} priority={priority} />
           </a>

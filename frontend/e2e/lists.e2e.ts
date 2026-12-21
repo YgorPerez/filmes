@@ -55,6 +55,8 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await page.getByRole('link', { name: 'Suas Listas' }).click()
   await expect(page).toHaveURL(/\/listas$/)
   await reactHydrated(page.getByRole('textbox', { name: 'Título' }))
+  await expect(page.getByText(`Criando como ${dona.name}`)).toBeVisible()
+  await snap(page, info, 'create')
   await page.getByRole('textbox', { name: 'Título' }).fill('Faróis e marés')
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
@@ -99,6 +101,14 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     '3ºMaré Baixa (2015)',
   ])
 
+  await page.goto('/listas/' + id)
+  await expect(page.getByText(`Editando como ${dona.name}`)).toBeVisible()
+  await expect(editorFilms(page)).toHaveText([
+    /Cidade de Vidro/,
+    /O Farol de Areia/,
+    /Maré Baixa/,
+  ])
+  await snap(page, info, 'editor')
   const visitor = await browser.newContext({
     viewport: page.viewportSize(),
     isMobile: info.project.name === 'mobile',
@@ -153,6 +163,17 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     await expect(rita.getByRole('radio', { name: /^Privada/ })).toBeChecked()
     await expect(editorFilms(rita)).toHaveCount(3)
     expect(rita.url()).not.toContain(encodeURIComponent(id))
+    await reactHydrated(page.getByRole('textbox', { name: 'Título' }))
+    await page.getByRole('radio', { name: /^Privada/ }).check()
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+    await expect(notice(page).filter({ hasText: 'Lista salva.' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('radio', { name: /^Privada/ })).toBeChecked()
+    for (const reader of [anonymous, rita]) {
+      const refused = await reader.goto(`/u/${dona.slug}/lista/${id}`)
+      expect(refused?.status()).toBe(404)
+      expect(await reader.content()).not.toContain('O farol no fim.')
+    }
   } finally {
     await visitor.close()
     await copier.close()
@@ -248,7 +269,7 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await snap(page, info, 'list-editor-rows')
 })
 
-test('creating and deleting a private list offline waits for explicit send', async ({
+test('creating and deleting a private list offline synchronizes on reconnect', async ({
   page,
   context,
 }, info) => {
@@ -264,17 +285,17 @@ test('creating and deleting a private list offline waits for explicit send', asy
     await expect(retry).toBeVisible()
     await snap(page, info, shot)
     await context.setOffline(false)
-    await page.reload()
-    await retry.click()
+    await expect(retry).toHaveCount(0)
+    await page.goto('/listas')
   }
   await reactHydrated(title)
   await title.fill('No inverno')
   await offline('Criar Lista', 'lista-criar-pendente')
-  await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
+  await page.getByRole('link', { name: /^No inverno/ }).click()
   await reactHydrated(title)
   await expect(title).toHaveValue('No inverno')
   await page.getByText('Excluir esta Lista').click()
   await offline('Excluir de vez', 'lista-excluir-pendente')
-  await expect(page).toHaveURL(/\/listas\?feito=excluida$/)
+  await expect(page).toHaveURL(/\/listas$/)
   await expect(page.getByRole('link', { name: 'No inverno' })).toHaveCount(0)
 })

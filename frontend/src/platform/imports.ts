@@ -1,6 +1,9 @@
+import { attendeesOf, filmOf } from './session-selection'
 import {
   exportFilmList,
   exportRatings,
+  previewImport,
+  type ImportItem,
   type Engine,
   type ExportFormat,
   type ExportResult,
@@ -45,11 +48,6 @@ import {
   recordedFeedback,
   requestToday,
   sessionGuests,
-  sessionVersions,
-  shownFilms,
-  tonightOf,
-  yamlToJson,
-  type YamlMapping,
 } from '@filmes/engine'
 import {
   exportPath,
@@ -124,7 +122,6 @@ import { fromThisSite, serverEnv, requestAccount } from './server-env'
 import {
   resolveSessionLink,
   type LinkPerson,
-  attendeeSlugs,
   cardsById,
   quickReactionKey,
   quickReactionSigned,
@@ -418,6 +415,11 @@ const entryOf = (item: DetailedQueueItem): QueueEntry => ({
 /** What an import or a removal did, for the page's notice. */
 export type ImportDone = {
   notice: ImportNotice
+  unresolvedShows?: number
+  unresolvedEpisodes?: number
+  matched?: number
+  unmatched?: string[]
+  queue?: readonly ImportItem[]
   /** Fatos that came in (or went, for a removal). */
   facts: number
   /** What her Notas list sees (#274): films with a first Nota, films seen
@@ -529,26 +531,63 @@ async function queueOf(run: Run): Promise<Outcome<QueuePage>> {
 const filed = (
   notice: ImportNotice,
   r: {
+    matched?: number
+    resolved?: Readonly<Record<string, number>>
+    outsideCatalog?: readonly { film: string; title: string | null }[]
+    unresolved?: readonly {
+      name: string | null
+      imdb: string | null
+      tmdb: string | null
+    }[]
+    queue?: readonly ImportItem[]
     newFile: boolean
     newFacts: Readonly<Record<string, number>>
     changes: TasteChange
   },
 ): ImportDone => ({
+  ...(r.matched !== undefined
+    ? { matched: r.matched }
+    : r.resolved && { matched: sum(r.resolved) }),
+  ...(r.outsideCatalog && {
+    unmatched: r.outsideCatalog.map((item) => item.title ?? item.film),
+  }),
+  ...(r.unresolved && {
+    unmatched: r.unresolved.map(
+      (item) => item.name ?? item.imdb ?? item.tmdb ?? 'Sem título',
+    ),
+  }),
+  ...(r.queue && { queue: r.queue }),
   notice: r.newFile ? notice : 'repetido',
   ...counted(r.newFacts, r.changes),
 })
 
-/** An import or a removal on the Pessoa's files, as `author`. */
+/** Finder previews and applies through the same readers as the web forms. */
+export function finderFile(
+  engine: Engine,
+  person: string,
+  action: ImportRun,
+  author: Author,
+  preview: boolean,
+) {
+  const run: Run = preview
+    ? (effect) => engine.run(previewImport(effect))
+    : engine.run
+  return runImport(run, person, action, author, true)
+}
+
 function runImport(
   run: Run,
   person: string,
   action: ImportRun,
   author: Author,
+  reportFile = false,
 ): Promise<Outcome<ImportDone>> {
   switch (action.kind) {
     case 'letterboxd':
       return map(
-        run(importLetterboxd({ person, ...upload(action), author })),
+        run(
+          importLetterboxd({ person, ...upload(action), reportFile, author }),
+        ),
         (r) => filed('letterboxd', r),
       )
     case 'rss':
@@ -558,17 +597,19 @@ function runImport(
       )
     case 'trakt':
       return map(
-        run(importTrakt({ person, ...upload(action), author })),
+        run(importTrakt({ person, ...upload(action), reportFile, author })),
         (r) => ({
           ...filed('trakt', r),
           outside: r.unresolved.length,
           shows: sum(r.newShowFacts),
           episodes: r.episodes.new,
+          unresolvedShows: r.shows.unresolved.length,
+          unresolvedEpisodes: r.episodes.unresolved.length,
         }),
       )
     case 'imdb':
       return map(
-        run(importImdb({ person, ...upload(action), author })),
+        run(importImdb({ person, ...upload(action), reportFile, author })),
         (r) => ({
           ...filed('imdb', r),
           outside: r.outsideCatalog.length,
@@ -576,7 +617,7 @@ function runImport(
       )
     case 'simkl':
       return map(
-        run(importSimkl({ person, ...upload(action), author })),
+        run(importSimkl({ person, ...upload(action), reportFile, author })),
         (r) => ({
           ...filed('simkl', r),
           outside: r.unresolved.length,
@@ -597,17 +638,19 @@ function runImport(
       )
     case 'tvtime':
       return map(
-        run(importTvTime({ person, ...upload(action), author })),
+        run(importTvTime({ person, ...upload(action), reportFile, author })),
         (r) => ({
           ...filed('tvtime', r),
           outside: r.outsideCatalog.length,
           shows: r.newShowFacts.watchlist,
           episodes: r.episodes.new,
+          unresolvedShows: r.shows.unresolved.length,
+          unresolvedEpisodes: r.episodes.unresolved.length,
         }),
       )
     case 'netflix':
       return map(
-        run(importNetflix({ person, ...upload(action), author })),
+        run(importNetflix({ person, ...upload(action), reportFile, author })),
         (r) => ({ ...filed('netflix', r), series: r.series }),
       )
     case 'csv':
@@ -616,6 +659,7 @@ function runImport(
           importMappedCsv({
             person,
             ...upload(action),
+            reportFile,
             mapping: action.mapping,
             author,
           }),
@@ -1402,20 +1446,6 @@ export async function quickReactionLink(
     : new URL(quickReactionHome(session, person, chave), origin).href
 }
 
-/** The film the Session is about, as the Lembrete has it: the Feedback's
- * (null for "não vimos nada"), or tonight's once confirmed. */
-function filmOf(front: YamlMapping): { id: string; title: string } | null {
-  const tonight = tonightOf(front)
-  if (tonight !== null)
-    return tonight.confirmed ? { id: tonight.film, title: tonight.title } : null
-  const chosen = yamlToJson(front.get('chosen') ?? null)
-  if (typeof chosen !== 'string' || chosen === '') return null
-  const shown = sessionVersions(front)
-    .flatMap(shownFilms)
-    .find((film) => film.id === chosen)
-  return { id: chosen, title: shown?.title ?? chosen }
-}
-
 /** The link, checked: the Session, her place among its Presentes, whether
  * she is a Dono and the film; null for a refused key or a Session the
  * link no longer opens. */
@@ -1436,7 +1466,7 @@ async function resolve(
   ])
   if (read.exitCode !== 0 || people.exitCode !== 0) return null
   const front = read.output.frontmatter
-  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  const attendees = attendeesOf(front)
   const her = people.output.find((p) => p.slug === person)
   if (!attendees.includes(person) || her === undefined) return null
   return {

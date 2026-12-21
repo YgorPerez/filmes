@@ -4,7 +4,12 @@
 
 import { editQueue, type Edit, type Answer } from './edits.ts'
 import { FEED_ITEM } from './feed-words.ts'
-import { statsOf } from './personal-stats.ts'
+import {
+  reviewOf,
+  householdStatsOf,
+  type ReviewTarget,
+  statsOf,
+} from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
 import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
@@ -29,9 +34,20 @@ import type {
 } from './social-views.ts'
 
 /** A Sessão in a list (#2172). */
-export type SessionListed = { id: string; date: string; active?: string[] }
+export type SessionListed = {
+  id: string
+  date: string
+  active?: string[]
+  told?: boolean
+  film?: string
+}
 
-type SessionAction = 'sessao-votar' | 'sessao-hoje' | 'sessao-pedir'
+type SessionAction =
+  | 'sessao-contar'
+  | 'sessao-editar'
+  | 'sessao-votar'
+  | 'sessao-hoje'
+  | 'sessao-pedir'
 
 export type PersonalPairing = { code: string; url: string }
 
@@ -73,8 +89,9 @@ export type ShowProgress = {
   next: string | null
 }
 
-export function personalClient(request: Request) {
+export function personalClient(request: Request, origin = '') {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
+  const listeners = new Set<(author: string, sent: number) => void>()
   async function signedIn() {
     const state = await request('conta', { op: 'estado' })
     return (
@@ -89,6 +106,23 @@ export function personalClient(request: Request) {
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
   return {
+    onSync(listener: (author: string, sent: number) => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    async reconnect() {
+      const author = await this.reader()
+      if (!author) return
+      const sent = await this.edits(author).sync()
+      if (author !== (await this.reader())) {
+        for (const listener of listeners) listener(author, 0)
+        return
+      }
+      for (const listener of listeners) listener(author, sent)
+    },
+    origin,
     async reader() {
       return ((await request('conta', { op: 'leitor' })) as { person?: string })
         .person
@@ -126,6 +160,7 @@ export function personalClient(request: Request) {
         }
       }
       return {
+        sync: () => queue.sync(person, send),
         pending: () => queue.pending(person),
         discard: (id?: string) => queue.discard(person, id),
         retry: (edit: Edit) => queue.retry(edit, send),
@@ -154,12 +189,29 @@ export function personalClient(request: Request) {
           (v.next === null || typeof v.next === 'string'),
       )
     },
-    async markThrough(this: void, show: string, person: string, upTo: string) {
+    async removeEpisode(this: void, person: string, episode: string) {
+      shaped<{ ok: boolean }>(
+        await request('conta', {
+          op: 'agir',
+          path: 'marcar',
+          body: { person, remove: episode },
+        }),
+        'remove episode',
+        (v) => v.ok === true,
+      )
+    },
+    async markThrough(
+      this: void,
+      show: string,
+      person: string,
+      upTo: string,
+      requestId?: string,
+    ) {
       return shaped<{ ok: boolean; undo: string | null }>(
         await request('conta', {
           op: 'agir',
           path: 'marcar',
-          body: { show, person, upTo },
+          body: { show, person, upTo, requestId },
         }),
         'mark',
         (v) => v.ok && (v.undo === null || typeof v.undo === 'string'),
@@ -210,18 +262,60 @@ export function personalClient(request: Request) {
           typeof view.profile?.handle === 'string' && Array.isArray(view.lists),
       )
     },
-    async history(this: void, before?: string | null, of?: string | null) {
+    async history(
+      this: void,
+      before?: string | null,
+      of?: string | null,
+      asFollower = false,
+    ) {
       return shaped<HistoryView>(
-        await read('historico', { antes: before, de: of }),
+        await read('historico', {
+          antes: before,
+          de: of,
+          como: asFollower && 'seguidor',
+        }),
         'history',
         (page) => isPage(page) && typeof page.total === 'number',
       )
     },
-    /** Her Estatísticas of a year, or of all time without one (#2113). */
-    async stats(this: void, year?: number | null) {
-      return statsOf(
-        await read('estatisticas', { ano: year ? String(year) : null }),
+    /** A private review. Only the address for recipients may leave this device. */
+    async review(this: void, target: ReviewTarget) {
+      return reviewOf(
+        await read('estatisticas', {
+          ano: String(target.year),
+          retrospectiva: '1',
+          ...('person' in target
+            ? { p: target.person }
+            : { casa: target.household }),
+        }),
+        target,
       )
+    },
+    async householdStats(this: void, household: string, year: number | null) {
+      return householdStatsOf(
+        await read('estatisticas', {
+          casa: household,
+          ano: year === null ? null : String(year),
+        }),
+        household,
+        year,
+      )
+    },
+    /** Her Estatísticas of a year, or of all time without one (#2113). */
+    async stats(this: void, year?: number | null, people?: string[]) {
+      return statsOf(
+        await read('estatisticas', {
+          p: people?.join(','),
+          ano: year ? String(year) : null,
+        }),
+      )
+    },
+    async listFilms(this: void, query: string) {
+      const result = (await read('lista-filmes', { q: query })) as {
+        films: { id: string; title: string; year: number | null }[]
+      }
+      if (!Array.isArray(result.films)) throw new Error('Invalid films')
+      return result.films
     },
     /** Her Listas, or with `of` the ones of that Perfil she may see. */
     async lists(this: void, of?: string | null) {
@@ -331,6 +425,13 @@ export function personalClient(request: Request) {
     },
     /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
      * one-use link with her token and opens it, so the link never reaches JS. */
+    importFile(person: string, input: Record<string, unknown>) {
+      return request('conta', {
+        op: 'agir',
+        path: 'importar',
+        body: { ...input, person },
+      })
+    },
     async openSite(this: void, path: SitePath) {
       await request('conta', { op: 'site', path })
     },

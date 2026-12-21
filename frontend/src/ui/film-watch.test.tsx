@@ -9,7 +9,9 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { FilmPlayer } from './film-watch'
+import { EpisodeMenu } from './finder-player-menu'
+import { playerEpisodes } from '@filmes/finder/player-options'
+import { FilmPlayer, AfterFilm } from './film-watch'
 
 afterEach(() => {
   cleanup()
@@ -59,6 +61,18 @@ it('names the failed episode and links to playback settings when no source match
     .setup()
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
   expect(resolve).toHaveBeenCalledTimes(2)
+})
+
+it('offers the chosen film without submitting and lets the viewer dismiss it', async () => {
+  const send = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', send)
+  const user = userEvent.setup()
+  render(<AfterFilm {...film} responseSession="evening" />)
+  const link = screen.getByRole('link', { name: 'Contar como foi' })
+  expect(link.getAttribute('href')).toBe('/sessoes/evening/contar')
+  await user.click(screen.getByRole('button', { name: 'Agora não' }))
+  expect(screen.queryByRole('link', { name: 'Contar como foi' })).toBeNull()
+  expect(send).not.toHaveBeenCalled()
 })
 
 const film = {
@@ -478,6 +492,48 @@ it('keeps file failures from parallel reads through an outage and an explicit re
   expect(history[2]).toEqual(['bad', 'dead'])
 })
 
+it('confirms the named phone, viewer and title before requesting a download', async () => {
+  const user = userEvent.setup()
+  const preview = {
+    name: 'Bruno',
+    phones: [{ id: 'abc', name: 'Pixel · ABC' }],
+    items: [{ id: film.film, title: film.details.title, reports: [] }],
+  }
+  const request = vi
+    .fn<(url: string, options: { body: string }) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ ...preview, phones: [] }))
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockRejectedValueOnce(new Error('lost reply'))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...preview,
+        items: [
+          {
+            ...preview.items[0],
+            reports: [{ device: 'abc', status: 'requested' }],
+          },
+        ],
+      }),
+    )
+  vi.stubGlobal('fetch', request)
+  render(<FilmPlayer {...film} />)
+  await user.click(screen.getByText('Baixar no celular'))
+  await user.click(await screen.findByText('Atualizar pedidos'))
+  expect(screen.getByText('Download para Bruno')).toBeTruthy()
+  expect(screen.getByText(film.details.title)).toBeTruthy()
+  await user.click(screen.getByText('Enviar para Pixel · ABC'))
+  await user.click(await screen.findByText('Consultar pedidos'))
+  expect(await screen.findByText(/Pedido enviado/)).toBeTruthy()
+  expect(screen.queryByText(/Disponível offline/)).toBeNull()
+  expect(
+    request.mock.calls.filter(
+      ([, options]) =>
+        (JSON.parse(options.body) as { destination?: string }).destination ===
+        'abc',
+    ),
+  ).toHaveLength(1)
+})
+
 it.each(['restricted', 'missing', 'unreadable'])(
   'keeps searching after a %s first file, ambiguous audio and a missing German track',
   async (first) => {
@@ -604,6 +660,44 @@ it('ignores late media events after cancellation and a newer source choice', asy
   expect(result.current.replacement?.source.next).toBe(3)
   await act(async () => latest.check(document.createElement('video')))
   expect(result.current.source?.next).toBe(3)
+})
+
+it('browses seasons without advancing and only plays an available pick', async () => {
+  const user = userEvent.setup()
+  const advance = vi.fn<(id: string) => void>()
+  const close = vi.fn<() => void>()
+  const source = playerEpisodes(
+    [
+      { episode: 'one', season: 1, number: 1, code: 'T1E1', title: 'Início' },
+      { episode: 'two', season: 1, number: 2, code: 'T1E2', title: 'Verão' },
+      {
+        episode: 'three',
+        season: 2,
+        number: 1,
+        code: 'T2E1',
+        title: 'Inverno',
+      },
+    ],
+    2,
+    1,
+    (_, n) => n === 2,
+  )
+  render(<EpisodeMenu source={source} advance={advance} onClose={close} />)
+  expect(document.activeElement?.textContent).toContain('T2E1')
+  const selector = screen.getByRole('combobox', { name: 'Temporada' })
+  await user.selectOptions(selector, '1')
+  expect(screen.queryByText(/T2E1/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: /T1E1.*Indisponível/ }))
+  await user.selectOptions(selector, '2')
+  expect(screen.getByRole('button', { current: true }).textContent).toContain(
+    'T2E1',
+  )
+  await user.keyboard('{Escape}')
+  expect(close).toHaveBeenCalledOnce()
+  expect(advance).not.toHaveBeenCalled()
+  await user.selectOptions(selector, '1')
+  await user.click(screen.getByRole('button', { name: /T1E2/ }))
+  expect(advance).toHaveBeenCalledWith('two')
 })
 
 it.each(['showing', 'disabled'])(

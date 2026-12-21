@@ -1,6 +1,8 @@
-import type { finderClient } from './client.ts'
+import type { finderClient, PhonePlayback } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
 import type {
+  BillboardChange,
+  RequestChange,
   SharedAction,
   SessionView,
   SessionVote,
@@ -13,12 +15,49 @@ import type {
 // Presentes); a TV, or a phone with only the Casa, acts as the Casa for the
 // profile chosen on it. Both read the same Sessão view model (ADR 0017).
 
+export function afterFilm(
+  playback: PhonePlayback | undefined,
+  person: string,
+  film: string,
+) {
+  return (
+    !!playback?.completed &&
+    !playback.episodeId &&
+    playback.person === person &&
+    playback.film === film
+  )
+}
+
 type FinderClient = ReturnType<typeof finderClient>
 
-export type SessionAccess = {
+export type Report = { person: string; level: 'liked' | 'neutral' | 'disliked' }
+type Submission = { film: string; rating: number; reports: Report[] }
+export type SessionResponse = {
+  name: string
+  film: string
+  title: string
+  rating: number | null
+  others: { person: string; name: string }[]
+  reports: Report[]
+}
+
+function responses(send: (body: object) => Promise<unknown>) {
+  return {
+    async response(session: string) {
+      const result = (await send({ session })) as SessionResponse
+      if (!result?.film) throw new Error('Missing session film')
+      return result
+    },
+    async tell(session: string, data: Submission) {
+      await send({ session, ...data })
+    },
+  }
+}
+
+export type SessionAccess = ReturnType<typeof responses> & {
   /** She acts as her own Conta. */
   personal: boolean
-  /** The open Sessões, the latest first. */
+  /** Recent Sessões, with open ones first. */
   sessions: () => Promise<SessionListed[]>
   /** The view, or null while it is still `revision`. */
   read: (
@@ -26,6 +65,7 @@ export type SessionAccess = {
     revision?: string,
     shared?: boolean,
   ) => Promise<SessionView | null>
+  edit: (change: BillboardChange | RequestChange) => Promise<void>
   vote: (session: string, film: string, vote: SessionVote) => Promise<void>
   sharedVote?: (
     session: string,
@@ -36,7 +76,14 @@ export type SessionAccess = {
   ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
   /** Pedir filme: the Presentes and her words; the new Sessão's id. */
-  ask: (attendees: string[], words?: string) => Promise<string>
+  guide: FinderClient['guide']
+  lookup: FinderClient['options']
+  search: FinderClient['search']
+  ask: (
+    attendees: string[],
+    words?: string,
+    guide?: Record<string, string[]>,
+  ) => Promise<string>
 }
 
 /** The session screen follows the turn even when another device starts it.
@@ -51,6 +98,18 @@ export async function readSessionScreen(
   return !shared && next?.shared ? read(id, undefined, true) : next
 }
 
+export async function viewerSessions(
+  account: PersonalClient,
+  client: FinderClient,
+  person: string,
+  live?: PersonalClient,
+): Promise<SessionAccess> {
+  const profile = await live?.profile().catch(() => null)
+  return profile?.profile.handle === person
+    ? personalSessions(account, client)
+    : casaSessions(client, person)
+}
+
 /** The Casa, voting for `voter`, the profile chosen here. */
 export function casaSessions(
   client: FinderClient,
@@ -58,13 +117,22 @@ export function casaSessions(
 ): SessionAccess {
   return {
     personal: false,
+    ...responses((body) => client.tell(voter, body)),
+    guide: client.guide,
+    lookup: client.options,
+    search: client.search,
     sessions: client.sessions,
     read: (id, revision, shared) => client.session(id, revision, voter, shared),
     vote: (session, film, vote) => client.vote(session, voter, film, vote),
     sharedVote: client.vote,
+    edit: (change) => client.editBillboard(voter, change),
     confirmTonight: client.confirmTonight,
-    async ask(attendees) {
-      const { session } = await client.group(attendees)
+    async ask(attendees, words, guide) {
+      const request = words?.trim()
+      const { session } = await client.group(attendees, {
+        ...(request && { request }),
+        ...(guide && { guide }),
+      })
       if (!session) throw new Error('No session opened')
       return session
     },
@@ -79,6 +147,10 @@ export function personalSessions(
 ): SessionAccess {
   return {
     personal: true,
+    ...responses((body) => account.sessionAct('sessao-contar', body)),
+    guide: client.guide,
+    lookup: client.options,
+    search: client.search,
     async sessions() {
       const [hers, casa] = await Promise.all([
         account.sessions(),
@@ -88,17 +160,21 @@ export function personalSessions(
       return [...hers, ...casa.filter((s) => !ids.has(s.id))]
     },
     read: account.session,
+    async edit(change) {
+      await account.sessionAct('sessao-editar', change)
+    },
     async vote(session, film, vote) {
       await account.sessionAct('sessao-votar', { session, film, vote })
     },
     async confirmTonight(session, film) {
       await account.sessionAct('sessao-hoje', { session, film })
     },
-    async ask(attendees, words) {
+    async ask(attendees, words, guide) {
       const request = words?.trim()
       const { id } = await account.sessionAct('sessao-pedir', {
         attendees,
         ...(request && { request }),
+        ...(guide && { guide }),
       })
       if (!id) throw new Error('No session opened')
       return id

@@ -236,6 +236,13 @@ export type ServiceStatuses = {
   [Service in keyof ServiceDetails]?: ServiceStatus<ServiceDetails[Service]>
 }
 
+/** A paired screen needs quotas and expiry, never the service login. */
+export type DeviceStatuses = {
+  [Service in keyof ServiceDetails]?: ServiceStatus<
+    Omit<ServiceDetails[Service], 'username' | 'account'>
+  >
+}
+
 /** The copy a status shares across services. */
 export const SERVICE_STATUS = {
   unavailable: 'Não deu para conferir agora: o serviço não respondeu.',
@@ -265,12 +272,11 @@ export type AdminPage = {
   service?: string
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean
-  /** The OpenSubtitles account linked (#1956), by user name. */
-  openSubtitles?: string
+  openSubtitles: boolean
   /** The Acesso compartilhado (#2135); null without one. */
   access?: AccessStatus | null
   /** The live status of the services it configured (#2132). */
-  status?: ServiceStatuses
+  status?: DeviceStatuses
   saved: boolean
 }
 
@@ -287,18 +293,27 @@ export function MemberList<T extends Member>({
   )
 }
 
-export type AccountPage = {
-  person: string
-  name: string
-  public: boolean
-  showHistory: boolean
-  /** Her playback preferences and whether a PIN guards her profile (#1952). */
-  playback: PlaybackPreferences
-  pin: boolean
-  /** Her Avatar's id (#1951); absent while she keeps her initial. */
-  avatar?: string
-  saved: boolean
-}
+export type AccountPage =
+  | {
+      keeper: string
+      person: string
+      name: string
+      pin: boolean
+      saved: boolean
+    }
+  | {
+      confirmPin?: boolean
+      person: string
+      name: string
+      public: boolean
+      showHistory: boolean
+      /** Her playback preferences and whether a PIN guards her profile (#1952). */
+      playback: PlaybackPreferences
+      pin: boolean
+      /** Her Avatar's id (#1951); absent while she keeps her initial. */
+      avatar?: string
+      saved: boolean
+    }
 
 export type VisibilityChange = {
   action: 'public' | 'history'

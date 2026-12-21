@@ -10,7 +10,7 @@ import {
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { type InstallPath, useInstallPath } from './page-pending'
-import { hasPendingEdits, editEvent } from '#/content/edits'
+import { hasPendingEdits, subscribeEdits } from '#/content/edits'
 import { openStorage } from './billboard-marks'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/gallery-search'
@@ -47,22 +47,7 @@ function useInstall(): {
 
 const dismissed = 'finder.android.dismissed'
 
-function subscribe(refresh: () => void) {
-  window.addEventListener(editEvent, refresh)
-  const changed = (event: StorageEvent) => {
-    if (
-      !event.key ||
-      event.key === dismissed ||
-      event.key.startsWith('finder.edits.')
-    )
-      refresh()
-  }
-  window.addEventListener('storage', changed)
-  return () => {
-    window.removeEventListener(editEvent, refresh)
-    window.removeEventListener('storage', changed)
-  }
-}
+const subscribe = (refresh: () => void) => subscribeEdits(refresh, dismissed)
 
 function blocked() {
   try {

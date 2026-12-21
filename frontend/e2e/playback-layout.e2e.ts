@@ -297,6 +297,41 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
 })
 
+test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const opener = page.getByRole('button', { name: 'Episódios', exact: true })
+  await opener.click()
+  const menu = page.getByRole('dialog', { name: 'Episódios' })
+  const season = menu.getByRole('combobox', { name: 'Temporada' })
+  const current = menu.getByRole('button', { name: /T1E2/ })
+  await expect(current).toBeFocused()
+  await snap(page, info, 'episode-menu')
+  for (const control of [
+    season,
+    current,
+    menu.getByRole('button', { name: /T1E1/ }),
+    menu.getByRole('button', { name: 'Fechar' }),
+  ]) {
+    const box = (await control.boundingBox())!
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48)
+  }
+  await expect(menu.getByRole('button', { name: /T1E1/ })).toBeDisabled()
+  await page.keyboard.press('ArrowUp')
+  await expect(season).toBeFocused()
+  await season.selectOption('2')
+  await expect(menu.getByRole('button', { name: /T2E1/ })).toBeVisible()
+  await expect(season).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
 for (const episode of [true, false])
   for (const success of [true, false])
     test(`MKV audio without the Motor in a ${episode ? 'series' : 'film'}: ${success ? '720p success' : 'exhaustion'} @layout`, async ({
@@ -380,6 +415,8 @@ for (const episode of [true, false])
             ...(long &&
               !from && {
                 url: `http://localhost:${GOOGLE_PORT}/long.webm`,
+                // Match the credits to long.webm so the 37:00 seek stays before autoplay.
+                markers: { credits: { start: 2460, end: 2520 } },
                 styledSubtitles: [{ language: 'pt', url: '/fixture.ass' }],
               }),
             sources: details.map((d) => d.next),

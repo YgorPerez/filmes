@@ -7,6 +7,7 @@ import {
   phoneAction,
   afterViewing,
   updateLibrary,
+  libraryGroups,
   discoveryViewers,
   screenNavigation,
   pairingWatch,
@@ -301,12 +302,68 @@ await test('the film offers the last native position and quality only to its vie
   )
 })
 
+await test('the offline library separates seasons, series with the same title and standalone films', async () => {
+  const first = {
+    id: 'a',
+    title: 'Vila Serena · T1E1',
+    show: 'show',
+    season: 1,
+    number: 1,
+    quality: 720,
+  }
+  const second = {
+    ...first,
+    id: 'b',
+    number: 2,
+    title: 'Vila Serena · T1E2',
+    progress: 'queued',
+  }
+  const next = { ...first, id: 'c', season: 2, title: 'Vila Serena · T2E1' }
+  const other = { ...first, id: 'd', show: 'other' }
+  const film = { id: 'e', title: 'Luz', quality: 720 }
+  const groups = libraryGroups([first, second, next, other, film])
+  assert.deepEqual(
+    [...groups.values()],
+    [
+      { heading: 'Vila Serena · Temporada 1', items: [first, second] },
+      { heading: 'Vila Serena · Temporada 2', items: [next] },
+      { heading: 'Vila Serena · Temporada 1', items: [other] },
+      { items: [film] },
+    ],
+  )
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  assert.deepEqual(await client.discardDownload('bruno', second.id, false), {
+    person: 'bruno',
+    discard: 'b',
+    saved: false,
+  })
+  assert.deepEqual(await client.discardDownload('bruno', first.id, true), {
+    person: 'bruno',
+    discard: 'a',
+    saved: true,
+  })
+})
+
 await test('an online phone with downloads starts at its Casa, not at the downloads', async () => {
   const client = finderClient(async (action) => {
     if (action === 'downloads') return [{ person: 'bruno', name: 'Bruno' }]
     return { household: 'casa', profiles: [] }
   })
   assert.equal((await client.startPhone()).kind, 'profiles')
+})
+
+await test('download availability distinguishes inaccessible storage from insufficient space', async () => {
+  const client = (available: number) =>
+    finderClient(async (action) => {
+      assert.equal(action, 'download-space')
+      return { available }
+    })
+  assert.equal(await client(-1).downloadSpace(), 'unsupported')
+  assert.equal(await client(1024).downloadSpace(), 'full')
+  assert.equal(await client(500000000).downloadSpace(), 500000000)
 })
 
 await test('an offline phone with downloads starts at local profiles', async () => {
@@ -843,6 +900,25 @@ await test('discovery combines genres, excludes one and clears filters without l
   assert.deepEqual(filters, { q: 'Mar' })
 })
 
+await test('Explore announces empty, singular and plural results', async () => {
+  const { discoveryStatus, resultCount } = await import('./discovery.ts')
+  const films = [
+    { id: 'tt1', title: 'Mar' },
+    { id: 'tt2', title: 'Sol' },
+  ]
+  const title = (total: number) =>
+    discoveryStatus({
+      films: films.slice(0, total),
+      groups: [],
+      total,
+      next: null,
+    }).title
+  assert.equal(resultCount(0), '0 resultados')
+  assert.equal(title(0), 'Nenhum filme ou série encontrado.')
+  assert.equal(title(1), '1 resultado')
+  assert.equal(title(2), '2 resultados')
+})
+
 await test('discovery distinguishes provisional results and uncounted streaming pages', async () => {
   const { discoveryStatus } = await import('./discovery.ts')
   const page = {
@@ -1128,6 +1204,7 @@ await test('shared discovery excludes private lists and keeps individual filters
   assert.deepEqual(discoverySearch(shared), filters)
   assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
     genero: 'Drama',
+    q: 'Farol',
   })
 })
 
@@ -1166,6 +1243,7 @@ await test('the picker queues an episode or its season for the first group viewe
     season: 2,
     number: 1,
     title: 'Vila Serena · T2E1 · Inverno',
+    successorCode: 'T2E2',
   }
   const second = {
     id: 'tt9050714',
@@ -1566,9 +1644,22 @@ await test('the TV asks for her Perfil and a Lista with her person, and refuses 
   assert.equal(perfil.profile.profile.name, 'Bruno')
   const list = await client.socialList('bruno', '0123456789')
   assert.equal(list.name, 'Bruno')
+  await client.socialProfile('iara', true)
+  await client.socialList('iara', '0123456789', true)
+  await client.sharedList(
+    'iara',
+    'https://finder.example/u/bruno/lista/0123456789',
+  )
+  await assert.rejects(client.sharedList('iara', 'lista inválida'))
   assert.deepEqual(asked, [
     ['perfil', { person: 'bruno' }],
     ['lista', { person: 'bruno', id: '0123456789' }],
+    ['perfil', { person: 'iara', personal: true }],
+    ['lista', { person: 'iara', id: '0123456789', personal: true }],
+    [
+      'lista',
+      { person: 'iara', owner: 'bruno', id: '0123456789', personal: true },
+    ],
   ])
   const broken = finderClient(async () => ({ profile: null }))
   await assert.rejects(broken.socialProfile('bruno'))
@@ -1769,6 +1860,7 @@ await test('phone and TV keep the group, order and search across a switch, clear
     }
     const origin = {
       query: 'norte',
+      rating: { person: 'iara' },
       filters,
       otherFilters: saved,
       films: [{ id: 'x', title: 'Norte' }],
@@ -1786,6 +1878,8 @@ await test('phone and TV keep the group, order and search across a switch, clear
       q: 'norte',
       grupo: 'teo',
     })
+    assert.equal(cleared.rating?.person, 'iara')
+    assert.equal(cleared.back?.rating?.person, 'iara')
     assert.deepEqual(cleared.back?.filters, filters)
     assert.deepEqual(cleared.back?.films, origin.films)
     assert.deepEqual(switchGallery({ q: 'norte' }, saved).grupo, undefined)
@@ -1821,6 +1915,55 @@ await test('the Explore filter panel restores the other kind without carrying th
     ordem: 'ano',
     decada: '1990',
   })
+})
+
+await test('CSV destination picker permits one background trip without extending the grant', async () => {
+  const { administrationExit } = await import('./client.ts')
+  const session = administrationExit(() => {})
+  session.picker(true)
+  session.state('background')
+  session.state('active')
+  assert.ok(session.active())
+  session.state('background')
+  assert.equal(session.active(), false)
+  const expired = administrationExit(() => {})
+  expired.picker(true)
+  expired.timeout()
+  assert.equal(expired.active(), false)
+})
+
+await test('Amigos keeps the chosen actor when opening another profile and switches on re-entry', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return {
+      profile: { handle: 'iara' },
+      lists: [],
+      ok: true,
+      items: [],
+      next: null,
+    }
+  })
+  const bruno = client.friends('bruno')
+  await bruno.profile('iara')
+  await bruno.act('seguir', { handle: 'iara', on: true })
+  await client.friends('iara').feed()
+  assert.deepEqual(calls, [
+    [
+      'amigos',
+      { person: 'bruno', op: 'ler', path: 'perfil', query: { de: 'iara' } },
+    ],
+    [
+      'amigos',
+      {
+        person: 'bruno',
+        op: 'agir',
+        path: 'seguir',
+        body: { handle: 'iara', on: true },
+      },
+    ],
+    ['amigos', { person: 'iara', op: 'ler', path: 'feed' }],
+  ])
 })
 
 await test('changing chooser keeps every attendee and never promotes a locked profile', () => {

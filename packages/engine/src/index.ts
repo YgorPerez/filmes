@@ -1036,6 +1036,7 @@ export {
   signIn,
   accountLogin,
   accountIdByEmail,
+  accountIdBySubject,
   accountAccess,
   claimByLink,
   claimLinkState,
@@ -1121,6 +1122,7 @@ export {
   type SimklReport,
   type SimklUnresolved,
 } from './imports/backups.ts'
+export * from './imports/preview.ts'
 export * from './imports/history.ts'
 export {
   storedImports,
@@ -1295,6 +1297,8 @@ export {
 } from './stats/sections/index.ts'
 export * from './stats/compare.ts'
 export {
+  correctEpisode,
+  episodeHistory,
   markEpisodes,
   progress,
   showEpisodes,

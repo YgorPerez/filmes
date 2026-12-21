@@ -1,7 +1,11 @@
+import { redoBillboard } from './billboard-redo'
+import { episodeReceipt, validRequestId } from './episode-marks'
 import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
 import { titlePageOf } from './title-page'
 import {
+  householdView,
+  includesTitle,
   episodeAvailability,
   addonHousehold,
   episodeHouseholds,
@@ -30,10 +34,8 @@ import {
   answerBillboard,
   billboard,
   readRequest,
-  recommendSession,
-  sessionRedoRequest,
-  withAddition,
   type Billboard,
+  listSessions,
   sessionDeletion,
   readSession,
   sharedTurnOf,
@@ -45,6 +47,7 @@ import {
   progress,
   requestToday,
   showEpisodes,
+  seasonPreviews,
   unmarkEpisodes,
   type EpisodeJson,
   type ProgressResult,
@@ -89,6 +92,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
+import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'
 import {
@@ -387,29 +391,50 @@ async function showPlayback(
   return { episodePlayback }
 }
 
-async function filmPlayback(
+async function responseSession(run: Engine['run'], id: string, viewer: string) {
+  const sessions = await run(listSessions, { owner: viewer })
+  if (sessions.exitCode !== 0) return
+  return sessions.output.sessions.find(
+    (s) =>
+      s.open &&
+      s.tonight === id &&
+      Array.isArray(s.attendees) &&
+      s.attendees.includes(viewer),
+  )
+}
+
+async function filmHousehold(
   run: Engine['run'],
   id: string,
   viewer: string,
-  { members, saved, profile }: PlaybackContext,
+  { members, saved }: PlaybackContext,
 ) {
   const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
-  const household = house?.household ?? addon
+  return house?.household ?? addon
+}
+
+async function filmPlayback(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+  context: PlaybackContext,
+) {
+  const household = await filmHousehold(run, id, viewer, context)
+  if (!household) return { playbackPosition: undefined }
+  const { saved, profile } = context
+  const active = await responseSession(run, id, viewer)
   return {
-    playbackPosition: household
-      ? {
-          household,
-          // Removed from Continuar assistindo, it plays from the start.
-          position:
-            saved?.household === household && !saved.dismissed
-              ? saved.position
-              : 0,
-          profile,
-        }
-      : undefined,
+    playbackPosition: {
+      household,
+      ...(active && { responseSession: active.id }),
+      // Removed from Continuar assistindo, it plays from the start.
+      position:
+        saved?.household === household && !saved.dismissed ? saved.position : 0,
+      profile,
+    },
   }
 }
 
@@ -666,8 +691,7 @@ function billboardsFromEngine(
         run(answerBillboard({ session: id, text }), { owner })
       const reply = await replyMarks()
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, panel, dropped, warnings, addition, comments } =
-        reply.output
+      const { moods, panel, dropped, warnings, addition } = reply.output
       const { bringBack } = reply.output
       // "Tirar animação e refazer" applies the list filters too (#1411).
       const fields = options.filters ? UNREAD_FIELDS : ADDITION_FIELDS
@@ -693,23 +717,7 @@ function billboardsFromEngine(
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
-      const redoRequest = () => run(sessionRedoRequest(id))
-      const asked = await redoRequest()
-      if (asked.exitCode !== 0) return { ...asked, stage: 'redo' }
-      const chosen = {
-        ...asked.output,
-        ...(moods !== null && { moods: [...moods] }),
-        ...(panel !== null && { panel }),
-      }
-      const redoList = (request: Parameters<typeof recommendSession>[0]) =>
-        run(recommendSession(request), { owner })
-      const redone = await redoList({
-        ...(reading ? withAddition(chosen, reading.request) : chosen),
-        keep: [keep.join(',')],
-        // Trazer de volta (#538): the films come in at the end.
-        ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
-        refillComments: comments.flatMap(({ comment }) => comment ?? []),
-      })
+      const redone = await redoBillboard(engine, owner, reply.output, reading)
       if (redone.exitCode !== 0) return { ...redone, stage: 'redo' }
       return {
         exitCode: 0,
@@ -1159,13 +1167,13 @@ interface ShowShelf {
   episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
   mark(
-    input: By & { show: string; upTo: string; date?: string },
+    input: By & { show: string; upTo: string; receipt?: string; date?: string },
   ): Promise<Outcome<{ marked: readonly EpisodeJson[] }>>
   /** Today, for the episode "Vi" marks; null when the engine cannot say
    * (the episode goes "sem data"). */
   today(): Promise<string | null>
   unmark(
-    input: By & { episodes: string[] },
+    input: By & { episodes: string[]; receipt?: string },
   ): Promise<Outcome<Pick<UnmarkEpisodesResult, 'removed'>>>
 }
 
@@ -1210,7 +1218,11 @@ async function act(
   action: ShowAction,
   owner: ShowProgressOwner,
   shelf: ShowShelf,
+  operation?: string,
 ): Promise<ShowDone> {
+  const receipt =
+    operation &&
+    episodeReceipt(owner.person, [action.person, action.show], operation)
   const by = { person: action.person, author: ownerAuthor(owner) }
   if (action.kind === 'mark') {
     const date = action.now ? await shelf.today() : null
@@ -1218,6 +1230,7 @@ async function act(
       ...by,
       show: action.show,
       upTo: action.upTo,
+      receipt,
       ...(date !== null && { date }),
     })
     if (done.exitCode !== 0) {
@@ -1227,15 +1240,34 @@ async function act(
     return {
       kind: 'marked',
       show: action.show,
+      ...(operation && { receipt: operation }),
       episodes: done.output.marked.map((e) => e.episode),
     }
   }
-  const done = await shelf.unmark({ ...by, episodes: action.episodes })
+  const done = await shelf.unmark({ ...by, receipt, episodes: action.episodes })
   if (done.exitCode !== 0) {
     logEngineError(done)
     return { kind: 'refused', show: action.show }
   }
   return { kind: 'undone', show: action.show }
+}
+
+async function markOnce(
+  action: ShowAction,
+  owner: ShowProgressOwner,
+  shelf: ShowShelf,
+  requestId?: string,
+): Promise<ShowDone> {
+  if (requestId === undefined) return act(action, owner, shelf)
+  if (!validRequestId(requestId)) return { kind: 'refused', show: action.show }
+  return act(
+    action,
+    owner,
+    shelf,
+    action.kind === 'mark'
+      ? episodeReceipt(owner.person, action, requestId)
+      : requestId,
+  )
 }
 
 /** Where the list is on the page: the answer comes back there. On the
@@ -1262,7 +1294,7 @@ async function showAction(
     showPagePath(where, who, who === poster.person, show)
   const action = parseShowAction(form)
   if (!action) return destination(person === undefined ? '/' : path(person))
-  const done = await act(action, poster, shelf)
+  const done = await markOnce(action, poster, shelf, form.requestId)
   const query = new URLSearchParams(showDoneQuery(done))
   return destination(
     `${path(action.person)}?${query.toString()}#${anchorOf(where)}`,
@@ -1315,4 +1347,37 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 export const serveShowAction = async (request: ShowActionCommand) => {
   const { owner, origin } = await identity(request.http)
   return showAction(request, owner, appShelf(), origin)
+}
+
+export async function appSeasonPreviews(
+  request: Request,
+  owner: Owner | null,
+  {
+    show,
+    season,
+    household,
+  }: { show: string; season: number; household?: SeasonSelection },
+) {
+  // The visitor can browse catalog episodes without contacting TMDB.
+  if (!household && !owner) return []
+  let visible: Set<string> | undefined
+  if (household) {
+    const view = await householdView(
+      request,
+      household.person,
+      household.session,
+      household.explore,
+      show,
+      'refresh',
+    )
+    if (!view?.selected || !includesTitle(view.selected, show)) return []
+    const chosen = view.selected.seasons.find((s) => s.number === season)
+    if (!chosen) return []
+    visible = new Set(chosen.episodes.map((e) => e.episode))
+  }
+  const result = await appEngine().run(seasonPreviews(show, season))
+  if (result.exitCode !== 0) return []
+  return result.output.episodes.filter(
+    (e) => !visible || visible.has(e.episode),
+  )
 }

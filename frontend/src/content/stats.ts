@@ -26,11 +26,14 @@ export function slugList(value: unknown): string[] {
  * name of no one, null when the engine cannot run. */
 export const readGroupStatsPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(slugList)
+  .validator((value: unknown) => {
+    const { people, year } = (value ?? {}) as Record<string, unknown>
+    return { people: slugList(people), year: searchYear(year) }
+  })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appGroupStatsPage } = await import('#/platform/stats')
-    return appGroupStatsPage(data, context.owner.person)
+    return appGroupStatsPage(data.people, context.owner.person, data.year)
   })
 
 /** Who a Retrospectiva of many is about: a Casa's slug, or the slugs of

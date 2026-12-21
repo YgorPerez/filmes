@@ -1,9 +1,31 @@
-// The Estatísticas of the Entrada pessoal (#2113, map #2090): `/api/pessoal/estatisticas?ano=` runs the engine's
-// `personStats` as the token's Conta, for her own Pessoa, as her `/estatisticas` does, and answers the compact part
-// the phone shows (`PersonalStats`). The web's page keeps the rest.
-
-import { personStats, type Engine, type PersonStats } from '@filmes/engine'
-import type { PersonalRank, PersonalStats } from '@filmes/finder/personal-stats'
+// Estatísticas for the signed-in phone and the TV's active profile (#2367).
+import {
+  listHouseholds,
+  yearsInReview,
+  compareStats,
+  readVisiblePeople,
+  type Engine,
+  type GroupStats,
+  type PersonStats,
+} from '@filmes/engine'
+import {
+  groupYearInReviewPage,
+  yearInReviewPage,
+  statsPage,
+  groupStatsView,
+} from './stats'
+import type { ChosenFilm } from '@filmes/finder/personal-stats'
+import {
+  householdYearInReviewPath,
+  publicYearInReviewPath,
+} from '#/content/paths'
+import type {
+  HouseholdReview,
+  HouseholdStats,
+  PersonalReview,
+  PersonalRank,
+  PersonalStats,
+} from '@filmes/finder/personal-stats'
 
 /** How many items of each ranking the phone shows. */
 const TOP = 5
@@ -47,8 +69,102 @@ function calendarOf(
   }
 }
 
+// Drop the reactions and participant identifiers at the device boundary.
+function choiceOf({ film, title, date, session }: ChosenFilm): ChosenFilm {
+  return { film, title, date, session }
+}
+
+export async function readHouseholdPeriod(
+  engine: Engine,
+  self: string,
+  household: string,
+  year: number | null,
+  review: boolean,
+): Promise<HouseholdReview | HouseholdStats | 'unknown' | null> {
+  const as = { owner: self }
+  const who = { household }
+  const listed = await engine.run(listHouseholds({}), as)
+  if (listed.exitCode !== 0)
+    return listed.output.error.reason === 'not_owner' ? 'unknown' : null
+  const home = listed.output.households.find((h) => h.household === household)
+  if (!home) return 'unknown'
+  const name = home.name
+  if (review) {
+    if (year === null) return 'unknown'
+    const page = await groupYearInReviewPage(engine, who, year, self)
+    if (!page || page === 'unknown') return page
+    if ('soon' in page) return { name, year, soon: true }
+    const { sessions, withFeedback, chosen, mostLiked, mostDivided } =
+      page.review
+    return {
+      name,
+      year,
+      sessions,
+      withFeedback,
+      chosen: chosen.map(choiceOf),
+      mostLiked: mostLiked && choiceOf(mostLiked),
+      mostDivided: mostDivided && choiceOf(mostDivided),
+      sharePath: householdYearInReviewPath(household, year),
+    }
+  }
+  const page = await groupStatsView(
+    engine,
+    { ...who, period: year === null ? 'all' : { year } },
+    self,
+  )
+  if (!page || page === 'unknown') return page
+  const { sessions, withFeedback, chosen } = page.stats
+  return {
+    household,
+    name,
+    year,
+    years: [...page.reviewYears],
+    sessions,
+    withFeedback,
+    chosen: chosen.map(choiceOf),
+  }
+}
+
+/** Without a Conta an unlocked TV profile has no Perfil address to share. */
+export async function readReview(
+  engine: Engine,
+  accountOwner: string | null,
+  person: string,
+  year: number,
+  name: string,
+): Promise<PersonalReview | 'unknown' | null> {
+  const page = await yearInReviewPage(
+    engine,
+    person,
+    year,
+    accountOwner ?? person,
+  )
+  if (!page || page === 'unknown') return page
+  if ('soon' in page) return { year, name, soon: true }
+  const { totals, shows, first, last, top, sessions, favouriteChoice } =
+    page.review
+  return {
+    year,
+    name,
+    totals,
+    shows: {
+      shows: shows.shows,
+      episodes: shows.episodes,
+      minutes: shows.minutes,
+    },
+    first,
+    last,
+    top,
+    sessions,
+    favouriteChoice: favouriteChoice && choiceOf(favouriteChoice),
+    ...(person === accountOwner && {
+      sharePath: publicYearInReviewPath(person, year, 'all'),
+    }),
+  }
+}
+
 /** The phone's part of her stats. */
-function personalStatsOf(
+export function personalStatsOf(
   stats: PersonStats,
   year: number | null,
 ): PersonalStats {
@@ -73,12 +189,26 @@ function personalStatsOf(
       countries: ranks(stats.countries.mostWatched),
       directors: ranks(stats.crew.directors.mostWatched),
       cast: ranks(stats.crew.cast.mostWatched),
+      languages: ranks(stats.languages.mostWatched),
+      tags: ranks(stats.themes.tags.mostWatched),
+      moods: ranks(stats.themes.moods.mostWatched),
+      writers: ranks(stats.crew.writers.mostWatched),
+      cinematographers: ranks(stats.crew.cinematographers.mostWatched),
+      producers: ranks(stats.crew.producers.mostWatched),
+      composers: ranks(stats.crew.composers.mostWatched),
+      studios: ranks(stats.crew.studios.mostWatched),
     },
     shows: {
       shows: stats.shows.shows,
       episodes: stats.shows.episodes,
       minutes: stats.shows.minutes,
       finished: stats.shows.finished.length,
+      started: stats.shows.started,
+      withoutDuration: stats.shows.withoutDuration,
+      mostWatched: stats.shows.mostWatched.map(({ title, episodes }) => ({
+        title,
+        episodes,
+      })),
     },
   }
 }
@@ -90,15 +220,145 @@ export function yearOf(url: URL): number | null | undefined {
   return /^\d{4}$/.test(year) ? Number(year) : undefined
 }
 
-/** Her stats of `year` as she sees them, or null when the engine fails. */
+/** Called on the engine bound to the signed-in account. Validate the entire
+ * selection before computing anyone's totals, including the comparison. */
 export async function readPersonalStats(
   engine: Engine,
-  { account, person }: { account: string; person: string },
+  self: string,
   year: number | null,
-): Promise<PersonalStats | null> {
-  const done = await engine.run(
-    personStats({ person, period: year === null ? 'all' : { year } }),
-    { owner: person, account },
-  )
-  return done.exitCode === 0 ? personalStatsOf(done.output, year) : null
+  selection: string | null,
+  allowed?: ReadonlySet<string>,
+  review = false,
+  pairedHousehold?: string,
+): Promise<PersonalStats | PersonalReview | 'unknown' | null> {
+  const visible = await engine.run(readVisiblePeople)
+  if (visible.exitCode !== 0) return null
+  const people = visible.output
+    .filter((p) => !allowed || allowed.has(p.slug))
+    .map(({ slug, name }) => ({ slug, name }))
+  const selected = [
+    ...new Set(selection === null ? [self] : selection.split(',')),
+  ]
+  const names = new Map(people.map((p) => [p.slug, p.name]))
+  if (selected.some((slug) => !names.has(slug))) return 'unknown'
+  if (review) {
+    const person = selected[0]
+    if (!person || selected.length !== 1 || year === null) return 'unknown'
+    return readReview(engine, self, person, year, names.get(person)!)
+  }
+  const period = year === null ? 'all' : { year }
+  const pages = []
+  for (const person of selected) {
+    const result = await statsPage(engine, person, year)
+    if (!result || result === 'unknown') return result
+    pages.push({
+      ...personalStatsOf(result.stats, year),
+      name: names.get(person)!,
+    })
+  }
+  const stats = comparedPages(pages, people, selected)
+  if (!stats) return 'unknown'
+  const choices = await reviewChoices(engine, selected, pairedHousehold)
+  if (selected.length > 1) {
+    const result = await groupStatsView(
+      engine,
+      { people: selected, period },
+      self,
+    )
+    if (!result || result === 'unknown') return result
+    stats.group = groupOf(result.stats, names)
+    if (year === null && selected.length === 2) {
+      const pair = await engine.run(
+        compareStats({ a: selected[0]!, b: selected[1]! }),
+      )
+      if (pair.exitCode !== 0) return null
+      const { bothSeen, shared, agreement, minShared } = pair.output
+      stats.comparison = { bothSeen, shared, agreement, minShared }
+    }
+  }
+  return { ...stats, ...choices }
+}
+
+async function reviewChoices(
+  engine: Engine,
+  selected: string[],
+  pairedHousehold?: string,
+) {
+  const [homes, years] = await Promise.all([
+    engine.run(listHouseholds({})),
+    selected.length === 1
+      ? engine.run(yearsInReview({ person: selected[0]! }))
+      : null,
+  ])
+  const households =
+    homes.exitCode === 0
+      ? homes.output.households
+          .filter((h) => !pairedHousehold || h.household === pairedHousehold)
+          .map(({ household, name }) => ({ household, name }))
+      : []
+  return { households, reviewYears: years?.exitCode === 0 ? years.output : [] }
+}
+
+function groupOf(
+  group: GroupStats,
+  names: ReadonlyMap<string, string>,
+): PersonalStats['group'] {
+  const {
+    sessions,
+    withFeedback,
+    versionsPerSession,
+    chosen,
+    moods,
+    constraints,
+    mostSwapped,
+    pickedBy,
+  } = group
+  return {
+    sessions,
+    withFeedback,
+    versionsPerSession,
+    chosen: chosen.map(choiceOf),
+    moods,
+    constraints,
+    mostSwapped: mostSwapped.map((c) => ({
+      name: c.title ?? c.film,
+      count: c.count,
+    })),
+    bets: group.bets.map(({ person, successes, failures }) => ({
+      name: names.get(person)!,
+      successes,
+      failures,
+    })),
+    satisfaction: group.satisfaction.map(
+      ({ session, date, people: participants }) => ({
+        session,
+        date,
+        people: participants.map(({ person, satisfaction }) => ({
+          name: names.get(person)!,
+          satisfaction,
+        })),
+      }),
+    ),
+    pickedBy: pickedBy.map((c) => ({
+      ...c,
+      name: names.get(c.name) ?? 'Outro Presente',
+    })),
+  }
+}
+
+function comparedPages(
+  pages: PersonalStats[],
+  people: { slug: string; name: string }[],
+  selected: string[],
+): PersonalStats | null {
+  const [first, ...others] = pages
+  if (!first) return null
+  const stats: PersonalStats = {
+    ...first,
+    people,
+    selected,
+    others,
+    years: [...new Set(pages.flatMap((p) => p.years))].sort((a, b) => a - b),
+  }
+  return stats
 }

@@ -18,6 +18,7 @@ import {
   personView,
   removeKeeper,
   type RunOptions,
+  setProfilePin,
   claimByLink,
   claimLinkState,
   createClaimLink,
@@ -343,6 +344,24 @@ describe('accounts', () => {
   }
 
   describe('Link de reivindicação', () => {
+    test('the keeper loses PIN control when the Pessoa claims a Conta', async () => {
+      const fixture = useFixture()
+      const { as, token } = await teoLink(fixture)
+      await fixture.ok(setProfilePin('teo', '1256'), {}, as)
+      const claimed = await fixture.ok(
+        claimByLink({ token, identity: google('g-teo', 'teo@example.org') }),
+      )
+      if (claimed.kind !== 'account') throw new Error('no account')
+      expect(
+        (await fixture.run(setProfilePin('teo', null), {}, as)).exitCode,
+      ).not.toBe(0)
+      await fixture.ok(
+        setProfilePin('teo', null),
+        {},
+        { owner: 'teo', account: claimed.account },
+      )
+    })
+
     test('a revoked link, or one a newer link replaced, refuses', async () => {
       const fixture = useFixture()
       const { as, token } = await teoLink(fixture)

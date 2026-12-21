@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
@@ -158,7 +158,7 @@ class SourceTest {
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
         var network: okhttp3.OkHttpClient? = null
-        override val downloads by lazy { PhoneDownloads(this, store, {}, { network }, { it.run() }) }
+        override val downloads by lazy { PhoneDownloads(this, store, { true }, {}, { network }, { it.run() }) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         lateinit var params: android.app.PictureInPictureParams
         override fun enterPictureInPictureMode(value: android.app.PictureInPictureParams): Boolean {
@@ -202,6 +202,38 @@ class SourceTest {
         }
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phoneCanSwitchToDubbedAudioAtThePausedPosition() = dubbedSource(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvCanSwitchToDubbedAudioAtThePausedPosition() = dubbedSource(true)
+
+    private fun dubbedSource(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        val details = org.json.JSONArray("""[{"next":1,"audio":["en"]},{"next":2,"audio":["pt-BR","pt"],"resolution":720},{"next":3,"audio":["es"]}]""")
+        phone.answer(source(1).put("sourceDetails", details))
+        ready()
+        player.seekTo(17000)
+        player.pause()
+        if (tv) bar("Áudio e legendas").performClick() else {
+            bar("Áudio").performClick()
+            screen.allViews.single { it.isShown && it.tag == "menu:Faixa" }.performClick()
+        }
+        val alternative = screen.allViews.filterIsInstance<Button>().single {
+            it.isShown && it.text.startsWith("Outras fontes com áudio")
+        }
+        assertTrue(alternative.text.contains("Português"))
+        assertTrue(alternative.text.contains("720p"))
+        alternative.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, phone.request.getInt("from"))
+        phone.answer(source(2).put("sourceDetails", details))
+        ready()
+        assertEquals(17000L, player.currentPosition)
+        assertFalse(player.playWhenReady)
+    }
+
     private fun source(n: Int) = JSONObject("""{"url":"https://fixture.test/$n","next":$n,"sources":[1,2]}""")
     private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
     private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
@@ -210,6 +242,7 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
+    // Measure the restored position before the silent fixture can advance to its end.
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
@@ -1020,9 +1053,10 @@ class SourceTest {
     private fun pickEpisode() {
         val episodes = org.json.JSONArray("""[
             {"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true},
-            {"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}
+            {"episode":"tt9050714","season":3,"number":1,"title":"Verão","code":"T3E1","label":"T3E1 · Verão","current":false},
+            {"episode":"tt9050715","season":3,"number":2,"title":"Fim","code":"T3E2","label":"T3E2 · Fim","current":false,"unavailable":true}
         ]""")
-        intent.putExtra("post", true).putExtra("source", source(1).put("seasonEpisodes", episodes).toString())
+        intent.putExtra("post", true).putExtra("source", source(1).put("allEpisodes", episodes).toString())
         openEpisode()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
@@ -1031,10 +1065,16 @@ class SourceTest {
         assertTrue(bar("Episódios").isShown)
         bar("Episódios").performClick()
         assertTrue(shownButton("T2E1 · Inverno").isSelected)
+        shownButton("›").performClick()
+        assertFalse(shownButton("T3E2 · Fim · Indisponível").isEnabled)
+        assertEquals(13000L, player.currentPosition)
+        closePanel()
+        bar("Episódios").performClick()
         shownButton("T2E1 · Inverno").performClick()
         assertEquals(1, phone.resolutions)
         bar("Episódios").performClick()
-        shownButton("T2E2 · Verão").performClick()
+        shownButton("›").performClick()
+        shownButton("T3E1 · Verão").performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
         val saved = phone.posts.single { it.first == "posicao" && it.second.has("position") }.second
@@ -1046,6 +1086,24 @@ class SourceTest {
         assertEquals("iara", phone.request.getString("chooser"))
         assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
         phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun gapRequiresExplicitSkipEvenAfterTheTimerAndMediaNext() {
+        openEpisode()
+        val next = JSONObject("""{"episode":"tt9050716","season":2,"number":4,"title":"Fim","code":"T2E4","missing":{"episode":"tt9050714","season":2,"number":2,"code":"T2E2","title":"O Farol"}}""")
+        phone.answer(source(1).put("nextEpisode", next))
+        ready()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        val content = phone.findViewById<ViewGroup>(android.R.id.content)
+        fun action(label: String) = content.allViews.filterIsInstance<Button>().single { it.isShown && it.text == label }
+        action("Cancelar").performClick()
+        phone.dispatchKeyEvent(android.view.KeyEvent(0, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertEquals(1, phone.resolutions)
+        action("Pular para T2E4").performClick()
+        phone.worker.runAll()
+        assertEquals("tt9050716", phone.request.getString("episodeId"))
     }
 
     private fun finishEpisode(paused: Boolean = false): Player.Listener {

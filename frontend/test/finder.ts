@@ -43,9 +43,11 @@ export function householdRequests(fixture: Fixture, ip: string) {
   onTestFinished(engine.dispose)
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
+  const confirmed = vi.spyOn(owners, 'confirmation').mockReturnValue(null)
   const currentOwner = vi.spyOn(owners, 'currentOwner')
   onTestFinished(() => {
     app.mockRestore()
+    confirmed.mockRestore()
     currentOwner.mockRestore()
     vi.unstubAllEnvs()
   })
@@ -91,6 +93,7 @@ function approvalRequest(
     owner: typeof tvOwner | null = tvOwner,
     bearer?: string,
     personal?: string,
+    keeper = false,
   ) =>
     tvRequest(
       new Request(tvOrigin + '/api/tv/aprovar', {
@@ -104,6 +107,7 @@ function approvalRequest(
           device,
           household: tvCasa,
           ...(personal && { personal }),
+          ...(keeper && { keeper: 'sim' }),
         }),
       }),
       'aprovar',
@@ -118,14 +122,19 @@ function deviceApi(
   engine: ReturnType<typeof makeEngine>,
   pairing: ReturnType<typeof tvPairing>,
 ) {
-  return (action: string, token?: string, body?: object) => {
+  return (action: string, token?: string, body?: object, delivery = false) => {
     const req = new Request(tvOrigin + '/api/tv/' + action, {
       method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        ...(body instanceof FormData
+          ? {}
+          : { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: 'Bearer ' + token }),
+        ...(delivery && { 'x-finder-delivery': '1' }),
       },
-      ...(body && { body: JSON.stringify(body) }),
+      ...(body && {
+        body: body instanceof FormData ? body : JSON.stringify(body),
+      }),
     })
     return tvRequest(req, action, engine, pairing, tvOrigin)
   }

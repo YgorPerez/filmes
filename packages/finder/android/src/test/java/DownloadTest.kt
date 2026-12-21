@@ -102,6 +102,25 @@ class DownloadTest {
         assertSame(network.socketFactory, network.downloadClient(wifi, false)!!.socketFactory)
     }
 
+    @Test fun interruptedFirstCopyAndRetrySurviveOfflineRestartForEachViewer() {
+        val other = film.copy(person = "iara", name = "Iara")
+        DownloadStore(app).save(other, "hers".byteInputStream(), 4) {}
+        assertThrows(SocketException::class.java) {
+            DownloadStore(app).save(film, "half".byteInputStream(), 8) {
+                throw SocketException("Wi-Fi lost")
+            }
+        }
+        val offline = DownloadStore(app)
+        assertEquals(mapOf("iara" to "Iara"), offline.profiles())
+        assertNull(offline.file(film.person, film.id))
+        assertEquals("hers", offline.file(other.person, other.id)!!.readText())
+        offline.save(film, "complete".byteInputStream(), 8) {}
+        val restarted = DownloadStore(app)
+        assertEquals(mapOf("iara" to "Iara", "bruno" to "Bruno"), restarted.profiles())
+        assertEquals("complete", restarted.file(film.person, film.id)!!.readText())
+        assertEquals("hers", restarted.file(other.person, other.id)!!.readText())
+    }
+
     @Test fun losingTheBoundSocketMidTransferKeepsThePreviousFilm() {
         val store = DownloadStore(app)
         store.save(film, "clip".byteInputStream(), 4) {}
@@ -153,6 +172,21 @@ class DownloadTest {
     class UnprotectedProfile {
         @org.robolectric.annotation.Implementation
         fun read(slot: Int): String? = if (slot == 2) """{"bruno":false}""" else null
+    }
+
+    @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun aTelevisionReopensAnEpisodeWithoutResolvingItOnline() {
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val episode = film.copy(id = "tt9050713", title = "Vila Serena · T2E1 · Inverno", show = "tt9050701", season = 2, number = 1)
+        DownloadStore(app).save(episode, "clip".byteInputStream(), 4) {}
+        val intent = android.content.Intent(app, OfflinePhone::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
+        val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
+        assertFalse(activity.isFinishing)
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val player = content.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+        assertEquals(DownloadStore(app).file("bruno", episode.id)!!.absolutePath, player.url)
+        assertTrue(player.playWhenReady)
     }
 
     @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])

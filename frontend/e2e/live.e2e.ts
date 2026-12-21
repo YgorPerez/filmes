@@ -132,35 +132,7 @@ test('Casa controls ask this TV and follow its actual position', async ({
 }, info) => {
   const tv = await device(baseURL!, true)
   try {
-    tv.send({ type: 'host', household, attendees: ['iara'] })
-    const { id } = await tv.next()
-    await loginAsBruno(page)
-    await page.goto('/casas/casa-do-bruno')
-    const panel = page.getByRole('region', { name: 'Finder TV' })
-    await panel
-      .getByRole('button', {
-        name: 'Controlar TV ' + String(id).slice(-4).toUpperCase(),
-      })
-      .click()
-    const request = await tv.next()
-    expect(request.label).toBe('Navegador · bruno')
-    await expect(panel).toContainText(
-      String(request.controller).slice(-4).toUpperCase(),
-    )
-    await snap(page, info, 'request', panel)
-    tv.send({ type: 'approve', controller: request.controller })
-    tv.send({ type: 'ready', generation: 0, sample: 1 })
-    await panel.getByRole('button', { name: 'Escolher título' }).click()
-    await panel.getByRole('searchbox').fill('Maré Baixa')
-    await panel
-      .getByRole('button', { name: 'Assistir na TV · Maré Baixa', exact: true })
-      .click()
-    expect(await tv.next()).toEqual({
-      type: 'start',
-      generation: 0,
-      sample: 1,
-      film: 'tt9000102',
-    })
+    const { panel, controller } = await castFromBrowser(tv, page, info)
     const state = {
       type: 'state',
       film: 'tt9000102',
@@ -184,42 +156,8 @@ test('Casa controls ask this TV and follow its actual position', async ({
     expect(await tv.next()).toMatchObject({ type: 'play' })
     await replaceFromBrowser(tv, panel, page, info, state)
     const episode = await episodeControls(tv, panel, state)
-    const ended = { ...episode, playing: false, position: 60000 }
-    tv.send({ ...ended, countdown: true, sample: 4 })
-    const cancel = panel.getByRole('button', {
-      name: 'Cancelar contagem',
-      exact: true,
-    })
-    await expect(cancel).toBeVisible()
-    await snap(page, info, 'remote-countdown', panel)
-    await cancel.click()
-    expect(await tv.next()).toEqual({
-      type: 'cancel',
-      generation: 2,
-      sample: 4,
-    })
-    tv.send({ ...ended, countdown: false, sample: 5 })
-    await expect(cancel).toHaveCount(0)
-    await panel.getByRole('button', { name: 'Próximo episódio' }).click()
-    expect(await tv.next()).toEqual({ type: 'next', generation: 2, sample: 5 })
-    tv.send({ ...episode, generation: 3, sample: 1 })
-    await panel.getByRole('button', { name: 'Escolher título' }).click()
-    await panel.getByRole('searchbox').fill('Maré Baixa')
-    await panel
-      .getByRole('button', { name: /Assistir na TV · Maré Baixa/ })
-      .click()
-    await expect(
-      panel.getByRole('button', { name: 'Substituir na TV' }),
-    ).toBeVisible()
-    tv.send({ ...ended, generation: 3, countdown: true, sample: 2 })
-    await expect(cancel).toBeVisible()
-    await panel.getByRole('button', { name: 'Substituir na TV' }).click()
-    expect(await tv.next()).toEqual({
-      type: 'replace',
-      film: 'tt9000102',
-      generation: 3,
-      sample: 2,
-    })
+
+    await replaceDuringCountdown(tv, panel, page, info, episode, controller)
     await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
     tv.send({ ...state, sample: 6 })
     expect(await tv.next()).toMatchObject({ type: 'left' })
@@ -227,6 +165,93 @@ test('Casa controls ask this TV and follow its actual position', async ({
     tv.socket.close()
   }
 })
+
+async function castFromBrowser(tv: Receiver, page: Page, info: TestInfo) {
+  tv.send({ type: 'host', household, attendees: ['iara'] })
+  const { id } = await tv.next()
+  await loginAsBruno(page)
+  await page.goto('/casas/casa-do-bruno')
+  const panel = page.getByRole('region', { name: 'Finder TV' })
+  await panel
+    .getByRole('button', {
+      name: 'Controlar TV ' + String(id).slice(-4).toUpperCase(),
+    })
+    .click()
+  const request = await tv.next()
+  expect(request.label).toBe('Navegador · bruno')
+  await expect(panel).toContainText(
+    String(request.controller).slice(-4).toUpperCase(),
+  )
+  await expect(panel).toContainText(
+    'Transmitir como Bruno · TV ' + String(id).slice(-4).toUpperCase(),
+  )
+  await snap(page, info, 'request', panel)
+  tv.send({ type: 'approve', controller: request.controller })
+  tv.send({ type: 'ready', generation: 0, sample: 1 })
+  await panel.getByRole('button', { name: 'Escolher título' }).click()
+  await panel.getByRole('searchbox').fill('Maré Baixa')
+  await panel
+    .getByRole('button', { name: 'Assistir na TV · Maré Baixa', exact: true })
+    .click()
+  expect(await tv.next()).toEqual({
+    type: 'start',
+    chooser: 'bruno',
+    controller: request.controller,
+    generation: 0,
+    sample: 1,
+    film: 'tt9000102',
+  })
+
+  return { panel, controller: request.controller }
+}
+
+async function replaceDuringCountdown(
+  tv: Receiver,
+  panel: Locator,
+  page: Page,
+  info: TestInfo,
+  episode: Awaited<ReturnType<typeof episodeControls>>,
+  controller: unknown,
+) {
+  const ended = { ...episode, playing: false, position: 60000 }
+  tv.send({ ...ended, countdown: true, sample: 4 })
+  const cancel = panel.getByRole('button', {
+    name: 'Cancelar contagem',
+    exact: true,
+  })
+  await expect(cancel).toBeVisible()
+  await snap(page, info, 'remote-countdown', panel)
+  await cancel.click()
+  expect(await tv.next()).toEqual({
+    type: 'cancel',
+    generation: 2,
+    sample: 4,
+  })
+  tv.send({ ...ended, countdown: false, sample: 5 })
+  await expect(cancel).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Próximo episódio' }).click()
+  expect(await tv.next()).toEqual({ type: 'next', generation: 2, sample: 5 })
+  tv.send({ ...episode, generation: 3, sample: 1 })
+  await panel.getByRole('button', { name: 'Escolher título' }).click()
+  await panel.getByRole('searchbox').fill('Maré Baixa')
+  await panel
+    .getByRole('button', { name: /Assistir na TV · Maré Baixa/ })
+    .click()
+  await expect(
+    panel.getByRole('button', { name: 'Substituir na TV' }),
+  ).toBeVisible()
+  tv.send({ ...ended, generation: 3, countdown: true, sample: 2 })
+  await expect(cancel).toBeVisible()
+  await panel.getByRole('button', { name: 'Substituir na TV' }).click()
+  expect(await tv.next()).toEqual({
+    type: 'replace',
+    chooser: 'bruno',
+    controller,
+    film: 'tt9000102',
+    generation: 3,
+    sample: 2,
+  })
+}
 
 test('the Dono identifies a receiving TV when approving its pairing', async ({
   page,
@@ -382,7 +407,7 @@ test('direct requests cannot cross Casas or change viewers while approved', asyn
 
 // Chrome drives a real media element as the receiver on CI. Android's
 // MediaPlayer and encrypted store have their own native tests.
-test('the phone starts a shelf film, the TV keeps playing on disconnect and its viewer resumes in Chrome', async ({
+test('the phone starts a shelf film, only the confirmed chooser resumes in Chrome', async ({
   baseURL,
   page,
 }, info) => {
@@ -400,6 +425,43 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
   const selected = shelf!.films[0]!
   const film = selected.id
   const receiver = await page.context().newPage()
+
+  const context = { tv, phone, remote, page, info, receiver, film, client }
+  try {
+    const source = await startCast(context)
+    const checkpoint = await chooserCheckpoint(context, source)
+    const playback = chromePlayback(context)
+    await controlReceiver(context, playback, source.url, checkpoint.position)
+    await saveFromTv(
+      context,
+      playback,
+      source.viewer,
+      checkpoint.revisions,
+      shelf!.title,
+      selected.title,
+    )
+    await checkViewers(context, checkpoint.paused)
+    const video = await resumeInChrome(page, info)
+    await recoverOffline(page, video)
+    await continueFromHome(context, video, selected.title)
+  } finally {
+    await receiver.close()
+    tv.socket.close()
+    phone.socket.close()
+  }
+})
+
+type CastContext = {
+  tv: Receiver
+  phone: Receiver
+  remote: ReturnType<typeof liveController>
+  page: Page
+  info: TestInfo
+  receiver: Page
+  film: string
+  client: ReturnType<typeof finderClient>
+}
+function chromePlayback({ receiver, film, tv, remote, phone }: CastContext) {
   let sample = 0
   const report = async () => {
     const state = await receiver
@@ -433,208 +495,265 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
       }, command)
     await report()
   }
-  try {
-    const attendees = ['iara', 'bruno']
-    tv.send({ type: 'host', household, attendees })
-    const { id } = await tv.next()
-    phone.send({ type: 'list', household, person: 'teo' })
-    expect(await phone.next()).toMatchObject({ ids: [id] })
-    phone.send({ type: 'request', household, id, person: 'teo' })
-    const { controller } = await tv.next()
-    await phone.next()
-    tv.send({ type: 'approve', controller })
-    tv.send({ type: 'ready', generation: 0, sample: 1 })
-    remote.receive((await phone.next()) as RemoteFrame)
-    remote.cast({ film })
-    const start = await tv.next()
-    expect(start).toMatchObject({ type: 'start', film })
-    const source = await page.request.post('/api/tv/resolver', {
-      headers: tv.headers,
-      data: { household, attendees, film: start.film },
-    })
-    expect(source.status()).toBe(200)
-    const { url } = (await source.json()) as { url: string }
-    await loginAsBruno(page)
-    await snap(page, info, 'before-continue')
-    const phonePosition = await page.evaluate(async (src) => {
-      const video = document.createElement('video')
-      video.muted = true
-      video.src = src
-      await video.play()
-      video.pause()
-      await new Promise<void>((resolve) => {
-        video.onseeked = () => resolve()
-        video.currentTime = 7
-      })
-      return Math.round(video.currentTime * 1000)
-    }, url)
-    const paused = {
-      attendees: ['bruno'],
-      film,
-      position: phonePosition,
-      revisions: [0],
-    }
-    expect(
-      (
-        await page.request.post('/api/tv/posicao', {
-          headers: phone.headers,
-          data: paused,
-        })
-      ).ok(),
-    ).toBe(true)
-    const checkpoint = await page.request.post('/api/tv/posicao', {
-      headers: tv.headers,
-      data: { attendees, film, chooser: 'bruno' },
-    })
-    const { position, revisions } = (await checkpoint.json()) as {
-      position: number
-      revisions: number[]
-    }
-    expect(position).toBe(7000)
-    expect(revisions).toEqual([0, 1])
-    const absent = await page.request.post('/api/tv/posicao', {
-      headers: tv.headers,
-      data: { attendees, film, chooser: 'teo' },
-    })
-    expect(absent.status()).toBe(400)
-    await receiver.setContent('<video muted></video>')
-    await receiver.locator('video').evaluate(
-      async (video: HTMLVideoElement, { url, position }) => {
-        video.src = url
-        video.currentTime = position / 1000
-        await video.play()
-      },
-      { url, position },
-    )
-    await report()
-    expect(remote.state()?.position).toBeGreaterThanOrEqual(7000)
-    expect(remote.state()?.playing).toBe(true)
-    remote.command(remote.state(), 'pause')
-    await execute()
-    expect(remote.state()?.playing).toBe(false)
-    remote.command(remote.state(), 'play')
-    await execute()
-    expect(remote.state()?.playing).toBe(true)
-    remote.command(remote.state(), 'pause')
-    await execute()
-    expect(remote.state()?.playing).toBe(false)
-    remote.command(remote.state(), 'seek', 15000)
-    await execute()
-    expect(remote.state()?.position).toBe(15000)
-    const shelfPage = await page.goto('/prateleiras/para-voce')
-    expect(await shelfPage!.text()).toContain('/filme/' + film)
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(
-      shelf!.title,
-    )
-    await snap(page, info, 'shelf')
-    await page.goto('/filme/' + film)
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(
-      selected.title,
-    )
-    await snap(page, info, 'before-resume')
-    // Navigation and screenshots may outlive a controller sample.
-    await report()
-    const saved = await page.request.post('/api/tv/posicao', {
-      headers: tv.headers,
-      data: { attendees, revisions, film, position: remote.state()?.position },
-    })
-    expect(saved.status()).toBe(200)
-    remote.command(remote.state(), 'play')
-    await execute()
-    phone.socket.close()
-    expect(await tv.next()).toMatchObject({ type: 'left' })
-    expect(
-      await receiver
-        .locator('video')
-        .evaluate((video: HTMLVideoElement) => !video.paused),
-    ).toBe(true)
-    expect(
-      (
-        await page.request.post('/api/tv/posicao', {
-          headers: phone.headers,
-          data: paused,
-        })
-      ).ok(),
-    ).toBe(false)
-    const sender = await page.request.post('/api/tv/posicao', {
-      headers: phone.headers,
-      data: { attendees: ['teo'], film },
-    })
-    expect(await sender.json()).toMatchObject({ position: 0, revisions: [0] })
-    expect((await client.shelf('iara'))?.unfinished).toMatchObject([
-      { id: film, position: 15000 },
-    ])
-    await page.reload()
-    await expect(
-      page.getByRole('button', { name: 'Continuar de 0:15' }),
-    ).toBeVisible()
-    const resume = page.getByRole('button', { name: 'Continuar de 0:15' })
-    await snap(page, info, 'after-resume')
-    await resume.click()
-    const video = page.locator('video[aria-label="Reprodução do filme"]')
-    await expect
-      .poll(() =>
-        video.evaluate((v: HTMLVideoElement) => (v.paused ? 0 : v.currentTime)),
-      )
-      .toBeGreaterThanOrEqual(15)
-    expect(
-      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
-    ).toBeLessThan(20)
-    await snap(page, info, 'resumed', video)
-    const path = '/api/tv/posicao'
-    await page.context().setOffline(true)
-    const failed = page.waitForEvent('requestfailed', (req) =>
-      req.url().endsWith(path),
-    )
-    await video.evaluate((v: HTMLVideoElement) => v.pause())
-    await failed
-    await page.context().setOffline(false)
-    const recovered = page.waitForResponse((res) => res.url().endsWith(path))
-    await video.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 21
-    })
-    expect((await recovered).ok()).toBe(true)
-    await video.evaluate(async (v: HTMLVideoElement) => {
-      await v.play()
-    })
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeGreaterThan(22)
-    await page.goto('/')
-    const persisted = async () =>
-      (await client.shelf('bruno'))?.unfinished?.find(
-        (entry) => entry.id === film,
-      )?.position
-    await expect.poll(persisted).toBeGreaterThan(22000)
-    const last = (await persisted())!
-    await page.reload()
-    await snap(page, info, 'after-continue')
-    // The Finder's row (#2027): the card says the title and how much she saw.
-    const link = page
-      .getByRole('region', { name: 'Continuar assistindo' })
-      .getByRole('link', { name: selected.title })
-    // The card resumes directly at the checkpoint saved on leaving the player.
-    await expect(link).toHaveAttribute('href', '/filme/' + film + '#continuar')
-    await link.click()
-    await expect
-      .poll(() =>
-        video.evaluate((v: HTMLVideoElement) =>
-          v.paused ? 0 : v.currentTime * 1000,
-        ),
-      )
-      .toBeGreaterThan(last)
-    await page
-      .getByRole('navigation', { name: 'Principal' })
-      .getByRole('link', { name: 'Início', exact: true })
-      .click()
-    await expect.poll(persisted).toBeGreaterThan(last)
-  } finally {
-    await receiver.close()
-    tv.socket.close()
-    phone.socket.close()
-  }
-})
 
+  return { report, execute }
+}
+async function startCast({ tv, phone, remote, film, page }: CastContext) {
+  const attendees = ['iara']
+  tv.send({ type: 'host', household, attendees })
+  const { id } = await tv.next()
+  phone.send({ type: 'list', household, person: 'bruno' })
+  expect(await phone.next()).toMatchObject({ ids: [id] })
+  phone.send({ type: 'request', household, id, person: 'bruno' })
+  const { controller } = await tv.next()
+  await phone.next()
+  tv.send({ type: 'approve', controller })
+  tv.send({ type: 'ready', generation: 0, sample: 1 })
+  remote.receive((await phone.next()) as RemoteFrame)
+  remote.cast({ film })
+  const start = await tv.next()
+  expect(start).toMatchObject({
+    type: 'start',
+    film,
+    chooser: 'bruno',
+    controller,
+  })
+  const viewer = [start.chooser]
+  const source = await page.request.post('/api/tv/resolver', {
+    headers: tv.headers,
+    data: {
+      household,
+      attendees: [...attendees, ...viewer],
+      film: start.film,
+      chooser: start.chooser,
+    },
+  })
+  expect(source.status()).toBe(200)
+  const { url } = (await source.json()) as { url: string }
+
+  return { attendees, viewer, chooser: start.chooser, url }
+}
+async function chooserCheckpoint(
+  { page, info, film, phone, tv }: CastContext,
+  { attendees, viewer, chooser, url }: Awaited<ReturnType<typeof startCast>>,
+) {
+  await loginAsBruno(page)
+  await snap(page, info, 'before-continue')
+  const phonePosition = await page.evaluate(async (src) => {
+    const video = document.createElement('video')
+    video.muted = true
+    video.src = src
+    await video.play()
+    video.pause()
+    await new Promise<void>((resolve) => {
+      video.onseeked = () => resolve()
+      video.currentTime = 7
+    })
+    return Math.round(video.currentTime * 1000)
+  }, url)
+  const paused = {
+    attendees: ['bruno'],
+    film,
+    position: phonePosition,
+    revisions: [0],
+  }
+  expect(
+    (
+      await page.request.post('/api/tv/posicao', {
+        headers: phone.headers,
+        data: paused,
+      })
+    ).ok(),
+  ).toBe(true)
+  const original = await page.request.post('/api/tv/posicao', {
+    headers: tv.headers,
+    data: { attendees, film, position: 3000, revisions: [0] },
+  })
+  expect(original.ok()).toBe(true)
+  const checkpoint = await page.request.post('/api/tv/posicao', {
+    headers: tv.headers,
+    data: { attendees: viewer, film, chooser },
+  })
+  const { position, revisions } = (await checkpoint.json()) as {
+    position: number
+    revisions: number[]
+  }
+  expect(position).toBe(7000)
+  expect(revisions).toEqual([1])
+  const absent = await page.request.post('/api/tv/posicao', {
+    headers: tv.headers,
+    data: { attendees, film, chooser: 'teo' },
+  })
+  expect(absent.status()).toBe(400)
+
+  return { paused, position, revisions }
+}
+async function controlReceiver(
+  { receiver, remote }: CastContext,
+  { execute, report }: ReturnType<typeof chromePlayback>,
+  url: string,
+  position: number,
+) {
+  await receiver.setContent('<video muted></video>')
+  await receiver.locator('video').evaluate(
+    async (video: HTMLVideoElement, { url, position }) => {
+      video.src = url
+      video.currentTime = position / 1000
+      await video.play()
+    },
+    { url, position },
+  )
+  await report()
+  expect(remote.state()?.position).toBeGreaterThanOrEqual(7000)
+  expect(remote.state()?.playing).toBe(true)
+  remote.command(remote.state(), 'pause')
+  await execute()
+  expect(remote.state()?.playing).toBe(false)
+  remote.command(remote.state(), 'play')
+  await execute()
+  expect(remote.state()?.playing).toBe(true)
+  remote.command(remote.state(), 'pause')
+  await execute()
+  expect(remote.state()?.playing).toBe(false)
+  remote.command(remote.state(), 'seek', 15000)
+  await execute()
+  expect(remote.state()?.position).toBe(15000)
+}
+async function saveFromTv(
+  { page, info, tv, film, phone, remote, receiver }: CastContext,
+  { report, execute }: ReturnType<typeof chromePlayback>,
+  viewer: unknown[],
+  revisions: number[],
+  shelfTitle: string,
+  title: string,
+) {
+  const shelfPage = await page.goto('/prateleiras/para-voce')
+  expect(await shelfPage!.text()).toContain('/filme/' + film)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    shelfTitle,
+  )
+  await snap(page, info, 'shelf')
+  await page.goto('/filme/' + film)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(title)
+  await snap(page, info, 'before-resume')
+  // Navigation and screenshots may outlive a controller sample.
+  await report()
+  const saved = await page.request.post('/api/tv/posicao', {
+    headers: tv.headers,
+    data: {
+      attendees: viewer,
+      revisions,
+      film,
+      position: remote.state()?.position,
+    },
+  })
+  expect(saved.status()).toBe(200)
+  remote.command(remote.state(), 'play')
+  await execute()
+  phone.socket.close()
+  expect(await tv.next()).toMatchObject({ type: 'left' })
+  await receiver.close()
+}
+async function checkViewers(
+  { page, phone, film, client }: CastContext,
+  paused: object,
+) {
+  expect(
+    (
+      await page.request.post('/api/tv/posicao', {
+        headers: phone.headers,
+        data: paused,
+      })
+    ).ok(),
+  ).toBe(false)
+  const sender = await page.request.post('/api/tv/posicao', {
+    headers: phone.headers,
+    data: { attendees: ['teo'], film },
+  })
+  expect(await sender.json()).toMatchObject({ position: 0, revisions: [0] })
+  expect((await client.shelf('iara'))?.unfinished).toMatchObject([
+    { id: film, position: 3000 },
+  ])
+  expect((await client.shelf('bruno'))?.unfinished).toMatchObject([
+    { id: film, position: 15000 },
+  ])
+}
+async function resumeInChrome(page: Page, info: TestInfo) {
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Continuar de 0:15' }),
+  ).toBeVisible()
+  const resume = page.getByRole('button', { name: 'Continuar de 0:15' })
+  await snap(page, info, 'after-resume')
+  await resume.click()
+  const video = page.locator('video[aria-label="Reprodução do filme"]')
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => (v.paused ? 0 : v.currentTime)),
+    )
+    .toBeGreaterThanOrEqual(15)
+  expect(
+    await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeLessThan(20)
+  await snap(page, info, 'resumed', video)
+
+  return video
+}
+async function recoverOffline(page: Page, video: Locator) {
+  const path = '/api/tv/posicao'
+  await page.context().setOffline(true)
+  const failed = page.waitForEvent('requestfailed', (req) =>
+    req.url().endsWith(path),
+  )
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await failed
+  await page.context().setOffline(false)
+  const recovered = page.waitForResponse((res) => res.url().endsWith(path))
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 21
+  })
+  expect((await recovered).ok()).toBe(true)
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(22)
+  await page.goto('/')
+}
+async function continueFromHome(
+  { page, info, client, film }: CastContext,
+  video: Locator,
+  title: string,
+) {
+  const persisted = async () =>
+    (await client.shelf('bruno'))?.unfinished?.find(
+      (entry) => entry.id === film,
+    )?.position
+  await expect.poll(persisted).toBeGreaterThan(22000)
+  const last = (await persisted())!
+  await page.reload()
+  await snap(page, info, 'after-continue')
+  // The Finder's row (#2027): the card says the title and how much she saw.
+  const link = page
+    .getByRole('region', { name: 'Continuar assistindo' })
+    .getByRole('link', { name: title })
+  // The card resumes directly at the checkpoint saved on leaving the player.
+  await expect(link).toHaveAttribute('href', '/filme/' + film + '#continuar')
+  await link.click()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) =>
+        v.paused ? 0 : v.currentTime * 1000,
+      ),
+    )
+    .toBeGreaterThan(last)
+  await page
+    .getByRole('navigation', { name: 'Principal' })
+    .getByRole('link', { name: 'Início', exact: true })
+    .click()
+  await expect.poll(persisted).toBeGreaterThan(last)
+}
 test('reconnecting refreshes the actual state and cannot replay an old command', async ({
   baseURL,
 }) => {
@@ -722,7 +841,7 @@ test('removing a controller profile from the Casa ends its access before the nex
   }
 })
 
-test('the approved phone starts a film without replacing the TV viewer', async ({
+test('the approved phone starts a film with its verified chooser', async ({
   baseURL,
 }) => {
   const tv = await device(baseURL!, true)
@@ -740,6 +859,8 @@ test('the approved phone starts a film without replacing the TV viewer', async (
     remote.cast({ film: 'tt9000102' })
     expect(await tv.next()).toEqual({
       type: 'start',
+      chooser: 'iara',
+      controller,
       film: 'tt9000102',
       generation: 0,
       sample: 1,
@@ -906,6 +1027,8 @@ test('two approved senders share one decision per TV sample including the next e
     })
     expect(await tv.next()).toEqual({
       type: 'replace',
+      chooser: 'bruno',
+      controller: expect.any(String),
       film: 'tt9000102',
       sample: 1,
       generation: 4,
@@ -953,6 +1076,8 @@ async function replaceFromBrowser(
   await panel.getByRole('button', { name: 'Substituir na TV' }).click()
   expect(await tv.next()).toEqual({
     type: 'replace',
+    chooser: 'bruno',
+    controller: expect.any(String),
     film: 'tt9050703',
     season: 2,
     episode: 1,

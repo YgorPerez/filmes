@@ -1,3 +1,4 @@
+import { attendeesOf } from './session-selection'
 import {
   readHousehold,
   readHouseholdList,
@@ -112,10 +113,6 @@ export const sessionFilms = (recommendation: unknown): SessionFilm[] =>
     }),
   )
 
-/** The Presentes' slugs. */
-export const attendeeSlugs = (attendees: unknown): string[] =>
-  Array.isArray(attendees) ? attendees.map(String) : []
-
 /** A Presente as the link shows her: her colour and initial are the
  * Cartaz's; `owner` marks who opened the Session, `dono` any Dono among
  * them (she decides herself whether her answers become taste, #1214),
@@ -138,17 +135,8 @@ export type LinkPerson = {
  * Catálogo no longer has it), the chosen Presente's standing Voto on it
  * and whether it came in after her last Voto (`new`, the NOVO sticker on
  * the swipe and the ranking, #380). */
-export type LinkFilm = {
-  position: number
-  id: string
-  title: string
-  new: boolean
-  card: PublicFilmCard | null
-  mine: VoteValue | null
-  /** Who nominated it (#506), by name, "você" for the chosen Presente
-   * (#935), and whether she is among them; absent when nobody did. */
-  nomination?: { by: string[]; yours: boolean; notMoods?: string }
-}
+export type LinkFilm =
+  import('@filmes/finder/invitation').LinkFilm<PublicFilmCard>
 
 /** What anyone with the link sees: no Evidence, Fato or Nota prevista. */
 export type SessionLinkView = {
@@ -198,7 +186,10 @@ export type LinkTonight = {
   watchProviders?: WatchProviders
 }
 
-export function signingKey(path: string, issue: boolean): Uint8Array | null {
+export function signingKey(
+  path = serverEnv().AUTH_DATABASE_PATH,
+  issue: boolean,
+): Uint8Array | null {
   using db = openAuthDatabase(path)
   const select = db.prepare('SELECT secret FROM session_link_key WHERE id = 1')
   const existing = select.get()
@@ -383,7 +374,7 @@ export async function linkAttendee(
   const front = await openSession(engine, session)
   if (!front) return null
   const owner = yamlToJson(front.get('owner') ?? null)
-  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  const attendees = attendeesOf(front)
   return search.presente !== owner && attendees.includes(search.presente)
     ? search.presente
     : null
@@ -442,7 +433,7 @@ async function attendingDono(
   person: string,
   engine: Engine,
 ): Promise<boolean> {
-  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  const attendees = attendeesOf(front)
   if (!attendees.includes(person)) return false
   const people = await engine.run(readPeople)
   return (
@@ -737,7 +728,7 @@ async function linkAttendees(front: YamlMapping, engine: Engine) {
   const owner = text(yamlToJson(front.get('owner') ?? null))
   const guests = new Set(sessionGuests(front))
   const attendees: LinkPerson[] = billboardPeople(
-    attendeeSlugs(yamlToJson(front.get('attendees') ?? null)),
+    attendeesOf(front),
     names,
     owner,
   ).map(({ slug, name, initial, color, owner: opened }) => ({

@@ -58,21 +58,32 @@ internal object PlaybackSettingsLink {
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
     private val last = LastViewers(context)
-    private val downloads = PhoneDownloads(context, store, { event ->
+    private val supportsLocalVideo by lazy {
+        runCatching {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+                !codec.isEncoder && codec.supportedTypes.any { it.startsWith("video/") }
+            }
+        }.getOrDefault(false)
+    }
+    private val downloads = PhoneDownloads(context, store, ::locallyPlayable, { event ->
         context.emitDeviceEvent("FinderDownload", event.toString())
     })
     private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.LinkedBlockingQueue())
-    private val pages = SavedPages(context, phone = !context.isTelevision())
+    private val importFile = ImportFile()
+    @ReactMethod fun clearImport() { worker.execute { importFile.clear() } }
+    private val picker = ImportPicker(context, worker, importFile).also { context.addActivityEventListener(it) }
+    @ReactMethod fun pickImport(promise: Promise) { picker.open(promise) }
+    private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
     private val pageWorker = Executors.newSingleThreadExecutor()
     init {
-        if (!context.isTelevision()) worker.execute { downloads.resume() }
+        worker.execute { downloads.resume() }
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
-    private val requests = FinderRequests(client, store, phone = !context.isTelevision())
-    private val account = PersonalAccount(client, DeviceRecords(context))
+    private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
+    private val account = PersonalAccount(client, DeviceRecords(context), importFile)
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
         worker.execute {
@@ -90,38 +101,63 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val remote = LiveSocket(store) { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
+    private val deliveryWorker = Executors.newSingleThreadScheduledExecutor()
+    private fun retryDepartures(delay: Long = 5) {
+        if (deliveryWorker.isShutdown || !store.hasDepartures()) return
+        deliveryWorker.schedule({
+            runCatching { requests.finishDepartures() }
+            retryDepartures(minOf(delay * 2, 300))
+        }, delay, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     private fun reconnect() {
         if (!worker.isShutdown) worker.execute {
-            runCatching { if (store.hasEvents()) requests.refreshDownloads() }
+            runCatching {
+                if (store.hasEvents()) {
+                    requests.refreshDownloads()
+                    reactApplicationContext.emitDeviceEvent("FinderViewingSync", null)
+                }
+            }
+            if (!reactApplicationContext.isTelevision() && store.pendingSync()) runCatching {
+                if (account.reader() == null && account.signedIn()) account.read("perfil")
+                if (account.reader() != null) reactApplicationContext.emitDeviceEvent("FinderSync", null)
+            }
         }
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             reconnect()
-            if (!worker.isShutdown) worker.execute { runCatching { downloads.resume() } }
+            if (!worker.isShutdown)
+                worker.execute { runCatching { downloads.resume() } }
         }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val csv = CsvPicker(worker)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
+        context.addActivityEventListener(csv)
         context.addActivityEventListener(playback)
         if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
-        if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
+        connectivity?.registerDefaultNetworkCallback(network)
+        deliveryWorker.execute { retryDepartures() }
     }
 
     override fun invalidate() {
+        reactApplicationContext.removeActivityEventListener(picker)
+        reactApplicationContext.removeActivityEventListener(csv)
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
-        if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
+        connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
         worker.shutdownNow()
         shelfWorker.shutdownNow()
         pageWorker.shutdownNow()
+        deliveryWorker.shutdownNow()
     }
 
     @Volatile private var editing = false
@@ -223,7 +259,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val query = input.optJSONObject("query")
                     ?.let { q -> q.keys().asSequence().associateWith { q.getString(it) } }
                     .orEmpty()
+                val previous = account.reader()
                 val (status, data) = account.read(input.getString("path"), query)
+                if (previous != account.reader() && account.reader() != null)
+                    reactApplicationContext.emitDeviceEvent("FinderSync", null)
                 if (status in 200..299) promise.resolve(data)
                 else promise.reject(
                     when (status) {
@@ -235,7 +274,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 )
             }
             "agir" -> {
-                val (status, data) = account.act(input.getString("path"), input.getJSONObject("body").toString())
+                val body = input.getJSONObject("body")
+                if (input.getString("path") in setOf("editar", "importar") && account.reader() != body.getString("person")) {
+                    promise.reject("pair", "Personal grant changed")
+                    return
+                }
+                val (status, data) = account.act(input.getString("path"), body.toString())
                 if (status in 200..299) promise.resolve(data)
                 else promise.reject(
                     when (status) {
@@ -285,6 +329,78 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
      * pairing in the browser and Android ending the process. The bridge reads it back on a plain launch. */
     private val continuation by lazy { reactApplicationContext.getSharedPreferences("finder_continuation", 0) }
 
+    private fun transfer(input: JSONObject, paired: Boolean): Pair<Int, String> {
+        if (paired) {
+            val token = store.deviceToken() ?: return 403 to ""
+            return requests.request("administrar", token, input.toString())
+        }
+        if (reactApplicationContext.isTelevision()) return 403 to ""
+        return account.zip(input, importFile.upload(input))
+    }
+
+    @ReactMethod fun accountZip(json: String, paired: Boolean, promise: Promise) {
+        val input = JSONObject(json)
+        val action = input.getString("action")
+        if (action == "backup") {
+            reactApplicationContext.runOnUiQueueThread {
+                csv.choose(reactApplicationContext.currentActivity, CsvExport(input.getString("person"), "zip"), promise::resolve) {
+                    transfer(input, paired)
+                }
+            }
+            return
+        }
+        worker.execute {
+            try {
+                when (action) {
+                    "start" -> promise.resolve(account.startZip().toString())
+                    "poll" -> promise.resolve(account.pollZip())
+                    "clear" -> {
+                        account.clearZip()
+                        promise.resolve("cleared")
+                    }
+                    "preview", "restore", "cancel" -> {
+                        val (status, body) = transfer(input, paired)
+                        promise.resolve(when (status) {
+                            200 -> body
+                            400, 413 -> "invalid"
+                            401, 403 -> "denied"
+                            409 -> "expired"
+                            else -> "interrupted"
+                        })
+                    }
+                    else -> promise.resolve("denied")
+                }
+            } catch (_: Exception) {
+                promise.resolve("interrupted")
+            } finally {
+                if (action == "preview") importFile.clear()
+            }
+        }
+    }
+
+    @ReactMethod fun saveTransfer(person: String, format: String, operation: String, promise: Promise) {
+        reactApplicationContext.runOnUiQueueThread {
+            csv.choose(reactApplicationContext.currentActivity, CsvExport(person, format), promise::resolve) {
+                transfer(JSONObject().put("person", person).put("operation", operation)
+                    .put("action", "files").put("step", "download"), true)
+            }
+        }
+    }
+
+    @ReactMethod fun exportCsv(person: String, format: String, paired: Boolean, promise: Promise) {
+        reactApplicationContext.runOnUiQueueThread {
+            csv.choose(reactApplicationContext.currentActivity, CsvExport(person, format), promise::resolve) {
+                val body = JSONObject().put("person", person).put("format", format)
+                val token = store.deviceToken()
+                when {
+                    paired && token != null -> requests.request("administrar", token, body.put("action", "exportar").toString())
+                    !paired && !reactApplicationContext.isTelevision() -> account.exportCsv(body)
+                    else -> 403 to ""
+                }
+            }
+        }
+    }
+
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
         if (action == "continuacao") {
             val held = body?.let { JSONObject(it).optString("held") }.orEmpty()
@@ -308,10 +424,27 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         val executor = if (action == "prateleiras" || action == "sessao") shelfWorker else worker
         executor.execute {
             try {
+                // A Link da Sessão travels without account, profile or pairing credentials.
+                if (action == "convite") {
+                    val request = Request.Builder().url("$ORIGIN/api/tv/convite")
+                        .header("Origin", ORIGIN)
+                        .post(requireNotNull(body).toRequestBody("application/json".toMediaType())).build()
+                    client.newCall(request).execute().use {
+                        if (it.isSuccessful) promise.resolve(it.body!!.string())
+                        else promise.reject("offline", "Guest request failed")
+                    }
+                    return@execute
+                }
                 if (action == "conta") {
                     // A TV is shared: it stays paired with its Casa and never holds a person's own sign-in.
                     if (reactApplicationContext.isTelevision()) promise.reject("pair", "Personal sign-in is phone only")
                     else personal(JSONObject(requireNotNull(body)), promise)
+                    return@execute
+                }
+                if (action == "edicoes-casa") {
+                    val input = JSONObject(requireNotNull(body))
+                    val pendingEdits = requests.exitEdits(input.getString("person"), input.getString("op"))
+                    promise.resolve(JSONObject().put("pending", pendingEdits).toString())
                     return@execute
                 }
                 if (action == "sair") {
@@ -321,16 +454,26 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     last.clear()
                     pages.clear("")
                     runCatching { VideoCache.clear(reactApplicationContext) }
-                    store.logout { requests.request("sair", it) }
+                    val finish = requests.disconnect()
+                    deliveryWorker.execute {
+                        runCatching { finish() }
+                        retryDepartures()
+                    }
                     promise.resolve("{}")
                     return@execute
                 }
-                if (action == "download-options" && !reactApplicationContext.isTelevision()) {
+                if (action == "download-space") {
+                    val files = reactApplicationContext.filesDir
+                    val available = if (files.canWrite() && supportsLocalVideo) files.usableSpace else -1L
+                    promise.resolve(JSONObject().put("available", available).toString())
+                    return@execute
+                }
+                if (action == "download-options") {
                     if (body != null) downloads.configure(JSONObject(body))
                     promise.resolve(downloads.preferences().toString())
                     return@execute
                 }
-                if (action == "downloads" && !reactApplicationContext.isTelevision()) {
+                if (action == "downloads") {
                     if (body == null) store.lockProfiles()
                     if (body != null && JSONObject(body).has("pin")) {
                         val input = JSONObject(body)
@@ -358,15 +501,42 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(siteQr(JSONObject(requireNotNull(body)).getString("path"), reactApplicationContext).toString())
                     return@execute
                 }
+                if (action == "catalogo-local") {
+                    val data = JSONObject(requireNotNull(body))
+                    val key = data.getString("key")
+                    val preferences = reactApplicationContext.getSharedPreferences("finder_catalog", 0)
+                    val memory = data.optJSONObject("memory")
+                    if (memory != null) preferences.edit().putString(key, memory.toString()).apply()
+                    promise.resolve(preferences.getString(key, "{}"))
+                    return@execute
+                }
                 if (action == "ultimo") {
-                    last.save(requireNotNull(body))
+                    store.selectViewers(JSONObject(requireNotNull(body)))
+                    last.save(body)
                     promise.resolve("{}")
                     return@execute
                 }
                 val token = store.deviceToken()
-                if (action == "download" && !reactApplicationContext.isTelevision()) {
+                if (action == "notas-pendentes") {
+                    val input = JSONObject(requireNotNull(body))
+                    val access = requireNotNull(token)
+                    val author = JSONObject().put("person", input.getString("person"))
+                    if (input.has("id")) store.viewingChoices(access, input)
+                    if (input.optBoolean("mine")) runCatching { requests.sendViewings(access) }
+                    promise.resolve(store.viewingChoices(access, author).toString())
+                    return@execute
+                }
+                if (action == "assistida") {
+                    val synced = requests.saveViewing(requireNotNull(token), JSONObject(requireNotNull(body)))
+                    promise.resolve(JSONObject().put("pending", !synced).toString())
+                    return@execute
+                }
+                if (action == "download") {
                     val data = JSONObject(requireNotNull(body))
-                    if (data.has("retry")) {
+                    if (data.has("discard")) {
+                        downloads.discard(data.getString("person"), data.getString("discard"), data.getBoolean("saved"))
+                        promise.resolve("{}")
+                    } else if (data.has("retry")) {
                         requests.refreshDownloads()
                         downloads.retry(data.getString("person"), data.getString("retry"), requireNotNull(token))
                         promise.resolve("{}")
@@ -383,8 +553,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
-                    "sessoes", "sessao-ler", "sessao-votar", "hoje", "retomar" ->
+                    "amigos", "gosto",
+                    "lista-criar", "lista-salvar",
+                    "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
+                    "desmarcar-episodio" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -403,7 +576,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     promise.reject(when {
                         rejected -> "pair"
-                        !reactApplicationContext.isTelevision() && status in setOf(403, 404) -> "refused"
+                        action == "amigos" && status == 404 -> "missing"
+                        action == "amigos" && status in 400..499 -> "refused"
+                        action == "importar" && status == 400 -> "file"
+                        status in setOf(403, 404) && (!reactApplicationContext.isTelevision() ||
+                            action in setOf("buscar", "explorar", "titulo", "episodios")) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
                         else -> "offline"
                     }, "Device request failed")

@@ -27,6 +27,176 @@ class FinderRequestsTest {
     private val store get() = FinderStore(app) { key }
     private val queue get() = DeviceRecords(app) { key }
 
+    private fun FinderStore.select(person: String) =
+        selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
+
+    @Test fun onlyTheOriginalViewerResolvesAndAnUnrelatedEditStillArrives() {
+        val device = store
+        device.pair(token)
+        val roster = JSONObject("""{"household":"home","profiles":[{"person":"iara","membership":"one"},{"person":"bruno","membership":"two"}]}""")
+        device.rememberLocks(token, token, roster)
+        val first = JSONObject("""{"film":"tt9000102","viewers":[{"person":"iara","rating":7}]}""")
+        val id = device.saveViewing(token, first).single()
+        val other = device.saveViewing(token, first.put("film", "tt9000103"))
+        device.sendViewings(token) {
+            if (it.getString("id") == id) 409 to """{"conflict":4}""" else 200 to """{"saved":true}"""
+        }
+        assertFalse(device.pendingViewing(other))
+        device.sendViewings(token) { error("The author has not chosen yet") }
+        fun rows(input: JSONObject) = device.viewingChoices(token, input).getJSONArray("choices")
+        val author = JSONObject().put("person", "iara")
+        val choice = JSONObject().put("person", "bruno").put("id", id).put("mine", true).put("current", 4)
+        device.select("bruno")
+        assertEquals(0, rows(author).length())
+        assertEquals(0, rows(choice.put("person", "iara")).length())
+        assertFalse(device.exitViewings("iara", true))
+        device.select("iara")
+        assertEquals(7, rows(author).getJSONObject(0).getInt("mine"))
+        assertEquals(0, rows(choice.put("person", "iara")).length())
+        device.sendViewings(token) {
+            assertEquals(4, it.getInt("expectedRating"))
+            409 to """{"conflict":6}"""
+        }
+        assertEquals(6, rows(choice).getJSONObject(0).getInt("current"))
+        device.disconnect()
+        device.pair(token)
+        device.rememberLocks(token, token, roster)
+        assertEquals(0, rows(author).length())
+        device.select("iara")
+        assertEquals(6, rows(author).getJSONObject(0).getInt("current"))
+        rows(choice.put("mine", false).put("current", 6))
+        assertFalse(device.pendingViewing(setOf(id)))
+    }
+
+    @Test fun reconnectResendsOnlyTheOriginalViewingAfterRenewalAndKeepsItsReceipt() {
+        val device = store
+        device.pair(token)
+        var house = "casa"
+        var locked = false
+        var membership = "m1"
+        var lost = true
+        val sent = mutableListOf<JSONObject>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val data = when (request.url.pathSegments.last()) {
+                "perfis" -> """{"household":"$house","profiles":[{"person":"iara","locked":$locked,"membership":"$membership"},{"person":"bruno"}]}"""
+                "sincronizar" -> {
+                    val body = okio.Buffer()
+                    request.body!!.writeTo(body)
+                    sent.add(JSONObject(body.readUtf8()))
+                    if (lost) throw java.io.IOException("Acknowledgement lost")
+                    """{"saved":true}"""
+                }
+                else -> error("Unexpected call")
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(data.toResponseBody()).build()
+        }.build()
+        val first = FinderRequests(client, device)
+        first.request("perfis", token)
+        val watch = JSONObject("""{"film":"tt9000102","viewers":[{"person":"iara","rating":8}]}""")
+        assertFalse(first.saveViewing(token, watch))
+        val id = sent.single().getString("id")
+        lost = false
+        device.signOut()
+        val other = store
+        val reopened = FinderRequests(client, other)
+        val renewed = "renewed.grant"
+        other.pair(renewed)
+        house = "elsewhere"
+        reopened.request("perfis", renewed)
+        assertEquals(1, sent.size)
+        house = "casa"
+        membership = "revoked"
+        reopened.request("perfis", renewed)
+        assertEquals(1, sent.size)
+        membership = "m1"
+        locked = true
+        reopened.request("perfis", renewed)
+        assertEquals(1, sent.size)
+        locked = false
+        reopened.refreshDownloads()
+        reopened.refreshDownloads()
+        assertEquals(2, sent.size)
+        assertEquals(id, sent.last().getString("id"))
+        assertEquals("iara", sent.last().getString("person"))
+        assertEquals(8, sent.last().getInt("rating"))
+        assertFalse(other.pendingSync())
+    }
+
+    @Test fun leavingTheCasaOnlyOffersTheActiveAuthorsEditsAndFinishesWithTheOriginalGrant() {
+        val device = store
+        device.pair(token)
+        val sent = mutableListOf<JSONObject>()
+        val signedOut = mutableListOf<String>()
+        var status = 200
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val path = req.url.pathSegments.last()
+            val expected = if (path == "sair") "exit" else if (device.deviceToken() == null) "scoped" else token
+            assertEquals("Bearer $expected", req.header("Authorization"))
+            if (path == "sincronizar") {
+                val body = okio.Buffer()
+                req.body!!.writeTo(body)
+                sent.add(JSONObject(body.readUtf8()))
+                if (status == 0) throw java.io.IOException("Offline")
+            } else if (path == "sair") signedOut.add(path)
+            else error("Unexpected call")
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (path == "sair") 200 else status).message("Fixture").body("""{"saved":true}""".toResponseBody()).build()
+        }.build()
+        val requests = FinderRequests(client, device)
+        fun roster() = JSONObject("""{"household":"home","departure":"exit","profiles":[{"person":"ana","delivery":"scoped","membership":"a"},{"person":"bruno","membership":"b"}]}""")
+        val watch = JSONObject("""{"film":"tt9000102","viewers":[{"person":"ana","rating":8}]}""")
+        device.rememberLocks(token, token, roster())
+        device.select("bruno")
+        val ana = device.saveViewing(token, watch)
+        assertFalse(requests.exitEdits("bruno", "pending"))
+        assertFalse(requests.exitEdits("ana", "discard"))
+        val bruno = device.saveViewing(token, JSONObject("""{"film":"tt9000102","viewers":[{"person":"bruno"}]}"""))
+        assertTrue(requests.exitEdits("bruno", "pending"))
+        status = 0
+        assertThrows(java.io.IOException::class.java) { requests.exitEdits("bruno", "sync") }
+        assertEquals("bruno", sent.single().getString("person"))
+        assertTrue(device.pendingViewing(bruno))
+        requests.exitEdits("bruno", "discard")
+        assertFalse(device.pendingViewing(bruno))
+        assertTrue(device.pendingViewing(ana))
+        val finish = requests.disconnect()
+        assertNull(device.deviceToken())
+        assertFalse(requests.exitEdits("ana", "pending"))
+        assertTrue(signedOut.isEmpty())
+        assertThrows(java.io.IOException::class.java) { finish() }
+        assertTrue(device.pendingViewing(ana))
+        assertTrue(signedOut.isEmpty())
+        val restarted = store
+        val background = FinderRequests(client, restarted)
+        status = 503
+        background.refreshDownloads()
+        assertTrue(restarted.pendingViewing(ana))
+        status = 200
+        background.refreshDownloads()
+        background.refreshDownloads()
+        assertFalse(restarted.pendingSync())
+        assertEquals(1, signedOut.size)
+        assertEquals(List(3) { ana.single() }, sent.drop(1).map { it.getString("id") })
+        restarted.pair(token)
+        restarted.rememberLocks(token, token, roster())
+        val denied = restarted.saveViewing(token, watch)
+        status = 401
+        background.disconnect()()
+        background.refreshDownloads()
+        assertTrue(restarted.pendingViewing(denied))
+        assertEquals(5, sent.size)
+        restarted.pair("renewed")
+        restarted.rememberLocks("renewed", "renewed", roster())
+        restarted.sendViewings("renewed") {
+            assertEquals(denied.single(), it.getString("id"))
+            200 to """{"saved":true}"""
+        }
+        assertFalse(restarted.pendingSync())
+    }
+
     @Test fun recoveryRetainsRejectedFilesWhenTheOtherReadIsThrottled() {
         store.pair(token)
         val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -163,6 +333,44 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    @Test fun backgroundDeliveryAfterChangingViewerRechecksBothMemberships() {
+        val phone = store
+        phone.pair(token)
+        val roster = """{"profiles":[{"person":"iara","membership":"one"},{"person":"bruno","membership":"two"}]}"""
+        phone.rememberLocks(token, token, JSONObject(roster))
+        val instant = java.time.Instant.parse("2026-11-20T18:00:00Z").toEpochMilli()
+        phone.record(film, 0, true, 8, instant)
+        phone.record(film.copy(person = "bruno", name = "Bruno"), 0, true, 6, instant + 1)
+        val locked = JSONObject(roster)
+        locked.getJSONArray("profiles").getJSONObject(0).put("locked", true)
+        var current = locked.toString()
+        val sent = mutableListOf<Pair<String, Int>>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val reply = when (request.url.encodedPath) {
+                "/api/tv/perfis" -> current
+                "/api/tv/sincronizar" -> {
+                    val buffer = okio.Buffer()
+                    request.body!!.writeTo(buffer)
+                    val event = JSONObject(buffer.readUtf8())
+                    sent.add(event.getString("person") to event.getInt("rating"))
+                    "{}"
+                }
+                else -> error("Unexpected route")
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(reply.toResponseBody()).build()
+        }.build()
+        fun reconnect() = FinderRequests(client, store).refreshDownloads()
+        reconnect()
+        assertEquals(listOf("bruno" to 6), sent)
+        current = roster
+        reconnect()
+        reconnect()
+        assertEquals(listOf("bruno" to 6, "iara" to 8), sent)
+        assertFalse(store.pendingSync())
+    }
+
     @Test fun offlineRetriesSurviveRestartAndValidateTheRosterBeforePosting() {
         val instant = java.time.Instant.parse("2026-09-14T18:00:00Z").toEpochMilli()
         val phone = FinderStore(app, { instant }) { key }
@@ -233,6 +441,52 @@ class FinderRequestsTest {
         send("start")
         assertEquals(listOf("", "secret1", "secret2", "secret3", "secret4", ""), proofs)
         assertEquals(token,store.deviceToken())
+        store.signOut()
+    }
+
+    @Test fun aLostConfirmationOnlyRetriesTheStatusAndKeepsBothProofsNative() {
+        store.pair(token)
+        fixtureUnlock()
+        val steps = mutableListOf<String>()
+        var expected = "first"
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val input = JSONObject(buffer.readUtf8())
+            val step = input.optString("step")
+            steps.add(step)
+            if (step == "confirm") {
+                assertEquals("first", input.getString("proof"))
+                expected = input.getString("next")
+                throw java.io.IOException("Lost reply")
+            }
+            val allowed = step.isEmpty() || input.getString("proof") == expected
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (allowed) 200 else 403).message("Fixture")
+                .body("""{"proof":"$expected","stage":"done"}""".toResponseBody()).build()
+        }.build(), store)
+        api.request("administrar", token, """{"action":"start"}""")
+        fun send(step: String) = api.request("administrar", token, """{"action":"files","step":"$step","person":"iara"}""")
+        assertThrows(java.io.IOException::class.java) { send("confirm") }
+        assertEquals(200 to """{"stage":"done"}""", send("status"))
+        assertEquals(listOf("", "confirm", "status", "status"), steps)
+        store.signOut()
+    }
+
+    @Test fun personalTransfersSendTheUnlockWhileOtherAdministrationUsesOnlyTheDevice() {
+        store.pair(token)
+        fixtureUnlock()
+        val headers = mutableListOf<String?>()
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            headers.add(chain.request().header("Authorization"))
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("{}".toResponseBody()).build()
+        }.build(), store)
+        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "files", "exit")) {
+            api.request("administrar", token, """{"action":"$action","person":"iara"}""")
+        }
+        assertEquals(listOf("Bearer $token") + List(6) { "Bearer $token.$proof" } + "Bearer $token", headers)
         store.signOut()
     }
 
@@ -644,7 +898,11 @@ class FinderRequestsTest {
         }
         fixture(status, "/api/tv/resolver", "/media", "/api/tv/$action") { api ->
             store.beginDownload(token, film).use { pending ->
-                api.transfer(token, "casa", film, pending) { reject(api) }
+                // Windows cannot unlink the open staging file. Reject before publication
+                // once its stream closes there, and during the write on Android-like hosts.
+                val windows = java.io.File.separatorChar == '\\'
+                api.transfer(token, "casa", film, pending) { if (!windows) reject(api) }
+                if (windows) reject(api)
                 assertNull(store.deviceToken())
                 assertThrows(IllegalStateException::class.java) { pending.publish() }
             }
@@ -726,6 +984,7 @@ class FinderRequestsTest {
         val paths = mutableListOf<String>()
         val bodies = mutableListOf<JSONObject>()
         var completionFailures = 0
+        var pinRequired = true
         var offlineHistory = false
         val positions = mutableMapOf<String, Pair<String, Int>>()
         val acceptedHistory = mutableListOf<JSONObject>()
@@ -735,8 +994,8 @@ class FinderRequestsTest {
                 val request = chain.request()
                 paths.add(request.url.encodedPath)
                 val buffer = okio.Buffer()
-                request.body!!.writeTo(buffer)
-                bodies.add(JSONObject(buffer.readUtf8()))
+                request.body?.writeTo(buffer)
+                bodies.add(if (request.body == null) JSONObject() else JSONObject(buffer.readUtf8()))
                 if (bodies.last().optBoolean("completed") && completionFailures > 0) {
                     completionFailures--
                     throw java.io.IOException("Offline")
@@ -754,7 +1013,13 @@ class FinderRequestsTest {
                         revisions[i]++
                     }
                 }
-                val body = if (request.url.encodedPath.endsWith("resolver")) {
+                val body = if (paths.last().endsWith("perfis")) {
+                    """{"household":"home","target":true,"profiles":[{"person":"iara","name":"Iara"},{"person":"teo","name":"Teo","locked":$pinRequired,
+                    "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"pt","subtitleLanguage":"en",
+                    "maxResolution":720,"subtitlesOnlyWhenAudioDiffers":false}}]}"""
+                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"}]"""
+                else if (paths.last().endsWith("desbloquear")) """{"unlock":"fixture"}"""
+                else if (request.url.encodedPath.endsWith("resolver")) {
                     val source = JSONObject("""{"url":"https://fixture.test/movie","next":1,
                         "nextEpisode":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}""")
                     if (input.optString("film") == "tt9000102") {
@@ -765,7 +1030,7 @@ class FinderRequestsTest {
                 }
                     else """{"position":${input.optInt("position")},"revisions":$revisions}"""
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(if (stale) 400 else 200).message("OK").body(body.toResponseBody()).build()
+                    .code(if (stale) 400 else if (paths.last().endsWith("desbloquear") && input.optString("pin") != "0042") 403 else 200).message("OK").body(body.toResponseBody()).build()
             }.build(), store)
         }
     }
@@ -818,6 +1083,72 @@ class FinderRequestsTest {
         }
         assertEquals(androidx.media3.common.Player.STATE_ENDED,media.playbackState)
         drain()
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun leavingAnUnlockedCastDoesNotReturnItsPositionToTheTvProfile() = episodeTv {
+        pinRequired = false
+        fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
+        dialog().getButton(-1).performClick()
+        drain()
+        receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101")
+            .put("chooser","teo").put("controller","phone"))
+        drain()
+        assertTrue(dialog().window!!.decorView.allViews.none { it is android.widget.EditText })
+        dialog().getButton(-1).performClick()
+        repeat(4) { drain() }
+        assertEquals("teo", resolutions().last().getString("chooser"))
+        settledMedia().seekTo(13000)
+        finish()
+        drain()
+        assertNull(org.robolectric.Shadows.shadowOf(this).resultIntent)
+        assertEquals(13000, bodies.last().getInt("position"))
+        assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun incomingChooserRequiresConfirmationAndKeepsTheTvOutOfPersonalHistory() = episodeTv {
+        fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
+        dialog().getButton(-1).performClick()
+        drain()
+        fun cast() {
+            receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101").put("chooser","teo").put("controller","phone"))
+            drain()
+            val text = dialog().window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().joinToString { it.text }
+            for (name in listOf("Teo", "Iara", "Outro")) assertTrue("$paths: $text", name in text)
+        }
+        cast()
+        dialog().cancel()
+        drain()
+        assertEquals(1, resolutions().size)
+        cast()
+        dialog().getButton(-2).performClick()
+        drain()
+        assertEquals(1, resolutions().size)
+        cast()
+        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("1111")
+        dialog().getButton(-1).performClick()
+        repeat(2) { drain() }
+        assertEquals(1, resolutions().size)
+        cast()
+        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+        dialog().getButton(-1).performClick()
+        repeat(4) { drain() }
+        assertEquals("teo", resolutions().last().getString("chooser"))
+        assertEquals(720, resolutions().last().getInt("maxResolution"))
+        assertEquals("""["bruno","iara","teo"]""", resolutions().last().getJSONArray("attendees").toString())
+        assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+        assertEquals(token, store.bearer(token))
+        settledMedia().seekTo(15000)
+        receive(JSONObject("""{"type":"left","controller":"other"}"""))
+        assertFalse(isFinishing)
+        receive(JSONObject("""{"type":"left","controller":"phone"}"""))
+        assertTrue(isFinishing)
+        drain()
+        assertEquals(15000, bodies.last().getInt("position"))
+        assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
     }
 
     @Config(shadows = [PausedTitle::class])

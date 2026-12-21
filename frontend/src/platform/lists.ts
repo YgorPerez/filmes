@@ -1,4 +1,7 @@
-import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
+import {
+  type HistorySeries,
+  FLAG_REASON_LABELS,
+} from '@filmes/finder/social-views'
 import { playbackFractions } from './playback-fractions'
 import {
   type Result,
@@ -10,6 +13,8 @@ import {
   rejected,
 } from './form-post'
 import {
+  correctEpisode,
+  episodeHistory,
   filmCovers,
   listClone,
   listCreate,
@@ -80,6 +85,8 @@ import {
   householdProgress,
   markHouseholdEpisodes,
   requestToday,
+  audioProfile,
+  yearsInReview,
   showEpisodes,
   unmarkHouseholdEpisodes,
   type EpisodeJson,
@@ -170,7 +177,7 @@ export type PublicList = {
 }
 
 /** As the logged-in Pessoa: her Conta, or the Dono's. */
-const as = (owner: Owner) => ({ owner: owner.person })
+const as = (owner: Pick<Owner, 'person'>) => ({ owner: owner.person })
 
 /** The Listas of the Perfil at `handle` that `viewer` sees, the last edited first (the `ListsView` of the phone, #2155): all of hers,
  * the public ones of another; `'unknown'` where she has no Perfil for him, null when the engine cannot run. */
@@ -282,7 +289,7 @@ const refused = (path: string, refusal: ListRefusal, hash = '') =>
 /** A new Lista of `poster`, private until she makes it public: the site's "Nova Lista" and the phone's (#2155). */
 export const runListCreate = (
   engine: Engine,
-  poster: Owner,
+  poster: Pick<Owner, 'person'>,
   title: string,
   operationKey?: string,
 ) =>
@@ -294,7 +301,7 @@ export const runListCreate = (
 /** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
 export const runListSave = (
   engine: Engine,
-  poster: Owner,
+  poster: Pick<Owner, 'person'>,
   list: {
     id: string
     title: string
@@ -1075,6 +1082,25 @@ export const appHistoryDayPage = (
 ) => historyDayPage(appEngine(), handle, id, viewer)
 
 /** Meu gosto's switch for the app. */
+export async function appYou(owner: Owner) {
+  const engine = appEngine()
+  const person = owner.person
+  const [audio, profile, years, today] = await Promise.all([
+    engine.run(audioProfile({ person }), { owner: person }),
+    profileSwitch(engine, owner),
+    engine.run(yearsInReview({ person })),
+    engine.run(requestToday),
+  ])
+  return {
+    person,
+    avatar: audio.exitCode === 0 ? audio.output.avatar : undefined,
+    visibility: profile?.public ?? null,
+    year:
+      (years.exitCode === 0 ? years.output[0] : undefined) ??
+      (today.exitCode === 0 ? Number(today.output.slice(0, 4)) : null),
+  }
+}
+
 export const appProfileSwitch = (owner: Owner) =>
   profileSwitch(appEngine(), owner)
 
@@ -1218,6 +1244,7 @@ export const appFeedPage = (viewer: string, before?: string) =>
 export type HistoryCard = HistoryItem & { poster: string | null }
 
 export type HistoryScreenPage = {
+  series?: readonly HistorySeries[]
   items: readonly HistoryCard[]
   /** How many watches the viewer sees in all. */
   total: number
@@ -1233,6 +1260,7 @@ export async function historyPage(
   viewer: string | null,
   before?: string,
   as: ViewAs = 'self',
+  personal = false,
 ): Promise<HistoryScreenPage | 'unknown' | null> {
   const page = await engine.run(
     history({
@@ -1247,6 +1275,14 @@ export async function historyPage(
     logEngineError(page)
     return null
   }
+  const series =
+    personal && person === viewer && as === 'self' && !before
+      ? await engine.run(episodeHistory(person))
+      : undefined
+  if (series && series.exitCode !== 0) {
+    logEngineError(series)
+    return null
+  }
   const films = [...new Set(page.output.items.map((item) => item.film))]
   const covers =
     films.length === 0
@@ -1257,6 +1293,7 @@ export async function historyPage(
           return null
         })
   return {
+    ...(series && { series: series.output }),
     items: page.output.items.map((item) => ({
       ...item,
       poster: covers?.[item.film] ?? null,
@@ -1402,13 +1439,23 @@ export async function historyAction(
   })
 }
 
+export async function appRemoveEpisode(owner: Owner, episode: string) {
+  const { person, name, email } = owner
+  const result = await appEngine().run(
+    correctEpisode({ person, episode, author: { name, email } }),
+    as(owner),
+  )
+  return result.exitCode === 0
+}
+
 /** A page of the Histórico for the app. */
 export const appHistoryPage = (
   person: string,
   viewer: string | null,
   before?: string,
   as: ViewAs = 'self',
-) => historyPage(appEngine(), person, viewer, before, as)
+  personal = false,
+) => historyPage(appEngine(), person, viewer, before, as, personal)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: HistoryCommand) => {

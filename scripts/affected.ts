@@ -113,6 +113,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/child|crianca|age-rating|classificacao/, ['child-age.e2e.ts']],
   [/choice-settings|como-escolhe/, ['choice-settings.e2e.ts']],
   [/claim-link|convite/, ['claim-link.e2e.ts']],
+  [
+    /evening|session|sessoes|vote|votar|swipe|participar|feedback|como-foi|billboard|cartaz/,
+    ['evening.e2e.ts'],
+  ],
   [/claim|reivindic/, ['claim.e2e.ts']],
   [/history|historico|diary|diario|film-watch/, ['history.e2e.ts']],
   [/edit-attendees|session-edit|attendee/, ['edit-attendees.e2e.ts']],

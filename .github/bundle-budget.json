@@ -1,13 +1,14 @@
 {
   "readme": "Bundle-size ceilings for frontend/.output/public/assets/ (scripts/bundle-budget.ts); CSS is measured gzipped only. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
+  "reason": "Measured on spec/2567 merged with master (2026-12-21): of the ~2.0 MB raw JS over master, 1.78 MB is the player libraries loaded on demand (mediabunny-ac3 1.18 MB, embedded-audio-stream 389 kB, webtorrent 219 kB) and 184 kB is the /creditos/bibliotecas notices page; the entry chunk did not grow and the rest (~31 kB) is player code in the viewing chunks.",
   "ceiling": {
-    "totalJsRaw": 5730891,
-    "totalJsGzip": 1743008,
+    "totalJsRaw": 5738031,
+    "totalJsGzip": 1743214,
     "totalCssGzip": 25044,
     "entryJsRaw": 163483,
     "entryJsGzip": 50738,
-    "largestJsRaw": 1175247,
-    "largestJsGzip": 308458,
-    "jsChunkCount": 94
+    "largestJsRaw": 1175229,
+    "largestJsGzip": 308447,
+    "jsChunkCount": 74
   }
 }

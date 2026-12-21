@@ -136,7 +136,7 @@ import {
   type TraktLinkView,
   type ExportList,
 } from './imports'
-import { PERSON_IMPORTS, rssUser, type Resolved } from './import-status'
+import { PERSON_IMPORTS as COPY, rssUser, type Resolved } from './import-status'
 
 /** The create form as it comes back: why it was refused, what was typed. */
 export type CreateState = {
@@ -2139,12 +2139,14 @@ function NotesList({
   ratings: NonNullable<PersonPage['ratings']>
 }) {
   const { notes } = PERSON
+  const items = new Map(page.items?.map((item) => [item.target, item]))
   const inFile = new Set(page.seen.map((s) => s.factId))
   return (
     <FoldRow summary={notes.list}>
       <ul className="flex flex-col">
         {ratings.map((r) => {
-          const title = r.title ?? r.filmId
+          const item = items.get(r.filmId)
+          const title = item?.title ?? r.title ?? r.filmId
           return (
             <Item
               key={r.factId}
@@ -2175,7 +2177,9 @@ function NotesList({
                 parts={[
                   PERSON.ratingText(r.rating),
                   shortDate(r.date),
-                  PERSON.ratingSource(r.rating, r.source, page.name),
+                  (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
+                    ? 'Nota calculada pelos episódios'
+                    : PERSON.ratingSource(r.rating, r.source, page.name),
                 ]}
               />
             </Item>
@@ -3467,8 +3471,6 @@ function SeenFields({ s }: { s: SeenItem }) {
     </>
   )
 }
-
-const COPY = PERSON_IMPORTS
 
 /** A Pessoa's imports, whether she is the Dono looking at them and, on
  * the app, what the page knows of her Trakt (#269). */

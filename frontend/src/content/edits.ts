@@ -1,4 +1,5 @@
 import { openStorage } from '#/ui/billboard-marks'
+import type { QueryClient } from '@tanstack/react-query'
 import { ownerQuery } from './owner'
 import { editQueue, type Edit, type Answer } from '@filmes/finder/edits'
 import { createServerFn } from '@tanstack/react-start'
@@ -49,8 +50,40 @@ export function hasPendingEdits(person?: string) {
     return true
   }
 }
-export const editEvent = 'finder-edits'
-export function pendingEdits(person: string) {
+const editEvent = 'finder-edits'
+const notify = () => window.dispatchEvent(new Event(editEvent))
+
+export function subscribeEdits(refresh: () => void, extraKey?: string) {
+  window.addEventListener(editEvent, refresh)
+  const changed = (event: StorageEvent) => {
+    if (!event.key || event.key === extraKey || event.key.startsWith(key + '.'))
+      refresh()
+  }
+  window.addEventListener('storage', changed)
+  return () => {
+    window.removeEventListener(editEvent, refresh)
+    window.removeEventListener('storage', changed)
+  }
+}
+async function authorized(person: string) {
+  return (
+    navigator.onLine &&
+    (await ownerQuery.queryFn())?.person === person &&
+    navigator.onLine
+  )
+}
+export async function pendingEdits(person: string) {
+  if (!hasPendingEdits(person)) return []
+  if (!navigator.onLine) {
+    // Only the server can confirm who may see or resolve a conflict.
+    const rows = localEdits(person)?.filter((row) => !row.conflict)
+    return rows?.length ? rows : null
+  }
+  if (!(await authorized(person))) return null
+  // A confirmed author can discard a locked queue at logout without reading it.
+  return localEdits(person) ?? undefined
+}
+function localEdits(person: string) {
   return storage().getItem(locked) === person
     ? null
     : read().filter((row) => row.person === person)
@@ -63,35 +96,73 @@ const send = async (edit: Edit): Promise<Answer> => {
 }
 let syncing = 0
 export const syncingEdits = () => syncing > 0
-async function changeEdits(person: string, run: () => Promise<Answer | void>) {
+async function changeEdits<T>(run: () => Promise<T>) {
   try {
     syncing++
-    const work = () => run()
-    return (
-      (await (navigator.locks
-        ? navigator.locks.request(key, work)
-        : work())) ?? { pending: true }
-    )
+    return await (navigator.locks ? navigator.locks.request(key, run) : run())
   } finally {
     syncing--
-    window.dispatchEvent(new CustomEvent(editEvent, { detail: person }))
+    notify()
   }
 }
+// The live session decides the sender independently of the page being shown.
+// A different account never gets this author's payload or delivery result.
+export async function syncEdits(displayed: string, client: QueryClient) {
+  if (!navigator.onLine || !hasPendingEdits()) return
+  // The connection can still be coming up when the browser fires online.
+  // Retry the live identity check without consulting a cached page owner.
+  const person = (
+    await client.fetchQuery({
+      queryKey: ['edit-author'],
+      queryFn: ownerQuery.queryFn,
+      staleTime: 0,
+      gcTime: 0,
+      retry: 2,
+    })
+  )?.person
+  if (person !== displayed && hasPendingEdits(displayed)) {
+    storage().setItem(locked, displayed)
+    notify()
+  }
+  if (!person) return
+  const sent = await changeEdits(async () => {
+    const store = storage()
+    if (store.getItem(locked) === person) store.removeItem(locked)
+    return queue.sync(person, send)
+  })
+  if (sent) return person
+}
 export const retryEdit = (edit: Edit) =>
-  changeEdits(edit.person, () => queue.retry(edit, send))
-export const discardEdit = (person: string, id?: string) =>
-  changeEdits(person, async () => {
+  changeEdits<Answer>(async () => {
+    if (!navigator.onLine && !edit.conflict) return { pending: true }
+    if (!(await authorized(edit.person))) throw Error('Author required')
+    return queue.retry(edit, send)
+  })
+async function authorizeDiscard(person: string, id?: string) {
+  if (navigator.onLine) {
+    if (!(await authorized(person))) throw Error('Author required')
+  } else {
+    const rows = localEdits(person)
+    if (!rows || rows.some((row) => (!id || row.id === id) && row.conflict))
+      throw Error('Author required')
+  }
+}
+
+export const discardEdit = (person: string, id?: string, conflict?: string) =>
+  changeEdits(async () => {
+    await authorizeDiscard(person, id)
+    if (
+      id &&
+      read().find((row) => row.person === person && row.id === id)?.conflict !==
+        conflict
+    )
+      return
     await queue.discard(person, id)
     if (!hasPendingEdits(person) && storage().getItem(locked) === person)
       storage().removeItem(locked)
   })
 export const saveEdit = (edit: Edit) =>
-  changeEdits(edit.person, async () => {
-    if (!pendingEdits(edit.person)) return { locked: true }
+  changeEdits<Answer>(async () => {
+    if (!localEdits(edit.person)) return { locked: true }
     return queue.submit(edit, send)
   })
-export async function unlockEdits(person: string) {
-  if (storage().getItem(locked) !== person) return
-  if ((await ownerQuery.queryFn())?.person !== person) return
-  if (storage().getItem(locked) === person) storage().removeItem(locked)
-}

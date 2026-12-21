@@ -25,6 +25,7 @@ import {
   pastTutorial,
   phoneSwipe,
   recommendNew,
+  expectTouchTarget,
   snap,
   sessionMenuButton,
   test,
@@ -204,6 +205,46 @@ async function practiceReactions(page: Page, mobile: boolean) {
   if (mobile) await choose('Topo')
   else await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: 'Como votar' })).toBeVisible()
+}
+
+async function practiceByButton(page: Page) {
+  const dialog = phoneSwipe(page)
+  for (const [name, arrow, direction] of [
+    ['Topo', '→', 'direita'],
+    ['Não', '←', 'esquerda'],
+    ['Quero', '↑', 'cima'],
+    ['Já vi', '↓', 'baixo'],
+  ] as const) {
+    const heading = dialog.getByRole('heading', { name, exact: true })
+    await expect(heading).toBeFocused()
+    await expect(heading).toContainText(arrow)
+    await expect(
+      dialog.getByRole('article').getByText(name, { exact: true }),
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole('status').filter({ hasText: direction }),
+    ).toBeVisible()
+    await expect(dialog.getByRole('article')).toHaveCSS('transform', 'none')
+    const button = dialog.getByRole('button', {
+      name,
+      exact: true,
+    })
+    await expect(button).toBeInViewport({ ratio: 1 })
+    await expectTouchTarget(button)
+    await snap(page, test.info(), 'reduced-' + name, dialog)
+    await button.press('Enter')
+  }
+  for (const [question, name] of [
+    ['O que achou?', 'Gostei muito · 9'],
+    ['Veria de novo hoje?', 'Topo'],
+  ] as const) {
+    await expect(dialog.getByRole('heading', { name: question })).toBeFocused()
+    const button = dialog.getByRole('button', { name, exact: true })
+    await expect(button).toBeInViewport({ ratio: 1 })
+    await expectTouchTarget(button)
+    await snap(page, test.info(), 'reduced-' + name + '-button', dialog)
+    await button.press('Enter')
+  }
 }
 
 async function swipeRight(page: Page) {
@@ -885,12 +926,7 @@ test('replaying practice during a six-person turn leaves votes, ratings, history
   expect(before.history.total).toBe(0)
   expect(before.report).toMatchObject({ starts: 1, pending: 1 })
   await dialog.getByRole('button', { name: 'Como votar' }).click()
-  await expect(dialog.getByRole('article').getByText('Topo')).toBeVisible()
-  await expect(dialog.getByRole('article')).toHaveCSS('transform', 'none')
-  await expect(
-    dialog.getByRole('heading', { name: 'Topo', exact: true }),
-  ).toContainText('→')
-  await practice(page)
+  await practiceByButton(page)
   await expect(second).toBeVisible()
   expect(await state()).toEqual(before)
   await snap(page, test.info(), 'six-resumed', dialog)
@@ -1077,7 +1113,21 @@ test(
         if (size === 4) {
           await expect(dialog).toContainText('14 filmes · meta de 4 aceites')
           await expect(choices.last()).toBeInViewport({ ratio: 1 })
-        } else await choices.last().focus()
+        } else {
+          const position = () =>
+            dialog.evaluate((panel) => [window.scrollY, panel.scrollTop])
+          const before = await position()
+          await choices.first().focus()
+          const first = await choices.first().boundingBox()
+          for (let i = 1; i < size; i++) await page.keyboard.press('Tab')
+          await expect(choices.last()).toBeFocused()
+          await expect(choices.last()).toBeInViewport({ ratio: 1 })
+          expect((await choices.first().boundingBox())!.y).toBeLessThan(
+            first!.y,
+          )
+          expect(await position()).toEqual(before)
+          await snap(page, test.info(), 'last-attendee-' + width, dialog)
+        }
         await expect(back).toBeInViewport({ ratio: 1 })
         await expect(mixed).toBeInViewport({ ratio: 1 })
         const help = dialog.getByRole('button', { name: 'Como votar' })

@@ -26,6 +26,7 @@ function setup() {
     signIn: async () => null,
     signUpsPerHour: async () => 0,
     login: async (account) => donos.get(account) ?? null,
+    idBySubject: async () => null,
     idByEmail: async () => null,
   }
   const auth = new Auth({
@@ -70,6 +71,12 @@ test('a site link signs the browser into her Conta once and lands on the page as
   expect(opened.headers.get('referrer-policy')).toBe('no-referrer')
   expect(opened.headers.get('cache-control')).toBe('no-store')
   expect(await owner(session(opened))).toEqual(BRUNO)
+  expect(
+    auth.confirmed(
+      new Request(ORIGIN, { headers: { cookie: session(opened)! } }),
+      'conta:bruno',
+    ),
+  ).toBe(false)
 
   const again = await open(url)
   expect(again.headers.get('location')).toBe('/entrar?recusa=expirou')

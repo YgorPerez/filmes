@@ -67,6 +67,9 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
 
   // A retry may find her following already.
   await page.goto(`/u/${writer.slug}`)
+  await expect(
+    page.getByText(`Agindo como ${reader.name}`, { exact: true }),
+  ).toBeVisible()
   const leave = page.getByRole('button', { name: 'Deixar de seguir' })
   if (await leave.isVisible()) {
     await leave.click()
@@ -115,6 +118,11 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
     await page.goto('/voce')
     await expect(page.getByText('Seu registro')).toBeVisible()
     await snap(page, info, `voce-${width}`)
+    const review = page.getByRole('link', { name: /^Retrospectiva/ })
+    await review.press('Enter')
+    await expect(page).toHaveURL(/\/retrospectiva\/\d{4}/)
+    await page.goBack()
+    await expect(review).toBeFocused()
     await page.locator('summary', { hasText: 'Amigos e privacidade' }).click()
     await snap(page, info, `voce-amigos-${width}`)
   }

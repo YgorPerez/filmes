@@ -1,4 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  PairedDownload,
+  type DownloadPreview,
+} from '@filmes/finder/paired-download'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks, PlaybackResume } from '@filmes/finder/handoff'
@@ -29,7 +33,7 @@ import {
 } from './continue-in-app'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
-import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
+import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -190,7 +194,14 @@ export function EpisodeAction({
       advance={advance}
     />
   ) : (
-    <Button variant="secondary" onClick={select}>
+    <Button
+      variant="secondary"
+      aria-label={episodePlayLabel({
+        code: episode.code,
+        title: playback.details?.episodeTitle,
+      })}
+      onClick={select}
+    >
       <InlineIcon name="play" className="size-[18px]" />
       {episodePlayLabel({ code: episode.code })}
     </Button>
@@ -222,6 +233,95 @@ function useAppearanceSave(props: FilmPlayerProps) {
     </p>
   )
   return { save, notice }
+}
+
+async function sendSharedRating(
+  { shared, film, person, household }: FilmPlayerProps,
+  rating: number,
+) {
+  if (!shared) return false
+  try {
+    const response = await fetch('/api/casa/sessao-contar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session: shared.session,
+        film,
+        person,
+        household,
+        attendees: shared.viewers.map((v) => v.person),
+        rating,
+      }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+export function AfterFilm(props: FilmPlayerProps) {
+  const { responseSession, shared, person, details } = props
+  const [closed, dismiss] = useState(false)
+  const [status, show] = useState<'ready' | 'saving' | 'saved' | 'failed'>(
+    'ready',
+  )
+  if (closed || (!responseSession && !shared?.session)) return null
+  const viewer = shared?.viewers.find((v) => v.person === person)
+  async function tell(rating: number) {
+    show('saving')
+    show((await sendSharedRating(props, rating)) ? 'saved' : 'failed')
+  }
+  if (status === 'saved') return <p role="status">Resposta gravada.</p>
+  return (
+    <section className="grid gap-sm">
+      <p>{details?.title}</p>
+      {responseSession ? (
+        <a
+          className={buttonClass({ variant: 'secondary' })}
+          href={feedbackPath(responseSession)}
+        >
+          Contar como foi
+        </a>
+      ) : (
+        viewer && (
+          <details>
+            <summary>Contar como foi</summary>
+            <div inert={status === 'saving'}>
+              <RatingScale
+                label={'Nota de ' + viewer.name}
+                onRate={(rating) => void tell(rating)}
+              />
+            </div>
+            {status === 'failed' && (
+              <p role="alert">Não deu para gravar. Tente de novo.</p>
+            )}
+          </details>
+        )
+      )}
+      <Button variant="quiet" onClick={() => dismiss(true)}>
+        Agora não
+      </Button>
+    </section>
+  )
+}
+
+function ViewingOutcome({
+  player,
+  viewing,
+  playback,
+}: {
+  player: ReturnType<typeof usePlayer>
+  viewing: ReturnType<typeof useViewing>
+  playback: FilmPlayerProps
+}) {
+  if (
+    player.ended &&
+    !playback.episode &&
+    (playback.responseSession || playback.shared?.session)
+  )
+    return <AfterFilm {...playback} />
+  if (player.finished) return <p role="status">Episódio visto.</p>
+  return <ViewingPrompt viewing={viewing} />
 }
 
 export function FilmPlayer({
@@ -289,17 +389,57 @@ export function FilmPlayer({
         }}
         continueAgain={player.continueAgain}
       />
-      {player.finished ? (
-        <p role="status">Episódio visto.</p>
-      ) : (
-        <ViewingPrompt viewing={viewing} />
-      )}
+      <PhoneDownload {...props} />
+      <ViewingOutcome player={player} viewing={viewing} playback={props} />
     </div>
   )
 }
 
 /** Where play starts and, for her own film, Remover de Continuar
  * assistindo (#2030): once removed, it plays from the start. */
+function PhoneDownload(props: FilmPlayerProps) {
+  return (
+    <PairedDownload
+      season={props.episode?.season}
+      key={JSON.stringify([
+        props.household,
+        props.person,
+        props.film,
+        props.episode?.episodeId,
+        props.shared?.session,
+      ])}
+      button={(label, run) => (
+        <Button variant="secondary" onClick={run}>
+          {label}
+        </Button>
+      )}
+      message={(text) => <p role="status">{text}</p>}
+      request={async (body) => {
+        const { household, person, film, episode, shared } = props
+        const result = await fetch(
+          (shared ? '/api/casa/' : '/api/tv/') + 'baixar',
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              ...body,
+              household,
+              person,
+              film,
+              season: episode?.season,
+              episodeId: body.whole ? undefined : episode?.episodeId,
+              session: shared?.session,
+              attendees: shared?.viewers.map((v) => v.person),
+            }),
+          },
+        )
+        if (!result.ok) throw new Error('Phone unavailable')
+        return result.json() as Promise<DownloadPreview>
+      }}
+    />
+  )
+}
+
 function useRemoval(props: FilmPlayerProps) {
   const [removed, setRemoved] = useState(false)
   const start = removed ? 0 : props.position
@@ -748,16 +888,62 @@ function SourceChoices({
   )
 }
 
+type Next = NonNullable<Source['nextEpisode']>
+
+function EpisodeGap({
+  missing,
+  next,
+  start,
+}: {
+  missing: NonNullable<Next['missing']>
+  next: Next
+  start: () => void
+}) {
+  const [dismissed, setDismissed] = useState(false)
+  return dismissed ? null : (
+    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
+      <p role="status">
+        {missing.code} indisponível nesta Casa. O próximo disponível é{' '}
+        {next.code} · {next.title}.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          onClick={() => {
+            const row = document.getElementById(missing.episode)
+            row?.scrollIntoView({ block: 'center' })
+            row?.focus({ preventScroll: true })
+            setDismissed(true)
+          }}
+        >
+          Procurar {missing.code}
+        </Button>
+        <Button variant="secondary" onClick={start}>
+          Pular para {next.code}
+        </Button>
+        <Button variant="secondary" onClick={() => setDismissed(true)}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function NextEpisode({
   next,
   autoplay,
   advance,
 }: {
-  next: NonNullable<Source['nextEpisode']>
+  next: Next
   autoplay: boolean
   advance: (id: string) => void
 }) {
-  const { seconds, cancel, start } = useCountdown(next, autoplay, advance)
+  const { seconds, cancel, start } = useCountdown(
+    next,
+    autoplay && !next.missing,
+    advance,
+  )
+  if (next.missing)
+    return <EpisodeGap missing={next.missing} next={next} start={start} />
   const running = seconds > 0
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
