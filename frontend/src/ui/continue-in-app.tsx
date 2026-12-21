@@ -19,12 +19,12 @@ import { STABLE_APK, useStableApk } from './finder-apk'
 const HELD = 'finder-continuation'
 
 /** The page asked for a continuation: the panel reads it again. */
-export function continuationHeld() {
+function continuationHeld() {
   window.dispatchEvent(new Event(HELD))
 }
 
 /** Instalar o Finder, only while the stable APK is there to download. */
-export function InstallFinder() {
+function InstallFinder() {
   const { data: ready } = useStableApk()
   if (!ready) return null
   return (
@@ -38,6 +38,43 @@ export function InstallFinder() {
   )
 }
 
+/** Abrir no Finder and Instalar o Finder, when the browser's options ran
+ * out (#2577). With continueInApp, her place is held first (#2571); this page
+ * stays if the app does not open. */
+export function OpenInFinder({
+  href,
+  label,
+  continueInApp,
+}: {
+  href: string
+  label: string
+  continueInApp?: (plain: string) => Promise<string>
+}) {
+  return (
+    <>
+      <AppLink
+        href={href}
+        rel="noreferrer"
+        className={buttonClass({ variant: 'secondary' })}
+        onClick={
+          continueInApp
+            ? (event) => {
+                event.preventDefault()
+                void continueInApp(href).then((next) => {
+                  continuationHeld()
+                  location.assign(next)
+                })
+              }
+            : undefined
+        }
+      >
+        {label}
+      </AppLink>
+      <InstallFinder />
+    </>
+  )
+}
+
 type Title = { film: string; season?: number; episode?: number }
 
 const titleTarget = ({ film, season, episode }: Title) =>
@@ -47,17 +84,22 @@ function useHeld({ film, season, episode }: Title) {
   const [held, setHeld] = useState<ReturnType<typeof heldContinuation>>(null)
   useEffect(() => {
     const target = titleTarget({ film, season, episode })
-    if (!finderLinks(target).length) return
+    const app = finderLinks(target).length > 0
     const read = () => {
-      if (document.visibilityState === 'visible')
+      if (app && document.visibilityState === 'visible')
         setHeld(heldContinuation(browserStorage(), target))
     }
     read()
-    const events = ['pageshow', 'hashchange', 'focus', HELD] as const
-    for (const event of events) window.addEventListener(event, read)
+    window.addEventListener('pageshow', read)
+    window.addEventListener('hashchange', read)
+    window.addEventListener('focus', read)
+    window.addEventListener(HELD, read)
     document.addEventListener('visibilitychange', read)
     return () => {
-      for (const event of events) window.removeEventListener(event, read)
+      window.removeEventListener('pageshow', read)
+      window.removeEventListener('hashchange', read)
+      window.removeEventListener('focus', read)
+      window.removeEventListener(HELD, read)
       document.removeEventListener('visibilitychange', read)
     }
   }, [film, season, episode])
@@ -74,13 +116,15 @@ export function HeldContinuation({
   const [held, setHeld] = useHeld(target)
   const [busy, setBusy] = useState(false)
   if (!held) return null
-  const again = async () => {
+  const again = () => {
     setBusy(true)
-    const link = await continueAgain(held.place)
-    setBusy(false)
-    if (!link) return
-    continuationHeld()
-    location.assign(link)
+    void Promise.resolve(continueAgain(held.place))
+      .then((link) => {
+        if (!link) return
+        continuationHeld()
+        location.assign(link)
+      })
+      .finally(() => setBusy(false))
   }
   return (
     <section
@@ -103,7 +147,7 @@ export function HeldContinuation({
             Continuar no app
           </AppLink>
         ) : (
-          <Button disabled={busy} onClick={() => void again()}>
+          <Button disabled={busy} onClick={again}>
             Continuar no app
           </Button>
         )}

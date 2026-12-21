@@ -22,11 +22,7 @@ import {
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
 import { SuppliedMedia } from './supplied-media'
-import {
-  continuationHeld,
-  HeldContinuation,
-  InstallFinder,
-} from './continue-in-app'
+import { HeldContinuation, OpenInFinder } from './continue-in-app'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -696,27 +692,12 @@ function PlayerHandoff({
       )}
       <div className="flex flex-wrap gap-2">
         {app && (
-          <AppLink
+          <OpenInFinder
             href={app.href}
-            rel="noreferrer"
-            className={buttonClass({ variant: 'secondary' })}
-            onClick={
-              continueInApp
-                ? (event) => {
-                    // Her place is held first (#2571); this page stays if the app does not open.
-                    event.preventDefault()
-                    void continueInApp(app.href).then((next) => {
-                      continuationHeld()
-                      location.assign(next)
-                    })
-                  }
-                : undefined
-            }
-          >
-            {app.label}
-          </AppLink>
+            label={app.label}
+            continueInApp={continueInApp}
+          />
         )}
-        {app && <InstallFinder />}
         {players.map(({ label, href }) => (
           <AppLink
             key={label}

@@ -1808,6 +1808,55 @@ async function failBothSources(page: Page) {
   return { attempts, resolved }
 }
 
+/** The stable APK, there to download while `ready`. */
+async function serveStableApk(page: Page) {
+  const apk = { ready: true }
+  await page.route('**/android/estavel/Finder.apk', (route) =>
+    apk.ready
+      ? route.fulfill({
+          contentType: 'application/vnd.android.package-archive',
+          headers: { 'content-length': '4' },
+          body: 'apk!',
+        })
+      : route.fulfill({ status: 404 }),
+  )
+  return apk
+}
+
+/** Plays `film` from 37 minutes in, and both sources fail. */
+async function failAt37Minutes(page: Page, film: string) {
+  await page.goto(`/filme/${film}`)
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  await failBothSources(page)
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ json: { position: 2220000, revisions: [0] } }),
+  )
+  await start.click()
+  return start
+}
+
+/** The browser tried the app's intent, which a desktop Chrome cannot open:
+ * the page stays, and a reload no longer races that navigation. */
+const intentTried = (page: Page) =>
+  page.waitForEvent('requestfailed', (request) =>
+    request.url().startsWith('intent:'),
+  )
+
+/** The continuation the browser keeps for `film`, past its hold. */
+async function expireContinuation(page: Page, film: string) {
+  await page.evaluate((film) => {
+    const key = `finder.continuar.${film}`
+    const held = JSON.parse(localStorage.getItem(key)!) as object
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...held, expiresAt: new Date(0).toISOString() }),
+    )
+  }, film)
+}
+
 test.describe('Android fallback', () => {
   test.use({
     userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
@@ -1864,26 +1913,8 @@ test.describe('Android fallback', () => {
     page,
   }) => {
     await loginAsBruno(page)
-    let apk = true
-    await page.route('**/android/estavel/Finder.apk', (route) =>
-      apk
-        ? route.fulfill({
-            contentType: 'application/vnd.android.package-archive',
-            headers: { 'content-length': '4' },
-            body: 'apk!',
-          })
-        : route.fulfill({ status: 404 }),
-    )
-    await page.goto('/filme/tt9000101')
-    const start = page.getByRole('button', {
-      name: /^(Assistir filme|Continuar de )/u,
-    })
-    await reactHydrated(start)
-    await failBothSources(page)
-    await page.route('**/api/tv/posicao', (route) =>
-      route.fulfill({ json: { position: 2220000, revisions: [0] } }),
-    )
-    await start.click()
+    const apk = await serveStableApk(page)
+    const start = await failAt37Minutes(page, 'tt9000101')
     // The app first, opened or installed (#2577); VLC after them.
     const actions = page.locator('#player').getByRole('link')
     await expect(actions).toHaveText([
@@ -1892,8 +1923,10 @@ test.describe('Android fallback', () => {
       'Abrir no VLC',
     ])
     const issued = page.waitForResponse('**/api/tv/continuar')
+    const opened = intentTried(page)
     await page.getByRole('link', { name: 'Abrir no Finder' }).click()
     const { handoff } = (await (await issued).json()) as { handoff: string }
+    await opened
     // She installed the app and Brave came back from scratch: one tap opens
     // the same place, and nothing opens on its own.
     await page.reload()
@@ -1909,21 +1942,16 @@ test.describe('Android fallback', () => {
     ).toHaveAttribute('href', '/android/estavel/Finder.apk')
     expect(page.url()).toContain('/filme/tt9000101')
     // Thirty minutes later the server no longer holds it: the tap asks again.
-    await page.evaluate(() => {
-      const key = 'finder.continuar.tt9000101'
-      const held = JSON.parse(localStorage.getItem(key)!) as object
-      localStorage.setItem(
-        key,
-        JSON.stringify({ ...held, expiresAt: new Date(0).toISOString() }),
-      )
-    })
-    apk = false
+    await expireContinuation(page, 'tt9000101')
+    apk.ready = false
     await page.reload()
     await expect(panel.getByText(/expirou/)).toBeVisible()
     await expect(panel.getByRole('link')).toHaveCount(0)
     const fresh = page.waitForResponse('**/api/tv/continuar')
+    const reopened = intentTried(page)
     await panel.getByRole('button', { name: 'Continuar no app' }).click()
     const again = await fresh
+    await reopened
     expect(again.request().postDataJSON()).toMatchObject({
       film: 'tt9000101',
       position: 2220000,
