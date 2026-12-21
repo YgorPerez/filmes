@@ -816,19 +816,23 @@ const hashOf = (i: number) => String(i + 1).repeat(40)
 async function ranking(
   streams: Listed[],
   options: Parameters<typeof refreshAddon>[2],
+  held: string[] = [],
 ) {
-  stub({
-    torrentio: () =>
-      Response.json({
-        streams: streams.map(({ name, title, file }, i) => ({
-          name,
-          title,
-          infoHash: hashOf(i),
-          behaviorHints: { filename: file },
-        })),
-      }),
-    mediafusion: () => Response.json({ streams: [] }),
-  })
+  stub(
+    {
+      torrentio: () =>
+        Response.json({
+          streams: streams.map(({ name, title, file }, i) => ({
+            name,
+            title,
+            infoHash: hashOf(i),
+            behaviorHints: { filename: file },
+          })),
+        }),
+      mediafusion: () => Response.json({ streams: [] }),
+    },
+    held,
+  )
   const listed = await refreshAddon(film, 'quality-key', options)
   if (!listed.choices) throw new Error(JSON.stringify(listed))
   return listed.choices.map((c) => c.filename)
@@ -921,6 +925,29 @@ test('Peers the device reached and the throughput it saw come before the seeds a
     'unknown.mp4',
     'no-peers.mp4',
   ])
+})
+
+test('What the device saw beats what Real-Debrid already holds; the cache only breaks a tie (#2567)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 90', file: 'held.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 10', file: 'faster.mp4' },
+  ]
+  const held = [hashOf(0)]
+  const faster = observedAt({
+    0: { throughput: 700_000, peers: 4 },
+    1: { throughput: 1_500_000, peers: 4 },
+  })
+  expect(await ranking(streams, { ...german, observed: faster }, held)).toEqual(
+    ['faster.mp4', 'held.mp4'],
+  )
+  // The same seen of both: the cache breaks the tie, before the seeds.
+  const even = observedAt({
+    0: { throughput: 900_000, peers: 4 },
+    1: { throughput: 900_000, peers: 4 },
+  })
+  expect(
+    await ranking(streams, { ...german, observed: even }, [hashOf(1)]),
+  ).toEqual(['faster.mp4', 'held.mp4'])
 })
 
 test('A 1080p the device cannot sustain gives way to 720p; a faster file wins a tie', async () => {
@@ -1094,20 +1121,26 @@ function routeHistory(better: 'debrid' | 'torrent', only?: 'debrid') {
   return (route: 'debrid' | 'torrent') => aggregates.standing(context, route)
 }
 /** Each listed file and the route it ranks by. */
-async function routes(options: Parameters<typeof refreshAddon>[2]) {
+async function routes(
+  options: Parameters<typeof refreshAddon>[2],
+  held: string[] = [],
+) {
   forgetAddonAnswers()
-  stub({
-    torrentio: () =>
-      Response.json({
-        streams: [twin('t.mp4')].map(({ name, title, file }) => ({
-          name,
-          title,
-          infoHash: hashOf(0),
-          behaviorHints: { filename: file },
-        })),
-      }),
-    mediafusion: () => Response.json({ streams: [] }),
-  })
+  stub(
+    {
+      torrentio: () =>
+        Response.json({
+          streams: [twin('t.mp4')].map(({ name, title, file }) => ({
+            name,
+            title,
+            infoHash: hashOf(0),
+            behaviorHints: { filename: file },
+          })),
+        }),
+      mediafusion: () => Response.json({ streams: [] }),
+    },
+    held,
+  )
   const listed = await refreshAddon(film, 'route-key', options)
   if (!listed.choices) throw new Error(JSON.stringify(listed))
   return listed.choices.map((c) => [c.filename, c.route ?? 'debrid'])
@@ -1126,12 +1159,15 @@ test('A file the device also plays itself goes by the route that played better o
   expect(await routes({ ...german, history: routeHistory('torrent') })).toEqual(
     [['t.mp4', 'debrid']],
   )
-  // A route nobody played is not worse than one with plays: the debrid stays.
+  // A route nobody played is not worse than one with plays, and no route
+  // wins a tie by itself (#2567): only what Real-Debrid already holds breaks
+  // it; else the device's own peers, which need nothing fetched first.
   const debridOnly = routeHistory('debrid', 'debrid')
   expect(await routes({ ...itself, history: debridOnly })).toEqual([
-    ['t.mp4', 'debrid'],
+    ['t.mp4', 'torrent'],
   ])
-  expect(await routes(itself)).toEqual([['t.mp4', 'debrid']])
+  expect(await routes(itself)).toEqual([['t.mp4', 'torrent']])
+  expect(await routes(itself, [hashOf(0)])).toEqual([['t.mp4', 'debrid']])
 })
 
 /** Real-Debrid lists one file of `hash` and never finishes fetching it. */
@@ -1169,11 +1205,13 @@ test('While Real-Debrid still fetches a file, a device that plays it itself gets
     ]).finally(() => {
       settled = true
     })
-    // Each check of the job waits half a second; real work in between gets
-    // its turn before the clock moves again.
-    for (let i = 0; i < 200 && !settled; i++) {
-      await new Promise((done) => setImmediate(done))
-      await vi.advanceTimersByTimeAsync(500)
+    // The clock moves only once the resolver waits on it between two checks
+    // of the job: never ahead of the work in between.
+    while (!settled) {
+      await vi.waitFor(() => {
+        if (!settled && vi.getTimerCount() === 0) throw new Error('working')
+      })
+      await vi.runOnlyPendingTimersAsync()
     }
     return resolved
   }

@@ -1340,7 +1340,7 @@ function peersPlayBetter() {
         })
 }
 
-test('with Real-Debrid on, a device that plays the torrent itself gets it when its peers played better on comparable devices; others keep Real-Debrid (#2578)', async () => {
+test('with Real-Debrid on, a device that plays the torrent itself gets it when its peers played better on comparable devices or nothing tells the routes apart; others keep Real-Debrid (#2578, #2567)', async () => {
   const fixture = useFixture()
   const { api, deviceToken } = await pairedDevice(fixture)
   const { post, engine } = personalPlayback(fixture)
@@ -1368,12 +1368,19 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
     remaining: 0,
   })
   expect(JSON.parse(played)).not.toHaveProperty('url')
-  // A client that plays no torrent, or says nothing of its device, keeps
-  // the Casa's debrid.
-  for (const other of [{}, { torrents: true, context: undefined }])
-    expect(
-      await (await post('resolver', { ...request, ...other })).json(),
-    ).toMatchObject({ url: 'https://cdn.example/movie.mp4', next: 1 })
+  // A client that plays no torrent keeps the Casa's debrid.
+  expect(await (await post('resolver', request)).json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+    next: 1,
+  })
+  // One that says nothing of its device has no history to compare: neither
+  // route wins the tie by itself, and a file Real-Debrid does not hold yet
+  // goes by the device's own peers (#2567).
+  expect(
+    await (
+      await post('resolver', { ...request, torrents: true, context: undefined })
+    ).json(),
+  ).toMatchObject({ torrent: { infoHash: 'a'.repeat(40) }, next: 1 })
   // A browser whose WebRTC peers cannot reach the torrent keeps it too.
   const browser = await post('resolver', {
     ...request,

@@ -13,6 +13,7 @@ import {
   type Media,
   type Stream,
 } from './addons/stremio'
+import { object } from '#/platform/is-object'
 
 const kept = 30 * 60_000
 const throttled = 60_000
@@ -193,8 +194,6 @@ const words = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length <= 8 &&
   value.every((v) => typeof v === 'string' && v.length <= 16)
-const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** The capabilities a browser sent, or none when anything in them is
  * malformed: it then ranks as an older browser. */
@@ -326,13 +325,14 @@ const before = (a: readonly number[], b: readonly number[]) => {
 
 /** The order source choice follows (#2575): plays on this device > audio in
  * the requested language, else the profile's > sustainable by what the device
- * saw > quality > nothing to convert > already cached in Real-Debrid > the
- * throughput and peers the device saw > how often and how soon the provider's
- * files played on comparable devices (#2576) > more seeds. No provider ranks
- * ahead by itself. Ties keep the addons' order. A stream the device can also
- * play itself on a Casa with Real-Debrid ranks by the better of the two
- * routes, and says when that is its own peers (`route: 'torrent'`, #2578);
- * a full tie keeps the Casa's debrid. */
+ * saw > quality > nothing to convert > the throughput and peers the device
+ * saw > how often and how soon the provider's files played on comparable
+ * devices (#2576) > already cached in Real-Debrid, a tie-break only (#2567) >
+ * more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
+ * A stream the device can also play itself on a Casa with Real-Debrid ranks
+ * by the better of the two routes, and says when that is its own peers
+ * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
+ * break it, goes by the device's peers, which need nothing fetched first. */
 export function rank(
   streams: readonly Stream[],
   ranking: Ranking,
@@ -348,9 +348,10 @@ export function rank(
       last(!sustainable(s, seen)),
       -(s.resolution ?? 0),
       last(way === 'converted'),
-      last(route !== 'debrid' || !held(s, ranking)),
       ...seenOrder(seen),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
+      // What Real-Debrid already holds only breaks a tie (#2567).
+      last(route !== 'debrid' || !held(s, ranking)),
       -(s.seeds ?? 0),
     ]
   }
@@ -363,7 +364,9 @@ export function rank(
     const compared = routes.every((r) =>
       standing(r, provider).some((v) => v !== 0),
     )
-    return before(key(s, 'torrent', compared), key(s, 'debrid', compared)) < 0
+    // A full tie favours neither: the device's own peers need nothing
+    // fetched first, and a file Real-Debrid holds broke the tie above.
+    return before(key(s, 'torrent', compared), key(s, 'debrid', compared)) <= 0
       ? 'torrent'
       : 'debrid'
   }
