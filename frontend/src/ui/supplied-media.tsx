@@ -95,38 +95,12 @@ export function SuppliedMedia({
               }}
             />
           </label>
-          <form
-            className="flex flex-col gap-2"
-            noValidate
-            action={(form) => {
-              const text = form.get('link')
-              const url = suppliedLink(typeof text === 'string' ? text : '')
-              if (url) void check({ kind: 'link', url })
-              else
-                setSaid({
-                  ok: false,
-                  message: 'Cole um link https://, sem usuário nem senha.',
-                })
-            }}
-          >
-            <TextField
-              name="link"
-              type="url"
-              autoComplete="off"
-              label="Link HTTPS do vídeo"
-              placeholder="https://"
-            />
-            <div className="flex gap-2">
-              <Button type="submit" variant="secondary" disabled={checking}>
-                Abrir link
-              </Button>
-              {checking && (
-                <Button variant="quiet" onClick={cancel}>
-                  Cancelar
-                </Button>
-              )}
-            </div>
-          </form>
+          <LinkForm
+            checking={checking}
+            check={check}
+            refuse={setSaid}
+            cancel={cancel}
+          />
           {checking ? (
             <p role="status">Verificando neste aparelho…</p>
           ) : (
@@ -135,5 +109,52 @@ export function SuppliedMedia({
         </div>
       </details>
     </div>
+  )
+}
+
+function LinkForm({
+  checking,
+  check,
+  refuse,
+  cancel,
+}: {
+  checking: boolean
+  check: (supplied: Supplied) => Promise<void>
+  refuse: (said: Said) => void
+  cancel: () => void
+}) {
+  return (
+    <form
+      className="flex flex-col gap-2"
+      noValidate
+      action={(form) => {
+        const text = form.get('link')
+        const url = suppliedLink(typeof text === 'string' ? text : '')
+        if (url) void check({ kind: 'link', url })
+        else
+          refuse({
+            ok: false,
+            message: 'Cole um link https://, sem usuário nem senha.',
+          })
+      }}
+    >
+      <TextField
+        name="link"
+        type="url"
+        autoComplete="off"
+        label="Link HTTPS do vídeo"
+        placeholder="https://"
+      />
+      <div className="flex gap-2">
+        <Button type="submit" variant="secondary" disabled={checking}>
+          Abrir link
+        </Button>
+        {checking && (
+          <Button variant="quiet" onClick={cancel}>
+            Cancelar
+          </Button>
+        )}
+      </div>
+    </form>
   )
 }

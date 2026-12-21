@@ -4563,44 +4563,42 @@ async function suppliedLinks(page: Page) {
   return served
 }
 
-test('a file of this device or an authorized link replaces the video only once it opens, and is never kept @layout', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  await isolateEpisodePosition(page)
-  const served = await suppliedLinks(page)
+/** Requests to anyone but the link's host that carry the link. */
+function linkLeaks(page: Page) {
   const leaked: string[] = []
   page.on('request', (request) => {
     const url = new URL(request.url())
-    if (
-      url.host !== 'media.example' &&
-      (request.url() + (request.postData() ?? '')).includes('media.example')
-    )
+    const sent = request.url() + (request.postData() ?? '')
+    if (url.host !== 'media.example' && sent.includes('media.example'))
       leaked.push(url.pathname)
   })
-  await page.goto('/filme/tt9000102')
-  const start = page.getByRole('button', {
-    name: /^(Assistir filme|Continuar de )/u,
-  })
-  await reactHydrated(start)
-  const video = await startFilm(page, start)
-  await expect(video).toHaveJSProperty('videoHeight', 48)
+  return leaked
+}
+
+/** Opens "Usar arquivo ou link próprio" under the player. */
+async function ownMedia(page: Page) {
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
-  if (!(await own.getByLabel('Link HTTPS do vídeo').isVisible()))
-    await page.getByText('Usar arquivo ou link próprio').click()
   const link = own.getByLabel('Link HTTPS do vídeo')
-  const open = own.getByRole('button', { name: 'Abrir link' })
+  if (!(await link.isVisible()))
+    await page.getByText('Usar arquivo ou link próprio').click()
   const attempt = async (path: string) => {
     await link.fill('https://media.example' + path + '?token=SEGREDO')
-    await open.click()
+    await own.getByRole('button', { name: 'Abrir link' }).click()
   }
+  return { own, attempt }
+}
 
+/** Links that do not open say why, and the film keeps playing. */
+async function refusedLinks(
+  page: Page,
+  info: TestInfo,
+  video: Locator,
+  { own, attempt }: Awaited<ReturnType<typeof ownMedia>>,
+) {
   // A link that is not https never leaves the page.
-  await link.fill('http://media.example/fixture-96.webm')
-  await open.click()
+  await own.getByLabel('Link HTTPS do vídeo').fill('http://media.example/a')
+  await own.getByRole('button', { name: 'Abrir link' }).click()
   await expect(own.getByRole('alert')).toHaveText(/https/)
-
-  // Expired, denied and unreadable links say why, and the film keeps playing.
   await attempt('/expirado.webm')
   await expect(own.getByRole('alert')).toHaveText(/expirou/)
   await snap(page, info, 'supplied-media-expired')
@@ -4609,25 +4607,28 @@ test('a file of this device or an authorized link replaces the video only once i
   await expect(own.getByRole('alert')).toHaveText(/recusou/)
   await expect(video).toHaveJSProperty('videoHeight', 48)
   await expect(video).toHaveJSProperty('paused', false)
-
   // Cancelling a slow link keeps the film.
   await attempt('/lento.webm')
   await own.getByRole('button', { name: 'Cancelar' }).click()
   await expect(own.getByRole('status')).toHaveText(/cancelada/)
   await expect(video).toHaveJSProperty('videoHeight', 48)
+}
 
-  // A link that plays without letting the page read it says so (CORS).
+/** Links that open: each says whether the page reads it and whether it
+ * seeks. */
+async function playedLinks(
+  page: Page,
+  info: TestInfo,
+  video: Locator,
+  { own, attempt }: Awaited<ReturnType<typeof ownMedia>>,
+) {
   await attempt('/sem-cors-96.webm')
   await expect(own.getByRole('status')).toHaveText(/toca direto.*CORS/)
   await snap(page, info, 'supplied-media-cors')
   await expect(video).toHaveJSProperty('videoHeight', 96)
-
-  // A server without ranges plays, but seeking may not work.
   await attempt('/inteiro.webm')
   await expect(own.getByRole('status')).toHaveText(/não aceita pedir um trecho/)
   await expect(video).toHaveJSProperty('videoHeight', 48)
-
-  // A link with ranges seeks.
   await attempt('/fixture-96.webm')
   await expect(own.getByRole('status')).toHaveText(/dá para avançar e voltar/)
   await expect(video).toHaveJSProperty('videoHeight', 96)
@@ -4637,9 +4638,11 @@ test('a file of this device or an authorized link replaces the video only once i
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(30)
+}
 
-  // A file the browser cannot open keeps the video, and canceling the picker
-  // changes nothing.
+/** A file the browser cannot open, or a canceled picker, keeps the video; a
+ * file it opens plays from this device. */
+async function deviceFiles(video: Locator, own: Locator) {
   const file = own.getByLabel('Arquivo deste aparelho')
   await file.setInputFiles({
     name: 'quebrado.mkv',
@@ -4649,8 +4652,6 @@ test('a file of this device or an authorized link replaces the video only once i
   await expect(own.getByRole('alert')).toHaveText(/não abre o formato/)
   await file.setInputFiles([])
   await expect(video).toHaveJSProperty('videoHeight', 96)
-
-  // A file of this device plays.
   await file.setInputFiles(new URL('./fixture.webm', import.meta.url).pathname)
   await expect(own.getByRole('status')).toHaveText(/arquivo deste aparelho/)
   await expect(video).toHaveJSProperty('videoHeight', 48)
@@ -4658,6 +4659,26 @@ test('a file of this device or an authorized link replaces the video only once i
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
+}
+
+test('a file of this device or an authorized link replaces the video only once it opens, and is never kept @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await isolateEpisodePosition(page)
+  const served = await suppliedLinks(page)
+  const leaked = linkLeaks(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  const own = await ownMedia(page)
+  await refusedLinks(page, info, video, own)
+  await playedLinks(page, info, video, own)
+  await deviceFiles(video, own.own)
 
   // Nothing of her link reached the server or stayed in the browser.
   expect(served.length).toBeGreaterThan(0)
