@@ -39,6 +39,11 @@ export async function importBody(request: Request): Promise<unknown> {
 }
 
 function exportBytes(value: unknown) {
+  const bytes = decodeExport(value)
+  return bytes?.length && bytes.length <= MAX_UPLOAD_BYTES ? bytes : null
+}
+
+function decodeExport(value: unknown) {
   if (Buffer.isBuffer(value)) return value
   if (
     typeof value !== 'string' ||
@@ -95,6 +100,18 @@ async function handleQueue(engine: Engine, owner: Owner, body: RequestBody) {
   )
     return invalid()
   if (body.action === 'search') return searchFilms(engine, body)
+  const refusal = await resolveItem(engine, owner, body.id, body)
+  return (
+    refusal ?? reply({ queue: queue.filter((item) => item.id !== body.id) })
+  )
+}
+
+async function resolveItem(
+  engine: Engine,
+  owner: Owner,
+  id: string,
+  body: RequestBody,
+) {
   if (
     !('film' in body) ||
     typeof body.film !== 'string' ||
@@ -103,7 +120,7 @@ async function handleQueue(engine: Engine, owner: Owner, body: RequestBody) {
     return invalid()
   const done = await engine.run(
     confirmQueueItem({
-      id: body.id,
+      id,
       film: body.film,
       author: { name: owner.name, email: owner.email },
       onlyPerson: owner.person,
@@ -113,7 +130,7 @@ async function handleQueue(engine: Engine, owner: Owner, body: RequestBody) {
     return done.output.error.code === 'item_not_queued'
       ? forbidden()
       : invalid()
-  return reply({ queue: queue.filter((item) => item.id !== body.id) })
+  return null
 }
 
 async function searchFilms(engine: Engine, body: RequestBody) {
@@ -149,32 +166,41 @@ function csvMapping(body: RequestBody, original: string, content: Buffer) {
     return body.action === 'preview' && /[\r\n]/.test(text.trim())
       ? reply({ columns })
       : invalid()
-  if (!body.mapping || typeof body.mapping !== 'object') return invalid()
+  return mappedColumns(body.mapping)
+}
+
+function mappedColumns(mapping: unknown) {
+  if (!mapping || typeof mapping !== 'object') return invalid()
   const fields = new URLSearchParams()
-  for (const [key, value] of Object.entries(body.mapping)) {
+  for (const [key, value] of Object.entries(mapping)) {
     if (typeof value !== 'string') return invalid()
     fields.set(key, value)
   }
   return csvMappingOf(fields) ?? invalid()
 }
 
-async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
+function uploadedFile(body: RequestBody) {
   if (
     !('original' in body) ||
     typeof body.original !== 'string' ||
     !('content' in body)
   )
-    return invalid()
+    return null
   const content = exportBytes(body.content)
-  if (!content?.length || content.length > MAX_UPLOAD_BYTES) return invalid()
+  if (!content) return null
   const original = body.original
   if (!original.trim() || original.length > 255 || /[\\/\r\n\0]/.test(original))
-    return invalid()
-  const source = exportSource(content) ?? 'csv'
-  const file = { original, content }
+    return null
+  return { original, content }
+}
+
+async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
+  const file = uploadedFile(body)
+  if (!file) return invalid()
+  const source = exportSource(file.content) ?? 'csv'
   let action
   if (source === 'csv') {
-    const mapping = csvMapping(body, original, content)
+    const mapping = csvMapping(body, file.original, file.content)
     if (mapping instanceof Response) return mapping
     action = { ...file, kind: source, mapping } as const
   } else {
