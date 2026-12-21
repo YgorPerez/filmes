@@ -2,8 +2,8 @@
 // downloaded once, kept as WebVTT, served by `/api/legendas/<id>.vtt`. A file
 // is kept for every Casa, except OpenSubtitles.com's, which its terms let us
 // keep only for the Casa that downloaded it (map #2650): its id names the
-// Casa, so another Casa gets another id and downloads its own copy.
-import { createHash } from 'node:crypto'
+// Casa by a random key, so another Casa gets another id and downloads its own
+// copy, and the Casa's copies go when it is deleted.
 import {
   openSubtitlesV3,
   resource,
@@ -21,12 +21,18 @@ import {
   NEXT_SOURCES,
   type NextSource,
 } from './sources'
-import { DEEPL_LANGUAGES } from './deepl'
-import { defaultPath, subtitleStore, type SubtitleStore } from './store'
+import {
+  defaultPath,
+  fileId,
+  openDatabase,
+  subtitleStore,
+  type SubtitleStore,
+} from './store'
 import { toVtt } from './vtt'
 
 export type { SubtitleQuery } from './opensubtitles-v3'
 export type { LoginReader } from './opensubtitles-com'
+export { translationId } from './store'
 
 /** The Casa a list is for and, when it linked one, its OpenSubtitles
  * account, which pays the downloads the list leads to. */
@@ -45,59 +51,52 @@ const group = (s: { language: string }) =>
  * files themselves are kept forever. */
 const LOOKUP_AGE = 7 * 24 * 3600_000
 const TIMEOUT = 8000
-/** What a file kept per Casa was listed for, by its id: the Casa login that
- * pays its download, and what to ask the next source when it has none to
- * give (#2653). A restart forgets it, and the anonymous quota pays. */
+/** What a file kept per Casa was listed for, by its id: the Casa, whose
+ * login pays its download, and what to ask the next source when it has none
+ * to give (#2653). A restart forgets it, and the anonymous quota pays. */
 type Listing = {
   query: SubtitleQuery
   language: string
-  household: string
-  login?: LoginReader
+  asker: ForHousehold
 }
 const LISTINGS_LIMIT = 2000
 const listings = new Map<string, Listing>()
-/** The ids last served from another source than their own (#2653). */
-const standIns = new Set<string>()
-
-const fileId = (source: string) =>
-  createHash('sha256').update(source).digest('hex').slice(0, 32)
-
-/** The id of the translation (translate.ts) of the file `id` into
- * `language`. */
-export const translationId = (id: string, language: string) =>
-  fileId(`deepl ${language} ${id}`)
-
-const opened = (path: string) =>
-  subtitleStore(path, (id) =>
-    DEEPL_LANGUAGES.map((language) => translationId(id, language)),
-  )
 
 let shared: SubtitleStore | undefined
-const store = () => (shared ??= opened(defaultPath()))
+const store = () => (shared ??= subtitleStore(defaultPath()))
 
-/** Opens the store, which drops what map #2650 no longer lets it keep
- * before the alignments beside it (sync.ts, local.ts) are read. */
-export const openSubtitleStore = () => void store()
+/** The tables of an alignment store (sync.ts, local.ts), beside the found
+ * subtitles: opened after them, which drops what map #2650 no longer lets
+ * the server keep. */
+export function openBeside(schema: string, path = defaultPath()) {
+  store()
+  return openDatabase(path, schema)
+}
 
 /** Starts from an empty store, or the one at `path`: for tests. */
 export function forgetSubtitles(path = ':memory:') {
-  shared = opened(path)
+  shared = subtitleStore(path)
   listings.clear()
-  standIns.clear()
   forgetOpenSubtitlesCom()
+}
+
+/** Drops what is kept only for the Casa, when it is deleted. */
+export function forgetHouseholdSubtitles(household: string) {
+  store().dropHousehold(household)
+  for (const [id, { asker }] of listings)
+    if (asker.household === household) listings.delete(id)
 }
 
 /** A found file's id: the same for every Casa, or, for a file kept per
  * Casa, the Casa's own. */
 const foundId = (source: string, household: string) =>
-  fileId(keptPerCasa(source) ? `casa ${household} ${source}` : source)
+  keptPerCasa(source)
+    ? store().householdFileId(household, source)
+    : fileId(source)
 
-/** The last of its listings that had a login keeps paying: the shared-link
- * lookup lists without one. */
 function keepListing(id: string, listing: Listing) {
-  const login = listing.login ?? listings.get(id)?.login
   listings.delete(id)
-  listings.set(id, { ...listing, login })
+  listings.set(id, listing)
   if (listings.size > LISTINGS_LIMIT)
     listings.delete(listings.keys().next().value!)
 }
@@ -171,18 +170,13 @@ async function nextOffers(
 function listed(
   offers: Offer[],
   query: SubtitleQuery,
-  { household, login }: ForHousehold,
+  asker: ForHousehold,
 ): Subtitle[] {
   return offers.map(({ source, ...details }) => {
-    const id = foundId(source, household)
+    const id = foundId(source, asker.household)
     store().offer(id, source)
     if (keptPerCasa(source))
-      keepListing(id, {
-        query,
-        language: group(details),
-        household,
-        login,
-      })
+      keepListing(id, { query, language: group(details), asker })
     return { id, url: `/api/legendas/${id}.vtt`, ...details }
   })
 }
@@ -216,7 +210,7 @@ export async function subtitleFile(id: string): Promise<string | null> {
     const text = await downloadSource(
       file.source,
       AbortSignal.timeout(TIMEOUT),
-      listings.get(id)?.login,
+      listings.get(id)?.asker.login,
     )
     if (text === null) return null
     const vtt = toVtt(text)
@@ -238,7 +232,7 @@ export async function subtitleOrNext(
   if (vtt !== null) return { vtt }
   const wanted = listings.get(id)
   if (!wanted) return null
-  const { query, language, ...asker } = wanted
+  const { query, language, asker } = wanted
   for (const next of NEXT_SOURCES.filter((s) => !s.perCasa)) {
     const [standIn] = listed(
       (await nextOffers(next, query, language, asker)).slice(0, 1),
@@ -251,19 +245,15 @@ export async function subtitleOrNext(
   return null
 }
 
-/** Notes whether `id` was served from another source than its own. */
-export function noteStandIn(id: string, standIn: boolean) {
-  standIns.delete(id)
-  if (!standIn) return
-  standIns.add(id)
-  if (standIns.size > LISTINGS_LIMIT)
-    standIns.delete(standIns.values().next().value!)
-}
+/** What an address answers with. Only a `final` answer may be cached for
+ * good: another source's stand-in, or a file its reference could not align
+ * yet, gives way to the address's own later. */
+export type Served = { vtt: string; final: boolean }
 
-/** Whether what `id` last served came from another source: nothing keeps it
- * under `id`, whose own file may come later (the quota renews, the Casa
- * links its account). */
-export const standsIn = (id: string) => standIns.has(id)
+/** What `subtitleOrNext` found, to serve under the id it was asked by. */
+export const servedAs = (
+  found: { vtt: string; standIn?: Subtitle } | null,
+): Served | null => found && { vtt: found.vtt, final: !found.standIn }
 
 /** The WebVTT kept under `id`, or null: a translation (translate.ts) looks
  * for its own before asking DeepL. */

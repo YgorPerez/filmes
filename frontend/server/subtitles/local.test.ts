@@ -140,7 +140,7 @@ test('a subtitle found only by the title is served aligned to the speech the dev
   expect(synced).toMatchObject({ synced: true, raw: listed[0]!.url })
   expect(synced).not.toHaveProperty('note')
   expect(synced!.id).not.toBe(id)
-  const served = spans((await audioSyncedFile(synced!.id))!)
+  const served = spans((await audioSyncedFile(synced!.id))!.vtt)
   expect(Math.abs(served[10]!.start - lines[10]!.start)).toBeLessThan(150)
   expect(await audioSyncedFile(id)).toBeNull()
   // With the automatic sync off, the list stays as found and the speech is
@@ -211,7 +211,7 @@ test('the embedded track is the reference of a text sync and the source of a tra
     ],
     { household: 'casa-do-bruno' },
   )
-  const served = spans((await servedSubtitle(aligned!.id))!)
+  const served = spans((await servedSubtitle(aligned!.id))!.vtt)
   expect(Math.abs(served[20]!.start - lines[20]!.start)).toBeLessThan(150)
 
   // No subtitle at all in the addon: the translation starts from the file's
@@ -219,9 +219,8 @@ test('the embedded track is the reference of a text sync and the source of a tra
   const listed = await subtitlesWithTranslation(
     film,
     'pt-BR',
-    'casa',
+    { household: 'casa' },
     async () => 'key:fx',
-    undefined,
     undefined,
     [own],
   )
@@ -250,7 +249,7 @@ test('a live fit follows noisy speech without rewriting the served file', async 
     expect(
       Math.abs(cue.start * fit!.ratio + fit!.offset - lines[i]!.start),
     ).toBeLessThan(150)
-  expect(await servedSubtitle(subtitle)).toBe(raw)
+  expect(await servedSubtitle(subtitle)).toEqual({ vtt: raw, final: true })
   expect(
     liveAlignment(
       { subtitle, speech: late.slice(0, 80).map((l) => [l.start, l.end]) },

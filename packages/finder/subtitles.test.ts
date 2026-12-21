@@ -10,7 +10,6 @@ import {
   sourceHash,
   subtitleCredit,
   subtitleSections,
-  type ListedTrack,
   type SubtitleCandidate,
 } from './subtitles.ts'
 
@@ -298,18 +297,17 @@ void test('full fallback dialogue takes precedence over forced translations', ()
     )
 })
 
-void test('an OpenSubtitles offer in the list brings the credit its terms require (map #2650)', () => {
-  const track = (description: string): ListedTrack => ({
+void test('an OpenSubtitles offer in the list brings the credit its terms require, whatever the labels say (map #2650)', () => {
+  const track = (provider: string | undefined, description: string) => ({
     value: description,
     language: 'pt-BR',
     description,
+    provider,
   })
   assert.deepEqual(
     subtitleCredit([
-      track('embutida'),
-      track(
-        'do título · OpenSubtitles · Sal.1080p · sincronizada automaticamente',
-      ),
+      track(undefined, 'embutida'),
+      track('OpenSubtitles', 'sincronizada automaticamente'),
     ]),
     {
       text: 'Subtitles provided by OpenSubtitles.com',
@@ -318,8 +316,9 @@ void test('an OpenSubtitles offer in the list brings the credit its terms requir
   )
   assert.equal(
     subtitleCredit([
-      track('deste arquivo · Subdl'),
-      track('traduzida · DeepL'),
+      track(undefined, 'embutida · OpenSubtitles'),
+      track('Subdl', 'deste arquivo · Subdl'),
+      track('DeepL', 'traduzida · DeepL'),
     ]),
     null,
   )

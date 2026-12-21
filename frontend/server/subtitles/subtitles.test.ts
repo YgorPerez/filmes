@@ -5,12 +5,15 @@ import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   findSubtitles,
+  forgetHouseholdSubtitles,
   forgetSubtitles,
   madeSubtitleId,
+  keepSubtitle,
   subtitleFile,
+  translationId,
 } from './index'
 import { resource } from './opensubtitles-v3'
-import { forgetSync, servedSubtitle } from './sync'
+import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
 import { translatedFile } from './translate'
 import { toVtt } from './vtt'
 
@@ -188,4 +191,126 @@ test('a store from before map #2650 drops the OpenSubtitles.com files it kept fo
   expect(await translatedFile(translated(addon))).toBe(
     'WEBVTT\n\naddon traduzida\n',
   )
+})
+
+/** A store on disk, as production's: the alignments are in the same file. */
+function storeOnDisk() {
+  const folder = mkdtempSync(join(tmpdir(), 'filmes-subtitles-'))
+  const path = join(folder, 'subtitles.sqlite')
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    forgetSubtitles()
+    forgetSync()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  const open = () => {
+    forgetSubtitles(path)
+    forgetSync(path)
+  }
+  open()
+  return { path, open }
+}
+
+/** OpenSubtitles.com has one pt-BR file by the title, and one English file
+ * matched by the hash; v3 has none. */
+function openSubtitlesOnly() {
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
+  const listed = (file: number, language: string, matched: boolean) => ({
+    attributes: {
+      language,
+      moviehash_match: matched,
+      files: [{ file_id: file, file_name: 'Film' }],
+    },
+  })
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({ subtitles: [] })
+    if (url.pathname.endsWith('/subtitles'))
+      return Response.json({
+        data:
+          url.searchParams.get('languages') === 'en'
+            ? [listed(2, 'en', true)]
+            : [listed(1, 'pt-br', false)],
+      })
+    if (url.pathname.endsWith('/download'))
+      return Response.json({ link: 'https://files.test/1' })
+    return new Response('1\n00:00:01,000 --> 00:00:02,000\nOi\n')
+  })
+}
+
+test("a deleted Casa's OpenSubtitles.com copies, and what was made from them, go with it: a new Casa of the same name gets its own", async () => {
+  storeOnDisk()
+  openSubtitlesOnly()
+  const [file] = await findSubtitles(film, 'pt-BR', CASA)
+  const [aligned] = await syncedSubtitles(film, [file!], CASA)
+  const translation = translationId(file!.id, 'es')
+  expect(await servedSubtitle(aligned!.id)).not.toBeNull()
+  keepSubtitle(translation, 'deepl', 'WEBVTT\n\ntraducida\n')
+
+  forgetHouseholdSubtitles(CASA.household)
+  expect(await servedSubtitle(file!.id)).toBeNull()
+  expect(await servedSubtitle(aligned!.id)).toBeNull()
+  expect(await translatedFile(translation)).toBeNull()
+
+  const [theirs] = await findSubtitles(film, 'pt-BR', CASA)
+  expect(theirs!.id).not.toBe(file!.id)
+})
+
+test("the address of a Casa's copy cannot be computed from its slug and the public file id", async () => {
+  openSubtitlesOnly()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+  const [first] = await findSubtitles(film, 'pt-BR', CASA)
+  expect((await findSubtitles(film, 'pt-BR', CASA))[0]!.id).toBe(first!.id)
+  // The same Casa and file on another server.
+  forgetSubtitles()
+  const [elsewhere] = await findSubtitles(film, 'pt-BR', CASA)
+  expect(elsewhere!.id).not.toBe(first!.id)
+})
+
+/** What the image before map #2650 keeps, for every Casa, after a rollback:
+ * an OpenSubtitles.com file, its translation, and v3's aligned to it. */
+function writeShared(path: string) {
+  const shared = madeSubtitleId('opensubtitles:1')
+  const db = new DatabaseSync(path)
+  const file = db.prepare(
+    'INSERT INTO subtitle_files (id, source, vtt) VALUES (?, ?, ?)',
+  )
+  file.run(shared, 'opensubtitles:1', 'WEBVTT\n\nkept for all\n')
+  file.run(translationId(shared, 'pt-BR'), 'deepl', 'WEBVTT\n\ntraduzida\n')
+  const aligned = 'b'.repeat(32)
+  db.prepare(
+    'INSERT INTO subtitle_syncs (id, subtitle, reference, vtt) VALUES (?, ?, ?, ?)',
+  ).run(aligned, madeSubtitleId('https://subs.test/1'), shared, 'WEBVTT\n\nx\n')
+  db.close()
+  return { shared, translation: translationId(shared, 'pt-BR'), aligned }
+}
+
+test('the shared OpenSubtitles.com copies a rollback writes go at the next open, and the copies each Casa has stay', async () => {
+  const { path, open } = storeOnDisk()
+  openSubtitlesOnly()
+  const [file] = await findSubtitles(film, 'pt-BR', CASA)
+  const [aligned] = await syncedSubtitles(film, [file!], CASA)
+  const vtt = await subtitleFile(file!.id)
+  const alignedVtt = await servedSubtitle(aligned!.id)
+  const old = writeShared(path)
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+
+  open()
+  expect(await subtitleFile(old.shared)).toBeNull()
+  expect(await translatedFile(old.translation)).toBeNull()
+  expect(await subtitleFile(file!.id)).toBe(vtt)
+  expect(await servedSubtitle(aligned!.id)).toEqual(alignedVtt)
+  expect((await findSubtitles(film, 'pt-BR', CASA))[0]!.id).toBe(file!.id)
+})
+
+test('what was aligned to a shared OpenSubtitles.com file goes with it', async () => {
+  const { path, open } = storeOnDisk()
+  const { aligned } = writeShared(path)
+  open()
+  expect(await servedSubtitle(aligned)).toBeNull()
 })

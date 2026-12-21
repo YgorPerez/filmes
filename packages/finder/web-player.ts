@@ -567,6 +567,7 @@ function syncControls(
   }
   return {
     fit,
+    provider: (track: string) => subtitleFor(shown, track)?.provider,
     state(track: string): SyncState | undefined {
       if (fit?.key === track) return 'synced'
       if (!subtitleOf(track) && !raw[track]) return undefined

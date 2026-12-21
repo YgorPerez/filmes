@@ -132,6 +132,8 @@ export type ListedTrack = {
   value: string
   language: string
   description: string
+  /** Who provided it; none for the file's own. */
+  provider?: string
 }
 
 export type SubtitleSection = {
@@ -210,11 +212,9 @@ export const OPENSUBTITLES_CREDIT = {
 } as const
 
 /** The credit the list owes, or null: OpenSubtitles.com's, when one of
- * its offers is listed (`externalLabel` names it among the parts). */
+ * its offers is listed. */
 export function subtitleCredit(tracks: readonly ListedTrack[]) {
-  const listed = tracks.some((track) =>
-    track.description.split(' · ').includes('OpenSubtitles'),
-  )
+  const listed = tracks.some((track) => track.provider === 'OpenSubtitles')
   return listed ? OPENSUBTITLES_CREDIT : null
 }
 

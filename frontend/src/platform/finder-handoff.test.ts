@@ -4,7 +4,9 @@ import {
   createHousehold,
   removeHouseholdMember,
   setHouseholdLogin,
+  setHouseholdOpenSubtitles,
   signIn,
+  type Engine,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -20,6 +22,7 @@ import {
   sources,
   direct,
 } from '../../test/finder'
+import { forgetSubtitles, subtitleFile } from '../../server/subtitles'
 import * as engines from './engine'
 import * as owners from './owners'
 import { serveHouseholdLogin, serveTv, tvRequest } from './households'
@@ -204,8 +207,9 @@ test('Continuar no app: the device must be paired to take one', async () => {
   expect(anonymous.status).toBe(401)
 })
 
-test('Continuar no app: a Casa browser hands over the profile it is playing for', async () => {
-  const { engine, deviceToken } = await handoff(useFixture())
+/** A browser signed in with the Casa's Acesso compartilhado, playing
+ * [film] for Bruno. */
+async function casaBrowser(engine: Engine) {
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
   vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
@@ -235,8 +239,14 @@ test('Continuar no app: a Casa browser hands over the profile it is playing for'
       }),
       action,
     )
-  sources({ ...direct, film: film.film })
   const playing = { ...film, session: '', attendees: ['bruno'] }
+  return { casa, playing }
+}
+
+test('Continuar no app: a Casa browser hands over the profile it is playing for', async () => {
+  const { engine, deviceToken } = await handoff(useFixture())
+  const { casa, playing } = await casaBrowser(engine)
+  sources({ ...direct, film: film.film })
   expect((await casa('continuar', { ...playing, ...place })).status).toBe(400)
   expect((await casa('resolver', playing)).status).toBe(200)
   const issued = await casa('continuar', { ...playing, ...place })
@@ -252,4 +262,44 @@ test('Continuar no app: a Casa browser hands over the profile it is playing for'
   )
   expect(taken.status).toBe(200)
   expect(await taken.json()).toEqual(place)
+})
+
+test("a Casa browser downloads from OpenSubtitles.com on the Casa's own account, never on the anonymous quota (#2674)", async () => {
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
+  const { engine } = tvPairingSetup(useFixture())
+  const { casa, playing } = await casaBrowser(engine)
+  sources({ ...direct, film: film.film })
+  expect((await casa('resolver', playing)).status).toBe(200)
+  const account = setHouseholdOpenSubtitles({
+    household: tvCasa,
+    username: 'casa-do-bruno',
+    password: 'fake-password',
+  })
+  expect((await engine.run(account, { owner: 'bruno' })).exitCode).toBe(0)
+
+  forgetSubtitles()
+  const paidBy: (string | null)[] = []
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    if (input.includes('v3.strem.io')) return Response.json({ subtitles: [] })
+    if (input.endsWith('/login')) return Response.json({ token: 'casa-token' })
+    if (input.endsWith('/download')) {
+      paidBy.push(new Headers(init?.headers).get('authorization'))
+      return Response.json({ link: 'https://files.test/1' })
+    }
+    if (input.includes('/subtitles?'))
+      return Response.json({
+        data: [{ attributes: { language: 'pt-br', files: [{ file_id: 1 }] } }],
+      })
+    return new Response('1\n00:00:01,000 --> 00:00:02,000\nOi\n')
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    forgetSubtitles()
+  })
+  const listed = await casa('legendas', { ...playing, language: 'pt-BR' })
+  expect(listed.status).toBe(200)
+  const { subtitles } = (await listed.json()) as { subtitles: { id: string }[] }
+  expect(await subtitleFile(subtitles[0]!.id)).toMatch(/^WEBVTT/)
+  expect(paidBy).toEqual(['Bearer casa-token'])
 })

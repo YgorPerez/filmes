@@ -1,6 +1,11 @@
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { makeEngine, setHouseholdLogin } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  findSubtitles,
+  forgetSubtitles,
+  subtitleFile,
+} from '../../server/subtitles'
 import { householdsFromEngine } from './households'
 
 // Each form of the Casa page reaches the engine as the Dono who posted it:
@@ -70,4 +75,39 @@ test('the Casa page reads the Acesso compartilhado as the Dono (#2135)', async (
   })
   const vera = { ...bruno, person: 'vera', name: 'Vera' }
   expect((await households.access(casa, vera)).exitCode).not.toBe(0)
+})
+
+test("deleting the Casa drops its copies of OpenSubtitles.com's files, only when it was deleted (#2674)", async () => {
+  const engine = makeEngine(useFixture().vars)
+  onTestFinished(engine.dispose)
+  forgetSubtitles()
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (input.includes('v3.strem.io')) return Response.json({ subtitles: [] })
+    if (input.endsWith('/download'))
+      return Response.json({ link: 'https://files.test/1' })
+    if (input.includes('/subtitles?'))
+      return Response.json({
+        data: [{ attributes: { language: 'pt-br', files: [{ file_id: 1 }] } }],
+      })
+    return new Response('1\n00:00:01,000 --> 00:00:02,000\nOi\n')
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    forgetSubtitles()
+  })
+  const film = { imdb: 'tt0110413' }
+  const [file] = await findSubtitles(film, 'pt-BR', { household: casa })
+  const vtt = await subtitleFile(file!.id)
+  expect(vtt).toMatch(/^WEBVTT/)
+
+  const households = householdsFromEngine(engine)
+  const vera = { ...bruno, person: 'vera', name: 'Vera' }
+  const remove = async (owner: typeof bruno) =>
+    (await households.act(casa, { kind: 'delete' }, owner)).exitCode
+  expect(await remove(vera)).not.toBe(0)
+  expect(await subtitleFile(file!.id)).toBe(vtt)
+  expect(await remove(bruno)).toBe(0)
+  expect(await subtitleFile(file!.id)).toBeNull()
 })
