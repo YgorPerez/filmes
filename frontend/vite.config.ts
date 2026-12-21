@@ -7,6 +7,7 @@ import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { routePreloads } from './scripts/route-preloads'
+import { thirdPartyNotices } from './scripts/third-party-notices'
 
 // Vitest only needs React: Start and nitro build the server, which no Vitest
 // test uses.
@@ -40,6 +41,10 @@ const appPlugins = (): PluginOption[] => [
     },
   }),
   routePreloads(),
+  // The notices page's data, and the build's check that each library the
+  // player loads on demand has its notice and stays out of the normal
+  // bundles (#2591).
+  thirdPartyNotices(),
   // JASSUB loads both subtitle worker variants by URL. Vite copies these
   // modules as assets, bypassing JS minification. Compress both workers
   // while keeping the module boundary and function and class names intact.
