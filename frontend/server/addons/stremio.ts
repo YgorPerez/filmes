@@ -199,6 +199,22 @@ export function addonAddress(base: string | undefined): base is string {
   return Boolean(base && /^https?:\/\/[^/?#]+\/(?:[^?#]*\/)?$/.test(base))
 }
 
+/** The addon at `base`, the address in the environment variable `variable`,
+ * which the deploy writes from its secrets (ADR 0006): the code names no
+ * addon's address. Missing, or not an addon address, the addon is off, and
+ * the log says so by the variable's name, never its value. */
+export function configuredAddon(
+  name: string,
+  variable: string,
+  base: string | undefined,
+  options?: AddonOptions,
+) {
+  if (addonAddress(base)) return stremioAddon(name, base, options)
+  console.warn(
+    `Addon ${name} is off: ${variable} is ${base ? 'not an http(s) address ending in /' : 'not set'}.`,
+  )
+}
+
 /** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
 function until<T>(work: Promise<T>, signal: AbortSignal) {
   work.catch(() => {})

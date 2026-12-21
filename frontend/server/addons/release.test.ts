@@ -3,7 +3,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { discover, forgetAddonAnswers } from '../sources'
 import { cometAt } from './comet'
 import { mediafusionAt } from './mediafusion'
-import torrentio from './torrentio'
+import { stremioAddon } from './stremio'
 
 // What a Fonte de reprodução is, read from the release names the addons
 // gave when recorded (#2046): no network.
@@ -17,8 +17,11 @@ beforeEach(() => {
   forgetAddonAnswers()
 })
 
+const torrentio = stremioAddon('torrentio', 'https://torrentio.test/')
 const comet = cometAt('http://filmes-comet:8000/')
-const mediafusion = mediafusionAt('http://filmes-mediafusion:8000/')
+const mediafusion =
+  mediafusionAt('http://filmes-mediafusion:8000/', undefined) ??
+  expect.fail('the address is valid')
 if (!comet) throw new Error('the address is valid')
 
 /** Each addon answers its recording for `film`; the others list nothing. */
@@ -26,7 +29,7 @@ function stub(film: string) {
   vi.stubGlobal('fetch', async (input: string) => {
     const host = new URL(input).host
     const file = {
-      'torrentio.strem.fun': 'torrentio-movie-' + film + '.json',
+      'torrentio.test': 'torrentio-movie-' + film + '.json',
       'filmes-mediafusion:8000': 'mediafusion-self-movie-' + film + '.json',
       'filmes-comet:8000': 'comet-movie-' + film + '.json',
     }[host]

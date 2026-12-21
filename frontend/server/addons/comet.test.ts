@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { discover, forgetAddonAnswers } from '../sources'
 import { cometAt } from './comet'
-import torrentio from './torrentio'
+import { stremioAddon } from './stremio'
+
+const torrentio = stremioAddon('torrentio', 'https://torrentio.test/')
 
 const recorded = (name: string) =>
   readFileSync(
@@ -23,7 +25,7 @@ function stub(answer: (signal: AbortSignal) => Promise<Response>) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
     asked.push(url.host + url.pathname)
-    if (url.host === 'torrentio.strem.fun')
+    if (url.host === 'torrentio.test')
       return new Response(recorded('torrentio-movie-tt0816692.json'))
     expect(url.host).toBe('filmes-comet:8000')
     if (!init.signal) throw new Error('Comet is asked with a signal')

@@ -776,7 +776,7 @@ test('offline playback requires a current device and membership and validates th
  * still comes. */
 const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
 function addonReply(url: URL, filename?: string, extra: object[] = []) {
-  return url.host === 'torrentio.strem.fun'
+  return url.host === 'torrentio.test'
     ? Response.json({
         streams: [
           {
@@ -1092,8 +1092,8 @@ function equivalentAddons(key: string) {
   forgetAddonAnswers()
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
-    if (url.host === 'torrentio.strem.fun') return listing('c', 'Film.T.mp4')
-    if (url.host.endsWith('baby-beamup.club')) return listing('d', 'Film.B.mp4')
+    if (url.host === 'torrentio.test') return listing('c', 'Film.T.mp4')
+    if (url.host.endsWith('brazuca.test')) return listing('d', 'Film.B.mp4')
     if (url.host !== 'api.real-debrid.com')
       return new Response(null, { status: 503 })
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
@@ -1185,7 +1185,7 @@ test('a play report keeps only anonymous counts, and one out of the coarse categ
   ])
   const wrong = await post('desfecho', {
     ...target,
-    provider: 'https://torrentio.strem.fun/key',
+    provider: 'https://torrentio.test/key',
     route: 'debrid',
     context: phoneOnData,
     played: true,
