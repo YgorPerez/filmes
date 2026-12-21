@@ -86,6 +86,93 @@ export function continuationPlace(resume: PlaybackResume) {
   return { position, paused, subtitles, ...(audio && { audio }) }
 }
 
+type HeldPlace = ReturnType<typeof continuationPlace>
+type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+const heldKey = ({ film, season, episode }: Target) =>
+  'finder.continuar.' + film + (season ? '/' + season + '/' + episode : '')
+
+/** The browser keeps the Continuar no app it asked for (#2577), so that on
+ * return to Brave, after installing the app or a restart, one more tap opens
+ * the same place; the place stays to ask for a new one once it expires. */
+export function holdContinuation(
+  storage: BrowserStorage | undefined,
+  target: Target,
+  held: { handoff: string; expiresAt: string; place: HeldPlace },
+) {
+  try {
+    storage?.setItem(heldKey(target), JSON.stringify(held))
+  } catch {
+    /* Private mode: the tap still opened the app. */
+  }
+}
+
+export function forgetContinuation(
+  storage: BrowserStorage | undefined,
+  target: Target,
+) {
+  try {
+    storage?.removeItem(heldKey(target))
+  } catch {
+    /* Nothing kept. */
+  }
+}
+
+function readHeld(kept: string) {
+  const { handoff, expiresAt, place } = JSON.parse(kept) as Record<
+    string,
+    unknown
+  >
+  const until = typeof expiresAt === 'string' ? Date.parse(expiresAt) : NaN
+  if (
+    typeof handoff !== 'string' ||
+    !/^[\w-]{32}$/.test(handoff) ||
+    !Number.isFinite(until) ||
+    !place ||
+    typeof place !== 'object'
+  )
+    return null
+  const { position, paused, subtitles, audio } = place as Record<
+    string,
+    unknown
+  >
+  if (
+    typeof position !== 'number' ||
+    typeof paused !== 'boolean' ||
+    (subtitles !== null && typeof subtitles !== 'string') ||
+    (audio !== undefined && typeof audio !== 'string')
+  )
+    return null
+  return {
+    handoff,
+    until,
+    place: continuationPlace({ position, paused, subtitles, audio }),
+  }
+}
+
+/** The continuation this browser holds for [target]: its link while the
+ * server still holds the place, else only the place, for a new request. */
+export function heldContinuation(
+  storage: BrowserStorage | undefined,
+  target: Target,
+  now = Date.now(),
+  page = location.href,
+): { place: HeldPlace; link?: string } | null {
+  try {
+    const kept = storage?.getItem(heldKey(target))
+    const held = kept ? readHeld(kept) : null
+    if (!held) return null
+    return held.until > now
+      ? {
+          place: held.place,
+          link: continuationLink(target, held.handoff, page),
+        }
+      : { place: held.place }
+  } catch {
+    return null
+  }
+}
+
 function parsed(url: string, page?: string) {
   try {
     return new URL(url, page)
@@ -142,14 +229,24 @@ export function playbackLinks(
       resume && vlcExtras(resume, page),
     ),
   }
-  if (/\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i.test(agent))
-    return [vlc]
+  return [...finderLinks(target, agent, page), vlc]
+}
+
+const TELEVISION = /\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i
+
+/** Abrir no Finder: only an Android phone has the app, whose engine plays
+ * what this browser cannot. A TV's browser has no Finder app to open. */
+export function finderLinks(
+  target: Target,
+  agent = navigator.userAgent,
+  page = location.href,
+) {
+  if (!/Android/i.test(agent) || TELEVISION.test(agent)) return []
   return [
     {
       label: 'Abrir no Finder',
       href: intent(playPath(target), finderApp(page), page),
     },
-    vlc,
   ]
 }
 
@@ -200,6 +297,50 @@ export function playbackTarget({
     : { film }
 }
 
+/** How long the server holds a Continuar no app (#2571). */
+const CONTINUATION_MS = 30 * 60_000
+
+/** A Continuar no app the phone app received and has not opened yet (#2577):
+ * it survives installation, pairing in the browser and Android ending the
+ * process, for the 30 minutes the server holds the place. It keeps only the
+ * `finder://` link, which names no media and no credential. */
+export function pendingLinks(
+  store: {
+    read(): Promise<string | null>
+    write(value: string | null): Promise<void>
+  },
+  now = Date.now,
+) {
+  const write = (value: string | null) => store.write(value).catch(() => {})
+  return {
+    /** The latest link replaces the held one; a plain link holds nothing. */
+    keep: (target: Target) =>
+      write(
+        target.handoff
+          ? JSON.stringify({
+              link: playPath(target),
+              until: now() + CONTINUATION_MS,
+            })
+          : null,
+      ),
+    async recall(): Promise<Target | null> {
+      const kept = await store.read().catch(() => null)
+      if (!kept) return null
+      try {
+        const { link, until } = JSON.parse(kept) as Record<string, unknown>
+        const target = typeof link === 'string' ? readHandoff(link) : null
+        if (target?.handoff && typeof until === 'number' && until > now())
+          return target
+      } catch {
+        /* Unreadable: forgotten below. */
+      }
+      await write(null)
+      return null
+    },
+    spend: () => write(null),
+  }
+}
+
 export function listenHandoff(
   links: {
     getInitialURL(): Promise<string | null>
@@ -209,16 +350,25 @@ export function listenHandoff(
     ): { remove(): void }
   },
   receive: (target: Target | null) => void,
+  pending?: ReturnType<typeof pendingLinks>,
 ) {
   let initial = true
   const subscription = links.addEventListener('url', ({ url }) => {
     const target = readHandoff(url)
     if (!target) return
     initial = false
+    void pending?.keep(target)
     receive(target)
   })
   function ready(url: string | null) {
-    if (initial) receive(url ? readHandoff(url) : null)
+    if (!initial) return
+    const target = url ? readHandoff(url) : null
+    if (target) void pending?.keep(target)
+    if (target || !pending) return receive(target)
+    // A plain launch: the continuation she had not opened yet, if any.
+    void pending.recall().then((held) => {
+      if (initial) receive(held)
+    })
   }
   void links.getInitialURL().then(ready, () => ready(null))
   return () => {

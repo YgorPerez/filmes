@@ -8,6 +8,8 @@ import {
   appLink,
   continuationLink,
   continuationPlace,
+  finderLinks,
+  holdContinuation,
   playbackLinks,
   playbackTarget,
   type PlaybackResume,
@@ -1187,7 +1189,7 @@ function failureOf(
         ? 'no_source'
         : 'app_error'
   const answered = error instanceof PlaybackProblem || error instanceof NoSource
-  const { message, actions, details } = resolverRecovery(code, {
+  const { message, actions, details, kind } = resolverRecovery(code, {
     episode: Boolean(props.episode),
     from,
     tried: (answered ? error.tried : 0) + (mediaFailed ? 1 : 0),
@@ -1195,7 +1197,10 @@ function failureOf(
     status: answered ? error.status : undefined,
   })
   console.warn('Playback failed', details)
-  return { mediaFailed, message, actions, details }
+  // Files this browser could not open may still play in the app (#2577);
+  // a refusal, a missing title or a missing audio has nothing to gain there.
+  const offer = kind === 'file' ? nativeOffer(props) : {}
+  return { mediaFailed, message, actions, details, ...offer }
 }
 
 /** The browser cannot play the title: an external player (or the app) gets
@@ -1244,14 +1249,44 @@ async function continueInApp(
   plain: string,
 ) {
   try {
-    const answer = await post(props, 'continuar', continuationPlace(resume))
-    const { handoff: held } = (await answer.json()) as { handoff?: unknown }
-    if (typeof held === 'string')
-      return continuationLink(playbackTarget(props), held)
+    const place = continuationPlace(resume)
+    const answer = await post(props, 'continuar', place)
+    const { handoff: held, expiresAt } = (await answer.json()) as Record<
+      string,
+      unknown
+    >
+    if (typeof held === 'string') {
+      const target = playbackTarget(props)
+      // Kept for the tap on return to this page (#2577).
+      if (typeof expiresAt === 'string')
+        holdContinuation(browserStorage(), target, {
+          handoff: held,
+          expiresAt,
+          place,
+        })
+      return continuationLink(target, held)
+    }
   } catch {
     /* The title's own link still opens the app. */
   }
   return plain
+}
+
+/** Abrir no Finder after the browser's options ran out (#2577), on an
+ * Android phone: with her place when the browser has one, else the title,
+ * which the app opens where she last stopped. */
+function nativeOffer(
+  props: FilmPlayerProps,
+  resume?: PlaybackResume,
+): Pick<Failure, 'links' | 'continueInApp'> {
+  const links = finderLinks(playbackTarget(props))
+  if (!links.length) return {}
+  return {
+    links,
+    ...(resume && {
+      continueInApp: (plain: string) => continueInApp(props, resume, plain),
+    }),
+  }
 }
 
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
@@ -1374,6 +1409,7 @@ function useSource(
         mediaFailed: true,
         message: 'Escolha uma fonte para continuar.',
         actions: ['sources'],
+        ...nativeOffer(props, source && playbackResume(source)),
       })
     else {
       setFailure(undefined)
@@ -2006,6 +2042,7 @@ function useSource(
         message:
           'A reprodução parou de avançar. Escolha outra fonte ou tente de novo.',
         actions: ['sources', 'retry'],
+        ...nativeOffer(props, playbackResume(source)),
       })
     }
   }
@@ -2741,6 +2778,12 @@ export function usePlayer(
         keepPlay(key, fileId, selection.current, current.current)
     },
     cacheScope: cacheScope(props),
+    /** Continuar no app once more (#2577): the server holds the place the
+     * browser kept again, after the last hold expired. */
+    continueAgain: (place: PlaybackResume) => {
+      const plain = finderLinks(playbackTarget(props))[0]?.href
+      return plain ? continueInApp(props, place, plain) : undefined
+    },
     video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {
