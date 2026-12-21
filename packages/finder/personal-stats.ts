@@ -1,7 +1,12 @@
-// The Estatísticas of the Entrada pessoal (#2113, map #2090): what `/api/pessoal/estatisticas` answers, a compact
-// part of the web's `/estatisticas`, and its wording, the site's (`STATS` in the frontend's film-declared.ts).
-
-import { MONTHS, plural } from './personal-words.ts'
+// The compact statistics returned by /api/pessoal/estatisticas.
+import { plural } from './personal-words.ts'
+import {
+  STATS,
+  dayName,
+  monthName,
+  oneDecimal,
+  rankingTitles,
+} from './stats-words.ts'
 
 /** An item of a ranking, most watched first. */
 export type PersonalRank = {
@@ -11,7 +16,34 @@ export type PersonalRank = {
   mean: number | null
 }
 
+type Counts = readonly { name: string; count: number }[]
 export type PersonalStats = {
+  name?: string
+  people?: { slug: string; name: string }[]
+  selected?: string[]
+  others?: PersonalStats[]
+  comparison?: {
+    bothSeen: number
+    shared: number
+    agreement: number | null
+    minShared: number
+  }
+  group?: {
+    sessions: number
+    withFeedback: number
+    versionsPerSession: number
+    chosen: string[]
+    moods: Counts
+    constraints: Counts
+    mostSwapped: Counts
+    pickedBy: Counts
+    bets: { name: string; successes: number; failures: number }[]
+    satisfaction: {
+      session: string
+      date: string
+      people: { name: string; satisfaction: number | null }[]
+    }[]
+  }
   /** The year asked; null for all time ("Sempre"). */
   year: number | null
   /** Every year with a film or an episode of hers, the oldest first: the tabs. */
@@ -48,8 +80,24 @@ export type PersonalStats = {
     countries: PersonalRank[]
     directors: PersonalRank[]
     cast: PersonalRank[]
+    languages?: PersonalRank[]
+    tags?: PersonalRank[]
+    moods?: PersonalRank[]
+    writers?: PersonalRank[]
+    cinematographers?: PersonalRank[]
+    producers?: PersonalRank[]
+    composers?: PersonalRank[]
+    studios?: PersonalRank[]
   }
-  shows: { shows: number; episodes: number; minutes: number; finished: number }
+  shows: {
+    started?: number
+    withoutDuration?: number
+    mostWatched?: { title: string | null; episodes: number }[]
+    shows: number
+    episodes: number
+    minutes: number
+    finished: number
+  }
 }
 
 /** The answer of the stats read, or the throw of a broken one. */
@@ -68,46 +116,27 @@ export function statsOf(value: unknown): PersonalStats {
 }
 
 const count = (n: number) => n.toLocaleString('pt-BR')
-/** A mean to one place: "7,5". */
-const mean = (value: number) =>
-  (Math.round(value * 10) / 10).toLocaleString('pt-BR')
 
-/** "jan.", as the web's calendar abbreviates a month. */
-const SHORT_MONTHS = MONTHS.map((month) => `${month.slice(0, 3)}.`)
+const mean = (value: number) => count(oneDecimal(value))
 
-/** "10 jan" or "10 jan 2024", as the web's calendar says a day. */
-const dayName = (date: string, withYear: boolean) =>
-  `${Number(date.slice(8, 10))} ${(SHORT_MONTHS[Number(date.slice(5, 7)) - 1] ?? '').replace('.', '')}${withYear ? ` ${date.slice(0, 4)}` : ''}`
-
-/** The heading tiles: films, hours, directors and countries. */
-export function statsTiles({ totals }: Pick<PersonalStats, 'totals'>) {
-  const hours = Math.round(totals.minutes / 60)
-  return [
-    plural(totals.films, 'filme', 'filmes'),
-    plural(hours, 'hora', 'horas'),
-    plural(totals.directors, 'diretor', 'diretores'),
-    plural(totals.countries, 'país', 'países'),
-  ]
+export function totalHours(stats: PersonalStats) {
+  const hours = Math.round((stats.totals.minutes + stats.shows.minutes) / 60)
+  return `${count(hours)} ${STATS.all.hours(hours)}`
 }
 
-/** Under the tiles, when some film has no runtime. */
-export const withoutDuration = (n: number) =>
-  n === 1
-    ? '1 filme sem duração conhecida ficou fora das horas.'
-    : `${count(n)} filmes sem duração conhecida ficaram fora das horas.`
+export function statsTiles({ totals }: Pick<PersonalStats, 'totals'>) {
+  const values = { ...totals, hours: Math.round(totals.minutes / 60) }
+  return (['films', 'hours', 'directors', 'countries'] as const).map(
+    (key) => `${count(values[key])} ${STATS.tiles[key](values[key])}`,
+  )
+}
 
-/** "12 Notas de filmes, média 7,5 de 10.", the Séries de TV apart. */
+export const withoutDuration = STATS.withoutDuration
+
 export function ratingsLead({ ratings }: Pick<PersonalStats, 'ratings'>) {
-  const n = ratings.showRatings
-  const apart =
-    n === 0
-      ? ''
-      : n === 1
-        ? ' A Nota de 1 série fica fora desta conta.'
-        : ` As Notas de ${count(n)} séries ficam fora desta conta.`
   return ratings.mean === null
-    ? `Nenhuma Nota nos filmes vistos.${apart}`
-    : `${plural(ratings.count, 'Nota de filme', 'Notas de filmes')}, média ${mean(ratings.mean)} de 10.${apart}`
+    ? STATS.ratings.none(ratings.showRatings)
+    : STATS.ratings.lead(ratings.count, ratings.mean, ratings.showRatings)
 }
 
 /** The calendar's lines: the streak, the busy days, first times and Reprises, and a year's releases. */
@@ -139,7 +168,7 @@ export function calendarLines({
 
 /** A bar's label: "mar." for a month, the year itself for a year. */
 export const barLabel = (key: string) =>
-  key.length === 7 ? (SHORT_MONTHS[Number(key.slice(5, 7)) - 1] ?? key) : key
+  key.length === 7 ? monthName(key) : key
 
 /** A ranking's or a decade's line: "12 filmes · média 7,5". */
 export const rankDetails = (item: { films: number; mean: number | null }) =>
@@ -152,7 +181,7 @@ export const rankDetails = (item: { films: number; mean: number | null }) =>
 
 /** Her Séries de TV in the period, in one line; empty without an episode. */
 export function showsLine({ shows }: Pick<PersonalStats, 'shows'>) {
-  if (shows.episodes === 0) return ''
+  if (shows.episodes === 0 && shows.shows === 0) return ''
   const hours = Math.round(shows.minutes / 60)
   return [
     plural(shows.shows, 'série', 'séries'),
@@ -164,10 +193,22 @@ export function showsLine({ shows }: Pick<PersonalStats, 'shows'>) {
     .join(' · ')
 }
 
-/** The rankings the phone shows, in the web's order and words. */
-export const RANKINGS = [
-  { key: 'genres', title: 'Gêneros' },
-  { key: 'countries', title: 'Países' },
-  { key: 'directors', title: 'Diretores' },
-  { key: 'cast', title: 'Elenco' },
+// The compact screen keeps its own order across ranking sections.
+const rankingOrder = [
+  'genres',
+  'countries',
+  'directors',
+  'cast',
+  'languages',
+  'tags',
+  'moods',
+  'writers',
+  'cinematographers',
+  'producers',
+  'composers',
+  'studios',
 ] as const
+export const RANKINGS = rankingOrder.map((key) => ({
+  key,
+  title: rankingTitles[key],
+}))

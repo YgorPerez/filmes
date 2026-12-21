@@ -30,7 +30,7 @@ private val PERSONAL_ACTS = setOf(
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
  * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas and the revision of a
  * Sessão she already shows (#2172). */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "como", "pag", "q", "alvo", "revisao")
+private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "como", "pag", "q", "alvo", "revisao")
 
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
 internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/casas", "/meu-gosto/dados")

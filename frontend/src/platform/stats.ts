@@ -204,9 +204,14 @@ async function groupStatsPage(
   engine: Engine,
   people: ReadonlyArray<string>,
   viewer: string,
+  year: number | null,
 ): Promise<GroupStatsPage | 'unknown' | null> {
   if (people.length === 0) return 'unknown'
-  return groupStatsView(engine, { people }, viewer)
+  return groupStatsView(
+    engine,
+    { people, period: year === null ? 'all' : { year } },
+    viewer,
+  )
 }
 
 /** The stats of a group or of a Casa (#626) as `viewer` sees them, with
@@ -254,7 +259,8 @@ async function groupStatsView(
 export const appGroupStatsPage = (
   people: ReadonlyArray<string>,
   viewer: string,
-) => groupStatsPage(appEngine(), people, viewer)
+  year: number | null,
+) => groupStatsPage(appEngine(), people, viewer, year)
 
 // A Casa's Estatísticas (#626, map #586): the engine's `groupStats` of the Casa, all time, as the Dono looking sees
 // it, with names and posters as on the group's page (#623). Server only.
