@@ -259,7 +259,7 @@ export async function downloadOpenSubtitles(
   const account = await session(login, signal).catch(() => null)
   let reply = await ask(account?.token, account?.base)
   if (reply?.status === 401 && account) {
-    tokens.delete(account.login.username)
+    tokens.delete(tokenKey(account.login))
     reply = await ask()
   }
   if (!reply?.ok) return null

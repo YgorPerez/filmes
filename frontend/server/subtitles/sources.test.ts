@@ -217,6 +217,37 @@ test('a Casa that kept an old password for the same user never rides the token a
   expect(new Headers(download.init?.headers).has('authorization')).toBe(false)
 })
 
+test("a kept token OpenSubtitles.com refuses is dropped: the Casa's next download logs in again and goes on the new token", async () => {
+  let logins = 0
+  const asked: Asked[] = stub((url) => {
+    if (last(url) === 'login') {
+      logins += 1
+      return logins === 1
+        ? undefined
+        : Response.json({ token: 'renewed-token' })
+    }
+    const sent = new Headers(asked.at(-1)!.init?.headers).get('authorization')
+    return last(url) === 'download' && sent === 'Bearer fake-recorded-token'
+      ? new Response(null, { status: 401 })
+      : undefined
+  })
+  expect(await checkLogin(LOGIN)).toBe('active')
+  const login: LoginReader = async () => LOGIN
+  const found = await findSubtitles(LEON, 'pt-BR', { household: A, login })
+  expect(await subtitleFile(found[0]!.id)).toMatch(/^WEBVTT/)
+  expect(await subtitleFile(found[1]!.id)).toMatch(/^WEBVTT/)
+
+  const paidBy = asked
+    .filter((a) => last(a.url) === 'download')
+    .map((a) => new Headers(a.init?.headers).get('authorization'))
+  expect(paidBy).toEqual([
+    'Bearer fake-recorded-token',
+    null,
+    'Bearer renewed-token',
+  ])
+  expect(logins).toBe(2)
+})
+
 test('without a Casa login the download goes on the app key alone', async () => {
   const asked = stub()
   const [first] = await findSubtitles(LEON, 'pt-BR', { household: A })
