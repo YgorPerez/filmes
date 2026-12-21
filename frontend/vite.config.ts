@@ -107,7 +107,7 @@ export default defineConfig({
                 // import screens together instead of repeating their imports.
                 {
                   name: 'account-pages',
-                  test: /\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
+                  test: /\/ui\/(?:my-taste-page|link-weight-preview)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -117,11 +117,18 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Both guest routes load the same nomination controls.
+                {
+                  name: 'nomination-pages',
+                  test: /\/routes\/participar\/(?:indicar|perguntas)\/index\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The session steps and the two title list routes each
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
-                  test: /\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  test: /\/ui\/sessions\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -242,7 +249,7 @@ export default defineConfig({
                   // and forms here so Explore only adds its grid
                   // and the carousel, which the Histórico Feed no longer uses.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

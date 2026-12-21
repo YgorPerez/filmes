@@ -705,6 +705,7 @@ export type Torrent = {
   audio: string[]
   filename?: string
 }
+class PreviewFailure extends Error {}
 class NoSource extends Error {
   constructor(
     readonly tried = 0,
@@ -1105,7 +1106,7 @@ type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 function useSource(
   props: FilmPlayerProps,
   checkpoint: { restore: () => Promise<void>; startOver: () => void },
-  remember: (language?: string) => void,
+  remember: (language?: string, switching?: boolean) => void,
 ) {
   const { restore, startOver } = checkpoint
   const [source, setSource] = useState<Source>()
@@ -1176,7 +1177,7 @@ function useSource(
     fromStart = false,
     language?: string,
   ) {
-    remember(language)
+    remember(language, true)
     engine.activate(chosen.url)
     setMaxResolution(quality)
     // The play says what it switched on its own (#2052, #2092).
@@ -1306,6 +1307,41 @@ function useSource(
         })
       }
     }
+    const validate = manual && source && !failure?.mediaFailed
+    async function preview(candidate: Source) {
+      const message = await new Promise<string | undefined>((finish) => {
+        const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
+        function cancel() {
+          setReplacement(undefined)
+          engine.activate(source?.url)
+          check()
+        }
+        function check(video?: HTMLVideoElement) {
+          window.clearTimeout(timeout)
+          work.signal.removeEventListener('abort', cancel)
+          const audio = (video as { audioTracks?: Tracks } | undefined)
+            ?.audioTracks
+          finish(
+            !video || video.error
+              ? 'Não foi possível abrir esta fonte.'
+              : requestedAudio &&
+                  !(audio?.length
+                    ? preferred(Array.from(audio), requestedAudio)
+                    : audioHint(candidate) === requestedAudio)
+                ? 'Esta fonte não tem o áudio escolhido.'
+                : undefined,
+          )
+        }
+        setReplacement({ source: candidate, check })
+        work.signal.addEventListener('abort', cancel)
+      })
+      work.signal.throwIfAborted()
+      if (message) {
+        setReplacement(undefined)
+        engine.activate(source?.url)
+        throw new PreviewFailure(message)
+      }
+    }
     async function search() {
       let cursor = from
       const triedFiles = new Set<string>()
@@ -1313,7 +1349,10 @@ function useSource(
       const cap = Math.min(device, quality || device)
       while (true) {
         try {
-          return await resolve(cursor)
+          const candidate = await resolve(cursor)
+          work.signal.throwIfAborted()
+          if (validate) await preview(candidate)
+          return candidate
         } catch (error) {
           work.signal.throwIfAborted()
           if (!manual || !source) throw error
@@ -1323,7 +1362,8 @@ function useSource(
             !restricted &&
             !(
               refused.size > 0 &&
-              (error instanceof NoSource ||
+              (error instanceof PreviewFailure ||
+                error instanceof NoSource ||
                 (error instanceof PlaybackProblem &&
                   error.code === 'preparing'))
             )
@@ -1385,7 +1425,10 @@ function useSource(
         setSource(source)
         setFailure(handoff(props, source))
       } else {
-        const failed = failureOf(error, props, { from, mediaFailed, source })
+        const failed =
+          error instanceof PreviewFailure
+            ? { mediaFailed: false, message: error.message }
+            : failureOf(error, props, { from, mediaFailed, source })
         if (
           refused.size > 0 &&
           requestedAudio &&
@@ -1406,44 +1449,10 @@ function useSource(
     stalled.current = 0
     setRecovering('')
     for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
-    if (requestedAudio && source) {
-      // The new element is silent until it can play. Capture the viewing
-      // position only then, as the old element can still be advancing.
-      const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
-      function clear() {
-        window.clearTimeout(timeout)
-        setReplacement(undefined)
-        work.signal.removeEventListener('abort', cancel)
-      }
-      function cancel() {
-        clear()
-        engine.activate(source?.url)
-      }
-      function check(video?: HTMLVideoElement) {
-        if (version !== revision.current) return
-        revision.current++
-        const audio = (video as { audioTracks?: Tracks } | undefined)
-          ?.audioTracks
-        const message =
-          !video || video.error
-            ? 'Não foi possível abrir esta fonte.'
-            : audio?.length && !preferred(Array.from(audio), requestedAudio!)
-              ? 'Esta fonte não tem o áudio escolhido.'
-              : undefined
-        if (message) {
-          cancel()
-          setFailure({ mediaFailed: false, message })
-        } else {
-          clear()
-          show(chosen, quality, false, requestedAudio)
-        }
-        setPending(false)
-      }
-      setReplacement({ source: chosen, check })
-      work.signal.addEventListener('abort', cancel)
-      return
-    }
-    await resume(chosen, quality, version)
+    if (validate) {
+      setReplacement(undefined)
+      show(chosen, quality, false, requestedAudio)
+    } else await resume(chosen, quality, version)
     if (version === revision.current) setPending(false)
   }
   /** After a failed read: "Tentar de novo" reads it again, "Começar do
@@ -1917,16 +1926,14 @@ export function usePlayer(
   const [key] = useState(() => playbackKey(props))
   const resume = useRef(true)
   const { profile } = props
-  const controls = useSource(props, checkpoint, (language) => {
+  const controls = useSource(props, checkpoint, (language, switching) => {
     const video = current.current
     if (video?.readyState && !video.error) {
       rememberPosition(video)
       resume.current = !video.paused
       rememberTracks(video, selection.current)
-      if (language) {
-        selection.current.audio = language
-        video.pause()
-      }
+      if (language) selection.current.audio = language
+      if (switching) video.pause()
     }
   })
   const { found, stalledVideo, ...shared } = controls
