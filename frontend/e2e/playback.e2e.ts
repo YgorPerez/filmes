@@ -243,7 +243,9 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await reactHydrated(film)
   await film.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
+  await expect(
+    dialog.getByRole('button', { name: 'Por que', exact: true }),
+  ).toBeVisible()
   // The phone layout test may already have paused this film for Bruno.
   const start = dialog.getByRole('button', {
     name: /^(Assistir filme|Continuar de \d+:\d{2})$/,
@@ -2176,15 +2178,11 @@ async function openSeriesResult(page: Page) {
   const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
   await reactHydrated(poster)
   await poster.click()
+  const sheet = page.getByRole('dialog', { name: 'Série' })
   await expect(
-    page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Por que', exact: true }),
+    sheet.getByRole('heading', { name: 'Estação Norte' }),
   ).toBeVisible()
-  await page
-    .getByRole('dialog')
-    .getByRole('link', { name: 'Abrir página' })
-    .click()
+  await sheet.getByRole('link', { name: 'Abrir página' }).click()
   await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
 }
 
