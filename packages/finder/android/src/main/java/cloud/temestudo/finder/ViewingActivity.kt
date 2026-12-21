@@ -518,6 +518,8 @@ open class ViewingActivity : Activity() {
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
+        overlay.nudge.delay = { media?.takeIf { titleView?.player?.showsSubtitle() == true }?.subtitleDelayMs }
+        overlay.nudge.onNudge = { step -> media?.shiftSubtitles(step) }
         // Subtitles keep clear of the bars while they show.
         overlay.onShown = { titleView?.let(::placeCues) }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
