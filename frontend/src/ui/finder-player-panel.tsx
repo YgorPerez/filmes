@@ -30,7 +30,6 @@ export type PanelChoice = {
   label: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
-  error?: string
   /** The heading it sits under, such as a subtitle's language (#2047). */
   section?: string
   /** Its section is under "Mostrar mais", closed until opened. */
@@ -38,6 +37,7 @@ export type PanelChoice = {
 }
 
 export type PanelGroup = {
+  error?: string
   label: string
   value: string
   choices: readonly PanelChoice[]
@@ -75,11 +75,6 @@ function ChoiceRow({
       />
       <span className="flex min-w-0 flex-col">
         {choice.label}
-        {choice.error && (
-          <span role="alert" className="text-caption">
-            {choice.error}
-          </span>
-        )}
         {choice.note && (
           <span className="text-caption break-words text-fg-2">
             {choice.note}
@@ -132,6 +127,11 @@ export function Choices({
       aria-label={legend ? undefined : group.label}
     >
       {legend && <legend className="mb-2 text-title-s">{group.label}</legend>}
+      {group.error && (
+        <p role="alert" className="text-body-m">
+          {group.error}
+        </p>
+      )}
       {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
       )}

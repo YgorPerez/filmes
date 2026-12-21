@@ -384,6 +384,10 @@ function useAudioGroup(
   const { current, others } = audioSources(source)
   return {
     label: 'Áudio',
+    error:
+      player.selectedSource && player.failure
+        ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
+        : undefined,
     value:
       player.pending && player.selectedSource
         ? String(player.selectedSource)
@@ -396,10 +400,6 @@ function useAudioGroup(
       ...others.map((other) => ({
         value: String(other.next),
         label: other.label,
-        error:
-          player.selectedSource === other.next && player.failure
-            ? 'Fonte ' + other.next + ' · ' + player.failure.message
-            : undefined,
         note:
           player.selectedSource === other.next && player.pending
             ? 'Abrindo ' + other.summary

@@ -516,6 +516,8 @@ async function firstOpening(
       return { selected, url, linkId, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
+      if (options.manual && failure === 'file_restricted')
+        options.failures?.set(playbackFile(selected), failure)
       if (options.step)
         return advanceFile(
           selected,

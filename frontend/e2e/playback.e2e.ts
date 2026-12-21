@@ -3998,3 +3998,38 @@ test('German selection remains identified while its resolver is pending @layout'
     (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }),
   ).toBeChecked()
 })
+
+test('a refused German source disappears from audio and source choices without replacing the video @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await describedSources(page, [
+    { next: 1, audio: ['en', 'hi'] },
+    { next: 2, resolution: 1080, codec: 'HEVC', audio: ['de'] },
+  ])
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  const original = await video.elementHandle()
+  const audio = await audioGroup(page)
+  await page.route('**/api/tv/resolver', (route) =>
+    route.fulfill({
+      status: 451,
+      json: { error: 'file_restricted', tried: 1 },
+    }),
+  )
+  await audio.getByRole('radio', { name: /Alemão/ }).click()
+  await expect(audio.getByRole('alert')).toContainText('Real-Debrid bloqueou')
+  await snap(page, info, 'audio-restricted')
+  await expect(audio.getByRole('radio', { name: /Alemão/ })).toHaveCount(0)
+  await expect(
+    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+  ).toBeChecked()
+  expect(await original?.evaluate((v) => v.isConnected)).toBe(true)
+  await page.keyboard.press('Escape')
+  const panel = await openSources(page)
+  await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toHaveCount(0)
+})

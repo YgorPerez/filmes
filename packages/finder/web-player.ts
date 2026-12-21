@@ -1279,6 +1279,21 @@ function useSource(
     } catch (error) {
       if (version !== revision.current) return
       setRecovering('')
+      if (
+        manual &&
+        source &&
+        error instanceof PlaybackProblem &&
+        error.code === 'file_restricted'
+      ) {
+        // Keep playing, but retire the refused choice in both open menus.
+        setSource({
+          ...source,
+          sources: source.sources.filter((next) => next !== from + 1),
+          sourceDetails: source.sourceDetails?.filter(
+            (detail) => detail.next !== from + 1,
+          ),
+        })
+      }
       if (failure?.mediaFailed && source && error instanceof NoSource) {
         setSource(source)
         setFailure(handoff(props, source))
