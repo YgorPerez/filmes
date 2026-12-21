@@ -7,7 +7,6 @@ import {
   recordFeedback,
   reloadData,
   setShowHistory,
-  signIn,
   type Engine,
   type RunOptions,
 } from '@filmes/engine'
@@ -16,6 +15,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { legacyEntry } from '../../../packages/engine/test/social/watch.ts'
 import { historyInput } from '#/content/lists'
 import { command } from '../../test/domain-command'
@@ -34,7 +34,7 @@ const ORIGIN = 'http://localhost'
 /** A new Conta and her own Pessoa, as her first login makes them. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
   const result = await fixture.ok(
-    signIn({ sub, email: `${sub}@example.org`, name }),
+    signedUp({ sub, email: `${sub}@example.org`, name }),
   )
   if (result.kind !== 'account') throw new Error('no account')
   const as: RunOptions = { account: result.account, owner: result.login.person }

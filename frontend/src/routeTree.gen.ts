@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
+import { Route as AceiteRouteImport } from './routes/aceite'
 import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as CreditosRouteImport } from './routes/creditos'
 import { Route as EntrarRouteImport } from './routes/entrar'
@@ -130,6 +131,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AceiteRoute = AceiteRouteImport.update({
+  id: '/aceite',
+  path: '/aceite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BuscarRoute = BuscarRouteImport.update({
@@ -714,6 +720,7 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/aceite': typeof AceiteRoute
   '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
@@ -828,6 +835,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/aceite': typeof AceiteRoute
   '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
@@ -943,6 +951,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
+  '/aceite': typeof AceiteRoute
   '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
@@ -1059,6 +1068,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/aceite'
     | '/buscar'
     | '/creditos'
     | '/entrar'
@@ -1173,6 +1183,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/aceite'
     | '/buscar'
     | '/creditos'
     | '/entrar'
@@ -1287,6 +1298,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_owner'
+    | '/aceite'
     | '/buscar'
     | '/creditos'
     | '/entrar'
@@ -1403,6 +1415,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
+  AceiteRoute: typeof AceiteRoute
   BuscarRoute: typeof BuscarRoute
   CreditosRoute: typeof CreditosRoute
   EntrarRoute: typeof EntrarRoute
@@ -1479,6 +1492,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof OwnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aceite': {
+      id: '/aceite'
+      path: '/aceite'
+      fullPath: '/aceite'
+      preLoaderRoute: typeof AceiteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/buscar': {
@@ -2386,6 +2406,7 @@ const ParticiparRouteWithChildren = ParticiparRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
+  AceiteRoute: AceiteRoute,
   BuscarRoute: BuscarRoute,
   CreditosRoute: CreditosRoute,
   EntrarRoute: EntrarRoute,

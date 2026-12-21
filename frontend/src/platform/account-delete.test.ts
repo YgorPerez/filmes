@@ -3,6 +3,7 @@
 // excluída") is the engine's test.
 
 import { join } from 'node:path'
+import { consentingAccounts } from '../../test/consent'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 
@@ -24,7 +25,6 @@ vi.mock('@tanstack/react-start/server', async (original) => ({
 }))
 import { Route as Page } from '#/routes/_owner/meu-gosto/excluir-conta'
 import { Auth } from './owners'
-import { accountsFromEngine } from './owners'
 import { withRequestScope } from './server-env'
 
 const ORIGIN = 'https://cinema.example'
@@ -59,7 +59,7 @@ async function veraLoggedIn(fixture: Fixture) {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath,
-    accounts: accountsFromEngine(engine),
+    accounts: consentingAccounts(engine),
     fetch: async (input) =>
       (input instanceof Request ? input.url : input.toString()).endsWith(
         '/token',

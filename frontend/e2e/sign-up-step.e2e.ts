@@ -1,0 +1,51 @@
+// The sign-up step over the build (#2534): a Conta declares she is 18 or
+// older and accepts the Termos and the Política de Privacidade before the
+// app is hers. A Conta of before the step has none of it, as a new one, and
+// confirms on her next visit. Each project (and retry) logs in with its own
+// e-mail.
+
+import { expect, ownName, snap, test } from './support'
+
+test('nothing opens until she declares her age and accepts the Termos', async ({
+  page,
+}, info) => {
+  const email = `${ownName('Passo').toLowerCase().replace(' ', '.')}@example.org`
+
+  await page.goto('/entrar?voltar=%2Ffilme%2Ftt9000101')
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByRole('button', { name: 'Continuar' }).click()
+
+  await expect(page).toHaveURL(/\/aceite\?voltar=%2Ffilme%2Ftt9000101$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Antes de começar' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Termos de Uso' }),
+  ).toHaveAttribute('href', '/termos')
+  await expect(
+    page.getByRole('link', { name: 'Política de Privacidade' }),
+  ).toHaveAttribute('href', '/privacidade')
+  await snap(page, info, 'sign-up-step')
+
+  // Every page of the app goes back to the step.
+  await page.goto('/voce')
+  await expect(page).toHaveURL(/\/aceite\?voltar=%2F$|\/aceite$/)
+  await page.goto('/explorar')
+  await expect(page).toHaveURL(/\/aceite\?voltar=%2Fexplorar$/)
+
+  // A box left out sends nothing: the browser asks for it.
+  await page.getByLabel('Tenho 18 anos ou mais.').check()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL(/\/aceite/)
+
+  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL(/\/explorar$/)
+  await page.goto('/voce')
+  await expect(page).toHaveURL(/\/voce$/)
+
+  // Given once, the step is not asked again.
+  await page.goto('/aceite')
+  await expect(page).toHaveURL(/\/$/)
+})

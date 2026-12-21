@@ -53,6 +53,8 @@ import {
   importTrakt,
   deleteMyAccount,
   reloadData,
+  giveConsent,
+  TERMS_VERSION,
 } from '../../src/index.ts'
 import { useFixture, type Fixture, doc, onSqlite, ROOT } from '../fixture.ts'
 import { writeFileSync, copyFileSync, readFileSync } from 'node:fs'
@@ -158,6 +160,9 @@ describe('accounts', () => {
   test('a warm engine sees a rename and a revocation by another engine', async () => {
     const fixture = useFixture()
     const vera = await account(fixture, google('g-vera', 'vera@example.org'))
+    await fixture.ok(
+      giveConsent({ account: vera.account, adult: true, terms: TERMS_VERSION }),
+    )
     const engine = makeEngine(fixture.vars)
     onTestFinished(() => engine.dispose())
     const login = () => engine.run(accountLogin(vera.account))

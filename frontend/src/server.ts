@@ -1,5 +1,5 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { handleAuthRequest } from '#/platform/owners'
+import { consentGate, handleAuthRequest } from '#/platform/owners'
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
@@ -47,7 +47,8 @@ void ready.then(() => appUnseenSends().start())
 // which go back as `Server-Timing` (`platform/server-env.ts`, #888). A
 // link-preview bot sent to `/entrar` gets the default preview instead
 // (`platform/preview-bot.ts`, #2058), and an open page a visitor got may be
-// kept for 10 minutes (`platform/open-page.ts`, #2061).
+// kept for 10 minutes (`platform/open-page.ts`, #2061). A page asked by a
+// Conta that has not given the sign-up step goes to `/aceite` (#2534).
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -67,6 +68,7 @@ export default createServerEntry({
               (await handleAuthRequest(request)) ??
                 (await handleTraktRequest(request)) ??
                 (await handleMcpRequest(request)) ??
+                (await consentGate(request)) ??
                 openPageResponse(await handler.fetch(request, ...rest)),
               serverEnv().APP_ORIGIN,
             ),

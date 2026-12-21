@@ -1060,6 +1060,14 @@ export {
   deleteMyAccount,
 } from './people/accounts.ts'
 export {
+  TERMS_VERSION,
+  type ConsentStep,
+  type AccountConsent,
+  accountConsent,
+  type GiveConsentInput,
+  giveConsent,
+} from './people/consent.ts'
+export {
   importLetterboxd,
   importLetterboxdRss,
   LETTERBOXD_KIND,

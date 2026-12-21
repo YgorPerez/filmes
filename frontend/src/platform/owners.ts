@@ -15,6 +15,9 @@ import {
   accountIdBySubject,
   accountLimits,
   accountLogin,
+  accountConsent,
+  giveConsent,
+  type AccountConsent,
   signIn,
   type Outcome,
   type SignIn,
@@ -24,6 +27,7 @@ import {
   CLAIM_PATH,
   CLAIMED_HOME,
   claimPagePath,
+  consentPath,
   isClaimKey,
   loginBack,
   type LoginRefusal,
@@ -181,6 +185,10 @@ export interface AccountDirectory {
   idBySubject(subject: string): Promise<string | null>
   /** The account of a login cookie from before accounts, by its e-mail. */
   idByEmail(email: string): Promise<string | null>
+  /** The sign-up step of an account (#2534): what it still has to give. */
+  consent(account: string): Promise<AccountConsent | null>
+  /** Records the step: whether the engine took it. */
+  giveConsent(account: string, adult: boolean, terms: number): Promise<boolean>
 }
 
 /** The value of an engine run, or null with the error in the log. */
@@ -203,6 +211,10 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
       valueOr(await engine.run(accountIdBySubject(subject))),
     idByEmail: async (email) =>
       valueOr(await engine.run(accountIdByEmail(email))),
+    consent: async (account) =>
+      valueOr(await engine.run(accountConsent(account))),
+    giveConsent: async (account, adult, terms) =>
+      (await engine.run(giveConsent({ account, adult, terms }))).exitCode === 0,
   }
 }
 
@@ -1032,6 +1044,11 @@ export class OAuthServer {
         'access_denied',
         'Too many new accounts from this network in the last hour; try again in an hour.',
       )
+    if (signed.consentPending)
+      return refuse(
+        'access_denied',
+        'Confirm your age and accept the Terms on the site first, then connect again.',
+      )
     const code = oauthServerRandom()
     const now = this.options.now()
     this.db((db) => {
@@ -1289,7 +1306,8 @@ export class OAuthServer {
    * client's IP (#527): the page that says so. A refused e-mail is not
    * kept: the row only says it was refused. */
   private deviceAnswer(signed: SignIn, key: string) {
-    const account = signed.kind === 'account' ? signed : null
+    const account =
+      signed.kind === 'account' && !signed.consentPending ? signed : null
     const changed = this.db(
       (db) =>
         db
@@ -1315,6 +1333,12 @@ export class OAuthServer {
       return devicePage(
         'Pronto, conectado',
         `<p>O aplicativo agora usa o Finder como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
+      )
+    if (signed.kind === 'account')
+      return devicePage(
+        'Falta um passo no site',
+        `<p>Antes de conectar, entre no site, declare que tem 18 anos ou mais e aceite os Termos. Depois peça um novo código ao aplicativo.</p><p><a href="${consentPath()}">Abrir o site</a></p>`,
+        403,
       )
     return signed.kind === 'limited'
       ? devicePage(
@@ -1929,6 +1953,41 @@ export class Auth {
       request.headers.get('origin') === this.options.origin
         ? this.logout(request)
         : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+    'POST /auth/aceite': (request) =>
+      request.headers.get('origin') === this.options.origin
+        ? this.consent(request)
+        : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+  }
+
+  /** The sign-up step this request's session still has to give (#2534),
+   * or null: no session, or the step is given. */
+  async pendingConsent(request: Request): Promise<AccountConsent | null> {
+    const login = this.verifiedSession(request)
+    if (!login) return null
+    const account =
+      login.account ?? (await this.options.accounts.idByEmail(login.email))
+    if (!account) return null
+    const consent = await this.options.accounts.consent(account)
+    return consent && consent.missing.length > 0 ? consent : null
+  }
+
+  /** `/aceite`'s form (#2534): every box ticked records the step and goes
+   * on to the page she came for; one missing comes back to the page. */
+  private async consent(request: Request) {
+    const session = this.verifiedSession(request)
+    if (!session) return redirect('/entrar')
+    const account =
+      session.account ?? (await this.options.accounts.idByEmail(session.email))
+    if (!account) return redirect('/entrar')
+    const text = await readBody(request)
+    const form = new URLSearchParams(text ?? '')
+    const back = loginBack(form.get('voltar'))
+    const given = await this.options.accounts.giveConsent(
+      account,
+      form.get('adulto') === 'sim',
+      form.get('aceito') === 'sim' ? Number(form.get('termos')) : 0,
+    )
+    return given ? redirect(back ?? '/') : redirect(consentPath(back, 'faltou'))
   }
 
   /** A one-use link for `holder` to a page of this site (`sitePath`), or
@@ -2066,7 +2125,8 @@ export class Auth {
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
     if (signed.kind === 'limited') return refused('muitas-contas', [clear])
-    return redirect(loginBack(result.payload) ?? '/', [
+    const back = loginBack(result.payload)
+    return redirect(signed.consentPending ? consentPath(back) : (back ?? '/'), [
       this.createSession(request, signed.login.email, signed.account, true),
       clear,
     ])
@@ -2241,3 +2301,25 @@ export const handleAuthRequest = (request: Request) =>
 
 export const currentOwner = (request: Request) =>
   requestMemo('owner', () => authFromEnvironment().current(request))
+
+/** The sign-up step this request's session still has to give (#2534). */
+export const currentConsent = (request: Request) =>
+  requestMemo('consent', () => authFromEnvironment().pendingConsent(request))
+
+/** The pages a session with the step pending still opens: the step, the
+ * texts it links to and the credits. */
+const OPEN_BEFORE_CONSENT = /^\/(?:aceite|termos|privacidade|creditos)$/
+
+/** A page asked by a session that has not given the sign-up step goes to
+ * the step (#2534), and comes back to it after; null for any other
+ * request. Nothing of the app is hers until then: the server functions and
+ * forms find no Dono (`accountLogin`). */
+export async function consentGate(request: Request): Promise<Response | null> {
+  if (request.method !== 'GET') return null
+  if (!(request.headers.get('accept') ?? '').includes('text/html')) return null
+  const url = new URL(request.url)
+  if (OPEN_BEFORE_CONSENT.test(url.pathname)) return null
+  if (await currentOwner(request)) return null
+  if (!(await currentConsent(request))) return null
+  return redirect(consentPath(loginBack(url.pathname + url.search)))
+}

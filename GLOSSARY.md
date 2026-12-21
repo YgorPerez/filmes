@@ -30,6 +30,10 @@ _Evitar_: usuário, admin
 Quem entra no site e no conector com o Google, identificada pelo `sub` do Google, não pelo e-mail. O cadastro é aberto: criar a Conta cria também a Pessoa dela, de quem ela é Dono (`self`). A Conta fica em `users.sqlite` ([ADR 0010](docs/adr/0010-user-data-in-sqlite-on-the-vps.md)).
 _Evitar_: usuário, login, perfil
 
+**Aceite** [consent, `giveConsent`; passo [step, `ConsentStep`]]:
+O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais e aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS_VERSION`). A Conta guarda o dia da declaração e a versão aceita, com o dia. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
+_Evitar_: consentimento, termo de adesão
+
 **Acesso** [access, `PersonAccess`; papel [role: `self`, `keeper`]]:
 Quais Contas veem e editam uma Pessoa: `self` é a Conta que é ela, `keeper` uma Conta que cuida dela (quem a criou, como o Dono da Sessão de um convidado, ou um Dono de antes do cadastro aberto). Uma Sessão fica visível para quem tem Acesso ao Dono dela e para a Conta `self` de cada Presente (#516). Antes do cadastro aberto, o Acesso era o e-mail que um admin dava a uma Pessoa para ela ser Dono (`grantAccess`, `revokeAccess`, #166).
 _Evitar_: permissão, compartilhamento
