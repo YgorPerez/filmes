@@ -1809,9 +1809,9 @@ async function failBothSources(page: Page) {
 }
 
 /** The stable APK, there to download while `ready`. */
-async function serveStableApk(page: Page) {
+async function serveStableApk(context: BrowserContext) {
   const apk = { ready: true }
-  await page.route('**/android/estavel/Finder.apk', (route) =>
+  await context.route('**/android/estavel/Finder.apk', (route) =>
     apk.ready
       ? route.fulfill({
           contentType: 'application/vnd.android.package-archive',
@@ -1826,9 +1826,7 @@ async function serveStableApk(page: Page) {
 /** Plays `film` from 37 minutes in, and both sources fail. */
 async function failAt37Minutes(page: Page, film: string) {
   await page.goto(`/filme/${film}`)
-  const start = page.getByRole('button', {
-    name: /^(Assistir filme|Continuar de )/u,
-  })
+  const start = page.getByRole('button', { name: START })
   await reactHydrated(start)
   await failBothSources(page)
   await page.route('**/api/tv/posicao', (route) =>
@@ -1836,6 +1834,19 @@ async function failAt37Minutes(page: Page, film: string) {
   )
   await start.click()
   return start
+}
+
+/** Play or resume, on a film's page. */
+const START = /^(Assistir filme|Continuar de )/u
+
+/** Back in the browser, in a new tab of the same profile. The tab that tried
+ * the app's intent is left alone: on Linux, Chrome may keep its prompt to
+ * open an external app over that tab, and then no tap there reaches the
+ * page (#2577). */
+async function returnTo(context: BrowserContext, path: string) {
+  const tab = await context.newPage()
+  await tab.goto(path)
+  return tab
 }
 
 /** The browser tried the app's intent, which a desktop Chrome cannot open:
@@ -1918,13 +1929,13 @@ test.describe('Continuar no app', () => {
   test.use(ANDROID_PHONE)
   test('offers Continuar no app on return to the browser, and a fresh hold once it expired', async ({
     page,
+    context,
   }) => {
     await loginAsBruno(page)
-    const apk = await serveStableApk(page)
-    const start = await failAt37Minutes(page, 'tt9000101')
+    const apk = await serveStableApk(context)
+    await failAt37Minutes(page, 'tt9000101')
     // The app first, opened or installed (#2577); VLC after them.
-    const actions = page.locator('#player').getByRole('link')
-    await expect(actions).toHaveText([
+    await expect(page.locator('#player').getByRole('link')).toHaveText([
       'Abrir no Finder',
       'Instalar o Finder',
       'Abrir no VLC',
@@ -1936,8 +1947,8 @@ test.describe('Continuar no app', () => {
     await opened
     // She installed the app and Brave came back from scratch: one tap opens
     // the same place, and nothing opens on its own.
-    await page.reload()
-    const panel = page.getByRole('region', { name: 'Continuar no app' })
+    const back = await returnTo(context, '/filme/tt9000101')
+    const panel = back.getByRole('region', { name: 'Continuar no app' })
     await expect(
       panel.getByRole('link', { name: 'Continuar no app' }),
     ).toHaveAttribute(
@@ -1947,74 +1958,15 @@ test.describe('Continuar no app', () => {
     await expect(
       panel.getByRole('link', { name: 'Instalar o Finder' }),
     ).toHaveAttribute('href', '/android/estavel/Finder.apk')
-    expect(page.url()).toContain('/filme/tt9000101')
+    expect(back.url()).toContain('/filme/tt9000101')
     // Thirty minutes later the server no longer holds it: the tap asks again.
-    await expireContinuation(page, 'tt9000101')
+    await expireContinuation(back, 'tt9000101')
     apk.ready = false
-    await page.reload()
+    await back.reload()
     await expect(panel.getByText(/expirou/)).toBeVisible()
     await expect(panel.getByRole('link')).toHaveCount(0)
-    // DIAGNOSTIC (#2577 CI only), removed once the cause is known.
-    page.on('request', (r) => console.log('DIAG request', r.method(), r.url()))
-    page.on('requestfailed', (r) =>
-      console.log('DIAG failed', r.url(), r.failure()?.errorText),
-    )
-    page.on('pageerror', (e) => console.log('DIAG pageerror', e.message))
-    page.on('console', (m) => console.log('DIAG console', m.type(), m.text()))
-    const button = panel.getByRole('button', { name: 'Continuar no app' })
-    console.log(
-      'DIAG state',
-      JSON.stringify(
-        await button.evaluate((el) => {
-          const box = el.getBoundingClientRect()
-          const top = document.elementFromPoint(
-            box.x + box.width / 2,
-            box.y + box.height / 2,
-          )
-          return {
-            disabled: (el as HTMLButtonElement).disabled,
-            box: [box.x, box.y, box.width, box.height],
-            viewport: [innerWidth, innerHeight, scrollY],
-            top: top?.outerHTML.slice(0, 300),
-            held: Object.entries(localStorage).filter(([k]) =>
-              k.startsWith('finder.'),
-            ),
-            panel: el.closest('section')?.outerHTML.slice(0, 1500),
-          }
-        }),
-      ),
-    )
-    await page.evaluate(() => {
-      const log = (...args: unknown[]) => console.log('IN', ...args)
-      const fetch0 = window.fetch
-      window.fetch = (input, init) => {
-        log('fetch', String(input instanceof Request ? input.url : input))
-        return fetch0(input, init).then(
-          (r) => (log('fetched', r.status, r.url), r),
-          (e: unknown) => (log('fetch error', String(e)), Promise.reject(e)),
-        )
-      }
-      for (const type of ['pointerdown', 'pointerup', 'click', 'focus'])
-        document.addEventListener(
-          type,
-          (e) => log(type, (e.target as Element)?.outerHTML?.slice(0, 120)),
-          true,
-        )
-      window.addEventListener('error', (e) => log('error', e.message))
-      window.addEventListener('unhandledrejection', (e) =>
-        log('rejection', String(e.reason)),
-      )
-      log('body', document.body.innerText.slice(0, 600))
-      log('sw', String(navigator.serviceWorker?.controller?.scriptURL))
-    })
-    await button.click()
-    await page.waitForTimeout(3000)
-    console.log(
-      'DIAG after',
-      await panel.evaluate((el) => el.outerHTML.slice(0, 1500)).catch(String),
-    )
-    const fresh = page.waitForResponse('**/api/tv/continuar')
-    const reopened = intentTried(page)
+    const fresh = back.waitForResponse('**/api/tv/continuar')
+    const reopened = intentTried(back)
     await panel.getByRole('button', { name: 'Continuar no app' }).click()
     const again = await fresh
     await reopened
@@ -2025,11 +1977,13 @@ test.describe('Continuar no app', () => {
     expect(((await again.json()) as { handoff: string }).handoff).not.toBe(
       handoff,
     )
-    await panel.getByRole('button', { name: 'Agora não' }).click()
-    await expect(panel).toHaveCount(0)
-    await page.reload()
-    await expect(start).toBeVisible()
-    await expect(panel).toHaveCount(0)
+    const later = await returnTo(context, '/filme/tt9000101')
+    const kept = later.getByRole('region', { name: 'Continuar no app' })
+    await kept.getByRole('button', { name: 'Agora não' }).click()
+    await expect(kept).toHaveCount(0)
+    await later.reload()
+    await expect(later.getByRole('button', { name: START })).toBeVisible()
+    await expect(kept).toHaveCount(0)
   })
 })
 
