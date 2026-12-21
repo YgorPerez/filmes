@@ -40,6 +40,11 @@ void test('a storage that refuses reads as the default and saves nothing', () =>
   assert.equal(readMaxQuality(blocked), DEFAULT_MAX_QUALITY)
   assert.equal(saveMaxQuality(blocked, 1080), false)
   assert.equal(saveMaxQuality(undefined, 1080), false)
+  const browser = memory()
+  assert.equal(saveMaxQuality({ ...browser, setItem: () => {} }, 720), false)
+  assert.equal(readMaxQuality(browser), DEFAULT_MAX_QUALITY)
+  assert.equal(saveMaxQuality(browser, 720), true)
+  assert.equal(readMaxQuality(browser), 720)
 })
 
 void test('each playback picker shows the selected value and preserves unknown values', () => {

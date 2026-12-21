@@ -1,8 +1,10 @@
 import { listVersion, newList, type Answer } from '@filmes/finder/edits'
 import { listSaveBody, personalClient } from '@filmes/finder/personal'
+import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
 import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
+  exportRatings,
   block,
   setShowHistory,
   setProfilePublic,
@@ -26,7 +28,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
@@ -55,6 +57,9 @@ async function signedIn(
   const account = done.output.account
   const tokens: Record<string, string[]> = {
     phone: ['finder', 'offline_access'],
+    otherDevice: ['finder', 'offline_access'],
+    stale: ['finder'],
+    refreshed: ['finder'],
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
   }
@@ -67,9 +72,16 @@ async function signedIn(
     if (!scopes) throw new Error('invalid token')
     return {
       token,
-      clientId: 'client',
+      clientId: token === 'refreshed' ? 'phone' : token,
       scopes,
-      extra: token === 'orphan' ? {} : { account, owner: tvOwner },
+      extra:
+        token === 'orphan'
+          ? {}
+          : {
+              account,
+              owner: tvOwner,
+              grantedAt: token === 'stale' ? 0 : Date.now(),
+            },
     }
   }
   const cursorKey = randomBytes(32)
@@ -90,6 +102,78 @@ async function signedIn(
   })
   return { engine, account, ask, bearer, readers }
 }
+
+test('CSV lets Ana export IMDb ratings for herself only', async () => {
+  const { bearer, engine, account } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const asAna = (person: string) =>
+    personalRequest(
+      new Request(tvOrigin + '/api/pessoal/exportar', {
+        ...bearer('ana'),
+        method: 'POST',
+        body: JSON.stringify({ person, format: 'imdb' }),
+      }),
+      'exportar',
+      {
+        engine,
+        cursorKey: randomBytes(32),
+        reads: requestLimit({ max: 10, windowMs: 60000, waitMs: 60000 }),
+        verify: async (token) => ({
+          token,
+          clientId: 'client',
+          scopes: ['finder'],
+          extra: {
+            account: ana.account,
+            owner: {
+              ...tvOwner,
+              person: ana.owner,
+              name: 'Ana',
+              email: 'ana@example.org',
+            },
+          },
+        }),
+      },
+    )
+  expect((await asAna('bruno')).status).toBe(403)
+  const second = await asAna(ana.owner)
+  expect(second.status).toBe(200)
+  const ratings = await engine.run(exportRatings(ana.owner, 'imdb'), ana)
+  if (ratings.exitCode !== 0) throw new Error('missing Ana fixture')
+  expect(ratings.output.content).toContain('tt9000101')
+  expect(await second.json()).toEqual({
+    person: ana.owner,
+    format: 'imdb',
+    content: ratings.output.content,
+  })
+})
+
+test('CSV validates the profile and format and returns each export without caching', async () => {
+  const { ask, bearer, engine } = await signedIn(useFixture())
+  const download = (person: string, format: string) =>
+    ask('exportar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: JSON.stringify({ person, format }),
+    })
+  expect((await download('iara', 'imdb')).status).toBe(403)
+  expect((await download('bruno', 'zip')).status).toBe(400)
+  for (const format of [
+    'imdb',
+    'letterboxd',
+    'letterboxd-watchlist',
+  ] as const) {
+    const file = await download('bruno', format)
+    expect(file.status).toBe(200)
+    expect(file.headers.get('cache-control')).toContain('no-store')
+    const expected = await engine.run(exportRatings('bruno', format))
+    if (expected.exitCode !== 0) throw new Error('missing fixture')
+    expect(await file.json()).toEqual({
+      person: 'bruno',
+      format,
+      content: expected.output.content,
+    })
+  }
+})
 
 test('Entrada pessoal: only a live finder token opens her screens; a cookie, an MCP token or another verb do not (#2102)', async () => {
   const { ask, bearer } = await signedIn(useFixture())
@@ -1090,6 +1174,74 @@ test('a lost create response reopens the same private list and a stale delete sh
   )
 })
 
+function historyTotal({ ask, bearer }: Awaited<ReturnType<typeof signedIn>>) {
+  const total = async () =>
+    (
+      (await (await ask('historico', bearer('phone'))).json()) as {
+        total: number
+      }
+    ).total
+  return total
+}
+
+test('automatic delivery keeps the verified author and receipt through expiry and a lost acknowledgement', async () => {
+  const device = await signedIn(useFixture())
+  const { ask, bearer } = device
+  const disk = new Map<string, unknown[]>()
+  const delivered: string[] = []
+  let reader = 'bruno'
+  let token = 'expired'
+  let lose = true
+  const total = historyTotal(device)
+  const before = await total()
+  const connect = () =>
+    personalClient(async (_, body) => {
+      if (body.op === 'leitor') return { person: reader }
+      if (body.op === 'edicoes') {
+        if (body.person !== reader) throw Error('Wrong account storage')
+        if (Array.isArray(body.rows)) disk.set(reader, body.rows)
+        return { rows: disk.get(reader) ?? [], id: crypto.randomUUID() }
+      }
+      expect(body.path).toBe('editar')
+      const edit = body.body as { person: string; id: string }
+      expect(edit.person).toBe('bruno')
+      const response = await ask('editar', {
+        ...bearer(token),
+        method: 'POST',
+        body: JSON.stringify(edit),
+      })
+      if (response.status === 401) throw { code: 'pair' }
+      expect(response.status).toBe(200)
+      delivered.push(edit.id)
+      if (lose) {
+        lose = false
+        throw Error('lost reply')
+      }
+      return response.json()
+    })
+  const phone = connect()
+  const saved = await phone.edits('bruno').save({
+    film: 'tt9000403',
+    input: { action: 'registrar' },
+    version: '[null,null,null]',
+  })
+  expect(saved.locked).toBe(true)
+  reader = 'vera'
+  await phone.reconnect()
+  expect(await phone.edits('vera').pending()).toEqual([])
+  expect(await total()).toBe(before)
+  reader = 'bruno'
+  token = 'phone'
+  await phone.reconnect()
+  expect(await total()).toBe(before + 1)
+  expect(await phone.edits('bruno').pending()).toHaveLength(1)
+  const restarted = connect()
+  await restarted.reconnect()
+  expect(delivered).toEqual([delivered[0], delivered[0]])
+  expect(await total()).toBe(before + 1)
+  expect(await restarted.edits('bruno').pending()).toEqual([])
+})
+
 test('a lost watch reply survives restart and another request for the same state adds no history entry', async () => {
   const fixture = useFixture()
   const edit = {
@@ -1308,6 +1460,428 @@ test('Gallery undo checks the version and replays the receipt after a lost answe
   expect(
     (await send({ ...add, action: 'tirar-da-lista' }, 'null')).current,
   ).toBe('Finder')
+})
+
+test('two devices merge additions once and the author chooses between incompatible orders and removals', async () => {
+  const { ask, bearer, ranked } = await withLists(useFixture())
+  const read = async (token: string) =>
+    (
+      (await (
+        await ask('lista?id=' + ranked, bearer(token))
+      ).json()) as ListView
+    ).list
+  async function both() {
+    const list = await read('phone')
+    expect(await read('otherDevice')).toEqual(list)
+    return list
+  }
+  const send = async (body: unknown) =>
+    (await (await act(ask, 'editar', body)).json()) as Answer
+  const change = (
+    list: ListView['list'],
+    items: ReturnType<typeof listSaveBody>['items'],
+  ) => ({
+    person: 'bruno',
+    id: crypto.randomUUID(),
+    version: listVersion(list),
+    list: listSaveBody(list, { items }),
+  })
+  const start = await both()
+  const items = listSaveBody(start).items
+  const [a, b] = items
+  const c = { film: 'tt9000103', note: null },
+    d = { film: 'tt9000104', note: null }
+  expect((await send(change(start, [...items, c]))).to).toContain('salva')
+  const second = change(start, [...items, d])
+  const reply = await ask('editar', {
+    ...bearer('otherDevice'),
+    method: 'POST',
+    body: JSON.stringify(second),
+  })
+  expect(((await reply.json()) as Answer).to).toContain('salva')
+  expect((await send(change(start, [...items, c]))).to).toContain('salva')
+  const merged = await both()
+  expect(listSaveBody(merged).items).toEqual([a, b, c, d])
+  await send(change(merged, [b!, a!, c, d]))
+  expect((await send(change(merged, [a!, c, d]))).conflict).toBeTruthy()
+  expect(listSaveBody(await both()).items).toEqual([b!, a!, c, d])
+  const mine = change(merged, [d, a!, b!, c])
+  const refused = await send(mine)
+  expect(refused.current).toContain('tt9000103')
+  expect((await both()).items[0]!.film).toBe(b!.film)
+  expect(
+    (await send({ ...mine, person: 'ana', version: refused.conflict })).locked,
+  ).toBe(true)
+  expect((await send({ ...mine, version: refused.conflict })).to).toContain(
+    'salva',
+  )
+  const reordered = await both()
+  expect(reordered.items[0]!.film).toBe(d.film)
+  await send(change(reordered, [{ ...d, note: 'Manter' }, a!, b!, c]))
+  const remove = change(reordered, [a!, b!, c])
+  expect((await send(remove)).current).toContain('Manter')
+  expect((await both()).items[0]!.note).toBe('Manter')
+})
+
+test('the author can recover a changed Lista removed on another device without resurrecting it before confirmation', async () => {
+  const { ask, bearer, ranked } = await withLists(useFixture())
+  const open = async (id: string, token: string) =>
+    ((await (await ask('lista?id=' + id, bearer(token))).json()) as ListView)
+      .list
+  const original = await open(ranked, 'phone')
+  const send = async (edit: unknown) =>
+    (await (await act(ask, 'editar', edit)).json()) as Answer
+  const edit = {
+    person: 'bruno',
+    id: crypto.randomUUID(),
+    version: listVersion(original),
+    list: listSaveBody(original, { title: 'Na viagem' }),
+  }
+  await send({ ...edit, id: crypto.randomUUID(), operation: 'delete' })
+  const conflict = await send(edit)
+  expect(conflict.current).toContain('excluída')
+  const local = { ...edit, version: conflict.conflict }
+  const restored = await send(local)
+  expect(restored.to).toContain('salva')
+  expect(await send(local)).toEqual(restored)
+  const id = restored.listId!
+  const list = await open(id, 'phone')
+  expect(listSaveBody(list)).toEqual({ ...edit.list, id })
+  expect(await open(id, 'otherDevice')).toEqual(list)
+})
+
+function sendPackage(
+  device: Awaited<ReturnType<typeof signedIn>>,
+  action: string,
+  extra: Record<string, string> = {},
+  confirmation = 'otherDevice',
+) {
+  return device.ask('pacote', {
+    method: 'POST',
+    headers: {
+      ...device.bearer('phone').headers,
+      'X-Finder-Confirmation': confirmation,
+    },
+    body: JSON.stringify({ action, person: 'bruno', ...extra }),
+  })
+}
+
+function packageUpload(target: Awaited<ReturnType<typeof signedIn>>) {
+  const upload = async (encoded: string) => {
+    const form = new FormData()
+    form.set('metadata', JSON.stringify({ action: 'preview', person: 'bruno' }))
+    form.set('file', new Blob([Buffer.from(encoded, 'base64')]), 'conta.zip')
+    return target.ask('pacote', {
+      method: 'POST',
+      headers: {
+        ...target.bearer('phone').headers,
+        'X-Finder-Confirmation': 'otherDevice',
+      },
+      body: form,
+    })
+  }
+  return upload
+}
+
+test('Conta ZIP requires independent confirmation, previews and restores her history once', async () => {
+  const source = await signedIn(useFixture())
+  const target = await signedIn(useFixture())
+  const film = 'tt9000104'
+  const save = await source.engine.run(
+    personSeen({
+      person: 'bruno',
+      film,
+      source: 'página do filme',
+      watched: '2026-11-18',
+      text: 'Cópia sintética.',
+    }),
+    { owner: 'bruno', account: source.account },
+  )
+  expect(save.exitCode).toBe(0)
+  const send = sendPackage
+  expect((await send(source, 'backup', {}, 'phone')).status).toBe(403)
+  for (const token of ['stale', 'refreshed'])
+    expect((await send(source, 'backup', {}, token)).status).toBe(403)
+  const backup = await send(source, 'backup')
+  expect(backup.status).toBe(200)
+  const { content } = (await backup.json()) as { content: string }
+  expect(Buffer.from(content, 'base64').subarray(0, 2).toString()).toBe('PK')
+  const historyPage = async () =>
+    (await target.ask('historico', target.bearer('phone'))).text()
+  const before = await historyPage()
+  expect(before).not.toContain('Cópia sintética.')
+  expect((await send(target, 'preview', { content: 'YWJj' })).status).toBe(400)
+  const upload = packageUpload(target)
+  expect((await upload('YWJj')).status).toBe(400)
+  const preview = async () => {
+    return (await upload(content)).json() as Promise<{ token: string }>
+  }
+  const first = await preview()
+  expect(first).toMatchObject({
+    report: { dryRun: true, person: 'bruno', added: { seen: 1 } },
+  })
+  expect((await send(target, 'cancel', { token: first.token })).status).toBe(
+    200,
+  )
+  expect((await send(target, 'restore', { token: first.token })).status).toBe(
+    409,
+  )
+  expect(await historyPage()).toBe(before)
+  const { token } = await preview()
+  expect((await send(target, 'restore', { token }, 'mcp')).status).toBe(403)
+  expect(await historyPage()).toBe(before)
+  expect((await send(target, 'restore', { token })).status).toBe(200)
+  expect(await historyPage()).toContain('Cópia sintética.')
+  expect((await send(target, 'restore', { token })).status).toBe(409)
+})
+
+async function rejectInvalidChanges(
+  ask: Parameters<typeof act>[0],
+  item: { person: string; id: string },
+) {
+  for (const change of [
+    { action: 'search', query: 'x'.repeat(201) },
+    { action: 'resolve', film: '9012601' },
+    { action: 'resolve', film: 'tt9012601', id: 'unknown' },
+  ]) {
+    expect((await act(ask, 'importar', { ...item, ...change })).status).toBe(
+      400,
+    )
+  }
+}
+
+test('Finder previews a Netflix file for its owner without changing history (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const read = async () => (await ask('historico', bearer('phone'))).json()
+  const before = await read()
+  const file = {
+    person: 'bruno',
+    original: 'view.csv',
+    content: Buffer.from(
+      'Title,Date\nFronteira,01/02/2025\nReprise,02/02/2025\n',
+    ).toString('base64'),
+  }
+  expect(
+    (await act(ask, 'importar', { ...file, action: 'preview', person: 'vera' }))
+      .status,
+  ).toBe(403)
+  const preview = await act(ask, 'importar', { ...file, action: 'preview' })
+  expect(await preview.json()).toMatchObject({
+    source: 'netflix',
+    facts: 1,
+    queue: [{ name: 'Reprise' }],
+  })
+  expect(await read()).toEqual(before)
+  expect(
+    (await act(ask, 'importar', { ...file, action: 'apply', content: 'YmFk' }))
+      .status,
+  ).toBe(400)
+  expect(await read()).toEqual(before)
+  const applied = await act(ask, 'importar', { ...file, action: 'apply' })
+  expect(applied.status).toBe(200)
+  const { queue } = (await applied.json()) as { queue: { id: string }[] }
+  const item = { person: 'bruno', id: queue[0]!.id }
+  await rejectInvalidChanges(ask, item)
+  const choices = await act(ask, 'importar', {
+    ...item,
+    action: 'search',
+    query: 'Reprise',
+  })
+  expect(await choices.json()).toMatchObject({
+    films: expect.arrayContaining([
+      expect.objectContaining({ id: 'tt9012601' }),
+      expect.objectContaining({ id: 'tt9012602' }),
+    ]),
+  })
+  const resolved = await act(ask, 'importar', {
+    ...item,
+    action: 'resolve',
+    film: 'tt9012601',
+  })
+  expect(await resolved.json()).toMatchObject({ queue: [] })
+  expect(await read()).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({ film: 'tt9012601' }),
+      expect.objectContaining({ film: 'tt9000401' }),
+    ]),
+  })
+})
+
+test('Finder rejects malformed files and requires a mapping to apply a custom CSV (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const file = {
+    person: 'bruno',
+    action: 'apply',
+    original: 'seen.csv',
+    content: Buffer.from('Obra,Dia\nFronteira,2025-04-01\n').toString('base64'),
+  }
+  for (const change of [
+    {},
+    { original: '../seen.csv' },
+    { content: '%%%' },
+    { mapping: { tipo: 1 } },
+    { mapping: {} },
+  ]) {
+    const result = await act(ask, 'importar', { ...file, ...change })
+    expect(result.status).toBe(400)
+    expect(await result.json()).toEqual({ error: 'invalid_file' })
+  }
+  const body = exportForm('bruno', 100)
+  body.set('metadata', '{')
+  const denied = await ask('importar', {
+    ...bearer('phone'),
+    method: 'POST',
+    body,
+  })
+  expect(denied.status).toBe(403)
+  expect(await denied.json()).toEqual({ error: 'forbidden' })
+})
+
+function exportForm(person: string, size: number) {
+  const form = new FormData()
+  form.set(
+    'metadata',
+    JSON.stringify({ action: 'preview', person, original: 'seen.csv' }),
+  )
+  form.set('file', new Blob(['Obra,Dia\n'.padEnd(size, 'X')]), 'export')
+  return form
+}
+
+test('Finder accepts a 20 MiB export and refuses one extra byte (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const preview = (size: number) =>
+    ask('importar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: exportForm('bruno', size),
+    })
+  const limit = 20 * 1024 * 1024
+  expect(await (await preview(limit)).json()).toEqual({
+    columns: ['Obra', 'Dia'],
+  })
+  expect((await preview(limit + 1)).status).toBe(400)
+})
+
+test('TV imports a mapped CSV only after the intended profile unlocks (#2372)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const file = {
+    action: 'preview',
+    person: 'iara',
+    original: 'seen.csv',
+    content: Buffer.from(
+      'Obra,Dia,Código\nReprise,2025-04-02,\nFronteira,2025-04-01,tt9000401\n',
+    ).toString('base64'),
+  }
+  expect((await api('importar', partial, file)).status).toBe(403)
+  const form = exportForm('iara', 100)
+  expect((await api('importar', partial, form)).status).toBe(403)
+  const token = await complete('0456')
+  expect(await (await api('importar', token, form)).json()).toEqual({
+    columns: ['Obra', 'Dia'],
+  })
+  expect(await (await api('importar', token, file)).json()).toMatchObject({
+    columns: ['Obra', 'Dia', 'Código'],
+  })
+  const mapped = {
+    ...file,
+    mapping: {
+      tipo: 'vistos',
+      'col-titulo': 'Obra',
+      'col-data': 'Dia',
+      'col-imdb': 'Código',
+    },
+  }
+  expect(await (await api('importar', token, mapped)).json()).toMatchObject({
+    source: 'csv',
+    matched: 1,
+    facts: 1,
+    queue: [{ name: 'Reprise' }],
+  })
+  expect(
+    await (await api('importar', token, { ...mapped, action: 'apply' })).json(),
+  ).toMatchObject({ facts: 1 })
+  expect(
+    await (
+      await api('importar', token, { person: 'iara', action: 'queue' })
+    ).json(),
+  ).toMatchObject({ queue: [{ name: 'Reprise' }] })
+})
+
+test('IMDb preview names titles outside the catalog and separates them from matches (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const content = Buffer.from(
+    'Const,Your Rating,Date Rated,Title\ntt9000303,7,2024-11-30,Rio Abaixo\ntt9028501,8,2025-01-04,Cais\n',
+  ).toString('base64')
+  const result = await act(ask, 'importar', {
+    person: 'bruno',
+    action: 'preview',
+    original: 'ratings.csv',
+    content,
+  })
+  expect(await result.json()).toMatchObject({
+    source: 'imdb',
+    facts: 1,
+    outside: 1,
+    unmatched: ['Cais'],
+  })
+})
+
+test('a new IMDb preview leaves out earlier files (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const upload = (action: string, row: string) =>
+    act(ask, 'importar', {
+      person: 'bruno',
+      original: 'ratings.csv',
+      action,
+      content: Buffer.from(
+        'Const,Your Rating,Date Rated,Title\n' + row,
+      ).toString('base64'),
+    })
+  expect((await upload('apply', 'tt9028501,8,2025-01-04,Cais\n')).status).toBe(
+    200,
+  )
+  const preview = await upload('preview', 'tt9000303,7,2024-11-30,Rio Abaixo\n')
+  expect(await preview.json()).toMatchObject({
+    matched: 1,
+    outside: 0,
+    unmatched: [],
+  })
+})
+
+test('Trakt reports shows and episodes it could not identify (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const show = {
+    title: 'Vila Perdida',
+    year: 2010,
+    ids: { imdb: 'tt9999901' },
+  }
+  const rating = { rated_at: '2025-03-01T23:00:00.000Z', rating: 7, show }
+  const content = zipOf([
+    ['ratings-movies.json', '[]'],
+    ['ratings-shows.json', JSON.stringify([{ ...rating, type: 'show' }])],
+    [
+      'ratings-episodes.json',
+      JSON.stringify([
+        {
+          ...rating,
+          type: 'episode',
+          episode: { season: 1, number: 2, ids: { imdb: 'tt9999912' } },
+        },
+      ]),
+    ],
+  ])
+  const result = await act(ask, 'importar', {
+    person: 'bruno',
+    action: 'preview',
+    original: 'trakt.zip',
+    content: Buffer.from(content).toString('base64'),
+  })
+  expect(await result.json()).toMatchObject({
+    source: 'trakt',
+    outside: 0,
+    unresolvedShows: 1,
+    unresolvedEpisodes: 1,
+  })
 })
 
 test('private phone history reopens after correction without sharing a mark', async () => {

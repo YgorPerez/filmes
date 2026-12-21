@@ -7,7 +7,7 @@ import {
 } from './personal-stats.ts'
 import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
-import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
+import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
@@ -68,8 +68,29 @@ export type DownloadMode = 'single' | 'season' | 'edit'
 export type Download = Pick<Film, 'id' | 'title'> & {
   quality: number
   show?: string
+  season?: number
+  number?: number
   progress?: string
 }
+export function libraryGroups(films: Download[]) {
+  const groups = new Map<string, { heading?: string; items: Download[] }>()
+  for (const film of films) {
+    const season = film.show && film.season !== undefined
+    const key = season ? film.show + '/' + film.season : film.id
+    let group = groups.get(key)
+    if (!group) {
+      group = { items: [] }
+      if (season) {
+        const series = film.title.split(' · ')[0]
+        group.heading = series + ' · Temporada ' + film.season
+      }
+      groups.set(key, group)
+    }
+    group.items.push(film)
+  }
+  return groups
+}
+
 export type DownloadEvent =
   | { revoked: true }
   | { person: string; films: Download[] }
@@ -194,6 +215,7 @@ type Request = (
     | 'downloads'
     | 'download'
     | 'download-options'
+    | 'download-space'
     | 'gosto'
     | 'titulo'
     | 'acao',
@@ -294,6 +316,91 @@ function needsPairing(error: unknown) {
   return error instanceof Object && 'code' in error && error.code === 'pair'
 }
 
+export type Incoming = Pick<
+  Download,
+  'id' | 'title' | 'season' | 'number' | 'show'
+> & { operation: string; status: string }
+
+function libraryStatus(local?: Download) {
+  if (!local) return 'removed'
+  const { progress } = local
+  if (!progress) return 'ready'
+  return (
+    progress.match(/[0-9]+%/)?.[0] ??
+    (['failed', 'wifi', 'offline'].includes(progress) ? progress : 'queued')
+  )
+}
+
+export function downloadReceiver(
+  call: (action: string, body: Record<string, unknown>) => Promise<unknown>,
+) {
+  const ask = async (
+    household: string,
+    person: string,
+    operation?: string,
+    status?: string,
+  ) =>
+    (await call('baixar', {
+      household,
+      person,
+      inbox: true,
+      operation,
+      status,
+    })) as { items: Incoming[] }
+  return {
+    async read(
+      household: string,
+      person: string,
+      films?: Download[],
+      current = () => true,
+    ) {
+      const result = await ask(household, person)
+      if (!current() || !result.items.length) return []
+      const library =
+        films ?? ((await call('downloads', { person })) as Download[])
+      const waiting: Incoming[] = []
+      for (const item of result.items) {
+        if (!current()) return []
+        const local = library.find((f) => f.id === item.id)
+        const { operation } = item
+        if (item.status === 'requested')
+          await ask(household, person, operation, 'received')
+        if (!local && ['requested', 'received'].includes(item.status)) {
+          waiting.push(item)
+          continue
+        }
+        const status = libraryStatus(local)
+        if (status !== item.status)
+          await ask(household, person, operation, status)
+      }
+      return waiting
+    },
+    async accept(
+      household: string,
+      { person, name }: Pick<Profile, 'person' | 'name'>,
+      item: Incoming,
+      cancel = false,
+    ) {
+      const { id, title, show, season, number, operation } = item
+      await ask(household, person, operation, cancel ? 'removed' : 'received')
+      if (cancel) return
+      const library = (await call('downloads', { person })) as Download[]
+      if (library.some((f) => f.id === id)) return
+      const target = show
+        ? { show, episodes: [{ id, title, season, number }] }
+        : { id, title }
+      await call('download', {
+        ...target,
+        household,
+        person,
+        name,
+        quality: 0,
+        cellular: false,
+      })
+    },
+  }
+}
+
 export function finderClient(request: Request) {
   async function downloads(): Promise<Downloads> {
     return {
@@ -360,7 +467,7 @@ export function finderClient(request: Request) {
      * administration page opens; it changes nothing. */
     async serviceStatus(this: void) {
       const result = (await request('administrar', { action: 'status' })) as {
-        status: ServiceStatuses
+        status: DeviceStatuses
       }
       return result.status
     },
@@ -394,6 +501,13 @@ export function finderClient(request: Request) {
     },
     downloads,
     onlinePhone,
+    async downloadSpace(): Promise<number | 'unsupported' | 'full'> {
+      const { available } = (await request('download-space')) as {
+        available: number
+      }
+      if (!Number.isFinite(available) || available < 0) return 'unsupported'
+      return available <= 1048576 ? 'full' : available
+    },
     async prepareDownload(
       mode: DownloadMode,
       start: (options: DownloadOptions) => Promise<void>,
@@ -447,6 +561,9 @@ export function finderClient(request: Request) {
         ),
       }
       return request('download', body)
+    },
+    discardDownload(person: string, discard: string, saved: boolean) {
+      return request('download', { person, discard, saved })
     },
     retry(person: string, retry: string) {
       const body = { person, retry }
@@ -705,11 +822,21 @@ export function finderClient(request: Request) {
       film: string,
       attendees: string[],
       ratings: Record<string, number>,
+      title?: string,
     ) {
       const viewers = attendees.map((person) =>
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
-      await request('assistida', { film, viewers })
+      const saved = await request('assistida', {
+        film,
+        viewers,
+        ...(title && { title }),
+      })
+      return saved instanceof Object &&
+        'pending' in saved &&
+        saved.pending === true
+        ? ('pending' as const)
+        : undefined
     },
     async taste(
       person: string,
@@ -901,6 +1028,7 @@ export function pinAttempt(person: string) {
 
 // Android can report Back, a state change and the deadline together.
 export function administrationExit(exit: () => void, pending = false) {
+  let picking = false
   let ended = false
   const leave = () => {
     if (!ended) {
@@ -918,7 +1046,11 @@ export function administrationExit(exit: () => void, pending = false) {
     back: leave,
     timeout: leave,
     state(this: void, state: string) {
-      if (!pending && state !== 'active') leave()
+      if (state === 'active') picking = false
+      else if (!pending && !picking) leave()
+    },
+    picker(this: void, open: boolean) {
+      picking = open
     },
   }
 }

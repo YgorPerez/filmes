@@ -11,6 +11,8 @@ import {
   leftOutFilm,
   resolveFilmIds,
   resolveRows,
+  filmFactDifference,
+  resolutionCounts,
   type FilmResolution,
   type LeftOutFilm,
   type ResolvedBy,
@@ -823,6 +825,7 @@ const loadPersonTrakt = (
   db: Connection,
   person: Person,
   rows: PersonTraktRows,
+  reportFile?: TraktExportRows,
 ): Effect.Effect<TraktReport, SqliteError> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
@@ -831,24 +834,26 @@ const loadPersonTrakt = (
         person.slug,
       )
     const source = `Trakt de ${person.name}`
-    const resolved = { imdb: new Set<string>(), tmdb: new Set<string>() }
-    const { found, unresolved } = yield* resolveTraktRows(db, rows.films)
-    for (const [row, [id, by]] of found) {
-      resolved[by].add(id)
+    const films = yield* resolveTraktRows(db, rows.films)
+    for (const [row, [id]] of films.found) {
       yield* insertFact(db, person.slug, source, id, row)
     }
-    // A direct id wins the count when more than one export has the film.
-    for (const id of resolved.imdb) resolved.tmdb.delete(id)
     const shows = yield* resolveShowRows(db, rows.shows)
     for (const [row, [id]] of shows.found)
       yield* insertFact(db, person.slug, source, id, row)
     yield* applyTraktEdits(db, person.slug, source, person.traktEdits ?? [])
+    const reported = reportFile
+      ? yield* resolveTraktRows(db, reportFile.rows)
+      : films
+    const reportedShows = reportFile
+      ? yield* resolveShowRows(db, reportFile.shows)
+      : shows
     return {
-      resolved: { imdb: resolved.imdb.size, tmdb: resolved.tmdb.size },
-      unresolved,
+      resolved: resolutionCounts(reported.found),
+      unresolved: reported.unresolved,
       shows: {
-        resolved: new Set(shows.found.map(([, [id]]) => id)).size,
-        unresolved: shows.unresolved,
+        resolved: new Set(reportedShows.found.map(([, [id]]) => id)).size,
+        unresolved: reportedShows.unresolved,
       },
     }
   })
@@ -932,6 +937,14 @@ export const traktFactCounts = (
 /** Her Trakt Fatos on Séries de TV (#514): Notas and watchlist. */
 type TraktShowCounts = Readonly<Record<'ratings' | 'watchlist', number>>
 
+const showFactChanges = (after: TraktShowCounts, before: TraktShowCounts) => ({
+  showFacts: after,
+  newShowFacts: {
+    ratings: after.ratings - before.ratings,
+    watchlist: after.watchlist - before.watchlist,
+  },
+})
+
 const traktShowCounts = (
   db: Connection,
   slug: string,
@@ -970,6 +983,8 @@ export interface TraktImport extends TraktReport {
 }
 
 export interface TraktImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -1008,7 +1023,7 @@ export const importTrakt = (
 > =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
-    yield* readExport(input.original, input.content)
+    const file = yield* readExport(input.original, input.content)
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -1035,6 +1050,7 @@ export const importTrakt = (
             db,
             kept.person,
             yield* personTraktRows(kept.person),
+            input.reportFile ? file : undefined,
           )
           const episodes = yield* mergeTraktEpisodes(
             db,
@@ -1045,22 +1061,14 @@ export const importTrakt = (
           const showsAfter = yield* traktShowCounts(db, person.slug)
           return {
             ...report,
-            showFacts: showsAfter,
-            newShowFacts: {
-              ratings: showsAfter.ratings - showsBefore.ratings,
-              watchlist: showsAfter.watchlist - showsBefore.watchlist,
-            },
+            ...showFactChanges(showsAfter, showsBefore),
             episodes,
             person: person.slug,
             file: kept.file,
             newFile: kept.new,
             facts: after,
             changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
-            newFacts: {
-              ratings: after.ratings - before.ratings,
-              seen: after.seen - before.seen,
-              watchlist: after.watchlist - before.watchlist,
-            },
+            newFacts: filmFactDifference(after, before),
             attributions: [TRAKT_ATTRIBUTION],
           }
         }),
@@ -1248,16 +1256,8 @@ const storeTraktSnapshot = Effect.fnUntraced(function* (
     newFile: kept.new,
     facts: after,
     changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
-    newFacts: {
-      ratings: after.ratings - before.ratings,
-      seen: after.seen - before.seen,
-      watchlist: after.watchlist - before.watchlist,
-    },
-    showFacts: showsAfter,
-    newShowFacts: {
-      ratings: showsAfter.ratings - showsBefore.ratings,
-      watchlist: showsAfter.watchlist - showsBefore.watchlist,
-    },
+    newFacts: filmFactDifference(after, before),
+    ...showFactChanges(showsAfter, showsBefore),
     episodes,
     attributions: [TRAKT_ATTRIBUTION],
     ...(showsFailed !== null && {

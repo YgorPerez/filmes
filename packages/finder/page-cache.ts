@@ -1,4 +1,4 @@
-// What she has seen, kept on the phone across launches (#2152): each page's
+// What she has seen, kept on the device across launches (#2152): each page's
 // view model (ADR 0017) as the server sent it, under the read that asked for
 // it. A kept page shows at once, and the network refreshes it behind.
 
@@ -23,6 +23,7 @@ export type PageStore = {
 
 /** What the app hears while it shows kept pages. */
 export type PageEvent =
+  | { kind: 'profiles' }
   /** A newer copy of a page came: read the page again. */
   | { kind: 'fresh'; key: string }
   | { kind: 'saved'; key: string; savedAt: string }
@@ -54,11 +55,8 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
 }
 
 /** The key a page is kept under, or nothing for a read that is not one. */
-export function pageKey(action: string, body?: Body, phone = false) {
-  if (
-    phone &&
-    (action === 'buscar' || (action === 'explorar' && body?.filters))
-  )
+export function pageKey(action: string, body?: Body) {
+  if (action === 'buscar' || (action === 'explorar' && body?.filters))
     return action + ':' + JSON.stringify(body)
   if (!PAGES[action]?.(body)) return undefined
   return `${action}:${JSON.stringify(body ?? {})}`
@@ -109,7 +107,6 @@ export function savedPages(
   request: Request,
   store: PageStore,
   now: () => Date = () => new Date(),
-  phone = false,
 ) {
   const fetched = new Map<
     string,
@@ -127,7 +124,6 @@ export function savedPages(
   async function keep(key: string, page: unknown, revision: number) {
     if (key.startsWith('titulo:') && revision !== viewingRevision) return false
     if (
-      phone &&
       key.startsWith('explorar:') &&
       page instanceof Object &&
       'computing' in page &&
@@ -136,11 +132,9 @@ export function savedPages(
       return false
     const savedAt = now().toISOString()
     fetched.delete(key)
-    const owner = phone ? namespace(key) : ''
-    if (phone) {
-      const keys = [...fetched].filter(([, value]) => value.owner === owner)
-      if (keys.length >= 50) fetched.delete(keys[0][0])
-    } else if (fetched.size >= 120) fetched.delete(fetched.keys().next().value!)
+    const owner = namespace(key)
+    const keys = [...fetched].filter(([, value]) => value.owner === owner)
+    if (keys.length >= 50) fetched.delete(keys[0][0])
     fetched.set(key, { page, owner, at: now().getTime() })
     void store.write(key, { page, savedAt }).catch(() => undefined)
     if (offline) {
@@ -178,7 +172,7 @@ export function savedPages(
       const kept = await keep(key, page, revision)
       if (kept && changed) emit({ kind: 'fresh', key })
     } catch (error) {
-      if (phone && ['missing', 'refused'].includes(String(codeOf(error)))) {
+      if (['missing', 'refused'].includes(String(codeOf(error)))) {
         await forget(key)
         emit({ kind: 'revoked', key })
         return
@@ -199,7 +193,11 @@ export function savedPages(
         page,
         viewingRevision,
       ),
-    invalidate: () => fetched.clear(),
+    invalidate: () => {
+      fetched.clear()
+      offline = false
+      emit({ kind: 'profiles' })
+    },
     clear: () => {
       offline = false
       return forget('')
@@ -215,7 +213,7 @@ export function savedPages(
     async request(this: void, action: string, body?: Body, fresh = false) {
       // What she does with her Conta (#2155) changes what its pages show.
       if (action === 'conta' && body?.op === 'agir') {
-        if (phone && offline && body.path !== 'editar')
+        if (offline && body.path !== 'editar')
           throw Object.assign(new Error('Read only'), { code: 'offline' })
         const done = await request(action, body)
         if (body.path === 'editar') {
@@ -230,12 +228,11 @@ export function savedPages(
         await forget('conta:')
         return done
       }
-      const key = pageKey(action, body, phone)
+      const key = pageKey(action, body)
       if (!key) return request(action, body)
       // A previous reader grant cannot authorize a newly private Lista.
       const query = body?.query as Record<string, unknown> | undefined
       const shared =
-        phone &&
         action === 'conta' &&
         typeof query?.de === 'string' &&
         query.de !== body?.account &&
@@ -269,22 +266,24 @@ export function savedPages(
         return page
       }
       const recent = fetched.get(key)
-      if (recent && now().getTime() - recent.at < FRESH_MS) return recent.page
+      if (recent) {
+        const elapsed = now().getTime() - recent.at
+        if (elapsed >= 0 && elapsed < FRESH_MS) return recent.page
+      }
       const revision = viewingRevision
       const saved = await store.read(key).catch((error: unknown) => {
         if (error instanceof Error && error.message === 'Profile changed')
           throw error
         return null
       })
-      if (
-        !saved ||
-        (phone && !(now().getTime() - Date.parse(saved.savedAt) < 7 * 86400000))
-      ) {
+      const age = saved ? now().getTime() - Date.parse(saved.savedAt) : NaN
+      if (!saved || !(age >= 0 && age < 7 * 86400000)) {
+        if (saved) await forget(key)
         const page = await request(action, body)
         await keep(key, page, revision)
         return page
       }
-      if (phone) emit({ kind: 'saved', key, savedAt: saved.savedAt })
+      emit({ kind: 'saved', key, savedAt: saved.savedAt })
       void refresh(key, saved, action, body, revision)
       return saved.page
     },
@@ -335,7 +334,7 @@ export function devicePageStore(
 export function authorizedPages(
   request: Request,
   store: PageStore,
-  phone = false,
+  now: () => Date = () => new Date(),
 ) {
   let unlocked = new Set<string>()
   let generation = 0
@@ -345,7 +344,10 @@ export function authorizedPages(
       const version = generation
       const payload = action === 'conta' && body ? { ...body } : body
       if (action === 'conta' && payload) delete payload.account
-      const result = await request(action, payload)
+      const result = await request(action, payload).catch((error: unknown) => {
+        if (version !== generation) throw new Error('Profile changed')
+        throw error
+      })
       if (version !== generation) throw new Error('Profile changed')
       return result
     },
@@ -358,8 +360,7 @@ export function authorizedPages(
         return result
       },
     },
-    undefined,
-    phone,
+    now,
   )
   function reset() {
     generation++
@@ -385,18 +386,16 @@ export function authorizedPages(
       await cache.clearAccount()
     }
     const version = generation
-    const query = body?.query as Record<string, unknown> | undefined
     try {
-      const result =
-        account && (phone || !query?.de)
-          ? await cache.request('conta', { ...body, account })
-          : await request('conta', body)
+      const result = account
+        ? await cache.request('conta', { ...body, account })
+        : await request('conta', body)
       if (version !== generation) throw new Error('Profile changed')
-      if (body?.op === 'ler' && body.path === 'perfil' && !query) {
+      if (body?.op === 'ler' && body.path === 'perfil' && !body.query) {
         const handle = (result as { profile?: { handle?: unknown } })?.profile
           ?.handle
         if (typeof handle === 'string' && handle) {
-          if (phone && !account) await cache.rememberProfile(handle, result)
+          if (!account) await cache.rememberProfile(handle, result)
           if (version !== generation) throw new Error('Profile changed')
           account = handle
         }
@@ -432,6 +431,16 @@ export function authorizedPages(
           body.viewers.map(({ person }) => cache.forgetTitle(person, film)),
         )
         return done
+      }
+      if (action === 'administrar') {
+        const result = await request(action, body)
+        if (
+          result instanceof Object &&
+          'signedOut' in result &&
+          result.signedOut
+        )
+          await reset()
+        return result
       }
       if (action === 'sair') {
         await reset()

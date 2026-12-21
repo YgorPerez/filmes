@@ -9,8 +9,14 @@ import org.json.JSONObject
  * The pages she has seen (#2152), kept as the server sent them so the next launch shows them at once and offline:
  * one file per page, named by its key's hash, in storage that backups skip. Only the latest [limit] stay.
  */
-internal class SavedPages(private val context: Context, private val phone: Boolean = false, private val limit: Int = if (phone) 50 else 120, private val now: () -> Long = System::currentTimeMillis) {
-    private val folder = File(context.noBackupFilesDir, "pages")
+internal class SavedPages(private val context: Context, private val limit: Int = 50, private val now: () -> Long = System::currentTimeMillis) {
+    // Earlier versions shared a single namespace. Only keep files already
+    // partitioned by reader. The first access runs on the page worker.
+    private val folder by lazy {
+        File(context.noBackupFilesDir, "pages").also { root ->
+            root.listFiles().orEmpty().filter { '-' !in it.name }.forEach { it.delete() }
+        }
+    }
 
     private fun digest(key: String): String {
         val hash = MessageDigest.getInstance("SHA-256").digest(key.encodeToByteArray())
@@ -20,18 +26,14 @@ internal class SavedPages(private val context: Context, private val phone: Boole
     // Group files without parsing every saved page on each write.
     private fun file(key: String): File {
         val name = digest(key) + ".json"
-        if (!phone) return File(folder, name)
         val body = JSONObject(key.substringAfter(':'))
         val reader = if (body.has("account")) "account:" + body.getString("account")
             else "profile:" + body.optString("person", body.optJSONArray("attendees")?.optString(0) ?: "")
-        val target = File(folder, digest(reader) + "-" + name)
-        val legacy = File(folder, name)
-        if (!target.exists() && legacy.exists()) legacy.renameTo(target)
-        return target
+        return File(folder, digest(reader) + "-" + name)
     }
 
     private fun expired(entry: File): Boolean {
-        return phone && now() - entry.lastModified() >= 7 * 86400000L
+        return now() - entry.lastModified() !in 0 until 7 * 86400000L
     }
 
     private fun entries() = folder.listFiles().orEmpty().mapNotNull { file ->
@@ -56,7 +58,7 @@ internal class SavedPages(private val context: Context, private val phone: Boole
         val target = file(key)
         target.writeText(JSONObject().put("key", key).put("savedAt", saved.getString("savedAt")).put("page", saved.get("page")).toString())
         // Only inspect file metadata on the hot path. Reading every title
-        // and parsing all 120 JSON documents blocked subsequent cache hits.
+        // and parsing all JSON documents blocked subsequent cache hits.
         val timestamp = runCatching { java.time.Instant.parse(saved.getString("savedAt")).toEpochMilli() }.getOrNull()
         if (timestamp != null) target.setLastModified(timestamp)
         val budget = VideoCache.pageBudget(context)
@@ -64,7 +66,7 @@ internal class SavedPages(private val context: Context, private val phone: Boole
         val counts = mutableMapOf<String, Int>()
         folder.listFiles().orEmpty().sortedWith(compareByDescending<File> { it == target }
             .thenByDescending { it.lastModified() }).forEach { entry ->
-            val reader = if (phone) entry.name.substringBefore('-', "") else ""
+            val reader = entry.name.substringBefore('-')
             val index = counts[reader] ?: 0
             val bytes = entry.length()
             if (expired(entry) || index >= limit || used + bytes > budget) entry.delete()

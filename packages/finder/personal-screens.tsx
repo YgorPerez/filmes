@@ -1,3 +1,4 @@
+import { AccountZip } from './account-zip'
 import { EpisodeHistory } from './episode-history'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
@@ -5,10 +6,12 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { body, codeStyle, heading, alert } from './cinema'
+import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
 import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
+import { ImportScreen } from './import-screen'
 import { SiteLinks } from './site-links'
 import {
   appendPage,
@@ -88,6 +91,7 @@ function HistorySection({
 
 /** The screen a route opens over the tabs. */
 function RouteScreen({
+  importedHistory,
   remove,
   state,
   more,
@@ -103,6 +107,7 @@ function RouteScreen({
   route: SocialRoute
   nav: SocialNav
   back: () => void
+  importedHistory: () => void
 }) {
   switch (route.kind) {
     case 'profile':
@@ -135,6 +140,20 @@ function RouteScreen({
           name={route.name}
           side={route.side}
           back={back}
+        />
+      )
+    case 'import':
+      return (
+        <ImportScreen
+          name={route.name}
+          send={(input) => nav.account.importFile(nav.me, input)}
+          back={back}
+          history={importedHistory}
+          web={() =>
+            void nav.account
+              .openSite('/meu-gosto/importar')
+              .catch(() => Alert.alert('Não foi possível abrir o site.'))
+          }
         />
       )
     case 'lists':
@@ -215,6 +234,13 @@ function YouTab({
       ) : (
         <Text className={body}>Você não tem um Perfil público.</Text>
       )}
+      <PersonCsv key={nav.me} person={nav.me} name={profile.profile.name} />
+      <AccountZip key={`zip-${nav.me}`} person={nav.me} />
+      <Choice
+        onPress={() => nav.go({ kind: 'import', name: profile.profile.name })}
+      >
+        <Text className={label}>Importar histórico</Text>
+      </Choice>
     </>
   )
 }
@@ -300,7 +326,8 @@ export function PersonalArea({
       setState({ kind: 'error' })
     }
   }
-  function signOut() {
+  function signOut(person: string) {
+    const edits = account.edits(person)
     Alert.alert(
       'Sair da sua Conta neste celular?',
       'O acesso da Casa e os downloads continuam.',
@@ -309,13 +336,20 @@ export function PersonalArea({
         {
           text: 'Sair',
           onPress: () =>
-            void account
-              .signOut()
-              .finally(accountChanged)
-              .then(
-                () => setState({ kind: 'out' }),
-                () => setState({ kind: 'out' }),
-              ),
+            void leaveAccount(
+              {
+                ...edits,
+                pending: async () => (await edits.pending()).length > 0,
+              },
+              () =>
+                void account
+                  .signOut()
+                  .finally(accountChanged)
+                  .then(
+                    () => setState({ kind: 'out' }),
+                    () => setState({ kind: 'out' }),
+                  ),
+            ).catch(storageFailed),
         },
       ],
     )
@@ -429,12 +463,7 @@ export function PersonalArea({
           account={account}
           state={state}
           change={setState}
-          signOut={() =>
-            void leaveAccount(
-              account.edits(state.profile.profile.handle),
-              signOut,
-            ).catch(storageFailed)
-          }
+          signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
         />
       )
@@ -509,6 +538,10 @@ function SignedIn({
   if (top)
     return (
       <RouteScreen
+        importedHistory={() => {
+          setStack([{ kind: 'history' }])
+          void signedInState(account, nav.me).then(change)
+        }}
         remove={async (episode) => {
           await account.removeEpisode(nav.me, episode)
           change({ ...state, history: await account.history() })
@@ -533,7 +566,7 @@ function SignedIn({
   return (
     <>
       {backButton}
-      <PhoneEdits account={account} person={nav.me} />
+      <PhoneEdits key={nav.me} account={account} person={nav.me} />
       <View
         accessibilityRole="tablist"
         style={{ flexDirection: 'row', gap: 8 }}

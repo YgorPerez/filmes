@@ -2416,7 +2416,8 @@ export function FilmSheetHost({
   const controlled = sheet !== undefined
   const film = controlled ? (sheet.film ?? null) : local
   // Back from a name in the sheet (#1534) opens it again on the film.
-  // After the first render: the server's had no sheet.
+  // Search already restores the sheet from history. Consume the saved
+  // copy without reopening it when Back clears the search entry.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const kept = takeSheet(sheet?.film)

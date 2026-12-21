@@ -19,6 +19,7 @@
     "./screens": "./screens.tsx",
     "./web-discovery": "./web-discovery.tsx",
     "./live": "./live.ts",
+    "./paired-download": "./paired-download.tsx",
     "./casting": "./casting.tsx",
     "./invitation": "./invitation.ts",
     "./handoff": "./handoff.ts",
@@ -47,6 +48,7 @@
     "./progress": "./progress.ts",
     "./viewer-theme": "./viewer-theme.ts",
     "./page-shape": "./page-shape.ts",
+    "./transfer": "./transfer.ts",
     "./edits": "./edits.ts",
     "./dates": "./dates.ts"
   },

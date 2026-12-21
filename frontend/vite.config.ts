@@ -97,6 +97,27 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
+                // The personal history and comparison pages share profile controls.
+                {
+                  name: 'people-pages',
+                  test: /\/routes\/_owner\/(?:historico\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The release calendar and named shelves share the catalog grid.
+                {
+                  name: 'shelf-pages',
+                  test: /\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // These thin routes share the same screen and client imports.
+                {
+                  name: 'stats-pages',
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {
@@ -111,28 +132,7 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Guest step wrappers share the Link and form imports.
-                {
-                  name: 'invitation-pages',
-                  test: /\/routes\/participar(?:\/(?:index|votar|(?:perguntas|indicar|importar)\/index))?\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                // Public profile details share their route and reaction imports.
-                {
-                  name: 'profile-details',
-                  test: /\/routes\/u\/\$handle\/(?:viu|diario|historico|lista)\/\$\w+\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                // The feedback form and its follow-up share the same session.
-                {
-                  name: 'feedback-pages',
-                  test: /\/routes\/como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                // The session steps and title routes each
+                // The session steps and the two title list routes each
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
@@ -144,7 +144,21 @@ export default defineConfig({
                   // Film, series and credit pages share the same title UI
                   // and route shell. Compress their thin wrappers together.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|nome\/\$id|serie\/\$id(?:_\.listas)?)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Keep the steps reached through a guest link together.
+                  name: 'guest-pages',
+                  test: /\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Public profile tabs reuse the same social views and imports.
+                  name: 'profile-pages',
+                  test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -156,7 +170,7 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Keep the TV controls, Casa settings and preset form with their routes.
+                  // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
                   test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
                   priority: 7,
@@ -225,7 +239,7 @@ export default defineConfig({
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 200000,
+                  maxSize: 600000,
                 },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out.

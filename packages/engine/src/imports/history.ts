@@ -44,6 +44,7 @@ import type { Person } from '../people/Person.ts'
 import {
   ensureLetterboxdTables,
   letterboxdReport,
+  factDifference,
   loadLetterboxd,
   recordTmdbAnswers,
   type FactCounts,
@@ -439,6 +440,8 @@ export interface TvTimeImport extends LetterboxdReport {
 }
 
 export interface TvTimeImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -510,21 +513,23 @@ export const importTvTime = (
           )
           const after = yield* tvTimeFactCounts(db, person.slug)
           const showsAfter = yield* tvTimeShowCounts(db, person.slug)
-          const ids = new Set(all.filter((r) => !r.imdb).map(rowKey))
-          const report = yield* letterboxdReport(db, person.slug, ids)
+          const reported = input.reportFile ? rows : all
+          const ids = new Set(reported.filter((r) => !r.imdb).map(rowKey))
+          const outside = yield* outsideCatalog(db, reported)
+          const report = yield* letterboxdReport(
+            db,
+            person.slug,
+            ids,
+            input.reportFile ? { rows: reported, outside } : undefined,
+          )
           return {
             ...report,
             file: stored.file,
             newFile: stored.new,
             facts: after,
             changes: yield* tasteChange(db, person.slug, TVTIME_KIND, taste),
-            newFacts: Object.fromEntries(
-              Object.entries(after).map(([k, n]) => [
-                k,
-                n - before[k as keyof FactCounts],
-              ]),
-            ) as FactCounts,
-            outsideCatalog: yield* outsideCatalog(db, all),
+            newFacts: factDifference(after, before),
+            outsideCatalog: outside,
             shows: { resolved: placed.resolved, unresolved: placed.unresolved },
             showFacts: showsAfter,
             newShowFacts: {
@@ -609,6 +614,8 @@ export interface CsvDryRun {
 }
 
 export interface CsvImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the Fonte's, and the one a newer import
@@ -699,13 +706,6 @@ const outsideOf = (
     return [...outside.values()]
   })
 
-const difference = (after: FactCounts, before: FactCounts): FactCounts => ({
-  ratings: after.ratings - before.ratings,
-  seen: after.seen - before.seen,
-  stated: after.stated - before.stated,
-  watchlist: after.watchlist - before.watchlist,
-})
-
 /** Keeps the document and reloads the Fatos of Letterboxd's loader. */
 const write = (
   input: CsvImportInput,
@@ -741,7 +741,13 @@ const write = (
           yield* loadLetterboxd(db, resolutions)
           const after = yield* countFacts(db, person.slug, CSV_KIND)
           const ids = new Set(fresh.filter((r) => !r.imdb).map(rowKey))
-          const report = yield* letterboxdReport(db, person.slug, ids)
+          const outside = yield* outsideOf(db, rows)
+          const report = yield* letterboxdReport(
+            db,
+            person.slug,
+            ids,
+            input.reportFile ? { rows: fresh, outside } : undefined,
+          )
           return {
             ...report,
             dryRun: false as const,
@@ -749,9 +755,9 @@ const write = (
             file: stored.file,
             newFile: stored.new,
             facts: after,
-            newFacts: difference(after, before),
+            newFacts: factDifference(after, before),
             changes: yield* tasteChange(db, person.slug, CSV_KIND, taste),
-            outsideCatalog: yield* outsideOf(db, rows),
+            outsideCatalog: outside,
             warnings: yield* (yield* Run).warnings,
             attributions:
               usedTmdb || report.resolved.tmdb > 0 ? [TMDB_ATTRIBUTION] : [],
@@ -861,6 +867,7 @@ export interface NetflixImport extends LetterboxdReport {
 }
 
 export interface NetflixImportInput {
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -869,16 +876,6 @@ export interface NetflixImportInput {
   /** Who asked: the commit's author. */
   readonly author: Author
 }
-
-const netflixDifference = (
-  after: FactCounts,
-  before: FactCounts,
-): FactCounts => ({
-  ratings: after.ratings - before.ratings,
-  seen: after.seen - before.seen,
-  stated: after.stated - before.stated,
-  watchlist: after.watchlist - before.watchlist,
-})
 
 /** Imports a Pessoa's Netflix history: keeps the file and reloads the
  * import Fatos, with this file's Já vistos in place of the earlier
@@ -919,11 +916,18 @@ export const importNetflix = (
           const after = yield* countFacts(db, person.slug, NETFLIX_KIND)
           const ids = new Set(history.rows.map(rowKey))
           return {
-            ...(yield* letterboxdReport(db, person.slug, ids)),
+            ...(yield* letterboxdReport(
+              db,
+              person.slug,
+              ids,
+              input.reportFile
+                ? { rows: history.rows, outside: [] }
+                : undefined,
+            )),
             file: stored.file,
             newFile: stored.new,
             facts: after,
-            newFacts: netflixDifference(after, before),
+            newFacts: factDifference(after, before),
             changes: yield* tasteChange(db, person.slug, NETFLIX_KIND, taste),
             series: history.series,
             warnings: yield* (yield* Run).warnings,

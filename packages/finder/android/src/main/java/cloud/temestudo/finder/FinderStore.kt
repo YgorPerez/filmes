@@ -15,11 +15,14 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private val preferences = DeviceRecords(context, key)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
+    private var activeViewer: String? = null
+    private var household: String? = null
 
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
     private companion object {
         const val PLAYBACK_EVENTS = 5
         const val LOCAL_APPEARANCE = 7
+        const val DELIVERY_ACCESS = 11
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
         var localProfile: String? = null
@@ -27,6 +30,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     }
 
     fun lockProfiles() = synchronized(DownloadStore.lock) {
+        activeViewer = null
         localProfile = null
         proofs.clear()
         pairing = null
@@ -109,6 +113,9 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     // Never turn that temporary access into a persistent offline permission.
     fun rememberLocks(token: String, sent: String, response: JSONObject) = synchronized(DownloadStore.lock) {
         check(deviceToken() == token && bearer(token) == sent)
+        household = response.optString("household").takeIf { it.isNotEmpty() }
+        val departure = response.remove("departure") as? String
+        val deliveries = JSONObject().put("exit", departure).put("household", household)
         val profiles = response.getJSONArray("profiles")
         val members = JSONObject()
         val playback = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
@@ -116,6 +123,9 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         for (i in 0 until profiles.length()) {
             val profile = profiles.getJSONObject(i)
             val person = profile.getString("person")
+            (profile.remove("delivery") as? String)?.let {
+                deliveries.put("author:$person", JSONObject().put("grant", it).put("membership", profile.optString("membership")))
+            }
             members.put(person, profile.optString("membership"))
             profile.optJSONObject("playbackProfile")?.let { fresh ->
                 val before = playback.optJSONObject(person)
@@ -135,6 +145,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         proofs.keys.removeAll { !members.has(it) }
         preferences.write(4, playback.toString())
         preferences.write(3, members.toString())
+        preferences.write(DELIVERY_ACCESS, if (departure == null) null else deliveries.toString())
         stopRevoked()
         val jobs = downloads.jobs()
         if (jobs.removeAll { !members.has(it.getString("person")) }) downloads.saveJobs(jobs)
@@ -248,6 +259,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         preferences.write(LOCAL_APPEARANCE, null)
         preferences.write(3, null)
         preferences.write(4, null)
+        preferences.write(DELIVERY_ACCESS, null)
+        household = null
         preferences.write(0, token)
     }
 
@@ -278,7 +291,186 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         return roster.opt(person) as? String ?: ""
     }
 
-    fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null
+    // A manual Já vi is separate from player checkpoints and cached pages.
+    // Never store the pairing secret with a pending edit.
+    private fun viewings() = preferences.read(VIEWING_EDITS)?.let(::JSONObject) ?: JSONObject()
+
+    fun saveViewing(token: String, body: JSONObject): Set<String> = synchronized(DownloadStore.lock) {
+        check(deviceToken() == token)
+        val casa = requireNotNull(household)
+        val viewers = body.getJSONArray("viewers")
+        val film = body.getString("film")
+        val at = now()
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(at))
+        val rows = viewings()
+        val ids = mutableSetOf<String>()
+        for (i in 0 until viewers.length()) {
+            val viewer = viewers.getJSONObject(i)
+            val person = viewer.getString("person")
+            check(!locked(person))
+            val revision = requireNotNull(membership(person))
+            val id = java.util.UUID.randomUUID().toString()
+            ids.add(id)
+            rows.put(id, JSONObject().put("person", person).put("household", casa)
+                .put("title", body.opt("title")).put("film", film).put("rating", viewer.opt("rating")).put("id", id)
+                .put("at", at).put("day", day).put("membership", revision)
+                .put("completed", true).put("position", 0).put("manual", true))
+        }
+        check(ids.isNotEmpty())
+        preferences.write(VIEWING_EDITS, rows.toString())
+        ids
+    }
+
+    fun pendingViewing(ids: Set<String>): Boolean = synchronized(DownloadStore.lock) {
+        val rows = viewings()
+        ids.any { rows.has(it) }
+    }
+
+    private fun eligible(row: JSONObject, person: String) =
+        person == row.getString("person") && household == row.getString("household") &&
+            membership(person) == row.getString("membership") && !locked(person)
+
+    private fun removeViewings(ids: List<String>) = synchronized(DownloadStore.lock) {
+        val rows = viewings()
+        ids.forEach { rows.remove(it) }
+        writeViewings(rows)
+    }
+
+    fun selectViewers(choice: JSONObject) = synchronized(DownloadStore.lock) {
+        val people = choice.getJSONArray("people")
+        activeViewer = choice.optString("chooser").takeIf { person ->
+            household == choice.optString("household") && member(person) && !locked(person) &&
+                (0 until people.length()).any { people.getString(it) == person }
+        }
+    }
+
+    fun active(person: String) = synchronized(DownloadStore.lock) {
+        deviceToken() != null && activeViewer == person && !locked(person)
+    }
+
+    /** The exit decision belongs to a single unlocked author in this Casa. */
+    fun exitViewings(person: String, discard: Boolean = false): Boolean = synchronized(DownloadStore.lock) {
+        if (!active(person)) return@synchronized false
+        val rows = viewings()
+        val ids = rows.keys().asSequence().filter { eligible(rows.getJSONObject(it), person) }.toList()
+        if (discard && ids.isNotEmpty()) removeViewings(ids)
+        !discard && ids.isNotEmpty()
+    }
+
+    private fun allowed(token: String, row: JSONObject): Boolean {
+        return deviceToken() == token && eligible(row, row.getString("person"))
+    }
+
+    private fun writeViewings(rows: JSONObject) =
+        preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+
+    // Compare the displayed conflict again before resolving. Never act on
+    // a different profile's row, even if a stale screen retained its ID.
+    fun viewingChoices(token: String, input: JSONObject): JSONObject = synchronized(DownloadStore.lock) {
+        val person = input.getString("person")
+        val choices = org.json.JSONArray()
+        if (!active(person)) return@synchronized JSONObject().put("choices", choices)
+        val rows = viewings()
+        for (id in rows.keys().asSequence().toList()) {
+            val row = rows.getJSONObject(id)
+            if (row.getString("person") != person || !row.has("conflict") || !allowed(token, row)) continue
+            val current = row.getInt("conflict")
+            if (input.optString("id") == id && input.optInt("current", -1) == current) {
+                if (input.getBoolean("mine")) {
+                    row.remove("conflict")
+                    row.put("expectedRating", current)
+                } else rows.remove(id)
+                writeViewings(rows)
+                continue
+            }
+            choices.put(JSONObject().put("id", id).put("day", row.getString("day"))
+                .put("title", row.optString("title", row.getString("film")))
+                .put("mine", row.getInt("rating")).put("current", current))
+        }
+        JSONObject().put("choices", choices)
+    }
+
+    fun sendViewings(token: String, person: String? = null, post: (JSONObject) -> Pair<Int, String>) {
+        val batch = synchronized(DownloadStore.lock) { viewings() }
+        for (id in batch.keys()) {
+            val row = batch.getJSONObject(id)
+            if (row.has("conflict") || (person != null && row.getString("person") != person)) continue
+            val current = synchronized(DownloadStore.lock) {
+                allowed(token, row) && viewings().optJSONObject(id)?.toString() == row.toString()
+            }
+            if (!current) continue
+            val (status, json) = post(row)
+            recordDelivery(row, status, json, token)
+        }
+    }
+
+    private fun recordDelivery(row: JSONObject, status: Int, json: String, token: String? = null) {
+        if (status !in 200..299 && status != 409) return
+        val reply = JSONObject(json)
+        val id = row.getString("id")
+        synchronized(DownloadStore.lock) {
+            val rows = viewings()
+            val pending = rows.optJSONObject(id) ?: return@synchronized
+            if (token != null && !allowed(token, pending)) return@synchronized
+            if (pending.toString() != row.toString()) return@synchronized
+            if (reply.has("conflict")) pending.put("conflict", reply.getInt("conflict"))
+            else if (reply.optBoolean("saved")) rows.remove(id)
+            writeViewings(rows)
+        }
+    }
+
+    fun hasDeliveryAccess() = preferences.read(DELIVERY_ACCESS) != null
+
+    private fun departures() = preferences.read(DEPARTURES)?.let(::JSONObject) ?: JSONObject()
+
+    // Only receipt IDs and server-scoped capabilities survive local sign-out.
+    fun disconnect() = synchronized(DownloadStore.lock) {
+        try {
+            val grants = preferences.read(DELIVERY_ACCESS)?.let(::JSONObject)
+            if (deviceToken() != null && grants != null) {
+                val exit = grants.getString("exit")
+                val jobs = departures()
+                val batch = JSONObject()
+                val rows = viewings()
+                for (id in rows.keys()) {
+                    val row = rows.getJSONObject(id)
+                    val author = row.getString("person")
+                    val access = grants.optJSONObject("author:$author") ?: continue
+                    if (!row.has("conflict") && row.getString("household") == grants.getString("household") &&
+                        row.getString("membership") == access.getString("membership")) batch.put(id, access.getString("grant"))
+                }
+                preferences.write(DEPARTURES, jobs.put(exit, batch).toString())
+            }
+        } finally {
+            signOut()
+        }
+    }
+
+    fun finishDepartures(post: (String, JSONObject?) -> Pair<Int, String>) {
+        val jobs = synchronized(DownloadStore.lock) { departures() }
+        for (exit in jobs.keys()) {
+            val batch = jobs.getJSONObject(exit)
+            var retry = false
+            for (id in batch.keys()) {
+                val row = synchronized(DownloadStore.lock) { viewings().optJSONObject(id) } ?: continue
+                if (row.has("conflict")) continue
+                val (status, data) = post(batch.getString(id), row)
+                if (status == 401 || status == 410) break
+                if (status >= 500 || status == 429 || status == 408) retry = true
+                else recordDelivery(row, status, data)
+            }
+            if (retry) continue
+            val status = post(exit, null).first
+            if (status in 200..299 || status == 401 || status == 410) synchronized(DownloadStore.lock) {
+                val current = departures()
+                current.remove(exit)
+                preferences.write(DEPARTURES, current.takeIf { it.length() > 0 }?.toString())
+            }
+        }
+    }
+
+    fun hasDepartures() = preferences.read(DEPARTURES) != null
+    fun hasEvents() = hasDepartures() || preferences.read(PLAYBACK_EVENTS) != null || preferences.read(VIEWING_EDITS) != null
     fun pendingSync() = preferences.read(EDIT_SLOT) != null || hasEvents() || preferences.read(1) != null
 
     private fun events() = preferences.read(PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()

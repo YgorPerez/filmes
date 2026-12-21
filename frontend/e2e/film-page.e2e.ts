@@ -356,7 +356,7 @@ test('without JavaScript, a visitor has the link in a field and the shortcuts', 
   }
 })
 
-test('a saved offline rating waits for manual retry even across reload', async ({
+test('a saved offline rating synchronizes on reconnect and survives reload', async ({
   page,
   context,
 }, info) => {
@@ -373,9 +373,8 @@ test('a saved offline rating waits for manual retry even across reload', async (
   await expect(retry).toBeVisible()
   await snap(page, info, 'nota-pendente')
   await context.setOffline(false)
+  await expect(page.getByText('Alterações sincronizadas.')).toBeVisible()
   await page.reload()
-  await expect(retry).toBeVisible()
-  await retry.click()
   await expect(page.getByText(/Sua nota: 8 de 10/)).toBeVisible()
   await expect(retry).toHaveCount(0)
 })
@@ -397,16 +396,38 @@ test('logout lets her cancel or discard a pending watch', async ({
     name: 'Alterações pendentes',
   })
   await expect(pending).toBeVisible()
+  // Navigation works again, while the edit endpoint remains unavailable.
+  await page.route('**/*', (route) =>
+    route.request().method() === 'POST' &&
+    !route.request().isNavigationRequest()
+      ? route.abort()
+      : route.continue(),
+  )
   await context.setOffline(false)
   const you = await youTab(page)
   const leave = you.getByRole('button', { name: 'Sair', exact: true })
   await leave.click()
-  await expect(pending.getByText('Enviar e sair')).toBeVisible()
+  await expect(
+    pending.getByRole('button', { name: 'Enviar e sair' }),
+  ).toBeVisible()
+  await expect(pending).toContainText('conecte-se à internet')
   await snap(page, info, 'sair-pendente')
+  await context.setOffline(true)
+  page.once('dialog', (dialog) => dialog.accept())
+  await pending.getByRole('button', { name: 'Enviar e sair' }).click()
+  await expect(pending.getByText('Cancelar')).toBeEnabled()
+  await context.setOffline(false)
   await pending.getByText('Cancelar').click()
   await expect(pending).toBeVisible()
   await leave.click()
+  page.once('dialog', (dialog) => dialog.dismiss())
   await pending.getByText('Descartar e sair').click()
+  await expect(
+    pending.getByRole('button', { name: 'Enviar e sair' }),
+  ).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await pending.getByText('Descartar e sair').click()
+  await page.unroute('**/*')
   await expect(page).toHaveURL(/\/entrar$/)
   await loginAs(page, 'lucia@example.org')
   await expect(pending).toHaveCount(0)

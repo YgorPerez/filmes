@@ -95,22 +95,21 @@ export function TitleSections({
     let active = true
     const stop = listen((event) => {
       if (
-        television ||
         !('key' in event) ||
         event.key !== pageKey('titulo', { person, film })
       )
         return
       if (event.kind === 'saved') setSavedAt(event.savedAt)
-      if (event.kind === 'fresh') {
+      if (!television && event.kind === 'fresh') {
         setSavedAt(undefined)
         retry((n) => n + 1)
       }
     })
     const fail = () => {
-      if (active && !television) setFailedAttempt(attempt)
+      if (active) setFailedAttempt(attempt)
     }
     const read = client.title(person, film)
-    void (television ? read : phoneRead(read, fail)).then((page) => {
+    void phoneRead(read, fail).then((page) => {
       if (active) setShown({ page })
     }, fail)
     return () => {

@@ -12,20 +12,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SavedPagesTest {
+    private val today = java.time.Instant.parse("2026-12-18T00:00:00Z").toEpochMilli()
+    private fun reopen() = SavedPages(RuntimeEnvironment.getApplication(), now = { today })
     private fun page(savedAt: String, page: String) = """{"savedAt":"$savedAt","page":$page}"""
 
     @Test fun aPageSheSawIsThereOnTheNextLaunch() {
-        val app = RuntimeEnvironment.getApplication()
-        SavedPages(app).write("prateleiras:{\"person\":\"ana\"}", page("2026-12-17T20:00:00Z", """{"films":[1]}"""))
-        val read = JSONObject(requireNotNull(SavedPages(app).read("prateleiras:{\"person\":\"ana\"}")))
+        reopen().write("prateleiras:{\"person\":\"ana\"}", page("2026-12-17T20:00:00Z", """{"films":[1]}"""))
+        val read = JSONObject(requireNotNull(reopen().read("prateleiras:{\"person\":\"ana\"}")))
         assertEquals("2026-12-17T20:00:00Z", read.getString("savedAt"))
         assertEquals(1, read.getJSONObject("page").getJSONArray("films").length())
-        assertNull(SavedPages(app).read("prateleiras:{\"person\":\"bia\"}"))
+        assertNull(reopen().read("prateleiras:{\"person\":\"bia\"}"))
     }
 
     @Test fun signingOutOfTheContaForgetsOnlyHerPages() {
-        val app = RuntimeEnvironment.getApplication()
-        val pages = SavedPages(app)
+        val pages = reopen()
         pages.write("perfis:{}", page("2026-12-17T20:00:00Z", "{}"))
         pages.write("conta:{\"path\":\"perfil\"}", page("2026-12-17T20:00:00Z", "{}"))
         pages.clear("conta:")
@@ -36,8 +36,7 @@ class SavedPagesTest {
     }
 
     @Test fun leavingTheProfileForgetsOnlyHerPages() {
-        val app = RuntimeEnvironment.getApplication()
-        val pages = SavedPages(app)
+        val pages = reopen()
         val saved = page("2026-12-17T20:00:00Z", "{}")
         pages.write("prateleiras:{\"person\":\"ana\"}", saved)
         pages.write("titulo:{\"person\":\"ana\",\"film\":\"tt1\"}", saved)
@@ -52,21 +51,38 @@ class SavedPagesTest {
         assertNotNull(pages.read("perfis:{}"))
     }
 
-    @Test fun onlyTheLatestPagesStay() {
+    @Test fun pageEvictionAndClearingLeaveTheDownloadedCopyPlayable() {
         val app = RuntimeEnvironment.getApplication()
-        val pages = SavedPages(app, limit = 2)
-        pages.write("episodios:1", page("2026-12-17T20:00:01Z", "{}"))
-        pages.write("episodios:2", page("2026-12-17T20:00:02Z", "{}"))
-        pages.write("episodios:3", page("2026-12-17T20:00:03Z", "{}"))
-        assertNull(pages.read("episodios:1"))
-        assertNotNull(pages.read("episodios:2"))
-        assertNotNull(pages.read("episodios:3"))
+        val downloads = DownloadStore(app)
+        val film = Download("ana", "Ana", "tt1", "Lua", 720)
+        downloads.Pending(film) { true }.use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        val pages = SavedPages(app, limit = 1, now = { today })
+        val key = """titulo:{"person":"ana","film":"tt1"}"""
+        pages.write(key, page("2026-12-17T20:00:01Z", "{}"))
+        pages.write("""titulo:{"person":"ana","film":"tt2"}""", page("2026-12-17T20:00:02Z", "{}"))
+        assertNull(pages.read(key))
+        pages.clear("")
+        assertEquals("clip", DownloadStore(app).file("ana", "tt1")!!.readText())
     }
 
-    @Test fun phoneBoundsEachReaderSeparatelyAndExpiresAfterAWeek() {
+    @Test fun onlyTheLatestPagesStay() {
+        val app = RuntimeEnvironment.getApplication()
+        val pages = SavedPages(app, limit = 2, now = { today })
+        pages.write("episodios:{\"person\":\"ana\",\"show\":\"1\"}", page("2026-12-17T20:00:01Z", "{}"))
+        pages.write("episodios:{\"person\":\"ana\",\"show\":\"2\"}", page("2026-12-17T20:00:02Z", "{}"))
+        pages.write("episodios:{\"person\":\"ana\",\"show\":\"3\"}", page("2026-12-17T20:00:03Z", "{}"))
+        assertNull(pages.read("episodios:{\"person\":\"ana\",\"show\":\"1\"}"))
+        assertNotNull(pages.read("episodios:{\"person\":\"ana\",\"show\":\"2\"}"))
+        assertNotNull(pages.read("episodios:{\"person\":\"ana\",\"show\":\"3\"}"))
+    }
+
+    @Test fun eachReaderKeepsFiftyPagesAcrossRestartsForOneWeek() {
         val app = RuntimeEnvironment.getApplication()
         var now = java.time.Instant.parse("2026-12-17T20:00:00Z").toEpochMilli()
-        val pages = SavedPages(app, phone = true, now = { now })
+        val pages = SavedPages(app, now = { now })
         fun key(person: String, n: Int) = """titulo:{"person":"$person","film":"$n"}"""
         for (n in 0..50) {
             val saved = page(java.time.Instant.ofEpochMilli(now++).toString(), "{}")
@@ -76,7 +92,11 @@ class SavedPagesTest {
         assertNull(pages.read(key("ana", 0)))
         assertNotNull(pages.read(key("ana", 1)))
         assertNotNull(pages.read(key("bia", 0)))
-        now += 7 * 86400000L
-        assertNull(pages.read(key("bia", 0)))
+        val reopened = SavedPages(app, now = { now })
+        now = java.time.Instant.parse("2026-12-24T19:59:59.999Z").toEpochMilli()
+        assertNotNull(reopened.read(key("bia", 0)))
+        now++
+        assertNull(reopened.read(key("bia", 0)))
+        assertNotNull(reopened.read(key("ana", 1)))
     }
 }

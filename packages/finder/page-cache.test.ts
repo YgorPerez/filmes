@@ -5,13 +5,24 @@ import { titleFacts } from './title-facts.ts'
 import {
   devicePageStore,
   phoneRead,
-  authorizedPages,
+  authorizedPages as authorized,
   offlineNote,
   pageOf,
-  savedPages,
+  savedPages as cache,
   type PageStore,
   type SavedPage,
 } from './page-cache.ts'
+
+const now = () => new Date('2026-12-18T00:00:00Z')
+const savedPages = (
+  request: Parameters<typeof cache>[0],
+  store: PageStore,
+  clock = now,
+) => cache(request, store, clock)
+const authorizedPages = (
+  request: Parameters<typeof authorized>[0],
+  store: PageStore,
+) => authorized(request, store, now)
 
 function memoryStore(): PageStore & {
   pages: Map<string, SavedPage>
@@ -61,7 +72,9 @@ void test('a newer copy from the server replaces the kept one and says so', asyn
   store.pages.set('prateleiras:{"person":"ana"}', kept(['old']))
   const pages = savedPages(async () => ['new'], store)
   const events: unknown[] = []
-  pages.listen((event) => events.push(event))
+  pages.listen((event) => {
+    if (event.kind !== 'saved') events.push(event)
+  })
   assert.deepEqual(await pages.request('prateleiras', { person: 'ana' }), [
     'old',
   ])
@@ -82,7 +95,9 @@ void test('the same copy again is not news', async () => {
   store.pages.set('perfis:{}', kept({ profiles: [] }))
   const pages = savedPages(async () => ({ profiles: [] }), store)
   const events: unknown[] = []
-  pages.listen((event) => events.push(event))
+  pages.listen((event) => {
+    if (event.kind !== 'saved') events.push(event)
+  })
   await pages.request('perfis')
   await settle()
   assert.deepEqual(events, [])
@@ -97,7 +112,9 @@ void test('offline, she keeps the saved page and learns when it was saved', asyn
     return { profiles: ['ana', 'bia'] }
   }, store)
   const events: unknown[] = []
-  pages.listen((event) => events.push(event))
+  pages.listen((event) => {
+    if (event.kind !== 'saved') events.push(event)
+  })
   assert.deepEqual(await pages.request('perfis'), { profiles: ['ana'] })
   await settle()
   assert.deepEqual(events, [
@@ -129,7 +146,9 @@ void test('a refused Casa forgets every page; a refused Conta only hers', async 
   const pair = Object.assign(new Error('pair'), { code: 'pair' })
   const pages = savedPages(async () => Promise.reject(pair), store)
   const events: unknown[] = []
-  pages.listen((event) => events.push(event))
+  pages.listen((event) => {
+    if (event.kind !== 'saved') events.push(event)
+  })
   await pages.request('conta', { op: 'ler', path: 'perfil' })
   await settle()
   assert.deepEqual(events, [{ kind: 'refused', personal: true }])
@@ -140,7 +159,7 @@ void test('a refused Casa forgets every page; a refused Conta only hers', async 
   assert.equal(store.pages.size, 0)
 })
 
-void test('only pages are kept: Explorar, writes and a next page go through', async () => {
+void test('Explore is kept while writes and a next history page go through', async () => {
   const store = memoryStore()
   const pages = savedPages(async (action) => ({ action }), store)
   await pages.request('explorar', { person: 'ana', filters: {} })
@@ -152,13 +171,14 @@ void test('only pages are kept: Explorar, writes and a next page go through', as
     query: { antes: 'x' },
   })
   await pages.request('conta', { op: 'entrar' })
-  assert.equal(store.pages.size, 0)
+  assert.equal(store.pages.size, 1)
   await pages.request('conta', { op: 'ler', path: 'listas' })
   await pages.request('episodios', { person: 'ana', show: 'tt2' })
   await pages.request('titulo', { person: 'ana', film: 'tt3' })
   assert.deepEqual(
     [...store.pages.keys()],
     [
+      'explorar:{"person":"ana","filters":{}}',
       'conta:{"op":"ler","path":"listas"}',
       'episodios:{"person":"ana","show":"tt2"}',
       'titulo:{"person":"ana","film":"tt3"}',
@@ -353,7 +373,6 @@ void test('phone restores Explore after verification and offers the newer order 
       async (action) =>
         action === 'perfis' ? { profiles: [{ person: 'ana' }] } : { films },
       store,
-      true,
     )
   const first = launch()
   await first.request('perfis')
@@ -369,18 +388,97 @@ void test('phone restores Explore after verification and offers the newer order 
   assert.deepEqual(await next.request('explorar', body), { films: ['b', 'a'] })
 })
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+void test('TV search starts after authorization, keeps the remote selection while refreshing and expires offline', async () => {
+  const store = memoryStore()
+  let time = now().getTime()
+  const first = { id: 'tt1', title: 'Lua' }
+  const second = { id: 'tt2', title: 'Lua cheia' }
+  const old = { films: [first, second] }
+  const key = 'buscar:{"person":"ana","query":"lua"}'
+  const refresh = deferred<typeof old>()
+  let read = async () => old
+  const launch = () =>
+    authorized(
+      async (action) =>
+        action === 'perfis' ? { profiles: [{ person: 'ana' }] } : read(),
+      store,
+      () => new Date(time),
+    )
+  const original = finderClient(launch().request)
+  await original.home()
+  await original.search('ana', 'lua')
+  read = async () => {
+    throw new Error('offline')
+  }
+  const pages = launch()
+  const tv = finderClient(pages.request)
+  await assert.rejects(tv.search('ana', 'lua'), /offline/)
+  await tv.home()
+  await assert.rejects(tv.search('ana', 'sol'), /offline/)
+  read = () => refresh.promise
+  const events: unknown[] = []
+  pages.listen((event) => events.push(event))
+  const shown = await tv.search('ana', 'lua')
+  const selected = shown[1]
+  assert.deepEqual(events, [
+    { kind: 'saved', key, savedAt: now().toISOString() },
+  ])
+  refresh.resolve({ films: [second, first] })
+  await settle()
+  assert.deepEqual(events.at(-1), { kind: 'fresh', key })
+  assert.equal(shown[1], selected)
+  assert.deepEqual(await tv.search('ana', 'lua'), [second, first])
+  read = async () => {
+    throw new Error('offline')
+  }
+  time += 7 * 86400000
+  await assert.rejects(tv.search('ana', 'lua'), /offline/)
+  assert.equal(store.pages.has(key), false)
+})
+
+void test('a denied TV title is evicted and a late reply cannot restore a previous viewer', async () => {
+  const store = memoryStore()
+  const body = { person: 'ana', film: 'tt1' }
+  const key = 'titulo:' + JSON.stringify(body)
+  const late = deferred<unknown>()
+  let denied = false
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person: 'ana' }] }
+    if (denied) throw { code: 'refused' }
+    return late.promise
+  }, store)
+  await pages.request('perfis')
+  store.pages.set(key, kept({ id: 'tt1' }))
+  await pages.request('titulo', body)
+  await pages.forgetPerson('ana')
+  late.resolve({ id: 'tt1' })
+  await settle()
+  assert.equal(store.pages.size, 0)
+  await pages.request('perfis')
+  store.pages.set(key, kept({ id: 'tt1' }))
+  denied = true
+  await pages.request('titulo', body)
+  await settle()
+  assert.equal(store.pages.size, 0)
+  await assert.rejects(pages.request('titulo', body))
+})
+
 void test('phone keeps shared lists only for the verified reader and drops them on revocation', async () => {
   const store = memoryStore()
   let denied = false
-  const pages = authorizedPages(
-    async (_, body) => {
-      if (body?.path === 'perfil') return { profile: { handle: 'ana' } }
-      if (denied) throw { code: 'missing' }
-      return ['shared']
-    },
-    store,
-    true,
-  )
+  const pages = authorizedPages(async (_, body) => {
+    if (body?.path === 'perfil') return { profile: { handle: 'ana' } }
+    if (denied) throw { code: 'missing' }
+    return ['shared']
+  }, store)
   await pages.request('conta', { op: 'ler', path: 'perfil' })
   const list = { op: 'ler', path: 'lista', query: { de: 'bia', id: '1' } }
   await pages.request('conta', list)
@@ -399,7 +497,6 @@ void test('phone expires week-old pages and never reuses provisional predictions
     async () => ({ n: ++n, computing: n === 1 }),
     store,
     () => new Date(time),
-    true,
   )
   const body = { person: 'ana', filters: {} }
   await pages.request('explorar', body)
@@ -431,15 +528,11 @@ void test('phone offers recovery at three seconds and stops at ten', async (t) =
 void test('first verified profile stays available and shared snapshots refuse writes offline', async () => {
   let online = true
   let writes = 0
-  const pages = authorizedPages(
-    async (_, body) => {
-      if (body?.op === 'agir') writes++
-      if (!online) throw { code: 'offline' }
-      return { profile: { handle: 'ana' } }
-    },
-    memoryStore(),
-    true,
-  )
+  const pages = authorizedPages(async (_, body) => {
+    if (body?.op === 'agir') writes++
+    if (!online) throw { code: 'offline' }
+    return { profile: { handle: 'ana' } }
+  }, memoryStore())
   const profile = { op: 'ler', path: 'perfil' }
   await pages.request('conta', profile)
   const shared = { ...profile, query: { de: 'bia' } }
@@ -477,7 +570,6 @@ void test('a group in Explore needs every profile unlocked and is forgotten with
           }
         : { films: [] },
     store,
-    true,
   )
   await pages.request('perfis')
   await pages.request('explorar', body)
@@ -492,17 +584,13 @@ void test('an unseen title keeps its card facts offline without a speculative de
   let online = true
   const open = () =>
     finderClient(
-      authorizedPages(
-        async (action) => {
-          if (action === 'perfis')
-            return { household: 'casa', profiles: [{ person: 'ana' }] }
-          calls.push(action)
-          if (!online) throw new Error('offline')
-          return { films: [card], groups: [], total: 1, next: null }
-        },
-        store,
-        true,
-      ).request,
+      authorizedPages(async (action) => {
+        if (action === 'perfis')
+          return { household: 'casa', profiles: [{ person: 'ana' }] }
+        calls.push(action)
+        if (!online) throw new Error('offline')
+        return { films: [card], groups: [], total: 1, next: null }
+      }, store).request,
     )
   const first = open()
   await first.home()
