@@ -116,9 +116,18 @@ function clipHash(path: string) {
 
 /** Stremio's OpenSubtitles v3 addon (#1942) for one film, Sal e Ferrugem:
  * a Portuguese subtitle matched by the clip's hash, another by the title
- * alone; none for any other title. */
+ * alone; none for any other title. For dialogue.webm, only one found by the
+ * title: its 40 lines, each shown 3 s after it is spoken (dialogue.srt). */
 function openSubtitles(path: string): Reply {
-  const file = /^\/opensubtitles-v3\/file\/(hash|title)\.srt$/.exec(path)?.[1]
+  const file = /^\/opensubtitles-v3\/file\/(hash|title|dialogue)\.srt$/.exec(
+    path,
+  )?.[1]
+  if (file === 'dialogue')
+    return {
+      status: 200,
+      type: 'text/plain; charset=utf-8',
+      body: readFileSync(new URL('./dialogue.srt', import.meta.url), 'utf8'),
+    }
   if (file)
     return {
       status: 200,
@@ -128,6 +137,12 @@ function openSubtitles(path: string): Reply {
   const hash = /videoHash=([0-9a-f]{16})/.exec(path)?.[1]
   if (!path.includes('/movie/tt9000105')) return json(200, { subtitles: [] })
   const origin = `http://localhost:${process.env.PORT ?? 4513}/opensubtitles-v3/file/`
+  if (hash === clipHash('/dialogue.webm'))
+    return json(200, {
+      subtitles: [
+        { id: '3', url: origin + 'dialogue.srt', lang: 'pob', m: 'i' },
+      ],
+    })
   const matched = ['/fixture.webm', '/fixture-96.webm'].some(
     (clip) => clipHash(clip) === hash,
   )
@@ -228,6 +243,7 @@ function serveClip(
   path: string,
   range: string | undefined,
   response: ServerResponse,
+  cors = true,
 ) {
   const clip = readFileSync(new URL('.' + path, import.meta.url))
   const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
@@ -240,8 +256,10 @@ function serveClip(
     'accept-ranges': 'bytes',
     'content-length': end + 1 - start,
     // The page reads both ends of the clip for its subtitles' hash (#1942).
-    'access-control-allow-origin': '*',
-    'access-control-expose-headers': 'content-range',
+    ...(cors && {
+      'access-control-allow-origin': '*',
+      'access-control-expose-headers': 'content-range',
+    }),
   })
   response.end(clip.subarray(start, end + 1))
 }
@@ -252,7 +270,9 @@ function serveClip(
  * 880 Hz and a German commentary at 1320 Hz; the reversed file has German at
  * 880 Hz first and English at 440 Hz second. dolby-tracks.mkv runs 45 s:
  * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
- * commentary at 1320 Hz, which this Chrome cannot play as they are. */
+ * commentary at 1320 Hz, which this Chrome cannot play as they are.
+ * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
+ * subtitle sync by the audio, #2641). */
 const CLIPS = new Set([
   '/fixture.webm',
   '/fixture-96.webm',
@@ -261,12 +281,16 @@ const CLIPS = new Set([
   '/audio-tracks.mkv',
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',
+  '/dialogue.webm',
 ])
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
   if (CLIPS.has(url.pathname))
     return serveClip(url.pathname, request.headers.range, response)
+  // The same clip from a site that lets the page play it but not read it.
+  if (url.pathname === '/no-cors/dialogue.webm')
+    return serveClip('/dialogue.webm', request.headers.range, response, false)
   const reply = await route(request, url)
   response.writeHead(reply.status, {
     'content-type': reply.type ?? 'application/json',

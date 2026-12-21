@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@echogarden/fvad-wasm": "0.2.0",
     "@filmes/engine": "workspace:*",
     "@filmes/finder": "workspace:*",
     "@filmes/mcp-server": "workspace:*",

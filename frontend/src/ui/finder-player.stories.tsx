@@ -194,8 +194,45 @@ export const SyncedSubtitle: StoryObj<typeof meta> = {
       onClose={choose}
       footer={
         <>
-          <SyncControls synced onUndo={idle} onAgain={idle} />
+          <SyncControls state="synced" onUndo={idle} onAgain={idle} />
           <DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />
+        </>
+      }
+    />
+  ),
+}
+
+/** A subtitle synced by the audio in the browser (#2641). */
+export const SpeechSyncedSubtitle: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Áudio e legendas"
+      groups={tracks}
+      onClose={choose}
+      footer={
+        <>
+          <SyncControls state="speech" onUndo={idle} onAgain={idle} />
+          <DelayStepper value="0,0 s" onLess={idle} onMore={idle} />
+        </>
+      }
+    />
+  ),
+}
+
+/** The audio of another site that this page cannot read (#2641): the
+ * delay is left to her. */
+export const UnreadableAudio: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Áudio e legendas"
+      groups={tracks}
+      onClose={choose}
+      footer={
+        <>
+          <SyncControls state="unreadable" onUndo={idle} onAgain={idle} />
+          <DelayStepper value="0,0 s" onLess={idle} onMore={idle} />
         </>
       }
     />

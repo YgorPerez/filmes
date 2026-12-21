@@ -43,7 +43,7 @@ let decoder: Promise<void> | undefined
 
 /** The WASM decoder, loaded once per page and only when WebCodecs cannot
  * decode the track. A failed load is tried again on the next switch. */
-async function loadDecoder(track: InputAudioTrack) {
+export async function loadDecoder(track: InputAudioTrack) {
   if (await track.canDecode()) return
   decoder ??= import('@mediabunny/ac3').then(
     (extension) => extension.registerAc3Decoder(),

@@ -22,6 +22,7 @@ import {
   torrentLabel,
   type FilmPlayerProps,
   type Source,
+  type SpeechReader,
   type Torrent,
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
@@ -324,12 +325,17 @@ function ViewingOutcome({
   return <ViewingPrompt viewing={viewing} />
 }
 
+/** The speech of what plays, read by the page only when a subtitle is synced
+ * by the audio (#2641): Mediabunny and the WASM detector load then. */
+const readSpeech: SpeechReader = (request) =>
+  import('./speech-reading').then((reading) => reading.readSpeech(request))
+
 export function FilmPlayer({
   fullWidth,
   ...props
 }: FilmPlayerProps & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
-  const player = usePlayer(props, viewing.progress)
+  const player = usePlayer(props, viewing.progress, readSpeech)
   const removal = useRemoval(props)
   const { source } = player
   const markers = useAudioMarkers(props, source)
