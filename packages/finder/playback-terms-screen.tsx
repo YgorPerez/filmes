@@ -16,7 +16,7 @@ type Asking = {
   household: string
   terms: PlaybackTerms
   /** What goes on once she accepts. */
-  then: () => void
+  after: () => void
 }
 
 /** The terms the Casa's profiles still have to accept (`known`, from the
@@ -47,7 +47,7 @@ export function usePlaybackTerms(
       person,
       household,
       terms: current,
-      then: () => ask(household, people, then),
+      after: () => ask(household, people, then),
     })
   }, [])
   const watch = useCallback(
@@ -64,12 +64,12 @@ export function usePlaybackTerms(
   )
   const accept = async () => {
     if (!asking) return
-    const { person, household, terms: shown, then } = asking
+    const { person, household, terms: shown, after } = asking
     await record(household, person, shown.version)
     const pending = shown.pending.filter((p) => p !== person)
     terms.current = pending.length ? { ...shown, pending } : undefined
     setAsking(undefined)
-    then()
+    after()
   }
   return {
     known,

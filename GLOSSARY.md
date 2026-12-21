@@ -34,7 +34,7 @@ Quem entra no site e no conector com o Google, identificada pelo `sub` do Google
 _Evitar_: usuário, login, perfil
 
 **Aceite** [consent, `giveConsent`; passo [step, `ConsentStep`]]:
-O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais, aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS_VERSION`) e escolhe Perfil público ou privado (#2535). A Conta guarda o dia da declaração, a versão aceita, com o dia, e o dia da escolha. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
+O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais, aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS`) e escolhe Perfil público ou privado (#2535). A Conta guarda o dia da declaração, a versão aceita, com o dia, e o dia da escolha. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
 _Evitar_: consentimento, termo de adesão
 
 **Acesso** [access, `PersonAccess`; papel [role: `self`, `keeper`]]:
@@ -141,10 +141,14 @@ O que um admin tirou de vista depois de uma Denúncia ou por conta própria, um 
 _Evitar_: apagado, removido
 
 **Termos de uso** [terms, `TERMS`]:
-As regras de quem usa o Finder, na página `/termos`, aberta sem login. Cada versão tem um número e a data em que passa a valer (`TERMS` em `frontend/src/content/terms.ts`), para o aceite guardar qual versão a Pessoa aceitou (#2533).
+As regras de quem usa o Finder, na página `/termos`, aberta sem login. Cada versão tem um número e a data em que passa a valer (`TERMS` em `packages/engine/src/people/terms.ts`, que `frontend/src/content/terms.ts` reexporta), para o aceite guardar qual versão a Pessoa aceitou (#2533).
+
+**Reprodução liberada** [playback enabled, `household_playback`; a regra, `playbackGate`]:
+A marca que um admin põe numa Casa, em Operações, para ela receber fontes de reprodução. Fica em `users.sqlite`, fora do documento da Casa, e só um admin a liga ou desliga. Casa sem ela não assiste, não baixa e não manda para a TV (#2610).
+_Evitar_: Casa ativa, reprodução habilitada
 
 **Termos de reprodução** [playback terms, `PLAYBACK_TERMS`]:
-O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa liberada: responde pelo que assiste e só reproduz o que tem direito de assistir. A Conta guarda a versão aceita e o dia; uma versão nova pede outro aceite (#2611).
+O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa liberada: responde pelo que assiste e só reproduz o que tem direito de assistir. Cada perfil que assiste precisa do aceite, na Conta que responde por ele. A Conta guarda a versão aceita e o dia; uma versão nova pede outro aceite (#2611).
 
 ## Sessão
 

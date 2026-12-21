@@ -1,3 +1,4 @@
+import type { ConsentStep } from '@filmes/engine'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { TERMS } from './terms'
@@ -8,7 +9,7 @@ import { TERMS } from './terms'
 
 export type ConsentStepPage = {
   readonly name: string
-  readonly missing: readonly ('adult' | 'terms' | 'visibility')[]
+  readonly missing: readonly ConsentStep[]
   /** The version of the Termos the form accepts. */
   readonly terms: number
 }

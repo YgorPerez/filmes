@@ -1952,11 +1952,18 @@ export class Auth {
     return this.sessionOwner(request, true)
   }
 
+  /** A session's Conta: its own, or the one of its e-mail for a session
+   * from before accounts. */
+  private async accountOf(session: { account: string | null; email: string }) {
+    return (
+      session.account ?? (await this.options.accounts.idByEmail(session.email))
+    )
+  }
+
   private async sessionOwner(request: Request, beforeConsent: boolean) {
     const login = this.verifiedSession(request)
     if (!login) return null
-    const account =
-      login.account ?? (await this.options.accounts.idByEmail(login.email))
+    const account = await this.accountOf(login)
     if (!account) return null
     const owner = await this.options.accounts.login(account, beforeConsent)
     // The rest of the request runs as her Conta (#516).
@@ -2001,8 +2008,7 @@ export class Auth {
   async pendingConsent(request: Request): Promise<AccountConsent | null> {
     const login = this.verifiedSession(request)
     if (!login) return null
-    const account =
-      login.account ?? (await this.options.accounts.idByEmail(login.email))
+    const account = await this.accountOf(login)
     if (!account) return null
     const consent = await this.options.accounts.consent(account)
     return consent && consent.missing.length > 0 ? consent : null
@@ -2013,8 +2019,7 @@ export class Auth {
   private async consent(request: Request) {
     const session = this.verifiedSession(request)
     if (!session) return redirect('/entrar')
-    const account =
-      session.account ?? (await this.options.accounts.idByEmail(session.email))
+    const account = await this.accountOf(session)
     if (!account) return redirect('/entrar')
     const text = await readBody(request)
     const form = new URLSearchParams(text ?? '')
@@ -2201,14 +2206,26 @@ export class Auth {
     return signed
   }
 
+  /** Deletes the sign-ups' IP summaries older than an hour (#527): before
+   * each count, and on `startSignUpSweep`'s schedule, so none outlives the
+   * hour the privacy policy gives it by more than the sweep's interval. */
+  sweepSignUps() {
+    const db = this.database()
+    try {
+      db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
+    } finally {
+      db.close()
+    }
+  }
+
   /** Whether the client's IP may still make a new account this hour
    * (#527); the rows older than an hour go first. */
   private async signUpsLeft(ip: string) {
     const limit = await this.options.accounts.signUpsPerHour()
     if (limit === null) return false
+    this.sweepSignUps()
     const db = this.database()
     try {
-      db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
       const row = db
         .prepare('SELECT COUNT(*) AS n FROM sign_ups WHERE ip_hash = ?')
         .get(ip)
@@ -2334,6 +2351,24 @@ export function authFromEnvironment(variables = process.env) {
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     endpoints: stub,
   })
+}
+
+/** How often the server sweeps the sign-ups' IP summaries: the privacy
+ * policy's "apagado em até 10 minutos" after their hour (#2531). */
+export const SIGN_UP_SWEEP_MS = 10 * 60 * 1000
+
+/** Sweeps the sign-ups' IP summaries now and every `SIGN_UP_SWEEP_MS`,
+ * without holding the process. A failure waits for the next sweep. */
+export function startSignUpSweep() {
+  const sweep = () => {
+    try {
+      authFromEnvironment().sweepSignUps()
+    } catch (error) {
+      console.error('sign-up sweep failed', error)
+    }
+  }
+  sweep()
+  setInterval(sweep, SIGN_UP_SWEEP_MS).unref()
 }
 
 export const handleAuthRequest = (request: Request) =>

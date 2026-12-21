@@ -13,7 +13,9 @@ import {
 // version and the day it took effect, `festival-macacos/packages/termos`) and the Termos de uso's layout. Every fact
 // here is the code's: the log rotation (`frontend/nginx/logrotate-filmes`), the night's backups
 // (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
-// `households.ts`) and the push subscription (`push.ts`). A change to what is kept, for how long or with whom is a
+// `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
+// backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
+// filmes) and the trailer's frame (`film-view.tsx`). A change to what is kept, for how long or with whom is a
 // new version: bump `PRIVACY_POLICY`.
 
 function Controller() {
@@ -59,6 +61,14 @@ function DataWeKeep() {
         <strong>O que você publica.</strong> O Perfil, as Resenhas, os
         comentários, as curtidas, quem você segue, e as Denúncias e os Bloqueios
         que você faz.
+      </p>
+      <p>
+        <strong>Dos seus aceites.</strong> O dia em que você declarou ter 18
+        anos ou mais, a versão dos Termos de uso que você aceitou e o dia, o dia
+        em que escolheu o Perfil público ou privado, e a versão dos Termos de
+        reprodução que você aceitou e o dia. Quando você aceita os Termos de
+        reprodução num perfil sem conta que você cuida, o aceite fica na sua
+        conta.
       </p>
       <p>
         <strong>Da Casa.</strong> Quem está na Casa, os serviços de streaming
@@ -153,10 +163,10 @@ function Sharing() {
   return (
     <Section title="5. Com quem compartilhamos">
       <p>
-        Estes serviços recebem só o necessário para o trabalho deles. Os
-        marcados como fora do Brasil recebem os dados lá; essa transferência é
-        necessária para o Finder funcionar ou foi consentida por você (LGPD,
-        art. 33, VIII e IX).
+        Estes serviços trabalham para o Finder e recebem os dados que o trabalho
+        deles pede. Os marcados como fora do Brasil recebem os dados lá; essa
+        transferência é necessária para o Finder funcionar ou foi consentida por
+        você (LGPD, art. 33, VIII e IX).
       </p>
       <List>
         <li>
@@ -201,6 +211,29 @@ function Sharing() {
         </li>
       </List>
       <p>
+        Algumas funções ligam o seu aparelho a terceiros que não trabalham para
+        nós. Eles veem o seu IP, e cada um trata esse dado pelas próprias
+        regras:
+      </p>
+      <List>
+        <li>
+          <strong>Assistir por torrent.</strong> O aparelho que reproduz (o
+          navegador, o app ou o Motor do filmes no computador) entra no grupo de
+          pessoas que compartilham o mesmo arquivo. Essas pessoas, os
+          rastreadores públicos que as apresentam e os servidores que oferecem o
+          arquivo veem o IP do aparelho e qual arquivo ele pede, e podem estar
+          em qualquer país. No navegador, para achar o próprio endereço público,
+          o navegador pergunta também a um servidor STUN do Google (Estados
+          Unidos).
+        </li>
+        <li>
+          <strong>O trailer.</strong> Ao tocar em &quot;Ver o trailer&quot; na
+          página de um filme, a página carrega o player do YouTube (Google,
+          Estados Unidos), pelo endereço youtube-nocookie.com. Antes do toque,
+          nada do YouTube carrega.
+        </li>
+      </List>
+      <p>
         Também entregamos dados a uma autoridade quando a lei obriga, como numa
         ordem judicial.
       </p>
@@ -234,7 +267,9 @@ function Retention() {
           <strong>O registro de erros:</strong> 3 dias.
         </li>
         <li>
-          <strong>O resumo do IP de um cadastro:</strong> 1 hora.
+          <strong>O resumo do IP de um cadastro:</strong> 1 hora. O servidor o
+          apaga em até 10 minutos depois disso, e ele não entra nas cópias de
+          segurança.
         </li>
         <li>
           <strong>A inscrição de push:</strong> até você desligar os avisos ou

@@ -91,7 +91,7 @@ class SubtitlesTest {
             {"url":"/api/legendas/${"e".repeat(32)}.vtt","language":"en","match":"hash","note":"em inglês; a tradução volta em 18 de dez."},
             {"url":"/api/legendas/${"i".repeat(32)}.vtt","language":"pt-BR","match":"imdb"}]"""))
         assertEquals(listOf(SubtitleOrigin.TRANSLATED, SubtitleOrigin.HASH, SubtitleOrigin.IMDB), list.map { it.origin })
-        assertEquals("traduzida", list[0].label)
+        assertEquals("traduzida · DeepL", list[0].label)
         assertEquals("deste arquivo · em inglês; a tradução volta em 18 de dez.", list[1].label)
         assertEquals("do título", list[2].label)
         assertEquals(SubtitleOrigin.TRANSLATED, ExternalSubtitle.origin("1:" + list[0].id))

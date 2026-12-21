@@ -1,8 +1,10 @@
+import type { ConsentStep as Step } from '@filmes/engine'
 import type { ConsentStepPage } from '#/content/consent'
 import { CONSENT_DELETION_PAGE, MY_DATA_ZIP } from '#/content/paths'
 import { Alert } from './ds/notice'
 import { Option, OptionHint } from './ds/option'
 import { buttonClass } from './ds/button-class'
+import { AppLink } from './ds/button'
 import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
@@ -26,25 +28,23 @@ const CHOICES = {
     label: () => (
       <>
         Li e aceito os{' '}
-        <a href={TERMS_PATH} className="underline">
+        <AppLink href={TERMS_PATH} className="underline">
           Termos de Uso
-        </a>{' '}
+        </AppLink>{' '}
         e a{' '}
-        <a href={PRIVACY_PATH} className="underline">
+        <AppLink href={PRIVACY_PATH} className="underline">
           Política de Privacidade
-        </a>
+        </AppLink>
         .
       </>
     ),
   },
 } as const
 
-const ORDER = ['adult', 'terms', 'visibility'] as const
-
-type Choice = (typeof ORDER)[number]
+const ORDER: readonly Step[] = ['adult', 'terms', 'visibility']
 
 /** A required box to tick. */
-function Box({ choice }: { choice: 'adult' | 'terms' }) {
+function Box({ choice }: { choice: Exclude<Step, 'visibility'> }) {
   const { name, label } = CHOICES[choice]
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-body-m text-pretty">
@@ -175,7 +175,7 @@ function introOf({ name, missing }: ConsentStepPage) {
 }
 
 function ConsentForm({ step, back }: { step: ConsentStepPage; back?: string }) {
-  const asked = ORDER.filter((choice: Choice) => step.missing.includes(choice))
+  const asked = ORDER.filter((choice) => step.missing.includes(choice))
   return (
     <form method="post" action="/auth/aceite" className="flex flex-col gap-4">
       {back && <input type="hidden" name="voltar" value={back} />}

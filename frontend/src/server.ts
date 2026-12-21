@@ -1,5 +1,9 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { consentGate, handleAuthRequest } from '#/platform/owners'
+import {
+  consentGate,
+  handleAuthRequest,
+  startSignUpSweep,
+} from '#/platform/owners'
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
@@ -29,6 +33,10 @@ void warmEngine()
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.
 void ready.then(() => startNotificationSender())
+
+// The sign-ups' IP summaries, gone within ten minutes after their hour
+// (#2531, `platform/owners.ts`), as the privacy policy says.
+startSignUpSweep()
 
 // The Não vi holds whose Desfazer ran out while no process had their timer
 // (a restart, the other container), sent to Trakt now; the timer for the
