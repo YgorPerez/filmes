@@ -131,7 +131,7 @@ import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { PersonalStatsArea } from './personal-stats-screen'
-import { TvSocial, type SocialSection } from './tv-social'
+import { PairedFriends, TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
 import { TasteScreen } from './taste-screen'
 import type { SitePath } from './site-pages'
@@ -365,6 +365,7 @@ type SessionsScreen = {
 }
 /** The avatar menu (#1952); from the shelves it goes back to them. */
 const shortcuts = {
+  friends: 'Amigos',
   history: 'Histórico',
   lists: 'Listas',
   taste: 'Meu gosto',
@@ -407,7 +408,7 @@ type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {
       kind: 'social'
-      section: SocialSection | 'taste' | 'stats' | 'review'
+      section: SocialSection | 'friends' | 'taste' | 'stats' | 'review'
       person: string
       menu: Menu
     }
@@ -1436,7 +1437,7 @@ function Finder() {
     const person = from.back?.chooser.person
     if (!person) return
     const menu = { ...from, focus: kind }
-    if (kind === 'preview' || kind === 'taste')
+    if (kind === 'preview' || kind === 'friends' || kind === 'taste')
       return setScreen({ kind: 'social', section: kind, person, menu })
     const shared: Screen = { kind: 'social', section: kind, person, menu }
     if (device.television) return setScreen(shared)
@@ -2065,6 +2066,15 @@ function Finder() {
               person={screen.person}
               name={screen.menu.back?.chooser.name ?? screen.person}
               client={liveClient}
+              back={() => setScreen(screen.menu)}
+            />
+          )
+        if (screen.section === 'friends')
+          return (
+            <PairedFriends
+              key={screen.person}
+              person={screen.person}
+              client={client}
               back={() => setScreen(screen.menu)}
             />
           )

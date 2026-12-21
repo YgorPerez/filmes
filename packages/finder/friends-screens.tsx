@@ -225,7 +225,7 @@ function FindPeople({ nav }: { nav: SocialNav }) {
     () => nav.account.people(asked),
     [nav.account, asked],
   )
-  const { value } = useRead(read)
+  const { value, reload } = useRead(read)
   const found =
     typeof value === 'object'
       ? asked.trim()
@@ -240,9 +240,13 @@ function FindPeople({ nav }: { nav: SocialNav }) {
         change={setText}
         limit={64}
       />
-      <Choice onPress={() => setAsked(text)}>
+      <Choice onPress={() => (text === asked ? reload() : setAsked(text))}>
         <Text className={label}>Buscar</Text>
       </Choice>
+      {value === 'busy' && <Busy />}
+      {value === 'failed' && (
+        <Failed>A busca falhou. Tente buscar de novo.</Failed>
+      )}
       {asked.trim() !== '' &&
         typeof value === 'object' &&
         found.length === 0 && (
@@ -267,6 +271,20 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
   return (
     <>
       <Heading>Amigos</Heading>
+      <Text className={body}>Agindo como {nav.actor}</Text>
+      <Choice
+        quiet
+        onPress={() =>
+          nav.go({
+            kind: 'follows',
+            handle: nav.me,
+            name: nav.actor,
+            side: 'following',
+          })
+        }
+      >
+        <Text className={label}>Quem eu sigo</Text>
+      </Choice>
       <FindPeople nav={nav} />
       <View
         accessibilityRole="tablist"
