@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
-import { Effect } from 'effect'
+import { Array as Arr, Effect } from 'effect'
 import { ratingDecay } from '../evidence/wording.ts'
 import {
   MIN_TASTE_RATERS,
@@ -120,10 +120,12 @@ interface OwnRating {
   readonly decay: number
 }
 
-/** A sample user's rating of one of her films. */
-interface SharedRating {
-  readonly user: number
-  readonly percentile: number
+/** The sample users who rated one of her films, and the percentile each gave
+ * it, by position. In numeric arrays: a Pessoa with a thousand Notas has
+ * nearly a million of these, all kept until the calibration (#2632). */
+interface FilmRaters {
+  readonly users: Float64Array
+  readonly percentiles: Float64Array
 }
 
 /** One user's sums over her films he rated. */
@@ -166,35 +168,49 @@ const ranked = (
     }))
     .sort(closer)
 
+/** Where each of a film's `raters` stands without that film, the closest
+ * first; one left with fewer than `minShared` films is out. */
+const ratersWithout = (
+  mine: OwnRating,
+  raters: FilmRaters,
+  sums: ReadonlyMap<number, UserSums>,
+  minShared: number,
+) => {
+  const without: Array<
+    Pick<TasteNeighbor, 'user' | 'distance' | 'shared'> & {
+      readonly percentile: number
+    }
+  > = []
+  for (const [at, user] of raters.users.entries()) {
+    const sum = sums.get(user)!
+    const shared = sum.shared - 1
+    if (shared < Math.max(1, minShared)) continue
+    const percentile = raters.percentiles[at]!
+    const difference = Math.abs(mine.percentile - percentile)
+    without.push({
+      user,
+      distance:
+        (sum.total - difference * mine.decay) / (sum.decay - mine.decay),
+      shared,
+      percentile,
+    })
+  }
+  return without.sort(closer)
+}
+
 /** What the neighbours chosen without one of her films would have predicted for it: the mean percentile of its `raters`
  * among the closest `k`, or `null` with fewer than `MIN_TASTE_RATERS`. Only its raters move when it leaves: the others keep
  * their place in `everyone`. */
 const leftOut = (
   mine: OwnRating,
-  raters: ReadonlyArray<SharedRating>,
+  raters: FilmRaters,
   everyone: ReadonlyArray<TasteNeighbor>,
   sums: ReadonlyMap<number, UserSums>,
   k: number,
   minShared: number,
 ): number | null => {
-  const moved = new Set(raters.map((r) => r.user))
-  const without = raters
-    .flatMap((r) => {
-      const sum = sums.get(r.user)!
-      const shared = sum.shared - 1
-      if (shared < Math.max(1, minShared)) return []
-      const difference = Math.abs(mine.percentile - r.percentile)
-      return [
-        {
-          user: r.user,
-          distance:
-            (sum.total - difference * mine.decay) / (sum.decay - mine.decay),
-          shared,
-          percentile: r.percentile,
-        },
-      ]
-    })
-    .sort(closer)
+  const moved = new Set(raters.users)
+  const without = ratersWithout(mine, raters, sums, minShared)
   const chosen: number[] = []
   let i = 0
   let j = 0
@@ -214,31 +230,51 @@ const leftOut = (
   return chosen.length < MIN_TASTE_RATERS ? null : mean(chosen)
 }
 
-/** By neighbour, the decayed distance to `own` on the films both rated; by film, the neighbours' ratings of it. */
-const sharedRatings = (
-  rows: ReadonlyArray<Row>,
+/** How many of her films are read, or left out of the calibration, before the
+ * event loop gets a turn (#2632). A film most of the sample rated has
+ * thousands of ratings. */
+const FILMS_PER_TURN = 20
+
+/** The sample's ratings of the films she rated (`own`): by user, the decayed
+ * distance to her on the films both rated; by film, who rated it.
+ *
+ * Read in slices, in the order of `own`, which is the order one read of all
+ * of them would sum in. SQL's `sum()` cannot stand in for it: it rounds
+ * another way, and the calibration needs each rating anyway.
+ *
+ * The slices are not one snapshot, and need not be: only a rebuild writes the
+ * sample, always to a new file, and a connection goes on reading the file it
+ * opened. */
+const sharedRatings = Effect.fnUntraced(function* (
+  db: Connection,
   own: ReadonlyMap<string, OwnRating>,
-) => {
+) {
   const sums = new Map<number, UserSums>()
-  const byFilm = new Map<string, SharedRating[]>()
-  for (const row of rows) {
-    const film = text(row, 'filme_id')
-    const mine = own.get(film)!
-    const rating = {
-      user: num(row, 'usuario'),
-      percentile: num(row, 'percentil'),
+  const byFilm = new Map<string, FilmRaters>()
+  for (const films of Arr.chunksOf(own.keys(), FILMS_PER_TURN)) {
+    yield* Effect.yieldNow
+    const rows = yield* db.allAlone(SHARED, JSON.stringify(films))
+    for (const [film, ratings] of Map.groupBy(rows, (row) =>
+      text(row, 'filme_id'),
+    )) {
+      const mine = own.get(film)!
+      const raters = {
+        users: Float64Array.from(ratings, (row) => num(row, 'usuario')),
+        percentiles: Float64Array.from(ratings, (row) => num(row, 'percentil')),
+      }
+      byFilm.set(film, raters)
+      for (const [at, user] of raters.users.entries()) {
+        const difference = Math.abs(mine.percentile - raters.percentiles[at]!)
+        const sum = sums.get(user) ?? { total: 0, shared: 0, decay: 0 }
+        sum.total += difference * mine.decay
+        sum.shared += 1
+        sum.decay += mine.decay
+        sums.set(user, sum)
+      }
     }
-    const sum = sums.get(rating.user) ?? { total: 0, shared: 0, decay: 0 }
-    sum.total += Math.abs(mine.percentile - rating.percentile) * mine.decay
-    sum.shared += 1
-    sum.decay += mine.decay
-    sums.set(rating.user, sum)
-    const raters = byFilm.get(film) ?? []
-    raters.push(rating)
-    byFilm.set(film, raters)
   }
   return { sums, byFilm }
-}
+})
 
 /** Per connection, by Pessoa and what she rated: `evaluate` ranks the same Pessoa many times with the same Notas, on a
  * connection of its own that keeps no memo. */
@@ -296,28 +332,25 @@ const neighbourhoodOf = (
   min_shared: number,
 ): Effect.Effect<Neighbourhood, SqliteError> =>
   Effect.gen(function* () {
-    const rows =
-      own.size >= min_shared && k > 0
-        ? yield* db.all(SHARED, JSON.stringify([...own.keys()]))
-        : []
-    const { sums, byFilm } = sharedRatings(rows, own)
+    if (own.size < min_shared || k <= 0)
+      return { neighbors: [], comparisons: [] }
+    const { sums, byFilm } = yield* sharedRatings(db, own)
+    yield* Effect.yieldNow
     const everyone = ranked(sums, min_shared)
     const comparisons: RatedComparison[] = []
-    for (const [film, mine] of own) {
-      const predicted = leftOut(
-        mine,
-        byFilm.get(film) ?? [],
-        everyone,
-        sums,
-        k,
-        min_shared,
-      )
-      if (predicted !== null)
-        comparisons.push({
-          predicted,
-          own: mine.percentile,
-          rating: mine.rating,
-        })
+    for (const films of Arr.chunksOf(own, FILMS_PER_TURN)) {
+      yield* Effect.yieldNow
+      for (const [film, mine] of films) {
+        const raters = byFilm.get(film)
+        if (raters === undefined) continue
+        const predicted = leftOut(mine, raters, everyone, sums, k, min_shared)
+        if (predicted !== null)
+          comparisons.push({
+            predicted,
+            own: mine.percentile,
+            rating: mine.rating,
+          })
+      }
     }
     return { neighbors: everyone.slice(0, k), comparisons }
   })

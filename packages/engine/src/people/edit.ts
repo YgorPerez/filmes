@@ -65,7 +65,6 @@ import {
   type ChoiceSettings,
   type ChoiceValues,
 } from '../recommendation/choice-settings.ts'
-import { ShelfCache } from '../recommendation/shelves.ts'
 import { pyReprStr } from '../compat/text.ts'
 import { isTagGroup, readTagGroups } from '../recommendation/vetoes.ts'
 import { targetLabel } from './facts.ts'
@@ -312,7 +311,7 @@ export const choiceSettingsSet = (
 ): Effect.Effect<
   ChoiceSettingsJson & { readonly new: boolean },
   PersonWriteError,
-  PersonServices | ShelfCache
+  PersonServices
 > =>
   Effect.gen(function* () {
     const checked = checkSettings(input.settings)
@@ -343,8 +342,6 @@ export const choiceSettingsSet = (
       `pessoa como escolhe ${person.slug}: ${isEmpty(settings) ? 'padrão' : JSON.stringify(settings)}`,
       (db) => savePersonAndSync(db, withSettings(person, settings)),
     )
-    // Her Prateleiras are kept by the day: the new values show now.
-    ;(yield* ShelfCache).forget(person.slug)
     return { ...result, new: true }
   })
 

@@ -11,8 +11,8 @@ function wait() {
   lead.setAttribute('role', 'status')
   retry.type = 'button'
   retry.onclick = () => {
-    lead.textContent =
-      'Ainda sem resposta. A página abre sozinha quando o servidor responder.'
+    // One line on a phone, so the buttons stay where the tap was.
+    lead.textContent = 'Ainda sem resposta. Ela abre sozinha.'
     ask()
   }
   // Opened from outside, there is nowhere to go back to.

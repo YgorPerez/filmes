@@ -5,7 +5,6 @@ import {
   type Connection,
 } from '../sqlite/Sqlite.ts'
 import {
-  TOP_RATED,
   filmSet,
   narrowTo,
   type FilmSet,
@@ -185,7 +184,7 @@ const statsSections = (
     }
     return yield* (yield* Sqlite).read((connection) =>
       Effect.gen(function* () {
-        const db = batchReads(connection, TOP_RATED)
+        const db = batchReads(connection)
         const all =
           kind === 'shows'
             ? noFilms(slug, period, audience)

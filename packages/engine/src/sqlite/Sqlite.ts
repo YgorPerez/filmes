@@ -220,6 +220,10 @@ export interface Connection {
     sql: string,
     ...params: SQLInputValue[]
   ) => Effect.Effect<ReadonlyArray<Row>, SqliteError>
+  /** Every row, read alone: `batchReads` neither joins it to other reads
+   * nor keeps its rows. For a read that is big or one slice of a big one
+   * (#2632): the caller lets each slice go before the next. */
+  readonly allAlone: Connection['all']
   /** The first row, or `undefined`. */
   readonly get: (
     sql: string,
@@ -372,8 +376,11 @@ const makeConnection = (db: DatabaseSync, memo: Memo = noMemo): Connection => {
     statements.set(sql, statement)
     return statement
   }
+  const all: Connection['all'] = (sql, ...params) =>
+    attempt(() => prepare(sql).all(...params))
   return {
-    all: (sql, ...params) => attempt(() => prepare(sql).all(...params)),
+    all,
+    allAlone: all,
     get: (sql, ...params) => attempt(() => prepare(sql).get(...params)),
     columns: (sql) =>
       attempt(() =>
@@ -614,6 +621,10 @@ export interface CacheScope {
   readonly catalog?: boolean
   /** Person slugs whose documents/rows are read. */
   readonly people?: ReadonlyArray<string>
+  /** Person slugs whose data other than her own `people/<slug>` document is
+   * read (imports, social): a caller that keys her document by its content
+   * (#2632) is not invalidated by a write that changes only her playback. */
+  readonly outsideDocument?: ReadonlyArray<string>
   /** Include the logged-in `Owner` slug in `people` when present. */
   readonly viewer?: boolean
   /** Session ids read, or `true` for all sessions. */
@@ -622,6 +633,20 @@ export interface CacheScope {
   readonly social?: boolean
   /** Fall back to every write. */
   readonly all?: boolean
+}
+
+/** The part of a cache scope for `keys`: each one's version, in a stable
+ * order; empty without keys. */
+const scopedVersions = (
+  tag: string,
+  keys: ReadonlyArray<string> | undefined,
+  versions: ReadonlyMap<string, number>,
+): string => {
+  if (keys === undefined || keys.length === 0) return ''
+  const parts = [...new Set(keys)]
+    .sort()
+    .map((key) => `${key}=${versions.get(key) ?? 0}`)
+  return `:${tag}[${parts.join(',')}]`
 }
 
 export class Sqlite extends Context.Service<
@@ -692,6 +717,7 @@ export class Sqlite extends Context.Service<
       let socialVersion = 0
       let sessionsVersion = 0
       const personVersions = new Map<string, number>()
+      const otherVersions = new Map<string, number>()
       const sessionVersions = new Map<string, number>()
       let lastIdentity: string | undefined
       let lastOwnStamp: string | undefined
@@ -711,11 +737,17 @@ export class Sqlite extends Context.Service<
         'social',
       ])
 
+      /** Her data changed: in her own document, or outside it. */
+      const bumpPerson = (slug: string, inDocument: boolean) => {
+        bumpMap(personVersions, slug)
+        if (!inDocument) bumpMap(otherVersions, slug)
+      }
+
       const bumpPath = (raw: string) => {
         const [head = '', second = ''] = raw.replace(/^\/+/u, '').split('/')
         const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
         if (PERSON_HEADS.has(head) && slug) {
-          bumpMap(personVersions, slug)
+          bumpPerson(slug, head === 'people')
           socialVersion += 1
         } else if (head === 'sessions' && slug) {
           bumpMap(sessionVersions, slug)
@@ -723,7 +755,7 @@ export class Sqlite extends Context.Service<
           socialVersion += 1
         } else if (SOCIAL_HEADS.has(head)) {
           socialVersion += 1
-          if (slug) bumpMap(personVersions, slug)
+          if (slug) bumpPerson(slug, false)
         } else if (head === CATALOG_FOLDER) {
           catalogVersion += 1
           globalVersion += 1
@@ -790,14 +822,10 @@ export class Sqlite extends Context.Service<
         if (scope.all) out += `:a${anyWriteVersion}`
         if (scope.social) out += `:so${socialVersion}`
         if (scope.sessions === true) out += `:ss${sessionsVersion}`
-        else if (Array.isArray(scope.sessions) && scope.sessions.length > 0) {
-          const ids = [...new Set<string>(scope.sessions)].sort()
-          out += `:s[${ids.map((id) => `${id}=${sessionVersions.get(id) ?? 0}`).join(',')}]`
-        }
-        if (scope.people && scope.people.length > 0) {
-          const slugs = [...new Set(scope.people)].sort()
-          out += `:p[${slugs.map((slug) => `${slug}=${personVersions.get(slug) ?? 0}`).join(',')}]`
-        }
+        else if (Array.isArray(scope.sessions))
+          out += scopedVersions('s', scope.sessions, sessionVersions)
+        out += scopedVersions('p', scope.people, personVersions)
+        out += scopedVersions('o', scope.outsideDocument, otherVersions)
         return out
       }
 
@@ -1035,7 +1063,7 @@ ${sql}
   })
 
 /** For a single read-only operation, over a single connection. */
-export function batchReads(db: Connection, separate?: string): Connection {
+export function batchReads(db: Connection): Connection {
   const resolver = RequestResolver.make<Select>((entries) => {
     const [first] = entries
     if (entries.length === 1)
@@ -1055,7 +1083,6 @@ export function batchReads(db: Connection, separate?: string): Connection {
   >()
   const all: Connection['all'] = (sql, ...params) =>
     Effect.gen(function* () {
-      if (sql === separate) return yield* db.all(sql, ...params)
       const reads = cached.get(sql) ?? []
       const hit = reads.find(
         (entry) =>
