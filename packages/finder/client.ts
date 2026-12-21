@@ -1,4 +1,9 @@
-import { statsOf } from './personal-stats.ts'
+import {
+  reviewOf,
+  householdStatsOf,
+  type ReviewTarget,
+  statsOf,
+} from './personal-stats.ts'
 import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
@@ -460,6 +465,35 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    async socialReview(this: void, person: string, target: ReviewTarget) {
+      return reviewOf(
+        await request('estatisticas', {
+          person,
+          people: ['person' in target ? target.person : person],
+          year: target.year,
+          review: true,
+          ...('household' in target && { household: target.household }),
+        }),
+        target,
+      )
+    },
+    async socialHouseholdStats(
+      this: void,
+      person: string,
+      household: string,
+      year: number | null,
+    ) {
+      return householdStatsOf(
+        await request('estatisticas', {
+          person,
+          people: [person],
+          household,
+          year,
+        }),
+        household,
+        year,
+      )
     },
     async socialStats(
       this: void,

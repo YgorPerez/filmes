@@ -233,7 +233,13 @@ async function groupStatsView(
   const [listed, covers, reviewYears] = await Promise.all([
     engine.run(readPeople),
     engine.run(filmCovers({ films: shown(stats.output) })),
-    groupReviewYears(engine, { people: stats.output.people }, viewer),
+    groupReviewYears(
+      engine,
+      request.household
+        ? { household: request.household }
+        : { people: stats.output.people },
+      viewer,
+    ),
   ])
   const names = new Map(
     listed.exitCode === 0 ? listed.output.map((p) => [p.slug, p.name]) : [],
@@ -262,7 +268,7 @@ export const appGroupStatsPage = (
   year: number | null,
 ) => groupStatsPage(appEngine(), people, viewer, year)
 
-// A Casa's Estatísticas (#626, map #586): the engine's `groupStats` of the Casa, all time, as the Dono looking sees
+// A Casa's Estatísticas (#626, map #586): the engine's `groupStats` of the Casa for the requested period, as the Dono looking sees
 // it, with names and posters as on the group's page (#623). Server only.
 
 /** The stats of Casa `household` as `viewer` sees them; null when the
@@ -271,14 +277,22 @@ async function householdStats(
   engine: Engine,
   household: string,
   viewer: string,
+  year: number | null,
 ): Promise<GroupStatsPage | null> {
-  const view = await groupStatsView(engine, { household }, viewer)
+  const view = await groupStatsView(
+    engine,
+    { household, period: year === null ? 'all' : { year } },
+    viewer,
+  )
   return view === 'unknown' ? null : view
 }
 
 /** The stats for the app, on the process's engine. */
-export const appHouseholdStats = (household: string, viewer: string) =>
-  householdStats(appEngine(), household, viewer)
+export const appHouseholdStats = (
+  household: string,
+  viewer: string,
+  year: number | null,
+) => householdStats(appEngine(), household, viewer, year)
 
 // The Estatísticas and the Retrospectiva on a Perfil (#627, map #586): what `/u/<handle>/estatisticas` and
 // `/u/<handle>/retrospectiva/<ano>` show, through the engine's `publicStats` and `publicYearInReview`, which already
@@ -296,7 +310,21 @@ async function publicStatsPage(
   const outcome = await engine.run(
     publicStats({ handle, viewer, period: year === null ? 'all' : { year } }),
   )
-  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.exitCode === 0) {
+    const page = outcome.output
+    // The visitor's tabs omit private watches. An explicitly requested
+    // empty year can still have a review, subject to the same opening date.
+    const visible = new Set(page.tabs.years)
+    const reviewYears = page.reviewYears.filter((y) => visible.has(y))
+    if (year !== null && !reviewYears.includes(year)) {
+      const review = await engine.run(
+        publicYearInReview({ handle, viewer, year }),
+      )
+      if (review.exitCode === 0) reviewYears.push(year)
+      else if (review.output.error.code === 'not_found') return 'unknown'
+    }
+    return { ...page, reviewYears }
+  }
   if (outcome.output.error.code === 'not_found') return 'unknown'
   logEngineError(outcome)
   return null

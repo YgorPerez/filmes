@@ -4,7 +4,12 @@
 
 import { editQueue, type Edit, type Answer } from './edits.ts'
 import { FEED_ITEM } from './feed-words.ts'
-import { statsOf } from './personal-stats.ts'
+import {
+  reviewOf,
+  householdStatsOf,
+  type ReviewTarget,
+  statsOf,
+} from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
 import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
@@ -228,6 +233,29 @@ export function personalClient(request: Request) {
         }),
         'history',
         (page) => isPage(page) && typeof page.total === 'number',
+      )
+    },
+    /** A private review. Only the address for recipients may leave this device. */
+    async review(this: void, target: ReviewTarget) {
+      return reviewOf(
+        await read('estatisticas', {
+          ano: String(target.year),
+          retrospectiva: '1',
+          ...('person' in target
+            ? { p: target.person }
+            : { casa: target.household }),
+        }),
+        target,
+      )
+    },
+    async householdStats(this: void, household: string, year: number | null) {
+      return householdStatsOf(
+        await read('estatisticas', {
+          casa: household,
+          ano: year === null ? null : String(year),
+        }),
+        household,
+        year,
       )
     },
     /** Her Estatísticas of a year, or of all time without one (#2113). */
