@@ -209,6 +209,7 @@ import {
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
+import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
 import { peopleFromEngine } from './people'
 import { parseFilmAction } from '#/content/person-action'
@@ -4236,6 +4237,41 @@ function homeProgress(
   ])
 }
 
+async function householdTitleAction(
+  engine: Engine,
+  film: string,
+  person: string,
+  page: TitlePage,
+  action: string,
+) {
+  if (!page.you) return null
+  if (action.startsWith('nota:')) {
+    const rating = parseFilmAction({ action: 'nota', rating: action.slice(5) })
+    if (rating?.kind !== 'rate') return null
+    const current = await engine.run(filmPage({ id: film, viewer: person }), {
+      owner: person,
+    })
+    if (current.exitCode !== 0) return null
+    return { ...rating, replaces: current.output.viewer?.rating?.id }
+  }
+  return selectedTitleAction(page.you.actions, action)
+}
+
+function selectedTitleAction(
+  actions: NonNullable<TitlePage['you']>['actions'],
+  action: string,
+) {
+  const choice = actions.find(
+    (item) =>
+      (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
+      action,
+  )
+  if (!choice) return null
+  if (choice.kind === 'veto')
+    return { kind: 'veto' as const, text: 'nunca mais' }
+  return choice.kind === 'unveto' ? choice : { kind: choice.kind }
+}
+
 /** Only a title in this browser's freshly authorized selection. Related
  * titles are not implicitly part of the selection. */
 export async function householdTitle(
@@ -4268,36 +4304,12 @@ export async function householdTitle(
   const page = await read()
   if (!page || page === 'unknown') return null
   if (!action) return page
-  const rating =
-    action.startsWith('nota:') &&
-    parseFilmAction({ action: 'nota', rating: action.slice(5) })
-  if (rating && rating.kind === 'rate') {
-    if (!page.you) return null
-    const current = await engine.run(filmPage({ id: film, viewer: person }), {
-      owner: person,
-    })
-    if (current.exitCode !== 0) return null
-    rating.replaces = current.output.viewer?.rating?.id
-  }
-  const choice =
-    rating && rating.kind === 'rate'
-      ? rating
-      : page.you?.actions.find(
-          (item) =>
-            (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
-            action,
-        )
+  const choice = await householdTitleAction(engine, film, person, page, action)
   if (!choice) return null
   const done = await runFilmAction(
     peopleFromEngine(engine),
     { person, name: person, email: '' },
-    choice.kind === 'rate'
-      ? choice
-      : choice.kind === 'veto'
-        ? { kind: 'veto', text: 'nunca mais' }
-        : choice.kind === 'unveto'
-          ? choice
-          : { kind: choice.kind },
+    choice,
     film,
   )
   if (done.exitCode !== 0) return null

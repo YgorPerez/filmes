@@ -210,7 +210,9 @@ describe('sessions', () => {
         '/explorar?q=cais&genero=Drama&ordem=nota',
       )
     })
+  })
 
+  describe('the default seen filter (#1977)', () => {
     it('reads Já vi? Não as Dar notas’ default, never into Explorar (#1977)', () => {
       const implied = exploreSearch({ avaliar: '1', genero: 'Drama' })
       expect(implied).toEqual({ avaliar: 1, genero: 'Drama' })

@@ -891,15 +891,8 @@ function CasaGrid(props: ComponentProps<typeof ProfileShelf>) {
   )
 }
 
-function RatingGrid({
-  films,
-  href,
-  chooser,
-}: ComponentProps<typeof ProfileShelf> & {
-  chooser: { person: string; name: string }
-}) {
+function useGridRating(person: string) {
   const deps = Route.useLoaderDeps()
-  const [rating, toggle] = useState(false)
   const [open, select] = useState<Film>()
   const [marks, update] = useState<Record<string, number>>({})
   const [status, change] = useState<'ready' | 'saving' | 'failed'>('ready')
@@ -910,7 +903,7 @@ function RatingGrid({
       data: {
         ...deps,
         film: open.id,
-        chooser: chooser.person,
+        chooser: person,
         action: 'nota:' + value,
       },
     }).catch(() => null)
@@ -919,11 +912,24 @@ function RatingGrid({
     change('ready')
     select(undefined)
   }
-  function close() {
+  function choose(film?: Film) {
     if (status === 'saving') return
-    select(undefined)
+    select(film)
     change('ready')
   }
+  return { marks, open, status, save, choose }
+}
+
+function RatingGrid({
+  films,
+  href,
+  chooser,
+}: ComponentProps<typeof ProfileShelf> & {
+  chooser: { person: string; name: string }
+}) {
+  const [rating, toggle] = useState(false)
+  const { marks, open, status, save, choose } = useGridRating(chooser.person)
+  const close = () => choose()
   return (
     <>
       <button
@@ -946,16 +952,7 @@ function RatingGrid({
           marks[f.id] === undefined ? f : { ...f, seen: marks[f.id] },
         )}
         href={href}
-        rate={
-          rating
-            ? (film) => {
-                if (status !== 'saving') {
-                  change('ready')
-                  select(film)
-                }
-              }
-            : undefined
-        }
+        rate={rating ? choose : undefined}
       />
       {open && (
         <div className="sticky bottom-0 z-10 flex flex-col gap-3 rounded-t-lg border border-line bg-raised px-4 pt-3 pb-bar-safe">
