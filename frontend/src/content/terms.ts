@@ -1,7 +1,8 @@
-// The Termos de uso (#2533, map #2531): the version in force and the day it
-// took effect, in one place. The page (`ui/terms.tsx`) prints them, and the
-// sign-up's acceptance (#2534) records `TERMS.version`. A text that changes
-// gets a new version and date here, in the same PR.
+// The Termos de uso (#2533, map #2531): their addresses, and the version in
+// force from the engine (`@filmes/engine/terms`), the one source the page
+// prints and the sign-up step (#2534) records.
+
+export { TERMS } from '@filmes/engine/terms'
 
 /** The page's address, open to anyone. */
 export const TERMS_PATH = '/termos'
@@ -11,7 +12,3 @@ export const PRIVACY_PATH = '/privacidade'
 
 /** Where data requests and takedown notices go. */
 export const PRIVACY_EMAIL = 'privacidade@temestudo.cloud'
-
-/** The version in force: a number that only goes up, and the day it took
- * effect (`YYYY-MM-DD`). */
-export const TERMS = { version: 1, effective: '2026-12-21' } as const

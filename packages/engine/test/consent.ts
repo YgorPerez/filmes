@@ -5,7 +5,7 @@ import { Effect } from 'effect'
 import {
   giveConsent,
   signIn,
-  TERMS_VERSION,
+  TERMS,
   type GoogleIdentity,
   type SignIn,
   type SignInOptions,
@@ -19,7 +19,7 @@ export const signedUp = (identity: GoogleIdentity, options?: SignInOptions) =>
           giveConsent({
             account: signed.account,
             adult: true,
-            terms: TERMS_VERSION,
+            terms: TERMS.version,
           }),
           { ...signed, consentPending: false } as SignIn,
         )

@@ -4,16 +4,13 @@ import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { readPersonBySlug } from './people.ts'
+import { TERMS } from './terms.ts'
 
 // The sign-up step (#2534, map #2531): before the app is hers, a Conta
 // declares she is 18 or older and accepts the Termos de Uso and the Política
 // de Privacidade in force. users.sqlite keeps the day of each and the version
 // she accepted. A Conta that lacks one is no one at login (`accountLogin`)
 // until she gives it. A new version of the Termos asks again.
-
-/** The version of the Termos (`/termos`, `/privacidade`) in force. #2533
- * moves it next to the texts. */
-export const TERMS_VERSION = 1
 
 /** What the step asks, in its order on the page: one entry per required
  * choice. */
@@ -57,7 +54,7 @@ const consentRow = (db: DatabaseSync, account: string): ConsentRow | null => {
 
 const missingOf = (row: ConsentRow): ConsentStep[] => [
   ...(row.adultOn === null ? (['adult'] as const) : []),
-  ...(row.terms === null || row.terms.version < TERMS_VERSION
+  ...(row.terms === null || row.terms.version < TERMS.version
     ? (['terms'] as const)
     : []),
 ]
@@ -105,7 +102,7 @@ export const giveConsent = (input: GiveConsentInput) =>
         'Para usar o Finder, declare que tem 18 anos ou mais.',
         'adult_required',
       )
-    if (input.terms !== TERMS_VERSION)
+    if (input.terms !== TERMS.version)
       return yield* engineError(
         'invalid_usage',
         'Aceite os Termos de Uso e a Política de Privacidade em vigor.',
@@ -118,7 +115,7 @@ export const giveConsent = (input: GiveConsentInput) =>
           .prepare(
             'UPDATE accounts SET adult_on = coalesce(adult_on, ?1), terms_version = ?2, terms_on = ?1 WHERE id = ?3',
           )
-          .run(today, TERMS_VERSION, input.account).changes,
+          .run(today, TERMS.version, input.account).changes,
     )
     if (changed === 0)
       return yield* engineError('invalid_usage', 'Conta desconhecida.')

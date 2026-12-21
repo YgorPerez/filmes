@@ -27,7 +27,7 @@ import {
   type Engine,
   personStats,
   readPeople,
-  TERMS_VERSION,
+  TERMS,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -361,7 +361,7 @@ describe('auth', () => {
         missing: ['adult', 'terms'],
       })
 
-      const all = `adulto=sim&aceito=sim&termos=${TERMS_VERSION}&voltar=%2Ffilme%2Ftt0000001`
+      const all = `adulto=sim&aceito=sim&termos=${TERMS.version}&voltar=%2Ffilme%2Ftt0000001`
       expect(
         (await accept(request, cookie, all, 'https://evil.test'))!.status,
       ).toBe(403)
@@ -369,7 +369,7 @@ describe('auth', () => {
         (await accept(
           request,
           cookie,
-          `adulto=sim&termos=${TERMS_VERSION}&voltar=%2Ffilme%2Ftt0000001`,
+          `adulto=sim&termos=${TERMS.version}&voltar=%2Ffilme%2Ftt0000001`,
         ))!.headers.get('location'),
       ).toBe('/aceite?voltar=%2Ffilme%2Ftt0000001&recusa=faltou')
       expect(await owner(cookie)).toBeNull()
@@ -1043,7 +1043,7 @@ describe('owners', () => {
           origin: ORIGIN,
           'content-type': 'application/x-www-form-urlencoded',
         },
-        body: `adulto=sim&aceito=sim&termos=${TERMS_VERSION}`,
+        body: `adulto=sim&aceito=sim&termos=${TERMS.version}`,
       }),
     )
     expect(accepted!.headers.get('location')).toBe('/')

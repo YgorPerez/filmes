@@ -1059,8 +1059,8 @@ export {
   type DeletedAccount,
   deleteMyAccount,
 } from './people/accounts.ts'
+export { TERMS } from './people/terms.ts'
 export {
-  TERMS_VERSION,
   type ConsentStep,
   type AccountConsent,
   accountConsent,

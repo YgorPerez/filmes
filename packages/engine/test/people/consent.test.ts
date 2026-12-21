@@ -4,7 +4,7 @@ import {
   accountLogin,
   giveConsent,
   signIn,
-  TERMS_VERSION,
+  TERMS,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 
@@ -35,7 +35,7 @@ describe('the sign-up step', () => {
     })
 
     await fixture.ok(
-      giveConsent({ account: lia.account, adult: true, terms: TERMS_VERSION }),
+      giveConsent({ account: lia.account, adult: true, terms: TERMS.version }),
     )
 
     expect(await fixture.ok(accountLogin(lia.account))).toMatchObject({
@@ -44,7 +44,7 @@ describe('the sign-up step', () => {
     expect(await fixture.ok(accountConsent(lia.account))).toMatchObject({
       missing: [],
       adultOn: '2026-11-20',
-      terms: { version: TERMS_VERSION, on: '2026-11-20' },
+      terms: { version: TERMS.version, on: '2026-11-20' },
     })
     const again = await signedUp(fixture, 'lia@example.org')
     expect(again.consentPending).toBe(false)
@@ -70,9 +70,9 @@ describe('the sign-up step', () => {
   })
 
   test.each([
-    [{ adult: false, terms: TERMS_VERSION }, 'adult_required'],
+    [{ adult: false, terms: TERMS.version }, 'adult_required'],
     [{ adult: true, terms: 0 }, 'terms_required'],
-    [{ adult: true, terms: TERMS_VERSION + 1 }, 'terms_required'],
+    [{ adult: true, terms: TERMS.version + 1 }, 'terms_required'],
   ])('refuses %j: %s, and records nothing', async (answers, reason) => {
     const fixture = useFixture()
     const lia = await signedUp(fixture, 'lia@example.org')
@@ -96,7 +96,7 @@ describe('the sign-up step', () => {
     expect(await fixture.ok(accountConsent('nobody'))).toBeNull()
     expect(
       await fixture.run(
-        giveConsent({ account: 'nobody', adult: true, terms: TERMS_VERSION }),
+        giveConsent({ account: 'nobody', adult: true, terms: TERMS.version }),
       ),
     ).toMatchObject({
       exitCode: 2,
