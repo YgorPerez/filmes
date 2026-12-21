@@ -4938,3 +4938,84 @@ for (const better of ['late', 'within'] as const)
     }
     expect(prepared.toSorted()).toEqual(['b', 'c'])
   })
+
+/** The resolver answers Brazuca's file, then Torrentio's once the first
+ * failed; every resolver request and play report is kept (#2576). */
+async function reportedPlays(page: Page) {
+  const asked: Record<string, unknown>[] = []
+  const reports: Record<string, unknown>[] = []
+  const details = ['a', 'b'].map((id, i) => ({
+    next: i + 1,
+    fileId: id.repeat(64),
+    resolution: 1080,
+    audio: ['pt-BR'],
+    addons: [i ? 'torrentio' : 'brazuca'],
+  }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    asked.push(body)
+    const failed = (body.failedFiles as string[] | undefined) ?? []
+    const file = details.find((d) => !failed.includes(d.fileId)) ?? details[1]
+    return route.fulfill({
+      json: {
+        fileId: file.fileId,
+        linkId: 'link-' + file.next,
+        next: file.next,
+        sources: [1, 2],
+        sourceDetails: details,
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${file.next}`,
+      },
+    })
+  })
+  await page.route('**/api/tv/desfecho', async (route) => {
+    reports.push(route.request().postDataJSON() as Record<string, unknown>)
+    return route.fulfill({ status: 204 })
+  })
+  return { asked, reports }
+}
+
+test('Play tells the resolver only a coarse device class and network, and reports each file once: played or not (#2576)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const { asked, reports } = await reportedPlays(page)
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toHaveAttribute('src', /file=1/)
+  expect(asked[0].context).toEqual({ device: 'desktop', network: 'unknown' })
+  // The first file breaks before a frame: Brazuca's attempt did not play.
+  await video.dispatchEvent('error')
+  await expect(video).toHaveAttribute('src', /file=2/)
+  await expect.poll(() => reports.length).toBe(1)
+  await expect.poll(() => reports.length).toBe(2)
+  const [failed, played] = reports
+  expect(failed).toMatchObject({
+    provider: 'brazuca',
+    route: 'debrid',
+    context: { device: 'desktop', network: 'unknown' },
+    played: false,
+  })
+  expect(failed.firstFrame).toBeUndefined()
+  expect(played).toMatchObject({ provider: 'torrentio', played: true })
+  expect(played.firstFrame).toEqual(expect.any(Number))
+  // Nothing of the file or its link goes with a report.
+  for (const report of reports)
+    expect(JSON.stringify(report)).not.toMatch(/link-|a{64}|b{64}|fixture/)
+  // Pausing and playing again is not another attempt.
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.pause()
+    const playing = new Promise((done) =>
+      v.addEventListener('playing', done, { once: true }),
+    )
+    await v.play()
+    await playing
+  })
+  await page.evaluate(() => fetch('/api/tv/desfecho', { method: 'POST' }))
+  // Only the probe above came after the two reports.
+  expect(reports).toHaveLength(3)
+})

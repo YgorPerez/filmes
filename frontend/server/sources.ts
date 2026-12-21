@@ -4,6 +4,7 @@ import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { playbackFile } from './playback-file'
+import type { PlaybackRoute, Standing } from './playback-aggregates'
 import {
   AddonFailure,
   MAX_TRACKERS,
@@ -146,6 +147,9 @@ export type Ranking = {
   /** What the device saw of a file in this play, by its playback file id:
    * bytes a second it received and peers it reached (#2575). */
   observed?: ReadonlyMap<string, Observation>
+  /** How each provider's files played on comparable devices and networks
+   * (#2576): the last tie-break before seeds. None, or failing, is neutral. */
+  history?: (route: PlaybackRoute) => Standing
 }
 
 export type Observation = { throughput?: number; peers?: number }
@@ -290,13 +294,25 @@ const seenOrder = (seen?: Observation) => [
   -(seen?.peers ?? 0),
 ]
 
+/** How the providers compare from what played before, or neutral when the
+ * aggregates cannot be read. */
+function standingOf({ history, debrid }: Ranking): Standing {
+  try {
+    return history?.(debrid ? 'debrid' : 'torrent') ?? (() => [0, 0])
+  } catch {
+    return () => [0, 0]
+  }
+}
+
 /** The order source choice follows (#2575): plays on this device > audio in
  * the requested language, else the profile's > sustainable by what the device
  * saw > quality > nothing to convert > already cached in Real-Debrid > the
- * throughput and peers the device saw > more seeds. No provider ranks ahead
- * by itself. Ties keep the addons' order. */
+ * throughput and peers the device saw > how often and how soon the provider's
+ * files played on comparable devices (#2576) > more seeds. No provider ranks
+ * ahead by itself. Ties keep the addons' order. */
 export function rank(streams: readonly Stream[], ranking: Ranking) {
   const language = ranking.requestedAudio ?? ranking.language
+  const standing = standingOf(ranking)
   const key = (s: Stream) => {
     const way = delivery(s, ranking)
     const seen = ranking.observed?.get(playbackFile(s))
@@ -308,6 +324,7 @@ export function rank(streams: readonly Stream[], ranking: Ranking) {
       last(way === 'converted'),
       last(!held(s, ranking)),
       ...seenOrder(seen),
+      ...standing(s.addons[0] ?? ''),
       -(s.seeds ?? 0),
     ]
   }
