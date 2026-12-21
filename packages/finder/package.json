@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./playback-outcome": "./playback-outcome.ts",
     "./episode-marks": "./episode-marks.ts",
     "./filter-query": "./filter-query.ts",
     "./filter-fields": "./filter-fields.ts",

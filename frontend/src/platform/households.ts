@@ -20,12 +20,7 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { capabilitiesOf, observedOf } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
-import {
-  aggregates,
-  playbackContextOf,
-  playbackOutcomeOf,
-  type PlaybackRoute,
-} from '../../server/playback-aggregates'
+import { playbackHistory, recordOutcome } from './playback-history'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -229,7 +224,7 @@ import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
 import { TV_SOCIAL } from './finder-tv-social'
-import { continuations, readPlace, type HandoffPlace } from './finder-handoff'
+import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
@@ -265,6 +260,7 @@ import {
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
+import { object } from './is-object'
 
 // Editing an open Session's request and Restrições on the web (#372, map #369): the page is the form filled with the
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
@@ -1872,8 +1868,6 @@ function result(done: Outcome<unknown>) {
   }
 }
 
-const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const viewer = (v: unknown): v is TvViewer =>
   object(v) &&
   typeof v.person === 'string' &&
@@ -2279,13 +2273,22 @@ async function addonPlayback(
   if ('error' in resolved)
     return addonFailure(resolved.error, resolved.tried, resolved)
   if (resolved.independent)
-    return independentAnswer(
+    return torrentAnswer(
       engine,
       request,
       body,
-      { ...resolved, independent: resolved.independent },
+      {
+        selected: resolved.independent,
+        options: sourceOptions(body),
+        choices: resolved.choices,
+        title,
+        step: {
+          remaining: resolved.remaining,
+          skipped: resolved.skipped || undefined,
+          rejectedFiles: resolved.rejectedFiles,
+        },
+      },
       check,
-      title,
     )
   const url = directLink(resolved.url, key)
   if (!url) return unavailableFile(resolved)
@@ -2311,28 +2314,28 @@ async function addonPlayback(
   })
 }
 
-/** A torrent of the Casa's addons the device plays itself, ranked ahead of
- * the debrid for it or ready while the debrid still fetches it (#2578). Who
- * watches is checked again before the answer. */
-async function independentAnswer(
+/** A torrent the device plays itself, and who watches checked again before
+ * the answer: on a Casa without debrid (#2568), or one of the Casa's addons
+ * ranked ahead of its debrid or ready while the debrid still fetches it
+ * (#2578). */
+async function torrentAnswer(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
   {
-    independent: selected,
-    remaining,
-    skipped,
+    selected,
+    options,
     choices,
-    rejectedFiles,
+    title,
+    step,
   }: {
-    independent: Stream & { next: number }
-    remaining?: number
-    skipped: number
+    selected: Stream & { next: number }
+    options: ReturnType<typeof sourceOptions>
     choices: Choice[]
-    rejectedFiles?: string[]
+    title: string
+    step: { remaining?: number; skipped?: number; rejectedFiles?: string[] }
   },
-  check: () => Promise<Response | null>,
-  title: string,
+  check: () => Promise<Response | null> = async () => null,
 ) {
   const [extras, denied] = await Promise.all([
     episodeExtras(engine, request, body, torrentCredential),
@@ -2340,12 +2343,10 @@ async function independentAnswer(
   ])
   if (denied) return denied
   return response({
-    remaining,
-    skipped: skipped || undefined,
-    rejectedFiles,
+    ...step,
     ...torrentDetails(
       selected,
-      sourceOptions(body),
+      options,
       body.title === true ? title : undefined,
     ),
     ...audioExtras(
@@ -2412,40 +2413,48 @@ function sourceOptions(body: Record<string, unknown>) {
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
     remux: body.remux === true,
-    torrents: body.torrents === true,
-    webTorrents: body.webTorrents === true,
-    independent: independentOf(body),
+    ...torrentReach(devicePlays(body)),
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
     history: playbackHistory(body.context),
   }
 }
 
-/** Which torrents the device plays itself, beside the Casa's debrid
- * (#2578): any, with its own engine; one its WebRTC peers reach, in a
- * browser that plays torrents. */
-function independentOf(body: Record<string, unknown>) {
-  if (body.torrents === true) return () => true
-  return body.webTorrents === true ? webReachable : undefined
+/** What the asking device does with a torrent, as its client said once. */
+type DevicePlays = {
+  /** Its own torrent engine (the Android app): any torrent (`torrents`). */
+  engine: boolean
+  /** A browser whose WebRTC peers reach some torrents (`webTorrents`, #2573). */
+  peers: boolean
+  /** It takes a source independent of the Casa's debrid, playing it or
+   * handing off what it cannot (`independent`, #2568). */
+  independent: boolean
 }
 
-/** How each provider played on devices and networks like the one asking
- * (#2576); a client that does not say its own is neutral. */
-function playbackHistory(value: unknown) {
-  const context = playbackContextOf(value)
-  return (
-    context && ((route: PlaybackRoute) => aggregates.standing(context, route))
-  )
+function devicePlays(body: Record<string, unknown>): DevicePlays {
+  const engine = body.torrents === true
+  return {
+    engine,
+    peers: body.webTorrents === true,
+    independent: engine || body.independent === true,
+  }
 }
 
-/** A client's report of how a source played: only the coarse counts are
- * kept (#2576). */
-function recordOutcome(body: unknown) {
-  const outcome = playbackOutcomeOf(body)
-  if (!outcome) return invalid()
-  aggregates.record(outcome)
-  return new Response(null, { status: 204 })
+/** The ranking's view of a device's torrents: which it plays itself beside
+ * the Casa's debrid (#2578), any with its own engine, one its WebRTC peers
+ * reach in a browser that plays torrents. */
+function torrentReach(plays: DevicePlays) {
+  return {
+    torrents: plays.engine,
+    webTorrents: plays.peers,
+    independent: plays.engine
+      ? () => true
+      : plays.peers
+        ? webReachable
+        : undefined,
+  }
 }
+
 /** Failures of the Casa's debrid account as a whole, not of one file. */
 const DEBRID_WIDE = ['invalid_key', 'provider_denied', 'provider_unavailable']
 
@@ -2467,7 +2476,7 @@ async function independentPlayback(
     refused: ReadonlyMap<string, string>
   },
 ) {
-  if (body.torrents !== true && body.independent !== true) return null
+  if (!devicePlays(body).independent) return null
   const error = viaDebrid.headers.get('X-Finder-Error')
   if (viaDebrid.status !== 502 || !error || !DEBRID_WIDE.includes(error))
     return null
@@ -2516,19 +2525,12 @@ async function torrentPlayback(
   preferFile(eligible, options.preferredFile, playbackFile)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
-  return response({
-    remaining: options.step ? remainingFiles(eligible) : undefined,
-    ...torrentDetails(
-      selected,
-      options,
-      body.title === true ? title : undefined,
-    ),
-    ...audioExtras(
-      await episodeExtras(engine, request, body, torrentCredential),
-      request,
-      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
-    ),
-    ...playbackOptions(choices, body, selected.resolution),
+  return torrentAnswer(engine, request, body, {
+    selected,
+    options,
+    choices,
+    title,
+    step: { remaining: options.step ? remainingFiles(eligible) : undefined },
   })
 }
 function torrentDetails(
@@ -3816,16 +3818,6 @@ const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
 const personalAction = (action: string) => PERSONAL_ACTIONS.has(action)
 
 type Handoffs = ReturnType<typeof tvPairing>['handoffs']
-
-/** The place of a target `tvPosition` reads: the Episode with its ids, or the film alone. */
-function handoffTarget(place: HandoffPlace) {
-  const { season, episode, episodeId } = place
-  return season === undefined ||
-    episode === undefined ||
-    episodeId === undefined
-    ? undefined
-    : { season, number: episode, episode: episodeId }
-}
 
 /** Continuar no app (#2571) from her own browser: bound to her profile in a Casa she can see. */
 async function ownHandoff(

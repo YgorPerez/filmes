@@ -7,13 +7,16 @@
 // account, Casa, profile or device is ever stored. The counts live in memory:
 // a restart forgets them and ranking is neutral until enough plays come back.
 
-type DeviceClass = 'phone' | 'tablet' | 'tv' | 'desktop'
-/** `unknown`: the device does not say (most desktop browsers); it compares
- * only with others that do not say either. */
-type NetworkType = 'wifi' | 'cellular' | 'wired' | 'unknown'
-export type PlaybackContext = { device: DeviceClass; network: NetworkType }
-/** Through the Casa's debrid, or a torrent played on the device. */
-export type PlaybackRoute = 'debrid' | 'torrent'
+import {
+  DEVICE_CLASSES,
+  NETWORK_TYPES,
+  PLAYBACK_ROUTES,
+  type PlaybackContext,
+  type PlaybackRoute,
+} from '@filmes/finder/playback-outcome'
+import { object } from '#/platform/is-object'
+
+export type { PlaybackContext, PlaybackRoute }
 
 type PlaybackOutcome = {
   /** The addon that lists the file. */
@@ -42,12 +45,9 @@ const MAX_PROVIDERS = 16
 const MAX_FIRST_FRAME = 120_000
 const DAY = 86_400_000
 
-const DEVICES: readonly string[] = ['phone', 'tablet', 'tv', 'desktop']
-const NETWORKS: readonly string[] = ['wifi', 'cellular', 'wired', 'unknown']
-const ROUTES: readonly string[] = ['debrid', 'torrent']
-
-const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+const DEVICES: readonly string[] = DEVICE_CLASSES
+const NETWORKS: readonly string[] = NETWORK_TYPES
+const ROUTES: readonly string[] = PLAYBACK_ROUTES
 
 /** The device class and network type a client sent, or none when either is
  * missing or outside the coarse categories. */
@@ -103,8 +103,8 @@ type Counts = { attempts: number; played: number; firstFrameTotal: number }
 type Row = Counts & {
   provider: string
   route: PlaybackRoute
-  device: DeviceClass
-  network: NetworkType
+  device: PlaybackContext['device']
+  network: PlaybackContext['network']
   day: number
 }
 

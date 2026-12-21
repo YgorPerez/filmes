@@ -40,6 +40,16 @@ function episodeOf({ season, episode, episodeId }: Record<string, unknown>) {
   return { season, episode, episodeId }
 }
 
+/** The place of a target `tvPosition` reads: the Episode with its ids, or the film alone. */
+export function handoffTarget(place: HandoffPlace) {
+  const { season, episode, episodeId } = place
+  return season === undefined ||
+    episode === undefined ||
+    episodeId === undefined
+    ? undefined
+    : { season, number: episode, episode: episodeId }
+}
+
 /** The place a browser sends, or null when any part of it is malformed. */
 export function readPlace(body: Record<string, unknown>): HandoffPlace | null {
   const { film, audio, position, paused, subtitles } = body

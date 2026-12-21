@@ -4,9 +4,19 @@
 // watches.
 import type { SourceDetail } from './source-details.ts'
 
-type PlaybackContext = {
-  device: 'phone' | 'tablet' | 'desktop'
-  network: 'wifi' | 'cellular' | 'wired' | 'unknown'
+/** The coarse device classes and network types the anonymous history
+ * compares by, and the routes a file arrives by: the server reads a report
+ * against these same lists. */
+export const DEVICE_CLASSES = ['phone', 'tablet', 'tv', 'desktop'] as const
+/** `unknown`: the device does not say (most desktop browsers); it compares
+ * only with others that do not say either. */
+export const NETWORK_TYPES = ['wifi', 'cellular', 'wired', 'unknown'] as const
+/** Through the Casa's debrid, or a torrent played on the device. */
+export const PLAYBACK_ROUTES = ['debrid', 'torrent'] as const
+export type PlaybackRoute = (typeof PLAYBACK_ROUTES)[number]
+export type PlaybackContext = {
+  device: (typeof DEVICE_CLASSES)[number]
+  network: (typeof NETWORK_TYPES)[number]
 }
 
 const NETWORKS: Record<string, PlaybackContext['network']> = {
@@ -46,7 +56,7 @@ export function browserContext(): PlaybackContext | undefined {
 export type OutcomeAttempt = {
   fileId: string
   provider: string
-  route: 'debrid' | 'torrent'
+  route: PlaybackRoute
 }
 
 /** What a report of this source would say, or none for a file no addon
