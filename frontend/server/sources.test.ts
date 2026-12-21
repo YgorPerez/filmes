@@ -139,6 +139,65 @@ test('a single ranked language can still be ambiguous for subtitle selection', a
   ])
 })
 
+// Maxton Hall S01E02 (tt27792190) as Torrentio listed it on 2026-12-21.
+const kontrast =
+  'Maxton.Hall.The.World.Between.Us.S01.DUAL.1080p.WEBRip.x265-KONTRAST\nMaxton.Hall.The.World.Between.Us.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv\n👤 56 💾 896.55 MB ⚙️ TorrentGalaxy\nDual Audio / 🇩🇪'
+const gerEng =
+  'Maxton.Hall.The.World.Between.Us.A.K.A.Die.Welt.zwischen.uns.S01E02.DUAL-AUDIO.GER-ENG.1080p.10bit.WEBRip.6CH.x265.HEVC-PSA.mkv\n👤 12 💾 567.15 MB ⚙️ MagnetDL'
+const rutracker = (original: string) =>
+  `Макстон-холл / Макстон-холл - мир между нами / Maxton Hall - The World Between Us / Maxton Hall - Die Welt zwischen uns / Сезон: 1 / Серии: 1-6 из 6 [2024 WEB-DL 1080p] 3 x MVO (Red Head Sound RuDub CUPyVoice) + Original (${original}) + Sub (Rus Ukr Deu)\nMaxton.Hall.The.World.Between.Us.S01E02.1080p.WEB-DL.3xRus.Eng.Subs-alekartem.mkv\n👤 12 💾 2.48 GB ⚙️ Rutracker\n🇬🇧 / 🇷🇺 / 🇩🇪 / 🇺🇦`
+const moviesMod =
+  'Maxton.Hall.The.World.Between.Us.S01.720P.DUAL.AMZN.MoviesMod\nMaxton.Hall.The.World.Between.Us.S01E02.Noblesse.Oblige.720P.English.German.Msubs.MoviesMod.mkv\n👤 26 💾 405.76 MB ⚙️ ThePirateBay\nMulti Subs / Dual Audio / 🇬🇧 / 🇩🇪'
+const hindi =
+  'Maxton Hall - The World Between Us S01 COMPLETE 1080p 10bit WEBRip [Hindi DDP.5.1 German AAC 5.1 Dual Audio HEVC x265 Esub~ R∆G∆ ~ PSA [ProtonMovies]\nMaxton Hall - The World Between Us S01E02 1080p 10bit WEBRip HEVC x265 ESub ~ R∆G∆ ~ PSA.mkv\n👤 2 💾 705.9 MB ⚙️ 1337x\nDual Audio / 🇩🇪 / 🇮🇳'
+const italian =
+  'Maxton Hall - Stagioni 01-02 (2024-2025) [COMPLETA] SD x264 AAC ITA SUB ITA - mkeagle3\nMaxton.Hall.1x02.Noblesse.Oblige.ITA.WEBRIP.x264-mkeagle3.mkv\n👤 2 💾 404.75 MB ⚙️ ilCorSaRoNeRo\n🇮🇹 / 🇩🇪'
+const germanNames = ['German', 'Deutsch', 'GER'].map(
+  (word) => `Maxton.Hall.S01E02.${word}.1080p.WEB.H264.mkv\n👤 9 ⚙️ Rutor`,
+)
+
+test('A language listed only as a subtitle is not audio, and German release names are', async () => {
+  const titles = [
+    kontrast,
+    gerEng,
+    rutracker('Deu'),
+    rutracker('Eng'),
+    moviesMod,
+    hindi,
+    italian,
+    ...germanNames,
+  ]
+  const streams = titles.map((title, i) => ({
+    name: 'Torrentio\n1080p',
+    title,
+    infoHash: i.toString(16).repeat(40),
+  }))
+  stub({ torrentio: () => Response.json({ streams }) })
+  const result = await torrentSources(
+    { film: 'tt27792190', season: 1, episode: 2, from: 0 },
+    { language: 'de' },
+    [stremioAddon('torrentio', 'https://torrentio.strem.fun/')],
+  )
+  const audio = streams.map(({ infoHash }) =>
+    result.choices
+      ?.find((choice) => choice.hash === infoHash)
+      ?.audio.toSorted()
+      .join(' '),
+  )
+  expect(audio).toEqual([
+    'de',
+    'de',
+    'de en ru',
+    'en ru',
+    'de en',
+    'de hi',
+    'de it',
+    'de',
+    'de',
+    'de',
+  ])
+})
+
 test('Without a cap, 4K comes first; a release that names no language is English', async () => {
   const ranked = await order({ language: 'en' })
   expect(ranked.slice(0, 4).map((c) => [c.resolution, c.seeds])).toEqual([
