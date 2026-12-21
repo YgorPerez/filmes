@@ -2,8 +2,9 @@ import { frameRate } from './frame-rate'
 // OpenSubtitles.com's REST API (map #1932, #1956), the second subtitle
 // source: the app's API key (`FILMES_OPENSUBTITLES_CHAVE`) and, when the
 // Casa linked one, its OpenSubtitles account. Searching is free; each
-// download costs the quota of the account, or the app key's anonymous one,
-// which is why every file is downloaded once and kept for every Casa.
+// download costs the quota of the account, or the app key's anonymous one.
+// Its terms let a file be kept only for the Casa that downloaded it (map
+// #2650), so each Casa downloads its own copy (index.ts).
 import { createHash } from 'node:crypto'
 import type {
   OpenSubtitlesAccount,
@@ -19,9 +20,6 @@ const API = 'https://api.opensubtitles.com/api/v1/'
 const AGENT = 'filmes v1.0'
 /** A login's token is good for a day; asked again a little before. */
 const TOKEN_AGE = 23 * 3600_000
-/** The Casa a file was found for, so its account pays the download; a
- * restart forgets it and the anonymous quota pays. */
-const FOUND_FOR_LIMIT = 2000
 
 const key = () => process.env.FILMES_OPENSUBTITLES_CHAVE
 
@@ -58,12 +56,10 @@ const tokenKey = (login: OpenSubtitlesLogin) =>
   login.username +
   '\0' +
   createHash('sha256').update(login.password).digest('base64url')
-const foundFor = new Map<string, LoginReader>()
 
-/** Forgets the tokens and who found what: for tests. */
+/** Forgets the tokens: for tests. */
 export function forgetOpenSubtitlesCom() {
   tokens.clear()
-  foundFor.clear()
 }
 
 async function logIn(login: OpenSubtitlesLogin, signal: AbortSignal) {
@@ -209,18 +205,8 @@ function ranked(
   return [{ offer, order, downloads: Number(a.download_count) || 0 }]
 }
 
-/** Notes the Casa that found a file, also from the cached lookup, so its
- * account pays the download. */
-export function foundBy(source: string, login: LoginReader) {
-  if (!source.startsWith('opensubtitles:')) return
-  foundFor.delete(source)
-  foundFor.set(source, login)
-  if (foundFor.size > FOUND_FOR_LIMIT)
-    foundFor.delete(foundFor.keys().next().value!)
-}
-
-async function session(source: string, signal: AbortSignal) {
-  const login = await foundFor.get(source)?.()
+async function session(reader: LoginReader | undefined, signal: AbortSignal) {
+  const login = await reader?.()
   if (!login) return null
   const known = tokens.get(tokenKey(login))
   if (known && known.until > Date.now()) return { login, ...known }
@@ -228,12 +214,13 @@ async function session(source: string, signal: AbortSignal) {
   return done === 'refused' ? null : { login, ...done }
 }
 
-/** The file's text: asks for a download link (the quota of the Casa that
- * found it, else the anonymous one) and fetches it. Null when the source
+/** The file's text: asks for a download link (the quota of the Casa's
+ * `login`, else the anonymous one) and fetches it. Null when the source
  * gives none (the quota ran out, the file is gone). */
 export async function downloadOpenSubtitles(
   source: string,
   signal: AbortSignal,
+  login?: LoginReader,
 ): Promise<string | null> {
   const file = Number(source.slice('opensubtitles:'.length))
   if (!key() || !Number.isInteger(file)) return null
@@ -244,7 +231,7 @@ export async function downloadOpenSubtitles(
       body: JSON.stringify({ file_id: file }),
       signal,
     })
-  const account = await session(source, signal).catch(() => null)
+  const account = await session(login, signal).catch(() => null)
   let reply = await ask(account?.token, account?.base)
   if (reply.status === 401 && account) {
     tokens.delete(account.login.username)

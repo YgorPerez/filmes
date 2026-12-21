@@ -2,10 +2,11 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-// The subtitles the server found and downloaded, shared by every Casa (map
-// #1932): the second Casa to play a file gets them without asking the source
-// again. Not user data, and never rebuilt: `FILMES_SUBTITLES_DB`, or
-// `subtitles.sqlite` beside users.sqlite, which outlives deploys. Without
+// The subtitles the server found and downloaded (map #1932): a file is
+// shared by every Casa, so the second Casa to play it gets it without asking
+// the source again, except an OpenSubtitles.com one, kept under an id of the
+// Casa's own (index.ts, map #2650). Not user data, and never rebuilt:
+// `FILMES_SUBTITLES_DB`, or `subtitles.sqlite` beside users.sqlite, which outlives deploys. Without
 // either (a checkout, a test), it lives in memory.
 
 const SCHEMA = `
@@ -31,10 +32,55 @@ export type SubtitleStore = {
   keepFile(id: string, vtt: string): void
 }
 
-export function subtitleStore(path = defaultPath()): SubtitleStore {
+/** The ids of the translations made from a file. */
+export type TranslationsOf = (id: string) => string[]
+
+/** OpenSubtitles.com's terms let a file, and a translation of it, be kept
+ * only for the Casa that downloaded it (map #2650). A store from before kept
+ * them for every Casa: they go, with what was aligned from them (sync.ts,
+ * local.ts). Once: `user_version` 1 says it ran. */
+function dropSharedOpenSubtitles(
+  db: DatabaseSync,
+  translationsOf: TranslationsOf,
+) {
+  const { user_version } = db.prepare('PRAGMA user_version').get() as {
+    user_version: number
+  }
+  if (user_version >= 1) return
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const rows = db
+      .prepare(
+        "SELECT id FROM subtitle_files WHERE source LIKE 'opensubtitles:%'",
+      )
+      .all() as { id: string }[]
+    const files = rows.map((row) => row.id)
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as { name: string }[]
+    const drops = [
+      db.prepare('DELETE FROM subtitle_files WHERE id = ?'),
+      ...['subtitle_syncs', 'subtitle_audio_syncs']
+        .filter((table) => tables.some((t) => t.name === table))
+        .map((table) => db.prepare(`DELETE FROM ${table} WHERE subtitle = ?`)),
+    ]
+    for (const id of [...files, ...files.flatMap(translationsOf)])
+      for (const drop of drops) drop.run(id)
+    db.exec('PRAGMA user_version = 1; COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export function subtitleStore(
+  path: string,
+  translationsOf: TranslationsOf,
+): SubtitleStore {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + SCHEMA)
+  dropSharedOpenSubtitles(db, translationsOf)
   const read = db.prepare(
     'SELECT found, fetched FROM subtitle_lookups WHERE query = ?',
   )

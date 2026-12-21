@@ -26,6 +26,8 @@ const answer = (name: string, status = 200) =>
 const LEON = { imdb: 'tt0110413', hash: '0123456789abcdef', size: 1000 }
 const GOODFELLAS = { imdb: 'tt0099685' }
 const BREAKING_BAD = { imdb: 'tt0903747', season: 2, episode: 3 }
+const A = 'casa-a'
+const B = 'casa-b'
 const LOGIN = { username: 'casa-do-bruno', password: 'fake-password' }
 const checkLogin = async (login: typeof LOGIN) =>
   (await openSubtitlesStatus(login, new AbortController().signal)).state
@@ -99,7 +101,7 @@ const hosts = (asked: Asked[]) => asked.map((a) => a.url.host)
 
 test('with no pt-BR on v3, OpenSubtitles.com answers: the file matched by its hash first, then pt-BR before pt', async () => {
   const asked = stub()
-  const found = await findSubtitles(LEON, 'pt-BR')
+  const found = await findSubtitles(LEON, 'pt-BR', { household: A })
   expect(found[0]).toMatchObject({
     provider: 'OpenSubtitles',
     release: 'Leon.1994.1080p.BluRay.x264',
@@ -127,14 +129,14 @@ test('with no pt-BR on v3, OpenSubtitles.com answers: the file matched by its ha
 
 test('a language v3 has is not asked anywhere else', async () => {
   const asked = stub()
-  expect(await findSubtitles(LEON, 'en')).toHaveLength(1)
+  expect(await findSubtitles(LEON, 'en', { household: A })).toHaveLength(1)
   expect(hosts(asked)).toEqual(['opensubtitles-v3.strem.io'])
 })
 
-test('the Casa login pays the OpenSubtitles.com download, and the file is never downloaded again by any Casa', async () => {
+test('the Casa login pays the OpenSubtitles.com download, and the same Casa gets its copy without downloading again', async () => {
   const asked = stub()
   const login = vi.fn<LoginReader>(async () => LOGIN)
-  const [first] = await findSubtitles(LEON, 'pt-BR', login)
+  const [first] = await findSubtitles(LEON, 'pt-BR', { household: A, login })
 
   const vtt = await subtitleFile(first!.id)
   expect(vtt).toBe(
@@ -151,9 +153,41 @@ test('the Casa login pays the OpenSubtitles.com download, and the file is never 
   )
 
   const before = asked.length
-  const [again] = await findSubtitles(LEON, 'pt-BR')
+  const [again] = await findSubtitles(LEON, 'pt-BR', { household: A })
   expect(again!.id).toBe(first!.id)
   expect(await subtitleFile(again!.id)).toBe(vtt)
+  expect(asked).toHaveLength(before)
+})
+
+test("another Casa asking for the same OpenSubtitles.com file downloads it again, on its own account, and never reads the first Casa's copy", async () => {
+  const asked = stub()
+  const [first] = await findSubtitles(LEON, 'pt-BR', { household: A })
+  await subtitleFile(first!.id)
+  const downloads = () =>
+    asked.filter((a) => a.url.pathname.endsWith('/download'))
+  expect(downloads()).toHaveLength(1)
+
+  const login = vi.fn<LoginReader>(async () => LOGIN)
+  const [theirs] = await findSubtitles(LEON, 'pt-BR', { household: B, login })
+  expect(theirs!.id).not.toBe(first!.id)
+  expect(await subtitleFile(theirs!.id)).toMatch(/^WEBVTT/)
+  expect(downloads()).toHaveLength(2)
+  expect(new Headers(downloads()[1]!.init?.headers).get('authorization')).toBe(
+    'Bearer fake-recorded-token',
+  )
+  expect(new Headers(downloads()[0]!.init?.headers).has('authorization')).toBe(
+    false,
+  )
+})
+
+test('a file from the other sources is still downloaded once for every Casa', async () => {
+  const asked = stub()
+  const [first] = await findSubtitles(GOODFELLAS, 'pt-BR', { household: A })
+  const vtt = await subtitleFile(first!.id)
+  const before = asked.length
+  const [theirs] = await findSubtitles(GOODFELLAS, 'pt-BR', { household: B })
+  expect(theirs!.id).toBe(first!.id)
+  expect(await subtitleFile(theirs!.id)).toBe(vtt)
   expect(asked).toHaveLength(before)
 })
 
@@ -170,7 +204,10 @@ test('a Casa that kept an old password for the same user never rides the token a
   })
   expect(await checkLogin(LOGIN)).toBe('active')
   const stale = { ...LOGIN, password: 'old-password' }
-  const [first] = await findSubtitles(LEON, 'pt-BR', async () => stale)
+  const [first] = await findSubtitles(LEON, 'pt-BR', {
+    household: A,
+    login: async () => stale,
+  })
 
   expect(await subtitleFile(first!.id)).toMatch(/^WEBVTT/)
   const download = asked.find((a) => a.url.pathname.endsWith('/download'))!
@@ -179,7 +216,7 @@ test('a Casa that kept an old password for the same user never rides the token a
 
 test('without a Casa login the download goes on the app key alone', async () => {
   const asked = stub()
-  const [first] = await findSubtitles(LEON, 'pt-BR')
+  const [first] = await findSubtitles(LEON, 'pt-BR', { household: A })
   expect(await subtitleFile(first!.id)).toMatch(/^WEBVTT/)
   const download = asked.find((a) => a.url.pathname.endsWith('/download'))!
   expect(new Headers(download.init?.headers).has('authorization')).toBe(false)
@@ -188,7 +225,7 @@ test('without a Casa login the download goes on the app key alone', async () => 
 
 test('with none on OpenSubtitles.com, Subdl answers, pt-BR first, and its ZIP in Windows-1252 becomes WebVTT', async () => {
   const asked = stub()
-  const found = await findSubtitles(GOODFELLAS, 'pt-BR')
+  const found = await findSubtitles(GOODFELLAS, 'pt-BR', { household: A })
   expect(found[0]).toMatchObject({
     provider: 'Subdl',
     release: 'Goodfellas.1990.REMASTERED.1080p.BluRay',
@@ -215,7 +252,7 @@ test('with none on OpenSubtitles.com, Subdl answers, pt-BR first, and its ZIP in
 
 test('with none on Subdl either, SubSource answers by the season: the episode named first, its file taken out of the season pack', async () => {
   const asked = stub()
-  const found = await findSubtitles(BREAKING_BAD, 'pt-BR')
+  const found = await findSubtitles(BREAKING_BAD, 'pt-BR', { household: A })
   expect(found[0]).toMatchObject({
     provider: 'SubSource',
     release: 'Breaking.Bad.S02E03.720p.BluRay',
@@ -248,7 +285,7 @@ test('a source without its key is skipped, and one that fails gives way to the n
       ? new Response(null, { status: 503 })
       : undefined,
   )
-  const found = await findSubtitles(BREAKING_BAD, 'pt-BR')
+  const found = await findSubtitles(BREAKING_BAD, 'pt-BR', { household: A })
   expect(found).toHaveLength(2)
   expect(hosts(asked)).not.toContain('api.opensubtitles.com')
   expect(hosts(asked)).toContain('api.subdl.com')

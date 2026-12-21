@@ -20,6 +20,7 @@ import {
   subtitleFile,
   type Subtitle,
   type SubtitleQuery,
+  openSubtitleStore,
 } from './index'
 import { releaseRatio } from './frame-rate'
 import { defaultPath } from './store'
@@ -88,7 +89,11 @@ function localStore(path: string) {
 }
 
 let shared: ReturnType<typeof localStore> | undefined
-const store = () => (shared ??= localStore(defaultPath()))
+const store = () => {
+  if (shared) return shared
+  openSubtitleStore()
+  return (shared = localStore(defaultPath()))
+}
 
 /** Starts from an empty store: for tests. */
 export function forgetLocal(path = ':memory:') {
