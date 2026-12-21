@@ -253,3 +253,117 @@ test('Sincronizar de novo aligns around the time it is asked from', async () => 
   // The kept alignment stays: asking again from the start gives the first.
   expect(spans((await servedSubtitle(subtitle!.id))!)).toEqual(first)
 })
+
+/** The episode of #2640: no hash, the file is KONTRAST's WEBRip. */
+const episode = {
+  imdb: 'tt27792190',
+  season: 1,
+  episode: 2,
+  release:
+    'Maxton.Hall.The.World.Between.Us.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv',
+}
+
+/** The addon by the title alone: pt-BR made for other releases, one for
+ * KONTRAST's on the reference timing, and English for another release. */
+function releases(
+  subtitles: {
+    url: string
+    lang: string
+    m?: string
+    movieReleaseName: string
+  }[],
+) {
+  const late = reference.map(({ start, end }) => ({
+    start: start + 4200,
+    end: end + 4200,
+  }))
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.pathname.startsWith('/subtitles/'))
+      return Response.json({ subtitles })
+    if (/-kontrast$/i.test(url.pathname)) return new Response(srt(reference))
+    return new Response(srt(late))
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
+
+const other = (lang: string, name: string) => ({
+  url: `https://subs.test/${lang}-${name}`,
+  lang,
+  m: 'i',
+  movieReleaseName: `Maxton.Hall.S01E02.${name}`,
+})
+
+test('without the hash, the subtitle of the same group and source ranks above the other title matches (#2640)', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-KILLERS'),
+    other('pob', '1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb'),
+    other('pob', '1080p.WEB.h264-kontrast'),
+    other('eng', '1080p.WEB.h264-kontrast'),
+  ])
+  const found = await findSubtitles(episode, 'pt-BR')
+  expect(found.map((s) => s.release)).toEqual([
+    'Maxton.Hall.S01E02.1080p.WEB.h264-kontrast',
+    'Maxton.Hall.S01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb',
+    'Maxton.Hall.S01E02.720p.HDTV.x264-KILLERS',
+  ])
+  // Without the file's release, in the addon's order.
+  const { release: _release, ...title } = episode
+  expect((await findSubtitles(title, 'pt-BR'))[0]!.release).toBe(
+    'Maxton.Hall.S01E02.720p.HDTV.x264-KILLERS',
+  )
+})
+
+test('without the hash, the best release match is the reference the others align to (#2640)', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-KILLERS'),
+    other('pob', '1080p.WEB.h264-kontrast'),
+  ])
+  const found = await syncedSubtitles(
+    episode,
+    await findSubtitles(episode, 'pt-BR'),
+  )
+  expect(found[0]).not.toHaveProperty('synced')
+  expect(found[1]).toMatchObject({ synced: true })
+  const vtt = (await servedSubtitle(found[1]!.id))!
+  expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
+})
+
+test('a release match in English serves as reference too, and none of another release does (#2640)', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-KILLERS'),
+    other('eng', '1080p.WEB.h264-KONTRAST'),
+  ])
+  const [aligned] = await syncedSubtitles(
+    episode,
+    await findSubtitles(episode, 'pt-BR'),
+  )
+  expect(spans((await servedSubtitle(aligned!.id))!)[0]!.start).toBe(
+    reference[0]!.start,
+  )
+  const elsewhere = {
+    ...episode,
+    release: 'Maxton.Hall.S01E02.2160p.BluRay-GRP',
+  }
+  const [unaligned] = await syncedSubtitles(
+    elsewhere,
+    await findSubtitles(elsewhere, 'pt-BR'),
+  )
+  expect(unaligned).not.toHaveProperty('synced')
+})
+
+test('a hash match still comes first and stays the reference over a release match (#2640)', async () => {
+  addon()
+  const withRelease = { ...film, release: 'Film.2014.1080p.WEB-GRP' }
+  const found = await findSubtitles(withRelease, 'en')
+  expect(found[0]!.match).toBe('hash')
+  const [subtitle] = await syncedSubtitles(
+    withRelease,
+    await findSubtitles(withRelease, 'pt-BR'),
+  )
+  expect(spans((await servedSubtitle(subtitle!.id))!)[0]!.start).toBe(
+    reference[0]!.start,
+  )
+})

@@ -1855,9 +1855,24 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
       expect.objectContaining({ match: 'imdb' }),
     ]),
   })
+  // Without the hash, the playing file's release ranks them (#2640): the
+  // subtitle of SiMPLE's release first, the reference the others align to.
+  const byRelease = await post('legendas', {
+    ...request,
+    release: 'Interstellar.2014.TS.x264-SiMPLE.mkv',
+  })
+  const ranked = (
+    (await byRelease.json()) as {
+      subtitles: { release?: string; synced?: true }[]
+    }
+  ).subtitles
+  expect(ranked[0]).toMatchObject({ release: 'HDCAM-CPG-TS.XViD-SiMPLE' })
+  expect(ranked[0]).not.toHaveProperty('synced')
+  expect(ranked[1]).toMatchObject({ synced: true })
   for (const wrong of [
     { hash: 'not-a-hash', size: 1 },
     { hash: file.hash },
+    { release: 7 },
     { language: 'tlh' },
     { season: 1, episode: 999.5 },
     { autosync: 'sim' },
