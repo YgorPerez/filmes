@@ -64,7 +64,8 @@
     "react-native": "npm:react-native-tvos@0.81.5-2",
     "react-native-web": "0.21.2",
     "tailwindcss": "^4.3.5",
-    "uniwind": "1.14.1"
+    "uniwind": "1.14.1",
+    "webtorrent": "^3.0.21"
   },
   "devDependencies": {
     "@babel/core": "^7.28.0",

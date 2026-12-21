@@ -2254,6 +2254,7 @@ function sourceOptions(body: Record<string, unknown>) {
     browser: body.browser === true,
     remux: body.remux === true,
     torrents: body.torrents === true,
+    webTorrents: body.webTorrents === true,
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
   }
@@ -2296,8 +2297,10 @@ async function independentPlayback(
 
 /** A Casa without Real-Debrid. A device with its own torrent engine (it says
  * `torrents`) gets the torrent to play, with the trackers that spare it the
- * DHT wait; any other gets the ranked torrents for "Trocar fonte" and the
- * hand-off to the app. */
+ * DHT wait; a browser that plays torrents itself (`webTorrents`, #2573) gets
+ * one with a secure WebSocket tracker, which reaches its WebRTC peers; any
+ * other, or that browser once none is left, gets the ranked torrents for
+ * "Trocar fonte" and the hand-off to the app. */
 async function torrentPlayback(
   engine: Engine,
   request: PlaybackRequest,
@@ -2315,8 +2318,14 @@ async function torrentPlayback(
   if (options.refresh)
     return response(playbackOptions(choices, body, undefined))
   if (!choices.length) return response({ error: 'no_source' }, 404)
-  if (!options.torrents) return torrentList(choices, debrid)
-  const eligible = choices.filter((c) => compatibleTorrent(c, request, options))
+  if (!options.torrents && !options.webTorrents)
+    return torrentList(choices, debrid)
+  const eligible = choices.filter(
+    (c) =>
+      (options.torrents || c.webTrackers?.length) &&
+      compatibleTorrent(c, request, options),
+  )
+  if (!options.torrents && !eligible.length) return torrentList(choices, debrid)
   preferFile(eligible, options.preferredFile, playbackFile)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
@@ -2342,11 +2351,18 @@ function torrentDetails(
 ) {
   return {
     fileId: options.failedFiles && playbackFile(selected),
-    torrent: {
-      infoHash: selected.hash,
-      fileIdx: selected.index,
-      trackers: selected.trackers ?? [],
-    },
+    torrent: options.torrents
+      ? {
+          infoHash: selected.hash,
+          fileIdx: selected.index,
+          trackers: selected.trackers ?? [],
+        }
+      : {
+          infoHash: selected.hash,
+          fileIdx: selected.index,
+          webTrackers: selected.webTrackers,
+          webSeeds: selected.webSeeds ?? [],
+        },
     next: selected.next,
     audio: selected.audio,
     title,

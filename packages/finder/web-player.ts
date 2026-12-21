@@ -48,6 +48,11 @@ import {
   type SeekThumbnail,
 } from './local-service'
 import {
+  browserTorrents,
+  openBrowserTorrent,
+  type BrowserTorrent,
+} from './browser-torrent'
+import {
   chooseSubtitle,
   languageName,
   languageBase as language,
@@ -2118,6 +2123,18 @@ function useEngineService() {
     opened.current.set(url, () => closeLocal(local, source))
     return url
   }
+  /** A torrent in this browser (#2573), its peers kept, as an engine's
+   * source is, until a replacement plays or she leaves. */
+  async function openBrowser(torrent: BrowserTorrent, signal: AbortSignal) {
+    const played = await openBrowserTorrent(torrent, signal)
+    if (signal.aborted) {
+      played.close()
+      signal.throwIfAborted()
+    }
+    opened.current.get(played.url)?.()
+    opened.current.set(played.url, played.close)
+    return played.url
+  }
   function activate(url?: string) {
     for (const [other, close] of opened.current)
       if (other !== url) {
@@ -2125,7 +2142,7 @@ function useEngineService() {
         opened.current.delete(other)
       }
   }
-  return { find, open, activate }
+  return { find, open, openBrowser, activate }
 }
 
 type Advance = {
@@ -2323,17 +2340,23 @@ function useLocalEngine(props: FilmPlayerProps) {
     const local = torrentOnly.current ? await engine.find() : null
     if (local) return playTorrent(local, from, cap, recovery)
     try {
-      const chosen = await request<Source & { remux?: boolean }>(
+      const chosen = await request<
+        Source & { remux?: boolean; torrent?: BrowserTorrent }
+      >(
         {
           ...options(cap),
           from,
           browser: true,
           // Sources beside the Casa's debrid when it refuses (#2568).
           independent: true,
+          // A torrent this browser plays itself (#2573).
+          webTorrents: browserTorrents() || undefined,
           remux: remux || undefined,
         },
         recovery,
       )
+      const { torrent, ...found } = chosen
+      if (torrent) return inBrowser(found, torrent, from, cap, recovery)
       return remuxed(chosen, recovery.signal)
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
@@ -2383,6 +2406,45 @@ function useLocalEngine(props: FilmPlayerProps) {
         remaining:
           chosen.remaining ??
           chosen.sources.filter((n) => n > chosen.next).length,
+        reason: 'no_source',
+      })
+    }
+  }
+  /** A torrent the server chose for this browser: the Motor on this
+   * computer plays it when there is one, else this page, through its WebRTC
+   * peers. Peers that never answer move on to the next such torrent; with
+   * none left, or a torrent she chose, the title goes to the app. */
+  async function inBrowser(
+    chosen: Source,
+    torrent: BrowserTorrent,
+    from: number,
+    cap: number,
+    recovery: RecoveryOptions,
+  ): Promise<Source> {
+    const local = await engine.find()
+    if (local) {
+      torrentOnly.current = true
+      return playTorrent(local, from, cap, recovery)
+    }
+    try {
+      const url = await engine.openBrowser(torrent, recovery.signal)
+      // Its address is this page's: never handed to another player.
+      return { ...chosen, url, local: true }
+    } catch (error) {
+      recovery.signal.throwIfAborted()
+      if (!(error instanceof TorrentUnavailable)) throw error
+      const remaining =
+        chosen.remaining ?? chosen.sources.filter((n) => n > chosen.next).length
+      if (recovery.manual || remaining <= 0)
+        // The server answers with the torrents to hand off (TorrentOnly).
+        return request<Source>(
+          { ...options(cap), from, browser: true, independent: true },
+          recovery,
+        )
+      throw new AdvanceSource({
+        fileId: chosen.fileId ?? String(chosen.next),
+        next: chosen.next,
+        remaining,
         reason: 'no_source',
       })
     }
