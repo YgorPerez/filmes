@@ -314,18 +314,15 @@ export function compatibleTorrent(
     manual,
     requestedAudio,
     expectedFile,
-    browser,
-    remux,
   }: SourceOptions,
 ) {
   return (
     (!manual || source.next === media.from + 1) &&
     (!expectedFile || playbackFile(source) === expectedFile) &&
     (!requestedAudio ||
-      ((!browser || remux || browserPlays(source)) &&
-        source.audio.some(
-          (tag) => languageBase(tag) === languageBase(requestedAudio),
-        ))) &&
+      source.audio.some(
+        (tag) => languageBase(tag) === languageBase(requestedAudio),
+      )) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution) &&
     untried(source.next, media.from, failedFiles, playbackFile(source))
