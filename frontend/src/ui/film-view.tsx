@@ -2420,6 +2420,18 @@ function playerDetails(
   }
 }
 
+/** In place of Assistir, when none of her Casas may play (#2610). */
+const PLAYBACK_OFF = 'A reprodução não está liberada nas suas Casas.'
+
+/** Assistir, or why none of her Casas plays the film. */
+function FilmWatch({ page, paged }: { page: FilmPage; paged: boolean }) {
+  return page.viewer?.playbackOff && page.kind === 'film' ? (
+    <p className="text-meta text-ink-2">{PLAYBACK_OFF}</p>
+  ) : (
+    <FilmPlayback page={page} paged={paged} />
+  )
+}
+
 /** `paged` is a film's own page (an address to share), where Assistir takes the column's width. */
 function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
   const { viewer } = page
@@ -2506,7 +2518,7 @@ function FilmView({
           title={page.title}
         />
       )}
-      <FilmPlayback page={page} paged={pageAddress.film !== undefined} />
+      <FilmWatch page={page} paged={pageAddress.film !== undefined} />
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>

@@ -16,6 +16,7 @@ import {
   snap,
   tab,
   test,
+  pastSignUpStep,
 } from './support'
 import { metaOf } from './link-preview-tags'
 
@@ -128,6 +129,7 @@ test('a visitor opens Hoje without taste, and Entrar brings her back', async ({
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await expect(page).toHaveURL(/\/$/)
   await expect(
     page.getByRole('heading', { name: 'O que vai ser hoje?' }),

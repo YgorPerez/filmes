@@ -7,6 +7,27 @@ export const shownSubtitle = (video: Locator) =>
       Array.from(v.textTracks).find((t) => t.mode === 'showing')?.language,
   )
 
+/** Answers the page's own position writes in the document, so a synthetic
+ * position (a seek past the clip's end, a gap) never reaches Bruno's saved
+ * progress, which the other tests and the other project read. A keepalive
+ * can outlive Playwright's routes, hence the override of `fetch`. */
+export function keepPositionsInPage(page: Page) {
+  return page.addInitScript(() => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (input === '/api/tv/posicao' && typeof init?.body === 'string') {
+        const { position, revisions } = JSON.parse(init.body) as {
+          position?: number
+          revisions: unknown
+        }
+        if (position !== undefined)
+          return Response.json({ position, revisions })
+      }
+      return request(input, init)
+    }
+  })
+}
+
 /** Holds the next source lookup until the returned function lets it go. */
 export async function holdResolver(page: Page) {
   let answer = () => {}

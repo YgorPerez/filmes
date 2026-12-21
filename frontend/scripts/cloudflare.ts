@@ -20,6 +20,16 @@
 // first and changes only what differs, so a second run changes nothing.
 // Other cache rules in the zone stay as they are.
 //
+// Email Routing (#2592): `privacidade@temestudo.cloud`, the address the
+// privacy policy and the terms publish, forwards to the Owner's mailbox,
+// which `.env.deploy` gives in PRIVACY_FORWARD_TO and the output never
+// prints. Email Routing takes the root's MX, so another MX on the root is
+// removed; an SPF on the root stops the run, to be merged by hand. Records on
+// subdomains (`rsend.temestudo.cloud`, Resend's) stay as they are, and so do
+// the zone's other routing rules. Cloudflare e-mails the mailbox a link to
+// confirm it, which `cloudflare-email-wizard.sh` walks the Owner through, and
+// forwards only to a confirmed mailbox: the rule goes in on the first run after.
+//
 // `ips` prints `../nginx/cloudflare-ips.conf` from Cloudflare's published
 // ranges, without the token.
 //
@@ -46,6 +56,10 @@ export const PROXIED_HOSTS: ReadonlySet<string> = new Set([
   `stats.${ZONE}`,
 ])
 export const TOKEN_VARIABLE = 'CLOUDFLARE_API_TOKEN'
+/** The Owner's mailbox, private: never in the repository nor the output. */
+export const FORWARD_VARIABLE = 'PRIVACY_FORWARD_TO'
+/** The data-subject and takedown address the legal pages publish. */
+const PRIVACY_ADDRESS = `privacidade@${ZONE}`
 
 const USAGE = `Usage: ${TOKEN_VARIABLE}=… pnpm cloudflare [--apply] | pnpm cloudflare ips`
 
@@ -136,7 +150,7 @@ function cloudflareApi(token: string, fetcher: typeof fetch): Api {
 }
 
 type Change = { what: string; apply: () => Promise<unknown> }
-type Plan = { ok: string[]; changes: Change[] }
+type Plan = { ok: string[]; skipped: string[]; changes: Change[] }
 
 type Setting = { value: unknown; editable?: boolean }
 type DnsRecord = {
@@ -145,17 +159,20 @@ type DnsRecord = {
   type: string
   proxied?: boolean
   proxiable?: boolean
+  content?: string
 }
 type Rule = Partial<CacheRule> & { id?: string }
 
-async function zoneId(api: Api) {
-  const zones = (await api('GET', `/zones?name=${ZONE}`)) as { id: string }[]
+type Zone = { id: string; account?: { id?: string } }
+
+async function findZone(api: Api) {
+  const zones = (await api('GET', `/zones?name=${ZONE}`)) as Zone[]
   const [zone] = zones
   if (!zone)
     throw new Error(
       `The token does not see the zone ${ZONE}: it needs Zone Read on it.`,
     )
-  return zone.id
+  return zone
 }
 
 /** A setting as the zone has it; null when Cloudflare no longer has its
@@ -197,11 +214,12 @@ async function settingsPlan(api: Api, zone: string, plan: Plan) {
   })
 }
 
-async function dnsPlan(api: Api, zone: string, plan: Plan) {
-  const records = (await api(
-    'GET',
-    `/zones/${zone}/dns_records?per_page=5000`,
-  )) as DnsRecord[]
+async function dnsPlan(
+  api: Api,
+  zone: string,
+  plan: Plan,
+  records: DnsRecord[],
+) {
   if (
     !records.some(
       (r) => r.name === HOST && (r.type === 'A' || r.type === 'AAAA'),
@@ -274,13 +292,155 @@ async function cachePlan(api: Api, zone: string, plan: Plan) {
   })
 }
 
+type EmailRule = {
+  id?: string
+  matchers?: { field?: string; value?: string }[]
+  actions?: unknown
+  enabled?: boolean
+}
+
+const CLOUDFLARE_MX = /\.mx\.cloudflare\.net\.?$/
+
+/** The rule that forwards the privacy address to the mailbox. */
+const privacyRule = (mailbox: string) => ({
+  name: 'filmes: privacy address',
+  matchers: [{ type: 'literal', field: 'to', value: PRIVACY_ADDRESS }],
+  actions: [{ type: 'forward', value: [mailbox] }],
+  enabled: true,
+})
+
+const isPrivacyRule = (rule: EmailRule) =>
+  (rule.matchers ?? []).some(
+    (m) => m.field === 'to' && m.value?.toLowerCase() === PRIVACY_ADDRESS,
+  )
+
+/** Email Routing on: another MX on the root goes, Cloudflare adds its own. */
+async function routingPlan(
+  api: Api,
+  zone: string,
+  plan: Plan,
+  records: DnsRecord[],
+) {
+  const routing = (await api('GET', `/zones/${zone}/email/routing`)) as {
+    enabled?: boolean
+    status?: string
+  }
+  if (routing.enabled && routing.status === 'ready') {
+    plan.ok.push('email routing: on')
+    return
+  }
+  const root = records.filter((r) => r.name === ZONE)
+  if (root.some((r) => r.type === 'TXT' && /^"?v=spf1/.test(r.content ?? '')))
+    throw new Error(
+      `There is an SPF record on ${ZONE}, and Email Routing adds its own: merge \`include:_spf.mx.cloudflare.net\` into it by hand first.`,
+    )
+  for (const mx of root.filter(
+    (r) => r.type === 'MX' && !CLOUDFLARE_MX.test(r.content ?? ''),
+  ))
+    plan.changes.push({
+      what: `MX ${ZONE} ${mx.content}: remove, Email Routing takes the root MX`,
+      apply: () => api('DELETE', `/zones/${zone}/dns_records/${mx.id}`),
+    })
+  plan.changes.push({
+    what: 'email routing: enable',
+    // The root takes no `name`: Cloudflare refuses its own name with 2007,
+    // "must be a subdomain" (#2592).
+    apply: () => api('POST', `/zones/${zone}/email/routing/dns`, {}),
+  })
+}
+
+/** The mailbox as a destination of the account, which Cloudflare has the
+ * Owner confirm by e-mail; whether it is confirmed. */
+async function destinationPlan(
+  api: Api,
+  zone: Zone,
+  plan: Plan,
+  mailbox: string,
+) {
+  const account = zone.account?.id
+  if (!account) throw new Error(`Cloudflare gave no account for ${ZONE}.`)
+  const path = `/accounts/${account}/email/routing/addresses`
+  const addresses = (await api('GET', `${path}?per_page=50`)) as {
+    email?: string
+    verified?: string | null
+  }[]
+  const found = addresses.find(
+    (a) => a.email?.toLowerCase() === mailbox.toLowerCase(),
+  )
+  const label = `email destination ${FORWARD_VARIABLE}`
+  if (!found)
+    plan.changes.push({
+      what: `${label}: add, Cloudflare e-mails it a link to confirm`,
+      apply: () => api('POST', path, { email: mailbox }),
+    })
+  else if (found.verified) plan.ok.push(`${label}: confirmed`)
+  else
+    plan.ok.push(
+      `${label}: waiting for the Owner to confirm Cloudflare's e-mail (cloudflare-email-wizard.sh)`,
+    )
+  return Boolean(found?.verified)
+}
+
+/** The privacy rule; the zone's other rules stay as they are. Cloudflare
+ * refuses a rule to an unconfirmed destination (2054), so until the Owner
+ * confirms it the rule waits, and a later run adds it (#2592). */
+async function rulePlan(
+  api: Api,
+  zone: string,
+  plan: Plan,
+  mailbox: string,
+  confirmed: boolean,
+) {
+  const path = `/zones/${zone}/email/routing/rules`
+  const rules = (await api('GET', `${path}?per_page=50`)) as EmailRule[]
+  const current = rules.find(isPrivacyRule)
+  const { name: _, ...wanted } = privacyRule(mailbox)
+  const label = `email rule ${PRIVACY_ADDRESS} → ${FORWARD_VARIABLE}`
+  const matches =
+    current &&
+    same(
+      {
+        matchers: current.matchers,
+        actions: current.actions,
+        enabled: current.enabled,
+      },
+      wanted,
+    )
+  if (matches) plan.ok.push(label)
+  else if (!confirmed)
+    plan.skipped.push(`${label}: waiting for the destination to be confirmed`)
+  else if (!current)
+    plan.changes.push({
+      what: `${label}: add`,
+      apply: () => api('POST', path, privacyRule(mailbox)),
+    })
+  else
+    plan.changes.push({
+      what: `${label}: change`,
+      apply: () => api('PUT', `${path}/${current.id}`, privacyRule(mailbox)),
+    })
+}
+
 /** What differs from filmes' state, each with the call that fixes it. */
-async function zonePlan(api: Api): Promise<Plan> {
-  const zone = await zoneId(api)
-  const plan: Plan = { ok: [], changes: [] }
-  await settingsPlan(api, zone, plan)
-  await dnsPlan(api, zone, plan)
-  await cachePlan(api, zone, plan)
+async function zonePlan(api: Api, mailbox: string | undefined) {
+  const zone = await findZone(api)
+  const plan: Plan = { ok: [], skipped: [], changes: [] }
+  const records = (await api(
+    'GET',
+    `/zones/${zone.id}/dns_records?per_page=5000`,
+  )) as DnsRecord[]
+  await settingsPlan(api, zone.id, plan)
+  await dnsPlan(api, zone.id, plan, records)
+  await cachePlan(api, zone.id, plan)
+  if (!mailbox) {
+    plan.skipped.push(
+      `email routing: ${FORWARD_VARIABLE} is not set (cloudflare-email-wizard.sh)`,
+    )
+    return plan
+  }
+  await routingPlan(api, zone.id, plan, records)
+  const confirmed = await destinationPlan(api, zone, plan, mailbox)
+  await rulePlan(api, zone.id, plan, mailbox, confirmed)
   return plan
 }
 
@@ -345,16 +505,47 @@ export async function runCommand({ argv, env, fetch: fetcher, say }: Io) {
     throw new Error(
       `${TOKEN_VARIABLE} is missing: run frontend/scripts/cloudflare-wizard.sh, then \`set -a; . ./.env.deploy; set +a\`.\n${USAGE}`,
     )
-  const api = cloudflareApi(token, fetcher)
-  const plan = await zonePlan(api)
+  const mailbox = env[FORWARD_VARIABLE]?.trim() || undefined
+  try {
+    await planAndApply(
+      cloudflareApi(token, fetcher),
+      mailbox,
+      values.apply,
+      say,
+    )
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    const hint =
+      error instanceof CloudflareError &&
+      error.status === 403 &&
+      error.message.includes('/email/routing')
+        ? "\nThe token lacks Email Routing's permissions: run frontend/scripts/cloudflare-email-wizard.sh."
+        : ''
+    // Cloudflare may echo the mailbox in an error: the output never has it.
+    const message = mailbox
+      ? error.message.replaceAll(mailbox, `$${FORWARD_VARIABLE}`)
+      : error.message
+    if (!hint && message === error.message) throw error
+    throw new Error(message + hint)
+  }
+}
+
+async function planAndApply(
+  api: Api,
+  mailbox: string | undefined,
+  apply: boolean | undefined,
+  say: (line: string) => void,
+) {
+  const plan = await zonePlan(api, mailbox)
   for (const line of plan.ok) say(`  ok      ${line}`)
+  for (const line of plan.skipped) say(`  skip    ${line}`)
   for (const change of plan.changes)
-    say(`  ${values.apply ? 'change ' : 'would  '} ${change.what}`)
+    say(`  ${apply ? 'change ' : 'would  '} ${change.what}`)
   if (!plan.changes.length) {
     say(`${ZONE}: nothing to change.`)
     return
   }
-  if (!values.apply) {
+  if (!apply) {
     say(
       `Dry run: nothing changed. \`pnpm cloudflare --apply\` makes the ${plan.changes.length} change(s).`,
     )

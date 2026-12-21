@@ -2,11 +2,11 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import {
   makeEngine,
   setProfilePublic,
-  signIn,
   type Engine,
   type RunOptions,
 } from '@filmes/engine'
 import { suiteFixture } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { Route as DefaultCard } from '#/routes/cartao/finder[.]jpg'
@@ -47,7 +47,7 @@ const RESENHA = 'O farol apaga no fim e ela morre.'
 const fixture = suiteFixture(async (copy) => {
   const as = async (sub: string, name: string): Promise<RunOptions> => {
     const result = await copy.ok(
-      signIn({ sub, email: `${sub}@example.org`, name }),
+      signedUp({ sub, email: `${sub}@example.org`, name }),
     )
     if (result.kind !== 'account') throw new Error('no account')
     return { account: result.account, owner: result.login.person }

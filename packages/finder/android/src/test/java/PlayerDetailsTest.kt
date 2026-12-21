@@ -14,14 +14,14 @@ import org.robolectric.annotation.Config
 class PlayerDetailsTest {
     private val sourceDetails = JSONArray("""[
         {"next":1,"resolution":1080,"release":"Interestelar.2014.1080p.BluRay.x264","codec":"H.264","size":2995739771,
-         "audio":["pt-BR","en"],"channels":"5.1","addons":["torrentio"],"site":"Comando"},
+         "audio":["pt-BR","en"],"channels":"5.1","addons":["torrentio"]},
         {"next":2,"resolution":2160,"release":"Interstellar.2014.2160p.REMUX.HDR10.DV.H265","codec":"HEVC",
          "hdr":["DV","HDR10"],"size":95100000000,"audio":["en"],"addons":["torrentio","mediafusion"]}]""")
 
     @Test fun detalhesTellsTheSourceInPlayPictureSizeProviderReleaseAndAudio() {
         assertEquals(PlayingDetails("Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion",
             "Interstellar.2014.2160p.REMUX.HDR10.DV.H265", "Inglês"), playingDetails(sourceDetails, 2))
-        assertEquals(PlayingDetails("Fonte 1 · 1080p · H.264 · 2,8 GB", "Torrentio · Comando",
+        assertEquals(PlayingDetails("Fonte 1 · 1080p · H.264 · 2,8 GB", "Torrentio",
             "Interestelar.2014.1080p.BluRay.x264", "Português e Inglês 5.1"), playingDetails(sourceDetails, 1))
     }
 

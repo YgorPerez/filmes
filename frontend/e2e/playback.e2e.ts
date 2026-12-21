@@ -1,5 +1,6 @@
 import {
   holdResolver,
+  keepPositionsInPage,
   shownSubtitle,
   stubAudioTracks,
 } from './playback-support'
@@ -33,6 +34,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  playbackTermsOf,
   ownOwner,
   reactHydrated,
   expectTouchTarget,
@@ -184,6 +186,33 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   await expect(
     page.getByRole('button', { name: 'Continuar de 0:18' }),
   ).toBeVisible()
+})
+
+test('the first play asks the Termos de reprodução: Agora não plays nothing, Aceito plays the same film', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  playbackTermsOf('bruno', null)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de \d+:\d{2})$/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const terms = page.getByRole('dialog', { name: 'Antes de assistir' })
+  await expect(terms).toContainText('só o que você tem direito de assistir')
+  await snap(page, info, 'playback-terms')
+  await terms.getByRole('button', { name: 'Agora não' }).click()
+  await expect(terms).toBeHidden()
+  await expect(page.locator('video')).toHaveCount(0)
+
+  await start.click()
+  await terms.getByRole('button', { name: 'Aceito' }).click()
+  await expect(terms).toBeHidden()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
 })
 
 test.describe('navigation during playback', () => {
@@ -362,9 +391,7 @@ const SOURCE_DETAILS = [
     size: 2_995_739_771,
     audio: ['pt-BR', 'en'],
     channels: '5.1',
-    seeds: 31,
     addons: ['torrentio'],
-    site: 'Comando',
   },
   {
     next: 2,
@@ -376,7 +403,6 @@ const SOURCE_DETAILS = [
     size: 95_100_000_000,
     audio: ['en', 'pt-BR'],
     channels: '7.1',
-    seeds: 24,
     addons: ['torrentio', 'mediafusion'],
   },
 ]
@@ -435,11 +461,11 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
   await expect(best).toHaveAccessibleName(
-    /^Fonte 1 H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
+    /^Fonte 1 H\.264 2,8 GB PT-BR · EN 5\.1 Torrentio.*recomendada · em reprodução$/,
   )
   await expect(panel.getByText(SOURCE_DETAILS[0].release)).toBeVisible()
   await expect(uhd).toHaveAccessibleName(
-    /^Fonte 2 HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
+    /^Fonte 2 HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 Torrentio \+ MediaFusion/,
   )
   await uhd.click()
   // The switch is told over the picture (#2097).
@@ -2723,22 +2749,8 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
 }, info) => {
   await loginAsBruno(page)
   await page.clock.install()
-  // A keepalive can outlive Playwright's routes. Intercept the synthetic
-  // gap's writes in the document so they never reach Bruno's shared history.
-  await page.addInitScript(() => {
-    const request = window.fetch.bind(window)
-    window.fetch = async (input, init) => {
-      if (input === '/api/tv/posicao' && typeof init?.body === 'string') {
-        const { position, revisions } = JSON.parse(init.body) as {
-          position?: number
-          revisions: unknown
-        }
-        if (position !== undefined)
-          return Response.json({ position, revisions })
-      }
-      return request(input, init)
-    }
-  })
+  // The synthetic gap's writes never reach Bruno's shared history.
+  await keepPositionsInPage(page)
   await page.route('**/api/tv/resolver', async (route) => {
     const response = await route.fetch()
     const json = await response.json()
@@ -2992,7 +3004,6 @@ async function torrentOnlyCasa(page: Page) {
             next: 1,
             magnet: 'magnet:?xt=urn:btih:' + hash,
             resolution: 1080,
-            seeds: 30,
             audio: ['pt-BR'],
             filename: 'As.Horas.Lentas.2021.1080p.mkv',
           },
@@ -3092,7 +3103,6 @@ test('when the Casa’s debrid refuses, the web asks for independent sources and
             next: 1,
             magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
             resolution: 1080,
-            seeds: 30,
             audio: ['pt-BR'],
             filename: 'Mare.Baixa.2015.1080p.mkv',
           },

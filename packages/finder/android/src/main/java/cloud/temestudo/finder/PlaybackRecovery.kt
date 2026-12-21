@@ -17,6 +17,7 @@ internal object PlaybackRecovery {
         "retry" to "Tentar novamente",
         "casa" to "Abrir a Casa",
         "signin" to "Entrar de novo",
+        "terms" to "Ver os termos",
     )
 
     /** Where she stopped could not be read: the play waits, and from the start it saves nothing. */
@@ -42,6 +43,8 @@ internal object PlaybackRecovery {
         "age_rating" to "rules",
         "unauthorized" to "session",
         "locked" to "profile",
+        "playback_off" to "playback",
+        "playback_terms" to "playback",
         "busy" to "server",
         "unavailable" to "server",
         "gateway_error" to "server",
@@ -66,6 +69,8 @@ internal object PlaybackRecovery {
         "age_rating" to ("Este título passa da classificação do perfil infantil." to emptyList()),
         "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to listOf("signin")),
         "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
+        "playback_off" to ("A reprodução não está liberada nesta Casa." to emptyList()),
+        "playback_terms" to ("Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho." to listOf("terms")),
         "busy" to ("Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente." to listOf("retry")),
         "unavailable" to ("O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos." to listOf("retry")),
         "gateway_error" to ("Não foi possível obter a fonte agora. Tente novamente." to listOf("retry")),
