@@ -68,7 +68,12 @@ import {
   feedbackPath,
   sessionPath,
 } from '#/content/paths'
-import { currentOwner, type Owner, authFromEnvironment } from './owners'
+import {
+  currentOwner,
+  currentRightsHolder,
+  type Owner,
+  authFromEnvironment,
+} from './owners'
 import {
   appEngine,
   logEngineError,
@@ -1384,9 +1389,10 @@ async function myDataDownload(
 }
 
 /** The app's download: the logged-in Dono and her Conta, the process's
- * engine. */
+ * engine. Her right (LGPD art. 18): a Conta that has not given the sign-up
+ * step downloads it too (#2534). */
 export const serveMyData = async (request: Request) => {
-  const owner = await currentOwner(request)
+  const owner = await currentRightsHolder(request)
   return myDataDownload(owner, requestAccount(), myDataFromEngine(appEngine()))
 }
 

@@ -187,6 +187,7 @@ import { ViewingChoices } from './viewing-choices'
 import { TellSession } from './tell-session'
 import { SessionScreen } from './session-screen'
 import { InvitationScreen, useInvitation } from './invitation-screen'
+import { PlaybackTermsScreen, usePlaybackTerms } from './playback-terms-screen'
 import { SessionsScreen } from './sessions-screen'
 import { afterFilm, viewerSessions, type SessionAccess } from './session-access'
 import { TitleSections } from './title-sections'
@@ -220,15 +221,21 @@ async function network(action: string, body?: Record<string, unknown>) {
     await device.call(action, body ? JSON.stringify(body) : null),
   )
 }
+/** The native player, with the play's JSON. */
+const openPlayer = (body: string) => device.view(body)
+/** The step of a failed play that asks the Termos de reprodução (#2611), with
+ * the play's household and attendees after it, from the native player. */
+const TERMS_RECOVERY = 'terms '
 /** A title a link opened: the player, and what kept it from opening. The
  * link is spent unless a Continuar no app waits for the right profile. */
 function showViewing(
   opened: Awaited<ReturnType<typeof targetViewing>>,
   spend: () => void,
+  watch: (body: string) => void,
 ) {
   if (!opened.keep) spend()
   if (opened.notice) Alert.alert(opened.notice)
-  if (opened.viewing) device.view(JSON.stringify(opened.viewing))
+  if (opened.viewing) watch(JSON.stringify(opened.viewing))
   else if (!opened.notice)
     Alert.alert('Não foi possível encontrar esse episódio.')
 }
@@ -443,6 +450,8 @@ function DeviceQuality() {
   )
 }
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
+/** What a Casa an admin has not let play shows in place of the play action (#2610). */
+const PLAYBACK_OFF = 'A reprodução não está liberada nesta Casa.'
 type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
 type SessionsScreen = {
   kind: 'sessions'
@@ -524,6 +533,8 @@ type Screen =
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
       target: boolean
+      /** The Casa plays nothing (#2610): no play action, no download. */
+      playback?: false
       viewers: Profile[]
       chooser: Profile
       profiles: Profile[]
@@ -585,11 +596,18 @@ function PhoneRemote({
   household,
   person,
   viewer,
+  closed,
+  beforeCast,
 }: {
   onHome: () => void
   downloads: () => void
   inDownloads: boolean
   film?: Film
+  /** The Casa plays nothing (#2610): no "Assistir na TV". */
+  closed?: boolean
+  /** Asks her the Termos de reprodução (#2611) on the phone, when she has
+   * not accepted them, before the TV plays as her. */
+  beforeCast: (cast: () => void) => void
   household: string
   person: string
   viewer: string
@@ -707,9 +725,11 @@ function PhoneRemote({
               </Text>
             )}
             {frame.type === 'ready' &&
-              (film ? (
+              (closed ? (
+                <Text className={label}>{PLAYBACK_OFF}</Text>
+              ) : film ? (
                 action('Assistir na TV · ' + film.title, () =>
-                  remote.cast({ film: film.id }),
+                  beforeCast(() => remote.cast({ film: film.id })),
                 )
               ) : (
                 <Text className={label}>
@@ -1241,6 +1261,22 @@ function Finder() {
       }),
     [lastShelf],
   )
+  const playbackTerms = usePlaybackTerms(openPlayer, client.acceptPlaybackTerms)
+  const { watch, known: knownTerms, ask: askPlaybackTerms } = playbackTerms
+  /** The play the player gave back for the terms: who played, asked with
+   * the pending list read again. */
+  const askTerms = useCallback(
+    async (played: string) => {
+      const { household: casa, attendees } = JSON.parse(played) as {
+        household: string
+        attendees: string[]
+      }
+      const next = await home().catch(() => undefined)
+      if (next?.kind === 'profiles') knownTerms(next.playbackTerms)
+      askPlaybackTerms(casa, attendees, () => undefined)
+    },
+    [knownTerms, askPlaybackTerms],
+  )
   const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
   useEffect(() => {
     if (!recovery) return
@@ -1388,33 +1424,41 @@ function Finder() {
     Platform.isTV,
   )
   /** A phone remembers only the chooser. Its group lives in the open shell. */
-  const openViewers = useCallback(async function openViewers(
-    home: ProfilesHome,
-    viewers: Profile[],
-    chooser: Profile,
-  ): Promise<ShelfScreen> {
-    void client
-      .remember(
-        home.household,
-        device.television ? viewers : [chooser],
+  const openViewers = useCallback(
+    async function openViewers(
+      home: ProfilesHome,
+      viewers: Profile[],
+      chooser: Profile,
+    ): Promise<ShelfScreen> {
+      void client
+        .remember(
+          home.household,
+          device.television ? viewers : [chooser],
+          chooser,
+        )
+        .catch(() => undefined)
+      setHousehold(home.household)
+      knownTerms(home.playbackTerms)
+      setSelected(undefined)
+      return {
+        kind: 'shelf',
+        household: home.household,
+        ...(await recoveringShelves<ShelfData>(
+          () => shelfFor(viewers, chooser),
+          {
+            title: '',
+            films: [],
+          },
+        )),
+        target: home.target,
+        ...(home.playback === false && { playback: home.playback }),
+        viewers,
         chooser,
-      )
-      .catch(() => undefined)
-    setHousehold(home.household)
-    setSelected(undefined)
-    return {
-      kind: 'shelf',
-      household: home.household,
-      ...(await recoveringShelves<ShelfData>(() => shelfFor(viewers, chooser), {
-        title: '',
-        films: [],
-      })),
-      target: home.target,
-      viewers,
-      chooser,
-      profiles: home.profiles,
-    }
-  }, [])
+        profiles: home.profiles,
+      }
+    },
+    [knownTerms],
+  )
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
       'FinderPlayback',
@@ -1464,7 +1508,7 @@ function Finder() {
         paired,
         link,
       )
-      if (opened && isCurrent()) showViewing(opened, forgetTarget)
+      if (opened && isCurrent()) showViewing(opened, forgetTarget, watch)
       // A PIN prompt identifies the signed-in member, not the last shared chooser.
       const start =
         next.kind === 'profiles' && 'start' in next ? next.start : undefined
@@ -1491,7 +1535,7 @@ function Finder() {
         )
       return load()
     },
-    [openViewers, setScreen, forgetTarget],
+    [openViewers, setScreen, forgetTarget, watch],
   )
   useEffect(() => {
     device.updateScreen(
@@ -1622,23 +1666,27 @@ function Finder() {
   }, [open])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" administers the Casa here, "Entrar de novo" reads the start again,
-  // which asks for the login when this device left the account.
+  // which asks for the login when this device left the account. "Ver os
+  // termos" (#2611) asks the Termos de reprodução of the profiles that
+  // played, here, over the title she was on.
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
       'FinderPlaybackRecovery',
       (action: string) =>
-        void open(async () => {
-          const next = await home()
-          if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
-            return next
-          const { code, path } = await network('administrar', {
-            action: 'start',
-          })
-          return { kind: 'administration', id: next.id, code, path }
-        }),
+        action.startsWith(TERMS_RECOVERY)
+          ? void askTerms(action.slice(TERMS_RECOVERY.length))
+          : void open(async () => {
+              const next = await home()
+              if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
+                return next
+              const { code, path } = await network('administrar', {
+                action: 'start',
+              })
+              return { kind: 'administration', id: next.id, code, path }
+            }),
     )
     return () => listener.remove()
-  }, [open])
+  }, [open, askTerms])
   function administer(id: string, personal?: string) {
     void open(async () => {
       const { code, path } = await network('administrar', {
@@ -1893,6 +1941,7 @@ function Finder() {
       household,
       profiles: screen.profiles,
       target: screen.target,
+      ...(screen.playback === false && { playback: screen.playback }),
     }
     const updated = {
       ...screen,
@@ -2349,7 +2398,7 @@ function Finder() {
                       chooser,
                     )
                     if (!isCurrent()) return screen
-                    showViewing(opened, forgetTarget)
+                    showViewing(opened, forgetTarget, watch)
                     return screen
                   },
                   { shelves: !target },
@@ -2605,6 +2654,7 @@ function Finder() {
         )
       case 'shelf': {
         const { shelf, film, search, profiles } = screen
+        const plays = screen.playback !== false
         const status =
           search?.results &&
           discoveryStatus(
@@ -2684,7 +2734,7 @@ function Finder() {
             episode,
             device.television ? participants : undefined,
           )
-          device.view(
+          watch(
             JSON.stringify({
               household,
               target: screen.target,
@@ -2773,7 +2823,7 @@ function Finder() {
                         {film.synopsis}
                       </Text>
                     )}
-                  {device.television && film.kind !== 'show' && (
+                  {device.television && film.kind !== 'show' && plays && (
                     <Choice primary preferred onPress={() => view(film.id)}>
                       <Text className={label}>
                         {resume?.position
@@ -2792,7 +2842,8 @@ function Finder() {
                 />
               )}
               <DownloadDestination client={client} viewer={viewers[0].name} />
-              {film.kind !== 'show' && (
+              {!plays && <Text className={label}>{PLAYBACK_OFF}</Text>}
+              {film.kind !== 'show' && plays && (
                 <View className="gap-2">
                   <View className="flex-row flex-wrap gap-2">
                     {!device.television && (
@@ -2835,6 +2886,7 @@ function Finder() {
               )}
               {device.television &&
                 film.kind !== 'show' &&
+                plays &&
                 sendToPhone(film.id)}
               {viewers.length > 1 && (
                 <View className="flex-row items-center gap-2">
@@ -2908,7 +2960,7 @@ function Finder() {
                     {film.kind === 'show' ? (
                       <ShowEpisodes
                         paired={
-                          device.television
+                          device.television && plays
                             ? (season, id) => sendToPhone(film.id, season, id)
                             : undefined
                         }
@@ -2933,51 +2985,55 @@ function Finder() {
                         show={film.id}
                         seriesImage={film.backdrop || film.poster}
                         resume={resume}
-                        download={(target) => (
-                          <DownloadAction
-                            key={
-                              'episodes' in target
-                                ? target.number
-                                : target.episode
-                            }
-                            client={client}
-                            description={[
-                              film.title,
-                              viewers[0].name,
-                              ...('episodes' in target
-                                ? target.episodes
-                                : [target]
-                              ).map((item) => item.code),
-                            ].join(' · ')}
-                            mode={'episodes' in target ? 'season' : 'single'}
-                            title={
-                              'episodes' in target
-                                ? 'Baixar temporada ' + target.number
-                                : 'Baixar ' + target.code
-                            }
-                            short={
-                              'episodes' in target
-                                ? 'Baixar temporada inteira'
-                                : 'Baixar episódio'
-                            }
-                            save={async ({ quality, cellular }) => {
-                              const { person, name } = viewers[0]
-                              await afterDownload(
-                                () =>
-                                  client.downloadEpisodes(
-                                    viewers,
-                                    { ...film, household },
-                                    'episodes' in target
-                                      ? target.episodes
-                                      : [target],
-                                    quality,
-                                    cellular,
-                                  ),
-                                () => library(person, name),
-                              )
-                            }}
-                          />
-                        )}
+                        // A Casa that does not play (#2610) offers no
+                        // download: the notice stands in for it.
+                        download={(target) =>
+                          plays && (
+                            <DownloadAction
+                              key={
+                                'episodes' in target
+                                  ? target.number
+                                  : target.episode
+                              }
+                              client={client}
+                              description={[
+                                film.title,
+                                viewers[0].name,
+                                ...('episodes' in target
+                                  ? target.episodes
+                                  : [target]
+                                ).map((item) => item.code),
+                              ].join(' · ')}
+                              mode={'episodes' in target ? 'season' : 'single'}
+                              title={
+                                'episodes' in target
+                                  ? 'Baixar temporada ' + target.number
+                                  : 'Baixar ' + target.code
+                              }
+                              short={
+                                'episodes' in target
+                                  ? 'Baixar temporada inteira'
+                                  : 'Baixar episódio'
+                              }
+                              save={async ({ quality, cellular }) => {
+                                const { person, name } = viewers[0]
+                                await afterDownload(
+                                  () =>
+                                    client.downloadEpisodes(
+                                      viewers,
+                                      { ...film, household },
+                                      'episodes' in target
+                                        ? target.episodes
+                                        : [target],
+                                      quality,
+                                      cellular,
+                                    ),
+                                  () => library(person, name),
+                                )
+                              }}
+                            />
+                          )
+                        }
                         profiles={profiles}
                         viewerProgress={viewerProgress}
                         chooser={chooser}
@@ -3690,7 +3746,7 @@ function Finder() {
             ...shelf.films,
             ...(shelf.rows ?? []).flatMap((row) => row.films),
           ]
-          device.view(
+          watch(
             JSON.stringify({
               household,
               attendees,
@@ -3735,6 +3791,10 @@ function Finder() {
           : undefined
       }
       household={household}
+      closed={shelfShell.playback === false}
+      beforeCast={(cast) =>
+        playbackTerms.ask(household, [shelfShell.chooser.person], cast)
+      }
       key={shelfShell.chooser.person}
       person={shelfShell.chooser.person}
       viewer={shelfShell.chooser.name}
@@ -3810,6 +3870,19 @@ function Finder() {
           tv={device.television}
           posterWidth={cardWidth}
           exit={invitation.exit}
+        />
+      )}
+      {playbackTerms.asking && (
+        <PlaybackTermsScreen
+          terms={playbackTerms.asking.terms}
+          name={
+            shelfShell?.profiles.find(
+              (p) => p.person === playbackTerms.asking?.person,
+            )?.name ?? playbackTerms.asking.person
+          }
+          tv={device.television}
+          accept={playbackTerms.accept}
+          decline={playbackTerms.decline}
         />
       )}
       {remote}

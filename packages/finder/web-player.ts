@@ -735,7 +735,6 @@ export type Torrent = {
   next: number
   magnet: string
   resolution?: number
-  seeds?: number
   audio: string[]
   filename?: string
   /** Why this browser does not play it, as the server judged (#2639). */
@@ -798,6 +797,35 @@ class TorrentOnly extends Error {
   constructor(readonly torrents: Torrent[]) {
     super('torrent_only')
   }
+}
+/** Who plays has not accepted the Termos de reprodução in force (#2611):
+ * the page asks them, and the same play starts once she accepts. */
+class TermsRequired extends Error {
+  constructor() {
+    super('playback_terms')
+  }
+}
+
+/** She accepts the Termos de reprodução of `version` (#2611), for
+ * `person`: her own profile, or one of the Casa browser's. */
+export async function acceptPlaybackTerms(
+  { household, shared }: FilmPlayerProps,
+  version: number,
+  person: string,
+) {
+  const response = await fetch(
+    (shared ? '/api/casa/' : '/api/tv/') + 'termos-reproducao',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        household,
+        person,
+        version,
+      }),
+    },
+  )
+  if (!response.ok) throw new Error('Terms not accepted')
 }
 
 function fileFailure(error: unknown) {
@@ -890,6 +918,10 @@ async function post(
       debrid?: string
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
+    if (data?.error === 'playback_terms') {
+      trace?.(response, data.error, true)
+      throw new TermsRequired()
+    }
     const tried = typeof data?.tried === 'number' ? data.tried : 0
     const { status } = response
     const header = response.headers.get('X-Finder-Error')
@@ -1170,6 +1202,9 @@ type Failure = {
   torrents?: Torrent[]
   /** No engine here: the Motor's installers for this computer. */
   installers?: ReturnType<typeof motorInstallers>
+  /** The Termos de reprodução wait for her (#2611): no message, the page
+   * asks them. */
+  terms?: true
 }
 
 /** What a failed play says, from what failed. */
@@ -1178,6 +1213,7 @@ function failureOf(
   props: FilmPlayerProps,
   { from, mediaFailed, source }: Attempt,
 ): Failure {
+  if (error instanceof TermsRequired) return { mediaFailed, terms: true }
   if (error instanceof TorrentOnly) {
     const installers = motorInstallers()
     // The outcome, never the way the file would travel (#2567).
@@ -2304,6 +2340,11 @@ function useSource(
     pending,
     failure,
     torrents,
+    /** Puts a failure away with nothing tried: she declined the terms. */
+    dismissFailure: () => {
+      setFailure(undefined)
+      setTorrents(undefined)
+    },
     play,
     chooseSource: (next: number, language?: string, mode?: AudioMode) =>
       play(next - 1, false, maxResolution, undefined, true, language, mode),
@@ -3163,9 +3204,9 @@ const languageNames: Record<string, string> = {
   ru: 'russo',
   hi: 'hindi',
 }
-/** "1080p · áudio em português e inglês · 31 seeds"; a torrent that names
- * no audio says so (#2639). */
-export function torrentLabel({ resolution, audio, seeds }: Torrent) {
+/** "1080p · áudio em português e inglês"; a torrent that names no audio says
+ * so (#2639). */
+export function torrentLabel({ resolution, audio }: Torrent) {
   const names = audio.flatMap((a) => languageNames[a] ?? [])
   const last = names.pop()
   return [
@@ -3173,7 +3214,6 @@ export function torrentLabel({ resolution, audio, seeds }: Torrent) {
     last
       ? 'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last)
       : 'áudio não informado',
-    seeds !== undefined && seeds + (seeds === 1 ? ' seed' : ' seeds'),
   ]
     .filter(Boolean)
     .join(' · ')

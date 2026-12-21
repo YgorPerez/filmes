@@ -52,6 +52,14 @@ export const LOGIN = {
   /** Who gets in: anyone with Google (#497). */
   access:
     'Qualquer conta Google entra. Se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
+  /** Before the first sign-in (#2533): who may have a Conta and the rules,
+   * the two links of `TermsNote`. */
+  terms: {
+    lead: 'O Finder é para quem tem 18 anos ou mais. Antes de entrar, leia os',
+    terms: 'Termos de uso',
+    and: 'e a',
+    privacy: 'Política de privacidade',
+  },
   google: 'Entrar com Google',
   /** A guest told "entra no Finder e põe o código" lands here (#1037):
    * the quiet way to `/participar`, no account needed. */

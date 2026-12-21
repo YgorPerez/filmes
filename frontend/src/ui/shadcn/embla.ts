@@ -24,14 +24,15 @@ function useWheel(api: Api) {
   }, [api])
 }
 
-/** Attach drag to the existing list without remounting its focused links. */
-export default function Embla({
-  viewport,
-  ref,
-}: {
+export type EmblaProps = {
   viewport: HTMLElement | null
   ref: Ref<Api>
-}) {
+  /** Called by the stand-in when this module cannot load. */
+  onUnavailable: (unavailable: boolean) => void
+}
+
+/** Attach drag to the existing list without remounting its focused links. */
+export default function Embla({ viewport, ref }: EmblaProps) {
   const root = useRef<HTMLElement | null>(null)
   const [attach, api] = useEmblaCarousel({
     align: () => {

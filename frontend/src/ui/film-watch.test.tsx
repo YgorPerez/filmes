@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
+import { PLAYBACK_TERMS } from '#/content/terms'
 
 afterEach(() => {
   cleanup()
@@ -1069,7 +1070,6 @@ const fonteListing = (reason: string) =>
           next: 1,
           magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
           resolution: 1080,
-          seeds: 56,
           audio: ['de', 'en'],
           reason: 'peers',
         },
@@ -1128,4 +1128,64 @@ it('tries a Fonte the viewer taps in the player, with its state and reason under
   expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain(
     'Fonte 2 · Formato não suportado neste navegador',
   )
+})
+
+/** A resolver that asks the Termos de reprodução (#2611) until they are
+ * accepted, then finds no source; what the page posted, in order. */
+function termsServer() {
+  const posted: { url: string; body: unknown }[] = []
+  let accepted = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const body: unknown =
+      typeof init.body === 'string' ? JSON.parse(init.body) : null
+    posted.push({ url, body })
+    if (url.endsWith('termos-reproducao')) {
+      accepted = true
+      return Response.json({})
+    }
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    return accepted
+      ? Response.json({ error: 'no_source' }, { status: 404 })
+      : Response.json({ error: 'playback_terms' }, { status: 403 })
+  })
+  return posted
+}
+
+it('asks the Termos de reprodução in place of the first play, and the same play goes on once she accepts', async () => {
+  const posted = termsServer()
+  render(<FilmPlayer {...film} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
+  const dialog = await screen.findByRole('dialog', {
+    name: PLAYBACK_TERMS.title,
+  })
+  expect(dialog.textContent).toContain(PLAYBACK_TERMS.text[1])
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Aceito' }))
+  await screen.findByRole('alert')
+  expect(posted.map((p) => p.url)).toEqual([
+    '/api/tv/resolver',
+    '/api/tv/termos-reproducao',
+    '/api/tv/resolver',
+  ])
+  expect(posted[1].body).toEqual({
+    household: 'home',
+    person: 'bruno',
+    version: PLAYBACK_TERMS.version,
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('goes back without playing when she declines the Termos de reprodução', async () => {
+  const posted = termsServer()
+  render(<FilmPlayer {...film} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
+  await screen.findByRole('dialog', { name: PLAYBACK_TERMS.title })
+  await user.click(screen.getByRole('button', { name: 'Agora não' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Assistir filme' })).toBeTruthy()
+  expect(posted.map((p) => p.url)).toEqual(['/api/tv/resolver'])
 })
