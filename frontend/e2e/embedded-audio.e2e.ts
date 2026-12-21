@@ -212,11 +212,12 @@ test('in the reversed file the second track is English, and a switch the browser
   await expect(
     audio.getByRole('radio', { name: /^Faixa 1 · Alemão · mono/ }),
   ).toBeChecked()
-  // This browser, for once, cannot play fragmented MP4.
+  // This browser, for once, cannot play AAC in fragmented MP4.
   await page.evaluate(() => {
     const supported = MediaSource.isTypeSupported.bind(MediaSource)
     Object.assign(window, { supported })
-    MediaSource.isTypeSupported = () => false
+    MediaSource.isTypeSupported = (type) =>
+      !type.includes('mp4a') && supported(type)
   })
   const english = audio.getByRole('radio', { name: /^Faixa 2 · Inglês/ })
   await english.click()
@@ -258,4 +259,163 @@ test('in the reversed file the second track is English, and a switch the browser
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(time + 0.5)
+})
+
+// Dolby tracks this Chrome cannot play, as Brave cannot (#2572): the device
+// decodes them and encodes them again, the video copied as it is.
+
+/** The chunk of the AC-3 decoder: what the page fetches of it. */
+function decoderLoads(page: Page) {
+  const loads: string[] = []
+  page.on('request', (request) => {
+    if (/mediabunny-ac3/.test(request.url())) loads.push(request.url())
+  })
+  return loads
+}
+
+/** Seconds buffered past the playhead, and where the buffer ends. */
+const ahead = (video: Locator) =>
+  video.evaluate((v: HTMLVideoElement) => {
+    const ranges = v.buffered
+    const end = ranges.length ? ranges.end(ranges.length - 1) : 0
+    return { ahead: end - v.currentTime, end, duration: v.duration }
+  })
+
+test('a German AC-3 track and an E-AC-3 commentary play converted on the device, buffered a stretch at a time, through seeks', async ({
+  page,
+}) => {
+  const loads = decoderLoads(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'dolby-tracks.mkv')
+  await listen(video)
+  await pauseAt(video, 4, true)
+  const audio = await audioGroup(page)
+  const german = audio.getByRole('radio', {
+    name: /^Faixa 2 · Alemão · mono · AC-3$/,
+  })
+  const commentary = audio.getByRole('radio', {
+    name: /^Faixa 3 · Alemão · estéreo · E-AC-3 · Kommentar · comentário$/,
+  })
+  await expect(
+    audio.getByRole('radio', { name: /^Faixa 1 · Inglês · mono · AAC$/ }),
+  ).toBeChecked()
+  await expect(commentary).toBeVisible()
+  // Listing the tracks does not load the decoder; choosing one does.
+  expect(loads).toEqual([])
+  await german.click()
+  await expect(german).toBeChecked()
+  expect(loads.length).toBeGreaterThan(0)
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => position(video)).toEqual({ paused: true, time: 4 })
+  await expect(video).toHaveAttribute('data-original', 'yes')
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+  await page.keyboard.press('Escape')
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+
+  // The conversion stops some 30 s ahead of the playhead, short of the end.
+  await expect.poll(async () => (await ahead(video)).ahead).toBeGreaterThan(20)
+  const buffered = await ahead(video)
+  expect(buffered.ahead).toBeLessThan(36)
+  expect(buffered.end).toBeLessThan(buffered.duration - 3)
+
+  // A seek past the buffer starts the conversion again there.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 38))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 1))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+
+  // From one converted track to another, paused where it was.
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const time = (await position(video)).time
+  await (
+    await audioGroup(page)
+  )
+    .getByRole('radio', { name: /^Faixa 3/ })
+    .click()
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /^Faixa 3/ }),
+  ).toBeChecked()
+  await expect.poll(() => position(video)).toEqual({ paused: true, time })
+  await page.keyboard.press('Escape')
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await expectTone(page, COMMENTARY)
+  await expectMoving(video)
+})
+
+/** Chooses the German AC-3 track and expects `message`, with the file still
+ * on the element, paused where it was. */
+async function expectKept(page: Page, video: Locator, message: string) {
+  const audio = await audioGroup(page)
+  await audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ }).click()
+  await expect(audio.getByRole('alert')).toContainText(message)
+  await expect(
+    audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
+  ).toBeChecked()
+  await expect(video).toHaveAttribute('src', /dolby-tracks\.mkv$/)
+  await expect(video).toHaveAttribute('data-original', 'yes')
+  expect(await position(video)).toEqual({ paused: true, time: 5 })
+}
+
+test('a Dolby track the device cannot convert, a video MSE refuses or a full buffer keep the video as it was', async ({
+  page,
+}) => {
+  const loads = decoderLoads(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'dolby-tracks.mkv')
+  await pauseAt(video, 5, true)
+
+  // MSE refuses the picture: no decoder loads, and another source is the way.
+  await page.evaluate(() => {
+    const supported = MediaSource.isTypeSupported.bind(MediaSource)
+    Object.assign(window, { supported })
+    MediaSource.isTypeSupported = (type) =>
+      !type.startsWith('video/') && supported(type)
+  })
+  await expectKept(
+    page,
+    video,
+    'Este navegador só reproduz o vídeo deste arquivo com o áudio original. Para ouvir esta faixa, escolha outra fonte.',
+  )
+  expect(loads).toEqual([])
+
+  // The browser's buffer is full.
+  await page.evaluate(() => {
+    MediaSource.isTypeSupported = (
+      window as unknown as { supported: typeof MediaSource.isTypeSupported }
+    ).supported
+    const append = Object.getOwnPropertyDescriptor(
+      SourceBuffer.prototype,
+      'appendBuffer',
+    )
+    Object.assign(window, { append })
+    SourceBuffer.prototype.appendBuffer = () => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    }
+  })
+  await expectKept(
+    page,
+    video,
+    'O navegador ficou sem memória para trocar o áudio.',
+  )
+
+  // No encoder whose audio MSE plays. Mediabunny remembers it could encode:
+  // the encoder turns it down as it starts.
+  await page.evaluate(() => {
+    Object.defineProperty(
+      SourceBuffer.prototype,
+      'appendBuffer',
+      (window as unknown as { append: PropertyDescriptor }).append,
+    )
+    AudioEncoder.isConfigSupported = (config) =>
+      Promise.resolve({ supported: false, config })
+  })
+  await expectKept(
+    page,
+    video,
+    'Este navegador não consegue converter o áudio desta faixa.',
+  )
 })
