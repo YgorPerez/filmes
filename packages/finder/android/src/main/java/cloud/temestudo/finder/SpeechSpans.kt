@@ -114,6 +114,20 @@ internal class HeardSpeech(
             evidence.invoke(this, generation, current.spans.toList())
     }
 
+    /**
+     * The dialogue of a frame (#2658): on three or more channels the centre, where films mix it,
+     * since the mean of a 5.1 mix weighs it 1/6 next to the music, the effects and the LFE, which
+     * then pass for speech. Android orders the centre third (FL FR FC ...); quad has none, so its
+     * front pair. Mono and stereo are heard whole.
+     */
+    override fun feed(frame: FloatArray, channels: Int) = feed(
+        when {
+            channels <= 2 -> frame.sum() / channels
+            channels == 4 -> (frame[0] + frame[1]) / 2
+            else -> frame[2]
+        },
+    )
+
     @Synchronized override fun stop() {
         val done = stretch ?: return
         stretch = null

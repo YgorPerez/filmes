@@ -298,6 +298,29 @@ async function delayOnTop(page: Page, panel: Locator, video: Locator) {
     .toBeCloseTo(before + 0.1, 3)
 }
 
+const savedDelay = (page: Page, delay: number) =>
+  page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/tv/legendas') &&
+      request.postDataJSON()?.delay === delay,
+  )
+
+/** The nudge in the controls (#2642) saves to the same delay of the file
+ * as the panel, and leaves it where it found it. */
+async function nudgeSaved(page: Page, panel: Locator) {
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  const nudge = page.getByRole('group', { name: 'Atraso da legenda' })
+  await expect(nudge.getByRole('status')).toHaveText('+0,1 s')
+  const later = savedDelay(page, 600)
+  await nudge.getByRole('button', { name: '0,5 s depois' }).click()
+  await later
+  await expect(nudge.getByRole('status')).toHaveText('+0,6 s')
+  const back = savedDelay(page, 100)
+  await page.keyboard.press('g')
+  await back
+  await expect(nudge.getByRole('status')).toHaveText('+0,1 s')
+}
+
 test('a subtitle found by the title plays aligned, undoes, syncs again and takes the delay on top', async ({
   page,
 }, info) => {
@@ -313,6 +336,7 @@ test('a subtitle found by the title plays aligned, undoes, syncs again and takes
   await snap(page, info, 'subtitle-sync', panel)
   await undoAndAgain(page, panel, video)
   await delayOnTop(page, panel, video)
+  await nudgeSaved(page, panel)
 })
 
 test('with the automatic sync off in Reprodução, the subtitle keeps its own timing', async ({
@@ -512,4 +536,36 @@ test('audio this page cannot read leaves the subtitle to the delay, and says so'
     .poll(async () => (await showing(video)).start)
     .toBeCloseTo(before + 0.1, 3)
   expect(asked).toBe(false)
+})
+
+// The nudge in the controls (#2642): while a subtitle shows, − and + over the
+// progress, and G and H, move the delay 0,5 s and save it for the file, as
+// the panel's Atraso da legenda does.
+test('the controls nudge the subtitle half a second, by button and by G and H', async ({
+  page,
+}, info) => {
+  const video = await playDialogue(page, 'no-cors/dialogue.webm')
+  const nudge = page.getByRole('group', { name: 'Atraso da legenda' })
+  const panel = await choosePortuguese(page, video)
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  await expect(nudge).toBeVisible()
+  const value = nudge.getByRole('status')
+  const start = async () => (await showing(video)).start
+  const before = (await start())!
+  const delay = await value.textContent()
+  await nudge.getByRole('button', { name: '0,5 s depois' }).click()
+  await expect.poll(start).toBeCloseTo(before + 0.5, 3)
+  await expect(value).not.toHaveText(delay!)
+  await snap(page, info, 'subtitle-nudge', video.locator('..'))
+  await page.keyboard.press('h')
+  await expect.poll(start).toBeCloseTo(before + 1, 3)
+  await page.keyboard.press('g')
+  await page.keyboard.press('g')
+  await expect.poll(start).toBeCloseTo(before, 3)
+  await expect(value).toHaveText(delay!)
+  // With the subtitle off, the nudge goes away.
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await panel.getByRole('radio', { name: 'Sem legendas' }).click()
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  await expect(nudge).toHaveCount(0)
 })

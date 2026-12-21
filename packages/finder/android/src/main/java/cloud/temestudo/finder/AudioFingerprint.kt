@@ -169,11 +169,13 @@ internal class Resampler(private val rate: Int, private val out: (Float) -> Unit
     }
 }
 
-/** What listens to the mono audio this device plays: the fingerprint (#1947), the speech (#1945). */
+/** What listens to the audio this device plays: the fingerprint (#1947), the speech (#1945). */
 internal interface Heard {
     /** A stretch of the file starts at [mediaUs], decoded at [rate] Hz. */
     fun start(mediaUs: Long, rate: Int)
     fun feed(mono: Float)
+    /** One frame of [channels] samples, in Android's order; heard as their mean. */
+    fun feed(frame: FloatArray, channels: Int) = feed(frame.sum() / channels)
     fun stop()
 }
 
@@ -251,6 +253,7 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
     private var started: Heard? = null
     private var lastBuffer: ByteBuffer? = null
     private var lastTimeUs = C.TIME_UNSET
+    private var samples = FloatArray(0)
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         encoding = if (inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW) inputFormat.pcmEncoding else C.ENCODING_INVALID
@@ -307,12 +310,10 @@ internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) 
         val data = buffer.duplicate().order(ByteOrder.nativeOrder())
         val frame = width * channels
         frames += data.remaining() / frame
+        val samples = if (this.samples.size == channels) this.samples else FloatArray(channels).also { this.samples = it }
         while (data.remaining() >= frame) {
-            var sum = 0f
-            repeat(channels) {
-                sum += if (width == 2) data.getShort() / 32768f else data.getFloat()
-            }
-            target.feed(sum / channels)
+            for (c in 0 until channels) samples[c] = if (width == 2) data.getShort() / 32768f else data.getFloat()
+            target.feed(samples, channels)
         }
     }
 }
