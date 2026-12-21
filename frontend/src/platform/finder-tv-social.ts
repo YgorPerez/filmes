@@ -156,6 +156,18 @@ function periodReply(stats: object | 'unknown' | null) {
   return stats ? json(stats) : json({ error: 'unavailable' }, 503)
 }
 
+function validListOwner(
+  owner: unknown,
+  shown: string,
+  viewer: string | null,
+): owner is string {
+  return (
+    (viewer !== null || owner === shown) &&
+    typeof owner === 'string' &&
+    /^[\w.-]{1,64}$/.test(owner)
+  )
+}
+
 const answer = viewRefusal
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
@@ -231,18 +243,10 @@ export const TV_SOCIAL: Readonly<
       return json({ error: 'invalid_request' }, 400)
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
-    if (
-      (owner !== shown && personal !== true) ||
-      typeof owner !== 'string' ||
-      !/^[\w.-]{1,64}$/.test(owner)
-    )
+    const viewer = personal === true ? shown : null
+    if (!validListOwner(owner, shown, viewer))
       return json({ error: 'invalid_request' }, 400)
-    const list = await publicList(
-      engine,
-      owner,
-      id,
-      personal === true ? shown : null,
-    )
+    const list = await publicList(engine, owner, id, viewer)
     return answer(list) ?? json(list)
   },
 }

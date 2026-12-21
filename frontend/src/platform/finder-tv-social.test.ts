@@ -249,6 +249,12 @@ test('the selected TV viewer creates privately, shares ordered notes and withdra
       viewer: personal ? 'owner' : 'visitor',
     })
   }
+  expect(
+    (await post('lista', { person: 'iara', owner: 'bruno', id })).status,
+  ).toBe(400)
+  expect(
+    (await post('lista', { owner: '../bruno', id, personal: true })).status,
+  ).toBe(400)
   const asIara = () =>
     post('lista', { person: 'iara', owner: 'bruno', id, personal: true })
   expect(await (await asIara()).json()).toMatchObject({ viewer: 'other', list })
