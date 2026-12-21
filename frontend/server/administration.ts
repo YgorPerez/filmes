@@ -1,4 +1,5 @@
 import { accountZip } from './account-zip'
+import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
 import {
   claimLinkState,
@@ -464,39 +465,47 @@ async function run(
   const approved = memberApproval(entry, includes)
   if (!approved) return forbidden()
   if (entry.personal && entry.personal !== approved.owner.person)
-    return keeperPin(entry, approved, entry.personal, body)
+    return keeperPin(entry, approved, entry.personal, body, includes)
   if (
-    ['backup', 'preview', 'restore', 'cancel'].includes(String(body.action))
-  ) {
-    return deviceZip(entry, approved, body, (person) =>
-      profiles.some((p) => p.person === person && !p.locked),
+    ['exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
+      String(body.action),
     )
-  }
+  )
+    return personalTransfer(entry, approved, body, profiles)
   return execute(state, engine, entry, approved, id, body)
 }
 
-async function deviceZip(
+async function personalTransfer(
   entry: Administration,
   approved: Approved,
   body: Body,
-  unlocked: (person: string) => boolean,
+  profiles: readonly { person: string; locked?: boolean }[],
 ) {
   if (
     !entry.confirmed ||
     !entry.personal ||
     body.person !== entry.personal ||
-    !unlocked(entry.personal)
+    !profiles.some((p) => p.person === entry.personal && !p.locked)
   )
     return forbidden()
   const proof = newProof()
   entry.proof = proof
-  const result = await accountZip(
-    approved.authorized,
-    approved.account,
-    approved.owner,
-    body,
-    proof,
-  )
+  const result =
+    body.action === 'exportar'
+      ? await personCsv(
+          approved.authorized,
+          approved.account,
+          entry.personal,
+          body,
+          proof,
+        )
+      : await accountZip(
+          approved.authorized,
+          approved.account,
+          approved.owner,
+          body,
+          proof,
+        )
   if (!approved.active() || entry.proof !== proof) return forbidden()
   if (!result.ok) entry.proof = String(body.proof)
   return result
@@ -742,7 +751,9 @@ async function keeperPin(
   approved: Approved,
   person: string,
   body: Body,
+  includes: (person: string) => boolean,
 ) {
+  if (!includes(person)) return forbidden()
   const { authorized, owner, active } = approved
   const change = keeperChange(approved, person, body)
   if (!change) return forbidden()

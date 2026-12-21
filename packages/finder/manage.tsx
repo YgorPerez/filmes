@@ -17,6 +17,7 @@ import {
   type DebridService,
   type DeviceStatuses,
 } from './administration'
+import { PersonCsv } from './person-csv'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body, alert } from './cinema'
@@ -414,17 +415,25 @@ export function Manage({
                 save={(command) => void change(command)}
               />
               {!data.confirmPin && (
-                <AccountZip
-                  key={data.person}
-                  person={data.person}
-                  picker={hooks.picker}
-                />
+                <>
+                  <AccountZip
+                    key={`zip-${data.person}`}
+                    person={data.person}
+                    picker={hooks.picker}
+                  />
+                  <PersonCsv
+                    key={data.person}
+                    name={data.name}
+                    person={data.person}
+                    picker={hooks.picker}
+                  />
+                </>
               )}
               {data.confirmPin ? (
                 <>
                   <Text className={label}>
-                    Confirmar Conta para usar o ZIP ou alterar o PIN de @
-                    {data.person}
+                    Confirmar Conta para exportar CSV, usar o ZIP ou alterar o
+                    PIN de @{data.person}
                   </Text>
                   <Text className={body}>
                     Na página da Casa, em Finder TV, escolha Autorizar minha

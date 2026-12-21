@@ -381,6 +381,22 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    @Test fun personalTransfersSendTheUnlockWhileOtherAdministrationUsesOnlyTheDevice() {
+        store.pair(token)
+        fixtureUnlock()
+        val headers = mutableListOf<String?>()
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            headers.add(chain.request().header("Authorization"))
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("{}".toResponseBody()).build()
+        }.build(), store)
+        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "exit")) {
+            api.request("administrar", token, """{"action":"$action","person":"iara"}""")
+        }
+        assertEquals(listOf("Bearer $token") + List(5) { "Bearer $token.$proof" } + "Bearer $token", headers)
+        store.signOut()
+    }
+
     @Test fun administrationCanInviteSomeoneOutsideTheCachedRoster() {
         store.pair(token)
         store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))

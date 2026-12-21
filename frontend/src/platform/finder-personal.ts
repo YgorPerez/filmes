@@ -43,6 +43,7 @@ import {
 } from './finder-sessions'
 import { importBody } from './finder-upload'
 import { accountZip } from '../../server/account-zip'
+import { personCsv } from '../../server/person-csv'
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
@@ -274,6 +275,7 @@ function isWrite(action: string) {
     isSocialAction(action) ||
     [
       'pacote',
+      'exportar',
       'importar',
       'editar',
       'marcar',
@@ -340,6 +342,13 @@ export async function personalRequest(
               deps.editLock ?? serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
           },
         ),
+      )
+    if (action === 'exportar')
+      return personCsv(
+        as,
+        signed.account,
+        signed.owner.person,
+        await request.json().catch(() => null),
       )
     if (action === 'marcar')
       return changeProgress(request, as, signed, cursorKey)

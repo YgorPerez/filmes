@@ -122,8 +122,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 worker.execute { runCatching { downloads.resume() } }
         }
     }
-    private val csv = CsvPicker(worker)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val csv = CsvPicker(worker)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
         context.addActivityEventListener(csv)
@@ -359,6 +359,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 promise.resolve("interrupted")
             } finally {
                 if (action == "preview") importFile.clear()
+            }
+        }
+    }
+
+    @ReactMethod fun exportCsv(person: String, format: String, paired: Boolean, promise: Promise) {
+        reactApplicationContext.runOnUiQueueThread {
+            csv.choose(reactApplicationContext.currentActivity, CsvExport(person, format), promise::resolve) {
+                val body = JSONObject().put("person", person).put("format", format)
+                val token = store.deviceToken()
+                when {
+                    paired && token != null -> requests.request("administrar", token, body.put("action", "exportar").toString())
+                    !paired && !reactApplicationContext.isTelevision() -> account.exportCsv(body)
+                    else -> 403 to ""
+                }
             }
         }
     }

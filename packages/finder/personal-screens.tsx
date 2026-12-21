@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { body, codeStyle, heading, surface, alert } from './cinema'
+import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
 import type { PageEvent } from './page-cache'
@@ -175,6 +176,7 @@ function YouTab({
   return (
     <>
       <ProfileHeader view={profile} nav={nav} />
+      <PersonCsv key={nav.me} person={nav.me} name={profile.profile.name} />
       {profile.profile.public && profile.profile.showHistory === false && (
         <Text className={body}>Só você vê o seu Histórico.</Text>
       )}
@@ -190,7 +192,7 @@ function YouTab({
           <Text className={label}>Como os outros me veem</Text>
         </Choice>
       </View>
-      <AccountZip key={nav.me} person={nav.me} />
+      <AccountZip key={`zip-${nav.me}`} person={nav.me} />
       <Choice
         onPress={() => nav.go({ kind: 'import', name: profile.profile.name })}
       >
