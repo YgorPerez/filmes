@@ -23,6 +23,7 @@ import {
   surface,
   canvas,
 } from './cinema'
+import { PairedDownload } from './paired-download'
 import { Casting } from './casting'
 import { Manage } from './manage'
 import {
@@ -85,6 +86,8 @@ import {
   afterViewing,
   updateLibrary,
   type DownloadEvent,
+  type Incoming,
+  downloadReceiver,
   discoveryViewers,
   screenNavigation,
   finderClient,
@@ -197,6 +200,76 @@ const pages = authorizedPages(
 )
 const request = pages.request
 const client = finderClient(request)
+
+const receiver = downloadReceiver(network)
+function PhoneInbox({
+  household,
+  person,
+  name,
+  open,
+  films,
+}: {
+  household: string
+  person: string
+  name: string
+  open?: () => void
+  films?: Download[]
+}) {
+  const [items, setItems] = useState<Incoming[]>([])
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let current = true
+    function read() {
+      void receiver
+        .read(household, person, films, () => current)
+        .then(
+          (result) => {
+            if (current) setItems(result)
+          },
+          () => {
+            if (current) setItems([])
+          },
+        )
+    }
+    read()
+    const timer = setInterval(read, 15000)
+    return () => {
+      current = false
+      clearInterval(timer)
+    }
+  }, [household, person, films])
+  async function accept(item: Incoming, cancel = false) {
+    try {
+      await receiver.accept(household, { person, name }, item, cancel)
+      setItems((previous) =>
+        previous.filter((entry) => entry.operation !== item.operation),
+      )
+      if (!cancel) open?.()
+    } catch {
+      setFailed(true)
+    }
+  }
+  if (!open || !items.length) return null
+  return (
+    <View>
+      <Text className={heading}>Pedidos para {name}</Text>
+      {failed && (
+        <Text className={body}>Confira a conexão e tente de novo.</Text>
+      )}
+      {items.map((item) => (
+        <View key={item.operation}>
+          <Choice onPress={() => void accept(item)}>
+            <Text className={label}>Baixar {item.title}</Text>
+          </Choice>
+          <Choice quiet onPress={() => void accept(item, true)}>
+            <Text className={label}>Cancelar pedido</Text>
+          </Choice>
+        </View>
+      ))}
+    </View>
+  )
+}
+
 const liveClient = finderClient((action, body) =>
   pages.request(action, body, true),
 )
@@ -652,6 +725,7 @@ function ShowEpisodes({
   seriesImage,
   resume,
   download,
+  paired,
   initialAttendees,
   profiles,
   play,
@@ -663,6 +737,7 @@ function ShowEpisodes({
   show: string
   seriesImage?: string | null
   resume?: { episode?: Episode; position: number }
+  paired?: (season: number, episodeId?: string) => ReactNode
   download: (target: Season | Episode) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
@@ -895,6 +970,7 @@ function ShowEpisodes({
                 </Text>
               </Choice>
             )}
+            {chosen.number === number && paired?.(number)}
             {device.television && chosen.number === number && download(chosen)}
             {chosen.number === number && rows}
           </View>
@@ -981,6 +1057,7 @@ function ShowEpisodes({
                   )}
                 </Choice>
               </View>
+              {paired?.(item.season, item.episode)}
               {mark}
               {download(item)}
             </View>
@@ -1864,6 +1941,15 @@ function Finder() {
         return (
           <>
             {button('Voltar aos downloads', downloads)}
+            {!device.television && household && (
+              <PhoneInbox
+                key={screen.person}
+                household={household}
+                person={screen.person}
+                name={screen.name}
+                films={screen.films}
+              />
+            )}
             <DownloadDestination
               client={client}
               key={screen.films.filter((film) => !film.progress).length}
@@ -2366,6 +2452,31 @@ function Finder() {
           )
         }
         const resume = shelf.unfinished?.find((item) => item.id === film?.id)
+        function sendToPhone(id: string, season?: number, episodeId?: string) {
+          return (
+            <PairedDownload
+              key={JSON.stringify([
+                household,
+                primary.person,
+                id,
+                season,
+                episodeId,
+              ])}
+              button={button}
+              message={(text) => <Text className={body}>{text}</Text>}
+              request={(data) =>
+                network('baixar', {
+                  ...data,
+                  household,
+                  person: primary.person,
+                  film: id,
+                  season,
+                  episodeId,
+                })
+              }
+            />
+          )
+        }
         if (film)
           return (
             <>
@@ -2464,6 +2575,9 @@ function Finder() {
                   </View>
                 </View>
               )}
+              {device.television &&
+                film.kind !== 'show' &&
+                sendToPhone(film.id)}
               {device.television && film.kind !== 'show' && (
                 <Ratings
                   key={[film.id, ...attendees].join('/')}
@@ -2523,6 +2637,11 @@ function Finder() {
                   <>
                     {film.kind === 'show' && (
                       <ShowEpisodes
+                        paired={
+                          device.television
+                            ? (season, id) => sendToPhone(film.id, season, id)
+                            : undefined
+                        }
                         key={film.id}
                         show={film.id}
                         seriesImage={film.backdrop || film.poster}
@@ -2667,6 +2786,15 @@ function Finder() {
                   key={primary.person}
                   person={primary.person}
                   request={network}
+                />
+              )}
+              {!device.television && screen.viewers.length === 1 && (
+                <PhoneInbox
+                  key={primary.person}
+                  household={household}
+                  person={primary.person}
+                  name={primary.name}
+                  open={() => library(primary.person, primary.name)}
                 />
               )}
               <Catalog

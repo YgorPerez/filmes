@@ -273,6 +273,91 @@ function needsPairing(error: unknown) {
   return error instanceof Object && 'code' in error && error.code === 'pair'
 }
 
+export type Incoming = Pick<
+  Download,
+  'id' | 'title' | 'season' | 'number' | 'show'
+> & { operation: string; status: string }
+
+function libraryStatus(local?: Download) {
+  if (!local) return 'removed'
+  const { progress } = local
+  if (!progress) return 'ready'
+  return (
+    progress.match(/[0-9]+%/)?.[0] ??
+    (['failed', 'wifi', 'offline'].includes(progress) ? progress : 'queued')
+  )
+}
+
+export function downloadReceiver(
+  call: (action: string, body: Record<string, unknown>) => Promise<unknown>,
+) {
+  const ask = async (
+    household: string,
+    person: string,
+    operation?: string,
+    status?: string,
+  ) =>
+    (await call('baixar', {
+      household,
+      person,
+      inbox: true,
+      operation,
+      status,
+    })) as { items: Incoming[] }
+  return {
+    async read(
+      household: string,
+      person: string,
+      films?: Download[],
+      current = () => true,
+    ) {
+      const result = await ask(household, person)
+      if (!current() || !result.items.length) return []
+      const library =
+        films ?? ((await call('downloads', { person })) as Download[])
+      const waiting: Incoming[] = []
+      for (const item of result.items) {
+        if (!current()) return []
+        const local = library.find((f) => f.id === item.id)
+        const { operation } = item
+        if (item.status === 'requested')
+          await ask(household, person, operation, 'received')
+        if (!local && ['requested', 'received'].includes(item.status)) {
+          waiting.push(item)
+          continue
+        }
+        const status = libraryStatus(local)
+        if (status !== item.status)
+          await ask(household, person, operation, status)
+      }
+      return waiting
+    },
+    async accept(
+      household: string,
+      { person, name }: Pick<Profile, 'person' | 'name'>,
+      item: Incoming,
+      cancel = false,
+    ) {
+      const { id, title, show, season, number, operation } = item
+      await ask(household, person, operation, cancel ? 'removed' : 'received')
+      if (cancel) return
+      const library = (await call('downloads', { person })) as Download[]
+      if (library.some((f) => f.id === id)) return
+      const target = show
+        ? { show, episodes: [{ id, title, season, number }] }
+        : { id, title }
+      await call('download', {
+        ...target,
+        household,
+        person,
+        name,
+        quality: 0,
+        cellular: false,
+      })
+    },
+  }
+}
+
 export function finderClient(request: Request) {
   async function downloads(): Promise<Downloads> {
     return {

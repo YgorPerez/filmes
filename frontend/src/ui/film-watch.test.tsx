@@ -437,6 +437,48 @@ it('keeps file failures from parallel reads through an outage and an explicit re
   expect(history[2]).toEqual(['bad', 'dead'])
 })
 
+it('confirms the named phone, viewer and title before requesting a download', async () => {
+  const user = userEvent.setup()
+  const preview = {
+    name: 'Bruno',
+    phones: [{ id: 'abc', name: 'Pixel · ABC' }],
+    items: [{ id: film.film, title: film.details.title, reports: [] }],
+  }
+  const request = vi
+    .fn<(url: string, options: { body: string }) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ ...preview, phones: [] }))
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockRejectedValueOnce(new Error('lost reply'))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...preview,
+        items: [
+          {
+            ...preview.items[0],
+            reports: [{ device: 'abc', status: 'requested' }],
+          },
+        ],
+      }),
+    )
+  vi.stubGlobal('fetch', request)
+  render(<FilmPlayer {...film} />)
+  await user.click(screen.getByText('Baixar no celular'))
+  await user.click(await screen.findByText('Atualizar pedidos'))
+  expect(screen.getByText('Download para Bruno')).toBeTruthy()
+  expect(screen.getByText(film.details.title)).toBeTruthy()
+  await user.click(screen.getByText('Enviar para Pixel · ABC'))
+  await user.click(await screen.findByText('Consultar pedidos'))
+  expect(await screen.findByText(/Pedido enviado/)).toBeTruthy()
+  expect(screen.queryByText(/Disponível offline/)).toBeNull()
+  expect(
+    request.mock.calls.filter(
+      ([, options]) =>
+        (JSON.parse(options.body) as { destination?: string }).destination ===
+        'abc',
+    ),
+  ).toHaveLength(1)
+})
+
 it.each(['restricted', 'missing', 'unreadable'])(
   'keeps searching after a %s first file, ambiguous audio and a missing German track',
   async (first) => {

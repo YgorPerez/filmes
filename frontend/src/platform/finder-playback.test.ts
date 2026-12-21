@@ -1,4 +1,5 @@
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
+import { downloadReceiver, type Download } from '@filmes/finder/client'
 import { progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
@@ -40,6 +41,132 @@ import { fingerprints, uploaded } from '../../test/fingerprints'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+const downloadItems = async (response: Response) =>
+  (
+    (await response.json()) as {
+      items: { operation: string; reports: unknown }[]
+    }
+  ).items
+
+async function pairedPhones(fixture: ReturnType<typeof useFixture>) {
+  const { api, deviceToken, id, engine, act } = await pairedDevice(fixture)
+  const second = await engine.run(pairTv(tvCasa), { owner: 'bruno' })
+  if (second.exitCode !== 0) throw new Error('pairing')
+  const tv = second.output.deviceToken
+  const folder = mkdtempSync(join(tmpdir(), 'paired-'))
+  vi.stubEnv('AUTH_DATABASE_PATH', join(folder, 'auth'))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  const target = {
+    household: tvCasa,
+    person: 'bruno',
+    film: 'tt9050703',
+    season: 1,
+    episodeId: 'tt9050731',
+  }
+  const inbox = (data: object = {}, token = deviceToken) =>
+    api('baixar', token, {
+      household: tvCasa,
+      person: 'bruno',
+      inbox: true,
+      ...data,
+    })
+  const send = () => api('baixar', tv, { ...target, destination: id })
+  const { post } = personalPlayback(fixture)
+  const status = async () =>
+    (await downloadItems(await post('baixar', target)))[0].reports
+  const library: Download[] = []
+  const enqueued: object[] = []
+  const phone = downloadReceiver(async (action, body) => {
+    if (action === 'downloads') return library
+    if (action === 'download') {
+      enqueued.push(body)
+      const episodes = body.episodes as Download[]
+      library.push(
+        ...episodes.map((item) => ({
+          ...item,
+          quality: 0,
+          progress: 'queued',
+        })),
+      )
+      throw new Error('lost enqueue acknowledgment')
+    }
+    const response = await api(action, deviceToken, body)
+    if (!response.ok) throw new Error('refused')
+    return response.json()
+  })
+  return {
+    sender: { api, tv, id, act, target },
+    inbox,
+    send,
+    status,
+    items: downloadItems,
+    receiver: { library, enqueued, phone },
+  }
+}
+
+test('paired downloads reconcile a lost reply and isolate the receiving library', async () => {
+  const { sender, inbox, send, status, items, receiver } =
+    await pairedPhones(useFixture())
+  const { api, tv, id, act, target } = sender
+  const { library, enqueued, phone } = receiver
+  expect((await send()).ok).toBe(false)
+  expect(await (await inbox()).json()).toEqual({ items: [] })
+  expect((await send()).ok).toBe(true)
+  const [first] = await items(await inbox())
+  expect(first).toMatchObject({ id: target.episodeId, status: 'requested' })
+  expect((await send()).ok).toBe(true)
+  expect(await items(await inbox())).toEqual([first])
+  expect(await items(await inbox({ person: 'iara' }))).toEqual([])
+  const receipt = { operation: first.operation, status: 'received' }
+  expect((await inbox({ ...receipt, person: 'iara' })).ok).toBe(false)
+  expect((await inbox(receipt, tv)).ok).toBe(false)
+  expect(await status()).toEqual([{ device: id, status: 'requested' }])
+  const [request] = await phone.read(tvCasa, 'bruno')
+  const accept = () => phone.accept(tvCasa, tvOwner, request)
+  await expect(
+    phone.accept(tvCasa, { person: 'iara', name: 'Iara' }, request),
+  ).rejects.toThrow('refused')
+  expect(library).toEqual([])
+  expect(await status()).toEqual([{ device: id, status: 'received' }])
+  await expect(accept()).rejects.toThrow('lost enqueue acknowledgment')
+  await accept()
+  expect(enqueued).toEqual([
+    expect.objectContaining({
+      person: 'bruno',
+      household: tvCasa,
+      show: target.film,
+    }),
+  ])
+  expect(library).toHaveLength(1)
+  expect(library[0].id).toBe(target.episodeId)
+  expect(await phone.read(tvCasa, 'bruno')).toEqual([])
+  expect(await status()).toEqual([{ device: id, status: 'queued' }])
+  delete library[0].progress
+  await phone.read(tvCasa, 'bruno')
+  expect((await send()).ok).toBe(true)
+  expect(await status()).toEqual([{ device: id, status: 'ready' }])
+  library.pop()
+  await phone.read(tvCasa, 'bruno')
+  expect((await send()).ok).toBe(true)
+  expect(await status()).toEqual([
+    { device: id, status: 'removed', operation: first.operation },
+  ])
+  const retry = () =>
+    api('baixar', tv, { ...target, destination: id, retry: [first.operation] })
+  expect((await retry()).ok).toBe(true)
+  const [next] = await phone.read(tvCasa, 'bruno')
+  expect(next.operation).not.toBe(first.operation)
+  await phone.accept(tvCasa, tvOwner, next, true)
+  await retry()
+  expect(await phone.read(tvCasa, 'bruno')).toEqual([])
+  await act('', tvOwner, tvOrigin, id)
+  expect((await inbox()).ok).toBe(false)
+  expect((await send()).ok).toBe(false)
+})
 
 test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
   const { api, deviceToken, engine } = await pairedDevice(useFixture())
