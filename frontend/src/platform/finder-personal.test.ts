@@ -86,8 +86,8 @@ async function signedIn(
   return { engine, account, ask, bearer }
 }
 
-test('CSV downloads only the file of the signed Pessoa, never another profile', async () => {
-  const { ask, bearer, engine, account } = await signedIn(useFixture())
+test('CSV lets Ana export IMDb ratings for herself only', async () => {
+  const { bearer, engine, account } = await signedIn(useFixture())
   const ana = await anaFollowed(engine, account)
   const asAna = (person: string) =>
     personalRequest(
@@ -128,6 +128,10 @@ test('CSV downloads only the file of the signed Pessoa, never another profile', 
     format: 'imdb',
     content: ratings.output.content,
   })
+})
+
+test('CSV validates the profile and format and returns each export without caching', async () => {
+  const { ask, bearer, engine } = await signedIn(useFixture())
   const download = (person: string, format: string) =>
     ask('exportar', {
       ...bearer('phone'),
