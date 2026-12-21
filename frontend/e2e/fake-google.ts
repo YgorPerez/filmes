@@ -118,22 +118,31 @@ function clipHash(path: string) {
  * a Portuguese subtitle matched by the clip's hash, another by the title
  * alone; none for any other title. For dialogue.webm, only one found by the
  * title: its 40 lines, each shown 3 s after it is spoken (dialogue.srt). */
-function openSubtitles(path: string): Reply {
+const SUBTITLE_FILES: Record<string, () => string> = {
+  dialogue: () =>
+    readFileSync(new URL('./dialogue.srt', import.meta.url), 'utf8'),
+  hash: () =>
+    '1\r\n00:00:00,000 --> 00:00:59,000\r\nLegenda achada pelo arquivo\r\n',
+  title: () =>
+    '1\r\n00:00:00,000 --> 00:00:59,000\r\nLegenda achada pelo título\r\n',
+}
+
+function subtitleFile(path: string): Reply | undefined {
   const file = /^\/opensubtitles-v3\/file\/(hash|title|dialogue)\.srt$/.exec(
     path,
   )?.[1]
-  if (file === 'dialogue')
-    return {
-      status: 200,
-      type: 'text/plain; charset=utf-8',
-      body: readFileSync(new URL('./dialogue.srt', import.meta.url), 'utf8'),
-    }
-  if (file)
-    return {
-      status: 200,
-      type: 'text/plain; charset=utf-8',
-      body: `1\r\n00:00:00,000 --> 00:00:59,000\r\n${file === 'hash' ? 'Legenda achada pelo arquivo' : 'Legenda achada pelo título'}\r\n`,
-    }
+  return file
+    ? {
+        status: 200,
+        type: 'text/plain; charset=utf-8',
+        body: SUBTITLE_FILES[file]!(),
+      }
+    : undefined
+}
+
+function openSubtitles(path: string): Reply {
+  const file = subtitleFile(path)
+  if (file) return file
   const hash = /videoHash=([0-9a-f]{16})/.exec(path)?.[1]
   if (!path.includes('/movie/tt9000105')) return json(200, { subtitles: [] })
   const origin = `http://localhost:${process.env.PORT ?? 4513}/opensubtitles-v3/file/`
