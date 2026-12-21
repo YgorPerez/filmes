@@ -6,6 +6,7 @@ import android.os.Looper
 import javax.crypto.KeyGenerator
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
+import androidx.core.view.allViews
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -62,6 +63,12 @@ class SubtitleDelayTest {
         assertEquals(HASH, body.getString("hash"))
         assertEquals("tt9000102", body.getString("film"))
         assertEquals("pt-BR", body.getString("language"))
+        // The nudge in the controls (#2642) saves to the same delay of the file.
+        val nudge = phone.window.decorView.allViews.filterIsInstance<SubtitleNudge>().single()
+        nudge.onNudge(500)
+        assertEquals(1500L, playback.subtitleDelayMs)
+        assertEquals(1500L, phone.saved.last().getLong("delay"))
+        assertEquals(HASH, phone.saved.last().getString("hash"))
         controller.pause().stop().destroy()
     }
 

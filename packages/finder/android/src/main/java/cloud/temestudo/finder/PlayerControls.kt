@@ -41,6 +41,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     var onShown: (Boolean) -> Unit = {}
     /** The ⓘ of the top bar: Detalhes. */
     var onDetails: () -> Unit = {}
+    /** The quick nudge of the subtitle delay (#2642), at the right of the top bar while a subtitle shows. */
+    val nudge = SubtitleNudge(context, television)
     /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
     var thumbnail: (Long) -> Bitmap? = { null }
 
@@ -204,6 +206,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
                 setOnClickListener { onDetails() }
             })
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(nudge, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
         if (!television) top.addView(Button(context).apply {
             iconStyle(R.drawable.player_lock, dp(48), "Bloquear tela")
             setOnClickListener { lockScreen() }
@@ -407,6 +410,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         transport.visibility = ready
         bottom.visibility = ready
         topActions.visibility = ready
+        if (prepared) nudge.refresh() else nudge.visibility = GONE
         chrome.background.alpha = if (prepared) 255 else 0
         val on = paused && rested && !floating && !shown && pauseTitle.text.isNotBlank()
         dim.visibility = if (on) VISIBLE else GONE
