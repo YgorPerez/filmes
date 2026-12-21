@@ -5,9 +5,17 @@ import {
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
-import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
+import type {
+  BrowserContext,
+  Locator,
+  Page,
+  Route,
+  TestInfo,
+} from '@playwright/test'
 import {
   addHouseholdMember,
+  audioProfile,
+  audioProfileSet,
   createHousehold,
   listCreate,
   markEpisodes,
@@ -1889,11 +1897,74 @@ async function failBothSources(page: Page) {
   return { attempts, resolved }
 }
 
+/** The stable APK, there to download while `ready`. */
+async function serveStableApk(context: BrowserContext) {
+  const apk = { ready: true }
+  await context.route('**/android/estavel/Finder.apk', (route) =>
+    apk.ready
+      ? route.fulfill({
+          contentType: 'application/vnd.android.package-archive',
+          headers: { 'content-length': '4' },
+          body: 'apk!',
+        })
+      : route.fulfill({ status: 404 }),
+  )
+  return apk
+}
+
+/** Plays `film` from 37 minutes in, and both sources fail. */
+async function failAt37Minutes(page: Page, film: string) {
+  await page.goto(`/filme/${film}`)
+  const start = page.getByRole('button', { name: START })
+  await reactHydrated(start)
+  await failBothSources(page)
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ json: { position: 2220000, revisions: [0] } }),
+  )
+  await start.click()
+  return start
+}
+
+/** Play or resume, on a film's page. */
+const START = /^(Assistir filme|Continuar de )/u
+
+/** Back in the browser, in a new tab of the same profile. The tab that tried
+ * the app's intent is left alone: on Linux, Chrome may keep its prompt to
+ * open an external app over that tab, and then no tap there reaches the
+ * page (#2577). */
+async function returnTo(context: BrowserContext, path: string) {
+  const tab = await context.newPage()
+  await tab.goto(path)
+  return tab
+}
+
+/** The browser tried the app's intent, which a desktop Chrome cannot open:
+ * the page stays, and a reload no longer races that navigation. */
+const intentTried = (page: Page) =>
+  page.waitForEvent('requestfailed', (request) =>
+    request.url().startsWith('intent:'),
+  )
+
+/** The continuation the browser keeps for `film`, past its hold. */
+async function expireContinuation(page: Page, film: string) {
+  await page.evaluate((film) => {
+    const key = `finder.continuar.${film}`
+    const held = JSON.parse(localStorage.getItem(key)!) as object
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...held, expiresAt: new Date(0).toISOString() }),
+    )
+  }, film)
+}
+
+/** Chrome on an Android phone. */
+const ANDROID_PHONE = {
+  userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
+  viewport: { width: 390, height: 844 },
+}
+
 test.describe('Android fallback', () => {
-  test.use({
-    userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
-    viewport: { width: 390, height: 844 },
-  })
+  test.use(ANDROID_PHONE)
   test('opens the intended film and keeps retry available without an installed app', async ({
     page,
     request,
@@ -1943,6 +2014,67 @@ test.describe('Android fallback', () => {
   })
 })
 
+test.describe('Continuar no app', () => {
+  test.use(ANDROID_PHONE)
+  test('offers Continuar no app on return to the browser, and a fresh hold once it expired', async ({
+    page,
+    context,
+  }) => {
+    await loginAsBruno(page)
+    const apk = await serveStableApk(context)
+    await failAt37Minutes(page, 'tt9000101')
+    // The app first, opened or installed (#2577); VLC after them.
+    await expect(page.locator('#player').getByRole('link')).toHaveText([
+      'Abrir no Finder',
+      'Instalar o Finder',
+      'Abrir no VLC',
+    ])
+    const issued = page.waitForResponse('**/api/tv/continuar')
+    const opened = intentTried(page)
+    await page.getByRole('link', { name: 'Abrir no Finder' }).click()
+    const { handoff } = (await (await issued).json()) as { handoff: string }
+    await opened
+    // She installed the app and Brave came back from scratch: one tap opens
+    // the same place, and nothing opens on its own.
+    const back = await returnTo(context, '/filme/tt9000101')
+    const panel = back.getByRole('region', { name: 'Continuar no app' })
+    await expect(
+      panel.getByRole('link', { name: 'Continuar no app' }),
+    ).toHaveAttribute(
+      'href',
+      new RegExp(`^intent://play/tt9000101\\?continuar=${handoff}#Intent;`),
+    )
+    await expect(
+      panel.getByRole('link', { name: 'Instalar o Finder' }),
+    ).toHaveAttribute('href', '/android/estavel/Finder.apk')
+    expect(back.url()).toContain('/filme/tt9000101')
+    // Thirty minutes later the server no longer holds it: the tap asks again.
+    await expireContinuation(back, 'tt9000101')
+    apk.ready = false
+    await back.reload()
+    await expect(panel.getByText(/expirou/)).toBeVisible()
+    await expect(panel.getByRole('link')).toHaveCount(0)
+    const fresh = back.waitForResponse('**/api/tv/continuar')
+    const reopened = intentTried(back)
+    await panel.getByRole('button', { name: 'Continuar no app' }).click()
+    const [again] = await Promise.all([fresh, reopened])
+    expect(again.request().postDataJSON()).toMatchObject({
+      film: 'tt9000101',
+      position: 2220000,
+    })
+    expect(((await again.json()) as { handoff: string }).handoff).not.toBe(
+      handoff,
+    )
+    const later = await returnTo(context, '/filme/tt9000101')
+    const kept = later.getByRole('region', { name: 'Continuar no app' })
+    await kept.getByRole('button', { name: 'Agora não' }).click()
+    await expect(kept).toHaveCount(0)
+    await later.reload()
+    await expect(later.getByRole('button', { name: START })).toBeVisible()
+    await expect(kept).toHaveCount(0)
+  })
+})
+
 for (const [device, agent] of [
   ['phone', 'Android 14; Pixel 7 Mobile'],
   ['Android TV', 'Android 12; Android TV'],
@@ -1976,6 +2108,26 @@ for (const [device, agent] of [
         'href',
         `intent://play/tt9050703/2/1#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;S.browser_fallback_url=${fallback};end`,
       )
+      // Continuar no app (#2571): the tap holds her place on the server first.
+      // The media link never leaves the browser, and this page stays.
+      const issued = page.waitForResponse('**/api/tv/continuar')
+      await app.click()
+      const answer = await issued
+      expect(answer.status()).toBe(200)
+      const sent = answer.request().postDataJSON() as Record<string, unknown>
+      expect(sent).toMatchObject({
+        film: 'tt9050703',
+        season: 2,
+        episode: 1,
+        paused: false,
+      })
+      expect(JSON.stringify(sent)).not.toMatch(/fixture|https?:/)
+      expect(await answer.json()).toMatchObject({
+        handoff: expect.stringMatching(/^[\w-]{32}$/),
+      })
+      await expect(
+        page.getByRole('link', { name: 'Abrir no VLC' }),
+      ).toBeVisible()
     })
   })
 }
@@ -2891,7 +3043,7 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   await reactHydrated(start)
   await start.click()
   await expect(
-    page.getByText(/Instale o Motor do filmes neste computador/),
+    page.getByText(/Instale o programa do filmes neste computador/),
   ).toBeVisible()
   // Playwright's desktop Chrome says Windows: its installer alone.
   await expect(
@@ -2921,6 +3073,48 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
     },
   ])
   expect(origins[0]).toBe(new URL(page.url()).origin)
+})
+
+test('when the Casa’s debrid refuses, the web asks for independent sources and does not claim the Casa has none (#2568)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const asked: { independent?: boolean }[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    asked.push(route.request().postDataJSON() as { independent?: boolean })
+    return route.fulfill({
+      status: 422,
+      json: {
+        error: 'torrent_only',
+        debrid: 'provider_denied',
+        torrents: [
+          {
+            next: 1,
+            magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+            resolution: 1080,
+            seeds: 30,
+            audio: ['pt-BR'],
+            filename: 'Mare.Baixa.2015.1080p.mkv',
+          },
+        ],
+      },
+    })
+  })
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  await page.goto('/filme/tt9000102')
+  // Earlier tests may leave Bruno a resume point on this film.
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  await start.click()
+  // The outcome, with no word on debrid or torrent (#2567).
+  const outcome = page.getByText(/Este título não abre direto neste navegador/)
+  await expect(outcome).toBeVisible()
+  await expect(outcome).not.toContainText(/debrid|torrent|Motor/i)
+  expect(asked[0]?.independent).toBe(true)
 })
 
 /** The Motor on this computer, as the browser sees it: it plays the torrent
@@ -4703,7 +4897,8 @@ for (const outcome of [
       ).toHaveCount(0)
       const stopped = ['denied', 'cancel', 'end-search'].includes(outcome)
       expect(refreshes).toBe(stopped ? 0 : 1)
-      expect(attempts).toEqual(stopped ? [4, 6] : [4, 6, 9])
+      // After 4 failed, 6 and 9 prepare side by side (#2567).
+      expect(attempts).toEqual([4, 6, 9])
       return
     }
     await expect(panel).toHaveCount(0)
@@ -4718,7 +4913,9 @@ for (const outcome of [
       ),
     ).toBeVisible()
     expect(refreshes).toBe(outcome === 'late' ? 1 : 0)
-    expect(attempts).toEqual(outcome === 'late' ? [4, 6, 9, 10] : [4, 6, 9])
+    // After 4 failed, 6 and 9 prepare side by side (#2567); 9, cancelled
+    // once 6 won, is asked again when 6 does not speak German.
+    expect(attempts).toEqual(outcome === 'late' ? [4, 6, 9, 10] : [4, 6, 9, 9])
   })
 
 test('manual source changes retain styled subtitles by language and explicit off @layout', async ({
@@ -4840,4 +5037,504 @@ test('inspect advertised audio files and try just one before searching the other
   await activate(audio.getByRole('button', { name: 'Tentar outras' }))
   await expect(audio.getByRole('button', { name: /Bloqueada/ })).toHaveCount(6)
   expect(attempts).toEqual([7, 2, 3, 4, 5, 6])
+})
+
+/** Links of her own (#2569) under an https name: `/expirado` and `/negado`
+ * refuse, `/lento` never answers, `/sem-cors` lets no page read it,
+ * `/inteiro` ignores ranges, and the rest is the clip server's. */
+const REFUSED: Record<string, number> = {
+  '/expirado.webm': 404,
+  '/negado.webm': 403,
+}
+
+/** The clip, with ranges unless `whole`. */
+async function clipAnswer(route: Route, path: string, whole: boolean) {
+  const clip = path.includes('96') ? '/fixture-96.webm' : '/fixture.webm'
+  const response = await route.fetch({
+    url: `http://localhost:${GOOGLE_PORT}${clip}`,
+    headers: whole ? {} : route.request().headers(),
+  })
+  const range = response.headers()['content-range']
+  return {
+    status: whole ? 200 : response.status(),
+    body: await response.body(),
+    headers: (whole ? {} : { 'content-range': range ?? '' }) as Record<
+      string,
+      string
+    >,
+  }
+}
+
+async function suppliedLinks(page: Page) {
+  const served: string[] = []
+  await page.route('https://media.example/**', async (route) => {
+    const { pathname } = new URL(route.request().url())
+    served.push(pathname)
+    if (pathname === '/lento.webm') return
+    // Playwright allows any page to read a response that names no origin.
+    const headers = {
+      'access-control-allow-origin': pathname.startsWith('/sem-cors')
+        ? 'https://outro.example'
+        : '*',
+      'access-control-expose-headers': 'content-range',
+      'content-type': 'video/webm',
+    }
+    const status = REFUSED[pathname]
+    if (status) return route.fulfill({ status, headers })
+    const answer = await clipAnswer(
+      route,
+      pathname,
+      pathname.startsWith('/inteiro'),
+    )
+    await route.fulfill({
+      ...answer,
+      headers: { ...headers, ...answer.headers },
+    })
+  })
+  return served
+}
+
+/** Requests to anyone but the link's host that carry the link. */
+function linkLeaks(page: Page) {
+  const leaked: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    const sent = request.url() + (request.postData() ?? '')
+    if (url.host !== 'media.example' && sent.includes('media.example'))
+      leaked.push(url.pathname)
+  })
+  return leaked
+}
+
+/** Opens "Usar arquivo ou link próprio" under the player. */
+async function ownMedia(page: Page) {
+  const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
+  const link = own.getByLabel('Link HTTPS do vídeo')
+  if (!(await link.isVisible()))
+    await page.getByText('Usar arquivo ou link próprio').click()
+  const attempt = async (path: string) => {
+    await link.fill('https://media.example' + path + '?token=SEGREDO')
+    await own.getByRole('button', { name: 'Abrir link' }).click()
+  }
+  return { own, attempt }
+}
+
+/** Links that do not open say why, and the film keeps playing. */
+async function refusedLinks(
+  page: Page,
+  info: TestInfo,
+  video: Locator,
+  { own, attempt }: Awaited<ReturnType<typeof ownMedia>>,
+) {
+  // A link that is not https never leaves the page.
+  await own.getByLabel('Link HTTPS do vídeo').fill('http://media.example/a')
+  await own.getByRole('button', { name: 'Abrir link' }).click()
+  await expect(own.getByRole('alert')).toHaveText(/https/)
+  await attempt('/expirado.webm')
+  await expect(own.getByRole('alert')).toHaveText(/expirou/)
+  await snap(page, info, 'supplied-media-expired')
+  await expect(own.getByRole('alert')).not.toHaveText(/media\.example|SEGREDO/)
+  await attempt('/negado.webm')
+  await expect(own.getByRole('alert')).toHaveText(/recusou/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await expect(video).toHaveJSProperty('paused', false)
+  // Cancelling a slow link keeps the film.
+  await attempt('/lento.webm')
+  await own.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(own.getByRole('status')).toHaveText(/cancelada/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+}
+
+/** Links that open: each says whether the page reads it and whether it
+ * seeks. */
+async function playedLinks(
+  page: Page,
+  info: TestInfo,
+  video: Locator,
+  { own, attempt }: Awaited<ReturnType<typeof ownMedia>>,
+) {
+  await attempt('/sem-cors-96.webm')
+  await expect(own.getByRole('status')).toHaveText(/toca direto.*CORS/)
+  await snap(page, info, 'supplied-media-cors')
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+  await attempt('/inteiro.webm')
+  await expect(own.getByRole('status')).toHaveText(/não aceita pedir um trecho/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await attempt('/fixture-96.webm')
+  await expect(own.getByRole('status')).toHaveText(/dá para avançar e voltar/)
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 30
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(30)
+}
+
+/** A file the browser cannot open, or a canceled picker, keeps the video; a
+ * file it opens plays from this device. */
+async function deviceFiles(video: Locator, own: Locator) {
+  const file = own.getByLabel('Arquivo deste aparelho')
+  await file.setInputFiles({
+    name: 'quebrado.mkv',
+    mimeType: 'video/x-matroska',
+    buffer: Buffer.from('não é vídeo'),
+  })
+  await expect(own.getByRole('alert')).toHaveText(/não abre o formato/)
+  await file.setInputFiles([])
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+  await file.setInputFiles(new URL('./fixture.webm', import.meta.url).pathname)
+  await expect(own.getByRole('status')).toHaveText(/arquivo deste aparelho/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+}
+
+test('a file of this device or an authorized link replaces the video only once it opens, and is never kept @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await isolateEpisodePosition(page)
+  const served = await suppliedLinks(page)
+  const leaked = linkLeaks(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  const own = await ownMedia(page)
+  await refusedLinks(page, info, video, own)
+  await playedLinks(page, info, video, own)
+  await deviceFiles(video, own.own)
+
+  // Nothing of her link reached the server or stayed in the browser.
+  expect(served.length).toBeGreaterThan(0)
+  expect(leaked).toEqual([])
+  const stored = await page.evaluate(() =>
+    JSON.stringify([
+      Object.entries(localStorage),
+      Object.entries(sessionStorage),
+    ]),
+  )
+  expect(stored).not.toContain('media.example')
+  expect(stored).not.toContain('blob:')
+
+  // Reopening plays the Finder's source again: neither the link nor the file
+  // survives the page.
+  await page.goto('/filme/tt9000102')
+  await reactHydrated(start)
+  const again = await startFilm(page, start)
+  await expect(again).toHaveAttribute('src', /fixture/)
+  await expect(again).not.toHaveAttribute('src', /^blob:|media\.example/)
+})
+
+for (const better of ['late', 'within'] as const)
+  test(`after a broken file, two alternatives prepare at once and the better one ${better === 'late' ? 'gets five seconds' : 'wins within five seconds'} (#2575)`, async ({
+    page,
+  }) => {
+    await page.clock.install()
+    await loginAsBruno(page)
+    const files = ['a', 'b', 'c', 'd']
+    const prepared: string[] = []
+    const held = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { expectedFile } = route.request().postDataJSON() as {
+        expectedFile?: string
+      }
+      const fileId = expectedFile ?? 'a'
+      if (expectedFile) prepared.push(expectedFile)
+      if (fileId === 'b') await held.promise
+      return route
+        .fulfill({
+          json: {
+            fileId,
+            next: files.indexOf(fileId) + 1,
+            sources: [1, 2, 3, 4],
+            sourceDetails: files.map((id, i) => ({
+              next: i + 1,
+              fileId: id,
+              resolution: 1080,
+              audio: ['pt-BR'],
+            })),
+            url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+          },
+        })
+        .catch(() => {})
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=a/)
+    // From here the page's clock moves only when the test says.
+    const now = await page.evaluate(() => Date.now())
+    await page.clock.pauseAt(now + 100)
+    await video.dispatchEvent('error')
+    // The next two prepare side by side; the third waits its turn.
+    await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c'])
+    await expect(page.getByText(/Uma fonte já está pronta/)).toBeVisible()
+    await page.clock.runFor(4_900)
+    await expect(video).toHaveAttribute('src', /file=a/)
+    if (better === 'late') {
+      await page.clock.runFor(100)
+      await expect(video).toHaveAttribute('src', /file=c/)
+      // The better file answering late changes nothing.
+      held.resolve()
+      await page.clock.runFor(1_000)
+      await expect(video).toHaveAttribute('src', /file=c/)
+    } else {
+      held.resolve()
+      await expect(video).toHaveAttribute('src', /file=b/)
+    }
+    expect(prepared.toSorted()).toEqual(['b', 'c'])
+  })
+
+/** The resolver answers Brazuca's file, then Torrentio's once the first
+ * failed; every resolver request and play report is kept (#2576). Brazuca's
+ * file is not a video, so it fails before a frame on any runner; a playable
+ * clip with a dispatched error let a slow runner show its first frame. */
+async function reportedPlays(page: Page) {
+  const asked: Record<string, unknown>[] = []
+  const reports: Record<string, unknown>[] = []
+  const details = ['a', 'b'].map((id, i) => ({
+    next: i + 1,
+    fileId: id.repeat(64),
+    resolution: 1080,
+    audio: ['pt-BR'],
+    addons: [i ? 'torrentio' : 'brazuca'],
+  }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    asked.push(body)
+    const failed = (body.failedFiles as string[] | undefined) ?? []
+    const file = details.find((d) => !failed.includes(d.fileId)) ?? details[1]
+    return route.fulfill({
+      json: {
+        fileId: file.fileId,
+        linkId: 'link-' + file.next,
+        next: file.next,
+        sources: [1, 2],
+        sourceDetails: details,
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${file.next}`,
+      },
+    })
+  })
+  await page.route(
+    (url) =>
+      url.pathname === '/fixture.webm' && url.searchParams.get('file') === '1',
+    (route) =>
+      route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+  )
+  await page.route('**/api/tv/desfecho', async (route) => {
+    reports.push(route.request().postDataJSON() as Record<string, unknown>)
+    return route.fulfill({ status: 204 })
+  })
+  return { asked, reports }
+}
+
+test('Play tells the resolver only a coarse device class and network, and reports each file once: played or not (#2576)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const { asked, reports } = await reportedPlays(page)
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  // The first file breaks before a frame: Brazuca's attempt did not play.
+  await expect(video).toHaveAttribute('src', /file=2/)
+  expect(asked[0].context).toEqual({ device: 'desktop', network: 'unknown' })
+  await expect
+    .poll(() => reports.map((r) => r.provider))
+    .toEqual(['brazuca', 'torrentio'])
+  const [failed, played] = reports
+  expect(failed).toMatchObject({
+    provider: 'brazuca',
+    route: 'debrid',
+    context: { device: 'desktop', network: 'unknown' },
+    played: false,
+  })
+  expect(failed.firstFrame).toBeUndefined()
+  expect(played).toMatchObject({ provider: 'torrentio', played: true })
+  expect(played.firstFrame).toEqual(expect.any(Number))
+  // Nothing of the file or its link goes with a report.
+  for (const report of reports)
+    expect(JSON.stringify(report)).not.toMatch(/link-|a{64}|b{64}|fixture/)
+  // Pausing and playing again is not another attempt.
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.pause()
+    const playing = new Promise((done) =>
+      v.addEventListener('playing', done, { once: true }),
+    )
+    await v.play()
+    await playing
+  })
+  await page.evaluate(() => fetch('/api/tv/desfecho', { method: 'POST' }))
+  // Only the probe above came after the two reports.
+  expect(reports).toHaveLength(3)
+})
+
+/** The resolver lists a pt-BR file the browser cannot play and an English
+ * one that plays; a refresh finds nothing new (#2578). Every request is
+ * kept, and the place the app is asked to continue. */
+async function preferredThenFallback(page: Page) {
+  const asked: Record<string, unknown>[] = []
+  const continued: Record<string, unknown>[] = []
+  const details = [
+    { next: 1, fileId: 'a'.repeat(64), resolution: 1080, audio: ['pt-BR'] },
+    { next: 2, fileId: 'b'.repeat(64), resolution: 1080, audio: ['en'] },
+  ]
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    asked.push(body)
+    const listing = { sources: [1, 2], sourceDetails: details }
+    if (body.refresh) return route.fulfill({ json: listing })
+    const failed = (body.failedFiles as string[] | undefined) ?? []
+    const file = details.find(
+      (d) =>
+        !failed.includes(d.fileId) &&
+        (!body.requestedAudio ||
+          d.audio.includes(body.requestedAudio as string)),
+    )
+    if (!file)
+      return route.fulfill({ status: 404, json: { error: 'no_source' } })
+    const url = `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${file.next}`
+    return route.fulfill({ json: { ...listing, ...file, url } })
+  })
+  await page.route(
+    (url) =>
+      url.pathname === '/fixture.webm' && url.searchParams.get('file') === '1',
+    (route) =>
+      route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+  )
+  await page.route('**/api/tv/continuar', async (route) => {
+    continued.push(route.request().postDataJSON() as Record<string, unknown>)
+    return route.fulfill({
+      json: {
+        handoff: 'c'.repeat(32),
+        expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
+      },
+    })
+  })
+  return { asked, continued }
+}
+
+/** Bruno's Reprodução with `language` as the preferred audio: `restore`
+ * puts his own back. Only the page load reads it. */
+async function preferAudio(language: string) {
+  const owner = { owner: 'bruno' }
+  const { profile } = await engineRun((engine) =>
+    engine.run(audioProfile({ person: 'bruno' }), owner),
+  )
+  const save = (next: object) =>
+    engineRun((engine) =>
+      engine.run(audioProfileSet({ person: 'bruno', profile: next }), owner),
+    )
+  await save({ ...profile, preferredAudioLanguage: language })
+  return () => save(profile)
+}
+
+test.describe('automatic language', () => {
+  test.use(ANDROID_PHONE)
+  test('after the profile’s language breaks, one refresh looks for it before another plays, and the app is offered for it (#2578)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project writes the profile')
+    await loginAsBruno(page)
+    const { asked, continued } = await preferredThenFallback(page)
+    const restore = await preferAudio('pt-BR')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    try {
+      await page.goto('/filme/tt9000303')
+      await reactHydrated(start)
+    } finally {
+      await restore()
+    }
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=2/)
+    // The pt-BR file first, as ranked; once it broke and only English was
+    // left, one refresh looked for new pt-BR files before English played.
+    const steps = asked.map((b) =>
+      b.refresh ? 'refresh ' + String(b.requestedAudio) : 'step',
+    )
+    expect(steps).toEqual(['step', 'step', 'refresh pt-BR'])
+    const offer = page.getByRole('region', { name: 'Áudio no app' })
+    await expect(offer).toContainText(/áudio em português/i)
+    await snap(page, info, 'preferred-in-app', offer)
+    await offer.getByRole('link', { name: 'Abrir no Finder' }).click()
+    // The app is asked for pt-BR, never the English playing here.
+    await expect.poll(() => continued).toHaveLength(1)
+    expect(continued[0]).toMatchObject({ audio: 'pt-BR' })
+  })
+})
+
+test.describe('chosen language', () => {
+  test.use(ANDROID_PHONE)
+  test('when the files in the chosen language do not play in this browser, the app comes first and VLC after it (#2567)', async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    const details = [
+      { next: 1, fileId: 'a'.repeat(64), resolution: 1080, audio: ['en'] },
+      { next: 2, fileId: 'b'.repeat(64), resolution: 1080, audio: ['de'] },
+      { next: 3, fileId: 'c'.repeat(64), resolution: 1080, audio: ['de'] },
+    ]
+    const listing = { sources: [1, 2, 3], sourceDetails: details }
+    await page.route('**/api/tv/resolver', async (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      if (body.refresh) return route.fulfill({ json: listing })
+      const file = details[Number(body.from ?? 0)] ?? details[0]!
+      // The German files reach the browser and do not play in it.
+      const url =
+        file.next === 1
+          ? `http://localhost:${GOOGLE_PORT}/fixture.webm`
+          : `data:video/x-matroska,broken${file.next}`
+      return route.fulfill({ json: { ...listing, ...file, url } })
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /fixture\.webm/)
+    const audio = await audioGroup(page)
+    await audio.getByRole('radio', { name: /Alemão/ }).click()
+    const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+    const app = panel.getByRole('region', { name: 'Áudio no app' })
+    await expect(app).toContainText(/áudio em alemão/i)
+    const open = app.getByRole('link', { name: 'Abrir no Finder' })
+    const vlc = panel.getByRole('button', { name: 'Abrir no VLC' })
+    await expect(open).toBeVisible()
+    await expect(vlc).toBeVisible()
+    // The app is the main action, VLC the one after it.
+    await expect(open).toHaveClass(/\bbg-brand\b/)
+    expect(
+      await open.evaluate(
+        (a, button) =>
+          Boolean(
+            button &&
+            a.compareDocumentPosition(button) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+        await vlc.elementHandle(),
+      ),
+    ).toBe(true)
+    await expect(video).toHaveAttribute('src', /fixture\.webm/)
+    await snap(page, info, 'chosen-language-app', panel)
+  })
 })

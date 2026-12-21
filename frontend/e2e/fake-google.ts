@@ -246,15 +246,26 @@ function serveClip(
   response.end(clip.subarray(start, end + 1))
 }
 
+/** The clips the fake serves by range. 720.mkv muxes fixture.webm with a
+ * 440 Hz Opus track for the audio preview. The audio-tracks files are H.264
+ * with three AAC tracks (embedded-audio.e2e.ts): English at 440 Hz, German at
+ * 880 Hz and a German commentary at 1320 Hz; the reversed file has German at
+ * 880 Hz first and English at 440 Hz second. dolby-tracks.mkv runs 45 s:
+ * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
+ * commentary at 1320 Hz, which this Chrome cannot play as they are. */
+const CLIPS = new Set([
+  '/fixture.webm',
+  '/fixture-96.webm',
+  '/long.webm',
+  '/720.mkv',
+  '/audio-tracks.mkv',
+  '/audio-tracks-reversed.mkv',
+  '/dolby-tracks.mkv',
+])
+
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
-  // 720.mkv muxes fixture.webm with a 440 Hz Opus track for the audio preview.
-  if (
-    url.pathname === '/fixture.webm' ||
-    url.pathname === '/fixture-96.webm' ||
-    url.pathname === '/long.webm' ||
-    url.pathname === '/720.mkv'
-  )
+  if (CLIPS.has(url.pathname))
     return serveClip(url.pathname, request.headers.range, response)
   const reply = await route(request, url)
   response.writeHead(reply.status, {

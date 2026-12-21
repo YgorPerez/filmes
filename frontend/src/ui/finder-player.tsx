@@ -1,4 +1,5 @@
 import { VlcGuidance } from './vlc-guidance'
+import { PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
@@ -103,6 +104,8 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
+import { embeddedLabel } from '@filmes/finder/embedded-audio'
+import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
 import { ratingText } from './ds/nota'
@@ -499,59 +502,148 @@ function audioAlternatives(
   })
 }
 
+const EMBEDDED = 'embedded:'
+
+/** The file's tracks are worth listing: several, or one the browser plays
+ * only once the device converts it (#2572). */
+const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
+  tracks.length > 1 || !!tracks[0]?.converts
+
+/** The file's own tracks read from the file, when the browser lists none
+ * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
+function embeddedChoices(embedded: EmbeddedAudio, section?: string) {
+  return embedded.tracks.map((track) => ({
+    value: EMBEDDED + track.id,
+    section,
+    label: embeddedLabel(track),
+    note: embedded.switching === track.id ? 'Trocando o áudio' : undefined,
+  }))
+}
+
+/** The browser's own list of the file's tracks. */
+function nativeChoices(
+  options: readonly { value: string }[],
+  listed: readonly { id: string; language?: string; label?: string }[],
+  section?: string,
+) {
+  return options.map(({ value }, index) => {
+    const track = listed.find((t) => t.id === value)
+    return {
+      value,
+      section,
+      label: audioTrackLabel({
+        position: index + 1,
+        language: track?.language,
+        label: track?.label,
+      }),
+    }
+  })
+}
+
+type AudioOptions = ReturnType<typeof useAudioTrackOptions>
+type ListedAudio = readonly { id: string; language?: string; label?: string }[]
+
+/** The file's own tracks: the browser's list, those read from the file
+ * (#2570), or the source's audio as one; and the one that plays. */
+function fileAudio(
+  audio: AudioOptions,
+  listed: ListedAudio,
+  embedded: EmbeddedAudio,
+  section: string | undefined,
+  current: string | undefined,
+) {
+  const options = audio?.options ?? []
+  if (options.length > 1)
+    return {
+      choices: nativeChoices(options, listed, section),
+      value: audio?.value ?? '',
+    }
+  if (listsEmbedded(embedded)) return embeddedAudio(embedded, section)
+  return sourceAudio(current ?? options[0]?.label, section)
+}
+
+function embeddedAudio(embedded: EmbeddedAudio, section: string | undefined) {
+  return {
+    choices: embeddedChoices(embedded, section),
+    value: EMBEDDED + (embedded.switching ?? embedded.playing),
+  }
+}
+
+/** The source's audio as one track. */
+function sourceAudio(label: string | undefined, section: string | undefined) {
+  return {
+    choices: [
+      { section, value: 'current', label: label ?? 'Áudio desta fonte' },
+    ],
+    value: 'current',
+  }
+}
+
+/** The languages of the file's tracks, when the player knows them. */
+function fileLanguages(
+  audio: AudioOptions,
+  listed: ListedAudio,
+  embedded: EmbeddedAudio,
+) {
+  if ((audio?.options.length ?? 0) > 1)
+    return listed.map((t) => t.language ?? '')
+  if (listsEmbedded(embedded))
+    return embedded.tracks.map((t) => t.language ?? '')
+  return undefined
+}
+
+/** A track of the file: the browser switches its own; one read from the
+ * file plays through `embedded`. */
+function chooseFileTrack(
+  value: string,
+  audio: AudioOptions,
+  video: HTMLVideoElement | null,
+  embedded: EmbeddedAudio,
+) {
+  if (value.startsWith(EMBEDDED))
+    return embedded.choose(Number(value.slice(EMBEDDED.length)))
+  if ((audio?.options.length ?? 0) <= 1) return
+  audio?.setValue(value)
+  const list = (video as { audioTracks?: EventTarget } | null)?.audioTracks
+  list?.dispatchEvent(new Event('change'))
+}
+
 /** Áudio (#2049): the file's tracks and the alternatives for each missing language. */
 function useAudioGroup(
   video: HTMLVideoElement | null,
   source: Source,
   player: PlayerControls,
+  embedded: EmbeddedAudio,
 ): PanelGroup {
   const audio = useAudioTrackOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
   const listed = useMediaStore((s) => s.audioTrackList)
-  const options = audio?.options ?? []
-  const native = options.length > 1
+  const native = (audio?.options.length ?? 0) > 1
+  const { request } = embedded
+  useEffect(() => {
+    if (!native) request()
+  }, [native, request])
   const { current, others } = audioSources(
     source,
-    native ? listed.map((t) => t.language ?? '') : undefined,
+    fileLanguages(audio, listed, embedded),
   )
   const section =
     player.audioResults[source.next] === 'playable'
       ? sourceNumber(source.next) + ' · ' + audioStatus.playable
       : undefined
-  const tracks = native
-    ? options.map(({ value }, index) => {
-        const track = listed.find((t) => t.id === value)
-        return {
-          value,
-          section,
-          label: audioTrackLabel({
-            position: index + 1,
-            language: track?.language,
-            label: track?.label,
-          }),
-        }
-      })
-    : [
-        {
-          section,
-          value: 'current',
-          label: current ?? options[0]?.label ?? 'Áudio desta fonte',
-        },
-      ]
+  const file = fileAudio(audio, listed, embedded, section, current)
   const alternatives = audioAlternatives(source, player, others)
   return {
     label: 'Áudio',
     error:
       player.selectedSource && player.failure
         ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
-        : undefined,
+        : embedded.failure,
     value:
       player.pending && player.selectedLanguage
         ? 'source:' + player.selectedLanguage
-        : native
-          ? (audio?.value ?? '')
-          : 'current',
-    choices: [...tracks, ...alternatives],
+        : file.value,
+    choices: [...file.choices, ...alternatives],
     empty: '',
     choose(value) {
       const other = alternatives.find((item) => item.value === value)
@@ -559,12 +651,7 @@ function useAudioGroup(
         return void player.chooseSource(other.first.next, other.language)
       player.vlc?.dismiss()
       if (player.pending) player.stopRecovery(false)
-      if (native) {
-        audio?.setValue(value)
-        const list = (video as { audioTracks?: EventTarget } | null)
-          ?.audioTracks
-        list?.dispatchEvent(new Event('change'))
-      }
+      chooseFileTrack(value, audio, video, embedded)
     },
   }
 }
@@ -785,6 +872,7 @@ type PanelProps = Pick<
   picture: PanelGroup
   kind: PanelKind
   video: HTMLVideoElement | null
+  embedded: EmbeddedAudio
   styled: ReturnType<typeof useStyledChoice>
   look: ReturnType<typeof useLook>
   /** Says a switch in a short notice over the picture. */
@@ -797,7 +885,7 @@ function Panel(props: PanelProps) {
   const store = useMediaStore()
   const tracks = told(
     [
-      useAudioGroup(video, props.source, player),
+      useAudioGroup(video, props.source, player, props.embedded),
       useSubtitleGroup(styled, player.subtitleSync),
     ],
     tell,
@@ -841,6 +929,7 @@ function Panel(props: PanelProps) {
       {kind === 'tracks' && player.vlc && (
         <VlcOptions
           options={player.vlc}
+          app={player.preferredInApp}
           video={props.video}
           styled={styled.styled[styled.chosen ?? -1]}
         />
@@ -851,11 +940,15 @@ function Panel(props: PanelProps) {
 
 function VlcOptions({
   options,
+  app,
   video,
   styled,
 }: {
   styled?: StyledSubtitle
   options: NonNullable<PlayerControls['vlc']>
+  /** Files in her language did not play in this browser: the app comes
+   * first, and VLC after it (#2567). */
+  app?: PlayerControls['preferredInApp']
   video: HTMLVideoElement | null
 }) {
   const [selected, select] = useState(0)
@@ -912,6 +1005,7 @@ function VlcOptions({
   }
   return (
     <div className="grid gap-2 rounded-sm border border-line p-3 text-body-m">
+      <PreferredInApp offer={app} primary />
       {file ? (
         <>
           <p>
@@ -940,7 +1034,7 @@ function VlcOptions({
           <button
             type="button"
             disabled={checking}
-            className={tap + ' min-h-11 bg-lifted'}
+            className={tap + (app ? ' min-h-11' : ' min-h-11 bg-lifted')}
             onClick={() => void open()}
           >
             Abrir no VLC
@@ -1017,7 +1111,8 @@ function told(
       const choice = group.choices.find((c) => c.value === value)
       if (!choice || value === group.value) return
       if (index === 0) {
-        if (!choice.note)
+        // A track read from the file is told once it plays (embedded-audio.ts).
+        if (!choice.note && !value.startsWith(EMBEDDED))
           tell(switchNotice({ kind: 'audio', label: choice.label }))
         return
       }
@@ -2079,7 +2174,10 @@ function PlaybackControls({
   frame,
   ...props
 }: Props &
-  Pick<PanelProps, 'picture' | 'video' | 'styled' | 'look' | 'tell'> & {
+  Pick<
+    PanelProps,
+    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded'
+  > & {
     frame: HTMLElement | null
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
@@ -2170,6 +2268,7 @@ function Skin(props: Props & StyledChoice) {
   const step = useLoading(video)
   const playing = usePlaying(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
+  const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   useEffect(() => {
     if (!preview) reveal(frame)
   }, [frame, preview])
@@ -2217,6 +2316,7 @@ function Skin(props: Props & StyledChoice) {
                 styled={styled}
                 look={look}
                 tell={notice.tell}
+                embedded={embedded}
               />
               <SwitchNotice text={notice.text} />
               <Shortcuts />

@@ -25,6 +25,12 @@ import {
   type Torrent,
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
+import { SuppliedMedia } from './supplied-media'
+import {
+  HeldContinuation,
+  OpenInFinder,
+  PreferredInApp,
+} from './continue-in-app'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -373,6 +379,16 @@ export function FilmPlayer({
         episode={props.episode?.code}
         {...removal}
       />
+      <SuppliedMedia playing={source?.url} supply={player.supply} />
+      <PreferredInApp offer={player.preferredInApp} />
+      <HeldContinuation
+        target={{
+          film: props.film,
+          season: props.episode?.season,
+          episode: props.episode?.episode,
+        }}
+        continueAgain={player.continueAgain}
+      />
       <PhoneDownload {...props} />
       <ViewingOutcome player={player} viewing={viewing} playback={props} />
     </div>
@@ -643,9 +659,19 @@ function SourceFailure({
     )
   return (
     <>
-      {links && <PlayerHandoff links={links} resume={failure.resume} />}
-      {/* The hand-off already says it could not play. */}
-      <FailureMessage message={message} episode={episode} alert={!links} />
+      {links && (
+        <PlayerHandoff
+          links={links}
+          resume={failure.resume}
+          continueInApp={failure.continueInApp}
+        />
+      )}
+      {/* The hand-off to a player already says it could not play. */}
+      <FailureMessage
+        message={message}
+        episode={episode}
+        alert={!links?.some(external)}
+      />
       {/* The technical cause, so a screenshot says it (#2147). */}
       {message && details && (
         <p className="text-caption text-fg-2">{details}</p>
@@ -785,24 +811,44 @@ function TorrentSources({
   )
 }
 
+/** A link to another player that gets the file itself: VLC. */
+const external = ({ label }: { label: string }) => label !== 'Abrir no Finder'
+
+/** The browser's options ran out: the Finder app first, opened or installed
+ * (#2577), and VLC after it, with the authorized file, by her tap. */
 function PlayerHandoff({
   links,
   resume,
+  continueInApp,
 }: {
   links: ReturnType<typeof playbackLinks>
   resume?: PlaybackResume
+  continueInApp?: (plain: string) => Promise<string>
 }) {
+  const app = links.find((link) => !external(link))
+  const players = links.filter(external)
   return (
     <div id="player" className="flex flex-col gap-2">
-      <p role="alert">Não foi possível reproduzir neste navegador.</p>
-      <VlcGuidance resume={resume} />
+      {players.length > 0 && (
+        <>
+          <p role="alert">Não foi possível reproduzir neste navegador.</p>
+          <VlcGuidance resume={resume} />
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
-        {links.map(({ label, href }) => (
+        {app && (
+          <OpenInFinder
+            href={app.href}
+            label={app.label}
+            continueInApp={continueInApp}
+          />
+        )}
+        {players.map(({ label, href }) => (
           <AppLink
             key={label}
             href={href}
             rel="noreferrer"
-            className={buttonClass({ variant: 'secondary' })}
+            className={buttonClass({ variant: app ? 'quiet' : 'secondary' })}
           >
             {label}
           </AppLink>

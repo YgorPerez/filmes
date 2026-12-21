@@ -325,6 +325,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /** A Continuar no app not opened yet (#2577): only its finder:// link and when it lapses, so it survives
+     * pairing in the browser and Android ending the process. The bridge reads it back on a plain launch. */
+    private val continuation by lazy { reactApplicationContext.getSharedPreferences("finder_continuation", 0) }
+
     private fun transfer(input: JSONObject, paired: Boolean): Pair<Int, String> {
         if (paired) {
             val token = store.deviceToken() ?: return 403 to ""
@@ -398,6 +402,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
+        if (action == "continuacao") {
+            val held = body?.let { JSONObject(it).optString("held") }.orEmpty()
+            if (body == null) promise.resolve(continuation.getString("held", null)?.let(JSONObject::quote) ?: "null")
+            else {
+                continuation.edit().apply { if (held.isEmpty()) remove("held") else putString("held", held) }.apply()
+                promise.resolve("{}")
+            }
+            return
+        }
         if (action == "pagina") {
             pageWorker.execute {
                 runCatching { page(JSONObject(requireNotNull(body))) }
@@ -543,10 +556,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "amigos", "gosto",
                     "lista-criar", "lista-salvar",
                     "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
-                    "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje",
+                    "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
                     "desmarcar-episodio" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
+                }
+                if (action == "retomar" && status in 400..499 && status != 401) {
+                    // A refused Continuar no app (#2571) names why; the device stays paired.
+                    promise.resolve(data)
+                    return@execute
                 }
                 if (status !in 200..299) {
                     val rejected = status == 401 || status == 410

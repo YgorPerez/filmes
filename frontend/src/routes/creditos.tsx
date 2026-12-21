@@ -1,9 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readCredits } from '#/content/film-page'
 import { Credits } from '#/ui/login'
-import { CREDITS_PATH } from '#/content/paths'
-import { OutsideShell } from '#/ui/outside-shell'
-import { AppShell } from '#/ui/shell'
+import { CreditsShell } from '#/ui/credits-shell'
 
 // The sources' credits (#292), open to anyone: Você, `/entrar` and the
 // Session link's pages link here (#1537). A Dono reads them in the app
@@ -14,12 +12,9 @@ export const Route = createFileRoute('/creditos')({
 })
 
 function CreditsPage() {
-  const { owner } = Route.useRouteContext()
-  const page = <Credits credits={Route.useLoaderData()} />
-  if (!owner) return <OutsideShell>{page}</OutsideShell>
   return (
-    <AppShell owner={owner} path={CREDITS_PATH} alert={null}>
-      {page}
-    </AppShell>
+    <CreditsShell owner={Route.useRouteContext().owner}>
+      <Credits credits={Route.useLoaderData()} />
+    </CreditsShell>
   )
 }

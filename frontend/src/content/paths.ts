@@ -438,6 +438,10 @@ export const EXAMPLE_PATH = '/exemplo'
 /** The sources' credits (#292, `routes/creditos.tsx`), open to anyone. */
 export const CREDITS_PATH = '/creditos'
 
+/** The third-party notices (`routes/creditos_.bibliotecas.tsx`, #2591),
+ * linked from the credits page. */
+export const NOTICES_PATH = '/creditos/bibliotecas'
+
 export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`

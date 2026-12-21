@@ -22,6 +22,7 @@ import { Alert, PlainNotice } from './ds/notice'
 import { Slip, PageHead } from './ds/page-head'
 import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
+import { NOTICES_PATH } from '#/content/paths'
 import { Logo } from './ds/logo'
 import { ShadcnButton as Button } from './shadcn/button'
 import { HouseholdSignIn } from '@filmes/finder/screens'
@@ -634,6 +635,7 @@ const CREDITS_PAGE = {
   title: 'Créditos',
   lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, não nos cards. Só a JustWatch aparece também em Onde assistir.',
   sources: 'Fontes',
+  notices: 'Bibliotecas de terceiros e as licenças delas',
 } as const
 
 /** What Finder takes from each source of the engine's `CREDITS`. */
@@ -733,6 +735,12 @@ export function Credits({ credits }: { credits: readonly Credit[] }) {
           </li>
         ))}
       </ul>
+      <AppLink
+        href={NOTICES_PATH}
+        className="tap-target self-start text-ink-2 underline underline-offset-2 hover:text-ink"
+      >
+        {CREDITS_PAGE.notices}
+      </AppLink>
     </main>
   )
 }

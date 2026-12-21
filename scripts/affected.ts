@@ -128,6 +128,19 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
     ['playback.e2e.ts', 'playback-layout.e2e.ts'],
   ],
   [/subtitle|legenda|finder-player|web-player/, ['subtitle-sync.e2e.ts']],
+  [/browser-torrent|web-player|service-worker/, ['browser-torrent.e2e.ts']],
+  [
+    /server\/signal|browser-torrent|torrent-addons|webrtc-signaling/,
+    ['webrtc-signaling.e2e.ts'],
+  ],
+  [
+    /embedded-audio|finder-player|web-player|fake-google/,
+    ['embedded-audio.e2e.ts'],
+  ],
+  [
+    /embedded-audio|finder-player|web-player|film-watch|sustained/,
+    ['sustained-playback.e2e.ts'],
+  ],
   [
     /subtitle-appearance|subtitle-cue|finder-player|film-watch|audio-profile|reproducao/,
     ['subtitle-appearance.e2e.ts'],
@@ -187,6 +200,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/recommendation|evidence|reading|sources/, ['billboard.e2e.ts']],
   [/show-page|show-seasons/, ['show-page.e2e.ts']],
   [/show-progress|shows|episodes|serie/, ['shows.e2e.ts']],
+  [
+    /third-party-notices|creditos|ui\/login\.tsx|mediabunny|webtorrent/,
+    ['third-party-notices.e2e.ts'],
+  ],
   [/tip|dica|nominate|indicar/, ['tip.e2e.ts']],
   [/year-in-review|retrospectiva/, ['year-in-review-image.e2e.ts']],
 ]

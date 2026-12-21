@@ -1,0 +1,242 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { raceSources, type Timers } from './source-race.ts'
+
+/** A clock that moves only when the test says. */
+function fakeClock() {
+  let now = 0
+  let id = 0
+  const due = new Map<number, { at: number; run: () => void }>()
+  const timers: Timers = {
+    setTimeout(run, ms) {
+      due.set(++id, { at: now + ms, run })
+      return id
+    },
+    clearTimeout(handle) {
+      due.delete(handle as number)
+    },
+  }
+  async function advance(ms: number) {
+    const until = now + ms
+    while (true) {
+      const next = [...due].sort(([, a], [, b]) => a.at - b.at)[0]
+      if (!next || next[1].at > until) break
+      due.delete(next[0])
+      now = next[1].at
+      next[1].run()
+      await settle()
+    }
+    now = until
+    await settle()
+  }
+  return { timers, advance, now: () => now }
+}
+
+const settle = () => new Promise<void>((done) => setImmediate(done))
+
+type Candidate = { name: string; language: string }
+const de = (name: string): Candidate => ({ name, language: 'de' })
+
+/** Candidates whose preparation the test answers by hand. */
+function preparing(candidates: Candidate[]) {
+  const started: string[] = []
+  const aborted: string[] = []
+  type Answer = { resolve: (v: string) => void; reject: (e: unknown) => void }
+  const answers = new Map<string, Answer>()
+  const prepare = (c: Candidate, signal: AbortSignal) => {
+    started.push(c.name)
+    signal.addEventListener('abort', () => aborted.push(c.name))
+    return new Promise<string>((resolve, reject) => {
+      answers.set(c.name, { resolve, reject })
+    })
+  }
+  const ready = async (name: string) => {
+    answers.get(name)!.resolve('url:' + name)
+    await settle()
+  }
+  const fail = async (name: string, error: unknown = new Error('dead')) => {
+    answers.get(name)!.reject(error)
+    await settle()
+  }
+  return { candidates, prepare, started, aborted, ready, fail }
+}
+
+function race(
+  sources: ReturnType<typeof preparing>,
+  clock: ReturnType<typeof fakeClock>,
+  more: Partial<Parameters<typeof raceSources<Candidate, string>>[0]> = {},
+) {
+  let winner: string | undefined
+  let at: number | undefined
+  let error: unknown
+  const done = raceSources<Candidate, string>({
+    candidates: sources.candidates,
+    prepare: sources.prepare,
+    sameLanguage: (a, b) => a.language === b.language,
+    timers: clock.timers,
+    ...more,
+  }).then(
+    (won) => {
+      winner = won.value
+      at = clock.now()
+    },
+    (failure: unknown) => {
+      error = failure
+      at = clock.now()
+    },
+  )
+  return {
+    done,
+    result: () => ({ winner, at, error }),
+  }
+}
+
+void test('two alternatives prepare at once, and a failed one is replaced by the next', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B'), de('C'), de('D')])
+  const play = race(sources, clock)
+  await settle()
+  assert.deepEqual(sources.started, ['A', 'B'])
+  await sources.fail('A')
+  assert.deepEqual(sources.started, ['A', 'B', 'C'])
+  await sources.ready('B')
+  await play.done
+  assert.deepEqual(play.result(), { winner: 'url:B', at: 0, error: undefined })
+  // The one still preparing is cancelled.
+  assert.deepEqual(sources.aborted, ['C'])
+})
+
+void test('the better source ready first starts at once', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B')])
+  const play = race(sources, clock)
+  await settle()
+  await sources.ready('A')
+  await play.done
+  assert.equal(play.result().winner, 'url:A')
+  assert.deepEqual(sources.aborted, ['B'])
+})
+
+void test('a worse source ready in the same language waits for the better one at most five seconds', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B')])
+  const told: string[] = []
+  const play = race(sources, clock, { waiting: (c) => told.push(c.name) })
+  await settle()
+  await clock.advance(1000)
+  await sources.ready('B')
+  assert.deepEqual(told, ['B'])
+  await clock.advance(4999)
+  assert.equal(play.result().winner, undefined)
+  await clock.advance(1)
+  await play.done
+  assert.deepEqual(play.result(), {
+    winner: 'url:B',
+    at: 6000,
+    error: undefined,
+  })
+  assert.deepEqual(sources.aborted, ['A'])
+  // Its late answer changes nothing.
+  await sources.ready('A')
+  assert.equal(play.result().winner, 'url:B')
+})
+
+void test('the better source answering within the five seconds wins', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B')])
+  const play = race(sources, clock)
+  await settle()
+  await sources.ready('B')
+  await clock.advance(3000)
+  await sources.ready('A')
+  await play.done
+  assert.deepEqual(play.result(), {
+    winner: 'url:A',
+    at: 3000,
+    error: undefined,
+  })
+  assert.deepEqual(sources.aborted, ['B'])
+})
+
+void test('the better source failing starts the ready one sooner', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B'), de('C')])
+  const play = race(sources, clock)
+  await settle()
+  await sources.ready('B')
+  await clock.advance(1200)
+  await sources.fail('A')
+  await play.done
+  assert.deepEqual(play.result(), {
+    winner: 'url:B',
+    at: 1200,
+    error: undefined,
+  })
+  // B was ready: nothing else had to start.
+  assert.deepEqual(sources.started, ['A', 'B'])
+})
+
+void test('a better source in another language is never cut short by the five seconds', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), { name: 'B', language: 'en' }])
+  const play = race(sources, clock)
+  await settle()
+  await sources.ready('B')
+  await clock.advance(20_000)
+  assert.equal(play.result().winner, undefined)
+  await sources.fail('A')
+  await play.done
+  assert.deepEqual(play.result(), {
+    winner: 'url:B',
+    at: 20_000,
+    error: undefined,
+  })
+})
+
+void test('a provider-wide failure stops every attempt', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B'), de('C')])
+  const account = new Error('invalid_key')
+  const failures: string[] = []
+  const play = race(sources, clock, {
+    fatal: (error) => error === account,
+    failed: (c) => failures.push(c.name),
+  })
+  await settle()
+  await sources.fail('A', account)
+  await play.done
+  assert.equal(play.result().error, account)
+  assert.deepEqual(sources.started, ['A', 'B'])
+  assert.deepEqual(sources.aborted, ['B'])
+  assert.deepEqual(failures, [])
+})
+
+void test('when every source fails, the race says which and why', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B')])
+  const failures: string[] = []
+  const play = race(sources, clock, { failed: (c) => failures.push(c.name) })
+  await settle()
+  await sources.fail('B')
+  await sources.fail('A')
+  await play.done
+  const { error } = play.result()
+  assert.ok(error instanceof Error && error.message === 'exhausted')
+  assert.deepEqual(failures, ['B', 'A'])
+})
+
+void test('cancelling the play cancels what is preparing and ignores later answers', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B')])
+  const stop = new AbortController()
+  const play = race(sources, clock, { signal: stop.signal })
+  await settle()
+  await sources.ready('B')
+  stop.abort()
+  await play.done
+  assert.ok(play.result().error)
+  assert.deepEqual(sources.aborted.sort(), ['A', 'B'])
+  await clock.advance(10_000)
+  await sources.ready('A')
+  assert.equal(play.result().winner, undefined)
+})

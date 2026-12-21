@@ -146,9 +146,10 @@ import { tvTitleSearch, searchRequest, searchScope } from './tv-title-search'
 import {
   playbackChooser,
   viewingSelection,
-  handoffViewing,
+  targetViewing,
   launchPhoneViewing,
   listenHandoff,
+  pendingLinks,
   type readHandoff,
 } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
@@ -219,6 +220,30 @@ async function network(action: string, body?: Record<string, unknown>) {
     await device.call(action, body ? JSON.stringify(body) : null),
   )
 }
+/** A title a link opened: the player, and what kept it from opening. The
+ * link is spent unless a Continuar no app waits for the right profile. */
+function showViewing(
+  opened: Awaited<ReturnType<typeof targetViewing>>,
+  spend: () => void,
+) {
+  if (!opened.keep) spend()
+  if (opened.notice) Alert.alert(opened.notice)
+  if (opened.viewing) device.view(JSON.stringify(opened.viewing))
+  else if (!opened.notice)
+    Alert.alert('Não foi possível encontrar esse episódio.')
+}
+/** A Continuar no app she has not opened yet, kept on the phone (#2577). */
+const pendingLink = pendingLinks({
+  read: async () => {
+    const held = JSON.parse(await device.call('continuacao', null)) as unknown
+    return typeof held === 'string' ? held : null
+  },
+  write: async (held) =>
+    void (await device.call(
+      'continuacao',
+      JSON.stringify({ held: held ?? '' }),
+    )),
+})
 /** What she has seen stays on the device across launches (#2152). */
 const pages = authorizedPages(
   network,
@@ -1252,6 +1277,11 @@ function Finder() {
   const [verifiedPerson, setVerifiedPerson] = useState<string>()
   const [household, setHousehold] = useState('')
   const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
+  /** The link is spent or cancelled: a restart no longer brings it back. */
+  const forgetTarget = useCallback(() => {
+    setTarget(null)
+    void pendingLink.spend()
+  }, [])
   const [selected, setSelected] = useState<string>()
   const [selectedRow, setSelectedRow] = useState<string>()
   // A film resumed from a Home card plays at once, and Back from the player
@@ -1428,17 +1458,13 @@ function Finder() {
       paired?: ProfilesHome,
       link?: typeof target,
     ): Promise<Screen> => {
-      const { screen: next, viewing } = await launchPhoneViewing(
+      const { screen: next, opened } = await launchPhoneViewing(
         client,
         liveAccount,
         paired,
         link,
       )
-      if (viewing !== undefined && isCurrent()) {
-        setTarget(null)
-        if (viewing) device.view(JSON.stringify(viewing))
-        else Alert.alert('Não foi possível encontrar esse episódio.')
-      }
+      if (opened && isCurrent()) showViewing(opened, forgetTarget)
       // A PIN prompt identifies the signed-in member, not the last shared chooser.
       const start =
         next.kind === 'profiles' && 'start' in next ? next.start : undefined
@@ -1465,7 +1491,7 @@ function Finder() {
         )
       return load()
     },
-    [openViewers, setScreen],
+    [openViewers, setScreen, forgetTarget],
   )
   useEffect(() => {
     device.updateScreen(
@@ -1479,18 +1505,22 @@ function Finder() {
       void open(() => client.startPhone())
       return
     }
-    return listenHandoff(Linking, (next) => {
-      setTarget(next)
-      let pending = next
-      void open(
-        (current) => {
-          const link = pending
-          pending = null
-          return launchPhone(current, undefined, link)
-        },
-        { shelves: true },
-      )
-    })
+    return listenHandoff(
+      Linking,
+      (next) => {
+        setTarget(next)
+        let pending = next
+        void open(
+          (current) => {
+            const link = pending
+            pending = null
+            return launchPhone(current, undefined, link)
+          },
+          { shelves: true },
+        )
+      },
+      pendingLink,
+    )
   }, [open, launchPhone])
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -2251,7 +2281,7 @@ function Finder() {
                 <Text className={label}>
                   Para continuar a reprodução do navegador, escolha seu perfil.
                 </Text>
-                <Choice onPress={() => setTarget(null)}>
+                <Choice onPress={forgetTarget}>
                   <Text className={label}>Cancelar reprodução</Text>
                 </Choice>
               </>
@@ -2311,7 +2341,7 @@ function Finder() {
                       .catch(() => undefined)
                     setHousehold(screen.household)
                     setSelected(undefined)
-                    const viewing = await handoffViewing(
+                    const opened = await targetViewing(
                       target,
                       screen.household,
                       viewers,
@@ -2319,10 +2349,7 @@ function Finder() {
                       chooser,
                     )
                     if (!isCurrent()) return screen
-                    setTarget(null)
-                    if (viewing) device.view(JSON.stringify(viewing))
-                    else
-                      Alert.alert('Não foi possível encontrar esse episódio.')
+                    showViewing(opened, forgetTarget)
                     return screen
                   },
                   { shelves: !target },
