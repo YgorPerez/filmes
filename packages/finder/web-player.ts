@@ -69,7 +69,12 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
-export { languageName, subtitleSections, type ListedTrack } from './subtitles'
+export {
+  languageName,
+  subtitleCredit,
+  subtitleSections,
+  type ListedTrack,
+} from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { subtitleFor, useSpeechSync } from './speech-sync'
 import { pause, readLocally } from './local-reading'
@@ -562,6 +567,7 @@ function syncControls(
   }
   return {
     fit,
+    provider: (track: string) => subtitleFor(shown, track)?.provider,
     state(track: string): SyncState | undefined {
       if (fit?.key === track) return 'synced'
       if (!subtitleOf(track) && !raw[track]) return undefined

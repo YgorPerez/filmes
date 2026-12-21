@@ -19,7 +19,7 @@ const recorded = (name: string) =>
 
 const film = { imdb: 'tt0816692', hash: '8e245d9679d31e12', size: 12909756 }
 const KEY = 'fake-deepl-key-for-tests:fx'
-const CASA = 'casa-do-bruno'
+const CASA = { household: 'casa-do-bruno' }
 const withKey = async () => KEY
 const noKey = async () => null
 /** 2026-11-20, the fixture's Hoje. */
@@ -62,15 +62,21 @@ const bodyOf = (init?: RequestInit) =>
 
 /** The addon lists only its English subtitles; a subtitle file is the
  * recorded English SubRip; DeepL answers `usage` and the translation. */
-function stub(usage = 'deepl/usage.json', translate?: number) {
+type Host = (path: string, init?: RequestInit) => Response
+
+function stub(
+  usage = 'deepl/usage.json',
+  translate?: number,
+  more: Record<string, Host> = {},
+) {
   const asked: Asked[] = []
-  const hosts: Record<string, (path: string, init?: RequestInit) => Response> =
-    {
-      'opensubtitles-v3.strem.io': englishOnly,
-      'subs5.strem.io': () =>
-        new Response(recorded('legendas/opensubtitles-en-tt0816692.srt')),
-      'api-free.deepl.com': deepl(usage, translate),
-    }
+  const hosts: Record<string, Host> = {
+    'opensubtitles-v3.strem.io': englishOnly,
+    'subs5.strem.io': () =>
+      new Response(recorded('legendas/opensubtitles-en-tt0816692.srt')),
+    'api-free.deepl.com': deepl(usage, translate),
+    ...more,
+  }
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input)
     asked.push({ host: url.host, path: url.pathname, body: bodyOf(init) })
@@ -83,8 +89,82 @@ function stub(usage = 'deepl/usage.json', translate?: number) {
   return asked
 }
 
+/** v3 has nothing for the file; OpenSubtitles.com has its English
+ * subtitle, matched by the hash. */
+const OPENSUBTITLES_ENGLISH: Record<string, Host> = {
+  'opensubtitles-v3.strem.io': () => Response.json({ subtitles: [] }),
+  'api.opensubtitles.com': (path) =>
+    path.endsWith('/download')
+      ? new Response(recorded('legendas/opensubtitles-com-download.json'))
+      : Response.json({
+          data: path.endsWith('/subtitles')
+            ? [
+                {
+                  attributes: {
+                    language: 'en',
+                    moviehash_match: true,
+                    release: 'Interstellar.2014.1080p.BluRay',
+                    files: [{ file_id: 4700001 }],
+                  },
+                },
+              ]
+            : [],
+        }),
+  'www.opensubtitles.com': () =>
+    new Response(recorded('legendas/opensubtitles-en-tt0816692.srt')),
+}
+
 const timings = (vtt: string) =>
   vtt.split('\n').filter((line) => line.includes('-->'))
+
+test('a translation of an OpenSubtitles.com file is kept for the Casa it was made for; another Casa downloads the file and has it translated again', async () => {
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const asked = stub(undefined, undefined, OPENSUBTITLES_ENGLISH)
+  const first = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    CASA,
+    withKey,
+    NOW,
+  )
+  expect(first.subtitles.map((s) => [s.match, s.provider])).toEqual([
+    ['translated', 'DeepL'],
+    ['hash', 'OpenSubtitles'],
+  ])
+  const mine = first.subtitles[0]!.id
+  const vtt = await translatedFile(mine)
+  expect(vtt).toContain('<i>Meu pai era agricultor.</i>')
+
+  const again = await subtitlesWithTranslation(film, 'pt-BR', CASA, noKey, NOW)
+  expect(again.subtitles[0]!.id).toBe(mine)
+
+  const keyless = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    { household: 'outra' },
+    noKey,
+    NOW,
+  )
+  expect(keyless.subtitles.map((s) => s.match)).not.toContain('translated')
+
+  const theirs = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    { household: 'outra' },
+    withKey,
+    NOW,
+  )
+  const other = theirs.subtitles[0]!
+  expect(other.match).toBe('translated')
+  expect(other.id).not.toBe(mine)
+  expect(await translatedFile(other.id)).toBe(vtt)
+  const paths = asked.map((a) => a.path)
+  expect(paths.filter((p) => p.endsWith('/download'))).toHaveLength(2)
+  expect(paths.filter((p) => p === '/v2/translate')).toHaveLength(2)
+})
 
 test('a film with only English gets a pt-BR "traduzida" track whose timings are the source’s', async () => {
   const asked = stub()
@@ -138,7 +218,7 @@ test('the translation is kept for every Casa, even one without a key, and DeepL 
   const other = await subtitlesWithTranslation(
     film,
     'pt-BR',
-    'outra',
+    { household: 'outra' },
     noKey,
     NOW,
   )

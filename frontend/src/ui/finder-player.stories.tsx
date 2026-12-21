@@ -53,7 +53,12 @@ const player = {
   continueAgain: () => undefined,
   preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },
-  subtitleSync: { state: () => undefined, undo: idle, again: idle },
+  subtitleSync: {
+    provider: () => undefined,
+    state: () => undefined,
+    undo: idle,
+    again: idle,
+  },
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {

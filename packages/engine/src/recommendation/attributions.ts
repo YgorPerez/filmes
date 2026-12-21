@@ -262,13 +262,16 @@ export const CREDITS: ReadonlyArray<Credit> = [
     url: 'https://www.youtube.com',
     notice: null,
   },
-  // The playback's sources (#2537). OpenSubtitles' and Subdl's terms refuse
-  // an automated read, so their lines only name and link them; SubSource's
-  // API terms ask for nothing.
+  // The playback's sources (#2537), as their terms read on 2026-12-21 (map
+  // #2650). OpenSubtitles.com's terms for integrators ask a free key, which
+  // is the app's, for this credit word for word, linked to the site, where
+  // subtitles are picked (the player's Legendas say it too) and in the store
+  // listing. Subdl's terms ask for no attribution: its line is a courtesy.
+  // SubSource's API terms ask for nothing.
   {
     source: 'OpenSubtitles',
-    url: 'https://www.opensubtitles.com',
-    notice: 'Legendas do OpenSubtitles.com (https://www.opensubtitles.com).',
+    url: 'https://opensubtitles.com',
+    notice: 'Subtitles provided by OpenSubtitles.com',
   },
   {
     source: 'Subdl',

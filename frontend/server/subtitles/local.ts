@@ -9,20 +9,19 @@
 //
 // Both are kept per file, by its hash, for every Casa, like the delay.
 import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { align, around, GAIN, spans, shifted, type Span } from './align'
 import {
   keepSubtitle,
   keptSubtitle,
   madeSubtitleId,
-  subtitleFile,
+  openBeside,
+  servedAs,
+  subtitleOrNext,
+  type Served,
   type Subtitle,
   type SubtitleQuery,
 } from './index'
 import { releaseRatio } from './frame-rate'
-import { defaultPath } from './store'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS file_speech (
@@ -44,10 +43,8 @@ CREATE TABLE IF NOT EXISTS subtitle_audio_syncs (
 ) WITHOUT ROWID;
 `
 
-function localStore(path: string) {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
-  const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + SCHEMA)
+function localStore(path?: string) {
+  const db = openBeside(SCHEMA, path)
   const sql = (text: string) => db.prepare(text)
   const speech = sql('SELECT spans FROM file_speech WHERE file = ?')
   const keepSpeech = sql(
@@ -88,7 +85,7 @@ function localStore(path: string) {
 }
 
 let shared: ReturnType<typeof localStore> | undefined
-const store = () => (shared ??= localStore(defaultPath()))
+const store = () => (shared ??= localStore())
 
 /** Starts from an empty store: for tests. */
 export function forgetLocal(path = ':memory:') {
@@ -348,17 +345,20 @@ export function alignedToSpeech(
 export async function audioSyncedFile(
   id: string,
   from?: number,
-): Promise<string | null> {
+): Promise<Served | null> {
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
   if (!sync) return null
-  if (sync.vtt !== null && from === undefined) return sync.vtt
-  const incoming = await subtitleFile(sync.subtitle)
+  if (sync.vtt !== null && from === undefined)
+    return { vtt: sync.vtt, final: true }
+  const incoming = servedAs(await subtitleOrNext(sync.subtitle))
   const speech = speechSpans(JSON.parse(store().speech(sync.file) ?? 'null'))
-  if (incoming === null || !speech) return incoming
-  const vtt = alignedToSpeech(speech, incoming, from)
-  if (from === undefined) store().keep(id, vtt)
-  return vtt
+  if (incoming === null || !speech)
+    return incoming && { ...incoming, final: false }
+  const vtt = alignedToSpeech(speech, incoming.vtt, from)
+  // Another source's stand-in (#2653) is not kept as this one's.
+  if (from === undefined && incoming.final) store().keep(id, vtt)
+  return { ...incoming, vtt }
 }
 
 // For embedded or already retimed dialogue the player observes the actual

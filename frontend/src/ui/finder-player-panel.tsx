@@ -45,6 +45,8 @@ export type PanelGroup = {
   /** What the group says when it has nothing to choose. */
   empty: string
   choose: (value: string) => void
+  /** Under the choices: who provided them, as a link (map #2650). */
+  credit?: { text: string; url: string } | null
 }
 
 function ChoiceRow({
@@ -152,6 +154,16 @@ export function Choices({
           </summary>
           <Rows choices={folded} name={name} group={group} />
         </details>
+      )}
+      {group.credit && (
+        <a
+          href={group.credit.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 flex min-h-11 items-center rounded-sm px-2 text-caption text-fg-2 underline hover:text-fg focus-visible:outline-2 focus-visible:outline-fg"
+        >
+          {group.credit.text}
+        </a>
       )}
     </fieldset>
   )

@@ -67,6 +67,7 @@ import {
   type usePlayer,
   useSeekThumbnails,
   delayLabel,
+  subtitleCredit,
   subtitleSections,
   type ListedTrack,
 } from '@filmes/finder/web-player'
@@ -687,7 +688,8 @@ function useSubtitleGroup(
       const track = tracks.find((t) => t.id === value)
       if (!track) return []
       const description = trackDescription(track, sync)
-      return [{ value, language: track.language, description }]
+      const provider = sync.provider(track.id)
+      return [{ value, language: track.language, description, provider }]
     }),
     ...styled.styled.map((track, index) => ({
       value: 'ass' + index,
@@ -721,6 +723,7 @@ function useSubtitleGroup(
       ? [{ value: off, label: 'Sem legendas' }, ...choices]
       : [],
     empty: 'Nenhuma legenda disponível nesta fonte.',
+    credit: subtitleCredit(listed),
     choose(value) {
       const index = value.startsWith('ass') ? Number(value.slice(3)) : null
       styled.choose(index)

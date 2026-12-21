@@ -22,6 +22,9 @@ const TARGETS: Record<string, string> = {
   ar: 'AR',
 }
 
+/** The profile languages DeepL translates into. */
+export const DEEPL_LANGUAGES = Object.keys(TARGETS)
+
 /** DeepL's code for `language`, or undefined when it does not translate
  * into it (English is the source). */
 export const deeplTarget = (language: string) => TARGETS[language]

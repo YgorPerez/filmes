@@ -126,7 +126,8 @@ private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose:
             text.isEmpty() -> "Nenhuma legenda disponível nesta fonte."
             image && text.any { !fixed(it) } -> "Legenda em imagem. Escolha uma faixa de texto para ajustar a aparência."
             else -> null
-        })
+        },
+        credit = OPENSUBTITLES_CREDIT.takeIf { text.any { playback?.subtitleOf(it.format.id)?.provider == "OpenSubtitles" } })
 }
 
 /** Sincronização (#2048) of the chosen subtitle: Desfazer, Sincronizar de novo. */
