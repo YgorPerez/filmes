@@ -45,3 +45,10 @@ export const makeAdmin = (fixture: Fixture, person: string) => {
     fixture.docs.read(path).replace('---\n', '---\nadmin: true\n'),
   )
 }
+
+/** A new Conta whose Pessoa is an admin: how she runs. */
+export const asAdmin = async (fixture: Fixture, sub = 'admin-sub') => {
+  const { person, as } = await signUp(fixture, sub, 'Ana Admin')
+  makeAdmin(fixture, person)
+  return as
+}

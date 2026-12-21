@@ -6,6 +6,7 @@ import { expect, onTestFinished, vi } from 'vite-plus/test'
 import {
   type TraktConnection,
   type Engine,
+  setHouseholdPlayback,
   tvPosition,
   progress,
   createHousehold,
@@ -18,6 +19,7 @@ import {
 } from '@filmes/engine'
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
+import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
 import * as engines from '#/platform/engine'
 import * as owners from '#/platform/owners'
 import {
@@ -371,6 +373,12 @@ export async function seriesWithTwoHouses(fixture: Fixture) {
     createHousehold({ name: 'Sala' }),
     undefined,
     owner,
+  )
+  // A Casa that plays (#2610), as the fixture's.
+  await fixture.ok(
+    setHouseholdPlayback({ household, enabled: true }),
+    undefined,
+    await asAdmin(fixture),
   )
   const film = 'tt9050701'
   const first = { season: 1, number: 2, episode: 'tt9050712', completed: true }

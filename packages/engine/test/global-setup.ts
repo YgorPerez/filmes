@@ -7,7 +7,10 @@
 // - the derived database, built from them by the engine's own `rebuild`
 //   over `tests/fixture/catalogo` (#105);
 // - `users.sqlite`, the same filmes-dados written through the sqlite
-//   `DataStore` (#465), for the `sqlite` project of the suites.
+//   `DataStore` (#465), for the `sqlite` project of the suites;
+// - the fixture's Casa let play (#2610), as each Casa that played before
+//   the gate: in `users.sqlite` and in `filmes-users.sqlite`, the git
+//   store's (the app's e2e servers run on it too).
 //
 // The result is cached in `node_modules/.cache/filmes-engine-fixture/<hash>`,
 // where the hash covers everything that could change it: the fixture, the
@@ -28,7 +31,14 @@ import {
 } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { Effect } from 'effect'
-import { DataStore, ENGINE_AUTHOR, makeEngine, rebuild } from '../src/index.ts'
+import { DatabaseSync } from 'node:sqlite'
+import {
+  DataStore,
+  ENGINE_AUTHOR,
+  makeEngine,
+  playbackGate,
+  rebuild,
+} from '../src/index.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY, ROOT } from './paths.ts'
 
 /** What the fixture is built from, relative to the repo root. */
@@ -132,6 +142,38 @@ async function buildUsers(work: string, usersDb: string): Promise<void> {
   }
 }
 
+/** The fixture's Casa, let play in the users.sqlite of each store: the
+ * engine opens (and migrates) the file, then the row goes in. */
+async function letPlay(work: string, users: Record<string, string>) {
+  const engine = makeEngine({
+    FILMES_CONFIG: join(work, 'config'),
+    FILMES_DADOS: join(work, 'data'),
+    FILMES_BANCO: join(work, 'filmes.sqlite'),
+    FILMES_HOJE: FIXTURE_TODAY,
+    FILMES_LOCAL: join(work, 'no-local.toml'),
+    ...users,
+  })
+  try {
+    const outcome = await engine.run(playbackGate(PLAYING_HOUSEHOLD))
+    if (outcome.exitCode !== 0)
+      throw new Error(`users.sqlite: ${JSON.stringify(outcome.output)}`)
+  } finally {
+    await engine.dispose()
+  }
+  const path = users.FILMES_USERS_DB ?? join(work, 'filmes-users.sqlite')
+  const db = new DatabaseSync(path)
+  try {
+    db.prepare('INSERT INTO household_playback VALUES (?, ?)').run(
+      PLAYING_HOUSEHOLD,
+      FIXTURE_TODAY,
+    )
+  } finally {
+    db.close()
+  }
+}
+
+const PLAYING_HOUSEHOLD = 'casa-do-bruno'
+
 async function build(target: string): Promise<void> {
   mkdirSync(CACHE, { recursive: true })
   const work = mkdtempSync(join(CACHE, '.build-'))
@@ -148,6 +190,11 @@ async function build(target: string): Promise<void> {
     })
     await buildDatabase(work, join(work, 'filmes.sqlite'))
     await buildUsers(work, join(work, 'users.sqlite'))
+    await letPlay(work, {
+      FILMES_DATA_STORE: 'sqlite',
+      FILMES_USERS_DB: join(work, 'users.sqlite'),
+    })
+    await letPlay(work, {})
     renameSync(work, target)
   } catch (error) {
     rmSync(work, { recursive: true, force: true })

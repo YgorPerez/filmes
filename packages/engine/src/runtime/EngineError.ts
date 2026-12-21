@@ -118,6 +118,8 @@ const ERROR_REASONS = [
   // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
   // import or a Sessão, not hers to delete from the film page.
   'seen_elsewhere',
+  // A Casa the admins did not let play (#2610, `invalid_usage`).
+  'playback_off',
   // Its "Desfazer" (`invalid_usage`): nothing of the film is held, or its due
   // time passed.
   'undo_expired',

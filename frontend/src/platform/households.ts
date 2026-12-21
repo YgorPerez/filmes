@@ -127,6 +127,7 @@ import {
   tvSync,
   tvDebrid,
   playbackCredential,
+  playbackGate,
   castTitles,
   filmTileMeta,
   showEpisodes,
@@ -1853,7 +1854,8 @@ async function submitDeviceRequest(
 
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
-  if (done.output.error.reason === 'profile_locked')
+  const { reason } = done.output.error
+  if (reason === 'profile_locked' || reason === 'playback_off')
     return playbackDenied(done.output.error)
   switch (done.output.error.code) {
     case 'unknown_household':
@@ -2071,6 +2073,16 @@ type PlaybackCredential = {
   torrentio?: boolean
 } | null
 const dynamicSources = () => process.env.FILMES_PLAYBACK_SOURCES === undefined
+/** Her Casas an admin let play (#2610): the others show no play action. */
+export async function playingHouseholds<H extends { household: string }>(
+  run: Engine['run'],
+  members: readonly H[],
+) {
+  const open = await Promise.all(
+    members.map(async (h) => (await run(playbackGate(h.household))).output),
+  )
+  return members.filter((_, index) => open[index] === true)
+}
 export async function addonHousehold(
   run: Engine['run'],
   viewer: string,
@@ -3085,6 +3097,7 @@ function playbackOptions(
 
 function playbackDenied({ code, reason }: { code: string; reason?: string }) {
   if (reason === 'profile_locked') return response({ error: 'locked' }, 403)
+  if (reason === 'playback_off') return response({ error: 'playback_off' }, 403)
   if (code === 'invalid_usage' || code === 'closed_session') return invalid()
   return ['not_found', 'unknown_household'].includes(code)
     ? response({ error: 'unauthorized' }, 401)
@@ -3594,6 +3607,8 @@ async function debrid(engine: Engine, token: string) {
   const read = await engine.run(tvDebrid(token))
   if (read.exitCode === 0 && read.output.debrid?.service === 'real-debrid')
     return forbidden()
+  if (read.exitCode !== 0 && read.output.error.reason === 'playback_off')
+    return result(read)
   return read.exitCode !== 0 && read.output.error.code === 'invalid_usage'
     ? response({ error: 'unavailable' }, 503)
     : result(read)

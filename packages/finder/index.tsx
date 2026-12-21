@@ -443,6 +443,8 @@ function DeviceQuality() {
   )
 }
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
+/** What a Casa an admin has not let play shows in place of the play action (#2610). */
+const PLAYBACK_OFF = 'A reprodução não está liberada nesta Casa.'
 type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
 type SessionsScreen = {
   kind: 'sessions'
@@ -524,6 +526,8 @@ type Screen =
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
       target: boolean
+      /** The Casa plays nothing (#2610): no play action, no download. */
+      playback?: false
       viewers: Profile[]
       chooser: Profile
       profiles: Profile[]
@@ -585,11 +589,14 @@ function PhoneRemote({
   household,
   person,
   viewer,
+  closed,
 }: {
   onHome: () => void
   downloads: () => void
   inDownloads: boolean
   film?: Film
+  /** The Casa plays nothing (#2610): no "Assistir na TV". */
+  closed?: boolean
   household: string
   person: string
   viewer: string
@@ -707,7 +714,9 @@ function PhoneRemote({
               </Text>
             )}
             {frame.type === 'ready' &&
-              (film ? (
+              (closed ? (
+                <Text className={label}>{PLAYBACK_OFF}</Text>
+              ) : film ? (
                 action('Assistir na TV · ' + film.title, () =>
                   remote.cast({ film: film.id }),
                 )
@@ -1410,6 +1419,7 @@ function Finder() {
         films: [],
       })),
       target: home.target,
+      ...(home.playback === false && { playback: home.playback }),
       viewers,
       chooser,
       profiles: home.profiles,
@@ -1893,6 +1903,7 @@ function Finder() {
       household,
       profiles: screen.profiles,
       target: screen.target,
+      ...(screen.playback === false && { playback: screen.playback }),
     }
     const updated = {
       ...screen,
@@ -2605,6 +2616,7 @@ function Finder() {
         )
       case 'shelf': {
         const { shelf, film, search, profiles } = screen
+        const plays = screen.playback !== false
         const status =
           search?.results &&
           discoveryStatus(
@@ -2773,7 +2785,7 @@ function Finder() {
                         {film.synopsis}
                       </Text>
                     )}
-                  {device.television && film.kind !== 'show' && (
+                  {device.television && film.kind !== 'show' && plays && (
                     <Choice primary preferred onPress={() => view(film.id)}>
                       <Text className={label}>
                         {resume?.position
@@ -2792,7 +2804,10 @@ function Finder() {
                 />
               )}
               <DownloadDestination client={client} viewer={viewers[0].name} />
-              {film.kind !== 'show' && (
+              {film.kind !== 'show' && !plays && (
+                <Text className={label}>{PLAYBACK_OFF}</Text>
+              )}
+              {film.kind !== 'show' && plays && (
                 <View className="gap-2">
                   <View className="flex-row flex-wrap gap-2">
                     {!device.television && (
@@ -2835,6 +2850,7 @@ function Finder() {
               )}
               {device.television &&
                 film.kind !== 'show' &&
+                plays &&
                 sendToPhone(film.id)}
               {viewers.length > 1 && (
                 <View className="flex-row items-center gap-2">
@@ -3735,6 +3751,7 @@ function Finder() {
           : undefined
       }
       household={household}
+      closed={shelfShell.playback === false}
       key={shelfShell.chooser.person}
       person={shelfShell.chooser.person}
       viewer={shelfShell.chooser.name}
