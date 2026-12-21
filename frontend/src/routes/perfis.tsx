@@ -694,7 +694,7 @@ type CasaEpisodeRowProps = {
   preview: ComponentProps<typeof EpisodePreview>['item']
 }
 
-function CasaEpisodeRow({
+function casaEpisodeRow({
   viewerProgress,
   interrupted,
   playback,
@@ -707,6 +707,7 @@ function CasaEpisodeRow({
   return (
     <li
       id={episode.episode}
+      key={episode.episode}
       className="flex flex-col gap-2 border-b border-line py-2"
     >
       <EpisodePreview
@@ -774,19 +775,18 @@ function CasaEpisodePicker({
         resume={resume}
         seasons={browse.seasons}
         season={browse.list}
-        row={(episode, playing, select, advance) => (
-          <CasaEpisodeRow
-            key={episode.episode}
-            viewerProgress={viewerProgress}
-            interrupted={interrupted}
-            playback={playback}
-            episode={episode}
-            preview={browse.preview(episode)}
-            playing={playing}
-            select={select}
-            advance={advance}
-          />
-        )}
+        row={(episode, playing, select, advance) =>
+          casaEpisodeRow({
+            viewerProgress,
+            interrupted,
+            playback,
+            episode,
+            preview: browse.preview(episode),
+            playing,
+            select,
+            advance,
+          })
+        }
       />
     </>
   )

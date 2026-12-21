@@ -661,7 +661,7 @@ function MarkButtons({
   )
 }
 
-function EpisodeSummary({
+function episodeSummary({
   page,
   episode,
   preview,
@@ -728,13 +728,7 @@ function EpisodeRow({
       tabIndex={-1}
       className="border-b border-line py-2 last:border-b-0"
     >
-      <EpisodeSummary
-        page={page}
-        episode={episode}
-        preview={preview}
-        seen={seen}
-        next={mark === 'next'}
-      />
+      {episodeSummary({ page, episode, preview, seen, next: mark === 'next' })}
       <div className="flex flex-wrap items-center gap-2">
         {mark === 'later' ? (
           <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
