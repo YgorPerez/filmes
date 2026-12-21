@@ -16,6 +16,7 @@ import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { titleFacts } from './title-facts'
 import {
   Catalog,
+  CardMenu,
   Brand,
   Navigation,
   TitleCard,
@@ -2635,6 +2636,24 @@ function Finder() {
           setSelected(item.id)
           setScreen({ ...screen, film: item })
         }
+        const playResult = (item: Film) => {
+          setSelected(item.id)
+          view(
+            item.id,
+            shelf.unfinished?.find((f) => f.id === item.id)?.episode,
+            attendees,
+            item,
+          )
+        }
+        const resultMenu = (item: Film) => (
+          <CardMenu
+            film={withProgress(item, shelf.unfinished ?? [])}
+            row="explore"
+            tv={device.television}
+            select={() => openResult(item)}
+            resume={() => playResult(item)}
+          />
+        )
         const change = (query: string) =>
           search.live
             ? liveSearch(screen, query)
@@ -2651,6 +2670,7 @@ function Finder() {
                     withProgress(item, shelf.unfinished ?? []),
                   )}
                   open={openResult}
+                  menu={resultMenu}
                 >
                   {kept && (
                     <Text className={label}>
@@ -2742,24 +2762,26 @@ function Finder() {
                 </Text>
                 <ScrollView horizontal keyboardShouldPersistTaps="handled">
                   {suggestions.map((item) => (
-                    <Choice
-                      key={item.id}
-                      card
-                      width={cardWidth}
-                      preferred={device.television && selected === item.id}
-                      onPress={() => {
-                        setSelected(item.id)
-                        setScreen({ ...screen, film: item })
-                      }}
-                    >
-                      <TitleCard
-                        film={item}
-                        tv={device.television}
-                        caption={false}
-                      />
-                      <Text className={label}>{item.title}</Text>
-                      <Text className={body}>{suggestionDetail(item)}</Text>
-                    </Choice>
+                    <View key={item.id}>
+                      <Choice
+                        card
+                        width={cardWidth}
+                        preferred={device.television && selected === item.id}
+                        onPress={() => {
+                          setSelected(item.id)
+                          setScreen({ ...screen, film: item })
+                        }}
+                      >
+                        <TitleCard
+                          film={item}
+                          tv={device.television}
+                          caption={false}
+                        />
+                        <Text className={label}>{item.title}</Text>
+                        <Text className={body}>{suggestionDetail(item)}</Text>
+                      </Choice>
+                      {resultMenu(item)}
+                    </View>
                   ))}
                 </ScrollView>
                 {shortcut &&
@@ -2843,30 +2865,32 @@ function Finder() {
               films={films}
               grid={(items, render) => items.map(render)}
               card={(item) => (
-                <Choice
-                  key={item.id}
-                  card
-                  width={cardWidth}
-                  accessibilityLabel={cardLabel(
-                    withProgress(item, shelf.unfinished ?? []),
-                  )}
-                  // The D-pad starts on a card; a phone keeps the search
-                  // and the chips in view, and its scroll comes back alone.
-                  preferred={
-                    device.television &&
-                    item.id === (selected ?? first?.id) &&
-                    !unfinished.some((film) => film.id === item.id)
-                  }
-                  onPress={() => openResult(item)}
-                >
-                  <TitleCard
-                    film={withProgress(item, shelf.unfinished ?? [])}
-                    tv={device.television}
-                  />
-                  {!filters && (
-                    <Text className={body}>{suggestionDetail(item)}</Text>
-                  )}
-                </Choice>
+                <View key={item.id}>
+                  <Choice
+                    card
+                    width={cardWidth}
+                    accessibilityLabel={cardLabel(
+                      withProgress(item, shelf.unfinished ?? []),
+                    )}
+                    // The D-pad starts on a card; a phone keeps the search
+                    // and the chips in view, and its scroll comes back alone.
+                    preferred={
+                      device.television &&
+                      item.id === (selected ?? first?.id) &&
+                      !unfinished.some((film) => film.id === item.id)
+                    }
+                    onPress={() => openResult(item)}
+                  >
+                    <TitleCard
+                      film={withProgress(item, shelf.unfinished ?? [])}
+                      tv={device.television}
+                    />
+                    {!filters && (
+                      <Text className={body}>{suggestionDetail(item)}</Text>
+                    )}
+                  </Choice>
+                  {resultMenu(item)}
+                </View>
               )}
             />
             {search?.results?.next && (

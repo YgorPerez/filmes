@@ -12,8 +12,7 @@ import {
   lazy,
   use,
 } from 'react'
-import type { BillboardReaction } from '@filmes/engine'
-import { SHELVES_NOW_PATH, feedbackPath, sessionPath } from '#/content/paths'
+import { SHELVES_NOW_PATH, sessionPath } from '#/content/paths'
 import type {
   LatestSession,
   HomeData,
@@ -24,14 +23,12 @@ import type {
 } from '#/platform/sessions'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { HOME, SHELVES, hasNotas, isFirstVisit } from './session-actions'
-import { reactionLine } from './session-actions'
 
 import { Icon as DsIcon } from './ds/icons'
-import { TmdbImage } from './ds/tmdb-image'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import { FinderCard } from './ds/finder-card'
+import { FinderCard, CardMenu } from './ds/finder-card'
 import { PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
@@ -65,6 +62,10 @@ const ShowProgress = import.meta.env.SSR
   : lazy(async () => ({
       default: (await import('./stale-sessions')).ShowProgress,
     }))
+
+const Latest = import.meta.env.SSR
+  ? (await import('./home-latest')).Latest
+  : lazy(async () => ({ default: (await import('./home-latest')).Latest }))
 
 const Guide = import.meta.env.SSR
   ? (await import('./home-guide')).Guide
@@ -107,10 +108,6 @@ function Ask({ another = false }: { another?: boolean }) {
 }
 
 const NEW_SESSION = '/sessoes/nova'
-
-/** Nova Sessão filled as Sessão `id` was asked. */
-const repeatPath = (id: string) =>
-  `${NEW_SESSION}?${new URLSearchParams({ repetir: id })}`
 
 /** Before the first Sessão: where it will show. */
 function NoSession() {
@@ -185,303 +182,6 @@ function TonightSession({
         {latest.back}
       </AppLink>
     </section>
-  )
-}
-
-// --- the latest Sessão -----------------------------------------------------------
-
-/** The film's cover slot, the same size in every row so the titles line
- * up: the poster, or the sunken tone when there is none or it fails to
- * load (never the broken-image glyph). An image that failed before the
- * page hydrated is caught when it mounts. */
-function RowCover({
-  src,
-  large = false,
-}: {
-  src: string | null
-  /** The counted Sessão's one film (#1459): 56px, not a row's 36px. */
-  large?: boolean
-}) {
-  const [failed, setFailed] = useState<string | null>(null)
-  return (
-    <span
-      aria-hidden="true"
-      className={`aspect-[2/3] shrink-0 overflow-hidden rounded-xs bg-sunken ${large ? 'w-14' : 'w-9'}`}
-    >
-      {src !== null && failed !== src && (
-        <TmdbImage
-          src={src}
-          kind="poster"
-          sizes={large ? '56px' : '36px'}
-          load="lazy"
-          alt=""
-          onError={() => setFailed(src)}
-          ref={(img) => {
-            if (img?.complete && img.naturalWidth === 0) setFailed(src)
-          }}
-          className="size-full object-cover"
-        />
-      )}
-    </span>
-  )
-}
-
-/** One film of the Sessão: its cover, its number and title, leading to
- * its card in the Cartaz. */
-function SessionFilm({
-  film,
-  n,
-  session,
-  cover,
-}: {
-  film: LatestSession['recommendation'][number]
-  n: number
-  session: string
-  cover: string | null
-}) {
-  return (
-    <li className="not-first:border-t not-first:border-line">
-      <AppLink
-        href={`${sessionPath(session)}#filme-${film.id}`}
-        className="flex min-h-14 items-center gap-3 px-3 py-1.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
-      >
-        <RowCover src={cover} />
-        <span className="w-5 shrink-0 text-center text-control-s text-fg-2 tabular-nums">
-          {n}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-title-s font-stretch-semi-condensed">
-          {film.title}
-        </span>
-        <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-      </AppLink>
-    </li>
-  )
-}
-
-type LatestProps = {
-  session: LatestSession
-  person: string
-  today?: string | null
-  covers?: Readonly<Record<string, string | null>>
-  /** "Como foi?" already asks for its Feedback above (#546). */
-  asked?: boolean
-  /** The counted Sessão's chosen film, each Presente's Nota prevista
-   * beside what she gave (#1459). */
-  reactions?: readonly BillboardReaction[]
-}
-
-/** The latest Sessão: its day and who was there (a link to the Sessão),
- * the request, its films, each a link to its card. On the night it was
- * made, the Cartaz and the Feedback; from the next day, while the
- * Feedback is open, a box asking for it. Once counted, the card of
- * tonight's with what they saw and how it went (#1459). Last, the same
- * request again. */
-function Latest({
-  session: s,
-  person,
-  today = null,
-  covers = {},
-  asked = false,
-  reactions = [],
-}: LatestProps) {
-  const { latest } = HOME
-  const who = attendeesOf(s, person)
-  if (!s.open)
-    return (
-      <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">
-        <ToldSession
-          session={s}
-          person={person}
-          today={today}
-          cover={s.chosen ? (covers[s.chosen.id] ?? null) : null}
-          reactions={reactions}
-        />
-        <LatestAgain session={s} who={who} />
-      </section>
-    )
-  const tonight = today !== null && s.date === today
-  return (
-    <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">
-      <AppLink
-        href={sessionPath(s.id)}
-        className="flex min-h-11 flex-col justify-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-      >
-        <h2 id="ultima-sessao" className="text-title-m">
-          {tonight ? latest.tonight : latest.title}
-        </h2>
-        <span className="text-caption text-fg-2">
-          {latest.when(s.date, today, who)}
-        </span>
-      </AppLink>
-      {s.request && (
-        <p className="text-body-m text-pretty text-fg-2">{s.request}</p>
-      )}
-      {s.recommendation.length > 0 && (
-        <ol
-          aria-label={latest.films}
-          className="overflow-hidden rounded-md border border-line bg-raised"
-        >
-          {s.recommendation.map((film, i) => (
-            <SessionFilm
-              key={film.id}
-              film={film}
-              n={i + 1}
-              session={s.id}
-              cover={covers[film.id] ?? null}
-            />
-          ))}
-        </ol>
-      )}
-      {!asked && <LatestNext session={s} tonight={tonight} />}
-      <LatestAgain session={s} who={who} />
-    </section>
-  )
-}
-
-/** A counted Sessão in the card of tonight's (#1417, #1459): the day and
- * who, the film they saw with its cover, each Presente's line ("Você:
- * previsto 8,3 · deu 6 de 10", as the Cartaz says it) and the way to the
- * Sessão, an outline: the screen's velvet is "Pedir filme". */
-function ToldSession({
-  session: s,
-  person,
-  today,
-  cover,
-  reactions,
-}: {
-  session: LatestSession
-  person: string
-  today: string | null
-  cover: string | null
-  reactions: readonly BillboardReaction[]
-}) {
-  const { latest } = HOME
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
-      <div className="flex flex-col">
-        <h2 id="ultima-sessao" className="text-title-m">
-          {latest.title}
-        </h2>
-        <span className="text-caption text-fg-2">
-          {latest.when(s.date, today, attendeesOf(s, person))}
-        </span>
-      </div>
-      {s.chosen ? (
-        <div className="flex items-start gap-3">
-          <RowCover src={cover} large />
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-title-s text-pretty font-stretch-semi-condensed">
-              {latest.chosen(s.chosen.title)}
-            </p>
-            <ReactionLines session={s} person={person} reactions={reactions} />
-          </div>
-        </div>
-      ) : (
-        <p className="text-body-m text-fg-2">{latest.nothing}</p>
-      )}
-      <AppLink
-        href={sessionPath(s.id)}
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'self-start',
-        })}
-      >
-        {latest.see}
-      </AppLink>
-    </div>
-  )
-}
-
-/** Each Presente's line on the chosen film, the viewer as "Você". */
-function ReactionLines({
-  session: s,
-  person,
-  reactions,
-}: {
-  session: LatestSession
-  person: string
-  reactions: readonly BillboardReaction[]
-}) {
-  if (reactions.length === 0) return null
-  const names = new Map(s.attendees.map((a) => [a.person, a.name]))
-  return (
-    <ul
-      aria-label={HOME.latest.reactions}
-      className="flex flex-col gap-0.5 text-body-m text-pretty text-fg-2 tabular-nums"
-    >
-      {reactions.map((r) => (
-        <li key={r.person}>
-          {reactionLine(
-            r.person === person
-              ? HOME.latest.you
-              : (names.get(r.person) ?? r.person),
-            r,
-          )}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** What comes next for the open latest Sessão: on its night, the way
- * back to it, with no Feedback yet ("para contar" starts the next day,
- * #936; #1365); from the next day, a box asking for the Feedback. */
-function LatestNext({
-  session: s,
-  tonight,
-}: {
-  session: LatestSession
-  tonight: boolean
-}) {
-  const { latest } = HOME
-  if (tonight)
-    return (
-      <AppLink
-        href={sessionPath(s.id)}
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'self-start',
-        })}
-      >
-        {latest.back}
-      </AppLink>
-    )
-  return (
-    <div className="flex flex-col items-start gap-2 rounded-md border border-line bg-raised p-4">
-      <p className="text-title-s">{latest.open}</p>
-      <p className="text-body-m text-pretty text-fg-2">{latest.openText}</p>
-      <AppLink
-        href={feedbackPath(s.id)}
-        className={buttonClass({ variant: 'secondary', className: 'mt-1' })}
-      >
-        {latest.feedback}
-      </AppLink>
-    </div>
-  )
-}
-
-/** The same request again. */
-function LatestAgain({
-  session: s,
-  who,
-}: {
-  session: LatestSession
-  who: ReturnType<typeof attendeesOf>
-}) {
-  const { latest } = HOME
-  return (
-    <AppLink
-      href={repeatPath(s.id)}
-      className="flex min-h-11 items-center gap-2 rounded-sm text-body-m text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="text-control-m text-brand-ink">{latest.again}</span>{' '}
-        <span className="text-fg-2">
-          {latest.againWhat(who, s.constraints)}
-        </span>
-      </span>
-      <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-    </AppLink>
   )
 }
 
@@ -700,13 +400,21 @@ export function FilmCard({
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
   }
   return (
-    <a
-      href={filmPath(film.id)}
-      aria-label={cardLabel(card)}
-      className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-    >
-      <FinderCard film={card} priority={priority} heading={heading} />
-    </a>
+    <div className="relative">
+      <a
+        href={filmPath(film.id)}
+        aria-label={cardLabel(card)}
+        className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+      >
+        <FinderCard film={card} priority={priority} heading={heading} />
+      </a>
+      <CardMenu
+        film={card}
+        row="shelf"
+        href={filmPath(film.id)}
+        playHref={filmPath(film.id) + '#continuar'}
+      />
+    </div>
   )
 }
 
@@ -847,14 +555,17 @@ function LatestOrNone({ home }: { home: HomeData }) {
   const latest = home.latest
   if (!latest) return <NoSession />
   return (
-    <Latest
-      session={latest}
-      person={home.person}
-      today={home.today}
-      covers={home.covers}
-      asked={home.stale.some((s) => s.id === latest.id)}
-      reactions={home.reactions}
-    />
+    <Suspense fallback={null}>
+      <Latest
+        who={attendeesOf(latest, home.person)}
+        session={latest}
+        person={home.person}
+        today={home.today}
+        covers={home.covers}
+        asked={home.stale.some((s) => s.id === latest.id)}
+        reactions={home.reactions}
+      />
+    </Suspense>
   )
 }
 
