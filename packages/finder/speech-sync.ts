@@ -37,6 +37,11 @@ export type SpeechStatus = 'reading' | 'unreadable'
 const BROWSER_SECONDS = 90
 /** After a fit, the browser checks it again this much later. */
 const BROWSER_AGAIN = 900
+/** When what the browser read fits nothing, it reads on past it, then waits
+ * twice as long each time: a film whose audio never fits downloads a few
+ * minutes of it again, not all of it. */
+const browserRetry = (misses: number) =>
+  Math.min(BROWSER_SECONDS * 2 ** (misses - 1), BROWSER_AGAIN)
 
 function spoken(audio?: AudioList) {
   if (!audio?.length) return ''
@@ -61,7 +66,8 @@ const audioKey = (audio: SpeechAudio | null) => JSON.stringify(audio)
 
 /** Only a subtitle found by the title (or translated) is synced by the
  * browser on its own: the file's own and one matched by its hash already
- * follow it, and one the server aligned to them too. */
+ * follow it, and one the server aligned to them (`synced`) too. One aligned
+ * to a subtitle of the same release name is not `synced`: that is a guess. */
 function fromAudio(source: Source, track: TextTrack) {
   const external = subtitleFor(source, track.id)
   return (
@@ -177,6 +183,7 @@ export function useSpeechSync(
     let heard = audioKey(playingAudio(video))
     let previous: Alignment | undefined
     let next = 0
+    let misses = 0
     function cancelWindow() {
       stop?.abort()
       stop = undefined
@@ -185,6 +192,7 @@ export function useSpeechSync(
     function reset() {
       cancelWindow()
       previous = undefined
+      misses = 0
       setFit(undefined)
       // An unreadable file stays told until a new reading replaces it.
       setStatus((shown) => (shown?.state === 'reading' ? undefined : shown))
@@ -254,9 +262,13 @@ export function useSpeechSync(
           setStatus((shown) =>
             shown?.key === key && shown.state === 'reading' ? undefined : shown,
           )
+          if (previous) misses = 0
+          else misses++
           // Retry sooner when there was too little dialogue; an unreadable
           // file waits for Sincronizar de novo.
-          next = again === Infinity ? again : seconds + (previous ? again : 60)
+          const retry = browser ? browserRetry(misses) : 60
+          next =
+            again === Infinity ? again : seconds + (previous ? again : retry)
         })
     }
     const restart = () => {
