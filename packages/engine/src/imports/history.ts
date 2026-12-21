@@ -44,6 +44,7 @@ import type { Person } from '../people/Person.ts'
 import {
   ensureLetterboxdTables,
   letterboxdReport,
+  factDifference,
   loadLetterboxd,
   recordTmdbAnswers,
   type FactCounts,
@@ -527,12 +528,7 @@ export const importTvTime = (
             newFile: stored.new,
             facts: after,
             changes: yield* tasteChange(db, person.slug, TVTIME_KIND, taste),
-            newFacts: Object.fromEntries(
-              Object.entries(after).map(([k, n]) => [
-                k,
-                n - before[k as keyof FactCounts],
-              ]),
-            ) as FactCounts,
+            newFacts: factDifference(after, before),
             outsideCatalog: outside,
             shows: { resolved: placed.resolved, unresolved: placed.unresolved },
             showFacts: showsAfter,
@@ -710,13 +706,6 @@ const outsideOf = (
     return [...outside.values()]
   })
 
-const difference = (after: FactCounts, before: FactCounts): FactCounts => ({
-  ratings: after.ratings - before.ratings,
-  seen: after.seen - before.seen,
-  stated: after.stated - before.stated,
-  watchlist: after.watchlist - before.watchlist,
-})
-
 /** Keeps the document and reloads the Fatos of Letterboxd's loader. */
 const write = (
   input: CsvImportInput,
@@ -766,7 +755,7 @@ const write = (
             file: stored.file,
             newFile: stored.new,
             facts: after,
-            newFacts: difference(after, before),
+            newFacts: factDifference(after, before),
             changes: yield* tasteChange(db, person.slug, CSV_KIND, taste),
             outsideCatalog: outside,
             warnings: yield* (yield* Run).warnings,
@@ -888,16 +877,6 @@ export interface NetflixImportInput {
   readonly author: Author
 }
 
-const netflixDifference = (
-  after: FactCounts,
-  before: FactCounts,
-): FactCounts => ({
-  ratings: after.ratings - before.ratings,
-  seen: after.seen - before.seen,
-  stated: after.stated - before.stated,
-  watchlist: after.watchlist - before.watchlist,
-})
-
 /** Imports a Pessoa's Netflix history: keeps the file and reloads the
  * import Fatos, with this file's Já vistos in place of the earlier
  * file's. Nothing is asked of TMDB: a title without a year is the Dono's
@@ -948,7 +927,7 @@ export const importNetflix = (
             file: stored.file,
             newFile: stored.new,
             facts: after,
-            newFacts: netflixDifference(after, before),
+            newFacts: factDifference(after, before),
             changes: yield* tasteChange(db, person.slug, NETFLIX_KIND, taste),
             series: history.series,
             warnings: yield* (yield* Run).warnings,

@@ -973,6 +973,20 @@ const item = (row: Record<string, unknown>): ImportItem => ({
   reason: asText(row.razao),
 })
 
+const matchedFilms = (
+  rows: readonly LetterboxdRow[],
+  outside: readonly { film: string }[],
+  counted: readonly Record<string, unknown>[],
+) => {
+  const matched = new Set(rows.flatMap((row) => (row.imdb ? [row.imdb] : [])))
+  for (const row of outside) matched.delete(row.film)
+  for (const row of counted) {
+    if (row.situacao === 'resolvido' && typeof row.filme_id === 'string')
+      matched.add(row.filme_id)
+  }
+  return matched.size
+}
+
 /** The report; with `ids`, of those films only (the TV Time import's,
  * #300: the items are one per film, whichever import brought it). */
 export const letterboxdReport = (
@@ -997,16 +1011,6 @@ export const letterboxdReport = (
         slug,
       ),
     )
-    const matched = new Set(
-      titled?.flatMap((row) => (row.imdb ? [row.imdb] : [])),
-    )
-    for (const row of file?.outside ?? []) matched.delete(row.film)
-    if (file) {
-      for (const row of counted) {
-        if (row.situacao === 'resolvido' && typeof row.filme_id === 'string')
-          matched.add(row.filme_id)
-      }
-    }
     const count = (status: ItemStatus) =>
       Object.fromEntries(
         RESOLUTION_PATHS.map((path) => [
@@ -1032,7 +1036,8 @@ export const letterboxdReport = (
     }))
     return {
       person: slug,
-      ...(file && { matched: matched.size }),
+      ...(file &&
+        titled && { matched: matchedFilms(titled, file.outside, counted) }),
       films: counted.length,
       resolved: count('resolvido'),
       discarded: count('descartado'),
@@ -1047,6 +1052,16 @@ export const letterboxdReport = (
 export type FactCounts = Readonly<
   Record<'ratings' | 'seen' | 'stated' | 'watchlist', number>
 >
+
+export const factDifference = (
+  after: FactCounts,
+  before: FactCounts,
+): FactCounts => ({
+  ratings: after.ratings - before.ratings,
+  seen: after.seen - before.seen,
+  stated: after.stated - before.stated,
+  watchlist: after.watchlist - before.watchlist,
+})
 
 const FACT_NAMES: Readonly<Record<FactTable, keyof FactCounts>> = {
   notas: 'ratings',
@@ -1179,12 +1194,7 @@ const importRows = (
             newFile: stored.new,
             facts: after,
             changes: yield* tasteChange(db, found.slug, LETTERBOXD_KIND, taste),
-            newFacts: Object.fromEntries(
-              Object.entries(after).map(([k, n]) => [
-                k,
-                n - before[k as keyof FactCounts],
-              ]),
-            ) as FactCounts,
+            newFacts: factDifference(after, before),
             warnings: yield* (yield* Run).warnings,
             attributions:
               usedTmdb || tmdbItem !== undefined ? [TMDB_ATTRIBUTION] : [],

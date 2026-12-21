@@ -39,6 +39,7 @@ import {
   leftOutFilm,
   resolveFilmIds,
   resolveRows,
+  filmFactDifference,
   resolutionCounts,
   type LeftOutFilm,
   type FilmResolution,
@@ -1126,6 +1127,7 @@ const loadPerson = (
   db: Connection,
   person: Person,
   backups: PersonBackups,
+  reportRows?: readonly SimklRow[],
 ): Effect.Effect<SimklReport, SqliteError> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
@@ -1134,13 +1136,19 @@ const loadPerson = (
         person.slug,
       )
     const source = `Simkl de ${person.name}`
-    const { found, unresolved } = yield* resolveSimklRows(db, backups)
-    for (const [row, [id]] of found) {
+    const films = yield* resolveSimklRows(db, backups)
+    for (const [row, [id]] of films.found) {
       yield* insertFact(db, person.slug, source, id, row)
     }
+    const reported = reportRows
+      ? yield* resolveSimklRows(db, {
+          rows: reportRows,
+          answers: backups.answers,
+        })
+      : films
     return {
-      resolved: resolutionCounts(found),
-      unresolved,
+      resolved: resolutionCounts(reported.found),
+      unresolved: reported.unresolved,
     }
   })
 
@@ -1313,17 +1321,12 @@ export const importSimkl = (
             rows,
           )
           const backups = yield* personSimklBackups(saved)
-          let report = yield* loadPerson(db, saved, backups)
-          if (input.reportFile) {
-            const file = yield* resolveSimklRows(db, {
-              rows,
-              answers: backups.answers,
-            })
-            report = {
-              resolved: resolutionCounts(file.found),
-              unresolved: file.unresolved,
-            }
-          }
+          const report = yield* loadPerson(
+            db,
+            saved,
+            backups,
+            input.reportFile ? rows : undefined,
+          )
           const after = yield* simklFactCounts(db, person.slug)
           return {
             ...report,
@@ -1332,11 +1335,7 @@ export const importSimkl = (
             newFile: kept.new,
             facts: after,
             changes: yield* tasteChange(db, person.slug, SIMKL_KIND, taste),
-            newFacts: {
-              ratings: after.ratings - before.ratings,
-              seen: after.seen - before.seen,
-              watchlist: after.watchlist - before.watchlist,
-            },
+            newFacts: filmFactDifference(after, before),
             warnings: yield* (yield* Run).warnings,
             attributions: backups.answers.size > 0 ? [TMDB_ATTRIBUTION] : [],
           }

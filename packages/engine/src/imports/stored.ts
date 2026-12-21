@@ -461,6 +461,17 @@ export const resolveFilmIds = (
       : null
   })
 
+type FilmCounts = Readonly<Record<'ratings' | 'seen' | 'watchlist', number>>
+
+export const filmFactDifference = (
+  after: FilmCounts,
+  before: FilmCounts,
+): FilmCounts => ({
+  ratings: after.ratings - before.ratings,
+  seen: after.seen - before.seen,
+  watchlist: after.watchlist - before.watchlist,
+})
+
 /** Count each resolved title once, preferring a direct IMDb match. */
 export function resolutionCounts(
   found: readonly (readonly [unknown, readonly [string, ResolvedBy]])[],
