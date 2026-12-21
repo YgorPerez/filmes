@@ -4,21 +4,21 @@
   {
    "sd_id": 11223,
    "type": "movie",
-   "name": "Goodfellas",
-   "imdb_id": "tt0099685",
-   "tmdb_id": 769,
+   "name": "The General",
+   "imdb_id": "tt0017925",
+   "tmdb_id": 961,
    "first_air_date": null,
-   "year": 1990
+   "year": 1926
   }
  ],
  "subtitles": [
   {
-   "release_name": "Goodfellas.1990.1080p.BluRay.x264",
-   "name": "SUBDL::goodfellas-pt.zip",
+   "release_name": "The.General.1926.1080p.BluRay.x264",
+   "name": "SUBDL::the-general-pt.zip",
    "lang": "portuguese",
    "author": "anon",
    "url": "/subtitle/3000001-3100001.zip",
-   "subtitlePage": "/s/info/abc/goodfellas",
+   "subtitlePage": "/s/info/abc/the-general",
    "season": null,
    "episode": null,
    "language": "PT",
@@ -29,12 +29,12 @@
   },
   {
    "fps": "24",
-   "release_name": "Goodfellas.1990.REMASTERED.1080p.BluRay",
-   "name": "SUBDL::goodfellas-ptbr.zip",
+   "release_name": "The.General.1926.REMASTERED.1080p.BluRay",
+   "name": "SUBDL::the-general-ptbr.zip",
    "lang": "brazillian portuguese",
    "author": "legendas",
    "url": "/subtitle/3000002-3100002.zip",
-   "subtitlePage": "/s/info/abc/goodfellas",
+   "subtitlePage": "/s/info/abc/the-general",
    "season": null,
    "episode": null,
    "language": "BR_PT",

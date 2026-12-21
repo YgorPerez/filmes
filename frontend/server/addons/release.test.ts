@@ -62,67 +62,67 @@ async function found(film: string) {
 const GB = 1024 ** 3
 
 test("Torrentio's release names say the codec, HDR, size and channels", async () => {
-  const of = await found('tt0816692')
-  expect(of('3f42d890')).toEqual({
+  const of = await found('tt0063350')
+  expect(of('a17a711e')).toEqual({
     codec: 'HEVC',
     hdr: ['HDR'],
     size: Math.round(33.34 * GB),
     channels: '5.1',
     addons: ['torrentio'],
     release:
-      'Interstellar.2014.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5.1-TERMiNAL',
+      'Night.of.the.Living.Dead.1968.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5.1-NEBLiNA',
   })
-  expect(of('1b8302c5')).toMatchObject({
+  expect(of('a5c0707d')).toMatchObject({
     codec: undefined,
     hdr: undefined,
     channels: '5.1',
     release:
-      'Interestelar (2014) BRrip IMAX Blu-Ray 1080p 5.1 Ch Dublado - AndreTPF',
+      'A Noite dos Mortos Vivos (1968) BRrip IMAX Blu-Ray 1080p 5.1 Ch Dublado - BetoFIC',
   })
-  expect(of('163d2082')).toMatchObject({ codec: 'HEVC', channels: '5.1' })
+  expect(of('6eca3454')).toMatchObject({ codec: 'HEVC', channels: '5.1' })
   // A size in the title is not a channel layout.
-  expect(of('b0b87788')).toMatchObject({
+  expect(of('096b4795')).toMatchObject({
     size: Math.round(3.1 * GB),
     channels: undefined,
   })
 })
 
 test('A torrent two addons list keeps both names, and HDR10 and Dolby Vision from either', async () => {
-  const of = await found('tt0816692')
-  expect(of('9c4e8ddf')).toEqual({
+  const of = await found('tt0063350')
+  expect(of('fbeed7f1')).toEqual({
     codec: 'HEVC',
     hdr: ['DV', 'HDR10'],
     size: Math.round(88.57 * GB),
     channels: '7.1',
     addons: ['torrentio', 'mediafusion'],
     release:
-      'Interstellar.2014.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-KC',
+      'Night.of.the.Living.Dead.1968.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-LUA',
   })
-  expect(of('d8d05ebe')).toMatchObject({ hdr: ['DV', 'HDR10+'] })
+  expect(of('dd752ad2')).toMatchObject({ hdr: ['DV', 'HDR10+'] })
 })
 
 test("MediaFusion's release is its file name, and its tags say the rest", async () => {
-  const of = await found('tt0816692')
-  expect(of('c1b50fdb')).toMatchObject({
+  const of = await found('tt0063350')
+  expect(of('d9df2b4a')).toMatchObject({
     codec: 'HEVC',
     hdr: undefined,
     size: Math.round(84.1 * GB),
     channels: '5.1',
     addons: ['mediafusion'],
   })
-  expect(of('c1b50fdb').release).toMatch(/^Interstellar/)
-  expect(of('cd48aa3b')).toMatchObject({ hdr: ['DV', 'HDR'], size: undefined })
+  expect(of('d9df2b4a').release).toMatch(/^Night\.of\.the\.Living\.Dead/)
+  expect(of('c04f79f9')).toMatchObject({ hdr: ['DV', 'HDR'], size: undefined })
 })
 
 test("Comet's release line, codec and stereo track", async () => {
   const of = await found('tt0063350')
-  expect(of('ef0cba65')).toEqual({
+  expect(of('c81c0233')).toEqual({
     codec: 'H.264',
     hdr: undefined,
     size: Math.round(6.3 * GB),
     channels: '2.0',
     addons: ['comet'],
-    release: 'Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-GPRS',
+    release: 'Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-DUNA',
   })
-  expect(of('d70c3b98')).toMatchObject({ codec: 'HEVC', channels: '1.0' })
+  expect(of('6826f773')).toMatchObject({ codec: 'HEVC', channels: '1.0' })
 })

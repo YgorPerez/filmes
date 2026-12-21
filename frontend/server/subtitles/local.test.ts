@@ -22,7 +22,7 @@ import {
 // What a device's local server reads from the file (#1945): the speech of
 // its first minutes and its embedded track, as text and timings only.
 
-const film = { imdb: 'tt0816692', hash: '8e245d9679d31e12', size: 12909756 }
+const film = { imdb: 'tt0063350', hash: '8e245d9679d31e12', size: 12909756 }
 
 beforeEach(() => {
   forgetSubtitles()

@@ -22,23 +22,23 @@
     "upload_date": "2021-03-04T12:00:00Z",
     "ai_translated": false,
     "machine_translated": false,
-    "release": "Leon.1994.Extended.720p.BluRay",
+    "release": "Nosferatu.1922.Extended.720p.BluRay",
     "moviehash_match": false,
     "url": "https://www.opensubtitles.com/pt-BR/subtitles/legacy/4100001",
     "feature_details": {
      "feature_id": 1234,
      "feature_type": "Movie",
-     "year": 1994,
-     "title": "Léon: The Professional",
-     "movie_name": "1994 - Léon: The Professional",
-     "imdb_id": 110413,
-     "tmdb_id": 101
+     "year": 1922,
+     "title": "Nosferatu: A Symphony of Horror",
+     "movie_name": "1922 - Nosferatu: A Symphony of Horror",
+     "imdb_id": 13442,
+     "tmdb_id": 653
     },
     "files": [
      {
       "file_id": 4600001,
       "cd_number": 1,
-      "file_name": "Leon.1994.Extended.720p.BluRay.srt"
+      "file_name": "Nosferatu.1922.Extended.720p.BluRay.srt"
      }
     ]
    }
@@ -61,23 +61,23 @@
     "upload_date": "2021-03-04T12:00:00Z",
     "ai_translated": false,
     "machine_translated": false,
-    "release": "Leon.The.Professional.1994.1080p.WEB-DL",
+    "release": "Nosferatu.A.Symphony.of.Horror.1922.1080p.WEB-DL",
     "moviehash_match": false,
     "url": "https://www.opensubtitles.com/pt-BR/subtitles/legacy/4100002",
     "feature_details": {
      "feature_id": 1234,
      "feature_type": "Movie",
-     "year": 1994,
-     "title": "Léon: The Professional",
-     "movie_name": "1994 - Léon: The Professional",
-     "imdb_id": 110413,
-     "tmdb_id": 101
+     "year": 1922,
+     "title": "Nosferatu: A Symphony of Horror",
+     "movie_name": "1922 - Nosferatu: A Symphony of Horror",
+     "imdb_id": 13442,
+     "tmdb_id": 653
     },
     "files": [
      {
       "file_id": 4600002,
       "cd_number": 1,
-      "file_name": "Leon.The.Professional.1994.1080p.WEB-DL.srt"
+      "file_name": "Nosferatu.A.Symphony.of.Horror.1922.1080p.WEB-DL.srt"
      }
     ]
    }
@@ -100,23 +100,23 @@
     "upload_date": "2021-03-04T12:00:00Z",
     "ai_translated": false,
     "machine_translated": false,
-    "release": "Leon.1994.1080p.BluRay.x264",
+    "release": "Nosferatu.1922.1080p.BluRay.x264",
     "moviehash_match": true,
     "url": "https://www.opensubtitles.com/pt-BR/subtitles/legacy/4100003",
     "feature_details": {
      "feature_id": 1234,
      "feature_type": "Movie",
-     "year": 1994,
-     "title": "Léon: The Professional",
-     "movie_name": "1994 - Léon: The Professional",
-     "imdb_id": 110413,
-     "tmdb_id": 101
+     "year": 1922,
+     "title": "Nosferatu: A Symphony of Horror",
+     "movie_name": "1922 - Nosferatu: A Symphony of Horror",
+     "imdb_id": 13442,
+     "tmdb_id": 653
     },
     "files": [
      {
       "file_id": 4600003,
       "cd_number": 1,
-      "file_name": "Leon.1994.1080p.BluRay.x264.srt"
+      "file_name": "Nosferatu.1922.1080p.BluRay.x264.srt"
      }
     ]
    }
