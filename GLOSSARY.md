@@ -31,7 +31,7 @@ Quem entra no site e no conector com o Google, identificada pelo `sub` do Google
 _Evitar_: usuário, login, perfil
 
 **Aceite** [consent, `giveConsent`; passo [step, `ConsentStep`]]:
-O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais e aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS_VERSION`). A Conta guarda o dia da declaração e a versão aceita, com o dia. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
+O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais, aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS_VERSION`) e escolhe Perfil público ou privado (#2535). A Conta guarda o dia da declaração, a versão aceita, com o dia, e o dia da escolha. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
 _Evitar_: consentimento, termo de adesão
 
 **Acesso** [access, `PersonAccess`; papel [role: `self`, `keeper`]]:

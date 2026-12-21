@@ -20,6 +20,7 @@ export const signedUp = (identity: GoogleIdentity, options?: SignInOptions) =>
             account: signed.account,
             adult: true,
             terms: TERMS.version,
+            visibility: 'public',
           }),
           { ...signed, consentPending: false } as SignIn,
         )

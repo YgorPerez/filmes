@@ -1066,6 +1066,7 @@ export {
   accountConsent,
   type GiveConsentInput,
   giveConsent,
+  type ProfileChoice,
 } from './people/consent.ts'
 export {
   importLetterboxd,

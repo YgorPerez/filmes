@@ -225,6 +225,12 @@ const USERS_MIGRATIONS: readonly string[] = [
   ALTER TABLE accounts ADD COLUMN terms_version INTEGER;
   ALTER TABLE accounts ADD COLUMN terms_on TEXT;
   `,
+  // The Visibilidade of the sign-up step (#2535): the day the Conta chose a
+  // public or a private Perfil. A Conta of before it chooses on her next
+  // visit, even with the Termos accepted.
+  `
+  ALTER TABLE accounts ADD COLUMN visibility_on TEXT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
