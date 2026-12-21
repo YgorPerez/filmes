@@ -18,7 +18,7 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
-import { capabilitiesOf, observedOf } from '../../server/sources'
+import { browserOpens, capabilitiesOf, observedOf } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -2533,13 +2533,14 @@ async function torrentPlayback(
     return response(playbackOptions(choices, body, undefined))
   if (!choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents && !options.webTorrents)
-    return torrentList(choices, debrid)
+    return torrentList(choices, options, debrid)
   const eligible = choices.filter(
     (c) =>
       (options.torrents || webReachable(c)) &&
       compatibleTorrent(c, request, options),
   )
-  if (!options.torrents && !eligible.length) return torrentList(choices, debrid)
+  if (!options.torrents && !eligible.length)
+    return torrentList(choices, options, debrid)
   preferFile(eligible, options.preferredFile, playbackFile)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
@@ -2587,13 +2588,33 @@ const webReachable = (c: Stream) =>
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }
 
-function torrentList(choices: (Stream & { next: number })[], debrid?: string) {
+/** Why a browser does not play the torrent (#2639): it plays no torrent,
+ * no peer of it reaches the browser, the browser does not open its format,
+ * or it already failed there. */
+function browserReason(
+  c: Stream,
+  options: ReturnType<typeof sourceOptions>,
+): TorrentReason | undefined {
+  if (!options.webTorrents) return 'browser'
+  if (!webReachable(c)) return 'peers'
+  if (!browserOpens(c, options.capabilities)) return 'format'
+  if (options.failedFiles?.has(playbackFile(c))) return 'failed'
+}
+type TorrentReason = 'browser' | 'peers' | 'format' | 'failed'
+
+function torrentList(
+  choices: (Stream & { next: number })[],
+  options: ReturnType<typeof sourceOptions>,
+  debrid?: string,
+) {
   const torrents = choices.map((c) => ({
     next: c.next,
     magnet: magnet(c),
     resolution: c.resolution,
     audio: c.audio,
     filename: c.filename,
+    // Only a browser shows it; an older client gets the list as it was.
+    reason: options.browser ? browserReason(c, options) : undefined,
   }))
   return response({ error: 'torrent_only', debrid, torrents }, 422)
 }

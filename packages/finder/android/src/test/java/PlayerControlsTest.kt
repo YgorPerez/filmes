@@ -287,6 +287,53 @@ class PlayerControlsTest {
         media.release()
     }
 
+    @Test fun onThePhoneTheControlsNudgeTheSubtitleHalfASecondByTouchWhileOneShows() {
+        val controls = controls(false)
+        var delay: Long? = null
+        controls.nudge.delay = { delay }
+        controls.nudge.onNudge = { step -> delay = delay!! + step }
+        controls.update(0, 60000, playing = true, active = true)
+        assertFalse(controls.nudge.isShown)
+        delay = 300
+        controls.update(500, 60000, playing = true, active = true)
+        assertTrue(controls.nudge.isShown)
+        assertTrue(controls.texts().containsAll(listOf("Legenda", "+0,3 s")))
+        controls.described("0,5 s depois").performClick()
+        assertEquals(800L, delay)
+        assertTrue(controls.texts().contains("+0,8 s"))
+        controls.described("0,5 s antes").performClick()
+        controls.described("0,5 s antes").performClick()
+        assertEquals(-200L, delay)
+        assertTrue(controls.texts().contains("−0,2 s"))
+        // Turned off, the nudge goes with it.
+        delay = null
+        controls.update(1000, 60000, playing = true, active = true)
+        assertFalse(controls.nudge.isShown)
+    }
+
+    @Test fun onTvLeftAndRightOnTheSubtitleRowNudgeTheDelayAndKeepTheFocus() {
+        val controls = controls(true)
+        var delay: Long? = 0
+        controls.nudge.delay = { delay }
+        controls.nudge.onNudge = { step -> delay = delay!! + step }
+        controls.update(0, 60000, playing = true, active = true)
+        val row = controls.nudge
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(row.isShown && row.isFocusable)
+        assertTrue(row.requestFocus())
+        fun press(code: Int) {
+            row.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            row.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(500L, delay)
+        assertTrue(controls.texts().contains("Legenda  ‹ +0,5 s ›"))
+        assertEquals("Atraso da legenda: +0,5 s", row.contentDescription)
+        assertTrue(row.isFocused)
+    }
+
     @Test fun otherLanguagesWaitFoldedUnderOutrosIdiomasBelowTheirHeadings() {
         val controls = controls(true)
         var picked = "Português 1"

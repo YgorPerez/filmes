@@ -24,6 +24,7 @@ const player = {
   diagnostics: () => [],
   source: undefined,
   pending: false,
+  torrents: undefined,
   selectedSource: undefined,
   selectedLanguage: undefined,
   audioResults: {},
