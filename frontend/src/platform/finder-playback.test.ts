@@ -1355,6 +1355,18 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
     failures: Record<string, string>
   }
   expect(Object.values(failures)).toEqual(['file_restricted'])
+  const stale = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    manual: true,
+    from: 0,
+    failedFiles: [],
+    requestedAudio: 'de',
+  })
+  expect(stale.status).toBe(404)
+  expect(calls.filter((path) => path.endsWith('/addMagnet'))).toHaveLength(2)
   expect(Object.keys(failures)[0]).toMatch(/^[a-f0-9]{64}$/)
 })
 

@@ -298,6 +298,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   links?: string[]
   blocked?: ReadonlySet<string>
   manual?: boolean
+  requestedAudio?: string
+  expectedFile?: string
   preferredFile?: string
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
@@ -305,10 +307,24 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
-  { resolution, failedFiles, manual }: SourceOptions,
+  {
+    resolution,
+    failedFiles,
+    manual,
+    requestedAudio,
+    expectedFile,
+    browser,
+    remux,
+  }: SourceOptions,
 ) {
   return (
     (!manual || source.next === media.from + 1) &&
+    (!expectedFile || playbackFile(source) === expectedFile) &&
+    (!requestedAudio ||
+      ((!browser || remux || browserPlays(source)) &&
+        source.audio.some(
+          (tag) => tag.toLowerCase().split('-')[0] === requestedAudio,
+        ))) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution) &&
     untried(source.next, media.from, failedFiles, playbackFile(source))
