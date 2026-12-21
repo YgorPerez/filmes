@@ -25,6 +25,8 @@ const player = {
   source: undefined,
   pending: false,
   selectedSource: undefined,
+  selectedLanguage: undefined,
+  replacement: undefined,
   recovering: '',
   recovered: idle,
   stopRecovery: idle,

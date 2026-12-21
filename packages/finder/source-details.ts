@@ -5,11 +5,12 @@
 // #2097), and the Android port (SourceDetails.kt) says the same:
 // play-labels-golden.json holds the examples both tests read.
 
-import { languageName } from './subtitles.ts'
+import { languageName, languageBase } from './subtitles.ts'
 
 export type SourceDetail = {
   /** The source's number, as `Source.sources` lists it: its rank. */
   next: number
+  fileId?: string
   /** The picture's height. */
   resolution?: number
   release?: string
@@ -186,13 +187,13 @@ export type AudioSource = {
 
 const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
 
-const languageOf = (code: string) => code.toLowerCase().split('-')[0] ?? code
+export { languageBase }
 
 /** The languages a source speaks, by name, then its channels: `Inglês e
  * Português 7.1`. "e", not "·": the file carries both. */
 export function spokenLabel(audio: readonly string[] = [], channels?: string) {
   const names = AND.format(
-    [...new Set(audio.map(languageOf))].map(languageName),
+    [...new Set(audio.map(languageBase))].map(languageName),
   )
   return [names, names && channels].filter(Boolean).join(' ') || undefined
 }
@@ -200,19 +201,27 @@ export function spokenLabel(audio: readonly string[] = [], channels?: string) {
 /** The audio of the source playing (`Inglês 5.1`), and for each language it
  * lacks, the best ranked source that has it (#2049): what the web offers when
  * the browser cannot switch the file's own tracks. */
-export function audioSources(source: ListedSources): {
+export function audioSources(
+  source: ListedSources,
+  tracks?: string[],
+): {
   current?: string
   others: AudioSource[]
 } {
   const details = detailsOf(source)
   const playing = details.find((d) => d.next === source.next)
-  const heard = playing?.audio ?? source.audio ?? []
-  const spoken = heard.map(languageOf)
+  const heard = tracks ?? playing?.audio ?? source.audio ?? []
+  const spoken = heard.map(languageBase)
   const current = spokenLabel(heard, playing?.channels)
   const others = new Map<string, AudioSource>()
   for (const detail of [...details].sort((a, b) => a.next - b.next))
-    for (const language of (detail.audio ?? []).map(languageOf))
-      if (!spoken.includes(language) && !others.has(language))
+    for (const language of (detail.audio ?? []).map(languageBase))
+      if (
+        detail.next !== source.next &&
+        language &&
+        !spoken.includes(language) &&
+        !others.has(language)
+      )
         others.set(language, {
           language,
           label: 'Outras fontes com áudio em ' + languageName(language),

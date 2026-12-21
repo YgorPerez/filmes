@@ -91,6 +91,7 @@ import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
   audioSources,
+  languageBase,
   playingDetails,
   playingSource,
   playingSourceLabel,
@@ -304,7 +305,13 @@ function trackLabel(track: { label?: string; language: string }) {
   }
 }
 
+type StyledChoice = {
+  manual?: StyledSubtitle | null
+  select: (track: StyledSubtitle | null) => void
+}
+
 function useStyledChoice(
+  { manual, select }: StyledChoice,
   video: HTMLVideoElement | null,
   source: Source,
   profile: FinderPlayerProps['profile'],
@@ -312,16 +319,13 @@ function useStyledChoice(
   const tracks = source.styledSubtitles
   const hint = audioHint(source)
   const [chosen, setChosen] = useState<number | null>(null)
-  const manual = useRef(false)
   function choose(index: number | null) {
-    manual.current = true
-    setChosen(index)
+    select(index === null ? null : (tracks?.[index] ?? null))
   }
   useEffect(() => {
-    if (!video || !tracks?.length) return
+    if (manual !== undefined || !video || !tracks?.length) return
     const audio = (video as { audioTracks?: EventTarget }).audioTracks
     const pick = () => {
-      if (manual.current) return
       const track = styledDefault(video, tracks, profile, hint)
       setChosen(track ? tracks.indexOf(track) : null)
     }
@@ -336,10 +340,23 @@ function useStyledChoice(
       audio?.removeEventListener('addtrack', pick)
       video.textTracks.removeEventListener('change', pick)
     }
-  }, [video, tracks, profile, hint])
+  }, [video, tracks, profile, hint, manual])
   const styled = tracks ?? []
   const languages = [profile.subtitleLanguage, ...profile.subtitleFallbacks]
-  return { styled, chosen, choose, languages }
+  const match =
+    manual &&
+    (styled.find((track) => track === manual) ??
+      styled.find(
+        (track) =>
+          languageBase(track.language) === languageBase(manual.language),
+      ))
+  return {
+    styled,
+    chosen:
+      manual === undefined ? chosen : match ? styled.indexOf(match) : null,
+    choose,
+    languages,
+  }
 }
 
 /** Áudio (#2049): the file's own tracks when the browser can switch them
@@ -355,12 +372,13 @@ function useAudioGroup(
   // The options carry only the track's id; its language comes from here.
   const listed = useMediaStore((s) => s.audioTrackList)
   const options = audio?.options ?? []
-  if (options.length > 1)
-    return {
-      label: 'Áudio',
-      value: audio?.value ?? '',
-      // Numbered, as the Android player numbers them (#2097).
-      choices: options.map(({ value }, index) => {
+  const native = options.length > 1
+  const { current, others } = audioSources(
+    source,
+    native ? listed.map((t) => t.language ?? '') : undefined,
+  )
+  const tracks = native
+    ? options.map(({ value }, index) => {
         const track = listed.find((t) => t.id === value)
         return {
           value,
@@ -370,18 +388,13 @@ function useAudioGroup(
             label: track?.label,
           }),
         }
-      }),
-      empty: '',
-      choose(value) {
-        audio?.setValue(value)
-        // The subtitle rule follows the spoken language (web-player.ts); a
-        // list that does not announce the change still gets it.
-        const list = (video as { audioTracks?: EventTarget } | null)
-          ?.audioTracks
-        list?.dispatchEvent(new Event('change'))
-      },
-    }
-  const { current, others } = audioSources(source)
+      })
+    : [
+        {
+          value: 'current',
+          label: current ?? options[0]?.label ?? 'Áudio desta fonte',
+        },
+      ]
   return {
     label: 'Áudio',
     error:
@@ -389,26 +402,33 @@ function useAudioGroup(
         ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
         : undefined,
     value:
-      player.pending && player.selectedSource
-        ? String(player.selectedSource)
-        : 'current',
+      player.pending && player.selectedLanguage
+        ? 'source:' + player.selectedLanguage
+        : native
+          ? (audio?.value ?? '')
+          : 'current',
     choices: [
-      {
-        value: 'current',
-        label: current ?? options[0]?.label ?? 'Áudio desta fonte',
-      },
+      ...tracks,
       ...others.map((other) => ({
-        value: String(other.next),
+        value: 'source:' + other.language,
         label: other.label,
         note:
-          player.selectedSource === other.next && player.pending
+          player.selectedLanguage === other.language && player.pending
             ? 'Abrindo ' + other.summary
             : other.summary,
       })),
     ],
     empty: '',
     choose(value) {
-      if (value !== 'current') void player.chooseSource(Number(value))
+      const other = others.find((item) => 'source:' + item.language === value)
+      if (other) return void player.chooseSource(other.next, other.language)
+      if (player.pending) player.stopRecovery(false)
+      if (native) {
+        audio?.setValue(value)
+        const list = (video as { audioTracks?: EventTarget } | null)
+          ?.audioTracks
+        list?.dispatchEvent(new Event('change'))
+      }
     },
   }
 }
@@ -697,7 +717,7 @@ function Panel(props: PanelProps) {
     <PlayerPanel
       title={PANEL_TITLES[kind]}
       groups={{ tracks, speed: [speed], details: [] }[kind]}
-      busy={player.pending}
+      busy={player.pending && !player.selectedSource}
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     />
@@ -708,6 +728,19 @@ function panelFooter(
   { kind, player, video, source, details, episode }: PanelProps,
   tracks: PanelGroup[],
 ) {
+  if (kind === 'tracks' && player.pending && player.selectedSource)
+    return (
+      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
+        <span role="status">{player.recovering}</span>
+        <button
+          type="button"
+          className={tap + ' min-h-11 px-4 py-2'}
+          onClick={() => player.stopRecovery(false)}
+        >
+          Cancelar
+        </button>
+      </div>
+    )
   if (kind === 'tracks')
     return (
       <TracksFooter player={player} video={video} chosen={tracks[1]!.value} />
@@ -1480,9 +1513,11 @@ function Media({
     player.cacheScope,
     Boolean(source.local && !source.file),
   )
+  const preview =
+    player.replacement?.source === source ? player.replacement : undefined
   const media = {
     className: 'absolute inset-0 size-full bg-subtitle-edge ' + picture,
-    'aria-label': label,
+    'aria-label': preview ? undefined : label,
     // The cues are drawn by `SubtitleCues`, in the Aparência da legenda.
     'data-own-cues': '',
     playsInline: true,
@@ -1492,28 +1527,39 @@ function Media({
     src: hls ? source.url : undefined,
     ref: hls ? attach : committed,
     fallback: null,
-    onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
-      player.loaded(event.currentTarget),
-    onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
-      player.track(event.currentTarget),
-    onPlay: player.started,
-    onPlaying: player.recovered,
-    onPause: (event: { currentTarget: HTMLVideoElement }) =>
-      player.save(event.currentTarget),
-    onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
-      if (event.currentTarget.paused) player.save(event.currentTarget)
-    },
-    onEnded: (event: { currentTarget: HTMLVideoElement }) =>
-      player.end(event.currentTarget),
-    onSeeking: player.seeking,
-    onError: () => void player.play(source.next, true),
   }
+  const props = preview
+    ? {
+        ...media,
+        preload: 'auto' as const,
+        onCanPlay: (event: { currentTarget: HTMLVideoElement }) =>
+          preview.check(event.currentTarget),
+        onError: () => preview.check(),
+      }
+    : {
+        ...media,
+        onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
+          player.loaded(event.currentTarget),
+        onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
+          player.track(event.currentTarget),
+        onPlay: player.started,
+        onPlaying: player.recovered,
+        onPause: (event: { currentTarget: HTMLVideoElement }) =>
+          player.save(event.currentTarget),
+        onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
+          if (event.currentTarget.paused) player.save(event.currentTarget)
+        },
+        onEnded: (event: { currentTarget: HTMLVideoElement }) =>
+          player.end(event.currentTarget),
+        onSeeking: player.seeking,
+        onError: () => void player.play(source.next, true),
+      }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...media} />
+      <HlsJsVideo {...props} />
     </Suspense>
   ) : (
-    <Video {...media} />
+    <Video {...props} />
   )
 }
 
@@ -1745,7 +1791,7 @@ function Loading({
   step: string | null
   details: Props['details']
 }) {
-  const status = player.recovering || step
+  const status = (!player.selectedSource && player.recovering) || step
   if (status)
     return (
       <LoadingScreen
@@ -1823,7 +1869,7 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
       >
         Cancelar
       </button>
-      {(player.source?.sources.length ?? 0) > 1 && (
+      {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
         <button
           type="button"
           className={tap + ' px-4 py-2'}
@@ -1836,57 +1882,74 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
   )
 }
 
-function Skin(props: Props) {
+// During preload only the media resource is connected. Promotion changes
+// the ref, letting useVideo catch up with metadata on that same element.
+function preload() {
+  return undefined
+}
+function Skin(props: Props & StyledChoice) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
+  const preview = player.replacement?.source === source
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
-  const styled = useStyledChoice(video, source, props.profile)
+  const styled = useStyledChoice(props, video, source, props.profile)
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
-  useEffect(() => reveal(frame), [frame])
+  useEffect(() => {
+    if (!preview) reveal(frame)
+  }, [frame, preview])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
       <Player>
         <Container
           ref={setFrame}
-          data-player
+          hidden={preview}
+          data-player={preview ? undefined : true}
           data-dim={playing || undefined}
           data-theme="dark"
           className={frameClass}
         >
-          <Media {...props} picture={picture.value} attach={ref} />
-          <Subtitles
-            video={video}
-            frame={frame}
-            subtitle={styled.styled[styled.chosen ?? -1]}
-            delay={player.subtitleDelay.value}
-            look={look}
-          />
-          <GoogleCast />
-          <Loading
-            player={player}
-            episode={props.episode}
-            local={Boolean(source.local)}
-            // A source swapped on its own, or a start over that saves
-            // nothing, is said before the step (#2092).
-            step={step && (source.note ? source.note + ' · ' + step : step)}
-            details={details}
-          />
-          <PlaybackControls
-            picture={picture}
+          <Media
             {...props}
-            frame={frame}
-            video={video}
-            styled={styled}
-            look={look}
-            tell={notice.tell}
+            picture={picture.value}
+            attach={preview ? preload : ref}
           />
-          <SwitchNotice text={notice.text} />
-          <Shortcuts />
-          <StatusAnnouncer />
+          {!preview && (
+            <>
+              <Subtitles
+                video={video}
+                frame={frame}
+                subtitle={styled.styled[styled.chosen ?? -1]}
+                delay={player.subtitleDelay.value}
+                look={look}
+              />
+              <GoogleCast />
+              <Loading
+                player={player}
+                episode={props.episode}
+                local={Boolean(source.local)}
+                // A source swapped on its own, or a start over that saves
+                // nothing, is said before the step (#2092).
+                step={step && (source.note ? source.note + ' · ' + step : step)}
+                details={details}
+              />
+              <PlaybackControls
+                picture={picture}
+                {...props}
+                frame={frame}
+                video={video}
+                styled={styled}
+                look={look}
+                tell={notice.tell}
+              />
+              <SwitchNotice text={notice.text} />
+              <Shortcuts />
+              <StatusAnnouncer />
+            </>
+          )}
         </Container>
       </Player>
     </I18nProvider>
@@ -1908,7 +1971,7 @@ function useSwitchNotice(source: Source, loading: boolean) {
     })
   const key = source.next + ' ' + source.url
   const [seen, setSeen] = useState(key)
-  // Each source mounts the player anew (film-watch keys it by its number):
+  // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
     source.replaced || source.skipped || source.chosen ? sourceNotice() : null,
@@ -2050,7 +2113,21 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source, details } = props
-  if (source) return <Skin {...props} source={source} />
+  const [manual, select] = useState<StyledSubtitle | null>()
+  if (source) {
+    const replacement = props.player.replacement
+    return (replacement ? [source, replacement.source] : [source]).map(
+      (item) => (
+        <Skin
+          manual={manual}
+          select={select}
+          key={item.fileId ?? item.next}
+          {...props}
+          source={item}
+        />
+      ),
+    )
+  }
   return (
     <div ref={reveal} data-theme="dark" className={frameClass}>
       <Loading
