@@ -236,6 +236,13 @@ export type ServiceStatuses = {
   [Service in keyof ServiceDetails]?: ServiceStatus<ServiceDetails[Service]>
 }
 
+/** A paired screen needs quotas and expiry, never the service login. */
+export type DeviceStatuses = {
+  [Service in keyof ServiceDetails]?: ServiceStatus<
+    Omit<ServiceDetails[Service], 'username' | 'account'>
+  >
+}
+
 /** The copy a status shares across services. */
 export const SERVICE_STATUS = {
   unavailable: 'Não deu para conferir agora: o serviço não respondeu.',
@@ -265,12 +272,11 @@ export type AdminPage = {
   service?: string
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean
-  /** The OpenSubtitles account linked (#1956), by user name. */
-  openSubtitles?: string
+  openSubtitles: boolean
   /** The Acesso compartilhado (#2135); null without one. */
   access?: AccessStatus | null
   /** The live status of the services it configured (#2132). */
-  status?: ServiceStatuses
+  status?: DeviceStatuses
   saved: boolean
 }
 

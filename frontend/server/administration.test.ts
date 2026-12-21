@@ -9,6 +9,7 @@ import {
   setHouseholdLogin,
 } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
+import type { AdminPage } from '@filmes/finder/administration'
 import {
   approvedDevice,
   administrationDevices,
@@ -165,6 +166,63 @@ test('Casa administration requires a separate personal approval for this device 
   await approve(second.code, tv.id)
   expire()
   expect((await send(second.proof)).status).toBe(403)
+})
+
+test('another approved device reopens the same Casa after changes, even after a refused last-owner removal', async () => {
+  const { engine, api, pair, approve } = tvPairingSetup(
+    withRecordings(useFixture()),
+  )
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const outsider = {
+    ...tvOwner,
+    person: 'vera',
+    name: 'Vera',
+    email: 'vera@example.org',
+  }
+  expect(
+    (await engine.run(signIn({ ...outsider, sub: 'vera' }))).exitCode,
+  ).toBe(0)
+  const tv = await pair()
+  const phone = await pair()
+  const spare = await pair()
+  async function authorize(device: typeof tv) {
+    const send = (body: object) => api('administrar', device.deviceToken, body)
+    const start = (await (await send({ action: 'start' })).json()) as {
+      code: string
+      proof: string
+    }
+    expect(start).toMatchObject({ path: '/casas/casa-do-bruno' })
+    expect((await approve(start.code, device.id, outsider)).status).toBe(403)
+    expect(
+      (await send({ action: 'tirar', person: 'iara', proof: start.proof }))
+        .status,
+    ).toBe(403)
+    expect((await approve(start.code, device.id)).status).toBe(303)
+    let proof = start.proof
+    return async (body: object, saved = true) => {
+      const result = await send({ ...body, proof })
+      expect(result.status).toBe(200)
+      const page = (await result.json()) as AdminPage & { proof: string }
+      expect(page.saved).toBe(saved)
+      proof = page.proof
+      return page
+    }
+  }
+  const change = await authorize(tv)
+  await change({ action: 'tirar', person: 'bruno' }, false)
+  await change({ action: 'tirar', person: 'iara' })
+  await change({ action: 'servicos', services: ['8'] })
+  await change({ action: 'disconnect', device: spare.id })
+  const reopen = await authorize(phone)
+  const page = await reopen({ action: 'open' })
+  expect(page.members).toContainEqual(
+    expect.objectContaining({ person: 'bruno', owner: true }),
+  )
+  expect(page.others).toContainEqual(
+    expect.objectContaining({ person: 'iara' }),
+  )
+  expect(page.chosen).toEqual([8])
+  expect(page.devices).not.toContain(spare.id)
 })
 
 test('Casa administration writes as the approving member, with no profile or account authority', async () => {
@@ -645,13 +703,13 @@ test('Casa administration shows the live status of the OpenSubtitles account it 
     })
   ).json()) as { saved: boolean; proof: string; status?: unknown }
   expect(linked.saved).toBe(true)
+  expect(linked).toMatchObject({ openSubtitles: true })
   // The page never waits on a service: the TV asks the status after it.
   expect(linked.status).toBeUndefined()
   expect(await liveStatus(device, linked.proof)).toEqual({
     opensubtitles: {
       state: 'active',
       detail: {
-        username: 'casa-do-bruno',
         level: 'Sub leecher',
         remaining: 17,
         allowed: 20,
@@ -678,7 +736,6 @@ test('Casa administration checks a debrid key with its service and shows its sta
       state: 'active',
       detail: {
         service: 'premiumize',
-        account: '424242',
         premiumUntil: '2027-02-20',
       },
     },
