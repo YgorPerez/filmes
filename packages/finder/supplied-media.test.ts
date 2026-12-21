@@ -168,3 +168,29 @@ void test('each outcome explains itself in Portuguese without the link', () => {
   assert.match(reports[6].message, /formato/)
   assert.match(reports[8].message, /formato/)
 })
+
+void test('the phone app tells the same outcomes for its own player', () => {
+  const app = (check: Parameters<typeof suppliedReport>[0]) =>
+    suppliedReport(check, 'app').message
+  const failed = { opened: false, readable: true, seekable: false } as const
+  assert.equal(
+    app({ kind: 'link', ...failed, problem: 'expired' }),
+    'O link expirou ou o arquivo não existe mais.',
+  )
+  assert.equal(
+    app({ kind: 'link', ...failed, problem: 'denied' }),
+    'O servidor do link recusou o acesso.',
+  )
+  assert.equal(
+    app({ kind: 'file', ...failed }),
+    'Este aparelho não abre o formato deste arquivo.',
+  )
+  assert.equal(
+    app({ kind: 'file', opened: true, readable: true, seekable: true }),
+    'O arquivo deste aparelho toca direto no app.',
+  )
+  assert.equal(
+    app({ kind: 'link', opened: true, readable: true, seekable: false }),
+    'O link toca direto no app, mas o servidor não aceita pedir um trecho: avançar pode não funcionar.',
+  )
+})

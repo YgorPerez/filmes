@@ -74,6 +74,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     @ReactMethod fun clearImport() { worker.execute { importFile.clear() } }
     private val picker = ImportPicker(context, worker, importFile).also { context.addActivityEventListener(it) }
     @ReactMethod fun pickImport(promise: Promise) { picker.open(promise) }
+    private val supplied = SuppliedLauncher().also { context.addActivityEventListener(it) }
+
+    /** Usar arquivo ou link próprio (#2581): a file of this phone when [link] is null, else her https link. Answers
+     * the check, `invalid` for a link [suppliedLink] refuses, or null when the choice was canceled. */
+    @ReactMethod fun playSupplied(link: String?, promise: Promise) {
+        val activity = reactApplicationContext.currentActivity ?: return promise.resolve(null)
+        val media = link?.let { suppliedLink(it) ?: return promise.resolve("invalid") }
+        supplied.open(activity, media) { promise.resolve(it) }
+    }
     private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
