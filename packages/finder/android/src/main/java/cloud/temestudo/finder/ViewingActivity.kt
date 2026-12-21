@@ -49,7 +49,7 @@ open class ViewingActivity : Activity() {
     private var titleView: PlayerView? = null
     /** The current title's Media3 state, kept across its sources. */
     private var media: TitlePlayback? = null
-    private val offline by lazy { !isTelevision() && session.optBoolean("offline") }
+    private val offline by lazy { session.optBoolean("offline") }
     /** The backdrop, the title and the step until the first frame, or what failed. */
     private lateinit var loading: PlayerLoading
     private var receiverCode: String? = null
@@ -334,7 +334,6 @@ open class ViewingActivity : Activity() {
     }
 
     private fun playDownload(person: String, film: String) {
-        val phone = requireNotNull(phone)
         val current = store.libraryIfUnlocked(person)?.firstOrNull { it.id == film } ?: return finish()
         val file = store.localFile(person, current.id) ?: return finish()
         loading.done()
@@ -370,7 +369,7 @@ open class ViewingActivity : Activity() {
             override fun onEvents(source: Player, events: Player.Events) {
                 if (titleView !== view) return
                 if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
-                    phone.refreshAction()
+                    phone?.refreshAction()
                     if (source.playWhenReady) nextEpisode.clear()
                 }
                 if (source.playbackState == Player.STATE_READY && !source.playWhenReady &&
@@ -386,12 +385,12 @@ open class ViewingActivity : Activity() {
                         localReady = true
                         refreshControls()
                         localEnded = false
-                        phone.refreshAction()
+                        phone?.refreshAction()
                     }
                     Player.STATE_ENDED -> if (!localEnded) {
                         localEnded = true
                         showTransport()
-                        phone.refreshAction()
+                        phone?.refreshAction()
                         finishDownload(person, current)
                     }
                 }
@@ -403,7 +402,6 @@ open class ViewingActivity : Activity() {
     }
 
     private fun finishDownload(person: String, current: Download) {
-        val phone = requireNotNull(phone)
         saveDownload(true)
         val at = completion
         if (!ended && current.show != null) offerDownload(person, current)
@@ -533,6 +531,7 @@ open class ViewingActivity : Activity() {
             play(film)
             return
         }
+        if (offline) return playDownload(session.getString("person"), session.getString("film"))
         if (session.has("film")) play(session.getString("film"))
         else loading.message("Escolha o filme no celular e peça para controlar esta TV.")
         if (!session.optBoolean("target")) return

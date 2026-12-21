@@ -173,6 +173,7 @@ type Request = (
     | 'downloads'
     | 'download'
     | 'download-options'
+    | 'download-space'
     | 'titulo'
     | 'acao',
   body?: Record<string, unknown>,
@@ -372,6 +373,13 @@ export function finderClient(request: Request) {
     },
     downloads,
     onlinePhone,
+    async downloadSpace(): Promise<number | 'unsupported' | 'full'> {
+      const { available } = (await request('download-space')) as {
+        available: number
+      }
+      if (!Number.isFinite(available) || available < 0) return 'unsupported'
+      return available <= 1048576 ? 'full' : available
+    },
     async prepareDownload(
       mode: DownloadMode,
       start: (options: DownloadOptions) => Promise<void>,

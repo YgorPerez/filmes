@@ -158,7 +158,7 @@ class SourceTest {
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
         var network: okhttp3.OkHttpClient? = null
-        override val downloads by lazy { PhoneDownloads(this, store, {}, { network }, { it.run() }) }
+        override val downloads by lazy { PhoneDownloads(this, store, { true }, {}, { network }, { it.run() }) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         lateinit var params: android.app.PictureInPictureParams
         override fun enterPictureInPictureMode(value: android.app.PictureInPictureParams): Boolean {

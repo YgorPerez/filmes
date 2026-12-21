@@ -189,7 +189,7 @@ O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Cas
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
 **Download** [download, `Download`]:
-Uma cópia local de um título para uma Pessoa assistir sem internet no celular.
+Uma cópia local de um título para uma Pessoa assistir sem internet em um aparelho compatível, fora do cache temporário.
 
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
