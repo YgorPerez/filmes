@@ -27,6 +27,20 @@ class FinderRequestsTest {
     private val store get() = FinderStore(app) { key }
     private val queue get() = DeviceRecords(app) { key }
 
+    @Test fun recoveryRetainsRejectedFilesWhenTheOtherReadIsThrottled() {
+        store.pair(token)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(502).message("Bad gateway")
+                .body("""{"error":"provider_unavailable","failures":{"dead":"no_source"}}""".toResponseBody()).build()
+        }.build()
+        val failure = assertThrows(PlaybackFailure::class.java) {
+            FinderRequests(client, store).resolve(token, JSONObject("""{"attendees":["iara"]}"""))
+        }
+        assertEquals("provider_unavailable", failure.reason)
+        assertEquals("no_source", failure.failures?.getString("dead"))
+    }
+
     @Test fun onlyRecommendationsWaitForColdShelves() {
         store.pair(token)
         val budgets = mutableMapOf<String, Int>()

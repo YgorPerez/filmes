@@ -1,6 +1,7 @@
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import {
+  titleSuggestions,
   expandSeed,
   filmCovers,
   seedGrid,
@@ -363,6 +364,7 @@ export interface GalleryPage {
   readonly options?: GalleryOptions
   /** With a title search (#1478), on the first page: the people it finds, for the row over the covers. */
   readonly people?: ReadonlyArray<BrowsePerson>
+  readonly suggestions?: readonly TitleCard[]
   /** Under the Nota prevista order (#1703): her Notas previstas are being
    * computed for the first time, and the page is Mais votados. */
   readonly computing?: true
@@ -380,6 +382,7 @@ export interface GalleryView {
   readonly options: GalleryOptions
   /** The people the title search finds (#1478); none without one. */
   readonly people?: ReadonlyArray<BrowsePerson>
+  readonly suggestions?: readonly TitleCard[]
   /** Under the Nota prevista order (#1703): her Notas previstas are being
    * computed for the first time, and the pages are Mais votados. */
   readonly computing?: boolean
@@ -455,6 +458,21 @@ export async function firstPageOptions(
   }
 }
 
+export async function suggestionCards(
+  engine: Engine,
+  person: string | null,
+  query: string,
+  group: readonly string[] = [],
+) {
+  const found = await engine.run(
+    titleSuggestions(person ? [person, ...group] : [], query),
+    lookerOf(person),
+  )
+  return found.exitCode === 0 && found.output.length
+    ? titleCards(engine, person, found.output, logEngineError)
+    : undefined
+}
+
 /** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
  * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
@@ -485,7 +503,7 @@ export async function galleryPage(
   const ids = page.films.map((film) => film.id)
   const about = subject === null ? null : { person: subject, films: ids }
   const other = about !== null && subject !== person ? about : null
-  const [cards, seen, lists, first] = await Promise.all([
+  const [cards, seen, lists, first, suggestions] = await Promise.all([
     titleCards(
       engine,
       person,
@@ -495,6 +513,9 @@ export async function galleryPage(
     other && engine.run(personSeenOf(other), owner).then(galleryValueOf),
     about && engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,
+    cursor === undefined && search.q && subject === person
+      ? suggestionCards(engine, person, search.q)
+      : undefined,
   ])
   return {
     // "Já vi" is about `subject`, who is not whoever looks in the rating mode (#569); none for a visitor's.
@@ -508,6 +529,7 @@ export async function galleryPage(
         ...(list != null && { watchlist: list }),
       }
     }),
+    ...(suggestions && { suggestions }),
     total: page.total,
     next: page.next,
     ...(page.streaming !== undefined && { streaming: page.streaming }),
@@ -548,15 +570,50 @@ export async function posterMark(
   person: string,
   id: string,
 ): Promise<PosterMark | null> {
+  const marks = await posterMarks(engine, person, [id])
+  return marks?.[id] ?? null
+}
+
+export async function posterMarks(
+  engine: Engine,
+  person: string,
+  films: string[],
+): Promise<Record<string, PosterMark> | null> {
   const owner = { owner: person }
-  const about = { person, films: [id] }
+  const about = { person, films }
   const [seen, lists] = await Promise.all([
     engine.run(personSeenOf(about), owner).then(galleryValueOf),
     engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
   ])
   if (seen === null || lists === null) return null
-  return { seen: seen[id] ?? null, watchlist: lists[id] ?? null }
+  return Object.fromEntries(
+    films.map((id) => [
+      id,
+      { seen: seen[id] ?? null, watchlist: lists[id] ?? null },
+    ]),
+  )
 }
+
+/** The Galeria's cover of a film read outside a page of `browseCatalog` (a Lançamento, #2458): its title and poster, her
+ * Nota prevista when there is one, and the mark `posterMarks` read for it. */
+export const markedCover = (
+  film: {
+    readonly id: string
+    readonly title: string
+    readonly poster: string | null
+    readonly predicted: number | null
+    readonly confidence: number | null
+  },
+  mark: PosterMark | undefined,
+): GalleryFilm => ({
+  id: film.id,
+  title: film.title,
+  poster: film.poster ?? undefined,
+  ...mark,
+  ...(film.predicted !== null && {
+    predicted: { value: film.predicted, confidence: film.confidence ?? 0 },
+  }),
+})
 
 /** The mark of a poster for the app, as the logged-in Dono sees it. */
 export const appPosterMark = (person: string, id: string) =>

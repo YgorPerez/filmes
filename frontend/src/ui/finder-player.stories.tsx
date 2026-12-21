@@ -20,14 +20,23 @@ import type { usePlayer } from '@filmes/finder/web-player'
 
 const idle = () => undefined
 const player = {
+  cacheScope: 'story',
+  diagnostics: () => [],
   source: undefined,
   pending: false,
+  selectedSource: undefined,
+  selectedLanguage: undefined,
+  audioResults: {},
+  vlc: undefined,
+  endSearch: undefined,
+  replacement: undefined,
   recovering: '',
   recovered: idle,
   stopRecovery: idle,
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
+  chooseSource: () => Promise.resolve(),
   settle: () => Promise.resolve(),
   video: () => null,
   finished: false,

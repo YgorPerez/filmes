@@ -382,7 +382,10 @@ Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
 
 **Lançamento** [release, `Release`, `releases`]:
-Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. Pode estar fora do Catálogo, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
+Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. O que tem ID do IMDb no TMDB está sempre no Catálogo: o que faltava entra como Filme acrescentado quando a lista é lida (#2459). Só o que o TMDB não liga ao IMDb fica fora, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
+
+**Filme acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
+Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Fica para sempre na lista dos Filmes acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um filme como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`.
 
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
@@ -508,7 +511,7 @@ No aparelho compartilhado, Já vi abre a pergunta “O que achou?”. As reaçõ
 _Evitar_: superlike, já vi do swipe
 
 **Tutorial do swipe** [swipe tutorial, `swipe_tutorial`]:
-O treino antes do primeiro cartão. No filme de exemplo, cada Presente pratica Topo, Não, Quero, Já vi e Gostei por gesto ou botão. Terminar ou pular dispensa a apresentação automática dessa versão por aparelho, ou por Pessoa no Link da Sessão (`swipe_tutorial:`, `swipe_tutorial_version:`). Treinar abre de novo sem mudar a Vez nem gravar Votos ou Notas (#2395).
+O treino antes do primeiro cartão. No filme de exemplo, cada Presente pratica Topo, Não, Quero e Já vi por gesto ou botão. Em seguida, escolhe Gostei muito e responde Topo a “Veria de novo hoje?”. Terminar ou pular dispensa a apresentação automática dessa versão por aparelho, ou por Pessoa no Link da Sessão (`swipe_tutorial:`, `swipe_tutorial_version:`). Treinar abre de novo sem mudar a Vez nem gravar Votos ou Notas (#2395).
 
 **Votação compartilhada** [shared voting, `SharedTurn`, `shared_turn`, `canShareVoting`, `starter`]:
 Todos os Presentes votam no mesmo aparelho, um de cada vez. O grupo escolhe quem começa e os demais seguem na ordem da Sessão (#2226). Cada Presente tem no máximo uma Vez. Só passam os filmes aceitos por todos até ali (#2228).

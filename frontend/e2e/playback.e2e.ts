@@ -1,7 +1,16 @@
+import {
+  holdResolver,
+  shownSubtitle,
+  stubAudioTracks,
+} from './playback-support'
 import { readFileSync } from 'node:fs'
+import { GOOGLE_PORT } from './servers'
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
+  addHouseholdMember,
   createHousehold,
+  listCreate,
+  markEpisodes,
   editSessionAttendees,
   removeHouseholdMember,
   pairTv,
@@ -14,7 +23,9 @@ import {
 import {
   engineRun,
   expect,
+  loginAs,
   loginAsBruno,
+  ownOwner,
   reactHydrated,
   snap,
   test,
@@ -26,6 +37,38 @@ test.beforeEach(({ isMobile }, info) =>
     Boolean(isMobile) && !info.tags.includes('@layout'),
     'The two projects share Bruno’s saved positions and viewings',
   ),
+)
+
+test(
+  'show controls precede the fold and choosing leaves playback idle',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?tipo=serie')
+    const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
+    await snap(page, info, 'show-sheet')
+    await expect(
+      sheet.getByRole('button', { name: 'Assistir T1E2' }),
+    ).toBeInViewport()
+    await expect(
+      sheet.getByRole('button', { name: 'Escolher episódio' }),
+    ).toBeInViewport()
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
+    await snap(page, info, 'show-page')
+    const choose = page.getByRole('button', { name: 'Escolher episódio' })
+    await expect(choose).toBeInViewport()
+    await expect(
+      page.getByRole('button', { name: 'Assistir T1E2' }),
+    ).toBeInViewport()
+    await choose.press('Enter')
+    await expect(page.getByRole('region', { name: 'Temporadas' })).toBeFocused()
+    await expect(page.locator('video')).toHaveCount(0)
+  },
 )
 
 function playbackRequests(page: Page, action: 'assistida' | 'posicao') {
@@ -133,6 +176,63 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   ).toBeVisible()
 })
 
+test.describe('navigation during playback', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('cancel keeps the playing sheet and Explore filters @layout', async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?q=farol&ordem=nota')
+    const explore = page.url()
+    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    await sheet
+      .getByRole('button', { name: /^(Assistir filme|Continuar de)/ })
+      .click()
+    const video = sheet.getByLabel('Reprodução do filme')
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(time).toBeGreaterThan(0)
+    const origin = page.url()
+    const release = Promise.withResolvers<void>()
+    await page.clock.install()
+    await page.route('**/_serverFn/**', async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    try {
+      const started = await time()
+      const request = page.waitForRequest('**/_serverFn/**')
+      await sheet
+        .getByRole('link', { name: 'Helena Prado' })
+        .first()
+        .click({ timeout: 4000 })
+      await request
+      await page.clock.fastForward(3000)
+      await snap(page, info, 'playing-recovery')
+      const alert = sheet
+        .getByRole('alert')
+        .filter({ hasText: 'A página está demorando.' })
+      const again = page.waitForRequest('**/_serverFn/**', { timeout: 5000 })
+      await alert.getByRole('button', { name: 'Tentar de novo' }).click()
+      await again
+      await page.clock.fastForward(10000)
+      await expect.poll(time).toBeGreaterThan(started)
+      const before = await time()
+      await alert.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(page).toHaveURL(origin)
+      await expect(alert).toHaveCount(0)
+      await expect.poll(time).toBeGreaterThan(before)
+    } finally {
+      release.resolve()
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(explore)
+    await expect(sheet).toHaveCount(0)
+  })
+})
+
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({
   page,
 }) => {
@@ -153,9 +253,12 @@ test('a search link opens the ficha and a failed source advances to the next aut
     route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
   )
   const attempts: number[] = []
+  const times: number[] = []
   page.on('request', (request) => {
-    if (request.url().endsWith('/api/tv/resolver'))
+    if (request.url().endsWith('/api/tv/resolver')) {
+      times.push(performance.now())
       attempts.push((request.postDataJSON() as { from?: number }).from ?? 0)
+    }
   })
   await start.click()
   await expect.poll(() => attempts).toEqual([0, 1])
@@ -166,6 +269,10 @@ test('a search link opens the ficha and a failed source advances to the next aut
         .evaluate((v: HTMLVideoElement) => v.currentTime),
     )
     .toBeGreaterThan(0)
+  console.log(
+    'Resolver request interval (ms)',
+    Math.round(times[1]! - times[0]!),
+  )
   // Detalhes says the source was swapped on its own (#2052).
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   await expect(
@@ -354,20 +461,13 @@ async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Áudio' })
 }
 
-/** The video's subtitle shown, by language. */
-const shownSubtitle = (video: Locator) =>
-  video.evaluate(
-    (v: HTMLVideoElement) =>
-      Array.from(v.textTracks).find((t) => t.mode === 'showing')?.language,
-  )
-
-async function pauseWithSubtitles(video: Locator) {
-  await video.evaluate((v: HTMLVideoElement) => {
+async function pauseWithSubtitles(video: Locator, position = 56) {
+  await video.evaluate((v: HTMLVideoElement, time) => {
     v.pause()
-    v.currentTime = 56
+    v.currentTime = time
     v.addTextTrack('subtitles', 'English', 'en')
     v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
-  })
+  }, position)
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
@@ -430,21 +530,6 @@ async function expectPlaying(
         })
         .getByRole('definition'),
     ).toHaveText(lines)
-}
-
-/** Holds the next source lookup until the returned function lets it go. */
-async function holdResolver(page: Page) {
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
-  await page.route(
-    '**/api/tv/resolver',
-    async (route) => {
-      await held
-      await route.continue()
-    },
-    { times: 1 },
-  )
-  return answer
 }
 
 /** From here the page's clock moves only by runFor. The controls fade 5 s
@@ -992,6 +1077,7 @@ test('on a phone held upright a pause leaves only the controls, and turning it s
   await page.setViewportSize({ width: 844, height: 390 })
   await page.clock.runFor(1000)
   expect(await inFullscreen(page)).toBe(false)
+  expect((await video.boundingBox())?.height).toBeLessThan(390)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
@@ -1163,7 +1249,7 @@ test('a film without subtitles of its own shows the pt-BR one matched to its fil
   })
 })
 
-test('an unplayable last source offers an external player and a fresh attempt', async ({
+test('an unplayable last source offers an external player and becomes eligible on a new play', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -1179,14 +1265,16 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', /^vlc:\/\/http:\/\/localhost:\d+\/fixture.webm$/)
-  await snap(
-    page,
-    info,
-    'handoff',
-    page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
-  )
-  await expect(page.getByText(/Se o player não abrir/)).toBeVisible()
+  await snap(page, info, 'handoff', page.locator('#player'))
+  await expect(
+    page.getByText(/O progresso no VLC não volta ao Finder/),
+  ).toBeVisible()
+  const retry = page.waitForResponse('**/api/tv/resolver')
   await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  expect((await retry).status()).toBe(404)
+  await page.reload()
+  await reactHydrated(start)
+  await start.click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -1293,6 +1381,15 @@ async function startGroupFilm(
   return video
 }
 
+async function casaEpisodeControls(page: Page) {
+  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await expect(
+    page.getByRole('button', { name: 'Escolher episódio' }),
+  ).toBeVisible()
+  return start
+}
+
 test('Casa series playback resumes for each viewer and binds progress to the resolved episode', async ({
   page,
 }, info) => {
@@ -1309,8 +1406,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .locator('..')
     .getByRole('link', { name: /Estação Norte/ })
     .click()
-  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
-  await reactHydrated(start)
+  const start = await casaEpisodeControls(page)
   await snap(page, info, 'casa-episodes')
   const read = page.waitForResponse('**/api/casa/posicao')
   await start.click()
@@ -1714,17 +1810,17 @@ test.describe('Android fallback', () => {
     })
     await reactHydrated(start)
     const { attempts, resolved } = await failBothSources(page)
+    await page.route('**/api/tv/posicao', (route) =>
+      route.fulfill({ json: { position: 2220000, revisions: [0] } }),
+    )
     await start.click()
     const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
+    await expect(page.getByText(/37:00.*legenda/i)).toBeVisible()
+    await expect(vlc).toHaveAttribute('href', /;l\.position=2220000;/)
     await expect(vlc).toBeVisible()
     expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
     expect(resolved).toEqual([0, 1])
-    await snap(
-      page,
-      info,
-      'android',
-      page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
-    )
+    await snap(page, info, 'android', page.locator('#player'))
     const app = page.getByRole('link', { name: 'Abrir no Finder' })
     await expect(app).toHaveAttribute(
       'href',
@@ -1832,44 +1928,6 @@ test('a media error after playback keeps the pause and manual subtitles', async 
     .toEqual([true, 13, 'showing'])
 })
 
-/** Two audio tracks, English on, as a remuxed source has: the browser's own
- * list is empty for the fixture. */
-function stubAudioTracks(page: Page) {
-  return page.addInitScript(() => {
-    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
-    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
-      get(this: HTMLVideoElement) {
-        if (!lists.has(this))
-          lists.set(
-            this,
-            Object.assign(new EventTarget(), {
-              length: 2,
-              0: {
-                id: 'en',
-                kind: 'main',
-                label: '',
-                language: 'en',
-                enabled: true,
-              },
-              1: {
-                id: 'pt',
-                kind: 'translation',
-                label: '',
-                language: 'pt',
-                enabled: false,
-              },
-              [Symbol.iterator]: Array.prototype[Symbol.iterator],
-              getTrackById(this: ArrayLike<{ id: string }>, id: string) {
-                return Array.from(this).find((t) => t.id === id) ?? null
-              },
-            }),
-          )
-        return lists.get(this)
-      },
-    })
-  })
-}
-
 const playerText = (page: Page, text: string) =>
   page.getByRole('group', { name: 'Reprodutor de mídia' }).getByText(text)
 
@@ -1885,8 +1943,10 @@ async function chooseSource(page: Page, name: string) {
   await page.keyboard.press('Escape')
 }
 
-function playbackTracks(page: Page) {
-  const video = page.getByLabel('Reprodução do filme')
+function playbackTracks(
+  page: Page,
+  video = page.getByLabel('Reprodução do filme'),
+) {
   const switchSource = (name: string) => chooseSource(page, name)
   async function addSubtitles(keepOriginal = false) {
     await expect
@@ -2901,6 +2961,60 @@ test('with the Motor, an MKV with DTS from Real-Debrid plays through its HLS rem
     })
 })
 
+test('a provider outage pauses replacement of a silent file until the viewer retries', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const requests: number[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    requests.push(route.request().postDataJSON().from)
+    if (requests.length === 2)
+      return route.fulfill({
+        status: 502,
+        json: { error: 'provider_unavailable' },
+      })
+    return route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm`,
+        next: requests.length === 1 ? 1 : 2,
+        sources: [1, 2],
+        manualFallback: true,
+        remux: requests.length === 1,
+      },
+    })
+  })
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const details = page.getByText('Detalhes: provider_unavailable · HTTP 502')
+  await expect(details).toBeVisible()
+  await snap(page, info, 'outage', details.locator('..'))
+  expect(requests).toEqual([0, 1])
+  await expect(page.getByRole('button', { name: 'Fonte 1' })).toHaveCount(0)
+  await page.evaluate(() => {
+    document.addEventListener(
+      'seeking',
+      (event) => {
+        if (event.target instanceof HTMLVideoElement)
+          event.target.dataset.resumedAt = String(event.target.currentTime)
+      },
+      { capture: true, once: true },
+    )
+  })
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  const resumed = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(async () => Number(await resumed.getAttribute('data-resumed-at')))
+    .toBeGreaterThan(2)
+  expect(requests).toHaveLength(3)
+})
+
 test('without the Motor, an MKV the browser plays silent falls back once, then hands off to VLC', async ({
   page,
 }, info) => {
@@ -2940,6 +3054,17 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
     page.getByRole('link', { name: 'Baixar para Windows' }),
   ).toBeVisible()
   await snap(page, info, 'handoff-mkv', page.locator('#player').locator('..'))
+  const pick = page.waitForRequest('**/api/tv/resolver')
+  await page.getByRole('button', { name: 'Fonte 1', exact: true }).click()
+  expect((await pick).postDataJSON()).toMatchObject({
+    from: 0,
+    manual: true,
+    failedFiles: [],
+  })
+  await expect(
+    page.getByRole('link', { name: 'Abrir no VLC' }),
+  ).toHaveAttribute('href', 'vlc://' + files[0])
+  expect(asked.map((a) => a.from)).toEqual([0, 1, 0])
 })
 
 test('Remover de Continuar assistindo takes a film out of the home row and the ficha, and playing it again brings it back', async ({
@@ -3079,7 +3204,12 @@ if (process.env.E2E_PARITY === '1') {
         if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await findNorthernStation(page, info, shared)
-        const title = page.getByRole('link', { name: /^Estação Norte/ }).first()
+        const title = page
+          .getByRole('link', {
+            name: shared ? /^Estação Norte/ : 'Estação Norte (2015)',
+            exact: !shared,
+          })
+          .first()
         await expect(title).toBeVisible()
         const prefix = shared ? 'casa' : 'personal'
         await snap(page, info, prefix + '-query')
@@ -3150,3 +3280,1357 @@ if (process.env.E2E_PARITY === '1') {
     )
   }
 }
+
+async function simulateReorderedFiles(page: Page) {
+  const requests: string[][] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { failedFiles = [] } = route.request().postDataJSON() as {
+      failedFiles?: string[]
+    }
+    requests.push(failedFiles)
+    if (requests.length === 2)
+      return route.fulfill({
+        status: 502,
+        json: { error: 'addon_unavailable' },
+      })
+    const files =
+      requests.length === 1
+        ? ['backup', 'silent']
+        : ['silent', 'silent', 'backup']
+    const fileId =
+      requests.length === 1
+        ? 'silent'
+        : files.find((id) => !failedFiles.includes(id))
+    if (!fileId)
+      return route.fulfill({ status: 404, json: { error: 'no_source' } })
+    return route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}&request=${requests.length}`,
+        fileId,
+        remux: fileId === 'silent',
+        rejectedFiles: requests.length === 1 ? ['denied'] : undefined,
+        next: files.indexOf(fileId) + 1,
+        sources: files.map((_, i) => i + 1),
+      },
+    })
+  })
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  return requests
+}
+
+test('retry after a silent file and a failed replacement resumes across reordered files', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const requests = await simulateReorderedFiles(page)
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const retry = page.getByRole('button', { name: 'Tentar novamente' })
+  await expect(retry).toBeVisible()
+  await page.evaluate(() => {
+    document.addEventListener(
+      'playing',
+      (event) => {
+        const video = event.target
+        if (video instanceof HTMLVideoElement)
+          video.dataset.resumedAt = String(video.currentTime)
+      },
+      { capture: true, once: true },
+    )
+  })
+  await retry.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toHaveAttribute('src', /backup/)
+  await expect(video).toHaveAttribute('data-resumed-at', /.+/)
+  expect(
+    Number(await video.getAttribute('data-resumed-at')),
+  ).toBeGreaterThanOrEqual(2)
+  expect(requests).toEqual([[], ['denied', 'silent'], ['denied', 'silent']])
+})
+
+test('a paused rewatch takes priority over a caught-up show', async ({
+  page,
+  context,
+}, info) => {
+  await loginAsBruno(page)
+  await saveEpisodePosition(page, context, 0)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: 'bruno', show: 'tt9050703', upTo: 'tt9050733' }),
+    ),
+  )
+  await page.goto('/serie/tt9050703')
+  await expect(
+    page.getByText('Você está em dia', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Escolher episódio' }),
+  ).toBeInViewport()
+  await snap(page, info, 'show-caught-up')
+  await saveEpisodePosition(page, context, 23000)
+  await page.reload()
+  const resume = page.getByRole('button', { name: 'Continuar T2E1' })
+  await reactHydrated(resume)
+  await expect(resume).toBeInViewport()
+  await expect(page.getByText('Você está em dia', { exact: true })).toHaveCount(
+    0,
+  )
+  await snap(page, info, 'show-interrupted')
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  await resume.press('Enter')
+  expect((await resolver).postDataJSON()).toMatchObject({
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+    season: 2,
+    episode: 1,
+  })
+  await expect
+    .poll(() =>
+      page
+        .getByLabel('Reprodução de T2E1')
+        .evaluate((video: HTMLVideoElement) => video.currentTime),
+    )
+    .toBeGreaterThanOrEqual(23)
+})
+
+for (const replacement of [false, true]) {
+  test(`retry after a terminal stall excludes the ${replacement ? 'replacement' : 'only source'} after reordering`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await page.clock.install()
+    const requests: string[][] = []
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { failedFiles } = route.request().postDataJSON() as {
+        failedFiles: string[]
+      }
+      requests.push(failedFiles)
+      const files =
+        requests.length > (replacement ? 2 : 1)
+          ? ['b', 'a', 'c']
+          : replacement
+            ? ['a', 'b']
+            : ['a']
+      const fileId = files.find((id) => !failedFiles.includes(id))!
+      await route.fulfill({
+        json: {
+          fileId,
+          url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+          next: files.indexOf(fileId) + 1,
+          sources: files.map((_, i) => i + 1),
+        },
+      })
+    })
+    await page.goto('/filme/tt9000303')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=a/)
+    if (replacement) {
+      await video.dispatchEvent('error')
+      await expect(video).toHaveAttribute('src', /file=b/)
+    }
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.pause()
+      Object.defineProperties(element, {
+        paused: { value: false },
+        readyState: { value: 2 },
+        buffered: { value: { length: 0 } },
+        load: { value: () => {} },
+      })
+    })
+    await page.clock.runFor(replacement ? 16000 : 32000)
+    await page.getByRole('button', { name: 'Tentar novamente' }).click()
+    await expect.poll(() => requests.length).toBe(replacement ? 3 : 2)
+    expect(requests.at(-1)).toEqual(replacement ? ['a', 'b'] : ['a'])
+    await expect(video).toHaveAttribute(
+      'src',
+      replacement ? /file=c/ : /file=b/,
+    )
+  })
+}
+
+test('a legally restricted file offers neither retry nor external playback', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  let calls = 0
+  await page.route('**/api/tv/resolver', async (route) => {
+    calls++
+    return route.fulfill({ status: 451, json: { error: 'file_restricted' } })
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const details = page.getByText(/Detalhes: .*HTTP 451/)
+  await expect(details).toBeVisible()
+  await snap(page, info, 'restricted', details.locator('..'))
+  await expect(page.getByText(/O Real-Debrid bloqueou o arquivo/)).toBeVisible()
+  await expect(
+    page.getByRole('button', {
+      name: /Tentar novamente|Assistir filme|Continuar de|Fonte [0-9]/,
+    }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /VLC/ })).toHaveCount(0)
+  expect(calls).toBe(1)
+})
+
+test(
+  'replacement actions remain reachable after a broken file',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await page.route('**/fixture.webm', (route) =>
+      route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+    )
+    const held = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { from } = route.request().postDataJSON() as { from?: number }
+      if (from === 1) await held.promise
+      await route.continue()
+    })
+    try {
+      await start.click()
+      const choose = page.getByRole('button', {
+        name: 'Escolher fonte',
+        exact: true,
+      })
+      await expect(choose).toBeVisible()
+      await snap(
+        page,
+        info,
+        'replacement',
+        page.getByLabel('Reprodução do filme').locator('..'),
+      )
+      await page
+        .getByRole('button', { name: 'Cancelar', exact: true })
+        .click({ trial: true })
+      await choose.click()
+      await expect(
+        page.getByText('Escolha uma fonte para continuar.', { exact: true }),
+      ).toBeVisible()
+    } finally {
+      held.resolve()
+    }
+  },
+)
+
+async function holdSecondCandidate(page: Page, cancel: boolean) {
+  const requests: string[][] = []
+  let release = () => {}
+  const held = new Promise<void>((done) => {
+    release = done
+  })
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { failedFiles } = route.request().postDataJSON() as {
+      failedFiles: string[]
+    }
+    requests.push(failedFiles)
+    const n = requests.length
+    if (n === 2 && cancel) await held
+    return route.fulfill({
+      json:
+        n < 3
+          ? {
+              advance: {
+                next: n,
+                fileId: String(n),
+                reason: n === 1 ? 'file_restricted' : 'no_source',
+                remaining: 3 - n,
+              },
+            }
+          : {
+              next: 3,
+              fileId: 'third',
+              remaining: 0,
+              sources: [2, 3],
+              url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=third`,
+            },
+    })
+  })
+  return { requests, release }
+}
+
+for (const cancel of [false, true]) {
+  test(
+    `initial recovery ${cancel ? 'cancels during the second resolver request' : 'opens only the third compatible file'}`,
+    { tag: cancel ? ['@layout'] : [] },
+    async ({ page }, info) => {
+      await loginAsBruno(page)
+      const { requests, release } = await holdSecondCandidate(page, cancel)
+      await page.goto('/filme/tt9000303')
+      const start = page.getByRole('button', {
+        name: /Assistir filme|Continuar de/,
+      })
+      await reactHydrated(start)
+      await start.click()
+      const video = page.getByLabel('Reprodução do filme')
+      if (cancel) {
+        await expect(page.getByText(/tentativa 2/)).toBeVisible()
+        const frame = page.getByText(/tentativa 2/).locator('../..')
+        await snap(page, info, 'cancel-resolver', frame)
+        if (info.project.name === 'mobile') {
+          await page.setViewportSize({ width: 844, height: 390 })
+          await snap(page, info, 'cancel-landscape', frame)
+        }
+        await expect(frame.getByRole('status')).toHaveCount(1)
+        const aborted = page.waitForEvent('requestfailed', (req) =>
+          req.url().endsWith('/resolver'),
+        )
+        await page
+          .getByRole('button', { name: 'Cancelar', exact: true })
+          .click()
+        release()
+        await aborted
+        await expect(video).toHaveCount(0)
+        expect(requests).toEqual([[], ['1']])
+      } else {
+        await expect(video).toHaveAttribute('src', /file=third/)
+        await video.dispatchEvent('error')
+        await expect(
+          page.getByRole('link', { name: 'Abrir no VLC' }),
+        ).toHaveAttribute('href', /file=third/)
+        expect(requests).toEqual([[], ['1'], ['1', '2']])
+      }
+    },
+  )
+}
+
+test('two media errors keep the position on the third file and exhaust without another request', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const requests: string[][] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { failedFiles } = route.request().postDataJSON() as {
+      failedFiles: string[]
+    }
+    requests.push(failedFiles)
+    const order = requests.length === 1 ? ['a', 'b', 'c'] : ['b', 'c', 'a']
+    const fileId = order.find((id) => !failedFiles.includes(id))!
+    return route.fulfill({
+      json: {
+        fileId,
+        next: order.indexOf(fileId) + 1,
+        remaining: 3 - requests.length,
+        sources: [1, 2, 3],
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+      },
+    })
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  for (const file of ['a', 'b', 'c']) {
+    await expect(video).toHaveAttribute('src', new RegExp('file=' + file))
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThan(0)
+    if (file === 'a')
+      await video.evaluate((v: HTMLVideoElement) => {
+        v.pause()
+        v.currentTime = 13
+      })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThanOrEqual(13)
+    await video.dispatchEvent('error')
+  }
+  await expect(
+    page.getByRole('link', { name: 'Abrir no VLC' }),
+  ).toHaveAttribute('href', /file=c/)
+  expect(requests).toEqual([[], ['a'], ['a', 'b']])
+})
+
+test('reopening a film prefers the file that played after recovery @layout', async ({
+  page,
+}) => {
+  await stubAudioTracks(page)
+  await loginAsBruno(page)
+  const open = async () => {
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    return startFilm(page, button)
+  }
+  let calls = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver')) calls++
+  })
+  await page.route('**/fixture.webm', (route) =>
+    route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+  )
+  const first = await open()
+  await expect(first).toHaveAttribute('src', /fixture-96.webm/)
+  const { addSubtitles, switchAudio } = playbackTracks(page)
+  expect(await addSubtitles(true)).toBe('showing')
+  await first.evaluate(async (v: HTMLVideoElement) => {
+    const changed = new Promise<void>((resolve) =>
+      v.textTracks.addEventListener('change', () => resolve(), { once: true }),
+    )
+    v.textTracks[0]!.mode = 'disabled'
+    await changed
+  })
+  await switchAudio('pt')
+  expect(calls).toBe(2)
+  await page.unroute('**/fixture.webm')
+  const again = await open()
+  await expect(again).toHaveAttribute('src', /fixture-96.webm/)
+  expect(calls).toBe(3)
+  expect(
+    await again.evaluate(
+      (v: HTMLVideoElement) =>
+        (
+          v as HTMLVideoElement & {
+            audioTracks: ArrayLike<{ enabled: boolean }>
+          }
+        ).audioTracks[1]?.enabled,
+    ),
+  ).toBe(true)
+  expect(await addSubtitles()).toBe('disabled')
+  await switchAudio('pt')
+  await page.evaluate(() => localStorage.setItem('finder-max-quality', '720'))
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  await page.evaluate(() => localStorage.removeItem('finder-max-quality'))
+  const { person, email } = await ownOwner('Retomada')
+  await engineRun((engine) =>
+    engine.run(addHouseholdMember({ household: 'casa-do-bruno', person }), {
+      owner: 'bruno',
+      account: null,
+    }),
+  )
+  await page.context().clearCookies()
+  await loginAs(page, email)
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  expect(await addSubtitles(true)).toBe('showing')
+  await page.context().clearCookies()
+  await loginAsBruno(page)
+  // The resolver now refuses the remembered file.
+  await page.route(
+    '**/api/tv/resolver',
+    async (route) => {
+      const { preferredFile } = route.request().postDataJSON() as {
+        preferredFile?: string
+      }
+      expect(preferredFile).toBeTruthy()
+      await route.fulfill({
+        json: {
+          advance: {
+            next: 2,
+            fileId: preferredFile,
+            reason: 'file_restricted',
+            remaining: 1,
+          },
+        },
+      })
+    },
+    { times: 1 },
+  )
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  await addSubtitles(true)
+})
+
+// Pausing in the mobile audio tests must leave Bruno's next episode
+// unchanged for the desktop project, which shares the same fixture.
+async function isolateEpisodePosition(page: Page) {
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ json: { revisions: [1], position: 0 } }),
+  )
+}
+
+test('a manual episode switch only replaces the saved audio once it plays @layout', async ({
+  page,
+}) => {
+  await stubAudioTracks(page)
+  await loginAsBruno(page)
+  await isolateEpisodePosition(page)
+  const open = async (episode: string) => {
+    await page.goto('/serie/tt9050703')
+    const start = page.getByRole('button', { name: 'Reproduzir ' + episode })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução de ' + episode)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    return video
+  }
+  const video = await open('T2E1')
+  await chooseSource(page, 'Fonte 2')
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 3),
+    )
+    .toBe(true)
+  const { switchAudio } = playbackTracks(page, video)
+  await switchAudio('pt')
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await chooseSource(page, 'Fonte 1')
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.readyState),
+    )
+    .toBeTruthy()
+  await switchAudio('en')
+  await expect(await open('T1E2')).toHaveAttribute('src', /fixture.webm/)
+  await expect(await open('T2E1')).toHaveAttribute('src', /fixture-96.webm/)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /Português/ }),
+  ).toBeChecked()
+  // The same file can pass authorization but fail to decode on the next play.
+  await page.route('**/fixture-96.webm', (route) =>
+    route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+  )
+  await expect(await open('T2E1')).toHaveAttribute('src', /fixture.webm/)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /Inglês/ }),
+  ).toBeChecked()
+})
+
+test('a local seek survives a failed checkpoint until the server revision advances', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  let revision = 1
+  await page.route('**/api/tv/posicao', (route) => {
+    if (route.request().postDataJSON().position !== undefined)
+      return route.fulfill({ status: 503 })
+    return route.fulfill({
+      json: { revisions: [revision], position: revision === 1 ? 0 : 7000 },
+    })
+  })
+  const open = async () => {
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    const video = await startFilm(page, button)
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+    return video
+  }
+  const video = await open()
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    const seek = new Promise<void>((resolve) =>
+      v.addEventListener('seeked', () => resolve(), { once: true }),
+    )
+    v.currentTime = 20
+    await seek
+  })
+  expect(
+    await (await open()).evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeCloseTo(20, -1)
+  revision++
+  expect(
+    await (await open()).evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeCloseTo(7, -1)
+})
+
+test('video cache reuses verified bytes only in the authorized profile', async ({
+  page,
+  context,
+}) => {
+  await enterCasa(page)
+  await page.goto('/perfis?ajustes=aparelho')
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  const clip = readFileSync(new URL('fixture.webm', import.meta.url))
+  let etag = '"fixture"'
+  let nativeOnly = false
+  let cors = true
+  let valid = true
+  let allowed = true
+  await context.route('**/test-clip.webm*', async (route) => {
+    if (nativeOnly && (await route.request().headerValue('origin')))
+      return route.fulfill({
+        status: 403,
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    if (!allowed) return route.fulfill({ status: 403 })
+    const body = valid ? clip : Buffer.alloc(clip.length)
+    return route.fulfill({
+      status: 206,
+      headers: {
+        'content-range': 'bytes 0-' + (clip.length - 1) + '/' + clip.length,
+        'content-length': String(clip.length),
+        'content-type': 'video/webm',
+        'access-control-allow-origin': cors ? '*' : 'https://elsewhere.example',
+        'access-control-expose-headers': 'etag,content-range',
+        etag,
+        'cache-control': 'no-cache',
+      },
+      body,
+    })
+  })
+  let ticket = 0
+  const load = (scope: string, fileId = 'a'.repeat(64)) =>
+    page.evaluate(
+      ({ scope, n, fileId }) =>
+        new Promise<boolean>((resolve) => {
+          const video = document.createElement('video')
+          const url = 'https://media.example/test-clip.webm?ticket=' + n
+          const channel = new MessageChannel()
+          navigator.serviceWorker.controller!.postMessage(
+            {
+              type: 'finder-video',
+              url,
+              scope,
+              fileId,
+            },
+            [channel.port2],
+          )
+          video.onloadeddata = () => resolve(true)
+          video.onerror = () => resolve(false)
+          channel.port1.onmessage = () => {
+            channel.port1.close()
+            video.src = url
+            video.load()
+          }
+        }),
+      { scope, n: ++ticket, fileId },
+    )
+  expect(await load('one')).toBe(true)
+  // A shrinking quota must evict old blocks even on a cache hit.
+  const worker = context.serviceWorkers()[0]!
+  const quota = (mib: number) =>
+    worker.evaluate((free) => {
+      navigator.storage.estimate = async () => ({
+        usage: 0,
+        quota: free * 1024 * 1024,
+      })
+    }, mib)
+  const blocks = () =>
+    page.evaluate(
+      async () => (await (await caches.open('finder-video-v1')).keys()).length,
+    )
+  await expect.poll(blocks).toBe(1)
+  expect(await load('newer')).toBe(true)
+  await expect.poll(blocks).toBe(2)
+  valid = false
+  await quota(10)
+  expect(await load('newer')).toBe(true)
+  expect(await blocks()).toBe(1)
+  await quota(0)
+  expect(await load('newer')).toBe(false)
+  expect(await blocks()).toBe(0)
+  await quota(1024)
+  valid = true
+  expect(await load('one')).toBe(true)
+  await expect.poll(blocks).toBe(1)
+  valid = false
+  expect(await load('one')).toBe(true)
+  etag = '"changed"'
+  expect(await load('one')).toBe(false)
+  etag = 'W/"fixture"'
+  expect(await load('one')).toBe(false)
+  etag = '"fixture"'
+  expect(await load('two')).toBe(false)
+  expect(await load('one', 'b'.repeat(64))).toBe(false)
+  cors = false
+  expect(await load('one')).toBe(false)
+  valid = true
+  expect(await load('one')).toBe(true)
+  valid = false
+  cors = true
+  allowed = false
+  expect(await load('one')).toBe(false)
+  allowed = true
+  expect(await load('one')).toBe(true)
+  nativeOnly = true
+  expect(await load('one')).toBe(false)
+  valid = true
+  expect(await load('one')).toBe(true)
+  nativeOnly = false
+  valid = false
+  const clear = page.getByRole('button', { name: 'Limpar vídeos' })
+  await reactHydrated(clear)
+  await clear.click()
+  await expect(
+    page.getByText('Trechos removidos deste navegador.'),
+  ).toBeVisible()
+  expect(await load('one')).toBe(false)
+
+  await page.getByRole('button', { name: '256 MB' }).first().click()
+  await expect(page.getByText(/Limite de 256 MB salvo/)).toBeVisible()
+  // Exercise the persisted setting with just two small videos.
+  await page.evaluate(async () => {
+    const settings = await caches.open('finder-video-settings')
+    await settings.put('/__finder_video_limit', new Response('1'))
+  })
+  valid = true
+  expect(await load('third')).toBe(true)
+  expect(await load('fourth')).toBe(true)
+  valid = false
+  expect(await load('fourth')).toBe(true)
+  expect(await load('third')).toBe(false)
+  await page
+    .getByRole('button', { name: 'Desativar', exact: true })
+    .first()
+    .click()
+  await expect(page.getByText('Cache de vídeo desativado.')).toBeVisible()
+  valid = true
+  expect(await load('five')).toBe(true)
+  valid = false
+  expect(await load('five')).toBe(false)
+})
+
+for (const attempt of [1, 2]) {
+  const step = attempt === 1 ? 'discovering' : 'replacing'
+  test(`opening a film page from a list while ${step} a source keeps the original request @layout`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    const list = await engineRun((engine) =>
+      engine.run(
+        listCreate({
+          title: 'Faróis',
+          ranked: false,
+          visibility: 'private',
+          items: [{ film: 'tt9000101' }],
+        }),
+        { owner: 'bruno' },
+      ),
+    )
+    const origin = '/explorar?lista_id=' + list.id
+    await page.goto(origin)
+    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    if (attempt === 2) {
+      await page.route('**/fixture.webm', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'video/webm',
+          body: 'broken',
+        }),
+      )
+    }
+    const release = Promise.withResolvers<void>()
+    let requests = 0
+    await page.route('**/api/tv/resolver', async (route) => {
+      requests++
+      if (requests === attempt) await release.promise
+      await route.continue()
+    })
+    try {
+      await sheet
+        .getByRole('button', { name: /^(Assistir filme|Continuar de .*)$/ })
+        .click()
+      await expect.poll(() => requests).toBe(attempt)
+      await sheet.getByRole('link', { name: 'Abrir página' }).click()
+      await expect(page).toHaveURL(/\/filme\/tt9000101$/)
+      await expect(sheet).toHaveAttribute('data-size', 'page')
+    } finally {
+      release.resolve()
+    }
+    const video = sheet.locator('video')
+    await expect(video).toBeVisible()
+    await expect(video).toHaveJSProperty('paused', false)
+    await expect(video).toBeInViewport({ ratio: 0.99 })
+    await page.goBack()
+    await expect(sheet).toHaveAttribute('data-size', 'tall')
+    await expect(video).toHaveJSProperty('paused', false)
+    expect(requests).toBe(attempt)
+    await sheet
+      .getByRole('button', { name: 'Fechar', exact: true })
+      .first()
+      .click()
+    await expect(page.locator('video')).toHaveCount(0)
+    await expect(page).toHaveURL(origin)
+    await expect(poster).toBeVisible()
+  })
+}
+
+for (const surface of ['sheet', 'title']) {
+  test(`a refused fullscreen request fills the visible phone viewport on the ${surface} and allows a native retry @layout`, async ({
+    page,
+    isMobile,
+  }, info) => {
+    test.skip(!isMobile, 'Touch rotation')
+    await loginAsBruno(page)
+    await page.addInitScript(() => {
+      HTMLElement.prototype.requestFullscreen = () =>
+        Promise.reject(new Error('Denied'))
+    })
+    if (surface === 'sheet') {
+      await page.goto('/explorar?q=farol')
+      const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+      await reactHydrated(poster)
+      await poster.click()
+    } else {
+      await page.goto('/filme/tt9000101')
+    }
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    const video = await startFilm(page, start)
+    const frame = page.locator('[data-player]')
+    const enter = frame.getByRole('button', { name: 'Tela cheia', exact: true })
+    const back = frame.getByRole('button', { name: 'Voltar', exact: true })
+    const original = await video.elementHandle()
+    const position = await video.evaluate(
+      (v: HTMLVideoElement) => v.currentTime,
+    )
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 844, height: 390 })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(position)
+    await snap(page, info, 'fallback-landscape-' + surface, frame)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    await back.click()
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    await enter.click()
+    await expect
+      .poll(() => video.boundingBox())
+      .toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    // Restore the inherited browser API while the fallback is still visible.
+    await page.evaluate(() =>
+      Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen'),
+    )
+    await enter.click()
+    await expect.poll(() => inFullscreen(page)).toBe(true)
+    await back.click()
+    await expect.poll(() => inFullscreen(page)).toBe(false)
+    await expect
+      .poll(async () => (await video.boundingBox())?.height)
+      .toBeLessThan(844)
+    expect(
+      await original.evaluate(
+        (v: HTMLVideoElement) => v.isConnected && !v.paused,
+      ),
+    ).toBe(true)
+  })
+}
+
+test('keyboard and mouse expand the player when native fullscreen is denied', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestFullscreen = () =>
+      Promise.reject(new Error('Denied'))
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  const frame = page.locator('[data-player]')
+  const original = await video.boundingBox()
+  await frame
+    .getByRole('button', { name: 'Tela cheia', exact: true })
+    .press('f')
+  const viewport = { x: 0, y: 0, ...page.viewportSize() }
+  await expect.poll(() => video.boundingBox()).toEqual(viewport)
+  await frame.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect
+    .poll(async () => (await video.boundingBox())?.height)
+    .toEqual(original?.height)
+  await frame.dblclick()
+  await expect.poll(() => video.boundingBox()).toEqual(viewport)
+})
+
+test('portrait browser bar resize preserves explicit fullscreen @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 720 })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(
+    page.getByRole('button', { name: 'Sair da tela cheia' }),
+  ).toBeVisible()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+})
+
+test('German selection remains identified while its resolver is pending @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await describedSources(page, [
+    { next: 1, audio: ['en', 'hi'] },
+    { next: 2, resolution: 1080, codec: 'HEVC', audio: ['de'] },
+  ])
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  const audio = await audioGroup(page)
+  const german = audio.getByRole('radio', { name: /Alemão/ })
+  const request = page.waitForRequest('**/api/tv/resolver')
+  const release = Promise.withResolvers<void>()
+  await page.route(
+    '**/api/tv/resolver',
+    async (route) => {
+      await release.promise
+      await route.fulfill({ status: 404, json: { error: 'no_source' } })
+    },
+    { times: 1 },
+  )
+  await german.click()
+  expect((await request).postDataJSON()).toMatchObject({
+    manual: true,
+    from: 1,
+  })
+  await expect(page.getByText(/Procurando áudio em Alemão/)).toBeVisible()
+  await expect(german).toBeChecked()
+  await expect(german).toHaveAccessibleName(/Abrindo Fonte 2/)
+  await audio.getByRole('button', { name: '1 fonte indica alemão' }).click()
+  await expect(
+    audio.getByRole('button', { name: /Fonte 2 .*Testando/ }),
+  ).toBeDisabled()
+  release.resolve()
+  await expect(
+    page.getByRole('dialog', { name: 'Áudio e legendas' }).getByRole('alert'),
+  ).toContainText('Fonte 2')
+  await expect(
+    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+  ).toBeChecked()
+  await german.click()
+  await choosePlaying(page)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }),
+  ).toBeChecked()
+})
+
+test('a refused German source disappears from audio and source choices without replacing the video @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await describedSources(page, [
+    { next: 1, audio: ['en', 'hi'] },
+    { next: 2, resolution: 1080, codec: 'HEVC', audio: ['de'] },
+  ])
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  const original = await video.elementHandle()
+  const audio = await audioGroup(page)
+  await page.route('**/api/tv/resolver', (route) =>
+    route.fulfill({
+      status: 451,
+      json: { error: 'file_restricted', tried: 1 },
+    }),
+  )
+  await audio.getByRole('radio', { name: /Alemão/ }).click()
+  await expect(audio.getByRole('alert')).toContainText('Real-Debrid bloqueou')
+  await snap(page, info, 'audio-restricted')
+  await expect(audio.getByRole('radio', { name: /Alemão/ })).toHaveCount(0)
+  await expect(
+    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+  ).toBeChecked()
+  expect(await original?.evaluate((v) => v.isConnected)).toBe(true)
+  await page.keyboard.press('Escape')
+  const panel = await openSources(page)
+  await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toHaveCount(0)
+})
+
+for (const outcome of [
+  'success',
+  'cancel',
+  'denied',
+  'exhausted',
+  'late',
+  'stop-refresh',
+  'end-search',
+  'refresh-denied',
+])
+  test(`restricted audio searches distinct German files for the same episode: ${outcome} @layout`, async ({
+    page,
+  }, info) => {
+    const success = outcome === 'success' || outcome === 'late'
+    if (success) await stubAudioTracks(page, true)
+    await loginAsBruno(page)
+    await isolateEpisodePosition(page)
+    const details = [
+      ['en', 'hi'],
+      ['fr'],
+      ['es'],
+      ['de'],
+      ['de'],
+      ['de-AT'],
+      ['de'],
+      ['es'],
+      ['de'],
+    ].map((audio, i) => ({
+      next: i + 1,
+      audio,
+      resolution: i === 6 ? 8640 : 720,
+      fileId: i === 4 ? '4' : String(i + 1),
+    }))
+    const refreshed = [
+      ...details.slice().reverse(),
+      { fileId: 'new', resolution: 720, audio: ['de'] },
+    ].map((d, i) => ({ ...d, next: i + 1 }))
+    let refreshes = 0
+    const resume = Promise.withResolvers<void>()
+    const attempts: number[] = []
+    const release = Promise.withResolvers<void>()
+    let first: object = {}
+    const sent = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { from, refresh, expectedFile } = route
+        .request()
+        .postDataJSON() as {
+        from: number
+        refresh?: boolean
+        expectedFile?: string
+      }
+      if (refresh) {
+        refreshes++
+        if (outcome === 'stop-refresh') await resume.promise
+        if (outcome === 'refresh-denied')
+          return route.fulfill({
+            status: 502,
+            json: { error: 'provider_denied' },
+          })
+        const listing =
+          outcome === 'exhausted'
+            ? refreshed.slice(0, -1).filter((d) => d.fileId !== '4')
+            : refreshed
+        await route.fulfill({
+          json: { sources: listing.map((d) => d.next), sourceDetails: listing },
+        })
+        sent.resolve()
+        return
+      }
+      if (refreshes) {
+        attempts.push(from + 1)
+        expect(expectedFile).toBe('new')
+        return route.fulfill({
+          json: {
+            ...first,
+            url: `http://localhost:${GOOGLE_PORT}/fixture.webm?german`,
+            next: 10,
+            fileId: 'new',
+            audio: ['de'],
+            sources: refreshed.map((d) => d.next),
+            sourceDetails: refreshed,
+          },
+        })
+      }
+      const next = from + 1
+      if (next === 1) first = (await (await route.fetch()).json()) as object
+      else attempts.push(next)
+      if (next === 4)
+        return route.fulfill({
+          status: 451,
+          json: {
+            error: 'file_restricted',
+            failures: { 4: 'file_restricted' },
+          },
+        })
+      if (next === 6) await release.promise
+      if (next === 6 && outcome === 'denied')
+        return route.fulfill({
+          status: 502,
+          json: { error: 'provider_denied' },
+        })
+      if (!['success', 'cancel', 'end-search'].includes(outcome) && next > 4)
+        return route.fulfill({ status: 404, json: { error: 'no_source' } })
+      const active =
+        next === 1 ? details : details.filter((d) => d.fileId !== '4')
+      await route.fulfill({
+        json: {
+          ...first,
+          ...(next === 9 && {
+            url: `http://localhost:${GOOGLE_PORT}/fixture.webm?german`,
+          }),
+          next,
+          fileId: String(next),
+          audio: details[from]?.audio,
+          sources: active.map((d) => d.next),
+          sourceDetails: active,
+        },
+      })
+      if (next === 6) sent.resolve()
+    })
+    await page.goto('/serie/tt9050703', { waitUntil: 'domcontentloaded' })
+    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução de T1E2')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    await pauseWithSubtitles(video, 10)
+    const audio = await audioGroup(page)
+    await audio.getByRole('radio', { name: /Alemão/ }).click()
+    const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+    try {
+      await expect(panel.getByText(/Procurando áudio em Alemão/i)).toBeVisible()
+      await expect(
+        panel.getByRole('button', { name: 'Cancelar' }),
+      ).toBeInViewport({ ratio: 0.9 })
+      if (outcome === 'success') {
+        await expect(
+          audio.getByRole('radio', { name: /Alemão/ }),
+        ).toHaveAccessibleName(/Abrindo Fonte 6/)
+        await audio
+          .getByRole('button', { name: '4 fontes indicam alemão' })
+          .click()
+        await expect(
+          audio.getByRole('button', { name: /Fonte 4 .*Bloqueada/ }),
+        ).toBeDisabled()
+        await expect(
+          audio.getByRole('button', { name: /Fonte 6 .*Testando/ }),
+        ).toBeDisabled()
+        await snap(page, info, 'audio-search', panel)
+      }
+      if (outcome === 'end-search') {
+        const end = panel.getByRole('button', {
+          name: 'Encerrar busca e ver opções',
+        })
+        await expect(end).toBeInViewport({ ratio: 0.9 })
+        if (info.project.name === 'mobile') await end.tap()
+        else await end.press('Enter')
+      }
+      if (outcome === 'cancel')
+        await panel.getByRole('button', { name: 'Cancelar' }).click()
+    } finally {
+      release.resolve()
+    }
+    if (outcome === 'stop-refresh') {
+      try {
+        await expect(panel.getByText(/Atualizando fontes/)).toBeVisible()
+        await panel.getByRole('button', { name: 'Cancelar' }).click()
+      } finally {
+        resume.resolve()
+      }
+      await sent.promise
+    }
+    if (!success) {
+      if (outcome === 'end-search') {
+        await sent.promise
+        const menu = panel.getByRole('combobox', { name: 'Fonte para o VLC' })
+        await expect(menu.getByRole('option')).toHaveText([
+          /Fonte 6/,
+          /Fonte 9/,
+        ])
+        await snap(page, info, 'vlc-early', panel)
+        await panel.getByRole('button', { name: 'Continuar aqui' }).click()
+        await expect(menu).toHaveCount(0)
+      } else if (outcome === 'cancel' || outcome === 'stop-refresh')
+        await sent.promise
+      else
+        await expect(audio.getByRole('alert')).toContainText(
+          outcome.includes('denied')
+            ? 'recusou o acesso'
+            : 'Áudio em Alemão indisponível',
+        )
+      await expect(
+        audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+      ).toBeChecked()
+      expect(await shownSubtitle(video)).toBe('pt-BR')
+      if (outcome === 'exhausted') {
+        await expect(
+          panel.getByText(/Nenhuma fonte disponível para abrir no VLC/),
+        ).toBeVisible()
+        await audio
+          .getByRole('button', { name: '4 fontes indicam alemão' })
+          .click()
+        await expect(
+          audio.getByRole('button', { name: /Fonte 1 .*Indisponível/ }),
+        ).toBeEnabled()
+        await expect(
+          audio.getByRole('button', { name: /Bloqueada pelo provedor/ }),
+        ).toBeDisabled()
+        await page.keyboard.press('Escape')
+        const sources = await openSources(page)
+        await expect(
+          sources.getByRole('radio', { name: /Fonte 10/ }),
+        ).toHaveCount(0)
+      }
+      await expect(
+        panel.getByRole('button', { name: 'Abrir no VLC' }),
+      ).toHaveCount(0)
+      const stopped = ['denied', 'cancel', 'end-search'].includes(outcome)
+      expect(refreshes).toBe(stopped ? 0 : 1)
+      expect(attempts).toEqual(stopped ? [4, 6] : [4, 6, 9])
+      return
+    }
+    await expect(panel).toHaveCount(0)
+    await expect(
+      (await audioGroup(page)).getByRole('radio', { name: /Alemão/ }),
+    ).toBeChecked()
+    await expect(
+      audio.getByText(
+        outcome === 'late'
+          ? 'Fonte 10 · Reprodução confirmada'
+          : 'Fonte 9 · Reprodução confirmada',
+      ),
+    ).toBeVisible()
+    expect(refreshes).toBe(outcome === 'late' ? 1 : 0)
+    expect(attempts).toEqual(outcome === 'late' ? [4, 6, 9, 10] : [4, 6, 9])
+  })
+
+test('manual source changes retain styled subtitles by language and explicit off @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.route('**/fixture.ass', (route) => route.fulfill({ status: 404 }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { next: number }
+    const languages = json.next === 1 ? ['pt', 'en'] : ['en', 'por']
+    await route.fulfill({
+      response,
+      json: {
+        ...json,
+        audio: [json.next === 1 ? 'en' : 'pt'],
+        sourceDetails: [
+          { next: 1, audio: ['en'] },
+          { next: 2, audio: ['pt'] },
+        ],
+        styledSubtitles: languages.map((language) => ({
+          url: '/fixture.ass',
+          language,
+        })),
+      },
+    })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const portuguese = panel.getByRole('radio', { name: /Português.*com estilo/ })
+  const off = panel.getByRole('radio', { name: /Sem legendas/ })
+  await audioGroup(page)
+  await off.click()
+  await portuguese.click()
+  await page.keyboard.press('Escape')
+  await chooseSource(page, 'Fonte 2')
+  await audioGroup(page)
+  await expect(portuguese).toBeChecked()
+  await off.click()
+  await page.keyboard.press('Escape')
+  await chooseSource(page, 'Fonte 1')
+  await audioGroup(page)
+  await expect(off).toBeChecked()
+})
+
+test('inspect advertised audio files and try just one before searching the others @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const sourceDetails = Array.from({ length: 8 }, (_, i) => ({
+    next: i + 1,
+    fileId: String(i === 7 ? 2 : i + 1),
+    resolution: i < 4 ? 1080 : 720,
+    audio: i ? ['de'] : ['en'],
+    release: 'Maxton.Hall.' + 'German.'.repeat(8) + i + '.mkv',
+  }))
+  const attempts: number[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { from } = route.request().postDataJSON() as { from: number }
+    if (from) {
+      attempts.push(from + 1)
+      return route.fulfill({
+        status: 451,
+        json: {
+          error: 'file_restricted',
+          failures: { [from + 1]: 'file_restricted' },
+        },
+      })
+    }
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        fileId: '1',
+        audio: ['en'],
+        sources: sourceDetails.map((d) => d.next),
+        sourceDetails,
+      },
+    })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await pauseWithSubtitles(video)
+  const audio = await audioGroup(page)
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await snap(page, info, 'audio-closed', panel)
+  const count = audio.getByRole('button', { name: '6 fontes indicam alemão' })
+  await expect(count).toHaveAttribute('aria-expanded', 'false')
+  const activate = async (control: Locator) => {
+    if (info.project.name === 'mobile') await control.tap()
+    else await control.press('Enter')
+  }
+  await activate(count)
+  await expect(count).toHaveAttribute('aria-expanded', 'true')
+  await expect(audio.getByRole('button', { name: /Não testada/ })).toHaveCount(
+    6,
+  )
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await snap(page, info, 'audio-expanded', panel)
+  await activate(audio.getByRole('button', { name: /Fonte 7 · 720p/ }))
+  await expect(
+    audio.getByRole('button', { name: /Fonte 7 .*Bloqueada/ }),
+  ).toBeDisabled()
+  expect(attempts).toEqual([7])
+  expect(await shownSubtitle(video)).toBe('pt-BR')
+  await snap(page, info, 'audio-blocked', panel)
+  await activate(audio.getByRole('button', { name: 'Tentar outras' }))
+  await expect(audio.getByRole('button', { name: /Bloqueada/ })).toHaveCount(6)
+  expect(attempts).toEqual([7, 2, 3, 4, 5, 6])
+})

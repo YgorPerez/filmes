@@ -28,6 +28,7 @@ import './finder-player.css'
 export type PanelChoice = {
   value: string
   label: string
+  details?: ReactNode
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
   /** The heading it sits under, such as a subtitle's language (#2047). */
@@ -37,6 +38,7 @@ export type PanelChoice = {
 }
 
 export type PanelGroup = {
+  error?: string
   label: string
   value: string
   choices: readonly PanelChoice[]
@@ -99,7 +101,8 @@ function Rows({
       {choice.section && choice.section !== choices[index - 1]?.section && (
         <p className="mt-3 px-2 text-caption text-fg-2">{choice.section}</p>
       )}
-      <ChoiceRow choice={choice} name={name} group={group} />
+      {choice.label && <ChoiceRow choice={choice} name={name} group={group} />}
+      {choice.details}
     </div>
   ))
 }
@@ -126,6 +129,11 @@ export function Choices({
       aria-label={legend ? undefined : group.label}
     >
       {legend && <legend className="mb-2 text-title-s">{group.label}</legend>}
+      {group.error && (
+        <p role="alert" className="text-body-m">
+          {group.error}
+        </p>
+      )}
       {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
       )}
@@ -205,7 +213,7 @@ function useSheetTop(sheet: boolean) {
 }
 
 const SIDE =
-  'absolute inset-y-0 right-0 left-auto z-20 h-full max-w-80 border-l'
+  'absolute inset-y-0 right-0 left-auto z-40 h-full max-w-80 border-l'
 
 /** Fechar takes the focus as the panel opens; a menu then moves it to its
  * row. One function, so React calls it only as the button arrives. */
@@ -329,16 +337,19 @@ export function PlayerPanel({
   busy = false,
   onClose,
   footer,
+  children,
 }: {
   title: string
   groups: readonly PanelGroup[]
   /** A source is loading: the choices wait for it. */
   busy?: boolean
   onClose: () => void
+  children?: ReactNode
   footer?: ReactNode
 }) {
   return (
     <PanelFrame title={title} onClose={onClose}>
+      {children}
       {groups.map((group) => (
         <Choices
           key={group.label}
@@ -566,43 +577,53 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
   )
 }
 
-/** While a source starts (#1972): the film's backdrop, dimmed, its title, a
- * spinner in the accent and the real step, "Procurando fonte", "Conectando"
+/** While a source starts (#1972): the film's backdrop, dimmed, its title, the
+ * estimate and the real step, "Procurando fonte", "Conectando"
  * or "Carregando 42%". */
 export function LoadingScreen({
   local = false,
   title,
   backdrop,
   step,
+  children,
 }: {
+  children?: ReactNode
   title?: string
   backdrop?: string | null
   step: string
   local?: boolean
 }) {
+  const [failedBackdrop, setFailedBackdrop] = useState<string>()
   const estimate = useEstimate(
     local ? 'play.motor' : 'play.direct',
-    step.includes('Procurando fonte') ? 0 : step.includes('Conectando') ? 1 : 2,
+    children || step.includes('Procurando fonte')
+      ? 0
+      : step.includes('Conectando')
+        ? 1
+        : 2,
   )
   return (
-    <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-canvas text-fg">
-      {backdrop && (
+    <div className="absolute inset-0 z-40 grid place-items-center overflow-hidden bg-canvas text-fg">
+      {backdrop && backdrop !== failedBackdrop && (
         <img
           src={backdrop}
+          onError={() => setFailedBackdrop(backdrop)}
           alt=""
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
-      <div className="relative flex w-full max-w-xl flex-col items-center gap-3 px-3 text-center">
+      <div className="relative flex max-h-full min-w-0 w-full flex-col items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3 [&>[role=progressbar]]:max-w-[24rem]">
         {title && (
-          <p className="line-clamp-4 text-title-m @lg:text-display">{title}</p>
+          <p className="w-full shrink-0 truncate text-title-s @lg:text-title-m">
+            {title}
+          </p>
         )}
         {estimate && <EstimateBar estimate={estimate} />}
         <p role="status" className="text-body-m text-fg-2 tabular-nums">
           {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
-          <br />
-          {estimate}
+          {estimate && <span className="hidden @lg:block">{estimate}</span>}
         </p>
+        {children}
       </div>
     </div>
   )

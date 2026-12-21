@@ -189,6 +189,7 @@ type FilmTitleProps = {
   /** Inside the title, before it: the position for a screen reader. */
   before?: ReactNode
   className?: string
+  linkClassName?: string
   titleClassName?: string
   originalClassName?: string
 }
@@ -210,6 +211,7 @@ export function FilmTitle({
   tabIndex,
   before,
   className,
+  linkClassName,
   titleClassName,
   originalClassName,
 }: FilmTitleProps) {
@@ -229,7 +231,7 @@ export function FilmTitle({
           <AppLink
             href={href}
             onClick={onClick}
-            className="underline"
+            className={cx('underline', linkClassName)}
             {...(newTab && { target: '_blank', rel: 'noreferrer' })}
           >
             {name}

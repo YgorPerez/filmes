@@ -18,6 +18,7 @@ export type TitleCard = {
   kind?: 'show'
   /** The Portuguese title when there is one, else the Catálogo's. */
   title: string
+  originalTitle?: string
   year?: number
   /** The TMDB poster; without one the card shows the title. */
   poster?: string

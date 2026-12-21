@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
-import type { playbackLinks } from '@filmes/finder/handoff'
+import type { playbackLinks, PlaybackResume } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
@@ -20,6 +20,7 @@ import {
   type Source,
   type Torrent,
 } from '@filmes/finder/web-player'
+import { VlcGuidance } from './vlc-guidance'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -176,7 +177,12 @@ export function EpisodeAction({
   episode: NonNullable<FilmPlayerProps['episode']>
 }) {
   return playing ? (
-    <FilmPlayer {...playback} episode={episode} advance={advance} />
+    <FilmPlayer
+      key={episode.episodeId}
+      {...playback}
+      episode={episode}
+      advance={advance}
+    />
   ) : (
     <Button variant="secondary" onClick={select}>
       <InlineIcon name="play" className="size-[18px]" />
@@ -224,7 +230,10 @@ export function FilmPlayer({
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = props
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div
+      data-playing={source || player.pending ? true : undefined}
+      className="flex flex-col items-start gap-3"
+    >
       {(source ? !player.failure?.mediaFailed : player.pending) && (
         <Suspense
           fallback={
@@ -232,7 +241,7 @@ export function FilmPlayer({
           }
         >
           <FinderPlayer
-            key={props.film + ':' + (source?.next ?? 'busca')}
+            key={props.film}
             film={props.film}
             source={source}
             player={player}
@@ -287,6 +296,25 @@ function useRemoval(props: FilmPlayerProps) {
   return { start, onRemove }
 }
 
+function recoveryControl(
+  player: ReturnType<typeof usePlayer>,
+  play: PlayRowProps,
+  retry: () => void,
+) {
+  const { failure, source, pending } = player
+  if (failure?.discoverAgain)
+    return <Button onClick={retry}>Buscar novas fontes</Button>
+  if (!failure?.actions) return
+  if (!failure.actions.length) return null
+  const { actions, mediaFailed } = failure
+  if (actions.includes('settings'))
+    return <PlayRow {...play} settings play={retry} />
+  if (actions.includes('sources') || (source && !mediaFailed)) return
+  return pending ? null : (
+    <Button onClick={retry}>{RECOVERY_LABELS.retry}</Button>
+  )
+}
+
 function SourceActions({
   player,
   household,
@@ -306,11 +334,12 @@ function SourceActions({
     />
   )
   const retry = () => void player.play(0)
-  if (failure?.actions?.includes('settings'))
+  const control = recoveryControl(player, play, retry)
+  if (control !== undefined)
     return (
       <>
         {notice}
-        <PlayRow {...play} settings play={retry} />
+        {control}
       </>
     )
   return (
@@ -474,7 +503,7 @@ function SourceFailure({
     )
   return (
     <>
-      {links && <PlayerHandoff links={links} />}
+      {links && <PlayerHandoff links={links} resume={failure.resume} />}
       {/* The hand-off already says it could not play. */}
       <FailureMessage message={message} episode={episode} alert={!links} />
       {/* The technical cause, so a screenshot says it (#2147). */}
@@ -616,10 +645,17 @@ function TorrentSources({
   )
 }
 
-function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
+function PlayerHandoff({
+  links,
+  resume,
+}: {
+  links: ReturnType<typeof playbackLinks>
+  resume?: PlaybackResume
+}) {
   return (
     <div id="player" className="flex flex-col gap-2">
       <p role="alert">Não foi possível reproduzir neste navegador.</p>
+      <VlcGuidance resume={resume} />
       <div className="flex flex-wrap gap-2">
         {links.map(({ label, href }) => (
           <AppLink
@@ -632,10 +668,6 @@ function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
           </AppLink>
         ))}
       </div>
-      <p className="text-caption text-fg-2">
-        Se o player não abrir, confira se está instalado ou tente novamente no
-        navegador.
-      </p>
     </div>
   )
 }
@@ -652,13 +684,13 @@ function SourceChoices({
   const { pending, play } = player
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {source.sources.length > 1 &&
+      {source.sources.length > 0 &&
         source.sources.map((n) => (
           <Button
             key={n}
             variant="secondary"
             disabled={pending}
-            onClick={() => void play(n - 1)}
+            onClick={() => void player.chooseSource(n)}
           >
             Fonte {n}
           </Button>

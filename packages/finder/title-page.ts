@@ -177,6 +177,7 @@ export type TitleYou = {
 
 /** The title page as she sees it. */
 export type TitlePage = {
+  readonly viewerProgress?: ShowProgressView
   readonly progress?: import('./personal').ShowProgress
   readonly id: string
   readonly kind?: 'show'
@@ -351,3 +352,44 @@ export const TITLE_PAGE = {
   },
   failed: 'Não foi possível salvar. Tente novamente.',
 } as const
+
+export type ShowProgressView = Pick<
+  import('./personal').ShowProgress,
+  'watched' | 'next'
+> & {
+  readonly interrupted?: string
+}
+
+export const chooseEpisode = 'Escolher episódio'
+export const caughtUpLabel = 'Você está em dia'
+
+/** Only episodes the host can play, in catalog order. A gap in history
+ * after the last numbered episode is not proof of completion. */
+export function showAction<T extends { episode: string; code: string | null }>(
+  available: readonly T[],
+  viewerProgress?: ShowProgressView,
+  interrupted = viewerProgress?.interrupted,
+) {
+  const paused = available.find((e) => e.episode === interrupted)
+  const next = viewerProgress?.next
+  const item =
+    paused ??
+    (next
+      ? available.find(
+          (e) =>
+            e.code &&
+            e.code.localeCompare(next, 'pt-BR', { numeric: true }) >= 0,
+        )
+      : undefined)
+  const watched = new Set(viewerProgress?.watched)
+  return {
+    play: item?.code
+      ? { item, label: (paused ? 'Continuar ' : 'Assistir ') + item.code }
+      : undefined,
+    caughtUp:
+      !item &&
+      !interrupted &&
+      available.length > 0 &&
+      available.every((e) => watched.has(e.episode)),
+  }
+}

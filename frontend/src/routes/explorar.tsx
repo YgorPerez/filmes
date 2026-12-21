@@ -7,6 +7,7 @@ import {
   useLocation,
   useNavigate,
   useRouter,
+  useRouterState,
 } from '@tanstack/react-router'
 import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
@@ -91,7 +92,7 @@ export const Route = createFileRoute('/explorar')({
     const alert = adminPushAlert(owner, queryClient)
     const arrivals = deps.avaliar
       ? ratingModeArrivals(deps, queryClient)
-      : catalogArrivals(deps, owner !== null, queryClient, cause === 'stay')
+      : catalogArrivals(deps, owner?.person, queryClient, cause === 'stay')
     const preview =
       import.meta.env.SSR && !deps.avaliar
         ? readExplorePreview({ data: deps }).catch(() => [])
@@ -119,14 +120,14 @@ async function ratingModeArrivals(
  * fetches (#1040). */
 async function catalogArrivals(
   search: GallerySearch,
-  owner: boolean,
+  owner: string | undefined,
   queryClient: QueryClient,
   stay: boolean,
 ) {
-  const query = galleryQuery(search)
+  const query = galleryQuery(search, owner)
   if (stay) queryClient.ensureInfiniteQueryData(query).catch(() => undefined)
   if (stay || queryClient.getQueryData(query.queryKey) !== undefined)
-    return owner && arrivalsTab(queryClient)
+    return !!owner && arrivalsTab(queryClient)
   const { gallery, arrivals, sessions } = await readExploreLanding({
     data: search,
   })
@@ -174,7 +175,11 @@ function CatalogRoute() {
   const { owner } = Route.useRouteContext()
   const visitor = useVisitorSignIn() !== null
   const router = useRouter()
-  const film = useLocation({ select: (location) => location.state.searchFilm })
+  // The pending destination has no searchFilm. Keep the sheet with the
+  // current results until the new route actually opens.
+  const film = useRouterState({
+    select: ({ resolvedLocation }) => resolvedLocation?.state.searchFilm,
+  })
   const search = Route.useSearch()
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
@@ -209,7 +214,7 @@ function CatalogRoute() {
   }
   const sessions =
     useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
-  const list = useKeptListPages(galleryQuery(search))
+  const list = useKeptListPages(galleryQuery(search, person))
   if (list === null) return <PageSkeleton shape="grid" />
   return (
     <GalleryScreen

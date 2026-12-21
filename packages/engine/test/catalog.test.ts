@@ -23,6 +23,7 @@ import {
   rebuild,
   update,
   searchCatalog,
+  titleSuggestions,
   addToHouseholdList,
   listCreate,
   listGet,
@@ -1191,7 +1192,7 @@ describe('film page', () => {
     const ids = (out: { items: ReadonlyArray<{ tmdbId: number }> }) =>
       out.items.map((item) => item.tmdbId)
 
-    test('Já vi, Na minha lista and Nota prevista mínima drop the films outside the Catálogo and count them', async () => {
+    test('Já vi, Na minha lista and Nota prevista mínima drop the films with no IMDb id and count them', async () => {
       const fixture = useFixture()
       const vars = { ...RECORDED, ...tasteWeights(fixture, 3, 5) }
       await fixture.ok(
@@ -1204,12 +1205,15 @@ describe('film page', () => {
         fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
 
       const seen = await asked({ seen: 'seen' })
-      // Ventania, Guardiões and Longe Demais are outside the Catálogo.
-      expect([ids(seen), seen.outside]).toEqual([[64004], 3])
-      expect(ids(await asked({ seen: 'unseen' }))).toEqual([64001])
+      // Ventania has no IMDb id on TMDB and stays outside the Catálogo;
+      // Guardiões and Longe Demais joined it when the list was read (#2459).
+      expect([ids(seen), seen.outside]).toEqual([[64004], 1])
+      expect(ids(await asked({ seen: 'unseen' }))).toEqual([
+        64006, 64001, 64005,
+      ])
       expect(ids(await asked({ onWatchlist: true }))).toEqual([64001])
       const high = await asked({ minPredicted: 8 })
-      expect([ids(high), high.outside]).toEqual([[64001], 3])
+      expect([ids(high), high.outside]).toEqual([[64001], 1])
     })
   })
 
@@ -1488,5 +1492,39 @@ describe('tmdb', () => {
       ])
       expect(e?.contribution).toBe(0.3)
     })
+  })
+})
+
+test('catalog suggestions rank both kinds by best name, then votes adjusted for age and id', async () => {
+  const f = useFixture()
+  await titledCatalog(f, {
+    originals: { tt9050703: 'The Body' },
+    titles: [
+      ['tt9000101', 'The Body Guard', 'imdb'],
+      ['tt9000102', 'See The Body', 'imdb'],
+      ['tt9050701', 'Breathe Body', 'imdb'],
+      ['tt9006701', 'The Body', 'imdb'],
+      ['tt9005604', 'The Body', 'imdb'],
+      ['tt9000302', 'The Body', 'imdb'],
+      ['tt9000601', 'The Body', 'imdb'],
+      ['tt9000103', 'Another The Body', 'imdb'],
+      ['tt9000104', 'Another The Body', 'imdb'],
+    ],
+  })
+  const hits = await f.ok(titleSuggestions([], 'the body'))
+  expect(hits.map((hit) => hit.id)).toEqual([
+    'tt9000601', // 80k votes in 2019 beat 7k in 2020.
+    'tt9000302', // Five years let 7k votes beat 9k in 2015.
+    'tt9050703',
+    'tt9005604',
+    'tt9006701',
+    'tt9000101',
+    'tt9000103',
+    'tt9000104',
+  ])
+  expect(hits[2]).toMatchObject({
+    kind: 'show',
+    title: 'Estação Norte',
+    originalTitle: 'The Body',
   })
 })

@@ -8,6 +8,7 @@ import {
 } from '@filmes/finder/title-page'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
+import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
 import { titlePage } from './title-page'
 
@@ -17,6 +18,8 @@ import { titlePage } from './title-page'
 
 const PEQUENOS_MILAGRES = 'tt9000601'
 const FICHA_COMPLETA = 'tt9055801'
+/** A Lançamento outside the fixture's Catálogo (#2459). */
+const GUARDIOES = 'tt9200601'
 
 /** The fixture with ten taste neighbours, where Iara has a Nota prevista
  * of 6,9 for Pequenos Milagres, from 5 of her 6 neighbours. */
@@ -96,6 +99,42 @@ test('the title page is only for a profile of the Casa, and a child sees only wh
   expect(await status('teo', 'tt9000104')).toBe(200)
 })
 
+test('a child opens an added Lançamento her age allows, once its BR rating is known (#2496)', async () => {
+  // Guardiões: Hora Final (ClassInd 12 in TMDB's recorded release dates)
+  // joins the Catálogo when the TV's home reads the Lançamentos (#2459).
+  const fixture = useFixture()
+  const recorded = { ...fixture.vars, ...RECORDED }
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: recorded,
+  })
+  for (const [person, birthYear] of [
+    ['teo', 2013],
+    ['iara', 2016],
+  ] as const) {
+    const set = childBirthYearSet({ person, birthYear })
+    expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  }
+  const home = await api('prateleiras', deviceToken, { person: 'teo' })
+  const { shelves } = (await home.json()) as {
+    shelves: { slug: string; films: { id: string }[] }[]
+  }
+  const row = shelves.find((shelf) => shelf.slug === 'lancamentos')
+  expect(row?.films.map((film) => film.id)).toContain(GUARDIOES)
+  const opened = await api('titulo', deviceToken, {
+    person: 'teo',
+    film: GUARDIOES,
+  })
+  expect(opened.status).toBe(200)
+  expect(((await opened.json()) as TitlePage).about.ageRating).toBe('12 anos')
+  // Iara, 9, keeps to L.
+  const refused = await api('titulo', deviceToken, {
+    person: 'iara',
+    film: GUARDIOES,
+  })
+  expect(refused.status).toBe(404)
+})
+
 test('Quero ver and Nunca mais from the app, and back, answer with the page again', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const act = async (acao: string, extra: object = {}) => {
@@ -167,4 +206,17 @@ test('a series rating requires the chosen profile unlock and an integer on the s
     (await api('acao', token, { ...body, film: FICHA_COMPLETA })).status,
   ).toBe(400)
   expect((await api('acao', token, body)).status).toBe(200)
+})
+
+test('the paired title follows the chosen profile’s watched episodes', async () => {
+  const { api, deviceToken, show, report } = await pairedEpisodes(useFixture())
+  const read = async () =>
+    (await api('titulo', deviceToken, { person: 'iara', film: show })).json()
+  expect(await read()).toMatchObject({
+    viewerProgress: { next: 'T1E1', watched: [] },
+  })
+  await report(['iara'])
+  expect(await read()).toMatchObject({
+    viewerProgress: { next: 'T2E2', watched: ['tt9050713'] },
+  })
 })

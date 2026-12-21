@@ -41,7 +41,8 @@ const appPlugins = (): PluginOption[] => [
   }),
   routePreloads(),
   // JASSUB loads both subtitle worker variants by URL. Vite copies these
-  // modules as assets, bypassing the usual JS whitespace minification.
+  // modules as assets, bypassing JS minification. Shorten local bindings
+  // while keeping the module boundary and function and class names intact.
   {
     name: 'compact-subtitle-workers',
     apply: 'build',
@@ -55,7 +56,7 @@ const appPlugins = (): PluginOption[] => [
         asset.source = minifySync(
           asset.fileName,
           Buffer.from(asset.source).toString(),
-          { compress: false, mangle: false },
+          { compress: false, mangle: { toplevel: false, keepNames: true } },
         ).code
       }
     },
@@ -106,7 +107,7 @@ export default defineConfig({
                 // import screens together instead of repeating their imports.
                 {
                   name: 'account-pages',
-                  test: /\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
+                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -116,11 +117,26 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Both guest routes load the same nomination controls.
+                {
+                  name: 'nomination-pages',
+                  test: /\/routes\/participar\/(?:indicar|perguntas)\/index\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The session steps and the two title list routes each
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
-                  test: /\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  test: /\/ui\/sessions\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // Search opens either kind of title with the same detail UI.
+                // Share the route imports without pulling them into Explore.
+                {
+                  name: 'title-pages',
+                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -131,9 +147,16 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Pairing and Casa management both render the household UI.
+                  // Both list routes already import the same list UI. Keep the
+                  // two thin route modules with it instead of repeating the imports.
+                  name: 'film-list',
+                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
+                  priority: 7,
+                },
+                {
+                  // New sessions already import the Casa UI alongside its preset form.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -226,7 +249,7 @@ export default defineConfig({
                   // and forms here so Explore only adds its grid
                   // and the carousel, which the Histórico Feed no longer uses.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },
@@ -236,10 +259,16 @@ export default defineConfig({
                   priority: 5,
                   includeDependenciesRecursively: true,
                 },
+                // Lists and moderation use the profile controls alone. The
+                // profile routes and people UI already import each other.
+                {
+                  name: 'profile-controls',
+                  test: /\/ui\/profile\.tsx$/,
+                  priority: 2,
+                },
                 {
                   name: 'profiles',
                   priority: 1,
-                  maxSize: 200000,
                   test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },

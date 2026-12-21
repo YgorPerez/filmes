@@ -1099,7 +1099,9 @@ test(
     const year = more.getByText('Ano passado', { exact: true })
     await year.click()
     await year.click()
-    await more.getByRole('button', { name: 'Ver 120 filmes' }).click()
+    // 120 films, and any Lançamento that joined the Catálogo when another
+    // spec read the list (#2459).
+    await more.getByRole('button', { name: /^Ver \d+ filmes$/ }).click()
     await expect(more).toBeHidden()
     await expect(page).toHaveURL(/\/explorar$/)
   },
@@ -1126,3 +1128,149 @@ test('catalog preferences survive a new tab and stay with their owner', async ({
   await expect(criterion).toBeVisible()
   await expect(page).toHaveURL(/\/explorar$/)
 })
+
+test(
+  'catalog suggestions open a show above filtered films and restore focus on Back',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?decada=2020&q=norte')
+    await reactHydrated(page.getByRole('link', { name: 'Séries', exact: true }))
+    await snap(page, info, 'catalog-suggestions')
+    const row = page.getByRole('region', { name: 'Sugestões do Catálogo' })
+    const show = row.getByRole('link', { name: /Estação Norte/ })
+    await expect(show).toBeVisible()
+    await expect(posters(page)).toHaveCount(1)
+    await expect(row.getByText('Nenhum filme encontrado')).toHaveCount(0)
+    await show.press('Enter')
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByText('Estação Norte', { exact: true })
+        .first(),
+    ).toBeVisible()
+    await page.goBack()
+    await expect(show).toBeFocused()
+    await expect(page).toHaveURL(/decada=2020/)
+  },
+)
+
+test(
+  'catalog suggestions follow edits and keep the text when switching or clearing gallery filters',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?tipo=serie&decada=1990')
+    const input = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+    await reactHydrated(input)
+    await input.fill('norte')
+    const row = page.getByRole('region', { name: 'Sugestões do Catálogo' })
+    await expect(row.getByRole('link', { name: /Estação Norte/ })).toBeVisible()
+    await row.getByRole('button', { name: 'Limpar filtros' }).click()
+    await expect(input).toHaveValue('norte')
+    await expect(page).not.toHaveURL(/decada=/)
+    await row.getByRole('button', { name: 'Ver em Filmes' }).click()
+    await expect(
+      row.getByRole('heading', { name: 'Filmes na galeria' }),
+    ).toBeVisible()
+    await expect(page).not.toHaveURL(/tipo=serie/)
+    await expect(input).toHaveValue('norte')
+    await input.fill('vi')
+    await expect(row.getByRole('link', { name: /Vila Serena/ })).toBeVisible()
+    await expect(row.getByRole('link', { name: /Estação Norte/ })).toHaveCount(
+      0,
+    )
+    await page.getByRole('button', { name: 'Limpar a busca' }).click()
+    await expect(row).toHaveCount(0)
+    await expect(resultCount(page)).toHaveText('120')
+  },
+)
+
+for (const [query, source, destination, kind] of [
+  ['estação', '', 'tipo=serie&', 'Séries'],
+  ['norte', 'tipo=serie&', '', 'Filmes'],
+] as const)
+  test(
+    `leading suggestion switches to ${kind} and Back restores the gallery`,
+    { tag: '@layout' },
+    async ({ page }, info) => {
+      await loginAsBruno(page)
+      await page.goto('/explorar?' + destination + 'decada=1990&ordem=titulo')
+      const unseen = page.getByRole('link', { name: 'Não vi', exact: true })
+      await reactHydrated(unseen)
+      await unseen.click()
+      await expect(page).toHaveURL(/visto=nao/)
+      await page.goto('/explorar?' + source + 'ordem=ano&q=' + query)
+      const row = page.getByRole('region', { name: 'Sugestões do Catálogo' })
+      const shortcut = row.getByRole('button', { name: 'Ver em ' + kind })
+      await reactHydrated(shortcut)
+      const grid = page
+        .getByRole('list', { name: /^(Filmes|Séries)$/ })
+        .getByRole('listitem')
+      await expect(grid).not.toHaveCount(0)
+      const origin = page.url()
+      await shortcut.click()
+      await expect(
+        row.getByRole('heading', { name: kind + ' na galeria' }),
+      ).toBeVisible()
+      await expect(page).toHaveURL(/decada=1990/)
+      await expect(page).toHaveURL(/ordem=titulo/)
+      await expect(grid).toHaveCount(0)
+      await expect(row.getByText(/Com os filtros atuais/)).toBeVisible()
+      await snap(page, info, 'destination-' + query)
+      await expect(row.getByRole('button', { name: /Ver em/ })).toHaveCount(0)
+      await page.goBack()
+      await expect(page).toHaveURL(origin)
+      await shortcut.click()
+      await expect(
+        row.getByRole('heading', { name: kind + ' na galeria' }),
+      ).toBeVisible()
+      await row.getByRole('button', { name: 'Limpar filtros' }).click()
+      await expect(grid).toHaveCount(1)
+      await expect(row.getByText(/Com os filtros atuais/)).toHaveCount(0)
+      await expect(page.getByRole('searchbox')).toHaveValue(query)
+      await expect(page).toHaveURL(/ordem=titulo/)
+      await expect(page).not.toHaveURL(/decada=|visto=/)
+    },
+  )
+
+test(
+  'catalog suggestions highlight the series when no film matches',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?decada=2020&q=Estação%20Norte')
+    const row = page.getByRole('region', { name: 'Sugestões do Catálogo' })
+    const show = row.getByRole('link', { name: /Estação Norte/ })
+    const shortcut = row.getByRole('button', { name: 'Ver em Séries' })
+    await reactHydrated(shortcut)
+    await expect(show).toBeVisible()
+    await snap(page, info, 'series-suggestion')
+    await expect(
+      page.getByRole('link', { name: 'Filmes', exact: true }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(row.getByText('Nenhum filme encontrado')).toBeVisible()
+    await expect(page.getByText('0', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Buscar sem os filtros')).toHaveCount(0)
+    const origin = page.url()
+    await show.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(origin)
+    await expect(show).toBeFocused()
+    await shortcut.click()
+    await expect(page).toHaveURL(/tipo=serie/)
+    await expect(page.getByRole('searchbox')).toHaveValue('Estação Norte')
+  },
+)
+
+test(
+  'a search without catalog suggestions keeps the empty state',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?q=zzzzzzz')
+    await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
+    await snap(page, info, 'empty-search')
+  },
+)

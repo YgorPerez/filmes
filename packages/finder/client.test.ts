@@ -658,7 +658,7 @@ await test('a controller shows only the prepared source reported by the TV', asy
   )
 })
 
-await test('discovery combines genres, excludes one and clears the query for a fresh page', async () => {
+await test('discovery combines genres, excludes one and clears filters without losing the query', async () => {
   const { DiscoveryFilters } = await import('./discovery.ts')
   const groups = [
     {
@@ -716,7 +716,7 @@ await test('discovery combines genres, excludes one and clears the query for a f
   choose('Drama:exclude')
   assert.deepEqual(filters, { q: 'Mar', genero: 'Comedy' })
   choose('Limpar filtros')
-  assert.deepEqual(filters, {})
+  assert.deepEqual(filters, { q: 'Mar' })
 })
 
 await test('discovery distinguishes provisional results and uncounted streaming pages', async () => {
@@ -1605,4 +1605,161 @@ await test('returning to a group updates the chooser’s episode without replaci
     ...group,
     unfinished,
   })
+})
+
+await test('a phone search keeps each gallery and its order when moving between kinds', async () => {
+  const { galleryText, switchGallery } = await import('./title-search.ts')
+  const films = { decada: '1990', ordem: 'nota', cursor: 'next' }
+  const shows = { tipo: 'serie', decada: '2010' }
+  const next = galleryText(films, 'the body')
+  assert.deepEqual(next, { decada: '1990', ordem: 'nota', q: 'the body' })
+  assert.deepEqual(switchGallery(next, shows), { ...shows, q: 'the body' })
+  assert.deepEqual(galleryText(next, ''), { decada: '1990', ordem: 'nota' })
+})
+
+await test('Explore offers only the kind leading the authorized catalog, independent of gallery size', async () => {
+  const { otherKind } = await import('./title-search.ts')
+  const film = { id: 'film', title: 'Vento Norte' }
+  const show = { id: 'show', title: 'Estação Norte', kind: 'show' as const }
+  assert.equal(otherKind([film, show], false), undefined)
+  assert.equal(otherKind([show, film], true), undefined)
+  assert.equal(otherKind([show, film], false), 'Ver em Séries')
+  assert.equal(otherKind([film, show], true), 'Ver em Filmes')
+  assert.equal(otherKind([], true), undefined)
+})
+
+await test('phone and TV keep the group, order and search across a switch, clear and Back', async () => {
+  const { galleryVisit, switchGallery, clearGallery } =
+    await import('./title-search.ts')
+  for (const [source, destination] of [
+    [{ tipo: 'serie', ordem: 'ano' }, { ordem: 'titulo' }],
+    [{ ordem: 'titulo' }, { tipo: 'serie', ordem: 'ano' }],
+  ] as const) {
+    const filters = { ...source, q: 'norte', grupo: 'teo', decada: '2020' }
+    const saved = {
+      ...destination,
+      q: 'old',
+      grupo: 'vera',
+      decada: '1990',
+      cursor: 'old',
+    }
+    const origin = {
+      query: 'norte',
+      filters,
+      otherFilters: saved,
+      films: [{ id: 'x', title: 'Norte' }],
+    }
+    const visit = galleryVisit(origin, switchGallery(filters, saved))
+    assert.deepEqual(visit.filters, {
+      ...destination,
+      q: 'norte',
+      grupo: 'teo',
+      decada: '1990',
+    })
+    const cleared = galleryVisit(visit, clearGallery(visit.filters))
+    assert.deepEqual(cleared.filters, {
+      ...destination,
+      q: 'norte',
+      grupo: 'teo',
+    })
+    assert.deepEqual(cleared.back?.filters, filters)
+    assert.deepEqual(cleared.back?.films, origin.films)
+    assert.deepEqual(switchGallery({ q: 'norte' }, saved).grupo, undefined)
+  }
+})
+
+await test('the Explore filter panel restores the other kind without carrying this decade over', async () => {
+  const { DiscoveryFilters } = await import('./discovery.ts')
+  let filters: Record<string, string> = { q: 'estação', decada: '2020' }
+  void DiscoveryFilters({
+    groups: [
+      {
+        key: 'tipo',
+        title: 'Tipo',
+        options: [{ value: 'serie', label: 'Séries' }],
+      },
+    ],
+    filters,
+    otherFilters: { tipo: 'serie', ordem: 'ano', decada: '1990' },
+    active: 'tipo',
+    open: () => {},
+    change: (next) => {
+      filters = next
+    },
+    button: (key, _label, press) => {
+      if (key === 'tipo:serie') press()
+      return null
+    },
+  })
+  assert.deepEqual(filters, {
+    q: 'estação',
+    tipo: 'serie',
+    ordem: 'ano',
+    decada: '1990',
+  })
+})
+
+await test('Android sends VLC the checkpoint in milliseconds and the public Finder subtitle', () => {
+  const subtitleUrl = '/api/legendas/0123456789abcdef0123456789abcdef.vtt'
+  const [app, vlc] = playbackLinks(
+    { film: 'tt9000102' },
+    'https://media.example/movie.mkv?signature=123',
+    'Android',
+    'https://finder.example/filme/tt9000102',
+    { position: 2220000, subtitleUrl },
+  )
+  assert.match(vlc.href, /;l\.position=2220000;/)
+  assert.ok(
+    vlc.href.includes(
+      ';S.subtitles_location=' +
+        encodeURIComponent('https://finder.example' + subtitleUrl) +
+        ';',
+    ),
+  )
+  assert.doesNotMatch(app.href, /position|subtitles_location|signature/)
+})
+
+await test('VLC skips disabled or private subtitles and keeps desktop playback manual', () => {
+  const links = (agent: string, subtitleUrl: string, subtitles?: null) =>
+    playbackLinks(
+      { film: 'tt9000102' },
+      'https://media.example/movie.mkv',
+      agent,
+      'https://finder.example/filme/tt9000102',
+      { position: 2220000, subtitleUrl, subtitles },
+    )
+  const vtt = '/api/legendas/0123456789abcdef0123456789abcdef.vtt'
+  assert.doesNotMatch(links('Android', vtt, null)[1].href, /subtitles_location/)
+  assert.doesNotMatch(
+    links('Android', 'https://third.example' + vtt)[1].href,
+    /subtitles_location/,
+  )
+  assert.doesNotMatch(
+    links('Android', vtt + '?token=private')[1].href,
+    /private/,
+  )
+  assert.equal(
+    links('Linux', vtt)[0].href,
+    'vlc://https://media.example/movie.mkv',
+  )
+})
+
+await test('external playback refuses embedded credentials and intent fragments', () => {
+  for (const url of [
+    'https://user:pass@media.example/movie.mkv',
+    'https://media.example/movie.mkv#Intent;end',
+    'blob:https://media.example/id',
+  ]) {
+    for (const agent of ['Linux', 'Android']) {
+      assert.deepEqual(
+        playbackLinks(
+          { film: 'tt9000102' },
+          url,
+          agent,
+          'https://finder.example/',
+        ),
+        [],
+      )
+    }
+  }
 })
