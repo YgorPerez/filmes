@@ -1,3 +1,4 @@
+import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
 import {
@@ -438,6 +439,7 @@ function memberApproval(
   entry: Administration,
   includes: (person: string) => boolean,
 ) {
+  if (entry.personal && !includes(entry.personal)) return null
   const approved = entry.approved
   return approved && includes(approved.owner.person) ? approved : null
 }
@@ -464,12 +466,16 @@ async function run(
   if (!approved) return forbidden()
   if (entry.personal && entry.personal !== approved.owner.person)
     return keeperPin(entry, approved, entry.personal, body, includes)
-  if (body.action === 'exportar')
-    return exportCsv(entry, approved, body, profiles)
+  if (
+    ['exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
+      String(body.action),
+    )
+  )
+    return personalTransfer(entry, approved, body, profiles)
   return execute(state, engine, entry, approved, id, body)
 }
 
-async function exportCsv(
+async function personalTransfer(
   entry: Administration,
   approved: Approved,
   body: Body,
@@ -482,15 +488,27 @@ async function exportCsv(
     !profiles.some((p) => p.person === entry.personal && !p.locked)
   )
     return forbidden()
-  entry.proof = newProof()
-  const result = await personCsv(
-    approved.authorized,
-    approved.account,
-    entry.personal,
-    body,
-    entry.proof,
-  )
-  return approved.active() ? result : forbidden()
+  const proof = newProof()
+  entry.proof = proof
+  const result =
+    body.action === 'exportar'
+      ? await personCsv(
+          approved.authorized,
+          approved.account,
+          entry.personal,
+          body,
+          proof,
+        )
+      : await accountZip(
+          approved.authorized,
+          approved.account,
+          approved.owner,
+          body,
+          proof,
+        )
+  if (!approved.active() || entry.proof !== proof) return forbidden()
+  if (!result.ok) entry.proof = String(body.proof)
+  return result
 }
 
 async function execute(

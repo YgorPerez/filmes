@@ -742,6 +742,22 @@ test('Casa administration checks a debrid key with its service and shows its sta
   })
 })
 
+test('Conta ZIP needs personal approval on the paired device and rotates the proof', async () => {
+  const { start, confirm, send } = await administrationDevices(useFixture())
+  const { proof, code } = await start('bruno')
+  const backup = { action: 'backup', person: 'bruno', proof }
+  expect((await send(backup)).status).toBe(403)
+  expect((await confirm(code)).status).toBe(303)
+  expect((await send({ ...backup, person: 'teo' })).status).toBe(403)
+  const response = await send(backup)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({
+    person: 'bruno',
+    content: expect.stringMatching(/^UEs/),
+  })
+  expect((await send(backup)).status).toBe(403)
+})
+
 test('CSV requires a confirmed personal grant on the same installation', async () => {
   const { tv, phone, api, send, start, confirm, expire } =
     await administrationDevices(useFixture())

@@ -41,11 +41,13 @@ import {
   sessionAction,
   SESSION_READERS,
 } from './finder-sessions'
+import { importBody } from './finder-upload'
+import { accountZip } from '../../server/account-zip'
 import { personCsv } from '../../server/person-csv'
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
-import { finderImport, importBody } from './finder-import'
+import { finderImport } from './finder-import'
 import { applyEdit } from './personal-edits'
 export type PersonalDeps = {
   editLock?: string
@@ -129,7 +131,12 @@ function holderOf(auth: AuthInfo | null) {
     return reply({ error: 'unauthorized' }, 401)
   if (!auth.scopes.includes(FINDER_SCOPE))
     return reply({ error: 'insufficient_scope' }, 403)
-  return { account, owner }
+  return {
+    account,
+    owner,
+    clientId: auth.clientId,
+    grantedAt: auth.extra?.grantedAt,
+  }
 }
 
 /** Her Conta and Pessoa from a `finder` token, or the refusal. */
@@ -262,6 +269,47 @@ async function siteLinkFor(
   return url ? reply({ url }) : reply({ error: 'invalid_request' }, 400)
 }
 
+function isWrite(action: string) {
+  return (
+    isSessionAction(action) ||
+    isSocialAction(action) ||
+    [
+      'pacote',
+      'exportar',
+      'importar',
+      'editar',
+      'marcar',
+      'aparencia',
+      'autorizar-perfil',
+      SITE,
+    ].includes(action)
+  )
+}
+
+type Holder = Exclude<ReturnType<typeof holderOf>, Response>
+
+async function confirmedZip(
+  request: Request,
+  as: Engine,
+  signed: Holder,
+  { verify, now = Date.now }: PersonalDeps,
+) {
+  const confirmation = request.headers.get('X-Finder-Confirmation')
+  if (!confirmation || confirmation === bearerToken(request))
+    return reply({}, 403)
+  const second = holderOf(await verify(confirmation).catch(() => null))
+  if (
+    second instanceof Response ||
+    second.clientId === signed.clientId ||
+    typeof second.grantedAt !== 'number' ||
+    second.grantedAt <= now() - 300_000 ||
+    second.account !== signed.account ||
+    second.owner.person !== signed.owner.person
+  )
+    return reply({}, 403)
+  return accountZip(as, signed.account, signed.owner, await importBody(request))
+}
+
 /** One request of a phone with the Entrada pessoal: a GET reads, a POST does. */
 export async function personalRequest(
   request: Request,
@@ -270,19 +318,7 @@ export async function personalRequest(
 ) {
   const { verify, engine, reads, cursorKey, now = Date.now } = deps
   const read = isRead(action)
-  if (
-    !read &&
-    !isSessionAction(action) &&
-    !isSocialAction(action) &&
-    action !== 'importar' &&
-    action !== 'editar' &&
-    action !== 'marcar' &&
-    action !== 'exportar' &&
-    action !== 'aparencia' &&
-    action !== 'autorizar-perfil' &&
-    action !== SITE
-  )
-    return reply({ error: 'not_found' }, 404)
+  if (!read && !isWrite(action)) return reply({ error: 'not_found' }, 404)
   if (request.method !== (read ? 'GET' : 'POST'))
     return reply({ error: 'method' }, 405)
   const signed = await holder(request, verify)
@@ -292,6 +328,7 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === 'pacote') return confirmedZip(request, as, signed, deps)
     if (action === 'importar')
       return finderImport(as, signed.owner, await importBody(request))
     if (action === 'editar')

@@ -207,8 +207,8 @@ import {
   type SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
-import { importBody } from './finder-import'
 import { TV_SOCIAL } from './finder-tv-social'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
@@ -3689,10 +3689,9 @@ async function deviceCommand(
   admin: ReturnType<typeof tvPairing>['admin'],
   token: string,
 ) {
-  const body: unknown =
-    action === 'importar'
-      ? await importBody(request)
-      : await request.json().catch(() => null)
+  const body: unknown = ['administrar', 'importar'].includes(action)
+    ? await importBody(request)
+    : await request.json().catch(() => null)
   if (action === 'nome' && object(body) && typeof body.name === 'string')
     return result(
       await engine.run(nameDevice(token, body.name, body.initial === true)),

@@ -71,8 +71,50 @@ internal class PersonalAccount(
 
     fun signedIn() = saved() != null
 
+    private var confirmation: PersonalAccount? = null
+    private var approval: String? = null
+    private var deadline = 0L
+
+    fun clearZip() {
+        confirmation = null
+        val token = approval ?: return
+        approval = null
+        try {
+            send("/oauth/revoke", form("token" to token))
+        } catch (_: IOException) {
+            // The server also limits ZIP confirmation to five minutes.
+        }
+    }
+
+    fun startZip(): JSONObject {
+        clearZip()
+        check(signedIn())
+        return PersonalAccount(client, records, now = now).also { confirmation = it }.start()
+    }
+
+    fun pollZip(): String {
+        val challenge = confirmation ?: return "expired"
+        return challenge.exchange { _, tokens ->
+            // A separate grant confirms identity without replacing the active session.
+            approval = tokens.getString("access_token")
+            deadline = now() + 300_000L
+            confirmation = null
+        }
+    }
+
+    fun zip(input: JSONObject, upload: RequestBody?): Pair<Int, String> {
+        val proof = approval?.takeIf { now() < deadline } ?: return 403 to ""
+        return authorized { access ->
+            val request = Request.Builder().url("$ORIGIN/api/pessoal/pacote")
+                .header("Authorization", "Bearer $access").header("X-Finder-Confirmation", proof)
+                .post(upload ?: input.toString().toRequestBody(JSON)).build()
+            client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+        }
+    }
+
     /** A new code for the browser: `{code, url}`. */
     fun start(): JSONObject {
+        clearZip()
         reader = null
         pending = null
         val metadata = JSONObject().put("client_name", "Finder no celular")
@@ -90,14 +132,16 @@ internal class PersonalAccount(
     }
 
     /** `pending` until she confirms in the browser, then `done` once; `expired` or `denied` ask for a new code. */
-    fun poll(): String {
+    fun poll(): String = exchange(::save)
+
+    private fun exchange(accept: (String, JSONObject) -> Unit): String {
         val (clientId, device) = pending ?: return "expired"
         val (status, body) = send(
             "/oauth/token",
             form("grant_type" to DEVICE_GRANT, "device_code" to device, "client_id" to clientId),
         )
         if (status == 200) {
-            save(clientId, JSONObject(body))
+            accept(clientId, JSONObject(body))
             pending = null
             return "done"
         }
@@ -177,6 +221,7 @@ internal class PersonalAccount(
 
     /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */
     fun signOut() {
+        clearZip()
         // Only the explicit discard operation may erase an undelivered edit.
         reader = null
         pending = null
