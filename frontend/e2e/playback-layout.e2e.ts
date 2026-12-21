@@ -415,6 +415,8 @@ for (const episode of [true, false])
             ...(long &&
               !from && {
                 url: `http://localhost:${GOOGLE_PORT}/long.webm`,
+                // Match the credits to long.webm so the 37:00 seek stays before autoplay.
+                markers: { credits: { start: 2460, end: 2520 } },
                 styledSubtitles: [{ language: 'pt', url: '/fixture.ass' }],
               }),
             sources: details.map((d) => d.next),
