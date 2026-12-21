@@ -582,7 +582,7 @@ export function finderClient(request: Request) {
         ...fields,
       })) as TitleActionDone
     },
-    async rateShow(person: string, film: string, rating: number) {
+    async rateTitle(person: string, film: string, rating: number) {
       return (await request('acao', {
         person,
         film,
