@@ -1,5 +1,3 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import type { AuthInfo } from '@modelcontextprotocol/server'
@@ -7,6 +5,7 @@ import type { Engine } from '@filmes/engine'
 import { Auth, requestLimit, type AccountDirectory, type Owner } from './owners'
 import { personalRequest } from './finder-personal'
 import { sitePath } from './site-sign-in'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 // The site opened from the phone, signed in (#2173): the app asks with its `finder` token for a one-use link, and the
 // browser that opens it gets a session of the same Conta and lands on the page asked for, on this site only.
@@ -35,7 +34,7 @@ function setup() {
     origin: ORIGIN,
     clientId: 'client',
     clientSecret: 'secret',
-    databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
+    databasePath: join(tempFolder('auth'), 'auth.sqlite'),
     accounts,
     now: () => clock,
   })

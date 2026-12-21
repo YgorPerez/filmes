@@ -1,25 +1,18 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 import { piecesWithoutStory } from './stories.ts'
-
-let root: string | undefined
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 /** A fake `frontend/`, with the given files. */
 function frontend(files: Record<string, string>) {
-  root = mkdtempSync(join(tmpdir(), 'stories-'))
+  const root = tempFolder('stories')
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
   return root
 }
-
-afterEach(() => {
-  if (root) rmSync(root, { recursive: true, force: true })
-  root = undefined
-})
 
 describe('piecesWithoutStory', () => {
   it('fails the piece no story imports', () => {

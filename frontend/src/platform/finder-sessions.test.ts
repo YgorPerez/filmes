@@ -1,6 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { history, makeEngine, recommendSession } from '@filmes/engine'
@@ -14,6 +12,7 @@ import { tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import { closeAuthDatabases } from './server-env'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 // The Sessões of a phone signed in with her Conta (#2172): she lists the open
 // ones she sees, reads one as the web's Cartaz builds it for her, and votes,
@@ -21,13 +20,12 @@ import { closeAuthDatabases } from './server-env'
 
 /** Bruno's phone, signed in with his Conta, over the fixture. */
 async function brunoPhone(fixture: Fixture) {
-  const auth = mkdtempSync(join(tmpdir(), 'filmes-auth-'))
+  const auth = tempFolder('filmes-auth')
   vi.stubEnv('AUTH_DATABASE_PATH', join(auth, 'auth.sqlite'))
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.unstubAllEnvs()
     closeAuthDatabases()
-    rmSync(auth, { recursive: true, force: true })
   })
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)

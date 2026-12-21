@@ -3,7 +3,6 @@ import {
   readFileSync,
   rmSync,
   mkdirSync,
-  mkdtempSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -75,8 +74,8 @@ import { zipOf, type Member, unzipStored } from './zip.ts'
 import { titledCatalog } from '../titled-catalog.ts'
 import { watch } from '../social/watch.ts'
 import { createHash } from 'node:crypto'
-import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
+import { tempFolder } from '../temp-folder.ts'
 
 describe('letterboxd', () => {
   const OLGA = join(ROOT, 'tests/fixture/letterboxd/olga')
@@ -1122,7 +1121,7 @@ describe('trakt', () => {
 
     /** Recordings of Trakt's answers to exactly these POSTs. */
     const recordings = (posts: readonly Post[]) => {
-      const dir = mkdtempSync(join(tmpdir(), 'trakt-edit-'))
+      const dir = tempFolder('trakt-edit')
       mkdirSync(join(dir, 'trakt'))
       for (const { path, body, response } of posts) {
         const hash = createHash('sha256')

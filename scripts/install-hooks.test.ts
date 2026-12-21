@@ -1,16 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 import { installHooks } from './install-hooks.ts'
 import { envWithoutHookGit } from './git-env.ts'
-
-const temporaries: string[] = []
-afterEach(() => {
-  for (const folder of temporaries.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
+import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 
 const git = (cwd: string, ...args: string[]) =>
   spawnSync('git', args, {
@@ -20,8 +14,7 @@ const git = (cwd: string, ...args: string[]) =>
   }).stdout.trim()
 
 function repository({ withHook = true } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'install-hooks-'))
-  temporaries.push(root)
+  const root = tempFolder('install-hooks')
   git(root, 'init', '-q')
   if (withHook) {
     mkdirSync(join(root, '.githooks'))

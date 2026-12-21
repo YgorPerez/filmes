@@ -16,7 +16,6 @@ import {
   symlinkSync,
   cpSync,
   existsSync,
-  mkdtempSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -87,6 +86,7 @@ import {
 } from '@modelcontextprotocol/client'
 import type { McpHttpHandler } from '@modelcontextprotocol/server'
 import { mcpHandler, mcpRequest } from './mcp-endpoint'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 describe('auth', () => {
   const ORIGIN = 'http://localhost:3000'
@@ -96,7 +96,7 @@ describe('auth', () => {
   /** A copy of the fixture's filmes-dados: a login writes its account and,
    * at sign-up, her Pessoa. */
   function dataCopy() {
-    const data = join(mkdtempSync(join(tmpdir(), 'data-')), 'data')
+    const data = join(tempFolder('data'), 'data')
     cpSync(FIXTURE, data, { recursive: true })
     return data
   }
@@ -104,7 +104,7 @@ describe('auth', () => {
   /** An engine with `data` as filmes-dados and its own users.sqlite. */
   function engineOver(
     data: string,
-    usersDb = join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite'),
+    usersDb = join(tempFolder('users'), 'u.sqlite'),
   ) {
     const engine = makeEngine({
       FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
@@ -166,10 +166,7 @@ describe('auth', () => {
     const google = fakeGoogle(options.identity ?? (() => identity))
     const data = options.data ?? dataCopy()
     const engine = engineOver(data, options.usersDb)
-    const databasePath = join(
-      mkdtempSync(join(tmpdir(), 'auth-')),
-      'auth.sqlite',
-    )
+    const databasePath = join(tempFolder('auth'), 'auth.sqlite')
     const auth = new Auth({
       origin: ORIGIN,
       clientId: options.configured === false ? undefined : 'client',
@@ -416,7 +413,7 @@ describe('auth', () => {
 
   describe('the Visibilidade of the sign-up step (#2535)', () => {
     it('asks a Conta of before the Visibilidade only it, and keeps her age and Termos', async () => {
-      const usersDb = join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite')
+      const usersDb = join(tempFolder('users'), 'u.sqlite')
       const { request, session, owner, auth, login, engine } = setup({
         step: true,
         usersDb,
@@ -633,11 +630,7 @@ describe('auth', () => {
 
   describe('the sign-ups’ IP summaries, swept (#2531)', () => {
     it('sweeps nothing, and makes no database, before the first login (#2531)', () => {
-      const missing = join(
-        mkdtempSync(join(tmpdir(), 'auth-')),
-        'not-yet',
-        'auth.sqlite',
-      )
+      const missing = join(tempFolder('auth'), 'not-yet', 'auth.sqlite')
       const { engine } = setup()
       const fresh = new Auth({
         databasePath: missing,
@@ -886,7 +879,7 @@ describe('auth', () => {
         origin: 'https://cinema.example',
         clientId: 'client',
         clientSecret: 'secret',
-        databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
+        databasePath: join(tempFolder('auth'), 'auth.sqlite'),
         accounts: consentingAccounts(engineOver(FIXTURE)),
       })
       const response = await auth.handle(
@@ -905,7 +898,7 @@ describe('auth', () => {
         origin: 'http://cinema.example',
         clientId: 'client',
         clientSecret: 'secret',
-        databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
+        databasePath: join(tempFolder('auth'), 'auth.sqlite'),
         accounts: consentingAccounts(engineOver(FIXTURE)),
       })
       const response = await auth.handle(
@@ -923,10 +916,7 @@ describe('auth', () => {
       GOOGLE_CLIENT_ID: 'client',
       GOOGLE_CLIENT_SECRET: 'secret',
       GOOGLE_STUB_ORIGIN: 'http://localhost:9999',
-      AUTH_DATABASE_PATH: join(
-        mkdtempSync(join(tmpdir(), 'auth-')),
-        'auth.sqlite',
-      ),
+      AUTH_DATABASE_PATH: join(tempFolder('auth'), 'auth.sqlite'),
       DATA_REPO_PATH: FIXTURE,
     })
     const googleTarget = async (origin: string) => {
@@ -1001,14 +991,15 @@ describe('auth', () => {
   it('drops cached sessions when a new database replaces the file', async () => {
     const { databasePath, login, session, owner } = setup()
     const directory = dirname(databasePath)
+    const moved = tempFolder('auth-moved')
     // Windows locks the open SQLite file. Move its junction while keeping the cached handle alive.
     if (process.platform === 'win32') {
-      renameSync(directory, directory + '-original')
-      symlinkSync(directory + '-original', directory, 'junction')
+      renameSync(directory, join(moved, 'original'))
+      symlinkSync(join(moved, 'original'), directory, 'junction')
     }
     const cookie = session((await login())!)
     expect((await owner(cookie))?.person).toBe('bruno')
-    renameSync(directory, directory + '-old')
+    renameSync(directory, join(moved, 'old'))
     mkdirSync(directory)
     expect(await owner(cookie)).toBeNull()
   })
@@ -1229,7 +1220,7 @@ describe('owners', () => {
   }
 
   function repo(folder: string, people: Record<string, string>) {
-    const root = mkdtempSync(join(tmpdir(), 'data-'))
+    const root = tempFolder('data')
     mkdirSync(join(root, folder))
     for (const [slug, text] of Object.entries(people))
       writeFileSync(
@@ -1279,7 +1270,7 @@ describe('owners', () => {
     })
 
     it('finds no one when the data repo has no Pessoas folder', async () => {
-      const root = mkdtempSync(join(tmpdir(), 'data-'))
+      const root = tempFolder('data')
       expect(await ownersOver(root).ownerByEmail('a@example.org')).toBeNull()
     })
   })
@@ -1289,7 +1280,7 @@ describe('owners', () => {
       // users.sqlite cannot be opened, so every account question fails.
       const engine = makeEngine({
         FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
-        FILMES_DADOS: mkdtempSync(join(tmpdir(), 'data-')),
+        FILMES_DADOS: tempFolder('data'),
         FILMES_USERS_DB: join(tmpdir(), 'no-such-folder-497', 'users.sqlite'),
         FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
       })
@@ -1658,7 +1649,7 @@ describe('oauth-server', () => {
     readonly oauth: OAuthServer
 
     constructor() {
-      const path = join(mkdtempSync(join(tmpdir(), 'oauth-')), 'auth.sqlite')
+      const path = join(tempFolder('oauth'), 'auth.sqlite')
       this.path = path
       const database = () => openAuthDatabase(path)
       const now = () => this.clock
@@ -2786,10 +2777,7 @@ describe('mcp-endpoint', () => {
     readonly gone = new Set<string>()
     /** E-mails whose Pessoa the test makes admin. */
     readonly admins = new Set<string>()
-    readonly databasePath = join(
-      mkdtempSync(join(tmpdir(), 'mcp-auth-')),
-      'auth.sqlite',
-    )
+    readonly databasePath = join(tempFolder('mcp-auth'), 'auth.sqlite')
     readonly auth: Auth
     readonly handler: McpHttpHandler
 
@@ -3196,10 +3184,7 @@ describe('mcp-endpoint', () => {
     it('stays off', async () => {
       const auth = new Auth({
         origin: ORIGIN,
-        databasePath: join(
-          mkdtempSync(join(tmpdir(), 'mcp-off-')),
-          'auth.sqlite',
-        ),
+        databasePath: join(tempFolder('mcp-off'), 'auth.sqlite'),
         accounts: NO_ACCOUNTS,
       })
       const send = (path: string, init?: RequestInit) =>

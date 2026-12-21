@@ -77,7 +77,8 @@ export default defineConfig({
       // The local plugins, from pesquisa-relacionamentos' `frontend/lint/`:
       // localStorage through its owner, DESIGN.md's icons and No Shadow
       // Rule, a color that is not a token, a `title` that does not open on
-      // touch, a relative import with `.js`, and the screen tests' wait.
+      // touch, a relative import with `.js`, the screen tests' wait, and a
+      // temporary folder nothing removes.
       // `frontend/lint/rule-config.test.ts` checks that each plugin here has
       // its rules turned on.
       './frontend/lint/state.ts',
@@ -86,6 +87,7 @@ export default defineConfig({
       './frontend/lint/no-native-title.ts',
       './frontend/lint/no-js-import.ts',
       './frontend/lint/no-vi-waitfor-in-screens.ts',
+      './frontend/lint/no-bare-mkdtemp.ts',
       // The design system: Tailwind classes against the theme in
       // `frontend/src/ui/tokens.css` and the components in `src/ui/shadcn/`,
       // found through `frontend/components.json`.
@@ -115,6 +117,8 @@ export default defineConfig({
       // A `.js` in a relative import does not resolve under the `node` that
       // runs the repo scripts, anywhere.
       'modules/no-js-import': 'error',
+      // A test's temporary folder leaves with the test (#2682).
+      'temp/no-bare-mkdtemp': 'error',
       // Recommendation cases share their ranking and coverage assertions.
       'vitest/expect-expect': [
         'error',
@@ -130,6 +134,25 @@ export default defineConfig({
       ],
     },
     overrides: [
+      {
+        // Not tests: each removes its own folder, in a `finally` or as its
+        // comment says. `temp-folder.ts` is where the tests' come from.
+        files: [
+          '.github/scripts/test-ceiling.ts',
+          'frontend/e2e/sustained-clip.ts',
+          'frontend/playwright.config.ts',
+          'frontend/scripts/db-publish.ts',
+          'frontend/scripts/ssh-key.ts',
+          'frontend/scripts/vps.ts',
+          'packages/engine/src/catalog/update.ts',
+          'packages/engine/src/rebuild/migrations.ts',
+          'packages/engine/test/global-setup.ts',
+          'packages/engine/test/temp-folder.ts',
+          'scripts/check-code-health.ts',
+          'scripts/verify-migrations.ts',
+        ],
+        rules: { 'temp/no-bare-mkdtemp': 'off' },
+      },
       {
         // The app: localStorage only through `openStorage()`, which owns
         // it. The tests and the stories read and clear it to check what a

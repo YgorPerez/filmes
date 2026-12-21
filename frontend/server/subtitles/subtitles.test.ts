@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -16,6 +15,7 @@ import { resource } from './opensubtitles-v3'
 import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
 import { translatedFile } from './translate'
 import { toVtt } from './vtt'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 const recorded = (name: string) =>
   readFileSync(
@@ -154,7 +154,7 @@ test('ten subtitles per language across matches keep the release and accessibili
 })
 
 test('a store from before map #2650 drops the OpenSubtitles.com files it kept for every Casa, their translations and their alignments, and keeps the rest', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'filmes-subtitles-'))
+  const folder = tempFolder('filmes-subtitles')
   const path = join(folder, 'subtitles.sqlite')
   const opensubtitles = madeSubtitleId('opensubtitles:4600003')
   const addon = madeSubtitleId('https://subs.test/1')
@@ -179,7 +179,6 @@ test('a store from before map #2650 drops the OpenSubtitles.com files it kept fo
     vi.unstubAllGlobals()
     forgetSubtitles()
     forgetSync()
-    rmSync(folder, { recursive: true, force: true })
   })
 
   forgetSubtitles(path)
@@ -195,14 +194,13 @@ test('a store from before map #2650 drops the OpenSubtitles.com files it kept fo
 
 /** A store on disk, as production's: the alignments are in the same file. */
 function storeOnDisk() {
-  const folder = mkdtempSync(join(tmpdir(), 'filmes-subtitles-'))
+  const folder = tempFolder('filmes-subtitles')
   const path = join(folder, 'subtitles.sqlite')
   onTestFinished(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     forgetSubtitles()
     forgetSync()
-    rmSync(folder, { recursive: true, force: true })
   })
   const open = () => {
     forgetSubtitles(path)
