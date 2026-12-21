@@ -24,7 +24,7 @@ vi.mock('@tanstack/react-start/server', async (original) => ({
   setResponseHeader: vi.fn<typeof setResponseHeader>(),
 }))
 import { Route as Page } from '#/routes/_owner/meu-gosto/excluir-conta'
-import { Auth } from './owners'
+import { Auth, accountsFromEngine } from './owners'
 import { withRequestScope } from './server-env'
 
 const ORIGIN = 'https://cinema.example'
@@ -33,8 +33,9 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-/** Vera signs in with Google: the app's environment, and her cookie. */
-async function veraLoggedIn(fixture: Fixture) {
+/** Vera signs in with Google: the app's environment, and her cookie.
+ * `pending`: she has not given the sign-up step (#2534). */
+async function veraLoggedIn(fixture: Fixture, { pending = false } = {}) {
   const databasePath = join(fixture.root, 'auth.sqlite')
   const env = {
     APP_ORIGIN: ORIGIN,
@@ -59,7 +60,7 @@ async function veraLoggedIn(fixture: Fixture) {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath,
-    accounts: consentingAccounts(engine),
+    accounts: pending ? accountsFromEngine(engine) : consentingAccounts(engine),
     fetch: async (input) =>
       (input instanceof Request ? input.url : input.toString()).endsWith(
         '/token',
@@ -161,6 +162,57 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
   expect(rows(databasePath, 'SELECT grant_id FROM oauth_grants')).toEqual([
     { grant_id: 'other' },
   ])
+})
+
+test('before the sign-up step, she still downloads her data and deletes her Conta (LGPD art. 18)', async () => {
+  const { fixture, cookie } = await veraLoggedIn(useFixture(), {
+    pending: true,
+  })
+  // The app's engine, built again on this fixture.
+  vi.resetModules()
+  const [owners, { serveMyData }, push, scope] = await Promise.all([
+    import('./owners'),
+    import('./imports'),
+    import('./push'),
+    import('./server-env'),
+  ])
+  const asHer = (path: string, init: RequestInit = {}) =>
+    new Request(`${ORIGIN}${path}`, {
+      ...init,
+      headers: { Cookie: cookie, Accept: 'text/html', Origin: ORIGIN },
+    })
+  const gate = async (path: string) =>
+    (
+      await scope.withRequestScope(() => owners.consentGate(asHer(path)))
+    )?.headers.get('Location') ?? null
+  const remove = async (confirm: string) =>
+    (
+      await scope.withRequestScope(() =>
+        push.serveAccountDeletion(asHer('/', { method: 'POST' }), confirm),
+      )
+    ).to
+
+  expect(
+    await scope.withRequestScope(() => owners.currentOwner(asHer('/'))),
+  ).toBeNull()
+  // The app goes to the step; her rights do not.
+  expect(await gate('/explorar')).toBe('/aceite?voltar=%2Fexplorar')
+  expect(await gate('/aceite/excluir-conta')).toBeNull()
+  // Back from the Google confirmation, Meu gosto's page is the step's.
+  expect(await gate('/meu-gosto/excluir-conta')).toBe('/aceite/excluir-conta')
+
+  const zip = await scope.withRequestScope(() =>
+    serveMyData(asHer('/meus-dados.zip')),
+  )
+  expect(zip.status).toBe(200)
+  expect(zip.headers.get('Content-Type')).toBe('application/zip')
+  expect(new Uint8Array(await zip.arrayBuffer()).slice(0, 2)).toEqual(
+    new Uint8Array([0x50, 0x4b]),
+  )
+
+  expect(await remove('Vera')).toBe('/aceite/excluir-conta?erro=handle')
+  expect(await remove('vera')).toBe('/entrar?conta=excluida')
+  expect(fixture.docs.exists('people/vera.md')).toBe(false)
 })
 
 test('a form from no login goes to the login', async () => {

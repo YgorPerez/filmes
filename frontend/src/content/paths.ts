@@ -391,6 +391,9 @@ export const guestImportSearch = (search: Record<string, unknown>) => ({
 
 /** "Excluir minha conta" (#606): the confirmation page. */
 export const ACCOUNT_DELETION_PAGE = '/meu-gosto/excluir-conta'
+/** The same page for a Conta that has not given the sign-up step (#2534):
+ * deleting is her right without accepting the Termos (LGPD art. 18). */
+export const CONSENT_DELETION_PAGE = '/aceite/excluir-conta'
 
 /** The login page's query after a deletion: it says the Conta is gone. */
 export const ACCOUNT_DELETED = 'conta=excluida'

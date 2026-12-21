@@ -45,6 +45,7 @@ import {
   accountOf,
   allowedRedirect,
   OAuthServer,
+  type AccountDirectory,
 } from './owners'
 import { connections, disconnect } from './connections'
 import {
@@ -325,23 +326,24 @@ describe('auth', () => {
     })
   })
 
-  describe('the sign-up step (#2534)', () => {
-    const accept = (
-      request: ReturnType<typeof setup>['request'],
-      cookie: string,
-      body: string,
-      origin = ORIGIN,
-    ) =>
-      request('/auth/aceite', {
-        method: 'POST',
-        headers: {
-          cookie,
-          origin,
-          'content-type': 'application/x-www-form-urlencoded',
-        },
-        body,
-      })
+  /** `/aceite`'s form, posted with `body` from `origin` (#2534). */
+  const accept = (
+    request: ReturnType<typeof setup>['request'],
+    cookie: string,
+    body: string,
+    origin = ORIGIN,
+  ) =>
+    request('/auth/aceite', {
+      method: 'POST',
+      headers: {
+        cookie,
+        origin,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    })
 
+  describe('the sign-up step (#2534)', () => {
     it('sends a new login to the step, and lets her in once she gives it', async () => {
       const { request, googleReturn, session, owner, auth, login } = setup({
         step: true,
@@ -384,6 +386,28 @@ describe('auth', () => {
     it('refuses the MCP connector until she gives the step on the site', async () => {
       const { connectorCode } = setup({ step: true })
       expect(await connectorCode()).toEqual({ error: 'access_denied' })
+    })
+  })
+
+  describe('the sign-up step and her data rights (LGPD art. 18)', () => {
+    it('confirms the deletion of her Conta before she gives the step, and nothing else', async () => {
+      const { request, login, session, auth } = setup({ step: true })
+      const cookie = session((await login())!)!
+      const headers = { cookie }
+      const asHer = new Request(ORIGIN, { headers })
+      expect(await auth.current(asHer)).toBeNull()
+      expect(await auth.rightsHolder(asHer)).toMatchObject({ person: 'bruno' })
+
+      const deletion = (await request(
+        '/auth/google?confirmar=conta&alvo=bruno',
+        { headers },
+      ))!
+      expect(deletion.status).toBe(200)
+      expect(await deletion.text()).toContain('excluir sua Conta')
+      const pin = (await request('/auth/google?confirmar=pin&alvo=bruno', {
+        headers,
+      }))!
+      expect(pin.headers.get('location')).toMatch(/^\/entrar\?recusa=expirou/)
     })
   })
 
@@ -1564,34 +1588,39 @@ describe('oauth-server', () => {
         origin: ORIGIN,
         google: this.google,
         database,
-        accounts: {
-          signIn: async ({ email }) => {
-            if (this.down) return null
-            if (this.claims.has(email)) return { kind: 'claim' }
-            if (this.limited.has(email)) return { kind: 'limited' }
-            const account = this.accounts.get(email) ?? `account-${email}`
-            this.accounts.set(email, account)
-            return {
-              kind: 'account',
-              account,
-              login: this.login(email),
-              created: true,
-              consentPending: false,
-            }
-          },
-          login: async (id) => {
-            this.meanwhile()
-            const email = [...this.accounts].find(([, a]) => a === id)?.[0]
-            return email && !this.gone.has(id) ? this.login(email) : null
-          },
-          idBySubject: async () => null,
-          idByEmail: async (email) => this.accounts.get(email) ?? null,
-          signUpsPerHour: async () => null,
-          consent: async () => null,
-          giveConsent: async () => false,
-        },
+        accounts: this.directory(),
         now,
       })
+    }
+
+    /** The accounts, as the fake Google's e-mails make them. */
+    private directory(): AccountDirectory {
+      return {
+        signIn: async ({ email }) => {
+          if (this.down) return null
+          if (this.claims.has(email)) return { kind: 'claim' }
+          if (this.limited.has(email)) return { kind: 'limited' }
+          const account = this.accounts.get(email) ?? `account-${email}`
+          this.accounts.set(email, account)
+          return {
+            kind: 'account',
+            account,
+            login: this.login(email),
+            created: true,
+            consentPending: false,
+          }
+        },
+        login: async (id) => {
+          this.meanwhile()
+          const email = [...this.accounts].find(([, a]) => a === id)?.[0]
+          return email && !this.gone.has(id) ? this.login(email) : null
+        },
+        idBySubject: async () => null,
+        idByEmail: async (email) => this.accounts.get(email) ?? null,
+        signUpsPerHour: async () => null,
+        consent: async () => null,
+        giveConsent: async () => false,
+      }
     }
 
     /** Her own Pessoa: the e-mail's local part. */

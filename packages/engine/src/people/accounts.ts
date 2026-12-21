@@ -1282,20 +1282,29 @@ const ownerCache = connectionCache<{
 
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
  * account that is not there, whose Pessoa is gone or not Dono, or that has
- * not given the sign-up step (#2534, `accountConsent`). */
-export const accountLogin = (id: string) =>
+ * not given the sign-up step (#2534, `accountConsent`). `beforeConsent`
+ * finds her even then, for the data-subject rights (LGPD art. 18): she
+ * downloads or deletes her data without accepting the Termos. */
+export const accountLogin = (
+  id: string,
+  options: { readonly beforeConsent?: boolean } = {},
+) =>
   Effect.gen(function* () {
-    const { cache, version, hit, account } = yield* readAccounts((db) => {
-      const state = ownerCache(db)
-      const cached = state.cache.get(id, state.version)
-      // Only a login that gave the sign-up step is cached (#2534).
-      const pending = !cached && (consentMissing(db, id)?.length ?? 0) > 0
-      return {
-        ...state,
-        hit: cached,
-        account: cached || pending ? null : accountById(db, id),
-      }
-    })
+    const { cache, version, hit, account, pending } = yield* readAccounts(
+      (db) => {
+        const state = ownerCache(db)
+        const cached = state.cache.get(id, state.version)
+        // Only a login that gave the sign-up step is cached (#2534).
+        const missing = !cached && (consentMissing(db, id)?.length ?? 0) > 0
+        const refused = missing && !options.beforeConsent
+        return {
+          ...state,
+          hit: cached,
+          pending: missing,
+          account: cached || refused ? null : accountById(db, id),
+        }
+      },
+    )
     const slug = hit?.login.person ?? account?.person
     const email = hit?.login.email ?? account?.email
     if (!slug || !email) return null
@@ -1312,7 +1321,7 @@ export const accountLogin = (id: string) =>
       Effect.orElseSucceed(() => null),
     )
     const login = person === null ? null : accountsLoginOf(person, email)
-    if (login) cache.set(id, version, { login: { ...login }, file })
+    if (login && !pending) cache.set(id, version, { login: { ...login }, file })
     return login
   })
 

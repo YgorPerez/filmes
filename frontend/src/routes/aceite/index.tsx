@@ -7,7 +7,7 @@ import { ConsentStep } from '#/ui/consent-step'
 // the Termos de Uso and the Política de Privacidade before the app is hers.
 // The server sends every page here until she does (`consentGate`). Outside
 // the app shell: nothing of it is hers yet.
-export const Route = createFileRoute('/aceite')({
+export const Route = createFileRoute('/aceite/')({
   validateSearch: (search) => ({
     voltar: loginBack(search.voltar),
     recusa: search.recusa === 'faltou' ? ('faltou' as const) : undefined,

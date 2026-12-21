@@ -58,6 +58,17 @@ describe('the sign-up step', () => {
     expect(await fixture.ok(accountLogin(vera.account))).toBeNull()
   })
 
+  test('her rights need no step: she is found for them, and still no one for the app', async () => {
+    const fixture = useFixture()
+    const lia = await signedUp(fixture, 'lia@example.org')
+
+    expect(
+      await fixture.ok(accountLogin(lia.account, { beforeConsent: true })),
+    ).toMatchObject({ person: 'lia', email: 'lia@example.org' })
+    // Finding her for her rights does not let the app in afterwards.
+    expect(await fixture.ok(accountLogin(lia.account))).toBeNull()
+  })
+
   test.each([
     [{ adult: false, terms: TERMS_VERSION }, 'adult_required'],
     [{ adult: true, terms: 0 }, 'terms_required'],

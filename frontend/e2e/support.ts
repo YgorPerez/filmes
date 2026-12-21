@@ -167,11 +167,16 @@ export async function addOwner(name: string, email: string) {
  * makes admin on its own copy, and Vera (`vera@example.org`), who is not. */
 export async function loginAs(page: Page, email: string) {
   await page.goto('/entrar')
+  await googleLogin(page, email)
+  await expect(page).toHaveURL(/\/$/)
+}
+
+/** From `/entrar`, the stand-in Google as `email`, past the sign-up step. */
+export async function googleLogin(page: Page, email: string) {
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()
   await pastSignUpStep(page)
-  await expect(page).toHaveURL(/\/$/)
 }
 
 /** Past the sign-up step (#2534) after the stand-in Google: on her first
