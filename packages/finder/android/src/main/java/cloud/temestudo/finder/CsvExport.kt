@@ -17,9 +17,11 @@ internal class CsvExport(val person: String, val format: String) {
             when {
                 status in 401..403 -> "denied"
                 file == null -> "interrupted"
-                file.opt("person") != person || file.opt("format") != format -> "denied"
+                file.opt("person") != person || (format != "zip" && file.opt("format") != format) -> "denied"
                 else -> {
-                    val bytes = file.getString("content").toByteArray()
+                    val content = file.getString("content")
+                    val bytes = if (format == "zip") android.util.Base64.decode(content, android.util.Base64.DEFAULT) else content.toByteArray()
+                    require(bytes.isNotEmpty())
                     open().use { it.write(bytes) }
                     return "saved"
                 }
@@ -40,9 +42,9 @@ internal class CsvPicker(private val worker: Executor) : BaseActivityEventListen
     fun choose(activity: Activity?, export: CsvExport, resolve: (String) -> Unit, fetch: () -> Pair<Int, String>) {
         if (activity == null || pending != null) return resolve("unavailable")
         val resolver = activity.contentResolver
-        val name = "filmes-${export.person}-${export.format}.csv"
+        val name = if (export.format == "zip") "finder-${export.person}.zip" else "filmes-${export.person}-${export.format}.csv"
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("text/csv").putExtra(Intent.EXTRA_TITLE, name)
+            .setType(if (export.format == "zip") "application/zip" else "text/csv").putExtra(Intent.EXTRA_TITLE, name)
         pending = { result ->
             val uri = result?.data
             if (uri == null) resolve("cancelled")

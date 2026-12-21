@@ -1,3 +1,4 @@
+import { VlcGuidance } from './vlc-guidance'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
@@ -91,6 +92,11 @@ import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
   audioSources,
+  sourceLabel,
+  sourceNumber,
+  type SourceDetail,
+  spokenLabel,
+  languageBase,
   playingDetails,
   playingSource,
   playingSourceLabel,
@@ -304,7 +310,13 @@ function trackLabel(track: { label?: string; language: string }) {
   }
 }
 
+type StyledChoice = {
+  manual?: StyledSubtitle | null
+  select: (track: StyledSubtitle | null) => void
+}
+
 function useStyledChoice(
+  { manual, select }: StyledChoice,
   video: HTMLVideoElement | null,
   source: Source,
   profile: FinderPlayerProps['profile'],
@@ -312,16 +324,13 @@ function useStyledChoice(
   const tracks = source.styledSubtitles
   const hint = audioHint(source)
   const [chosen, setChosen] = useState<number | null>(null)
-  const manual = useRef(false)
   function choose(index: number | null) {
-    manual.current = true
-    setChosen(index)
+    select(index === null ? null : (tracks?.[index] ?? null))
   }
   useEffect(() => {
-    if (!video || !tracks?.length) return
+    if (manual !== undefined || !video || !tracks?.length) return
     const audio = (video as { audioTracks?: EventTarget }).audioTracks
     const pick = () => {
-      if (manual.current) return
       const track = styledDefault(video, tracks, profile, hint)
       setChosen(track ? tracks.indexOf(track) : null)
     }
@@ -336,16 +345,160 @@ function useStyledChoice(
       audio?.removeEventListener('addtrack', pick)
       video.textTracks.removeEventListener('change', pick)
     }
-  }, [video, tracks, profile, hint])
+  }, [video, tracks, profile, hint, manual])
   const styled = tracks ?? []
   const languages = [profile.subtitleLanguage, ...profile.subtitleFallbacks]
-  return { styled, chosen, choose, languages }
+  const match =
+    manual &&
+    (styled.find((track) => track === manual) ??
+      styled.find(
+        (track) =>
+          languageBase(track.language) === languageBase(manual.language),
+      ))
+  return {
+    styled,
+    chosen:
+      manual === undefined ? chosen : match ? styled.indexOf(match) : null,
+    choose,
+    languages,
+  }
 }
 
-/** Áudio (#2049): the file's own tracks when the browser can switch them
- * (the Motor's remux, an HLS audio group); otherwise the source's audio and,
- * for each language it lacks, the best source that has it, which plays from
- * the same time with the same subtitle. */
+const audioStatus = {
+  pending: 'Testando…',
+  restricted: 'Bloqueada pelo provedor',
+  incompatible: 'Incompatível com o navegador',
+  unconfirmed: 'Áudio não confirmado',
+  missing: 'Indisponível',
+  playable: 'Reprodução confirmada',
+}
+
+function AudioFiles({
+  files,
+  language,
+  player,
+}: {
+  files: SourceDetail[]
+  language: string
+  player: PlayerControls
+}) {
+  const [open, setOpen] = useState(false)
+  const [manual, setManual] = useState<number>()
+  const name = spokenLabel([language])?.toLocaleLowerCase('pt-BR')
+  const row =
+    'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+  return (
+    <div className="ml-6 border-l border-line pl-1">
+      <button
+        type="button"
+        className={row}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {files.length === 1
+          ? '1 fonte indica '
+          : files.length + ' fontes indicam '}
+        {name}
+        <InlineIcon
+          name="chevron"
+          className={'size-5 shrink-0 ' + (open ? 'rotate-180' : '')}
+        />
+      </button>
+      {open &&
+        files.map((file) => {
+          const result = player.audioResults[file.next]
+          return (
+            <div key={file.fileId ?? file.next}>
+              <button
+                type="button"
+                disabled={result === 'restricted' || result === 'pending'}
+                onClick={() => {
+                  setManual(file.next)
+                  void player.chooseSource(file.next, language, 'only')
+                }}
+                className={row + ' flex-col items-start py-2 wrap-anywhere'}
+              >
+                <span>{sourceLabel(file)}</span>
+                {file.release && (
+                  <span className="line-clamp-2 text-caption text-fg-2">
+                    {file.release}
+                  </span>
+                )}
+                <span className="text-caption">
+                  {result ? audioStatus[result] : 'Não testada'}
+                </span>
+              </button>
+              {player.failure &&
+                player.selectedLanguage === language &&
+                manual === file.next &&
+                player.selectedSource === manual && (
+                  <button
+                    type="button"
+                    className={tap + ' min-h-11 px-4 underline'}
+                    onClick={() => {
+                      setManual(undefined)
+                      void player.chooseSource(file.next, language, 'others')
+                    }}
+                  >
+                    Tentar outras
+                  </button>
+                )}
+            </div>
+          )
+        })}
+    </div>
+  )
+}
+
+function audioAlternatives(
+  source: Source,
+  player: PlayerControls,
+  others: ReturnType<typeof audioSources>['others'],
+) {
+  const details = [...(source.sourceDetails ?? [])].sort(
+    (a, b) => a.next - b.next,
+  )
+  const playing =
+    source.fileId ?? details.find((d) => d.next === source.next)?.fileId
+  return others.flatMap((other) => {
+    const seen = new Set([playing ?? source.next])
+    const files = details.filter((file) => {
+      const id = file.fileId ?? file.next
+      if (
+        file.next === source.next ||
+        seen.has(id) ||
+        !file.audio?.some((code) => languageBase(code) === other.language)
+      )
+        return false
+      seen.add(id)
+      return true
+    })
+    if (!files.length) return []
+    const first = files.find(
+      (file) => player.audioResults[file.next] !== 'restricted',
+    )
+    const opening =
+      player.pending &&
+      player.selectedLanguage === other.language &&
+      files.find((file) => file.next === player.selectedSource)
+    return [
+      {
+        language: other.language,
+        first,
+        value: 'source:' + other.language,
+        label: first ? other.label : '',
+        details: (
+          <AudioFiles files={files} language={other.language} player={player} />
+        ),
+        note: opening
+          ? 'Abrindo ' + sourceLabel(opening)
+          : first && sourceLabel(first),
+      },
+    ]
+  })
+}
+
+/** Áudio (#2049): the file's tracks and the alternatives for each missing language. */
 function useAudioGroup(
   video: HTMLVideoElement | null,
   source: Source,
@@ -355,50 +508,62 @@ function useAudioGroup(
   // The options carry only the track's id; its language comes from here.
   const listed = useMediaStore((s) => s.audioTrackList)
   const options = audio?.options ?? []
-  if (options.length > 1)
-    return {
-      label: 'Áudio',
-      value: audio?.value ?? '',
-      // Numbered, as the Android player numbers them (#2097).
-      choices: options.map(({ value }, index) => {
+  const native = options.length > 1
+  const { current, others } = audioSources(
+    source,
+    native ? listed.map((t) => t.language ?? '') : undefined,
+  )
+  const section =
+    player.audioResults[source.next] === 'playable'
+      ? sourceNumber(source.next) + ' · ' + audioStatus.playable
+      : undefined
+  const tracks = native
+    ? options.map(({ value }, index) => {
         const track = listed.find((t) => t.id === value)
         return {
           value,
+          section,
           label: audioTrackLabel({
             position: index + 1,
             language: track?.language,
             label: track?.label,
           }),
         }
-      }),
-      empty: '',
-      choose(value) {
+      })
+    : [
+        {
+          section,
+          value: 'current',
+          label: current ?? options[0]?.label ?? 'Áudio desta fonte',
+        },
+      ]
+  const alternatives = audioAlternatives(source, player, others)
+  return {
+    label: 'Áudio',
+    error:
+      player.selectedSource && player.failure
+        ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
+        : undefined,
+    value:
+      player.pending && player.selectedLanguage
+        ? 'source:' + player.selectedLanguage
+        : native
+          ? (audio?.value ?? '')
+          : 'current',
+    choices: [...tracks, ...alternatives],
+    empty: '',
+    choose(value) {
+      const other = alternatives.find((item) => item.value === value)
+      if (other?.first)
+        return void player.chooseSource(other.first.next, other.language)
+      player.vlc?.dismiss()
+      if (player.pending) player.stopRecovery(false)
+      if (native) {
         audio?.setValue(value)
-        // The subtitle rule follows the spoken language (web-player.ts); a
-        // list that does not announce the change still gets it.
         const list = (video as { audioTracks?: EventTarget } | null)
           ?.audioTracks
         list?.dispatchEvent(new Event('change'))
-      },
-    }
-  const { current, others } = audioSources(source)
-  return {
-    label: 'Áudio',
-    value: 'current',
-    choices: [
-      {
-        value: 'current',
-        label: current ?? options[0]?.label ?? 'Áudio desta fonte',
-      },
-      ...others.map((other) => ({
-        value: String(other.next),
-        label: other.label,
-        note: other.summary,
-      })),
-    ],
-    empty: '',
-    choose(value) {
-      if (value !== 'current') void player.chooseSource(Number(value))
+      }
     },
   }
 }
@@ -687,10 +852,129 @@ function Panel(props: PanelProps) {
     <PlayerPanel
       title={PANEL_TITLES[kind]}
       groups={{ tracks, speed: [speed], details: [] }[kind]}
-      busy={player.pending}
+      busy={player.pending && !player.selectedSource}
       onClose={onClose}
       footer={panelFooter(props, tracks)}
-    />
+    >
+      {kind === 'tracks' && player.vlc && (
+        <VlcOptions
+          options={player.vlc}
+          video={props.video}
+          styled={styled.styled[styled.chosen ?? -1]}
+        />
+      )}
+    </PlayerPanel>
+  )
+}
+
+function VlcOptions({
+  options,
+  video,
+  styled,
+}: {
+  styled?: StyledSubtitle
+  options: NonNullable<PlayerControls['vlc']>
+  video: HTMLVideoElement | null
+}) {
+  const [selected, select] = useState(0)
+  const [status, setStatus] = useState('')
+  const request = useRef<AbortController | null>(null)
+  const picker = useRef<HTMLSelectElement>(null)
+  useEffect(() => {
+    picker.current?.focus()
+    return () => request.current?.abort()
+  }, [])
+  const file = options.files[selected]
+  const [checking, setChecking] = useState(false)
+  const [resume, setResume] = useState(options.resume)
+  const read = options.resume
+  useEffect(() => {
+    if (!video) return
+    const update = () => setResume(read())
+    update()
+    video.addEventListener('timeupdate', update)
+    video.addEventListener('seeking', update)
+    video.textTracks.addEventListener('change', update)
+    return () => {
+      video.removeEventListener('timeupdate', update)
+      video.removeEventListener('seeking', update)
+      video.textTracks.removeEventListener('change', update)
+    }
+  }, [video, read])
+  const confirmed = styled
+    ? { position: resume.position, subtitles: styled.language }
+    : resume
+  async function open() {
+    if (!file || !video) return
+    setChecking(true)
+    setStatus('Conferindo acesso…')
+    const controller = new AbortController()
+    request.current = controller
+    const { href, message } = await options.verify(
+      file,
+      controller.signal,
+      confirmed,
+    )
+    if (controller.signal.aborted) return
+    setChecking(false)
+    if (message) return setStatus(message)
+    if (!href) {
+      select(0)
+      return setStatus(
+        'Acesso indisponível. Escolha outra fonte ou continue aqui.',
+      )
+    }
+    video.pause()
+    setStatus('Se o VLC não abriu, você pode continuar aqui.')
+    location.assign(href)
+  }
+  return (
+    <div className="grid gap-2 rounded-sm border border-line p-3 text-body-m">
+      {file ? (
+        <>
+          <p>
+            Áudio em {spokenLabel([options.language])} não confirmado. Talvez
+            você precise escolher a faixa no VLC.
+          </p>
+          <select
+            ref={picker}
+            aria-label="Fonte para o VLC"
+            className="min-h-11 w-full min-w-0 bg-raised"
+            disabled={checking}
+            value={selected}
+            onChange={(e) => {
+              select(Number(e.target.value))
+              setStatus('')
+            }}
+          >
+            {options.files.map((d, i) => (
+              <option key={d.fileId} value={i}>
+                {sourceLabel(d)}
+              </option>
+            ))}
+          </select>
+          <VlcGuidance resume={confirmed} />
+          <span role="status">{status}</span>
+          <button
+            type="button"
+            disabled={checking}
+            className={tap + ' min-h-11 bg-lifted'}
+            onClick={() => void open()}
+          >
+            Abrir no VLC
+          </button>
+        </>
+      ) : (
+        <p role="status">Nenhuma fonte disponível para abrir no VLC.</p>
+      )}
+      <button
+        type="button"
+        className={tap + ' min-h-11'}
+        onClick={options.dismiss}
+      >
+        Continuar aqui
+      </button>
+    </div>
   )
 }
 
@@ -698,6 +982,28 @@ function panelFooter(
   { kind, player, video, source, details, episode }: PanelProps,
   tracks: PanelGroup[],
 ) {
+  if (kind === 'tracks' && player.pending && player.selectedSource)
+    return (
+      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
+        <span role="status">{player.recovering}</span>
+        {player.endSearch && (
+          <button
+            type="button"
+            className={tap + ' min-h-11 px-2'}
+            onClick={player.endSearch}
+          >
+            Encerrar busca e ver opções
+          </button>
+        )}
+        <button
+          type="button"
+          className={tap + ' min-h-11 px-4 py-2'}
+          onClick={() => player.stopRecovery(false)}
+        >
+          Cancelar
+        </button>
+      </div>
+    )
   if (kind === 'tracks')
     return (
       <TracksFooter player={player} video={video} chosen={tracks[1]!.value} />
@@ -1293,6 +1599,7 @@ function useTurnToFullscreen(frame: HTMLElement | null) {
   const store = useMediaStore()
   const playing = useMediaStore((s) => s.started && !s.paused)
   const latest = useRef(playing)
+  const landscape = useRef(false)
   useEffect(() => {
     latest.current = playing
   }, [playing])
@@ -1326,9 +1633,13 @@ function useTurnToFullscreen(frame: HTMLElement | null) {
     document.addEventListener('keydown', escape)
     sideways.addEventListener('change', turned)
     // Fullscreen may resize the viewport before the media query changes.
+    landscape.current = window.innerWidth > window.innerHeight
     const resized = () => {
+      const wasLandscape = landscape.current
+      landscape.current = window.innerWidth > window.innerHeight
       if (
-        window.innerHeight < window.innerWidth ||
+        !wasLandscape ||
+        landscape.current ||
         !matchMedia('(pointer: coarse)').matches
       )
         return
@@ -1449,9 +1760,11 @@ function Media({
   player,
   episode,
   picture,
+  styledLanguage,
   attach,
 }: Pick<Props, 'source' | 'player' | 'episode'> & {
   picture: string
+  styledLanguage?: string
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined
 }) {
   const label = episode
@@ -1465,11 +1778,14 @@ function Media({
     player.cacheScope,
     Boolean(source.local && !source.file),
   )
+  const preview =
+    player.replacement?.source === source ? player.replacement : undefined
   const media = {
     className: 'absolute inset-0 size-full bg-subtitle-edge ' + picture,
-    'aria-label': label,
+    'aria-label': preview ? undefined : label,
     // The cues are drawn by `SubtitleCues`, in the Aparência da legenda.
     'data-own-cues': '',
+    'data-styled-language': styledLanguage,
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
@@ -1477,28 +1793,39 @@ function Media({
     src: hls ? source.url : undefined,
     ref: hls ? attach : committed,
     fallback: null,
-    onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
-      player.loaded(event.currentTarget),
-    onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
-      player.track(event.currentTarget),
-    onPlay: player.started,
-    onPlaying: player.recovered,
-    onPause: (event: { currentTarget: HTMLVideoElement }) =>
-      player.save(event.currentTarget),
-    onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
-      if (event.currentTarget.paused) player.save(event.currentTarget)
-    },
-    onEnded: (event: { currentTarget: HTMLVideoElement }) =>
-      player.end(event.currentTarget),
-    onSeeking: player.seeking,
-    onError: () => void player.play(source.next, true),
   }
+  const props = preview
+    ? {
+        ...media,
+        preload: 'auto' as const,
+        onCanPlay: (event: { currentTarget: HTMLVideoElement }) =>
+          preview.check(event.currentTarget),
+        onError: () => preview.check(),
+      }
+    : {
+        ...media,
+        onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
+          player.loaded(event.currentTarget),
+        onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
+          player.track(event.currentTarget),
+        onPlay: player.started,
+        onPlaying: player.recovered,
+        onPause: (event: { currentTarget: HTMLVideoElement }) =>
+          player.save(event.currentTarget),
+        onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
+          if (event.currentTarget.paused) player.save(event.currentTarget)
+        },
+        onEnded: (event: { currentTarget: HTMLVideoElement }) =>
+          player.end(event.currentTarget),
+        onSeeking: player.seeking,
+        onError: () => void player.play(source.next, true),
+      }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...media} />
+      <HlsJsVideo {...props} />
     </Suspense>
   ) : (
-    <Video {...media} />
+    <Video {...props} />
   )
 }
 
@@ -1730,7 +2057,7 @@ function Loading({
   step: string | null
   details: Props['details']
 }) {
-  const status = player.recovering || step
+  const status = (!player.selectedSource && player.recovering) || step
   if (status)
     return (
       <LoadingScreen
@@ -1808,7 +2135,7 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
       >
         Cancelar
       </button>
-      {(player.source?.sources.length ?? 0) > 1 && (
+      {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
         <button
           type="button"
           className={tap + ' px-4 py-2'}
@@ -1821,57 +2148,76 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
   )
 }
 
-function Skin(props: Props) {
+// During preload only the media resource is connected. Promotion changes
+// the ref, letting useVideo catch up with metadata on that same element.
+function preload() {
+  return undefined
+}
+function Skin(props: Props & StyledChoice) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
+  const preview = player.replacement?.source === source
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
-  const styled = useStyledChoice(video, source, props.profile)
+  const styled = useStyledChoice(props, video, source, props.profile)
+  const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
-  useEffect(() => reveal(frame), [frame])
+  useEffect(() => {
+    if (!preview) reveal(frame)
+  }, [frame, preview])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
       <Player>
         <Container
           ref={setFrame}
-          data-player
+          hidden={preview}
+          data-player={preview ? undefined : true}
           data-dim={playing || undefined}
           data-theme="dark"
           className={frameClass}
         >
-          <Media {...props} picture={picture.value} attach={ref} />
-          <Subtitles
-            video={video}
-            frame={frame}
-            subtitle={styled.styled[styled.chosen ?? -1]}
-            delay={player.subtitleDelay.value}
-            look={look}
-          />
-          <GoogleCast />
-          <Loading
-            player={player}
-            episode={props.episode}
-            local={Boolean(source.local)}
-            // A source swapped on its own, or a start over that saves
-            // nothing, is said before the step (#2092).
-            step={step && (source.note ? source.note + ' · ' + step : step)}
-            details={details}
-          />
-          <PlaybackControls
-            picture={picture}
+          <Media
             {...props}
-            frame={frame}
-            video={video}
-            styled={styled}
-            look={look}
-            tell={notice.tell}
+            picture={picture.value}
+            styledLanguage={language}
+            attach={preview ? preload : ref}
           />
-          <SwitchNotice text={notice.text} />
-          <Shortcuts />
-          <StatusAnnouncer />
+          {!preview && (
+            <>
+              <Subtitles
+                video={video}
+                frame={frame}
+                subtitle={styled.styled[styled.chosen ?? -1]}
+                delay={player.subtitleDelay.value}
+                look={look}
+              />
+              <GoogleCast />
+              <Loading
+                player={player}
+                episode={props.episode}
+                local={Boolean(source.local)}
+                // A source swapped on its own, or a start over that saves
+                // nothing, is said before the step (#2092).
+                step={step && (source.note ? source.note + ' · ' + step : step)}
+                details={details}
+              />
+              <PlaybackControls
+                picture={picture}
+                {...props}
+                frame={frame}
+                video={video}
+                styled={styled}
+                look={look}
+                tell={notice.tell}
+              />
+              <SwitchNotice text={notice.text} />
+              <Shortcuts />
+              <StatusAnnouncer />
+            </>
+          )}
         </Container>
       </Player>
     </I18nProvider>
@@ -1893,7 +2239,7 @@ function useSwitchNotice(source: Source, loading: boolean) {
     })
   const key = source.next + ' ' + source.url
   const [seen, setSeen] = useState(key)
-  // Each source mounts the player anew (film-watch keys it by its number):
+  // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
     source.replaced || source.skipped || source.chosen ? sourceNotice() : null,
@@ -2035,7 +2381,21 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source, details } = props
-  if (source) return <Skin {...props} source={source} />
+  const [manual, select] = useState<StyledSubtitle | null>()
+  if (source) {
+    const replacement = props.player.replacement
+    return (replacement ? [source, replacement.source] : [source]).map(
+      (item) => (
+        <Skin
+          manual={manual}
+          select={select}
+          key={item.fileId ?? item.next}
+          {...props}
+          source={item}
+        />
+      ),
+    )
+  }
   return (
     <div ref={reveal} data-theme="dark" className={frameClass}>
       <Loading

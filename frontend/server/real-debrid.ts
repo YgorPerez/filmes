@@ -1,4 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
+import { languageBase } from '@filmes/finder/source-details'
 import { rankedRecovery } from './ranked-recovery'
 import {
   preferFile,
@@ -293,11 +294,14 @@ function downloadedTorrents(rows: unknown) {
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   signal?: AbortSignal
   failures?: Map<string, string>
+  refresh?: boolean
   preparingOnly?: boolean
   step?: boolean
   links?: string[]
   blocked?: ReadonlySet<string>
   manual?: boolean
+  requestedAudio?: string
+  expectedFile?: string
   preferredFile?: string
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
@@ -305,10 +309,21 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
-  { resolution, failedFiles, manual }: SourceOptions,
+  {
+    resolution,
+    failedFiles,
+    manual,
+    requestedAudio,
+    expectedFile,
+  }: SourceOptions,
 ) {
   return (
     (!manual || source.next === media.from + 1) &&
+    (!expectedFile || playbackFile(source) === expectedFile) &&
+    (!requestedAudio ||
+      source.audio.some(
+        (tag) => languageBase(tag) === languageBase(requestedAudio),
+      )) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution) &&
     untried(source.next, media.from, failedFiles, playbackFile(source))
@@ -325,7 +340,12 @@ export async function torrentSources(
   from: readonly Addon[] = listed,
 ) {
   try {
-    const streams = await discover(media, AbortSignal.timeout(15000), from)
+    const streams = await discover(
+      media,
+      AbortSignal.timeout(15000),
+      from,
+      options.refresh,
+    )
     return { choices: numbered(rank(streams, { ...options, debrid: false })) }
   } catch (error) {
     return { error: reason(error) }
@@ -516,6 +536,8 @@ async function firstOpening(
       return { selected, url, linkId, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
+      if (options.manual && failure === 'file_restricted')
+        options.failures?.set(playbackFile(selected), failure)
       if (options.step)
         return advanceFile(
           selected,
@@ -540,7 +562,7 @@ async function rankedCandidates(
     : deadline
   const [streams, cached] = await Promise.all([
     // The public listing can have other waiters. Only cancel this play’s private work.
-    discover(media, deadline, from),
+    discover(media, deadline, from, options.refresh),
     held(key, signal),
   ])
   const choices = numbered(
@@ -552,6 +574,19 @@ async function rankedCandidates(
   const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
   preferFile(compatible, options.preferredFile, playbackFile)
   return { allowed, compatible, signal, cached }
+}
+
+export async function refreshAddon(
+  media: Media,
+  key: string,
+  options: SourceOptions,
+) {
+  try {
+    const { allowed } = await rankedCandidates(media, key, options, listed)
+    return { choices: allowed }
+  } catch (error) {
+    return { error: reason(error) }
+  }
 }
 
 export async function resolveAddon(

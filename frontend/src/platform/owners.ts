@@ -1557,7 +1557,7 @@ export class OAuthServer {
       db
         .prepare(
           `SELECT g.grant_id, g.client_id, g.email, g.account, g.scope,
-                g.resource, t.expires_at,
+                g.resource, g.created_at, t.expires_at,
                 EXISTS (SELECT 1 FROM json_each(c.redirect_uris) WHERE value = ?) AS chatgpt
               FROM oauth_tokens t JOIN oauth_grants g USING (grant_id)
               JOIN oauth_clients c USING (client_id)
@@ -1584,6 +1584,7 @@ export class OAuthServer {
         account: holder.account,
         owner: holder.owner,
         chatgpt: Number(row.chatgpt) === 1,
+        grantedAt: Number(row.created_at),
       },
     }
   }

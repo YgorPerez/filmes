@@ -5,7 +5,7 @@ import {
 } from '@filmes/finder/paired-download'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
-import type { playbackLinks } from '@filmes/finder/handoff'
+import type { playbackLinks, PlaybackResume } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
@@ -24,6 +24,7 @@ import {
   type Source,
   type Torrent,
 } from '@filmes/finder/web-player'
+import { VlcGuidance } from './vlc-guidance'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -244,7 +245,7 @@ export function FilmPlayer({
           }
         >
           <FinderPlayer
-            key={props.film + ':' + (source?.fileId ?? source?.next ?? 'busca')}
+            key={props.film}
             film={props.film}
             source={source}
             player={player}
@@ -548,7 +549,7 @@ function SourceFailure({
     )
   return (
     <>
-      {links && <PlayerHandoff links={links} />}
+      {links && <PlayerHandoff links={links} resume={failure.resume} />}
       {/* The hand-off already says it could not play. */}
       <FailureMessage message={message} episode={episode} alert={!links} />
       {/* The technical cause, so a screenshot says it (#2147). */}
@@ -690,10 +691,17 @@ function TorrentSources({
   )
 }
 
-function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
+function PlayerHandoff({
+  links,
+  resume,
+}: {
+  links: ReturnType<typeof playbackLinks>
+  resume?: PlaybackResume
+}) {
   return (
     <div id="player" className="flex flex-col gap-2">
       <p role="alert">Não foi possível reproduzir neste navegador.</p>
+      <VlcGuidance resume={resume} />
       <div className="flex flex-wrap gap-2">
         {links.map(({ label, href }) => (
           <AppLink
@@ -706,10 +714,6 @@ function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
           </AppLink>
         ))}
       </div>
-      <p className="text-caption text-fg-2">
-        O Finder mantém sua posição. O progresso no VLC não volta ao Finder. Se
-        o VLC não abrir, confira se está instalado.
-      </p>
     </div>
   )
 }
