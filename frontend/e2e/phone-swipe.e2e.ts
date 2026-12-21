@@ -25,6 +25,7 @@ import {
   pastTutorial,
   phoneSwipe,
   recommendNew,
+  expectTouchTarget,
   snap,
   sessionMenuButton,
   test,
@@ -229,8 +230,7 @@ async function practiceByButton(page: Page) {
       exact: true,
     })
     await expect(button).toBeInViewport({ ratio: 1 })
-    const box = await button.boundingBox()
-    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(48)
+    await expectTouchTarget(button)
     await snap(page, test.info(), 'reduced-' + name, dialog)
     await button.press('Enter')
   }
@@ -241,8 +241,7 @@ async function practiceByButton(page: Page) {
     await expect(dialog.getByRole('heading', { name: question })).toBeFocused()
     const button = dialog.getByRole('button', { name, exact: true })
     await expect(button).toBeInViewport({ ratio: 1 })
-    const box = await button.boundingBox()
-    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(48)
+    await expectTouchTarget(button)
     await snap(page, test.info(), 'reduced-' + name + '-button', dialog)
     await button.press('Enter')
   }

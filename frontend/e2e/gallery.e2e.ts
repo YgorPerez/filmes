@@ -20,6 +20,7 @@ import {
   ownName,
   reactHydrated,
   section,
+  sizeText,
   snap,
   tab,
   test,
@@ -1019,9 +1020,10 @@ test(
     const more = page.getByRole('button', { name: /^Mais filtros/ })
     await reactHydrated(more)
     for (const width of isMobile ? [390, 320] : [1280]) {
-      await page.setViewportSize({ width, height: 720 })
-      await page.evaluate(() => {
-        document.documentElement.style.fontSize = '150%'
+      await sizeText(page, width, 720, 150)
+      await info.attach('catalog-' + width, {
+        body: await card.ariaSnapshot(),
+        contentType: 'text/plain',
       })
       await expect(card).toBeVisible()
       for (const colorScheme of ['light', 'dark'] as const) {
