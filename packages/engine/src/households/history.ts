@@ -48,7 +48,13 @@ import { allowedShelves, shelves } from '../recommendation/shelves.ts'
 import { releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
-import { AccountAccess, Owner, requestToday, Run } from '../runtime/Run.ts'
+import {
+  AccountAccess,
+  Owner,
+  requestToday,
+  Run,
+  sharedRead,
+} from '../runtime/Run.ts'
 import {
   listSessions,
   OpeningTv,
@@ -938,9 +944,34 @@ const viewerSections = Effect.fnUntraced(function* (
   return { sections, pages: result.shelves }
 })
 
-/** The same eligible rows as the Casa, plus the page totals the site needs. */
+/** What of her document the home's rows read: all of it but where she
+ * stopped playing, which the TV writes every few seconds (#2632). */
+const tasteOf = (viewer: Person) => {
+  const { playbackPositions: _, playbackEvents: __, ...taste } = viewer
+  return digest(
+    JSON.stringify({ ...taste, playbackRatings: [...(taste.playbackRatings ?? [])] }),
+  )
+}
+
+/** The same eligible rows as the Casa, plus the page totals the site needs.
+ * One computation per Pessoa and day while her taste is the same (#2632):
+ * the loads that ask meanwhile wait for it, and a reload reads it back. */
 export const accountShelves = Effect.fnUntraced(function* (person: string) {
   const viewer = yield* resolvePerson(person)
+  const slug = viewer.slug
+  return yield* sharedRead(
+    'accountShelves',
+    [slug, tasteOf(viewer)],
+    accountRows(viewer),
+    {
+      scope: { catalog: true, sessions: true, others: [slug] },
+      perViewer: false,
+      clone: false,
+    },
+  )
+})
+
+const accountRows = Effect.fnUntraced(function* (viewer: Person) {
   const { sections, pages } = yield* viewerSections(viewer, [viewer.slug])
   return sections.map((row) => {
     const page = pages.find((p) => p.slug === row.slug)

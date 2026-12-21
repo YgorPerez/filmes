@@ -614,6 +614,10 @@ export interface CacheScope {
   readonly catalog?: boolean
   /** Person slugs whose documents/rows are read. */
   readonly people?: ReadonlyArray<string>
+  /** Person slugs whose data other than her own `people/<slug>` document is
+   * read (imports, social): a caller that keys her document by its content
+   * (#2632) is not invalidated by a write that changes only her playback. */
+  readonly others?: ReadonlyArray<string>
   /** Include the logged-in `Owner` slug in `people` when present. */
   readonly viewer?: boolean
   /** Session ids read, or `true` for all sessions. */
@@ -692,6 +696,7 @@ export class Sqlite extends Context.Service<
       let socialVersion = 0
       let sessionsVersion = 0
       const personVersions = new Map<string, number>()
+      const otherVersions = new Map<string, number>()
       const sessionVersions = new Map<string, number>()
       let lastIdentity: string | undefined
       let lastOwnStamp: string | undefined
@@ -716,6 +721,7 @@ export class Sqlite extends Context.Service<
         const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
         if (PERSON_HEADS.has(head) && slug) {
           bumpMap(personVersions, slug)
+          if (head !== 'people') bumpMap(otherVersions, slug)
           socialVersion += 1
         } else if (head === 'sessions' && slug) {
           bumpMap(sessionVersions, slug)
@@ -723,7 +729,10 @@ export class Sqlite extends Context.Service<
           socialVersion += 1
         } else if (SOCIAL_HEADS.has(head)) {
           socialVersion += 1
-          if (slug) bumpMap(personVersions, slug)
+          if (slug) {
+            bumpMap(personVersions, slug)
+            bumpMap(otherVersions, slug)
+          }
         } else if (head === CATALOG_FOLDER) {
           catalogVersion += 1
           globalVersion += 1
@@ -797,6 +806,10 @@ export class Sqlite extends Context.Service<
         if (scope.people && scope.people.length > 0) {
           const slugs = [...new Set(scope.people)].sort()
           out += `:p[${slugs.map((slug) => `${slug}=${personVersions.get(slug) ?? 0}`).join(',')}]`
+        }
+        if (scope.others && scope.others.length > 0) {
+          const slugs = [...new Set(scope.others)].sort()
+          out += `:o[${slugs.map((slug) => `${slug}=${otherVersions.get(slug) ?? 0}`).join(',')}]`
         }
         return out
       }
