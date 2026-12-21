@@ -17,8 +17,6 @@ export type Release = {
   /** The audio codec the release names (#2575): a browser may need to
    * convert Dolby audio, and cannot play DTS or TrueHD. */
   audioCodec?: AudioCodec
-  /** The site the addon found the torrent on (ThePirateBay, Comando...). */
-  site?: string
 }
 
 export type AudioCodec = 'TrueHD' | 'DTS' | 'E-AC-3' | 'AC-3' | 'Opus' | 'AAC'
@@ -77,10 +75,6 @@ function channelsOf(text: string) {
   if (counted) return { 2: '2.0', 6: '5.1', 8: '7.1' }[counted]
 }
 
-function siteOf(text: string) {
-  return /(?:⚙️|🔗|🔎)\s*([^\n]+?)\s*$/mu.exec(text)?.[1]
-}
-
 /** The release name: the first line of the addon's text, unless that line
  * is only its tags (MediaFusion's), then the file's name. */
 function releaseOf(about: string, filename?: string) {
@@ -106,6 +100,5 @@ export function releaseInfo(
     size: sizeOf(all),
     channels: channelsOf(all),
     audioCodec: audioCodecOf(all),
-    site: siteOf(about),
   }
 }

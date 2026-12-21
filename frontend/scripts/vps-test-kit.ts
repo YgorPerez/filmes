@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fakeFrontend, fakeVps } from './fake-vps.ts'
 import type {
+  AddonSettings,
   DataRepo,
   MediaFusionStores,
   SocialPart,
@@ -20,6 +21,17 @@ export const SHA_3 = 'ccccccc'
 /** The include that tells Nginx the app's port. */
 export const proxyTo = (port: number) =>
   `# 127.0.0.1:${port}\nproxy_pass http://filmes_${port};\n`
+
+/** The addon settings of the fixture, which a deploy brings unless a test
+ * says otherwise: hosts that never resolve and made-up indexers. */
+export const ADDON_FIXTURE: AddonSettings = {
+  FILMES_TORRENTIO_URL: 'https://torrentio.test/options=a%7Cb/',
+  FILMES_BRAZUCA_URL: 'https://brazuca.test/',
+  FILMES_MEDIAFUSION_PUBLIC_URL: 'https://mediafusion.test/public/',
+  FILMES_PROWLARR_INDEXERS: 'indexer-one indexer-two',
+  FILMES_COMET_SETTINGS: 'SCRAPE_FIXTURE=live',
+  FILMES_MEDIAFUSION_SETTINGS: 'SEARCH_FIXTURE=false\nOTHER_FIXTURE=true',
+}
 
 export function aVps() {
   const vps = fakeVps()
@@ -38,7 +50,12 @@ export function aVps() {
       {
         pushed = true,
         mediafusion,
-      }: { pushed?: boolean; mediafusion?: MediaFusionStores } = {},
+        addons = ADDON_FIXTURE,
+      }: {
+        pushed?: boolean
+        mediafusion?: MediaFusionStores
+        addons?: AddonSettings
+      } = {},
     ) => {
       const frontend = fakeFrontend(sha)
       if (pushed) vps.push(sha, frontend)
@@ -47,6 +64,7 @@ export function aVps() {
         sha,
         dataRepo,
         mediafusion,
+        addons,
         vps: vps.vps,
         paths: vps.paths,
         say,

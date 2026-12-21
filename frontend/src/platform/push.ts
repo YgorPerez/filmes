@@ -30,6 +30,7 @@ import {
 import {
   confirmation,
   currentOwner,
+  currentRightsHolder,
   type Owner,
   attemptLimit,
   type AttemptLimit,
@@ -64,6 +65,7 @@ import {
   type ClaimKeeperNotice,
   ACCOUNT_DELETED,
   ACCOUNT_DELETION_PAGE,
+  CONSENT_DELETION_PAGE,
   type AccountDeletionError,
   MY_DATA_PAGE,
 } from '#/content/paths'
@@ -657,15 +659,32 @@ export async function appAccountDeletion(owner: Owner) {
   return outcome.exitCode === 0 ? outcome.output : null
 }
 
-const back = (error: AccountDeletionError) =>
-  destination(`${ACCOUNT_DELETION_PAGE}?erro=${error}`)
+/** The page of Excluir minha conta, with `error`: the sign-up step's
+ * (#2534) for a Conta that has not given it. */
+const deletionPage = async (request: Request) => {
+  const page = (await currentOwner(request))
+    ? ACCOUNT_DELETION_PAGE
+    : CONSENT_DELETION_PAGE
+  return (error: AccountDeletionError) => destination(`${page}?erro=${error}`)
+}
 
+/** What goes for the Conta of `request`, with or without the sign-up step
+ * (#2534); undefined with no Conta logged in, null when this server cannot
+ * delete one. */
+export async function consentAccountDeletion(request: Request) {
+  const holder = await currentRightsHolder(request)
+  return holder ? appAccountDeletion(holder) : undefined
+}
+
+/** Excluir minha conta's form. Her right (LGPD art. 18): it runs before
+ * the sign-up step too (#2534). */
 export async function serveAccountDeletion(request: Request, confirm: string) {
-  const { owner, origin } = await identity(request)
-  const poster = authorize(request, owner, origin)
+  const owner = await currentRightsHolder(request)
+  const poster = authorize(request, owner, serverEnv().APP_ORIGIN)
   if (isResult(poster)) return poster
   const prompt = confirmation(request, 'conta', poster.person)
   if (prompt) return destination(prompt)
+  const back = await deletionPage(request)
   // The login found her Conta (`auth.ts`); the engine runs as it.
   const account = requestAccount()
   if (account === undefined) return back('indisponivel')

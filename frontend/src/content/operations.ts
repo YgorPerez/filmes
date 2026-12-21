@@ -28,7 +28,14 @@ export const readRestorePreview = createServerFn({ method: 'GET' })
   })
 
 /** What a form did. */
-const OPERATIONS_NOTICES = ['avaliando', 'repetindo', 'enviado'] as const
+const OPERATIONS_NOTICES = [
+  'avaliando',
+  'repetindo',
+  'enviado',
+  // A Casa let play, or stopped (#2610).
+  'liberada',
+  'bloqueada',
+] as const
 export type OperationsNotice = (typeof OPERATIONS_NOTICES)[number]
 export const isOperationsNotice = within(OPERATIONS_NOTICES)
 
@@ -82,6 +89,47 @@ export const readReplayJob = createServerFn({ method: 'GET' })
     const { appReplayJob } = await import('#/platform/operations')
     return appReplayJob()
   })
+
+/** Every Casa and whether it plays (#2610); null for anyone but an admin. */
+export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appPlaybackHouseholds } = await import('#/platform/operations')
+    return appPlaybackHouseholds()
+  })
+
+type PlaybackToggle = { household: string; enabled: boolean } | null
+
+/** The switch's fields: `casa` and `liberar` (`sim` or `nao`). */
+function playbackToggleOf(form: FormData): PlaybackToggle {
+  const household = form.get('casa')
+  const enabled = form.get('liberar')
+  return typeof household === 'string' &&
+    (enabled === 'sim' || enabled === 'nao')
+    ? { household, enabled: enabled === 'sim' }
+    : null
+}
+
+const playbackToggleMutation = createServerFn({ method: 'POST' })
+  .validator((data: PlaybackToggle) =>
+    data &&
+    typeof data.household === 'string' &&
+    typeof data.enabled === 'boolean'
+      ? { household: data.household, enabled: data.enabled }
+      : null,
+  )
+  .handler(async ({ data }) => {
+    const { servePlaybackToggle } = await import('#/platform/operations')
+    return servePlaybackToggle({ ...requestContext(), toggle: data })
+  })
+
+/** Where Operações' switch of a Casa's playback posts (#2610). */
+export const PLAYBACK_TOGGLE_PATH = '/operacoes/reproducao'
+export const playbackToggleSubmit = submit(
+  playbackToggleMutation,
+  playbackToggleOf,
+)
 
 /** The push banner of the Dono pages: the status while pushes keep failing,
  * for an admin; null for anyone else. */

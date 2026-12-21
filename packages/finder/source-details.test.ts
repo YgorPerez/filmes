@@ -12,7 +12,6 @@ const sourceDetails = [
     audio: ['pt-BR', 'en'],
     channels: '5.1',
     addons: ['torrentio'],
-    site: 'Comando',
   },
   {
     next: 2,
@@ -40,7 +39,7 @@ void test('Detalhes tells the source in play: picture, size, provider, release a
     playingDetails({ next: 1, sources: [1, 2], sourceDetails }),
     {
       picture: 'Fonte 1 · 1080p · H.264 · 2,8 GB',
-      provider: 'Torrentio · Comando',
+      provider: 'Torrentio',
       release: 'Interestelar.2014.1080p.BluRay.x264',
       audio: 'Português e Inglês 5.1',
     },

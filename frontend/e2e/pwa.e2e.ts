@@ -190,6 +190,7 @@ test.describe('client navigation', () => {
       await stalled.promise
       await route.continue()
     })
+    await reactHydrated(tab(page, 'Explorar'))
     const request = page.waitForRequest('**/_serverFn/**')
     await tab(page, 'Explorar').click()
     await request
@@ -220,6 +221,7 @@ test.describe('client navigation', () => {
       await route.continue()
     })
     try {
+      await reactHydrated(tab(page, 'Explorar'))
       const first = page.waitForRequest('**/_serverFn/**')
       await tab(page, 'Explorar').click()
       const initial = await first
@@ -407,6 +409,7 @@ test('a waiting worker respects other tabs, forms, playback, casting and saved e
   await page.goto('/voce')
   const other = await context.newPage()
   await other.goto('/explorar')
+  await reactHydrated(tab(other, 'Explorar'))
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready
     await navigator.serviceWorker.register('/sw.js?next', { scope: '/' })
