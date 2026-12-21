@@ -307,6 +307,20 @@ for (const episode of [true, false])
         route.abort('connectionrefused'),
       )
       const language = episode ? 'de' : 'fr'
+      const long = episode && !success
+      if (long)
+        await page.route('**/fixture.ass', (route) =>
+          route.fulfill({
+            contentType: 'text/plain',
+            body: [
+              '[Script Info]',
+              'ScriptType: v4.00+',
+              '[Events]',
+              'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+              'Dialogue: 0,0:36:59.00,0:37:03.00,Default,,0,0,0,,Bom dia!',
+            ].join('\n'),
+          }),
+        )
       const details = Array.from({ length: 7 }, (_, i) => ({
         next: i + 1,
         fileId: String(i + 1),
@@ -363,6 +377,11 @@ for (const episode of [true, false])
           json: {
             ...original,
             ...detail,
+            ...(long &&
+              !from && {
+                url: `http://localhost:${GOOGLE_PORT}/long.webm`,
+                styledSubtitles: [{ language: 'pt', url: '/fixture.ass' }],
+              }),
             sources: details.map((d) => d.next),
             sourceDetails: details,
             ...(from && {
@@ -386,13 +405,19 @@ for (const episode of [true, false])
       const video = page.getByLabel(
         episode ? 'Reprodução de T1E2' : 'Reprodução do filme',
       )
-      await video.evaluate(async (v: HTMLVideoElement) => {
-        await v.play()
-        v.pause()
-        v.currentTime = 32
-        v.dataset.original = 'yes'
-      })
+      // long.webm has 42 minutes of black frames, one keyframe every ten seconds.
+      await video.evaluate(
+        async (v: HTMLVideoElement, time) => {
+          await v.play()
+          v.pause()
+          v.currentTime = time
+          v.dataset.original = 'yes'
+        },
+        long ? 2220 : 32,
+      )
       await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+      if (long)
+        await page.getByRole('radio', { name: /Português.*com estilo/ }).click()
       await page
         .getByRole('radio', { name: episode ? /Alemão/ : /Francês/ })
         .click()
@@ -409,9 +434,31 @@ for (const episode of [true, false])
         await expect(
           panel.getByText(/Talvez você precise escolher a faixa/),
         ).toBeVisible()
-        await expect(
-          panel.getByText(/Se o VLC não retomar em 0:32/),
-        ).toBeVisible()
+        if (!long)
+          await expect(
+            panel.getByText(/Se o VLC não retomar em 0:32/),
+          ).toBeVisible()
+        else {
+          await expect(
+            panel.getByText(/retomar em 37:00.*selecione Português/),
+          ).toBeVisible()
+          await panel.getByRole('radio', { name: 'Sem legendas' }).click()
+          await video.evaluate((v: HTMLVideoElement) => {
+            v.currentTime = 2190
+          })
+          await expect(
+            panel.getByText(/retomar em 36:30.*desligue-a no VLC/),
+          ).toBeVisible()
+          await video.evaluate((v: HTMLVideoElement) => {
+            v.currentTime = 2220
+          })
+          await panel
+            .getByRole('radio', { name: /Português.*com estilo/ })
+            .click()
+          await expect(
+            panel.getByText(/retomar em 37:00.*selecione Português/),
+          ).toBeVisible()
+        }
         expect(checks).toEqual([])
         const open = panel.getByRole('button', { name: 'Abrir no VLC' })
         if (info.project.name === 'mobile') await open.tap()
@@ -433,5 +480,5 @@ for (const episode of [true, false])
       }
       expect(attempts).toEqual([2, 3, 4, 5, 6, 7])
       await expect(video).toHaveJSProperty('paused', true)
-      await expect(video).toHaveJSProperty('currentTime', 32)
+      await expect(video).toHaveJSProperty('currentTime', long ? 2220 : 32)
     })

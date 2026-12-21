@@ -450,58 +450,17 @@ function AudioFiles({
   )
 }
 
-/** Áudio (#2049): the file's tracks and the alternatives for each missing language. */
-function useAudioGroup(
-  video: HTMLVideoElement | null,
+function audioAlternatives(
   source: Source,
   player: PlayerControls,
-): PanelGroup {
-  const audio = useAudioTrackOptions({ formatTrack: trackLabel })
-  // The options carry only the track's id; its language comes from here.
-  const listed = useMediaStore((s) => s.audioTrackList)
-  const options = audio?.options ?? []
-  const native = options.length > 1
-  // A restricted file leaves the source menu but keeps its result here.
-  const [initial] = useState(source.sourceDetails)
-  const details = [...(source.sourceDetails ?? [])]
-  for (const file of initial ?? [])
-    if (
-      player.audioResults[file.next] === 'restricted' &&
-      !details.some((d) => d.next === file.next)
-    )
-      details.push(file)
-  details.sort((a, b) => a.next - b.next)
-  const { current, others } = audioSources(
-    { ...source, sourceDetails: details },
-    native ? listed.map((t) => t.language ?? '') : undefined,
+  others: ReturnType<typeof audioSources>['others'],
+) {
+  const details = [...(source.sourceDetails ?? [])].sort(
+    (a, b) => a.next - b.next,
   )
-  const section =
-    player.audioResults[source.next] === 'playable'
-      ? sourceNumber(source.next) + ' · ' + audioStatus.playable
-      : undefined
-  const tracks = native
-    ? options.map(({ value }, index) => {
-        const track = listed.find((t) => t.id === value)
-        return {
-          value,
-          section,
-          label: audioTrackLabel({
-            position: index + 1,
-            language: track?.language,
-            label: track?.label,
-          }),
-        }
-      })
-    : [
-        {
-          section,
-          value: 'current',
-          label: current ?? options[0]?.label ?? 'Áudio desta fonte',
-        },
-      ]
   const playing =
     source.fileId ?? details.find((d) => d.next === source.next)?.fileId
-  const alternatives = others.flatMap((other) => {
+  return others.flatMap((other) => {
     const seen = new Set([playing ?? source.next])
     const files = details.filter((file) => {
       const id = file.fileId ?? file.next
@@ -537,6 +496,48 @@ function useAudioGroup(
       },
     ]
   })
+}
+
+/** Áudio (#2049): the file's tracks and the alternatives for each missing language. */
+function useAudioGroup(
+  video: HTMLVideoElement | null,
+  source: Source,
+  player: PlayerControls,
+): PanelGroup {
+  const audio = useAudioTrackOptions({ formatTrack: trackLabel })
+  // The options carry only the track's id; its language comes from here.
+  const listed = useMediaStore((s) => s.audioTrackList)
+  const options = audio?.options ?? []
+  const native = options.length > 1
+  const { current, others } = audioSources(
+    source,
+    native ? listed.map((t) => t.language ?? '') : undefined,
+  )
+  const section =
+    player.audioResults[source.next] === 'playable'
+      ? sourceNumber(source.next) + ' · ' + audioStatus.playable
+      : undefined
+  const tracks = native
+    ? options.map(({ value }, index) => {
+        const track = listed.find((t) => t.id === value)
+        return {
+          value,
+          section,
+          label: audioTrackLabel({
+            position: index + 1,
+            language: track?.language,
+            label: track?.label,
+          }),
+        }
+      })
+    : [
+        {
+          section,
+          value: 'current',
+          label: current ?? options[0]?.label ?? 'Áudio desta fonte',
+        },
+      ]
+  const alternatives = audioAlternatives(source, player, others)
   return {
     label: 'Áudio',
     error:
@@ -856,7 +857,11 @@ function Panel(props: PanelProps) {
       footer={panelFooter(props, tracks)}
     >
       {kind === 'tracks' && player.vlc && (
-        <VlcOptions options={player.vlc} video={props.video} />
+        <VlcOptions
+          options={player.vlc}
+          video={props.video}
+          styled={styled.styled[styled.chosen ?? -1]}
+        />
       )}
     </PlayerPanel>
   )
@@ -865,7 +870,9 @@ function Panel(props: PanelProps) {
 function VlcOptions({
   options,
   video,
+  styled,
 }: {
+  styled?: StyledSubtitle
   options: NonNullable<PlayerControls['vlc']>
   video: HTMLVideoElement | null
 }) {
@@ -878,14 +885,39 @@ function VlcOptions({
     return () => request.current?.abort()
   }, [])
   const file = options.files[selected]
-  const checking = 'Conferindo acesso…'
+  const [checking, setChecking] = useState(false)
+  const [resume, setResume] = useState(options.resume)
+  const read = options.resume
+  useEffect(() => {
+    if (!video) return
+    const update = () => setResume(read())
+    update()
+    video.addEventListener('timeupdate', update)
+    video.addEventListener('seeking', update)
+    video.textTracks.addEventListener('change', update)
+    return () => {
+      video.removeEventListener('timeupdate', update)
+      video.removeEventListener('seeking', update)
+      video.textTracks.removeEventListener('change', update)
+    }
+  }, [video, read])
+  const confirmed = styled
+    ? { position: resume.position, subtitles: styled.language }
+    : resume
   async function open() {
     if (!file || !video) return
-    setStatus(checking)
+    setChecking(true)
+    setStatus('Conferindo acesso…')
     const controller = new AbortController()
     request.current = controller
-    const href = await options.verify(file, controller.signal)
+    const { href, message } = await options.verify(
+      file,
+      controller.signal,
+      confirmed,
+    )
     if (controller.signal.aborted) return
+    setChecking(false)
+    if (message) return setStatus(message)
     if (!href) {
       select(0)
       return setStatus(
@@ -908,7 +940,7 @@ function VlcOptions({
             ref={picker}
             aria-label="Fonte para o VLC"
             className="min-h-11 w-full min-w-0 bg-raised"
-            disabled={status === checking}
+            disabled={checking}
             value={selected}
             onChange={(e) => {
               select(Number(e.target.value))
@@ -921,11 +953,11 @@ function VlcOptions({
               </option>
             ))}
           </select>
-          <VlcGuidance resume={options.resume} />
+          <VlcGuidance resume={confirmed} />
           <span role="status">{status}</span>
           <button
             type="button"
-            disabled={status === checking}
+            disabled={checking}
             className={tap + ' min-h-11 bg-lifted'}
             onClick={() => void open()}
           >
@@ -1728,9 +1760,11 @@ function Media({
   player,
   episode,
   picture,
+  styledLanguage,
   attach,
 }: Pick<Props, 'source' | 'player' | 'episode'> & {
   picture: string
+  styledLanguage?: string
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined
 }) {
   const label = episode
@@ -1751,6 +1785,7 @@ function Media({
     'aria-label': preview ? undefined : label,
     // The cues are drawn by `SubtitleCues`, in the Aparência da legenda.
     'data-own-cues': '',
+    'data-styled-language': styledLanguage,
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
@@ -2125,6 +2160,7 @@ function Skin(props: Props & StyledChoice) {
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const styled = useStyledChoice(props, video, source, props.profile)
+  const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
@@ -2146,6 +2182,7 @@ function Skin(props: Props & StyledChoice) {
           <Media
             {...props}
             picture={picture.value}
+            styledLanguage={language}
             attach={preview ? preload : ref}
           />
           {!preview && (

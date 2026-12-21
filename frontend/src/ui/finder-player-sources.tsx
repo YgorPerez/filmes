@@ -92,8 +92,9 @@ export function SourceList({
   choose: (next: number) => void
 }) {
   const name = useId()
+  const available = new Set(source.sources)
   const groups = sourceGroups(
-    detailsOf(source).filter((file) => source.sources.includes(file.next)),
+    detailsOf(source).filter((file) => available.has(file.next)),
     source.next,
   )
   return (
