@@ -1471,6 +1471,70 @@ test('a browser that plays torrents gets only one its WebRTC peers can reach, an
   }
 })
 
+test('each torrent handed off to a browser says why it does not play there (#2639)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const webTracker = 'wss://tracker.webtorrent.dev/'
+  stubRealDebrid('fonte-reasons', undefined, [
+    {
+      name: 'Torrentio 1080p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker],
+      behaviorHints: { filename: 'Film.2021.1080p.x265.mkv' },
+    },
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'c'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker],
+      behaviorHints: { filename: 'Film.2021.720p.mp4' },
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+  }
+  type Listed = { torrents: { magnet: string; reason?: string }[] }
+  const reasons = async (answer: Response) => {
+    expect(answer.status).toBe(422)
+    const { torrents } = (await answer.json()) as Listed
+    return Object.fromEntries(
+      torrents.map((t) => [t.magnet.slice(20, 21), t.reason]),
+    )
+  }
+  // A browser that plays no torrent at all.
+  expect(await reasons(await post('resolver', request))).toEqual({
+    a: 'browser',
+    b: 'browser',
+    c: 'browser',
+  })
+  // One that does, once the two its peers reach did not open in it.
+  const web = {
+    ...request,
+    webTorrents: true,
+    capabilities: { video: ['H.264'], repackage: ['mkv'] },
+    step: true,
+  }
+  const failedFiles: string[] = []
+  let answer = await post('resolver', { ...web, failedFiles })
+  while (answer.status === 200 && failedFiles.length < 3) {
+    failedFiles.push(((await answer.json()) as { fileId: string }).fileId)
+    answer = await post('resolver', { ...web, failedFiles })
+  }
+  expect(failedFiles).toHaveLength(2)
+  expect(await reasons(answer)).toEqual({
+    a: 'peers',
+    b: 'format',
+    c: 'failed',
+  })
+  // An older client gets the list as it was.
+  const plain = await post('resolver', { ...request, browser: undefined })
+  expect(JSON.stringify(await plain.json())).not.toContain('reason')
+})
+
 test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'finder-tracker'

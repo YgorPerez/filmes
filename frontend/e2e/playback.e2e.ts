@@ -3075,6 +3075,75 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   expect(origins[0]).toBe(new URL(page.url()).origin)
 })
 
+test(
+  'a Fonte tapped on the torrent list tries in the player and says why it did not play (#2639)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const torrents = (chosen?: string) =>
+      [
+        'Maxton.Hall.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv',
+        'Maxton.Hall.S01E02.DUAL-AUDIO.GER-ENG.1080p.WEB.h264.mkv',
+        'Maxton.Hall.S01E02.720p.WEB.h264.mp4',
+      ].map((filename, i) => ({
+        next: i + 1,
+        magnet: 'magnet:?xt=urn:btih:' + String(i + 1).repeat(40),
+        resolution: i < 2 ? 1080 : 720,
+        seeds: 56 - i * 20,
+        audio: i < 2 ? ['de', 'en'] : [],
+        filename,
+        reason: chosen && i === 1 ? chosen : 'peers',
+      }))
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/api/tv/resolver', async (route) => {
+      const body = route.request().postDataJSON() as { manual?: boolean }
+      if (body.manual) await held
+      return route.fulfill({
+        status: 422,
+        json: {
+          error: 'torrent_only',
+          torrents: torrents(body.manual ? 'format' : undefined),
+        },
+      })
+    })
+    await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+      route.abort('connectionrefused'),
+    )
+    await page.goto('/filme/tt9000104')
+    const start = page.getByRole('button', {
+      name: /^(Assistir filme|Continuar de )/u,
+    })
+    await reactHydrated(start)
+    await start.click()
+    await page.getByText('Trocar fonte').click()
+    await snap(page, info, 'fonte-list', page.locator('#player'))
+    const fonte = page.getByRole('button', { name: /Fonte 2/ })
+    await expect(fonte).toContainText('áudio em alemão e inglês')
+    await expect(page.getByRole('button', { name: /Fonte 3/ })).toContainText(
+      'áudio não informado',
+    )
+    await expect(fonte).toContainText(
+      'Sem conexão com esta fonte pelo navegador',
+    )
+    await expect(
+      page.getByRole('link', { name: 'Abrir em app de torrent' }).nth(1),
+    ).toHaveAttribute('href', 'magnet:?xt=urn:btih:' + '2'.repeat(40))
+    // By keyboard as by touch: the Fonte is a button.
+    await fonte.focus()
+    await page.keyboard.press('Enter')
+    await expect(fonte).toHaveAttribute('aria-pressed', 'true')
+    await expect(fonte).toHaveAttribute('aria-busy', 'true')
+    await snap(page, info, 'fonte-loading', page.locator('#player'))
+    release()
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Fonte 2 ·' }),
+    ).toHaveText('Fonte 2 · Formato não suportado neste navegador')
+    await expect(fonte).not.toHaveAttribute('aria-busy', 'true')
+    await snap(page, info, 'fonte-failed', page.locator('#player'))
+  },
+)
+
 test('when the Casa’s debrid refuses, the web asks for independent sources and does not claim the Casa has none (#2568)', async ({
   page,
 }) => {
