@@ -15,11 +15,13 @@ type Session = {
   household: string
   approved?: Grant
   files?: Endpoint
+  fresh?: () => boolean
 }
 export type Endpoint = {
   id: string
   name: string
   listening?: boolean
+  fresh: () => boolean
   job?: Job
 }
 type Body = Record<string, unknown>
@@ -60,6 +62,9 @@ function current(endpoint: Endpoint) {
   return job
 }
 
+function listening(phone?: Endpoint): phone is Endpoint {
+  return !!phone?.listening && phone.fresh()
+}
 function available(
   sessions: Iterable<Session>,
   session: Session,
@@ -71,7 +76,7 @@ function available(
     if (
       other !== session &&
       other.household === session.household &&
-      phone?.listening &&
+      listening(phone) &&
       other.approved?.account === grant.account &&
       other.approved.active()
     ) {
@@ -117,21 +122,25 @@ function begin(
     tv: endpoint,
     phone,
     stage: formats.includes(kind) ? 'confirm' : 'select',
-    active: () => grant.active() && (!other || other.grant.active()),
+    active: () =>
+      endpoint.fresh() &&
+      phone.fresh() &&
+      grant.active() &&
+      (!other || other.grant.active()),
   }
   endpoint.job = job
   phone.job = job
-  return true
+  return {}
 }
 
-async function readFile(job: Job, grant: Grant, apply: boolean) {
+async function inspectFile(job: Job, grant: Grant, apply: boolean) {
   const { authorized, account, owner } = grant
   const person = owner.person
-  job.stage = apply ? 'applying' : 'reading'
+
   const content = uploads.get(job)
   const restore = job.kind === 'restore'
-  if (!restore && !content) return finish(job, 'failed')
-  const response = restore
+  if (!restore && !content) return null
+  return restore
     ? await accountZip(authorized, account, owner, {
         person,
         action: apply ? 'restore' : 'preview',
@@ -145,7 +154,13 @@ async function readFile(job: Job, grant: Grant, apply: boolean) {
         original: job.original,
         ...(job.mapping ? { mapping: job.mapping } : {}),
       })
-  if (!response.ok || !job.active()) return finish(job, 'failed')
+}
+
+async function readFile(job: Job, grant: Grant, apply: boolean) {
+  job.stage = apply ? 'applying' : 'reading'
+  const restore = job.kind === 'restore'
+  const response = await inspectFile(job, grant, apply)
+  if (!response?.ok || !job.active()) return finish(job, 'failed')
   const result = (await response.json()) as Body
   if (result.columns) {
     job.columns = result.columns
@@ -182,47 +197,91 @@ async function download(job: Job, grant: Grant) {
   return (await result.json()) as Body
 }
 
-async function advance(job: Job, endpoint: Endpoint, grant: Grant, body: Body) {
-  const { step } = body
-  const { stage, tv, phone } = job
+async function uploadFile(job: Job, grant: Grant, body: Body) {
   if (
-    step === 'cancel' &&
-    ['select', 'map', 'preview', 'confirm', 'save'].includes(stage)
-  ) {
-    finish(job, 'cancelled')
-  } else if (endpoint === phone && step === 'upload' && stage === 'select') {
-    if (
-      !Buffer.isBuffer(body.content) ||
-      body.content.length > MAX_UPLOAD_BYTES ||
-      typeof body.original !== 'string'
-    )
+    !Buffer.isBuffer(body.content) ||
+    body.content.length > MAX_UPLOAD_BYTES ||
+    typeof body.original !== 'string'
+  )
+    return false
+  while (uploads.size >= 10) {
+    const oldest = uploads.keys().next().value
+    if (!oldest || (oldest.stage !== 'map' && oldest.stage !== 'preview'))
       return false
-    while (uploads.size >= 10) {
-      const oldest = uploads.keys().next().value
-      if (!oldest || (oldest.stage !== 'map' && oldest.stage !== 'preview'))
-        return false
-      finish(oldest, 'failed')
-    }
-    uploads.set(job, body.content)
-    // An abandoned selection must not retain a private upload indefinitely.
-    setTimeout(() => uploads.delete(job), 300_000).unref()
-    job.original = body.original
-    await readFile(job, grant, false)
-  } else if (endpoint === tv && step === 'map' && stage === 'map') {
-    job.mapping = body.mapping
-    await readFile(job, grant, false)
-  } else if (endpoint === tv && step === 'confirm' && stage === 'preview') {
-    await readFile(job, grant, true)
-  } else if (endpoint === tv && step === 'confirm' && stage === 'confirm') {
-    job.stage = 'save'
-  } else if (endpoint === phone && step === 'download' && stage === 'save') {
-    return (await download(job, grant)) ?? {}
-  } else if (endpoint === phone && step === 'finish' && stage === 'saving') {
-    finish(job, body.saved === true ? 'done' : 'failed')
-  } else return false
+    finish(oldest, 'failed')
+  }
+  uploads.set(job, body.content)
+  // An abandoned selection must not retain a private upload indefinitely.
+  setTimeout(() => uploads.delete(job), 300_000).unref()
+  job.original = body.original
+  await readFile(job, grant, false)
+
   return {}
 }
 
+async function onPhone(job: Job, grant: Grant, body: Body) {
+  switch (job.stage) {
+    case 'select':
+      return body.step === 'upload' ? uploadFile(job, grant, body) : false
+    case 'save':
+      if (body.step !== 'download') return false
+      return (await download(job, grant)) ?? {}
+    case 'saving':
+      if (body.step !== 'finish') return false
+      finish(job, body.saved === true ? 'done' : 'failed')
+      return {}
+    default:
+      return false
+  }
+}
+async function onTv(job: Job, grant: Grant, body: Body) {
+  if (job.stage === 'map' && body.step === 'map') {
+    job.mapping = body.mapping
+    await readFile(job, grant, false)
+  } else if (body.step === 'confirm' && job.stage === 'preview') {
+    await readFile(job, grant, true)
+  } else if (body.step === 'confirm' && job.stage === 'confirm') {
+    job.stage = 'save'
+  } else return false
+  return {}
+}
+async function advance(job: Job, endpoint: Endpoint, grant: Grant, body: Body) {
+  if (
+    body.step === 'cancel' &&
+    ['select', 'map', 'preview', 'confirm', 'save'].includes(job.stage)
+  ) {
+    finish(job, 'cancelled')
+    return {}
+  }
+  if (['select', 'save', 'saving'].includes(job.stage))
+    return endpoint === job.phone && onPhone(job, grant, body)
+  return endpoint === job.tv && onTv(job, grant, body)
+}
+
+async function command(
+  endpoint: Endpoint,
+  phones: ReturnType<typeof available>,
+  grant: Grant,
+  body: Body,
+) {
+  const job = current(endpoint)
+  const { step } = body
+  if (step === 'status') return {}
+  if (['listen', 'begin', 'reset'].includes(String(step))) {
+    if (job && !terminal(job)) return false
+    if (step === 'begin') return begin(endpoint, phones, grant, body)
+    delete endpoint.job
+    endpoint.listening = step === 'listen'
+    return {}
+  }
+  if (!job || body.operation !== job.operation) return false
+  try {
+    return await advance(job, endpoint, grant, body)
+  } catch {
+    finish(job, 'failed')
+    return {}
+  }
+}
 export async function fileTransfer(
   sessions: Iterable<Session>,
   session: Session,
@@ -231,28 +290,15 @@ export async function fileTransfer(
   body: Body,
   proof: string,
 ) {
-  const endpoint: Endpoint = (session.files ??= { name, id: randomUUID() })
+  if (!session.fresh) return refused()
+  const endpoint: Endpoint = (session.files ??= {
+    name,
+    id: randomUUID(),
+    fresh: session.fresh,
+  })
   const phones = available(sessions, session, grant)
-  const job = current(endpoint)
-  const { step } = body
-  let file: Body | false = {}
-  if (step === 'listen' || step === 'begin' || step === 'reset') {
-    if (job && !terminal(job)) return refused()
-    if (step === 'begin') {
-      if (!begin(endpoint, phones, grant, body)) return refused()
-    } else {
-      delete endpoint.job
-      endpoint.listening = step === 'listen'
-    }
-  } else if (step !== 'status') {
-    if (!job || body.operation !== job.operation) return refused()
-    try {
-      file = await advance(job, endpoint, grant, body)
-    } catch {
-      finish(job, 'failed')
-    }
-    if (!file) return refused()
-  }
+  const file = await command(endpoint, phones, grant, body)
+  if (!file) return refused()
   if (!grant.active()) return refused()
   return Response.json(
     {

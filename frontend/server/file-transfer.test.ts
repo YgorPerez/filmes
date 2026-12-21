@@ -136,3 +136,30 @@ test('paired phone saves only a confirmed CSV or ZIP and returns the backup for 
   })
   expect((await tv.raw('confirm', fields)).status).toBe(403)
 })
+
+test('local CSV mapping is previewed on TV and cancellation consumes the selection', async () => {
+  const { tv } = await devices(useFixture())
+  const { operation } = await tv.act('begin', {
+    kind: 'import',
+    destination: 'local',
+  })
+  const csv = new Blob(['Obra,Dia,ID\nCais,2025-01-04,tt9028501\n'])
+  expect(
+    await tv.act('upload', { operation, original: 'seen.csv' }, csv),
+  ).toMatchObject({ stage: 'map', columns: ['Obra', 'Dia', 'ID'] })
+  expect(
+    await tv.act('map', {
+      operation,
+      mapping: {
+        tipo: 'vistos',
+        'col-titulo': 'Obra',
+        'col-data': 'Dia',
+        'col-imdb': 'ID',
+      },
+    }),
+  ).toMatchObject({ stage: 'preview', report: { source: 'csv' } })
+  expect(await tv.act('cancel', { operation })).toMatchObject({
+    stage: 'cancelled',
+  })
+  expect((await tv.raw('confirm', { operation })).status).toBe(403)
+})
