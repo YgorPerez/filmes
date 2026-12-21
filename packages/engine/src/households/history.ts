@@ -1000,7 +1000,7 @@ const viewerSections = Effect.fnUntraced(function* (
 
 /** What of her document the home's rows read: all of it but where she
  * stopped playing, which the TV writes every few seconds (#2632). */
-const tasteOf = (viewer: Person) => {
+const digestWithoutPlayback = (viewer: Person) => {
   const { playbackPositions: _, playbackEvents: __, ...taste } = viewer
   return digest(
     JSON.stringify({
@@ -1020,7 +1020,7 @@ export const accountShelves = Effect.fnUntraced(function* (person: string) {
   const slug = viewer.slug
   return yield* sharedRead(
     'accountShelves',
-    [slug, tasteOf(viewer)],
+    [slug, digestWithoutPlayback(viewer)],
     accountRows(viewer),
     {
       scope: {
