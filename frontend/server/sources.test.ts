@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { stremioAddon } from './addons/stremio'
-import { resolveAddon, torrentSources } from './real-debrid'
+import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
+import { playbackFile } from './playback-file'
 import { forgetAddonAnswers } from './sources'
 
 const recorded = (name: string) =>
@@ -754,3 +755,155 @@ test.each([0, 1])(
     expect([...failures.values()]).toEqual(['no_source'])
   },
 )
+
+// Sustainable quality in the requested language (#2575).
+type Listed = { name: string; title: string; file: string }
+const hashOf = (i: number) => String(i + 1).repeat(40)
+/** The order a browser on a Casa with Real-Debrid gets for these streams,
+ * by file name. */
+async function ranking(
+  streams: Listed[],
+  options: Parameters<typeof refreshAddon>[2],
+) {
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: streams.map(({ name, title, file }, i) => ({
+          name,
+          title,
+          infoHash: hashOf(i),
+          behaviorHints: { filename: file },
+        })),
+      }),
+    mediafusion: () => Response.json({ streams: [] }),
+  })
+  const listed = await refreshAddon(film, 'quality-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => c.filename)
+}
+
+test('German 720p comes before English 1080p when German is selected', async () => {
+  const order = await ranking(
+    [
+      { name: '1080p', title: 'Film 🇬🇧 👤 90', file: 'en-1080.mp4' },
+      { name: '720p', title: 'Film 🇩🇪 👤 3', file: 'de-720.mp4' },
+    ],
+    { ...pt, requestedAudio: 'de', browser: true },
+  )
+  expect(order).toEqual(['de-720.mp4', 'en-1080.mp4'])
+})
+
+const dolby = [
+  { name: '1080p', title: 'Film 🇩🇪 DD5.1 👤 40', file: 'de-1080-ac3.mkv' },
+  { name: '720p', title: 'Film 🇩🇪 AAC 👤 40', file: 'de-720.mp4' },
+  { name: '1080p', title: 'Film 🇩🇪 DTS-HD MA 👤 80', file: 'de-1080-dts.mkv' },
+]
+
+test('A browser that converts the audio and repackages MKV takes 1080p over direct 720p; one it cannot convert stays behind', async () => {
+  const converting = await ranking(dolby, {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+    capabilities: { repackage: ['mkv'], convertAudio: ['AC-3'] },
+  })
+  expect(converting).toEqual([
+    'de-1080-ac3.mkv',
+    'de-720.mp4',
+    'de-1080-dts.mkv',
+  ])
+  // An older browser says nothing it can do: the MP4 plays as it is.
+  const older = await ranking(dolby, {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+  })
+  expect(older[0]).toBe('de-720.mp4')
+})
+
+test('At equal quality, the file that plays as it is beats one the browser must convert, whatever the seeds', async () => {
+  const order = await ranking(
+    [
+      { name: '1080p', title: 'Film 🇩🇪 DD5.1 👤 500', file: 'de-ac3.mkv' },
+      { name: '1080p', title: 'Film 🇩🇪 AAC 👤 2', file: 'de-aac.mp4' },
+    ],
+    {
+      ...pt,
+      requestedAudio: 'de',
+      browser: true,
+      capabilities: { repackage: ['mkv'], convertAudio: ['AC-3'] },
+    },
+  )
+  expect(order).toEqual(['de-aac.mp4', 'de-ac3.mkv'])
+})
+
+/** What the device observed of the i-th stream of `ranking`. */
+const observedAt = (
+  seen: Record<number, { throughput?: number; peers?: number }>,
+) =>
+  new Map(
+    Object.entries(seen).map(([i, value]) => [
+      playbackFile({ hash: hashOf(Number(i)) }),
+      value,
+    ]),
+  )
+const german = { ...pt, requestedAudio: 'de', browser: true }
+
+test('Peers the device reached and the throughput it saw come before the seeds an addon advertises', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'no-peers.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 4', file: 'few-seeds.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 50', file: 'unknown.mp4' },
+  ]
+  // Without anything observed, the seeds decide.
+  expect(await ranking(streams, german)).toEqual([
+    'no-peers.mp4',
+    'unknown.mp4',
+    'few-seeds.mp4',
+  ])
+  const observed = observedAt({
+    0: { peers: 0 },
+    1: { peers: 3, throughput: 900_000 },
+  })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'few-seeds.mp4',
+    'unknown.mp4',
+    'no-peers.mp4',
+  ])
+})
+
+test('A 1080p the device cannot sustain gives way to 720p; a faster file wins a tie', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 300', file: 'slow-1080.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 90', file: 'slower-720.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 10', file: 'faster-720.mp4' },
+  ]
+  const observed = observedAt({
+    0: { throughput: 200_000, peers: 8 },
+    1: { throughput: 400_000 },
+    2: { throughput: 1_000_000 },
+  })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'faster-720.mp4',
+    'slower-720.mp4',
+    'slow-1080.mp4',
+  ])
+})
+
+test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby audio plays it as it is', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 90', file: 'hevc.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD5.1 👤 9', file: 'ac3.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc-720.mp4' },
+  ]
+  const phone = await ranking(streams, {
+    ...german,
+    capabilities: { video: ['H.264'] },
+  })
+  // Neither 1080p plays on it: HEVC it cannot decode, AC-3 it cannot convert.
+  expect(phone[0]).toBe('avc-720.mp4')
+  const desktop = await ranking(streams, {
+    ...german,
+    capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3'] },
+  })
+  expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
+})

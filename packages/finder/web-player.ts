@@ -27,6 +27,7 @@ import {
   type RecoveryAction,
 } from './playback-recovery'
 import { browserStorage, readMaxQuality } from './settings'
+import { Exhausted, raceSources } from './source-race'
 import {
   closeLocal,
   findLocalService,
@@ -1531,6 +1532,58 @@ function useSource(
         throw new PreviewFailure(result)
       }
     }
+    /** After a failed source, the next ones prepare side by side (#2575):
+     * the best ready starts, a worse one waits at most five seconds for a
+     * better one in its language, and losers are cancelled. Undefined when
+     * fewer than two remain or none opened: the server's own step goes on. */
+    async function prepareAlternatives(files: SourceDetail[]) {
+      if (files.length < 2 || !source || source.local || source.supplied) return
+      const wanted = props.profile.preferredAudioLanguage
+      const speaks = (d: SourceDetail) =>
+        Boolean(d.audio?.some((tag) => language(tag) === language(wanted)))
+      try {
+        const { value } = await raceSources({
+          candidates: files,
+          sameLanguage: (a, b) => speaks(a) === speaks(b),
+          signal: work.signal,
+          waiting: () => setRecovering(READY_WAIT),
+          prepare: async (d, signal) => {
+            const found = await engine.resolve(d.next - 1, quality, {
+              ...recovery,
+              signal: AbortSignal.any([signal, work.signal]),
+              manual: true,
+              expectedFile: d.fileId,
+              failedFiles: [...recovery.failedFiles],
+              links: [],
+              skipped: () => {},
+              trace: trace.begin('replacement'),
+            })
+            if (found.fileId && found.fileId !== d.fileId) throw new NoSource()
+            return found
+          },
+          fatal: (error) =>
+            error instanceof PlaybackProblem &&
+            !['no_source', 'preparing', 'file_restricted'].includes(error.code),
+          failed: (d, error) => {
+            recovery.exclude(
+              d.fileId!,
+              error instanceof PlaybackProblem ? error.code : 'no_source',
+            )
+            recovery.skipped()
+          },
+        })
+        return value
+      } catch (error) {
+        // A dropped connection goes back to the server's step, which retries.
+        const transient =
+          error instanceof PlaybackProblem &&
+          ['network_error', 'network_timeout', 'gateway_error'].includes(
+            error.code,
+          )
+        if (error instanceof Exhausted || transient) return
+        throw error
+      }
+    }
     async function search() {
       let details = [...(source?.sourceDetails ?? [])].sort(
         (a, b) => a.next - b.next,
@@ -1670,10 +1723,34 @@ function useSource(
           setRecovering('')
           offer()
         })
+      /** A file the automatic recovery may prepare: any language. */
+      function automaticAlternative(d: SourceDetail) {
+        return (
+          d.fileId !== undefined &&
+          d.next !== listing?.next &&
+          listing?.sources.includes(d.next) &&
+          (d.resolution ?? 0) <= cap &&
+          !failedFiles.current.has(d.fileId) &&
+          !blocked.current.has(d.fileId) &&
+          d.fileId !== playing
+        )
+      }
       function alternative() {
         return details.find(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
         )
+      }
+      if (mediaFailed && !manual && !mode && !requestedAudio) {
+        const seen = new Set<string>()
+        const prepared = await prepareAlternatives(
+          details.filter(
+            (d) =>
+              automaticAlternative(d) &&
+              !seen.has(d.fileId!) &&
+              seen.add(d.fileId!),
+          ),
+        )
+        if (prepared) return prepared
       }
       const skip =
         mode === 'others' || (requestedAudio && selected && !eligible(selected))
@@ -2042,6 +2119,29 @@ type RecoveryOptions = {
   trace: ResolverAttempt
 }
 
+/** What the loading screen says while a ready source waits for a better
+ * one (#2575). */
+const READY_WAIT =
+  'Uma fonte já está pronta. Esperando alguns segundos por uma melhor'
+
+const DECODED: [name: string, type: string, kind: 'video' | 'audio'][] = [
+  ['H.264', 'video/mp4; codecs="avc1.640028"', 'video'],
+  ['HEVC', 'video/mp4; codecs="hvc1.1.6.L120.90"', 'video'],
+  ['AV1', 'video/mp4; codecs="av01.0.08M.08"', 'video'],
+  ['AC-3', 'audio/mp4; codecs="ac-3"', 'audio'],
+  ['E-AC-3', 'audio/mp4; codecs="ec-3"', 'audio'],
+]
+/** What this browser decodes as it is (#2575): the resolver ranks a file it
+ * cannot decode behind one it can. Nothing to probe, nothing said. */
+function browserCapabilities() {
+  if (typeof document === 'undefined') return undefined
+  const probe = document.createElement('video')
+  const can = DECODED.filter(([, type]) => probe.canPlayType(type) !== '')
+  const of = (kind: 'video' | 'audio') =>
+    can.filter((d) => d[2] === kind).map(([name]) => name)
+  return { video: of('video'), audio: of('audio') }
+}
+
 /** The source to play from `from` on: from the server, as the browser plays
  * it or through the engine's remux; or, once the Casa turned out to play
  * only torrents and this computer has an engine, a torrent in it. */
@@ -2050,8 +2150,10 @@ function useLocalEngine(props: FilmPlayerProps) {
   const torrentOnly = useRef(false)
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
+  const [capabilities] = useState(browserCapabilities)
   const options = (maxResolution: number) => ({
     sources: true,
+    capabilities,
     audio: props.profile.preferredAudioLanguage,
     maxResolution,
     successor: props.episode ? true : undefined,
