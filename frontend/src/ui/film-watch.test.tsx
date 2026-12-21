@@ -9,6 +9,8 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { EpisodeMenu } from './finder-player-menu'
+import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer } from './film-watch'
 
 afterEach(() => {
@@ -563,6 +565,44 @@ it('ignores late media events after cancellation and a newer source choice', asy
   expect(result.current.replacement?.source.next).toBe(3)
   await act(async () => latest.check(document.createElement('video')))
   expect(result.current.source?.next).toBe(3)
+})
+
+it('browses seasons without advancing and only plays an available pick', async () => {
+  const user = userEvent.setup()
+  const advance = vi.fn<(id: string) => void>()
+  const close = vi.fn<() => void>()
+  const source = playerEpisodes(
+    [
+      { episode: 'one', season: 1, number: 1, code: 'T1E1', title: 'Início' },
+      { episode: 'two', season: 1, number: 2, code: 'T1E2', title: 'Verão' },
+      {
+        episode: 'three',
+        season: 2,
+        number: 1,
+        code: 'T2E1',
+        title: 'Inverno',
+      },
+    ],
+    2,
+    1,
+    (_, n) => n === 2,
+  )
+  render(<EpisodeMenu source={source} advance={advance} onClose={close} />)
+  expect(document.activeElement?.textContent).toContain('T2E1')
+  const selector = screen.getByRole('combobox', { name: 'Temporada' })
+  await user.selectOptions(selector, '1')
+  expect(screen.queryByText(/T2E1/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: /T1E1.*Indisponível/ }))
+  await user.selectOptions(selector, '2')
+  expect(screen.getByRole('button', { current: true }).textContent).toContain(
+    'T2E1',
+  )
+  await user.keyboard('{Escape}')
+  expect(close).toHaveBeenCalledOnce()
+  expect(advance).not.toHaveBeenCalled()
+  await user.selectOptions(selector, '1')
+  await user.click(screen.getByRole('button', { name: /T1E2/ }))
+  expect(advance).toHaveBeenCalledWith('two')
 })
 
 it.each(['showing', 'disabled'])(

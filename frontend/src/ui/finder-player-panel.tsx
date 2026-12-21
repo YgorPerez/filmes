@@ -158,7 +158,7 @@ export function Choices({
 }
 
 const round =
-  'grid size-11 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+  'grid size-12 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
 
 /** A phone held upright (the app's phone width, under 900px). */
 const PORTRAIT = '(orientation: portrait) and (max-width: 899px)'

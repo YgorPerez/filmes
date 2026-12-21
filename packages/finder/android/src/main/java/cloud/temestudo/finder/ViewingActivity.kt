@@ -114,7 +114,7 @@ open class ViewingActivity : Activity() {
     private var episode: EpisodePlayback? = null
     private var nextButton: Button? = null
     private lateinit var episodesButton: Button
-    private val seasonEpisodes get() = prepared?.data?.optJSONArray("seasonEpisodes")
+    private val playerEpisodes get() = prepared?.data?.let { it.optJSONArray("allEpisodes") ?: it.optJSONArray("seasonEpisodes") }
     /** Our controls over the title, the same on phone and TV (#1941). */
     private lateinit var overlay: PlayerControls
     /** "Pular resumo" and "Pular abertura" from the episode's Marcadores (#1946). */
@@ -136,7 +136,7 @@ open class ViewingActivity : Activity() {
         }
         nextButton?.visibility = if (controls.player != null && successor != null && !replacing) View.VISIBLE else View.GONE
         val episodes = download?.show != null ||
-            (controls.prepared != null && !replacing && (seasonEpisodes?.length() ?: 0) > 0)
+            (controls.prepared != null && !replacing && (playerEpisodes?.length() ?: 0) > 0)
         episodesButton.visibility = if (episodes) View.VISIBLE else View.GONE
     }
 
@@ -591,28 +591,42 @@ open class ViewingActivity : Activity() {
     private fun openEpisodes(title: String) {
         if (ended || replacing) return
         val choices = download?.let { downloadedEpisodes(it) } ?: onlineEpisodes()
-        if (choices.isEmpty()) return
+        val seasons = choices.keys.sorted()
+        val playing = seasons.indexOfFirst { season -> choices.getValue(season).any { it.selected } }
+        if (playing < 0) return
         nextEpisode.clear()
-        val section = PanelSection("episodes", title, choices)
-        overlay.openPanel(title, { listOf(section) }, section.key)
+        var index = playing
+        overlay.openPanel(title, {
+            val season = seasons[index]
+            buildList {
+                if (seasons.size > 1) {
+                    val picker = PanelStepper("Temporada $season", "‹", "›",
+                        { index = (index + seasons.size - 1) % seasons.size },
+                        { index = (index + 1) % seasons.size })
+                    add(PanelSection("season", title, stepper = picker))
+                }
+                add(PanelSection("episodes", title, choices.getValue(season)))
+            }
+        }, "episodes")
     }
 
-    private fun onlineEpisodes(): List<PanelChoice> {
-        val items = seasonEpisodes ?: return emptyList()
-        return List(items.length()) { index ->
-            val item = items.getJSONObject(index)
+    private fun onlineEpisodes(): Map<Int, List<PanelChoice>> {
+        val items = playerEpisodes ?: return emptyMap()
+        return List(items.length()) { items.getJSONObject(it) }.groupBy({ it.getInt("season") }) { item ->
             val current = item.getBoolean("current")
-            PanelChoice(item.getString("label"), current) {
+            val unavailable = item.optBoolean("unavailable")
+            val label = item.getString("label") + if (unavailable) " · Indisponível" else ""
+            PanelChoice(label, current, enabled = !unavailable) {
                 overlay.panel.close()
                 if (!current) play(titleId, item)
             }
         }
     }
 
-    private fun downloadedEpisodes(current: Download): List<PanelChoice> {
-        val library = store.libraryIfUnlocked(current.person) ?: return emptyList()
-        return library.filter { it.show == current.show && it.season == current.season }
-            .sortedBy { it.number }.map { item ->
+    private fun downloadedEpisodes(current: Download): Map<Int, List<PanelChoice>> {
+        val library = store.libraryIfUnlocked(current.person) ?: return emptyMap()
+        return library.filter { it.show == current.show }
+            .sortedBy { it.number }.groupBy({ it.season }) { item ->
                 val selected = item.id == current.id
                 PanelChoice(item.title, selected) {
                     overlay.panel.close()
@@ -1765,6 +1779,7 @@ open class ViewingActivity : Activity() {
                         null
                     }
                     data.put("nextEpisode", navigation?.optJSONObject("nextEpisode"))
+                    data.put("allEpisodes", navigation?.optJSONArray("allEpisodes"))
                     data.put("seasonEpisodes", navigation?.optJSONArray("seasonEpisodes"))
                 }
                 data

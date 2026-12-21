@@ -58,6 +58,19 @@ void test('the immediate catalog successor can cross seasons but a later source 
     title: 'Parte ' + number,
   }))
   const onlySecondSeason = (season: number) => season === 2
+  const { allEpisodes } = playerEpisodes(episodes, 1, 1, onlySecondSeason)
+  assert.deepEqual(
+    allEpisodes?.map(({ code, current, unavailable }) => [
+      code,
+      current,
+      unavailable,
+    ]),
+    [
+      ['T1E1', true, false],
+      ['T1E2', false, true],
+      ['T2E1', false, false],
+    ],
+  )
   assert.deepEqual(
     playerEpisodes(episodes, 1, 1, onlySecondSeason).nextEpisode,
     { ...episodes[2], missing: episodes[1] },

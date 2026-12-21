@@ -53,8 +53,7 @@ type Episode = {
   title: string
 }
 
-/** The resolver gives all three players the same rows. Only Próximo
- * episódio can cross into another season. */
+/** All clients browse the same catalog, with availability scoped to the Casa. */
 export function playerEpisodes(
   episodes: readonly Episode[],
   season: number,
@@ -68,17 +67,29 @@ export function playerEpisodes(
   const nextEpisode = episodes
     .slice(at + 1)
     .find((e) => e.season && e.number && available(e.season, e.number))
-  const seasonEpisodes = episodes.flatMap((e) => {
-    if (e.season !== season || !e.number || !e.code) return []
-    const current = e.number === number
-    if (!current && !available(season, e.number)) return []
-    return [{ ...e, label: e.code + ' · ' + e.title, current }]
+  const allEpisodes = episodes.flatMap((e, index) => {
+    if (!e.season || !e.number || !e.code) return []
+    const current = index === at
+    return [
+      {
+        ...e,
+        season: e.season,
+        label: e.code + ' · ' + e.title,
+        current,
+        unavailable: !current && !available(e.season, e.number),
+      },
+    ]
   })
+  // Older players start any row they receive here.
+  const seasonEpisodes = allEpisodes.flatMap(({ unavailable, ...item }) =>
+    !unavailable && item.season === season ? [item] : [],
+  )
   const immediate = episodes[at + 1]
   if (nextEpisode && immediate !== nextEpisode)
     return {
       nextEpisode: { ...nextEpisode, missing: immediate },
       seasonEpisodes,
+      allEpisodes,
     }
-  return { nextEpisode, seasonEpisodes }
+  return { nextEpisode, seasonEpisodes, allEpisodes }
 }
