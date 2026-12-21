@@ -1704,9 +1704,22 @@ open class ViewingActivity : Activity() {
                     media?.restore(it.getInt("position"))
                     checkpoint = PlaybackCheckpoint(it, retries)
                 }
+                if (found) handOver()
                 done(source)
             }
         }
+    }
+
+    /** Where Continuar no app (#2571) left the browser: its position, pause and subtitles off. */
+    private val handedOver by lazy { session.optJSONObject("resume") }
+    private var handedOverUsed = false
+
+    /** The browser's place, once, over the saved position, on the first source found. */
+    private fun handOver() {
+        val place = handedOver?.takeUnless { handedOverUsed } ?: return
+        handedOverUsed = true
+        media?.restore(place.optInt("position").coerceAtLeast(0), !place.optBoolean("paused"))
+        if (place.optBoolean("subtitlesOff")) media?.turnCaptionsOff()
     }
 
     /** A resolver request that failed, as the answer the screen reads: its code and HTTP status (#2147). */
