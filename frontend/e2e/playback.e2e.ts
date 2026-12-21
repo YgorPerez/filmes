@@ -4953,7 +4953,9 @@ for (const better of ['late', 'within'] as const)
   })
 
 /** The resolver answers Brazuca's file, then Torrentio's once the first
- * failed; every resolver request and play report is kept (#2576). */
+ * failed; every resolver request and play report is kept (#2576). Brazuca's
+ * file is not a video, so it fails before a frame on any runner; a playable
+ * clip with a dispatched error let a slow runner show its first frame. */
 async function reportedPlays(page: Page) {
   const asked: Record<string, unknown>[] = []
   const reports: Record<string, unknown>[] = []
@@ -4980,6 +4982,12 @@ async function reportedPlays(page: Page) {
       },
     })
   })
+  await page.route(
+    (url) =>
+      url.pathname === '/fixture.webm' && url.searchParams.get('file') === '1',
+    (route) =>
+      route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+  )
   await page.route('**/api/tv/desfecho', async (route) => {
     reports.push(route.request().postDataJSON() as Record<string, unknown>)
     return route.fulfill({ status: 204 })
@@ -4999,13 +5007,12 @@ test('Play tells the resolver only a coarse device class and network, and report
   await reactHydrated(start)
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
-  await expect(video).toHaveAttribute('src', /file=1/)
-  expect(asked[0].context).toEqual({ device: 'desktop', network: 'unknown' })
   // The first file breaks before a frame: Brazuca's attempt did not play.
-  await video.dispatchEvent('error')
   await expect(video).toHaveAttribute('src', /file=2/)
-  await expect.poll(() => reports.length).toBe(1)
-  await expect.poll(() => reports.length).toBe(2)
+  expect(asked[0].context).toEqual({ device: 'desktop', network: 'unknown' })
+  await expect
+    .poll(() => reports.map((r) => r.provider))
+    .toEqual(['brazuca', 'torrentio'])
   const [failed, played] = reports
   expect(failed).toMatchObject({
     provider: 'brazuca',

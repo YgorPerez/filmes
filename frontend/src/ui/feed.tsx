@@ -937,6 +937,10 @@ const SITE_FOOTER = { credits: 'Créditos das fontes' } as const
 /** The credits page's route (`routes/creditos.tsx`). */
 export const CREDITS_PATH = '/creditos'
 
+/** The third-party notices (`routes/creditos_.bibliotecas.tsx`, #2591),
+ * linked from the credits page. */
+export const NOTICES_PATH = '/creditos/bibliotecas'
+
 /** The page's column, so the footer shares its left edge: `page` the
  * 720px of the Session link's pages (#1037), `card` the 464px of
  * `/entrar`'s card. */
