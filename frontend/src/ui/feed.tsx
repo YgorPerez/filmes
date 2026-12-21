@@ -7,6 +7,7 @@ import {
   useState,
   type ComponentType,
 } from 'react'
+import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { publicListPath } from '#/content/session-request'
 import { historyWatchPath, watchPagePath } from '#/content/person-action'
 import type {
@@ -928,9 +929,16 @@ export function WriteupsList({
   )
 }
 
-const SITE_FOOTER = { credits: 'Créditos das fontes' } as const
+const SITE_FOOTER = {
+  credits: 'Créditos das fontes',
+  terms: 'Termos de uso',
+  privacy: 'Privacidade',
+} as const
 
-// The footer with the link to the sources' credits (#292), only where someone without the app's tabs lands: `/entrar`
+const FOOTER_LINK =
+  'inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink'
+
+// The footer with the links to the sources' credits (#292), the Termos de uso and the privacy policy (#2533), only where someone without the app's tabs lands: `/entrar`
 // and the Session link's pages (`/participar`, Como foi). In the app the link is a row of Você (#1537); the
 // attributions the sources ask for next to the data ("dados: JustWatch", "Fonte: Wikidata") stay where they are.
 
@@ -952,12 +960,17 @@ export function SiteFooter({
 }) {
   return (
     <footer className="mt-auto border-t border-rule">
-      <div className={`mx-auto px-2xl py-md text-meta ${WIDTHS[width]}`}>
-        <AppLink
-          href={CREDITS_PATH}
-          className="inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink"
-        >
+      <div
+        className={`mx-auto flex flex-wrap gap-x-xl px-2xl py-md text-meta ${WIDTHS[width]}`}
+      >
+        <AppLink href={CREDITS_PATH} className={FOOTER_LINK}>
           {SITE_FOOTER.credits}
+        </AppLink>
+        <AppLink href={TERMS_PATH} className={FOOTER_LINK}>
+          {SITE_FOOTER.terms}
+        </AppLink>
+        <AppLink href={PRIVACY_PATH} className={FOOTER_LINK}>
+          {SITE_FOOTER.privacy}
         </AppLink>
       </div>
     </footer>

@@ -126,7 +126,7 @@ Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Hist�
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:
-O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras. Nomeia o alvo [target] (`profile:beto`) e um motivo de uma lista fixa (spam, assédio, ódio, conteúdo sexual, spoiler, outro), com texto. Fica aberta até um admin a dispensar ou ocultar o alvo (#603).
+O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras. Nomeia o alvo [target] (`profile:beto`) e um motivo de uma lista fixa (spam, assédio, ódio, conteúdo sexual, spoiler, direito autoral, outro), com texto. Fica aberta até um admin a dispensar ou ocultar o alvo (#603).
 _Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
 
 **Bloqueio** [block, `block`]:
@@ -136,6 +136,9 @@ _Evitar_: silenciar, veto (é sobre filmes)
 **Oculto** [hidden, `hidden`]:
 O que um admin tirou de vista depois de uma Denúncia ou por conta própria, um item ou o Perfil inteiro, com quem, quando e por quê. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins. O Perfil Oculto leva junto todos os itens dela (#603).
 _Evitar_: apagado, removido
+
+**Termos de uso** [terms, `TERMS`]:
+As regras de quem usa o Finder, na página `/termos`, aberta sem login. Cada versão tem um número e a data em que passa a valer (`TERMS` em `frontend/src/content/terms.ts`), para o aceite guardar qual versão a Pessoa aceitou (#2533).
 
 ## Sessão
 

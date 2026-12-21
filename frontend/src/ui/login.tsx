@@ -35,6 +35,7 @@ import type {
 } from '@filmes/engine'
 import { shortDate } from './dates'
 import { AppLink } from './ds/button'
+import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
 import { ImportsFrame } from './imports'
@@ -185,6 +186,27 @@ function googleButtonLabel(refusal: LoginProps['refusal']) {
   return refusal === 'indisponivel' ? LOGIN.retry : LOGIN.google
 }
 
+const NOTE_LINK = 'text-fg underline underline-offset-3 hover:text-fg-2'
+
+/** The minimum age and the links to the Termos de uso and the privacy
+ * policy, at the card's foot (#2533). */
+function TermsNote() {
+  const note = LOGIN.terms
+  return (
+    <p className="text-caption text-pretty text-fg-2">
+      {note.lead}{' '}
+      <AppLink href={TERMS_PATH} className={NOTE_LINK}>
+        {note.terms}
+      </AppLink>{' '}
+      {note.and}{' '}
+      <AppLink href={PRIVACY_PATH} className={NOTE_LINK}>
+        {note.privacy}
+      </AppLink>
+      .
+    </p>
+  )
+}
+
 /** `deleted`: she just deleted her Conta (#606), and the page says so.
  * `back`: the title's page the login comes back to (#1175). */
 export function Login({ refusal, deleted = false, back }: LoginProps) {
@@ -236,6 +258,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
                 {LOGIN.access}
               </p>
             )}
+            <TermsNote />
           </div>
         </section>
       </main>
