@@ -1857,11 +1857,14 @@ async function expireContinuation(page: Page, film: string) {
   }, film)
 }
 
+/** Chrome on an Android phone. */
+const ANDROID_PHONE = {
+  userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
+  viewport: { width: 390, height: 844 },
+}
+
 test.describe('Android fallback', () => {
-  test.use({
-    userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
-    viewport: { width: 390, height: 844 },
-  })
+  test.use(ANDROID_PHONE)
   test('opens the intended film and keeps retry available without an installed app', async ({
     page,
     request,
@@ -1909,6 +1912,10 @@ test.describe('Android fallback', () => {
       page.getByRole('button', { name: 'Tentar novamente' }),
     ).toBeVisible()
   })
+})
+
+test.describe('Continuar no app', () => {
+  test.use(ANDROID_PHONE)
   test('offers Continuar no app on return to the browser, and a fresh hold once it expired', async ({
     page,
   }) => {
