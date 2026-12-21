@@ -1059,6 +1059,14 @@ export {
   type DeletedAccount,
   deleteMyAccount,
 } from './people/accounts.ts'
+export { TERMS } from './people/terms.ts'
+export {
+  type ConsentStep,
+  type AccountConsent,
+  accountConsent,
+  type GiveConsentInput,
+  giveConsent,
+} from './people/consent.ts'
 export {
   importLetterboxd,
   importLetterboxdRss,

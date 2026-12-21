@@ -1,5 +1,5 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { handleAuthRequest } from '#/platform/owners'
+import { consentGate, handleAuthRequest } from '#/platform/owners'
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
@@ -47,7 +47,22 @@ void ready.then(() => appUnseenSends().start())
 // which go back as `Server-Timing` (`platform/server-env.ts`, #888). A
 // link-preview bot sent to `/entrar` gets the default preview instead
 // (`platform/preview-bot.ts`, #2058), and an open page a visitor got may be
-// kept for 10 minutes (`platform/open-page.ts`, #2061).
+// kept for 10 minutes (`platform/open-page.ts`, #2061). A page asked by a
+// Conta that has not given the sign-up step goes to `/aceite` (#2534).
+/** The answer of the server's own routes, in order, or null for the app. */
+async function ownRoute(request: Request): Promise<Response | null> {
+  for (const route of [
+    handleAuthRequest,
+    handleTraktRequest,
+    handleMcpRequest,
+    consentGate,
+  ]) {
+    const response = await route(request)
+    if (response) return response
+  }
+  return null
+}
+
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -64,9 +79,7 @@ export default createServerEntry({
           withServerTiming(
             previewForBot(
               request,
-              (await handleAuthRequest(request)) ??
-                (await handleTraktRequest(request)) ??
-                (await handleMcpRequest(request)) ??
+              (await ownRoute(request)) ??
                 openPageResponse(await handler.fetch(request, ...rest)),
               serverEnv().APP_ORIGIN,
             ),

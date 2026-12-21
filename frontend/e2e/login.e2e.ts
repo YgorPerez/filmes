@@ -1,12 +1,13 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { openVia, reactHydrated, snap, youTab } from './support'
+import { openVia, reactHydrated, snap, youTab, pastSignUpStep } from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
 }
 
 test(

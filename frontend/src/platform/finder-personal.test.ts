@@ -21,13 +21,13 @@ import {
   personSeen,
   markEpisodes,
   personStats,
-  signIn,
   type Engine,
 } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
@@ -51,7 +51,7 @@ async function signedIn(
 ) {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
-  const done = await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const done = await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   if (done.exitCode !== 0 || done.output?.kind !== 'account')
     throw new Error('no account')
   const account = done.output.account
@@ -447,7 +447,7 @@ async function made(
 async function withLists(fixture: ReturnType<typeof useFixture>) {
   const { engine, account, ask, bearer } = await signedIn(fixture)
   const ana = await engine.run(
-    signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+    signedUp({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
   )
   if (ana.exitCode !== 0 || ana.output?.kind !== 'account')
     throw new Error('no account')
@@ -556,7 +556,7 @@ async function anaFollowed(
   account: string,
 ) {
   const signed = await engine.run(
-    signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+    signedUp({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
   )
   if (signed.exitCode !== 0 || signed.output?.kind !== 'account')
     throw new Error('no account')
@@ -853,7 +853,7 @@ async function moreWatches(
   ana: { account: string; owner: string },
 ) {
   const carla = await engine.run(
-    signIn({ sub: 'carla', email: 'carla@example.org', name: 'Carla' }),
+    signedUp({ sub: 'carla', email: 'carla@example.org', name: 'Carla' }),
   )
   if (carla.exitCode !== 0 || carla.output?.kind !== 'account')
     throw new Error('no account')

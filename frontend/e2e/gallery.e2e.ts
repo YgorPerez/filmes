@@ -24,6 +24,7 @@ import {
   snap,
   tab,
   test,
+  pastSignUpStep,
 } from './support'
 
 // The home can add two releases to the 120 films (#2459). Read them
@@ -264,6 +265,7 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(tab(page, 'Explorar')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Dar notas' })).toBeVisible()

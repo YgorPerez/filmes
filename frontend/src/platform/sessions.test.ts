@@ -1,4 +1,5 @@
 import { watch } from '../../../packages/engine/test/social/watch.ts'
+import { consentingAccounts } from '../../test/consent'
 import {
   describe,
   expect,
@@ -41,7 +42,6 @@ import {
   readHouseholdList,
   comment,
   publicComments,
-  signIn,
   type Engine,
   listCreate,
   listGet,
@@ -58,6 +58,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   parseSessionRequest,
   type SessionRequestForm,
@@ -82,7 +83,7 @@ import {
 import { Notes } from './operations'
 import { peopleFromEngine } from './people'
 import { createHash } from 'node:crypto'
-import { Auth, accountsFromEngine, type Owner, attemptLimit } from './owners'
+import { Auth, type Owner, attemptLimit } from './owners'
 import { appEngine, peopleDirectory } from './engine'
 import { Trakt, traktConnection } from './trakt'
 import {
@@ -1335,7 +1336,7 @@ describe('trakt', () => {
       clientId: 'google-test',
       clientSecret: 'google-secret-test',
       databasePath,
-      accounts: accountsFromEngine(engine),
+      accounts: consentingAccounts(engine),
       now: () => clock.now,
       fetch: async (input) =>
         (input instanceof Request ? input.url : input.toString()).endsWith(
@@ -2958,7 +2959,7 @@ describe('household-list', () => {
     name: string,
   ) => {
     const result = await fixture.ok(
-      signIn({ sub, email: `${sub}@example.org`, name }),
+      signedUp({ sub, email: `${sub}@example.org`, name }),
     )
     if (result.kind !== 'account') throw new Error('no account')
     return {
@@ -3138,7 +3139,7 @@ describe('lists', () => {
   /** A new Conta and her own Pessoa, as her first login makes them. */
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
     const result = await fixture.ok(
-      signIn({ sub, email: `${sub}@example.org`, name }),
+      signedUp({ sub, email: `${sub}@example.org`, name }),
     )
     if (result.kind !== 'account') throw new Error('no account')
     const as: RunOptions = {

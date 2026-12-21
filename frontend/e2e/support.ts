@@ -167,10 +167,31 @@ export async function addOwner(name: string, email: string) {
  * makes admin on its own copy, and Vera (`vera@example.org`), who is not. */
 export async function loginAs(page: Page, email: string) {
   await page.goto('/entrar')
+  await googleLogin(page, email)
+  await expect(page).toHaveURL(/\/$/)
+}
+
+/** From `/entrar`, the stand-in Google as `email`, past the sign-up step. */
+export async function googleLogin(page: Page, email: string) {
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await pastSignUpStep(page)
+}
+
+/** Past the sign-up step (#2534) after the stand-in Google: on her first
+ * login on this copy the app asks it, and every box is ticked; after it,
+ * the login goes on to the page it was going to. */
+export async function pastSignUpStep(page: Page) {
+  const { origin } = serverOf(test.info().file)
+  await page.waitForURL(
+    (url) => url.origin === origin && !url.pathname.startsWith('/auth/'),
+  )
+  if (new URL(page.url()).pathname !== '/aceite') return
+  await page.getByLabel('Tenho 18 anos ou mais.').check()
+  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.waitForURL((url) => url.pathname !== '/aceite')
 }
 
 /** A tab of the app shell (#987): Hoje, Explorar, Amigos or Você, at the
