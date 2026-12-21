@@ -42,9 +42,9 @@ function stub(
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
     asked.push(url.host + url.pathname)
-    if (url.host === 'torrentio.strem.fun') return reply.torrentio()
-    if (url.host.endsWith('baby-beamup.club')) return reply.brazuca()
-    if (url.host === 'mediafusion.elfhosted.com') return reply.mediafusion()
+    if (url.host === 'torrentio.test') return reply.torrentio()
+    if (url.host.endsWith('brazuca.test')) return reply.brazuca()
+    if (url.host === 'mediafusion.test') return reply.mediafusion()
     expect(url.host).toBe('api.real-debrid.com')
     if (url.pathname.endsWith('/torrents'))
       return Response.json(held.map((hash) => ({ hash, status: 'downloaded' })))
@@ -125,7 +125,7 @@ test('a single ranked language can still be ambiguous for subtitle selection', a
   )
   stub({ torrentio: () => Response.json({ streams }) })
   const result = await torrentSources(film, pt, [
-    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+    stremioAddon('torrentio', 'https://torrentio.test/'),
   ])
   const languages = streams.map(({ infoHash }) => {
     const source = result.choices?.find((choice) => choice.hash === infoHash)
@@ -221,9 +221,7 @@ test('The chosen source goes to Real-Debrid, and the next one skips the sources 
   expect(second).toMatchObject({ next: 2 })
   expect(asked.filter((a) => a.startsWith('magnet:'))).toHaveLength(2)
   // Each addon was asked once: the second resolution read the cache.
-  expect(asked.filter((a) => a.startsWith('torrentio.strem.fun')).length).toBe(
-    1,
-  )
+  expect(asked.filter((a) => a.startsWith('torrentio.test')).length).toBe(1)
 })
 
 test('A failing or throttled addon leaves the others; only all failing fails the list', async () => {
@@ -268,8 +266,8 @@ test('Two addons listing one torrent make one source, with the higher seed count
       }),
   })
   const found = await torrentSources(film, pt, [
-    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
-    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
   ])
   expect(found).toEqual({
     choices: [
@@ -295,13 +293,9 @@ test('An episode asks the series path of every addon', async () => {
     pt,
   )
   expect(asked.sort()).toEqual([
-    '94c8cb9f702d-brazuca-torrents.baby-beamup.club/stream/series/tt9050701:1:2.json',
-    expect.stringMatching(
-      /^mediafusion\.elfhosted\.com\/D-\w[\w-]+\/stream\/series\/tt9050701:1:2\.json$/,
-    ),
-    expect.stringMatching(
-      /^torrentio\.strem\.fun\/providers=.*comando.*\/stream\/series\/tt9050701:1:2\.json$/,
-    ),
+    'brazuca.test/stream/series/tt9050701:1:2.json',
+    'mediafusion.test/public/stream/series/tt9050701:1:2.json',
+    'torrentio.test/stream/series/tt9050701:1:2.json',
   ])
 })
 
@@ -343,8 +337,8 @@ test('Each torrent keeps the public trackers its addons listed, merged across ad
       }),
   })
   const found = await torrentSources(film, { ...pt, torrents: true }, [
-    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
-    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
   ])
   expect(found.choices?.[0]).toMatchObject({
     hash,
@@ -393,8 +387,8 @@ test("A browser's secure WebSocket trackers and HTTPS web seeds stay apart from 
       }),
   })
   const found = await torrentSources(film, { ...pt, torrents: true }, [
-    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
-    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
   ])
   expect(found.choices?.[0]).toMatchObject({
     hash,
@@ -516,8 +510,8 @@ test('untagged duplicates count for English ranking but only named audio informs
     brazuca: pair(['Dublado', 'Unknown', 'English', 'Dual']),
   })
   const result = await torrentSources(film, { language: 'en' }, [
-    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
-    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
   ])
   expect(
     result.choices?.map((s) => [s.hash[0], s.audio, s.ambiguousAudio]),

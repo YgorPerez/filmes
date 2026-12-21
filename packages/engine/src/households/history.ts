@@ -80,6 +80,7 @@ import {
   requester,
   visible,
 } from './households.ts'
+import { playbackClosed, playbackGate } from './playback-gate.ts'
 import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
 import type { ClassIndRating } from '../catalog/credits.ts'
 import {
@@ -308,6 +309,7 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
     target,
     ...(deviceName && { deviceName }),
     ...profileList(h, all, locked, yield* requestToday, id),
+    playback: yield* playbackGate(h.slug),
   }
 })
 
@@ -555,6 +557,7 @@ const predictionOf = (film: RecommendedFilm, person: string) => {
 export const tvDebrid = Effect.fnUntraced(function* (token: string) {
   const { h, shared, locked } = yield* paired(token)
   if (shared || locked.size) return yield* denied()
+  if (!(yield* playbackGate(h.slug))) return yield* playbackClosed()
   return { debrid: yield* debridCredentialOf(h.slug) }
 })
 
@@ -570,6 +573,7 @@ export const playbackCredential = Effect.fnUntraced(function* (
   const mismatch = typeof token === 'string' ? invalid : denied
   const { h } = yield* playbackGroup(access, attendees, session, mismatch)
   if (h.slug !== household) return yield* denied()
+  if (!(yield* playbackGate(h.slug))) return yield* playbackClosed()
   return yield* debridCredentialOf(h.slug, h.rest.get('torrentio') ?? null)
 })
 

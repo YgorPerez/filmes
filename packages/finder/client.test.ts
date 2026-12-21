@@ -438,6 +438,20 @@ await test('a revoked phone still offers local playback before another account c
   })
 })
 
+await test('a Casa no admin let play comes home without playback; one that plays says nothing', async () => {
+  const profiles = [{ person: 'bruno', name: 'Bruno' }]
+  const home = (playback: boolean) =>
+    finderClient(async () => ({ household: 'casa', profiles, playback })).home()
+  assert.deepEqual(await home(false), {
+    kind: 'profiles',
+    household: 'casa',
+    profiles,
+    target: false,
+    playback: false,
+  })
+  assert.equal('playback' in (await home(true)), false)
+})
+
 await test('a viewer can find a show, get no matches or retry a failed search', async () => {
   const show = { id: 'tt9050701', title: 'Vila Serena', kind: 'show' }
   const client = finderClient(async (action, body) => {

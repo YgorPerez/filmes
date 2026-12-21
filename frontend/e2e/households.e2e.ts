@@ -14,6 +14,7 @@ import {
 import {
   callPresente,
   engineRun,
+  letPlay,
   expect,
   loginAs,
   loginAsBruno,
@@ -134,7 +135,8 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     section.getByRole('link', { name: 'Pegar a chave no TorBox' }),
   ).toBeVisible()
 
-  // Only a TV paired with the Casa gets the key back.
+  // Only a TV paired with the Casa gets the key back, once the Casa plays.
+  letPlay(slug)
   const tv = await engineRun((engine) =>
     engine.run(pairTv(slug), { owner: 'bruno' }),
   )

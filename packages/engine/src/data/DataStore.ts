@@ -231,6 +231,30 @@ const USERS_MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE accounts ADD COLUMN visibility_on TEXT;
   `,
+  // Reprodução liberada (#2610): the Casas an admin let play. The Casas
+  // that played before it stay on: one with a debrid key, or one a
+  // Pessoa's document records a playback position in (`household: <slug>`
+  // is only written there, in a flow mapping or a block). In the git store
+  // the documents are not here, so only the debrid key counts.
+  `
+  CREATE TABLE household_playback (
+    household TEXT PRIMARY KEY,
+    enabled_on TEXT NOT NULL
+  ) STRICT;
+  INSERT INTO household_playback (household, enabled_on)
+  SELECT household, date('now') FROM household_debrid;
+  INSERT OR IGNORE INTO household_playback (household, enabled_on)
+  SELECT slug, date('now') FROM (
+    SELECT substr(path, 12, length(path) - 14) AS slug
+    FROM documents WHERE path LIKE 'households/%.md'
+  )
+  WHERE EXISTS (
+    SELECT 1 FROM documents, (SELECT ',' AS ending UNION SELECT '}' UNION SELECT char(10))
+    WHERE path LIKE 'people/%.md'
+      AND instr(CAST(body AS TEXT), 'playback_positions:') > 0
+      AND instr(CAST(body AS TEXT), 'household: ' || slug || ending) > 0
+  );
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
