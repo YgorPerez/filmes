@@ -1,3 +1,4 @@
+import { downloadExchange } from './paired-download'
 import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
@@ -105,6 +106,8 @@ import {
   deleteHousehold,
   householdHistory,
   householdTvs,
+  pairedDevices,
+  groupMembers,
   type TvDevice,
   type TvViewer,
   pairTv,
@@ -3071,6 +3074,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
+  baixar: pairedDownload,
   transmitir: casting,
   episodios: async (engine, token, { person, show, season }) =>
     typeof person === 'string' &&
@@ -3506,6 +3510,7 @@ const PERSONAL_PLAY: Readonly<
     ) => Promise<Response>
   >
 > = {
+  baixar: pairedDownload,
   transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
@@ -4453,6 +4458,16 @@ async function sharedPlayback(request: Request, action: string) {
   if (!entry) return response({ error: 'unauthorized' }, 401)
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
+  if (action === 'baixar') {
+    const audience = sharedAudience(entry, body)
+    if (
+      !audience ||
+      typeof body.person !== 'string' ||
+      !audience.people.has(body.person)
+    )
+      return invalid()
+    return pairedDownload(appEngine(), entry.access, body)
+  }
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
   const { key, binding } = selection
@@ -4955,6 +4970,63 @@ function availableTitles(household: string, sources = configuredSources()) {
     return titles
   }
 }
+async function pairedDownload(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const { household, person, film, season } = body
+  if (typeof household !== 'string' || typeof person !== 'string')
+    return invalid()
+  const options = owner ? { owner: owner.person } : undefined
+  const access = await engine.run(
+    playbackCredential(household, [person], token, ''),
+    options,
+  )
+  if (access.exitCode !== 0) return forbidden()
+  let devices: TvDevice[]
+  let name: string
+  let receiver: string | undefined
+  if (token !== null) {
+    const group = await engine.run(groupMembers(token))
+    if (group.exitCode !== 0) return forbidden()
+    const member = group.output.members.find((m) => m.slug === person)
+    if (!member || group.output.h.slug !== household) return forbidden()
+    name = member.name
+    devices = pairedDevices(group.output.h)
+    if (typeof token === 'string') receiver = group.output.id
+  } else {
+    if (!owner || owner.person !== person) return forbidden()
+    const list = await engine.run(householdTvs(household), options)
+    if (list.exitCode !== 0) return forbidden()
+    devices = list.output
+    name = owner.name
+  }
+  const scope = { household, person, name, devices, receiver }
+  if (body.inbox === true) return downloadExchange(scope, body, [])
+  if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
+    return invalid()
+  const codes = new Set<string>()
+  if (positive(season)) {
+    const show = await engine.run(showEpisodes({ show: film }))
+    if (show.exitCode !== 0) return invalid()
+    for (const item of show.output.episodes)
+      if (
+        item.season === season &&
+        item.code &&
+        (!body.episodeId || item.episode === body.episodeId)
+      )
+        codes.add(item.code)
+  } else codes.add('')
+  const titles = await engine.run(
+    castTitles(household, [person], token, () => new Map([[film, codes]]), ''),
+    options,
+  )
+  if (titles.exitCode !== 0 || !titles.output.length) return invalid()
+  return downloadExchange(scope, body, titles.output)
+}
+
 async function casting(
   engine: Engine,
   token: string | null,

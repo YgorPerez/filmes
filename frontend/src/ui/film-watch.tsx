@@ -1,4 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  PairedDownload,
+  type DownloadPreview,
+} from '@filmes/finder/paired-download'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
@@ -271,6 +275,44 @@ export function FilmPlayer({
         household={props.household}
         episode={props.episode?.code}
         {...removal}
+      />
+      <PairedDownload
+        season={props.episode?.season}
+        key={JSON.stringify([
+          props.household,
+          props.person,
+          props.film,
+          props.episode?.episodeId,
+          props.shared?.session,
+        ])}
+        button={(label, run) => (
+          <Button variant="secondary" onClick={run}>
+            {label}
+          </Button>
+        )}
+        message={(text) => <p role="status">{text}</p>}
+        request={async (body) => {
+          const { household, person, film, episode, shared } = props
+          const result = await fetch(
+            (shared ? '/api/casa/' : '/api/tv/') + 'baixar',
+            {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                ...body,
+                household,
+                person,
+                film,
+                season: episode?.season,
+                episodeId: body.whole ? undefined : episode?.episodeId,
+                session: shared?.session,
+                attendees: shared?.viewers.map((v) => v.person),
+              }),
+            },
+          )
+          if (!result.ok) throw new Error('Phone unavailable')
+          return result.json() as Promise<DownloadPreview>
+        }}
       />
       {player.finished ? (
         <p role="status">Episódio visto.</p>

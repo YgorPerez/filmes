@@ -177,15 +177,19 @@ const signedIn = Effect.gen(function* () {
     return yield* engineError('invalid_usage', 'Entre para cuidar da TV.')
 })
 
-export const householdTvs = Effect.fnUntraced(function* (household: string) {
-  yield* signedIn
-  const h = yield* visible(household, yield* requester)
+export function pairedDevices(h: Household) {
   return [...tvGrants(h)].map(([id, { pairedOn, target, name }]): TvDevice => ({
     ...(name && { name }),
     ...(target ? { target } : {}),
     id,
     pairedOn,
   }))
+}
+
+export const householdTvs = Effect.fnUntraced(function* (household: string) {
+  yield* signedIn
+  const h = yield* visible(household, yield* requester)
+  return pairedDevices(h)
 })
 
 const issueDevice = Effect.fnUntraced(function* (

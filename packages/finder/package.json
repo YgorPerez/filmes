@@ -18,6 +18,7 @@
     "./screens": "./screens.tsx",
     "./web-discovery": "./web-discovery.tsx",
     "./live": "./live.ts",
+    "./paired-download": "./paired-download.tsx",
     "./casting": "./casting.tsx",
     "./handoff": "./handoff.ts",
     "./home": "./home.ts",
