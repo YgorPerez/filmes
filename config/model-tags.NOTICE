@@ -14,6 +14,9 @@ about it. The line's "input" names that text:
   for a film with no plot on the English Wikipedia. These lines follow the
   TMDB API terms of use. This product uses the TMDB API but is not endorsed
   or certified by TMDB.
+- null: a film with neither text. The line has no tags ("tags":{}) and
+  takes nothing from a third party; `merge` writes it so that `prepare`
+  does not fetch the film again (frontend/scripts/model-tags.ts).
 
 Changes: the source text is not kept. The file keeps only the tags and their
 weights, which the model derived from it under the rubric named on each line
