@@ -1,11 +1,13 @@
 // The Lançamentos (#641), over the build and the fixture's TMDB recordings
 // (`lancamentos-*-BR`, Today 2026-11-20): Pequenos Milagres in cinemas,
 // Deserto Branco coming, Ventania outside the Catálogo, and Guardiões: Hora
-// Final, the most popular, in cinemas by its Brazilian date (#1971). Read only.
+// Final, the most popular, in cinemas by its Brazilian date (#1971).
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import {
   expect,
+  addOwner,
+  loginAs,
   loginAsBruno,
   openVia,
   reactHydrated,
@@ -33,8 +35,13 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
   await expect(
     page
       .getByRole('region', { name: 'Chegando' })
-      .getByRole('link', { name: /Deserto Branco/ }),
+      .getByRole('link', { name: /^Deserto Branco/ }),
   ).toBeVisible()
+  const release = now.getByRole('link', {
+    name: /^Pequenos Milagres/,
+  })
+  await expect(release.getByText('Small Miracles')).toBeVisible()
+  await expect(release.getByText('12 nov')).toBeVisible()
   await snap(page, info, 'lancamentos')
 
   const search = page.getByRole('searchbox', { name: /Buscar pelo título/ })
@@ -71,7 +78,11 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
   await expect(page).toHaveURL(/\/lancamentos\?ordem=nota$/)
   await snap(page, info, 'lancamentos-nota')
 
-  await now.getByRole('link', { name: /Pequenos Milagres/ }).click()
+  await release.click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Abrir página' })
+    .click()
   await expect(page).toHaveURL(/\/filme\/tt9000601$/)
 })
 
@@ -97,7 +108,7 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   await expect(
     page
       .getByRole('region', { name: 'Chegando' })
-      .getByRole('link', { name: /Deserto Branco/ }),
+      .getByRole('link', { name: /^Deserto Branco/ }),
   ).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
@@ -113,7 +124,7 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   await page.goto('/lancamentos?onde=cinema')
   await expect(page).toHaveURL(/\/lancamentos\?onde=cinema$/)
   await expect(now.getByRole('listitem').first()).toBeVisible()
-  await expect(page.getByRole('link', { name: /Deserto Branco/ })).toHaveCount(
+  await expect(page.getByRole('link', { name: /^Deserto Branco/ })).toHaveCount(
     0,
   )
   await page.goto('/lancamentos?ordem=data')
@@ -138,4 +149,122 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
 
   const owner = await page.goto('/lancamentos')
   expect(owner?.headers()['cache-control']).toBe('private, no-store')
+})
+
+test(
+  'the release sheet closes back to its cover',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos')
+    const cover = page.getByRole('link', { name: /Pequenos Milagres/ })
+    await reactHydrated(cover)
+    await snap(page, info, 'grade')
+    await cover.click()
+    const sheet = page.getByRole('dialog', { name: 'Filme' })
+    await expect(sheet).toBeVisible()
+    await expect(page).toHaveURL(/\/lancamentos$/)
+    if (info.project.name === 'mobile') {
+      await expect
+        .poll(() =>
+          sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)),
+        )
+        .toBe(page.viewportSize()!.height)
+      expect(
+        await sheet.evaluate((el) => el.getBoundingClientRect().top),
+      ).toBeGreaterThan(0)
+    }
+    await expect(sheet.getByRole('button', { name: 'Quero ver' })).toBeVisible()
+    await snap(page, info, 'folha')
+    await page.keyboard.press('Escape')
+    await expect(cover).toBeFocused()
+  },
+)
+
+test('Já vi in the film sheet stamps the release', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Lia', 'lia@example.org')
+  await loginAs(page, 'lia@example.org')
+  await page.goto('/lancamentos')
+  const cover = page.getByRole('link', { name: /Pequenos Milagres/ })
+  await reactHydrated(cover)
+  await cover.click()
+  const sheet = page.getByRole('dialog', { name: 'Filme' })
+  await sheet.getByRole('button', { name: 'Já vi', exact: true }).click()
+  await expect(
+    sheet.getByRole('link', { name: 'Registrar que vi' }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(cover).toHaveAccessibleName(/Já vi/)
+})
+
+test('Quero ver and a Nota in the sheet update the release cover', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Nina', 'nina@example.org')
+  await loginAs(page, 'nina@example.org')
+  await page.goto('/lancamentos')
+  const cover = page.getByRole('link', { name: /^Deserto Branco/ })
+  const card = page.getByRole('listitem').filter({ has: cover })
+  await reactHydrated(cover)
+  await cover.click()
+  const sheet = page.getByRole('dialog', { name: 'Filme' })
+  await sheet.getByRole('button', { name: 'Quero ver' }).click()
+  await expect(sheet.getByRole('status')).toHaveText('Na sua lista para ver.')
+  await page.keyboard.press('Escape')
+  await expect(card.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await cover.click()
+  await sheet.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)
+  await page.reload()
+  await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)
+})
+
+test(
+  'an added film opens from its cover with only the sections it has',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos')
+    const cover = page.getByRole('link', {
+      name: /^Guardiões: Hora Final/,
+    })
+    await reactHydrated(cover)
+    await cover.click()
+    const sheet = page.getByRole('dialog', { name: 'Filme' })
+    await expect(sheet.getByText('Dana Whitfield')).toBeVisible()
+    await snap(page, info, 'added-sheet', sheet)
+    await expect(sheet.locator('#por-que')).toHaveCount(0)
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/filme\/tt9200601$/)
+    await expect(
+      page.getByRole('heading', { name: 'Guardiões: Hora Final', level: 1 }),
+    ).toBeVisible()
+    await expect(
+      page.getByText(/Os últimos guardiões de uma cidade/),
+    ).toBeVisible()
+    await expect(page.getByText('Dana Whitfield')).toBeVisible()
+    await expect(page.getByText(/2h11.*Ficção científica/)).toBeVisible()
+    await expect(page.locator('#por-que, a[href="#por-que"]')).toHaveCount(0)
+    await expect(
+      page.getByText(/0 votos|Ainda não sabemos o suficiente do seu gosto/),
+    ).toHaveCount(0)
+    await snap(page, info, 'added-page')
+  },
+)
+
+test('a visitor reads an added film without signing in', async ({ page }) => {
+  await page.goto('/lancamentos')
+  await page.goto('/filme/tt9200602')
+  await expect(
+    page.getByText('Uma astronauta perdida tenta voltar para casa.'),
+  ).toBeVisible()
+  await expect(page.getByText('Iris Okafor')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Entrar', exact: true }).first(),
+  ).toBeVisible()
 })

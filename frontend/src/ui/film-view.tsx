@@ -17,7 +17,15 @@ import type {
   PredictionBreakdown,
 } from '@filmes/engine'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
-import { useId, type ReactNode, useState, useContext, useEffect } from 'react'
+import {
+  useSyncExternalStore,
+  type MouseEvent as PageClick,
+  useId,
+  type ReactNode,
+  useState,
+  useContext,
+  useEffect,
+} from 'react'
 import { BILLBOARD, SESSION_SHEET } from './billboard-lines'
 import { InlineIcon, Icon, type IconName } from './ds/icons'
 import {
@@ -50,6 +58,7 @@ import {
   type FilmSection,
   SECTION_SCROLL,
   fichaOf,
+  hasWhy,
   sectionsOf,
   NAME_PAGE,
   FILM_LIST,
@@ -1106,6 +1115,28 @@ function LeadAction({
   )
 }
 
+const SEEN_TAP: Tap = {
+  key: 'seen',
+  kind: 'registrar',
+  label: 'Já vi',
+  icon: 'eye',
+}
+
+/** "Registrar que vi", the page's form of the watch, as one of the row's buttons. */
+const WATCH_TAP: Tap = {
+  key: 'watch',
+  href: WATCH_HREF,
+  label: FILM_ACTIONS.logWatch,
+  icon: 'plus',
+}
+
+/** How the row says she watched it: on a cover's sheet, an unseen film is Já vi in one tap (#2458); anywhere else, the
+ * watch's form. */
+const logTap = (kind: Kind, viewer: FilmPageViewer, coverSheet: boolean) =>
+  coverSheet && kind === 'film' && !viewer.seen && !viewer.rating
+    ? SEEN_TAP
+    : WATCH_TAP
+
 /** "Quero ver" as one of the row's buttons, when the vote takes the first place (#1648). */
 const WANT_TAP: Tap = {
   key: 'want',
@@ -1121,19 +1152,11 @@ function tapsOf(
   kind: Kind,
   viewer: FilmPageViewer,
   lead: Lead,
+  coverSheet: boolean,
 ): Tap[] {
   return [
     ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
-    ...(lead === 'watch'
-      ? []
-      : [
-          {
-            key: 'watch',
-            href: WATCH_HREF,
-            label: FILM_ACTIONS.logWatch,
-            icon: 'plus',
-          } as const,
-        ]),
+    ...(lead === 'watch' ? [] : [logTap(kind, viewer, coverSheet)]),
     ...(onOwnList(viewer)
       ? [
           {
@@ -1545,12 +1568,7 @@ function SeenPanel({
       className="flex scroll-mt-4 flex-col gap-3"
     >
       <SeenElsewhere sources={viewer.seenElsewhere} />
-      {!(viewer.seen || rating) && (
-        <TapAction
-          action={action}
-          tap={{ key: 'seen', kind: 'registrar', label: 'Já vi', icon: 'eye' }}
-        />
-      )}
+      {!(viewer.seen || rating) && <TapAction action={action} tap={SEEN_TAP} />}
       <RatingForm action={action} rating={rating} />
       <details>
         <summary
@@ -1591,11 +1609,14 @@ type FilmActionsProps = {
   notice?: FilmNotice
   /** Opened from a vote's card (#1648): its address, the first button. */
   vote?: string | null
+  /** Opened from a cover of the Galeria or the Lançamentos (#2458). */
+  coverSheet?: boolean
 }
 
 /** What she does most with film (or show) `film`, for her: the first button, the one-tap actions and her Nota, with what she
  * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
- * Nota, and the Veto comes with a low one. */
+ * Nota, and the Veto comes with a low one; but the sheet of a cover marks an unseen film Já vi in one tap, as its seal
+ * does (#2458). */
 function FilmActions({
   title,
   film,
@@ -1604,10 +1625,11 @@ function FilmActions({
   status,
   notice,
   vote = null,
+  coverSheet = false,
 }: FilmActionsProps) {
   const action = filmActionPath(film)
   const lead = vote === null ? leadOf(viewer) : null
-  const taps = tapsOf(film, kind, viewer, lead)
+  const taps = tapsOf(film, kind, viewer, lead, coverSheet)
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
@@ -2264,6 +2286,9 @@ type FilmViewProps = {
   session?: { top?: ReactNode; people?: ReactNode }
   /** Opened from a vote's card (#1648): its address, her first button. */
   vote?: string | null
+  /** Opened from a cover of the Galeria or the Lançamentos (#2458): Já vi
+   * in one tap for an unseen film. */
+  coverSheet?: boolean
 }
 
 const factsOf = (page: FilmPage) =>
@@ -2436,7 +2461,7 @@ function FilmView({
         </div>
         <div className={READ}>
           <FilmSynopsis page={page} />
-          {page.viewer && (
+          {hasWhy(page.viewer) && (
             <WhyLines viewer={page.viewer} breakdown={view?.you?.breakdown} />
           )}
           {session?.people}
@@ -2497,9 +2522,17 @@ function OwnPart({
   undoUntil,
   visitor = false,
   vote = null,
+  coverSheet = false,
 }: Pick<
   FilmViewProps,
-  'page' | 'notice' | 'refusal' | 'undoUntil' | 'address' | 'visitor' | 'vote'
+  | 'page'
+  | 'notice'
+  | 'refusal'
+  | 'undoUntil'
+  | 'address'
+  | 'visitor'
+  | 'vote'
+  | 'coverSheet'
 >) {
   if (page.viewer)
     return (
@@ -2511,6 +2544,7 @@ function OwnPart({
         refusal={refusal}
         undoUntil={undoUntil}
         vote={vote}
+        coverSheet={coverSheet}
       />
     )
   if (visitor && address)
@@ -2533,6 +2567,7 @@ function ViewerPart({
   refusal,
   undoUntil,
   vote,
+  coverSheet,
 }: {
   address?: string
   page: FilmPage
@@ -2541,6 +2576,7 @@ function ViewerPart({
   refusal?: FilmRefusal
   undoUntil?: number
   vote: string | null
+  coverSheet: boolean
 }) {
   // On a show, her progress says what she watched, beside the seasons.
   const facts = viewerFacts(
@@ -2568,6 +2604,7 @@ function ViewerPart({
           kind={page.kind}
           notice={notice}
           vote={vote}
+          coverSheet={coverSheet}
           status={
             <FilmActionStatus
               notice={notice}
@@ -2636,7 +2673,7 @@ function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
 const lineKey = (line: FilmPageViewer['lines'][number]) =>
   `${line.text}:${line.source ?? ''}`
 
-/** "Por que": her Nota prevista with how many back it, and every Evidência line, or "sem fato", grouped by elo (#1591): the
+/** "Por que": her Nota prevista with how many back it, and every Evidência line, grouped by elo (#1591): the
  * lines through no elo first, then "Elenco · 2" and the others, each folding its rest in a `<details>` that opens without
  * JavaScript (#1086): every line is still there, as "Página do filme" (#472) asks. */
 function WhyLines({
@@ -2674,9 +2711,7 @@ function WhyLines({
         )}
       </div>
       {breakdown && !explained && <TitleBreakdown breakdown={breakdown} />}
-      {lines.length === 0 ? (
-        <p className="text-body-m text-fg-2">{FILM_PAGE.withoutFact}</p>
-      ) : (
+      {lines.length > 0 && (
         <>
           <EvidenceKey />
           <EloGroups
@@ -2821,6 +2856,61 @@ type FilmSheetState =
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    playingPage?: string
+  }
+}
+
+// Mask the existing route with the title's canonical URL. The sheet already
+// renders FilmView. Keeping its tree alive preserves the media element and
+// any in-flight resolver. A reload opens the canonical page.
+function usePlayingPage(id: string, close: () => void) {
+  const router = useRouter({ warn: false }) as
+    | ReturnType<typeof useRouter>
+    | undefined
+  const expanded = useSyncExternalStore(
+    (notify) => router?.subscribe('onResolved', notify) ?? (() => {}),
+    () => router?.state.location.state.playingPage === id,
+    () => false,
+  )
+  useEffect(() => {
+    if (expanded)
+      document
+        .querySelector(
+          'dialog[data-size="page"][open] [data-playing] > :first-child',
+        )
+        ?.scrollIntoView({ block: 'center' })
+  }, [expanded])
+  function open(event: PageClick<HTMLAnchorElement>) {
+    if (
+      !router ||
+      event.button ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !event.currentTarget.closest('dialog')?.querySelector('[data-playing]')
+    )
+      return false
+    event.preventDefault()
+    void router.navigate({
+      to: '.',
+      search: true,
+      params: true,
+      state: (prev) => ({ ...prev, playingPage: id }),
+      mask: { to: event.currentTarget.pathname, unmaskOnReload: true },
+      resetScroll: false,
+    })
+    return true
+  }
+  return {
+    expanded,
+    open,
+    close: expanded ? () => router?.history.back() : close,
+  }
+}
+
 /** The sheet over the Galeria, as `state` has the film. */
 function FilmViewSheet({
   id,
@@ -2840,19 +2930,23 @@ function FilmViewSheet({
 }) {
   const page = state.status === 'ready' ? state.data.page : null
   const shown = page !== null && page !== 'unknown' ? page.kind : kind
+  const playback = usePlayingPage(id, onClose)
   return (
     <Sheet
       open={open}
-      onClose={onClose}
-      size="tall"
+      onClose={playback.close}
+      size={playback.expanded ? 'page' : 'tall'}
       title={FILM_PAGE.sheetTitle[shown]}
       action={
-        <AppLink
-          href={titlePath(id, shown)}
-          className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
-        >
-          {FILM_PAGE.openPage}
-        </AppLink>
+        !playback.expanded && (
+          <AppLink
+            onClick={playback.open}
+            href={titlePath(id, shown)}
+            className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
+          >
+            {FILM_PAGE.openPage}
+          </AppLink>
+        )
       }
     >
       <div ref={nameClicks(() => ({ film: id }))}>
@@ -2882,6 +2976,7 @@ function SheetContent({
       view={state.data.view}
       heading="h2"
       visitor={visitor}
+      coverSheet
       {...after}
     />
   )
@@ -2921,8 +3016,9 @@ function useFilmAnswer(id: string) {
     if (client) void stampPoster(client, id)
     void router?.invalidate({
       filter: (match) =>
-        TITLE_ROUTES.has(match.routeId) &&
-        (match.params as { id?: string }).id === id,
+        match.routeId === '/lancamentos' ||
+        (TITLE_ROUTES.has(match.routeId) &&
+          (match.params as { id?: string }).id === id),
     })
     return true
   }
@@ -3763,6 +3859,7 @@ function SessionFilmSheetView({
   const page = state.status === 'ready' ? state.data.page : null
   const shown = page !== null && page !== 'unknown' ? page.kind : kind
   const ready = page !== null && page !== 'unknown'
+  const playback = usePlayingPage(id, onClose)
   useOpenOn(section, ready)
   const top = <SheetTop actions={actions} film={ready ? page : null} />
   const people = <PresentesSection film={id} presentes={presentes} />
@@ -3776,12 +3873,22 @@ function SessionFilmSheetView({
   return (
     <Sheet
       open
-      onClose={onClose}
-      size="tall"
+      onClose={playback.close}
+      size={playback.expanded ? 'page' : 'tall'}
       dark={dark}
       bridge
       title={FILM_PAGE.sheetTitle[shown]}
-      action={<OpenFilmPage id={id} shown={shown} vote={vote} kept={kept} />}
+      action={
+        !playback.expanded && (
+          <OpenFilmPage
+            expand={playback.open}
+            id={id}
+            shown={shown}
+            vote={vote}
+            kept={kept}
+          />
+        )
+      }
     >
       <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>
         <SheetFilm
@@ -3797,6 +3904,7 @@ function SessionFilmSheetView({
 }
 
 function OpenFilmPage({
+  expand,
   id,
   shown,
   vote,
@@ -3805,13 +3913,16 @@ function OpenFilmPage({
   id: string
   shown: Kind
   vote: boolean
+  expand: (event: PageClick<HTMLAnchorElement>) => boolean
   kept: () => KeptSheet
 }) {
   return (
     <AppLink
       href={titlePath(id, shown)}
       // From a vote, the card comes back with Back (#1585).
-      onClick={vote ? keepOnOpen(kept) : undefined}
+      onClick={(event) => {
+        if (!expand(event) && vote) keepOnOpen(kept)(event)
+      }}
       className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
     >
       {FILM_PAGE.openPage}

@@ -118,7 +118,9 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     estreia-<id>-BR              GET /movie/<id>/release_dates, the Brazilian theatrical
 //                                  date of a popular Lançamento (#1971), cached 6 months
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
-//                                  for what tells two films of the same title apart
+//                                  for what tells two films of the same title apart,
+//                                  and the row a rebuild gives a Filme acrescentado the
+//                                  dumps lack (#2460)
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  release_dates,images,alternative_titles,keywords,
 //                                  recommendations&include_image_language=pt,null,en, for
@@ -331,15 +333,24 @@ const runtimeOf = (answer: CachedAnswer | undefined) => {
   return truthy(minutes) ? Number(minutes) : undefined
 }
 
-/** What tells two films of the same title apart (#274): the directors,
- * the runtime, the production countries (ISO 3166-1), the original
- * language (ISO 639-1) and the pt-BR synopsis, when TMDB has one. */
+/** TMDB's sheet of a film (`ficha-<id>`): what tells two films of the
+ * same title apart (#274), the directors, the runtime, the production
+ * countries (ISO 3166-1), the original language (ISO 639-1) and the pt-BR
+ * synopsis, when TMDB has one; and what a Filme acrescentado's page and
+ * row take from it (#2460, #2461): the pt-BR genres, the pt-BR and original
+ * titles and the year of its release date. */
 export interface TmdbMovie {
   readonly directors: ReadonlyArray<string>
   readonly runtime: number | null
   readonly countries: ReadonlyArray<string>
   readonly language: string | null
   readonly overviewPt: string | null
+  readonly genres: ReadonlyArray<string>
+  /** The pt-BR title; null with none. */
+  readonly title: string | null
+  /** The original title, else the pt-BR one; null with neither. */
+  readonly originalTitle: string | null
+  readonly year: number | null
 }
 
 const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
@@ -361,6 +372,21 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
         ? language
         : null,
     overviewPt: pyStrip(jsonText(field(body, 'overview'))) || null,
+    ...sheetTitlesOf(body),
+  }
+}
+
+/** The genres, titles and year of TMDB's sheet. */
+const sheetTitlesOf = (body: unknown) => {
+  const title = jsonText(field(body, 'title')) || null
+  const year = /^(\d{4})-/.exec(jsonText(field(body, 'release_date')))
+  return {
+    genres: list(field(body, 'genres'))
+      .map((genre) => jsonText(field(genre, 'name')))
+      .filter(Boolean),
+    title,
+    originalTitle: jsonText(field(body, 'original_title')) || title,
+    year: year === null ? null : Number(year[1]),
   }
 }
 
@@ -751,6 +777,10 @@ export class Tmdb extends Context.Service<
     readonly details: (
       tmdbId: string | number,
     ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
+    /** The same sheet, by IMDb id. */
+    readonly detailsByImdbId: (
+      tconst: string,
+    ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
     /** Whether the search went off in this request (the import tells "no
      * answer" from "not found" by it). */
     readonly searchDisabled: Effect.Effect<boolean, never, Run>
@@ -843,6 +873,15 @@ export class Tmdb extends Context.Service<
             })
           : Effect.undefined
 
+      const sheet = (tmdbId: string | number) => {
+        const id = String(tmdbId)
+        if (!TMDB_ID.test(id)) return Effect.undefined
+        return ask(SEARCH, `ficha-${id}`, `/movie/${id}`, {
+          language: 'pt-BR',
+          append_to_response: 'credits',
+        })
+      }
+
       return Tmdb.of({
         movies: search('filme', '/search/movie', 'primary_release_year'),
         series: search('serie', '/search/tv', 'first_air_date_year'),
@@ -901,17 +940,14 @@ export class Tmdb extends Context.Service<
             runtimeOf,
           )
         },
-        details: (tmdbId) => {
-          const id = String(tmdbId)
-          if (!TMDB_ID.test(id)) return Effect.succeed(null)
-          return Effect.map(
-            ask(SEARCH, `ficha-${id}`, `/movie/${id}`, {
-              language: 'pt-BR',
-              append_to_response: 'credits',
-            }),
-            detailsOf,
-          )
-        },
+        details: (tmdbId) => Effect.map(sheet(tmdbId), detailsOf),
+        detailsByImdbId: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return null
+            return detailsOf(yield* sheet(id))
+          }),
         searchDisabled,
         card: (tconst) => Effect.map(find(tconst), cardOf),
         cards: (tconsts) =>

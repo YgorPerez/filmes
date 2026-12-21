@@ -1,6 +1,7 @@
 import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
+  preferFile,
   playbackFile,
   remainingFiles,
   untried,
@@ -2208,6 +2209,12 @@ function addonSource(
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
+    preferredFile:
+      body.manual !== true &&
+      typeof body.preferredFile === 'string' &&
+      /^[a-f0-9]{64}$/.test(body.preferredFile)
+        ? body.preferredFile
+        : undefined,
     preparingOnly: body.preparingOnly === true,
     step:
       body.step === true && strings(body.failedFiles) && body.manual !== true,
@@ -2249,6 +2256,7 @@ async function torrentPlayback(
   const eligible = found.choices.filter((c) =>
     compatibleTorrent(c, request, options),
   )
+  preferFile(eligible, options.preferredFile, playbackFile)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
   return response({
@@ -2682,19 +2690,22 @@ async function curatedPlayback(
   recovery: PlaybackRecovery,
 ) {
   const { from } = request
-  const { cap, failedFiles, step, preparingOnly } = sourceOptions(body)
+  const { cap, failedFiles, step, preparingOnly, preferredFile } =
+    sourceOptions(body)
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
       cap === undefined ||
       resolution === undefined ||
       (validResolution(resolution) && resolution <= cap),
   )
+  const ranked = [...choices]
+  preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
     nextSource(
       body.manual === true
         ? choices.filter((c) => c.next === from + 1)
-        : choices,
+        : ranked,
       recovery,
       {
         from,

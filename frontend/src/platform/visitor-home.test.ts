@@ -19,16 +19,32 @@ import { visitorHome } from './visitor-home'
 // Hoje for a visitor (#2063): Nos cinemas and the Catálogo's most voted films by genre, nothing of a Pessoa; a Dono's
 // Prateleiras as before. Through the engine over the fixture, as the app reads it.
 
-function useFixtureEngine() {
+function useFixtureEngine(today?: string) {
   // TMDB's lists of the Lançamentos, from the recordings.
   const engine = makeEngine({
     ...useFixture().vars,
+    ...(today && { FILMES_HOJE: today }),
     FILMES_TMDB_CHAVE: 'x',
     FILMES_GRAVACOES: RECORDINGS,
   })
   onTestFinished(engine.dispose)
   return engine
 }
+
+test.each([
+  ['2026-11-20', 'tt9200601'],
+  ['2027-02-18', 'tt9200602'],
+])(
+  'Nos cinemas includes the film added on its Brazilian release date %s',
+  async (today, id) => {
+    const { shelves } = await visitorHome(
+      useFixtureEngine(today),
+      logEngineError,
+    )
+    const cinema = shelves.find((row) => row.key === 'cinema')
+    expect(cinema?.films.map((film) => film.id)).toContain(id)
+  },
+)
 
 test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste of anyone', async () => {
   const engine = useFixtureEngine()

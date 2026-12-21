@@ -7,6 +7,7 @@ import {
   useLocation,
   useNavigate,
   useRouter,
+  useRouterState,
 } from '@tanstack/react-router'
 import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
@@ -174,7 +175,11 @@ function CatalogRoute() {
   const { owner } = Route.useRouteContext()
   const visitor = useVisitorSignIn() !== null
   const router = useRouter()
-  const film = useLocation({ select: (location) => location.state.searchFilm })
+  // The pending destination has no searchFilm. Keep the sheet with the
+  // current results until the new route actually opens.
+  const film = useRouterState({
+    select: ({ resolvedLocation }) => resolvedLocation?.state.searchFilm,
+  })
   const search = Route.useSearch()
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })

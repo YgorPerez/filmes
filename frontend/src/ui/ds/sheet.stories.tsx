@@ -72,6 +72,22 @@ export const SheetFull: SheetStory = {
   },
 }
 
+/** The same playing sheet at the title URL, including on desktop. */
+export const SheetPage: SheetStory = {
+  ...SheetAuto,
+  args: { ...sheetMeta.args, size: 'page', title: 'O Farol de Areia' },
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog', {
+      name: 'O Farol de Areia',
+    })
+    await waitFor(async () => {
+      const { width, height } = dialog.getBoundingClientRect()
+      await expect(width).toBe(window.innerWidth)
+      await expect(height).toBe(window.innerHeight)
+    })
+  },
+}
+
 function Opening() {
   const [open, setOpen] = useState(false)
   return (

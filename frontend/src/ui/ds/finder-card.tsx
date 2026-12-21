@@ -4,6 +4,8 @@ import { Icon } from './icons'
 import { Poster } from './poster'
 import { cx } from './cx'
 
+type ReleaseCaption = { date: string; originalTitle?: string | null }
+
 /** The Finder's one title card (#1973): the poster with her Já vi (#2151),
  * a thin bar along its bottom edge for what she saw and the episode tag of
  * a series, then the title and the year with the previsto and the IMDb
@@ -17,6 +19,7 @@ export function FinderCard({
   heading,
   sizes,
   open,
+  release,
 }: {
   film: HomeFilm
   priority?: boolean
@@ -24,6 +27,7 @@ export function FinderCard({
   heading?: 'h2' | 'h3'
   sizes?: string
   open?: boolean
+  release?: ReleaseCaption
 }) {
   const facts = cardInfo(film)
   const { percent } = facts
@@ -59,7 +63,12 @@ export function FinderCard({
         </span>
       </div>
       {caption && (
-        <CardCaption title={film.title} heading={heading} facts={facts} />
+        <CardCaption
+          title={film.title}
+          heading={heading}
+          facts={facts}
+          release={release}
+        />
       )}
     </div>
   )
@@ -69,9 +78,11 @@ function CardCaption({
   title,
   heading,
   facts,
+  release,
 }: {
   title: string
   heading?: 'h2' | 'h3'
+  release?: ReleaseCaption
   facts: ReturnType<typeof cardInfo>
 }) {
   const Title = heading ?? 'span'
@@ -84,12 +95,24 @@ function CardCaption({
       >
         {title}
       </Title>
+      {release?.originalTitle && (
+        <span
+          aria-hidden="true"
+          className="line-clamp-2 text-caption text-fg-2"
+        >
+          {release.originalTitle}
+        </span>
+      )}
       <span
         aria-hidden="true"
         data-card-fact
         className="flex flex-wrap gap-x-1.5 text-caption leading-snug text-fg-2 tabular-nums wrap-anywhere"
       >
-        {when && <span className="hidden @min-[6.9rem]:inline">{when}</span>}
+        {release ? (
+          <span>{release.date}</span>
+        ) : (
+          when && <span className="hidden @min-[6.9rem]:inline">{when}</span>
+        )}
         {prediction && (
           <span className="font-semibold text-mark-ink">
             {prediction}
