@@ -671,6 +671,15 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   'TV Time':
     'Os filmes vistos, as notas e a lista para ver do export que cada Pessoa baixa.',
   YouTube: 'Os trailers, pelo link do card.',
+  OpenSubtitles:
+    'Legendas para o arquivo que toca, achadas pelo código do arquivo ou pelo título.',
+  Subdl: 'Legendas para o título que toca, quando o OpenSubtitles não tem.',
+  SubSource:
+    'Legendas para o título que toca, quando as outras fontes não têm.',
+  DeepL:
+    'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
+  IntroDB:
+    'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
 }
 
 // `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms
