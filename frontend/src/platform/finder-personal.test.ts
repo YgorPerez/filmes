@@ -23,7 +23,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
@@ -1269,4 +1269,118 @@ test('the author can recover a changed Lista removed on another device without r
   const list = await open(id, 'phone')
   expect(listSaveBody(list)).toEqual({ ...edit.list, id })
   expect(await open(id, 'otherDevice')).toEqual(list)
+})
+
+test('Finder previews a Netflix file for its owner without changing history (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const read = async () => (await ask('historico', bearer('phone'))).json()
+  const before = await read()
+  const file = {
+    person: 'bruno',
+    original: 'view.csv',
+    content: Buffer.from(
+      'Title,Date\nFronteira,01/02/2025\nReprise,02/02/2025\n',
+    ).toString('base64'),
+  }
+  expect(
+    (await act(ask, 'importar', { ...file, action: 'preview', person: 'vera' }))
+      .status,
+  ).toBe(403)
+  const preview = await act(ask, 'importar', { ...file, action: 'preview' })
+  expect(await preview.json()).toMatchObject({
+    source: 'netflix',
+    facts: 1,
+    queue: [{ name: 'Reprise' }],
+  })
+  expect(await read()).toEqual(before)
+  expect(
+    (await act(ask, 'importar', { ...file, action: 'apply', content: 'YmFk' }))
+      .status,
+  ).toBe(400)
+  expect(await read()).toEqual(before)
+  const applied = await act(ask, 'importar', { ...file, action: 'apply' })
+  expect(applied.status).toBe(200)
+  const { queue } = (await applied.json()) as { queue: { id: string }[] }
+  const item = { person: 'bruno', id: queue[0]!.id }
+  const choices = await act(ask, 'importar', {
+    ...item,
+    action: 'search',
+    query: 'Reprise',
+  })
+  expect(await choices.json()).toMatchObject({
+    films: expect.arrayContaining([
+      expect.objectContaining({ id: 'tt9012601' }),
+      expect.objectContaining({ id: 'tt9012602' }),
+    ]),
+  })
+  const resolved = await act(ask, 'importar', {
+    ...item,
+    action: 'resolve',
+    film: 'tt9012601',
+  })
+  expect(await resolved.json()).toMatchObject({ queue: [] })
+  expect(await read()).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({ film: 'tt9012601' }),
+      expect.objectContaining({ film: 'tt9000401' }),
+    ]),
+  })
+})
+
+test('TV imports a mapped CSV only after the intended profile unlocks (#2372)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const file = {
+    action: 'preview',
+    person: 'iara',
+    original: 'seen.csv',
+    content: Buffer.from(
+      'Obra,Dia,Código\nReprise,2025-04-02,\nFronteira,2025-04-01,tt9000401\n',
+    ).toString('base64'),
+  }
+  expect((await api('importar', partial, file)).status).toBe(403)
+  const token = await complete('0456')
+  expect(await (await api('importar', token, file)).json()).toMatchObject({
+    columns: ['Obra', 'Dia', 'Código'],
+  })
+  const mapped = {
+    ...file,
+    mapping: {
+      tipo: 'vistos',
+      'col-titulo': 'Obra',
+      'col-data': 'Dia',
+      'col-imdb': 'Código',
+    },
+  }
+  expect(await (await api('importar', token, mapped)).json()).toMatchObject({
+    source: 'csv',
+    facts: 1,
+    queue: [{ name: 'Reprise' }],
+  })
+  expect(
+    await (await api('importar', token, { ...mapped, action: 'apply' })).json(),
+  ).toMatchObject({ facts: 1 })
+  expect(
+    await (
+      await api('importar', token, { person: 'iara', action: 'queue' })
+    ).json(),
+  ).toMatchObject({ queue: [{ name: 'Reprise' }] })
+})
+
+test('IMDb preview names titles outside the catalog and separates them from matches (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const content = Buffer.from(
+    'Const,Your Rating,Date Rated,Title\ntt9000303,7,2024-11-30,Rio Abaixo\ntt9028501,8,2025-01-04,Cais\n',
+  ).toString('base64')
+  const result = await act(ask, 'importar', {
+    person: 'bruno',
+    action: 'preview',
+    original: 'ratings.csv',
+    content,
+  })
+  expect(await result.json()).toMatchObject({
+    source: 'imdb',
+    facts: 1,
+    outside: 1,
+    unmatched: ['Cais'],
+  })
 })

@@ -1,6 +1,8 @@
 import {
   exportFilmList,
   exportRatings,
+  previewImport,
+  type ImportItem,
   type Engine,
   type ExportFormat,
   type ExportResult,
@@ -418,6 +420,9 @@ const entryOf = (item: DetailedQueueItem): QueueEntry => ({
 /** What an import or a removal did, for the page's notice. */
 export type ImportDone = {
   notice: ImportNotice
+  matched?: number
+  unmatched?: string[]
+  queue?: readonly ImportItem[]
   /** Fatos that came in (or went, for a removal). */
   facts: number
   /** What her Notas list sees (#274): films with a first Nota, films seen
@@ -529,16 +534,47 @@ async function queueOf(run: Run): Promise<Outcome<QueuePage>> {
 const filed = (
   notice: ImportNotice,
   r: {
+    resolved?: Readonly<Record<string, number>>
+    outsideCatalog?: readonly { film: string; title: string | null }[]
+    unresolved?: readonly {
+      name: string | null
+      imdb: string | null
+      tmdb: string | null
+    }[]
+    queue?: readonly ImportItem[]
     newFile: boolean
     newFacts: Readonly<Record<string, number>>
     changes: TasteChange
   },
 ): ImportDone => ({
+  ...(r.resolved && { matched: sum(r.resolved) }),
+  ...(r.outsideCatalog && {
+    unmatched: r.outsideCatalog.map((item) => item.title ?? item.film),
+  }),
+  ...(r.unresolved && {
+    unmatched: r.unresolved.map(
+      (item) => item.name ?? item.imdb ?? item.tmdb ?? 'Sem título',
+    ),
+  }),
+  ...(r.queue && { queue: r.queue }),
   notice: r.newFile ? notice : 'repetido',
   ...counted(r.newFacts, r.changes),
 })
 
-/** An import or a removal on the Pessoa's files, as `author`. */
+/** Finder previews and applies through the same readers as the web forms. */
+export function finderFile(
+  engine: Engine,
+  person: string,
+  action: ImportRun,
+  author: Author,
+  preview: boolean,
+) {
+  const run: Run = preview
+    ? (effect) => engine.run(previewImport(effect))
+    : engine.run
+  return runImport(run, person, action, author)
+}
+
 function runImport(
   run: Run,
   person: string,

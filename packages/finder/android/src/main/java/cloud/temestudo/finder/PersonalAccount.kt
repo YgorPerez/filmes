@@ -23,7 +23,7 @@ private val PERSONAL_READS = setOf(
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and Pedir
  * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
-    "editar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
+    "editar", "importar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
     "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-hoje", "sessao-pedir",
 )
 
@@ -195,7 +195,8 @@ internal class PersonalAccount(
     private fun post(path: String, json: String, access: String): Pair<Int, String> {
         val request = Request.Builder().url("$ORIGIN/api/pessoal/$path")
             .header("Authorization", "Bearer $access").post(json.toRequestBody(JSON)).build()
-        return client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+        val transport = if (path == "importar") client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build() else client
+        return transport.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
     }
 
     private fun send(path: String, body: RequestBody): Pair<Int, String> {

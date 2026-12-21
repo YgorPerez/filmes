@@ -133,7 +133,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = when (action) {
             "resolver" -> resolver
-            "prateleiras", "sessao" -> recommendations
+            "prateleiras", "sessao", "importar" -> recommendations
             "legendas" -> subtitles
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client

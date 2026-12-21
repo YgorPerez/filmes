@@ -133,6 +133,7 @@ import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { TvSocial } from './tv-social'
+import { ImportScreen } from './import-screen'
 import { SiteQrScreen } from './site-links'
 import type { SitePath } from './site-pages'
 import {
@@ -411,6 +412,7 @@ type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  | { kind: 'import'; menu: Menu; profile: Profile }
   | { kind: 'site'; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | { kind: 'social'; person: string; menu: Menu }
@@ -1546,7 +1548,7 @@ function Finder() {
     else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
     else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
     if (screen.kind === 'menu' || screen.kind === 'accounts') return true
-    if (screen.kind === 'device') {
+    if (screen.kind === 'device' || screen.kind === 'import') {
       setScreen(screen.menu)
       return true
     }
@@ -2082,6 +2084,25 @@ function Finder() {
           </>
         )
       }
+      case 'import':
+        return (
+          <ImportScreen
+            key={screen.profile.person}
+            name={screen.profile.name}
+            send={(input) =>
+              network('importar', { ...input, person: screen.profile.person })
+            }
+            back={() => setScreen(screen.menu)}
+            history={() =>
+              setScreen({
+                kind: 'social',
+                person: screen.profile.person,
+                menu: screen.menu,
+              })
+            }
+            web={() => setScreen({ kind: 'site', menu: screen.menu })}
+          />
+        )
       case 'site':
         return <SiteQrScreen qr={siteQr} back={() => setScreen(screen.menu)} />
       case 'social':
@@ -2118,6 +2139,18 @@ function Finder() {
               setScreen({ kind: 'device', home: screen.home, menu: screen })
             }
           >
+            {screen.back &&
+              device.television &&
+              button(
+                'Importar histórico',
+                () =>
+                  screen.back &&
+                  setScreen({
+                    kind: 'import',
+                    menu: screen,
+                    profile: screen.back.chooser,
+                  }),
+              )}
             {screen.back &&
               device.television &&
               button('Perfil e Listas', () =>

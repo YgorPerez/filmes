@@ -44,6 +44,7 @@ import {
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
+import { finderImport } from './finder-import'
 import { applyEdit } from './personal-edits'
 export type PersonalDeps = {
   editLock?: string
@@ -272,6 +273,7 @@ export async function personalRequest(
     !read &&
     !isSessionAction(action) &&
     !isSocialAction(action) &&
+    action !== 'importar' &&
     action !== 'editar' &&
     action !== 'marcar' &&
     action !== 'aparencia' &&
@@ -288,6 +290,12 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === 'importar')
+      return finderImport(
+        as,
+        signed.owner,
+        await request.json().catch(() => null),
+      )
     if (action === 'editar')
       return reply(
         await applyEdit(
