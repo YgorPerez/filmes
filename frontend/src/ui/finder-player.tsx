@@ -384,7 +384,14 @@ function useAudioGroup(
   const { current, others } = audioSources(source)
   return {
     label: 'Áudio',
-    value: 'current',
+    error:
+      player.selectedSource && player.failure
+        ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
+        : undefined,
+    value:
+      player.pending && player.selectedSource
+        ? String(player.selectedSource)
+        : 'current',
     choices: [
       {
         value: 'current',
@@ -393,7 +400,10 @@ function useAudioGroup(
       ...others.map((other) => ({
         value: String(other.next),
         label: other.label,
-        note: other.summary,
+        note:
+          player.selectedSource === other.next && player.pending
+            ? 'Abrindo ' + other.summary
+            : other.summary,
       })),
     ],
     empty: '',
@@ -1293,6 +1303,7 @@ function useTurnToFullscreen(frame: HTMLElement | null) {
   const store = useMediaStore()
   const playing = useMediaStore((s) => s.started && !s.paused)
   const latest = useRef(playing)
+  const landscape = useRef(false)
   useEffect(() => {
     latest.current = playing
   }, [playing])
@@ -1326,9 +1337,13 @@ function useTurnToFullscreen(frame: HTMLElement | null) {
     document.addEventListener('keydown', escape)
     sideways.addEventListener('change', turned)
     // Fullscreen may resize the viewport before the media query changes.
+    landscape.current = window.innerWidth > window.innerHeight
     const resized = () => {
+      const wasLandscape = landscape.current
+      landscape.current = window.innerWidth > window.innerHeight
       if (
-        window.innerHeight < window.innerWidth ||
+        !wasLandscape ||
+        landscape.current ||
         !matchMedia('(pointer: coarse)').matches
       )
         return

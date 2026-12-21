@@ -24,6 +24,7 @@ const player = {
   diagnostics: () => [],
   source: undefined,
   pending: false,
+  selectedSource: undefined,
   recovering: '',
   recovered: idle,
   stopRecovery: idle,

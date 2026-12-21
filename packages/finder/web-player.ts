@@ -1106,6 +1106,7 @@ function useSource(
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
+  const [selectedSource, setSelectedSource] = useState<number>()
   const [maxResolution, setMaxResolution] = useState(
     props.profile.maxResolution,
   )
@@ -1191,6 +1192,7 @@ function useSource(
     manual = false,
   ) {
     if (pending || (mediaFailed && failure?.mediaFailed)) return
+    setSelectedSource(manual ? from + 1 : undefined)
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
     if (!mediaFailed) {
@@ -1277,6 +1279,21 @@ function useSource(
     } catch (error) {
       if (version !== revision.current) return
       setRecovering('')
+      if (
+        manual &&
+        source &&
+        error instanceof PlaybackProblem &&
+        error.code === 'file_restricted'
+      ) {
+        // Keep playing, but retire the refused choice in both open menus.
+        setSource({
+          ...source,
+          sources: source.sources.filter((next) => next !== from + 1),
+          sourceDetails: source.sourceDetails?.filter(
+            (detail) => detail.next !== from + 1,
+          ),
+        })
+      }
       if (failure?.mediaFailed && source && error instanceof NoSource) {
         setSource(source)
         setFailure(handoff(props, source))
@@ -1351,6 +1368,7 @@ function useSource(
   }
   return {
     diagnostics: trace.read,
+    selectedSource,
     source,
     pending,
     failure,
