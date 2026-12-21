@@ -3,7 +3,9 @@ import { frameRate } from './frame-rate'
 // source: the app's API key (`FILMES_OPENSUBTITLES_CHAVE`) and, when the
 // Casa linked one, its OpenSubtitles account. Searching is free; each
 // download costs the quota of the account, or the app key's anonymous one,
-// which is why every file is downloaded once and kept for every Casa.
+// which every Casa without an account shares: a few a day (#2653).
+// Its terms let a file be kept only for the Casa that downloaded it (map
+// #2650), so each Casa downloads its own copy (index.ts).
 import { createHash } from 'node:crypto'
 import type {
   OpenSubtitlesAccount,
@@ -19,9 +21,6 @@ const API = 'https://api.opensubtitles.com/api/v1/'
 const AGENT = 'filmes v1.0'
 /** A login's token is good for a day; asked again a little before. */
 const TOKEN_AGE = 23 * 3600_000
-/** The Casa a file was found for, so its account pays the download; a
- * restart forgets it and the anonymous quota pays. */
-const FOUND_FOR_LIMIT = 2000
 
 const key = () => process.env.FILMES_OPENSUBTITLES_CHAVE
 
@@ -58,12 +57,30 @@ const tokenKey = (login: OpenSubtitlesLogin) =>
   login.username +
   '\0' +
   createHash('sha256').update(login.password).digest('base64url')
-const foundFor = new Map<string, LoginReader>()
 
-/** Forgets the tokens and who found what: for tests. */
+/** Until when the app key's anonymous downloads are spent. In memory: a
+ * restart asks again and is refused again. */
+let anonymousSpentUntil = 0
+/** A refusal that gives no renewal is asked again an hour later. */
+const RECHECK = 3600_000
+
+/** Whether OpenSubtitles.com refused an anonymous download for its quota and
+ * has not renewed it yet: only a Casa with its own account downloads. */
+export const anonymousSpent = () => Date.now() < anonymousSpentUntil
+
+/** The API's 406: the day's downloads ran out, until `reset_time_utc`. */
+async function noteAnonymousSpent(reply: Response) {
+  const body = (await reply.json().catch(() => null)) as {
+    reset_time_utc?: unknown
+  } | null
+  const renews = Date.parse(String(body?.reset_time_utc))
+  anonymousSpentUntil = renews > Date.now() ? renews : Date.now() + RECHECK
+}
+
+/** Forgets the tokens and the spent quota: for tests. */
 export function forgetOpenSubtitlesCom() {
   tokens.clear()
-  foundFor.clear()
+  anonymousSpentUntil = 0
 }
 
 async function logIn(login: OpenSubtitlesLogin, signal: AbortSignal) {
@@ -209,48 +226,66 @@ function ranked(
   return [{ offer, order, downloads: Number(a.download_count) || 0 }]
 }
 
-/** Notes the Casa that found a file, also from the cached lookup, so its
- * account pays the download. */
-export function foundBy(source: string, login: LoginReader) {
-  if (!source.startsWith('opensubtitles:')) return
-  foundFor.delete(source)
-  foundFor.set(source, login)
-  if (foundFor.size > FOUND_FOR_LIMIT)
-    foundFor.delete(foundFor.keys().next().value!)
-}
-
-async function session(source: string, signal: AbortSignal) {
-  const login = await foundFor.get(source)?.()
-  if (!login) return null
+/** The login's token: the kept one, or a fresh one. Null when the account
+ * is refused. */
+async function session(login: OpenSubtitlesLogin, signal: AbortSignal) {
   const known = tokens.get(tokenKey(login))
-  if (known && known.until > Date.now()) return { login, ...known }
+  if (known && known.until > Date.now()) return known
   const done = await logIn(login, signal)
-  return done === 'refused' ? null : { login, ...done }
+  return done === 'refused' ? null : done
 }
 
-/** The file's text: asks for a download link (the quota of the Casa that
- * found it, else the anonymous one) and fetches it. Null when the source
+const askLink = (
+  file: number,
+  signal: AbortSignal,
+  account?: { token: string; base: string },
+) =>
+  fetch((account?.base ?? API) + 'download', {
+    method: 'POST',
+    headers: headers(account?.token),
+    body: JSON.stringify({ file_id: file }),
+    signal,
+  })
+
+/** The link on the Casa's account; a kept token the API refuses is dropped
+ * and the account logs in again, once. Null when it is refused: a Casa with
+ * an account never spends the anonymous quota. */
+async function accountLink(
+  file: number,
+  signal: AbortSignal,
+  login: OpenSubtitlesLogin,
+) {
+  const kept = await session(login, signal)
+  const reply = kept && (await askLink(file, signal, kept))
+  if (reply?.status !== 401) return reply
+  tokens.delete(tokenKey(login))
+  const fresh = await session(login, signal)
+  return fresh && askLink(file, signal, fresh)
+}
+
+/** The link on the app key's anonymous quota, while there is any. */
+async function anonymousLink(file: number, signal: AbortSignal) {
+  if (anonymousSpent()) return null
+  const reply = await askLink(file, signal)
+  if (reply.status === 406) await noteAnonymousSpent(reply)
+  return reply
+}
+
+/** The file's text: asks for a download link (the quota of the Casa's
+ * `login`; without one, the anonymous) and fetches it. Null when the source
  * gives none (the quota ran out, the file is gone). */
 export async function downloadOpenSubtitles(
   source: string,
   signal: AbortSignal,
+  reader?: LoginReader,
 ): Promise<string | null> {
   const file = Number(source.slice('opensubtitles:'.length))
   if (!key() || !Number.isInteger(file)) return null
-  const ask = async (token?: string, base = API) =>
-    fetch(base + 'download', {
-      method: 'POST',
-      headers: headers(token),
-      body: JSON.stringify({ file_id: file }),
-      signal,
-    })
-  const account = await session(source, signal).catch(() => null)
-  let reply = await ask(account?.token, account?.base)
-  if (reply.status === 401 && account) {
-    tokens.delete(account.login.username)
-    reply = await ask()
-  }
-  if (!reply.ok) return null
+  const login = await reader?.()
+  const reply = login
+    ? await accountLink(file, signal, login)
+    : await anonymousLink(file, signal)
+  if (!reply?.ok) return null
   const { link } = (await reply.json()) as { link?: unknown }
   if (typeof link !== 'string' || !link.startsWith('https://')) return null
   const text = await fetch(link, { signal })

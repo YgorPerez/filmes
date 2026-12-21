@@ -4,20 +4,21 @@
 // the TV and the browser show the same timing. Both live beside the found
 // subtitles (store.ts), in tables of their own.
 import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { synced } from './align'
 import {
   findSubtitles,
   keptSubtitle,
+  openBeside,
+  servedAs,
   subtitleFile,
+  subtitleOrNext,
+  type ForHousehold,
+  type Served,
   type Subtitle,
   type SubtitleQuery,
 } from './index'
 import { embeddedSubtitle } from './local'
 import { releaseScore, sameRelease } from './release-match'
-import { defaultPath } from './store'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS subtitle_syncs (
@@ -33,10 +34,8 @@ CREATE TABLE IF NOT EXISTS subtitle_delays (
 ) WITHOUT ROWID;
 `
 
-function syncStore(path: string) {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
-  const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + SCHEMA)
+function syncStore(path?: string) {
+  const db = openBeside(SCHEMA, path)
   const sync = db.prepare(
     'SELECT subtitle, reference, vtt FROM subtitle_syncs WHERE id = ?',
   )
@@ -63,7 +62,7 @@ function syncStore(path: string) {
 }
 
 let shared: ReturnType<typeof syncStore> | undefined
-const store = () => (shared ??= syncStore(defaultPath()))
+const store = () => (shared ??= syncStore())
 
 /** Starts from an empty store: for tests. */
 export function forgetSync(path = ':memory:') {
@@ -74,10 +73,14 @@ export function forgetSync(path = ':memory:') {
  * one in English, which most releases carry, else the file's own embedded
  * track its device sent (#1945). Without those, the one made for the same
  * release as the file (#2640), in the list, else in English. */
-async function referenceOf(query: SubtitleQuery, listed: Listed[]) {
+async function referenceOf(
+  query: SubtitleQuery,
+  listed: Listed[],
+  asker: ForHousehold,
+) {
   const own = listed.find((s) => s.match === 'hash')
   if (own || !(query.hash || query.release)) return own
-  const english = await findSubtitles(query, 'en')
+  const english = await findSubtitles(query, 'en', asker)
   const matched = query.hash
     ? (english.find((s) => s.match === 'hash') ?? embeddedSubtitle(query))
     : null
@@ -109,9 +112,10 @@ type Listed = Omit<Subtitle, 'match'> & { match: string }
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
+  asker: ForHousehold,
 ): Promise<(T & { synced?: true; raw?: string })[]> {
   if (!listed.some((s) => s.match === 'imdb')) return listed
-  const reference = await referenceOf(query, listed)
+  const reference = await referenceOf(query, listed, asker)
   if (!reference) return listed
   return listed.map((subtitle) => {
     if (subtitle.match !== 'imdb' || subtitle.id === reference.id)
@@ -140,23 +144,29 @@ export function keptServed(id: string) {
  * downloaded with its reference and aligned the first time anyone asks. When
  * the reference cannot be read, it is served as found, and asked again.
  * With `from` (ms), Sincronizar de novo (#2048): aligned again around that
- * time, for whoever asked, and not kept. */
+ * time, for whoever asked, and not kept; neither is one another source stood
+ * in for (#2653). */
 export async function servedSubtitle(
   id: string,
   from?: number,
-): Promise<string | null> {
+): Promise<Served | null> {
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
-  if (!sync) return subtitleFile(id)
-  if (sync.vtt !== null && from === undefined) return sync.vtt
-  const [incoming, reference] = await Promise.all([
-    subtitleFile(sync.subtitle),
+  if (!sync) return subtitleOrNext(id).then(servedAs)
+  if (sync.vtt !== null && from === undefined)
+    return { vtt: sync.vtt, final: true }
+  // The reference is the file's own or none: another source's has no known
+  // timing.
+  const [found, reference] = await Promise.all([
+    subtitleOrNext(sync.subtitle),
     subtitleFile(sync.reference),
   ])
-  if (incoming === null || reference === null) return incoming
-  const vtt = synced(reference, incoming, from)
-  if (from === undefined) store().keep(id, vtt)
-  return vtt
+  const incoming = servedAs(found)
+  if (incoming === null || reference === null)
+    return incoming && { ...incoming, final: false }
+  const vtt = synced(reference, incoming.vtt, from)
+  if (from === undefined && incoming.final) store().keep(id, vtt)
+  return { ...incoming, vtt }
 }
 
 /** The most a delay moves the subtitles, either way: the players' own cap. */
@@ -190,10 +200,12 @@ export function saveDelay(query: SubtitleQuery, delay: number) {
 /** The answer to a player's `legendas`: with `delay`, saves it for the file
  * (null when it cannot: no hash, or not a delay); otherwise the subtitles
  * `list` gives, aligned unless `autosync` is off (#2048), and the delay
- * saved for the file, when the player read its hash. */
+ * saved for the file, when the player read its hash. A reference the list
+ * lacks is looked up for `asker`'s Casa. */
 export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   query: SubtitleQuery,
   delay: unknown,
+  asker: ForHousehold,
   list: () => Promise<T>,
   autosync = true,
 ) {
@@ -204,7 +216,7 @@ export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   const answer = {
     ...found,
     subtitles: autosync
-      ? await syncedSubtitles(query, found.subtitles)
+      ? await syncedSubtitles(query, found.subtitles, asker)
       : found.subtitles,
   }
   return saved === null ? answer : { ...answer, delay: saved }

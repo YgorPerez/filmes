@@ -2,17 +2,18 @@
 // profile's language, the server translates the best English one (matched
 // by the file's hash first) with the Casa's DeepL key. Only the cue texts go
 // to DeepL; the timings are the source's, copied as they are. The
-// translation is kept for every Casa, like any subtitle, and marked
-// "traduzida". When the Casa's month of DeepL runs out, the player gets the
+// translation is kept like its source: for every Casa, or, from an
+// OpenSubtitles.com file, only for the Casa it was made for (map #2650). It
+// is marked "traduzida". When the Casa's month of DeepL runs out, the player gets the
 // English one, which says when translation returns.
 import {
   findSubtitles,
   keepSubtitle,
   keptSubtitle,
-  madeSubtitleId,
-  subtitleFile,
+  subtitleOrNext,
+  translationId,
   type Subtitle,
-  type LoginReader,
+  type ForHousehold,
   type SubtitleQuery,
 } from './index'
 import { deeplTarget, deeplTranslate, deeplUsage, QuotaExceeded } from './deepl'
@@ -94,11 +95,12 @@ export function cueTexts(vtt: string) {
 }
 
 /** The English file a translation starts from: the first that downloads,
- * hash matches first. */
+ * hash matches first, or the one another source stood in with (#2653), whose
+ * translation is its own. */
 async function sourceOf(english: readonly Subtitle[]) {
   for (const subtitle of english) {
-    const vtt = await subtitleFile(subtitle.id)
-    if (vtt) return { subtitle, vtt }
+    const found = await subtitleOrNext(subtitle.id)
+    if (found) return { subtitle: found.standIn ?? subtitle, vtt: found.vtt }
   }
   return null
 }
@@ -129,9 +131,10 @@ function outOfQuota(
 }
 
 /** The translation of an English subtitle into `language`: its id comes
- * from the source's, so every Casa finds the same one. */
+ * from the source's, so every Casa that gets that source finds the same
+ * one, and a source kept per Casa gives a translation per Casa. */
 function translatedOf(source: Subtitle, language: string): ListedSubtitle {
-  const id = madeSubtitleId(`deepl ${language} ${source.id}`)
+  const id = translationId(source.id, language)
   return {
     id,
     url: `/api/legendas/${id}.vtt`,
@@ -198,23 +201,23 @@ function listTranslation(
  * The subtitles in `language` for the file and, when there is none and the
  * Casa has a DeepL key (`key` is asked only then), a translation of the best
  * English one, listed before the English ones it came from. A translation
- * some Casa already made is offered to every Casa. The translation itself is
+ * already made is offered to every Casa that gets its source. The translation itself is
  * made on its first download (`translatedFile`), so the list answers in the
  * players' few seconds.
  */
 export async function subtitlesWithTranslation(
   query: SubtitleQuery,
   language: string,
-  household: string,
+  asker: ForHousehold,
   key: () => Promise<string | null>,
   now = Date.now(),
-  login?: LoginReader,
   own: readonly Subtitle[] = [],
 ): Promise<TranslatedSubtitles> {
-  const found = await findSubtitles(query, language, login)
+  const { household } = asker
+  const found = await findSubtitles(query, language, asker)
   const target = deeplTarget(language)
   if (found.length || !target) return { subtitles: found }
-  const english = await findSubtitles(query, SOURCE_LANGUAGE, login)
+  const english = await findSubtitles(query, SOURCE_LANGUAGE, asker)
   // The file's own English track (#1945) is the first source, and the
   // player has it already: it is not listed.
   const sources = [...own, ...english]

@@ -100,10 +100,13 @@ test('moving the times keeps the text and drops a line that would end before the
 
 /** The players' list: what the addon finds in pt-BR. */
 const list = (query: Parameters<typeof findSubtitles>[0]) => async () => ({
-  subtitles: await findSubtitles(query, 'pt-BR'),
+  subtitles: await findSubtitles(query, 'pt-BR', CASA),
 })
 
 const film = { imdb: 'tt9000102', hash: '8e245d9679d31e12', size: 12909756 }
+
+/** The Casa that asks. */
+const CASA = { household: 'casa-do-bruno' }
 
 /** The addon: pt-BR only by the title, English by the hash. The files are
  * the reference dialogue, the Portuguese one 4.2 s late. */
@@ -137,7 +140,8 @@ test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one m
   addon()
   const [subtitle, ...rest] = await syncedSubtitles(
     film,
-    await findSubtitles(film, 'pt-BR'),
+    await findSubtitles(film, 'pt-BR', CASA),
+    CASA,
   )
   expect(rest).toEqual([])
   expect(subtitle).toMatchObject({
@@ -147,19 +151,20 @@ test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one m
   })
   expect(subtitle!.url).toBe(`/api/legendas/${subtitle!.id}.vtt`)
 
-  const vtt = (await servedSubtitle(subtitle!.id))!
+  const vtt = (await servedSubtitle(subtitle!.id))!.vtt
   expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
   expect(vtt).toContain('Fala 0')
   // Aligned once, kept for everyone.
   vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
-  expect(await servedSubtitle(subtitle!.id)).toBe(vtt)
+  expect(await servedSubtitle(subtitle!.id)).toEqual({ vtt, final: true })
 })
 
 test('without the file hash there is nothing to align to', async () => {
   addon()
   const found = await syncedSubtitles(
     { imdb: film.imdb },
-    await findSubtitles({ imdb: film.imdb }, 'pt-BR'),
+    await findSubtitles({ imdb: film.imdb }, 'pt-BR', CASA),
+    CASA,
   )
   expect(found.map((s) => s.match)).toEqual(['imdb'])
   expect(found[0]).not.toHaveProperty('synced')
@@ -169,7 +174,8 @@ test('a reference that cannot be read serves the subtitle as found, and tries ag
   addon()
   const [subtitle] = await syncedSubtitles(
     film,
-    await findSubtitles(film, 'pt-BR'),
+    await findSubtitles(film, 'pt-BR', CASA),
+    CASA,
   )
   vi.stubGlobal('fetch', async (input: string) =>
     new URL(input).pathname === '/pob-imdb'
@@ -177,9 +183,12 @@ test('a reference that cannot be read serves the subtitle as found, and tries ag
       : new Response(null, { status: 503 }),
   )
   const first = await servedSubtitle(subtitle!.id)
-  expect(first).toMatch(/^WEBVTT/)
+  expect(first).toEqual({
+    vtt: expect.stringMatching(/^WEBVTT/) as string,
+    final: false,
+  })
   addon()
-  expect(spans((await servedSubtitle(subtitle!.id))!)[0]!.start).toBe(
+  expect(spans((await servedSubtitle(subtitle!.id))!.vtt)[0]!.start).toBe(
     reference[0]!.start,
   )
 })
@@ -187,10 +196,10 @@ test('a reference that cannot be read serves the subtitle as found, and tries ag
 test('the delay is saved per file and comes back with its subtitles on any device', async () => {
   addon()
   expect(fileDelay(film)).toBe(0)
-  expect(await subtitleAnswer(film, -1200, list(film))).toEqual({
+  expect(await subtitleAnswer(film, -1200, CASA, list(film))).toEqual({
     delay: -1200,
   })
-  const answer = await subtitleAnswer(film, undefined, list(film))
+  const answer = await subtitleAnswer(film, undefined, CASA, list(film))
   expect(answer).toMatchObject({ delay: -1200 })
   expect(answer).toMatchObject({ subtitles: [expect.anything()] })
   expect(fileDelay({ ...film, size: 1 })).toBe(0)
@@ -199,29 +208,35 @@ test('the delay is saved per file and comes back with its subtitles on any devic
     await subtitleAnswer(
       { imdb: film.imdb },
       undefined,
+      CASA,
       list({ imdb: film.imdb }),
     ),
   ).not.toHaveProperty('delay')
   for (const wrong of [150, 20_000, '100', null, 0.5])
     expect(saveDelay(film, wrong as number)).toBe(false)
   expect(
-    await subtitleAnswer({ imdb: film.imdb }, 100, list({ imdb: film.imdb })),
+    await subtitleAnswer(
+      { imdb: film.imdb },
+      100,
+      CASA,
+      list({ imdb: film.imdb }),
+    ),
   ).toBeNull()
   expect(fileDelay(film)).toBe(-1200)
 })
 
 test('an aligned subtitle keeps the way back to the timing it came with', async () => {
   addon()
-  const [found] = await findSubtitles(film, 'pt-BR')
-  const [subtitle] = await syncedSubtitles(film, [found!])
+  const [found] = await findSubtitles(film, 'pt-BR', CASA)
+  const [subtitle] = await syncedSubtitles(film, [found!], CASA)
   expect(subtitle!.raw).toBe(found!.url)
   expect(subtitle!.url).not.toBe(found!.url)
 })
 
 test('with the automatic sync off, the list comes as found', async () => {
   addon()
-  const answer = await subtitleAnswer(film, undefined, list(film), false)
-  const [found] = await findSubtitles(film, 'pt-BR')
+  const answer = await subtitleAnswer(film, undefined, CASA, list(film), false)
+  const [found] = await findSubtitles(film, 'pt-BR', CASA)
   expect(answer).toEqual({ subtitles: [found], delay: 0 })
 })
 
@@ -250,17 +265,20 @@ test('Sincronizar de novo aligns around the time it is asked from', async () => 
   })
   const [subtitle] = await syncedSubtitles(
     film,
-    await findSubtitles(film, 'pt-BR'),
+    await findSubtitles(film, 'pt-BR', CASA),
+    CASA,
   )
-  const first = spans((await servedSubtitle(subtitle!.id))!)
+  const first = spans((await servedSubtitle(subtitle!.id))!.vtt)
   expect(Math.abs(first[10]!.start - reference[10]!.start)).toBeLessThan(40)
   expect(Math.abs(first[350]!.start - reference[350]!.start)).toBeGreaterThan(
     4000,
   )
-  const again = spans((await servedSubtitle(subtitle!.id, cut[350]!.start))!)
+  const again = spans(
+    (await servedSubtitle(subtitle!.id, cut[350]!.start))!.vtt,
+  )
   expect(Math.abs(again[350]!.start - reference[350]!.start)).toBeLessThan(40)
   // The kept alignment stays: asking again from the start gives the first.
-  expect(spans((await servedSubtitle(subtitle!.id))!)).toEqual(first)
+  expect(spans((await servedSubtitle(subtitle!.id))!.vtt)).toEqual(first)
 })
 
 /** The episode of #2640: no hash, the file is KONTRAST's WEBRip. */
@@ -312,7 +330,7 @@ test('without the hash, the subtitle of the same group and source ranks above th
     other('pob', '1080p.WEB.h264-kontrast'),
     other('eng', '1080p.WEB.h264-kontrast'),
   ])
-  const found = await findSubtitles(episode, 'pt-BR')
+  const found = await findSubtitles(episode, 'pt-BR', CASA)
   expect(found.map((s) => s.release)).toEqual([
     'Maxton.Hall.S01E02.1080p.WEB.h264-kontrast',
     'Maxton.Hall.S01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb',
@@ -320,7 +338,7 @@ test('without the hash, the subtitle of the same group and source ranks above th
   ])
   // Without the file's release, in the addon's order.
   const { release: _release, ...title } = episode
-  expect((await findSubtitles(title, 'pt-BR'))[0]!.release).toBe(
+  expect((await findSubtitles(title, 'pt-BR', CASA))[0]!.release).toBe(
     'Maxton.Hall.S01E02.720p.HDTV.x264-KILLERS',
   )
 })
@@ -332,10 +350,11 @@ test('without the hash, the best release match is the reference the others align
   ])
   const found = await syncedSubtitles(
     episode,
-    await findSubtitles(episode, 'pt-BR'),
+    await findSubtitles(episode, 'pt-BR', CASA),
+    CASA,
   )
   expect(found[0]).not.toHaveProperty('synced')
-  const vtt = (await servedSubtitle(found[1]!.id))!
+  const vtt = (await servedSubtitle(found[1]!.id))!.vtt
   expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
 })
 
@@ -346,7 +365,8 @@ test('aligned to a release-name guess, a subtitle is not "synced", and the audio
   ])
   const found = await syncedSubtitles(
     episode,
-    await findSubtitles(episode, 'pt-BR'),
+    await findSubtitles(episode, 'pt-BR', CASA),
+    CASA,
   )
   const aligned = found[1]!
   expect(aligned).not.toHaveProperty('synced')
@@ -368,7 +388,7 @@ test('aligned to a release-name guess, a subtitle is not "synced", and the audio
   expect(heardOne).toMatchObject({ synced: true, raw: aligned.raw })
   expect(
     Math.abs(
-      spans((await audioSyncedFile(heardOne.id))!)[0]!.start -
+      spans((await audioSyncedFile(heardOne.id))!.vtt)[0]!.start -
         (reference[0]!.start + 5000),
     ),
   ).toBeLessThan(50)
@@ -381,9 +401,10 @@ test('a release match in English serves as reference too, and none of another re
   ])
   const [aligned] = await syncedSubtitles(
     episode,
-    await findSubtitles(episode, 'pt-BR'),
+    await findSubtitles(episode, 'pt-BR', CASA),
+    CASA,
   )
-  expect(spans((await servedSubtitle(aligned!.id))!)[0]!.start).toBe(
+  expect(spans((await servedSubtitle(aligned!.id))!.vtt)[0]!.start).toBe(
     reference[0]!.start,
   )
   const elsewhere = {
@@ -392,7 +413,8 @@ test('a release match in English serves as reference too, and none of another re
   }
   const [unaligned] = await syncedSubtitles(
     elsewhere,
-    await findSubtitles(elsewhere, 'pt-BR'),
+    await findSubtitles(elsewhere, 'pt-BR', CASA),
+    CASA,
   )
   expect(unaligned).not.toHaveProperty('synced')
 })
@@ -400,13 +422,14 @@ test('a release match in English serves as reference too, and none of another re
 test('a hash match still comes first and stays the reference over a release match (#2640)', async () => {
   addon()
   const withRelease = { ...film, release: 'Film.2014.1080p.WEB-GRP' }
-  const found = await findSubtitles(withRelease, 'en')
+  const found = await findSubtitles(withRelease, 'en', CASA)
   expect(found[0]!.match).toBe('hash')
   const [subtitle] = await syncedSubtitles(
     withRelease,
-    await findSubtitles(withRelease, 'pt-BR'),
+    await findSubtitles(withRelease, 'pt-BR', CASA),
+    CASA,
   )
-  expect(spans((await servedSubtitle(subtitle!.id))!)[0]!.start).toBe(
+  expect(spans((await servedSubtitle(subtitle!.id))!.vtt)[0]!.start).toBe(
     reference[0]!.start,
   )
 })

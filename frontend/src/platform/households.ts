@@ -46,7 +46,11 @@ import {
   type ServiceCheck,
   type ServiceClock,
 } from './household-services'
-import { moreLanguages } from '../../server/subtitles'
+import {
+  forgetHouseholdSubtitles,
+  moreLanguages,
+  type ForHousehold,
+} from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
@@ -1101,6 +1105,14 @@ const KEY_ACTIONS: ReadonlySet<string> = new Set<KeyAction['kind']>([
 const isKeyAction = (action: HouseholdAction): action is KeyAction =>
   KEY_ACTIONS.has(action.kind)
 
+/** Deletes the Casa and, with it, the subtitles kept only for it (map
+ * #2650). */
+async function deletedHousehold(engine: Engine, household: string, as: As) {
+  const done = await engine.run(deleteHousehold({ household }), as)
+  if (done.exitCode === 0) forgetHouseholdSubtitles(household)
+  return done
+}
+
 /** The Casa's name and who is in it. */
 function memberAction(
   engine: Engine,
@@ -1122,7 +1134,7 @@ function memberAction(
         as,
       )
     case 'delete':
-      return engine.run(deleteHousehold({ household }), as)
+      return deletedHousehold(engine, household, as)
   }
 }
 
@@ -2913,7 +2925,7 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  return translatedSubtitles(engine, wanted, request.household, body, true)
+  return translatedSubtitles(engine, wanted, request.household, body)
 }
 
 /** Her other subtitle languages, in order (#2047): undefined when the
@@ -2932,32 +2944,34 @@ function subtitleFallbacksOf(
   return known.length === value.length && distinct ? known : null
 }
 
+/** The Casa a subtitle list is for, with its OpenSubtitles login (#1956),
+ * read only when a download needs it. */
+function subtitleAsker(engine: Engine, household: string): ForHousehold {
+  const login = async () => {
+    const read = await engine.run(openSubtitlesLoginOf(household))
+    return read.exitCode === 0 ? read.output : null
+  }
+  return { household, login }
+}
+
 function subtitleListing(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
-  household: string,
-  withLogin: boolean,
+  asker: ForHousehold,
   fallbacks: string[] | undefined,
 ) {
   const key = async () => {
-    const read = await engine.run(householdDeeplKey(household))
+    const read = await engine.run(householdDeeplKey(asker.household))
     return read.exitCode === 0 ? read.output : null
   }
   const own = embeddedSubtitle(wanted.query, 'en')
-  const login = withLogin
-    ? async () => {
-        const read = await engine.run(openSubtitlesLoginOf(household))
-        return read.exitCode === 0 ? read.output : null
-      }
-    : undefined
   return async () => {
     const found = await subtitlesWithTranslation(
       wanted.query,
       wanted.language,
-      household,
+      asker,
       key,
       Date.now(),
-      login,
       own ? [own] : [],
     )
     if (!fallbacks) return found
@@ -2965,7 +2979,7 @@ function subtitleListing(
       wanted.query,
       wanted.language,
       fallbacks,
-      login,
+      asker,
     )
     const ids = new Set(found.subtitles.map((s) => s.id))
     return {
@@ -2978,15 +2992,13 @@ function subtitleListing(
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
- * OpenSubtitles login (#1956) when `withLogin`, are read only after the
- * playback was allowed, and never sent back. The shared-link lookup goes
- * without the login. */
+ * OpenSubtitles login (#1956) are read only after the playback was allowed,
+ * and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
-  withLogin = false,
 ) {
   // Sincronização automática (#2048): on unless the player turns it off.
   const autosync = body.autosync ?? true
@@ -3000,10 +3012,12 @@ async function translatedSubtitles(
   if (!keepReading(wanted.query, body)) return invalid()
   const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
   if (fallbacks === null) return invalid()
+  const asker = subtitleAsker(engine, household)
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
-    subtitleListing(engine, wanted, household, withLogin, fallbacks),
+    asker,
+    subtitleListing(engine, wanted, asker, fallbacks),
     autosync,
   )
   if (!answer) return invalid()

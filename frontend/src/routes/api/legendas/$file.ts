@@ -10,8 +10,27 @@ function fromOf(request: Request) {
     : null
 }
 
-/** A subtitle the server found for a file (#1942), as WebVTT. Shared by
- * every Casa and never changing, so any cache may keep it. */
+/** The answer under `id`: a translation (#1944) is made on its first
+ * download; a subtitle found by the title, aligned on its first, to the
+ * file's speech (#1945) or to another (#1943); aligned again around `from`
+ * when asked. */
+async function served(id: string, from?: number) {
+  const [{ servedSubtitle }, { translatedFile }, { audioSyncedFile }] =
+    await Promise.all([
+      import('../../../../server/subtitles/sync'),
+      import('../../../../server/subtitles/translate'),
+      import('../../../../server/subtitles/local'),
+    ])
+  const vtt = await translatedFile(id)
+  if (vtt !== null) return { vtt, final: true }
+  return (await audioSyncedFile(id, from)) ?? (await servedSubtitle(id, from))
+}
+
+/** A subtitle the server found for a file (#1942), as WebVTT. Never
+ * changing, so any cache may keep it; an OpenSubtitles.com file and its
+ * translation have an id per Casa (map #2650), so a cache keeps one Casa's
+ * copy under that Casa's address only. One that is not final (another source
+ * stood in, #2653, or its reference could not be read) is not kept. */
 async function serve({
   params,
   request,
@@ -22,25 +41,14 @@ async function serve({
   const id = /^([0-9a-f]{32})\.vtt$/.exec(params.file)?.[1]
   const from = fromOf(request)
   if (from === null) return new Response('Bad request', { status: 400 })
-  const [{ servedSubtitle }, { translatedFile }, { audioSyncedFile }] =
-    await Promise.all([
-      import('../../../../server/subtitles/sync'),
-      import('../../../../server/subtitles/translate'),
-      import('../../../../server/subtitles/local'),
-    ])
-  // A translation (#1944) is made on its first download; a subtitle found
-  // by the title, aligned on its first, to another (#1943) or to the
-  // file's speech (#1945); aligned again around `desde` when asked.
-  const vtt = id
-    ? ((await translatedFile(id)) ??
-      (await audioSyncedFile(id, from)) ??
-      (await servedSubtitle(id, from)))
-    : null
-  if (vtt === null) return new Response('Not found', { status: 404 })
-  return new Response(vtt, {
+  const answer = id ? await served(id, from) : null
+  if (!answer) return new Response('Not found', { status: 404 })
+  return new Response(answer.vtt, {
     headers: {
       'content-type': 'text/vtt; charset=utf-8',
-      'cache-control': 'public, max-age=31536000, immutable',
+      'cache-control': answer.final
+        ? 'public, max-age=31536000, immutable'
+        : 'no-store',
       'access-control-allow-origin': '*',
     },
   })
