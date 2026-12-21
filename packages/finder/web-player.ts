@@ -753,7 +753,11 @@ class PlaybackProblem extends Error {
   }
 }
 class TorrentOnly extends Error {
-  constructor(readonly torrents: Torrent[]) {
+  constructor(
+    readonly torrents: Torrent[],
+    /** Why the Casa's debrid did not open it, when the Casa has one (#2568). */
+    readonly debrid?: string,
+  ) {
     super('torrent_only')
   }
 }
@@ -844,6 +848,7 @@ async function post(
       tried?: number
       failures?: Record<string, string>
       torrents?: Torrent[]
+      debrid?: string
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
     const tried = typeof data?.tried === 'number' ? data.tried : 0
@@ -862,7 +867,10 @@ async function post(
         : fallback
     trace?.(response, code, data !== null)
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
-      throw new TorrentOnly(data.torrents)
+      throw new TorrentOnly(
+        data.torrents,
+        typeof data.debrid === 'string' ? data.debrid : undefined,
+      )
     if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }
@@ -1136,11 +1144,15 @@ function failureOf(
 ): Failure {
   if (error instanceof TorrentOnly) {
     const installers = motorInstallers()
+    const why = error.debrid
+      ? 'O debrid da Casa não abriu este título agora, mas ele toca por torrent'
+      : 'Sem Real-Debrid na Casa, este título toca por torrent'
     return {
       mediaFailed,
       message: installers.length
-        ? 'Sem Real-Debrid na Casa, este título toca por torrent. Instale o Motor do filmes neste computador e toque em Assistir de novo, ou abra no app.'
-        : 'Sem Real-Debrid na Casa, este título toca por torrent no app.',
+        ? why +
+          '. Instale o Motor do filmes neste computador e toque em Assistir de novo, ou abra no app.'
+        : why + ' no app.',
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,
@@ -2177,6 +2189,8 @@ function useLocalEngine(props: FilmPlayerProps) {
           ...options(cap),
           from,
           browser: true,
+          // Sources beside the Casa's debrid when it refuses (#2568).
+          independent: true,
           remux: remux || undefined,
         },
         recovery,
@@ -2236,7 +2250,7 @@ function useLocalEngine(props: FilmPlayerProps) {
   }
   function refresh(cap: number, recovery: RecoveryOptions) {
     return request<Pick<Source, 'sources' | 'sourceDetails'>>(
-      { ...options(cap), refresh: true, browser: true },
+      { ...options(cap), refresh: true, browser: true, independent: true },
       recovery,
     )
   }
