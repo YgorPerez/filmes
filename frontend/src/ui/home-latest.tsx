@@ -1,11 +1,22 @@
 import type { BillboardReaction } from '@filmes/engine'
-import type { LatestSession } from '#/platform/sessions'
 import { feedbackPath, sessionPath } from '#/content/paths'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
 import { HOME, reactionLine } from './session-actions'
 import { RowCover } from './row-cover'
+
+/** The fields shown in the latest session card. */
+type LatestSession = {
+  id: string
+  date: string
+  request: string | null
+  attendees: readonly { person: string; name: string }[]
+  recommendation: readonly { id: string; title: string }[]
+  open: boolean
+  chosen: { id: string; title: string | null } | null
+  constraints: readonly string[]
+}
 
 /** Nova Sessão filled as Sessão `id` was asked. */
 const repeatPath = (id: string) =>
