@@ -10,7 +10,9 @@ import {
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
 import { type Page } from '@playwright/test'
+import { signedUp } from '../../packages/engine/test/consent.ts'
 import { expect, test } from './server-test'
+import { engineRun } from './support'
 
 /** A JSON answer's fields. */
 const json = async (response: Response | null) =>
@@ -49,6 +51,12 @@ async function authorizeAsBruno(
   clientId: string,
   origin: string,
 ) {
+  // The connector logs in only a Conta that gave the sign-up step on the
+  // site (#2534).
+  const bruno = 'bruno@example.org'
+  await engineRun((engine) =>
+    engine.run(signedUp({ sub: bruno, email: bruno, name: null })),
+  )
   const verifier = randomBytes(32).toString('base64url')
   const authorize = new URL(metadata.authorization_endpoint)
   authorize.search = new URLSearchParams({

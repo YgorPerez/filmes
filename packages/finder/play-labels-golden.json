@@ -9,23 +9,14 @@
         "size": 2995739771,
         "audio": ["pt-BR", "en"],
         "channels": "5.1",
-        "seeds": 31,
-        "addons": ["torrentio"],
-        "site": "Comando"
+        "addons": ["torrentio"]
       },
       "summary": "Fonte 1 · 1080p · H.264 · 2,8 GB",
-      "label": "Fonte 1 · 1080p · H.264 · 2,8 GB · Torrentio · Comando",
-      "badges": [
-        "Fonte 1",
-        "H.264",
-        "2,8 GB",
-        "PT-BR · EN 5.1",
-        "31 seeds",
-        "Torrentio · Comando"
-      ],
+      "label": "Fonte 1 · 1080p · H.264 · 2,8 GB · Torrentio",
+      "badges": ["Fonte 1", "H.264", "2,8 GB", "PT-BR · EN 5.1", "Torrentio"],
       "playing": {
         "picture": "Fonte 1 · 1080p · H.264 · 2,8 GB",
-        "provider": "Torrentio · Comando",
+        "provider": "Torrentio",
         "release": "Interestelar.2014.1080p.BluRay.x264",
         "audio": "Português e Inglês 5.1"
       }
@@ -40,7 +31,6 @@
         "size": 95100000000,
         "audio": ["en", "pt-BR"],
         "channels": "7.1",
-        "seeds": 24,
         "addons": ["torrentio", "mediafusion"]
       },
       "summary": "Fonte 2 · 4K · HEVC · DV · 88,6 GB",
@@ -51,7 +41,6 @@
         "DV · HDR10",
         "88,6 GB",
         "EN · PT-BR 7.1",
-        "24 seeds",
         "Torrentio + MediaFusion"
       ],
       "playing": {

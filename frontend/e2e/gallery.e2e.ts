@@ -24,6 +24,7 @@ import {
   snap,
   tab,
   test,
+  pastSignUpStep,
 } from './support'
 
 // The home can add two releases to the 120 films (#2459). Read them
@@ -264,6 +265,7 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(tab(page, 'Explorar')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Dar notas' })).toBeVisible()
@@ -290,6 +292,34 @@ test('the first arrow key pages Destaques on a narrow desktop', async ({
   await expect(links.first()).not.toBeInViewport()
   await page.keyboard.press('ArrowLeft')
   await expect(links.first()).toBeInViewport()
+})
+
+// Drag is an enhancement (#2614): offline, before its chunk is cached, the
+// import fails, and the row goes back to the browser's own scroll. The
+// worker would answer the chunk before the route could fail it.
+test.describe('without the drag engine', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('Destaques keeps the native scroll when the drag engine cannot load', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'mobile', 'a finger never loads the drag')
+    await page.route('**/assets/embla-*.js', (route) => route.abort())
+    await loginAsBruno(page)
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto('/explorar')
+    const shelves = page.getByRole('navigation', { name: 'Destaques' })
+    const carousel = shelves.locator('[data-slot="carousel"]')
+    await expect(carousel).toHaveAttribute('data-carousel', 'on')
+    await reactHydrated(shelves.getByRole('link').first())
+    await shelves.getByRole('link').first().focus()
+    await expect(carousel).not.toHaveAttribute('data-carousel', 'on')
+    await expect(page.getByText('Esta página não abriu')).toHaveCount(0)
+    const list = shelves.getByRole('list')
+    await list.evaluate((node) => node.scrollBy(200, 0))
+    await expect
+      .poll(() => list.evaluate((node) => node.scrollLeft))
+      .toBeGreaterThan(0)
+  })
 })
 
 // The editorial shelves (#658): a link of the row opens the Galeria with

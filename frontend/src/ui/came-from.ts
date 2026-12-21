@@ -220,6 +220,8 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
       '/trakt',
       '/operacoes',
       '/creditos',
+      '/privacidade',
+      '/termos',
       '/notas',
       '/importar',
       '/exportar',

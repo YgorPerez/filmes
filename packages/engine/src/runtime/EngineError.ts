@@ -118,6 +118,11 @@ const ERROR_REASONS = [
   // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
   // import or a Sessão, not hers to delete from the film page.
   'seen_elsewhere',
+  // A Casa the admins did not let play (#2610, `invalid_usage`).
+  'playback_off',
+  // Who plays has not accepted the Termos de reprodução in force (#2611,
+  // `invalid_usage`).
+  'playback_terms',
   // Its "Desfazer" (`invalid_usage`): nothing of the film is held, or its due
   // time passed.
   'undo_expired',
@@ -191,6 +196,11 @@ const ERROR_REASONS = [
   // not match, or the store keeps every write in git history.
   'wrong_handle',
   'git_store',
+  // The sign-up step (#2534, `invalid_usage`): she did not declare she is
+  // 18 or older, or did not accept the Termos in force.
+  'adult_required',
+  'terms_required',
+  'visibility_required',
   // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
   // Conta that is no admin, a target of no known kind, a reason not in the
   // list, "other" with no text, a text too long.

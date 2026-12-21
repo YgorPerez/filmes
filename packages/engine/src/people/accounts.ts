@@ -68,6 +68,7 @@ import {
   personCreate,
 } from './actions.ts'
 import { ownRatingCounts } from './facts.ts'
+import { consentMissing } from './consent.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { type Person, items, type Section } from './Person.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -1043,6 +1044,9 @@ export type SignIn =
       readonly login: PersonLogin
       /** This login made the account and her Pessoa. */
       readonly created: boolean
+      /** She has not given the sign-up step yet (#2534): until she does,
+       * `accountLogin` is no one. */
+      readonly consentPending: boolean
     }
   /** A Pessoa already has the e-mail: only a claim gives her an account. */
   | { readonly kind: 'claim' }
@@ -1138,16 +1142,22 @@ const ownPerson = (account: Account, identity: GoogleIdentity) =>
     return yield* readPersonBySlug(account.person)
   })
 
-const signedIn = (
-  account: Account,
-  person: Person,
-  created: boolean,
-): SignIn => {
-  const login = accountsLoginOf(person, account.email)
-  return login === null
-    ? CLAIM
-    : { kind: 'account', account: account.id, login, created }
-}
+const signedIn = (account: Account, person: Person, created: boolean) =>
+  Effect.map(
+    readAccounts((db) => (consentMissing(db, account.id)?.length ?? 0) > 0),
+    (consentPending): SignIn => {
+      const login = accountsLoginOf(person, account.email)
+      return login === null
+        ? CLAIM
+        : {
+            kind: 'account',
+            account: account.id,
+            login,
+            created,
+            consentPending,
+          }
+    },
+  )
 
 /** A new account, built inside users.sqlite's lock. */
 const newAccount = (
@@ -1181,7 +1191,7 @@ const linkOwner = (identity: GoogleIdentity, email: string, slug: string) =>
       return created
     })
     if (account === null) return CLAIM
-    return signedIn(account, yield* readPersonBySlug(slug), false)
+    return yield* signedIn(account, yield* readPersonBySlug(slug), false)
   })
 
 /** A new account and her new Pessoa. */
@@ -1206,7 +1216,7 @@ const signUp = (identity: GoogleIdentity, email: string) =>
         ),
       ),
     )
-    return signedIn(account, person, true)
+    return yield* signedIn(account, person, true)
   })
 
 /** The login of the account Google's `sub` already has. */
@@ -1217,7 +1227,7 @@ const knownSignIn = (known: Account, identity: GoogleIdentity, email: string) =>
     const account = yield* readAccounts((db) => accountById(db, known.id))
     if (account === null) return CLAIM
     const person = yield* ownPerson(account, identity)
-    return signedIn(account, yield* finishClaim(account, person), false)
+    return yield* signedIn(account, yield* finishClaim(account, person), false)
   })
 
 /** The first login of a `sub`: the account it makes, links or claims. */
@@ -1239,7 +1249,11 @@ const firstSignIn = (
       newAccount(identity, email, today, found.person),
     )
     if (claimed === null) return CLAIM
-    return signedIn(claimed, yield* readPersonBySlug(claimed.person), false)
+    return yield* signedIn(
+      claimed,
+      yield* readPersonBySlug(claimed.person),
+      false,
+    )
   })
 
 /** The account of this Google login, made at the first one. Two first
@@ -1267,18 +1281,30 @@ const ownerCache = connectionCache<{
 }>()
 
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
- * account that is not there, or whose Pessoa is gone or not Dono. */
-export const accountLogin = (id: string) =>
+ * account that is not there, whose Pessoa is gone or not Dono, or that has
+ * not given the sign-up step (#2534, `accountConsent`). `beforeConsent`
+ * finds her even then, for the data-subject rights (LGPD art. 18): she
+ * downloads or deletes her data without accepting the Termos. */
+export const accountLogin = (
+  id: string,
+  options: { readonly beforeConsent?: boolean } = {},
+) =>
   Effect.gen(function* () {
-    const { cache, version, hit, account } = yield* readAccounts((db) => {
-      const state = ownerCache(db)
-      const cached = state.cache.get(id, state.version)
-      return {
-        ...state,
-        hit: cached,
-        account: cached ? null : accountById(db, id),
-      }
-    })
+    const { cache, version, hit, account, pending } = yield* readAccounts(
+      (db) => {
+        const state = ownerCache(db)
+        const cached = state.cache.get(id, state.version)
+        // Only a login that gave the sign-up step is cached (#2534).
+        const missing = !cached && (consentMissing(db, id)?.length ?? 0) > 0
+        const refused = missing && !options.beforeConsent
+        return {
+          ...state,
+          hit: cached,
+          pending: missing,
+          account: cached || refused ? null : accountById(db, id),
+        }
+      },
+    )
     const slug = hit?.login.person ?? account?.person
     const email = hit?.login.email ?? account?.email
     if (!slug || !email) return null
@@ -1295,7 +1321,7 @@ export const accountLogin = (id: string) =>
       Effect.orElseSucceed(() => null),
     )
     const login = person === null ? null : accountsLoginOf(person, email)
-    if (login) cache.set(id, version, { login: { ...login }, file })
+    if (login && !pending) cache.set(id, version, { login: { ...login }, file })
     return login
   })
 

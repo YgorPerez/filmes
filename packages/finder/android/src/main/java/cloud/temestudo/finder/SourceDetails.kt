@@ -21,10 +21,8 @@ internal data class SourceDetail(
     val size: Long? = null,
     val audio: List<String> = emptyList(),
     val channels: String? = null,
-    val seeds: Int? = null,
     val addons: List<String> = emptyList(),
-    val ambiguousAudio: Boolean = false,
-    val site: String? = null
+    val ambiguousAudio: Boolean = false
 ) {
     companion object {
         /** The resolver's `sourceDetails`; an entry without its number is skipped. */
@@ -50,9 +48,7 @@ internal data class SourceDetail(
                 audio = texts("audio"),
                 ambiguousAudio = item.optBoolean("ambiguousAudio"),
                 channels = text("channels"),
-                seeds = if (item.has("seeds")) item.optInt("seeds") else null,
-                addons = texts("addons"),
-                site = text("site")
+                addons = texts("addons")
             )
         }
     }
@@ -88,10 +84,8 @@ private fun audioLabel(audio: List<String>, channels: String?): String? {
     return listOf(languages, channels.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null }
 }
 
-private fun providerLabel(detail: SourceDetail): String? {
-    val names = detail.addons.joinToString(" + ") { ADDONS[it] ?: it }
-    return listOf(names, detail.site.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
-}
+private fun providerLabel(detail: SourceDetail): String? =
+    detail.addons.joinToString(" + ") { ADDONS[it] ?: it }.ifEmpty { null }
 
 private fun baseLanguage(code: String) = code.lowercase().substringBefore('-')
 
@@ -142,7 +136,6 @@ private fun badgesOf(detail: SourceDetail): List<String> = listOfNotNull(
     detail.hdr.joinToString(" · ").ifEmpty { null },
     detail.size?.let(::sizeLabel),
     audioLabel(detail.audio, detail.channels),
-    detail.seeds?.let { "$it seeds" },
     providerLabel(detail)
 )
 
