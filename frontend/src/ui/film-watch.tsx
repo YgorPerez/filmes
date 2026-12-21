@@ -183,7 +183,14 @@ export function EpisodeAction({
       advance={advance}
     />
   ) : (
-    <Button variant="secondary" onClick={select}>
+    <Button
+      variant="secondary"
+      aria-label={episodePlayLabel({
+        code: episode.code,
+        title: playback.details?.episodeTitle,
+      })}
+      onClick={select}
+    >
       <InlineIcon name="play" className="size-[18px]" />
       {episodePlayLabel({ code: episode.code })}
     </Button>

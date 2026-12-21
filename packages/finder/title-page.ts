@@ -406,3 +406,29 @@ export function showAction<T extends { episode: string; code: string | null }>(
       available.every((e) => watched.has(e.episode)),
   }
 }
+
+export function seasonFor<
+  T extends {
+    number: number
+    episodes: readonly { episode: string; code: string | null }[]
+  },
+>(
+  seasons: readonly T[],
+  current?: number,
+  viewer?: { interrupted?: string; next?: string | null },
+) {
+  return (
+    seasons.find((row) => row.number === current) ??
+    (viewer?.interrupted
+      ? seasons.find((row) =>
+          row.episodes.some((item) => item.episode === viewer.interrupted),
+        )
+      : undefined) ??
+    (viewer?.next
+      ? seasons.find((row) =>
+          row.episodes.some((item) => item.code === viewer.next),
+        )
+      : undefined) ??
+    seasons[0]
+  )
+}

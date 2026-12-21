@@ -46,6 +46,7 @@ import {
   progress,
   requestToday,
   showEpisodes,
+  seasonPreviews,
   unmarkEpisodes,
   type EpisodeJson,
   type ProgressResult,
@@ -1341,4 +1342,9 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 export const serveShowAction = async (request: ShowActionCommand) => {
   const { owner, origin } = await identity(request.http)
   return showAction(request, owner, appShelf(), origin)
+}
+
+export async function appSeasonPreviews(show: string, season: number) {
+  const result = await appEngine().run(seasonPreviews(show, season))
+  return result.exitCode === 0 ? result.output.episodes : []
 }

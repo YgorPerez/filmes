@@ -1,3 +1,4 @@
+import { EpisodePreview, useSeason } from '#/ui/season-previews'
 import { useShowControls } from '#/ui/show-controls'
 import {
   createWebDiscovery,
@@ -669,6 +670,7 @@ function CasaEpisodes({
         className="flex flex-col gap-4"
       >
         <CasaEpisodePicker
+          viewerProgress={viewerProgress}
           selection={show.selection}
           resume={resume}
           seasons={seasons}
@@ -680,51 +682,75 @@ function CasaEpisodes({
 }
 
 function CasaEpisodePicker({
+  viewerProgress,
   selection,
   resume,
   seasons,
   playback,
-}: Omit<ComponentProps<typeof CasaEpisodes>, 'viewerProgress' | 'details'> & {
+}: Omit<ComponentProps<typeof CasaEpisodes>, 'details'> & {
   selection: ReturnType<typeof useShowControls>['selection']
 }) {
+  const item = playback.details
+  const interrupted = item.position ? item.episode?.episode : undefined
+  const browse = useSeason(
+    playback.film,
+    seasons,
+    selection[0],
+    resume,
+    interrupted,
+    viewerProgress?.next,
+  )
   return (
-    <EpisodePicker
-      selection={selection}
-      resume={resume}
-      seasons={seasons}
-      season={(number, children) => (
-        <section key={number} className="flex flex-col gap-3">
-          <h2 className="text-title-m">Temporada {number}</h2>
-          <ul className="flex flex-col gap-3">{children}</ul>
-        </section>
-      )}
-      row={(episode, playing, select, advance) => (
-        <li
-          id={episode.episode}
-          key={episode.episode}
-          className="flex flex-col gap-2"
-        >
-          <h3 className="text-title-s">
-            {episode.code} · {episode.title}
-          </h3>
-          <div>
-            <EpisodeAction
-              {...playback}
-              details={{ ...playback.details, episodeTitle: episode.title }}
-              playing={playing}
-              select={select}
-              episode={{
-                episodeId: episode.episode,
-                season: episode.season,
-                episode: episode.number,
-                code: episode.code,
-              }}
-              advance={(id) => advance(id, playback.household)}
-            />
-          </div>
-        </li>
-      )}
-    />
+    <>
+      {browse.selector}
+      <EpisodePicker
+        selection={selection}
+        resume={resume}
+        seasons={browse.seasons}
+        season={browse.list}
+        row={(episode, playing, select, advance) => (
+          <li
+            id={episode.episode}
+            key={episode.episode}
+            className="flex flex-col gap-2 border-b border-line py-2"
+          >
+            <EpisodePreview
+              item={browse.preview(episode)}
+              image={item.backdrop ?? item.poster}
+              status={
+                interrupted === episode.episode
+                  ? 'Continuar'
+                  : viewerProgress?.next === episode.code
+                    ? 'A seguir'
+                    : null
+              }
+            >
+              {viewerProgress?.watched.includes(episode.episode) && (
+                <span>visto</span>
+              )}
+            </EpisodePreview>
+            <div>
+              <EpisodeAction
+                {...playback}
+                details={{
+                  ...playback.details,
+                  episodeTitle: browse.preview(episode).title,
+                }}
+                playing={playing}
+                select={select}
+                episode={{
+                  episodeId: episode.episode,
+                  season: episode.season,
+                  episode: episode.number,
+                  code: episode.code,
+                }}
+                advance={(id) => advance(id, playback.household)}
+              />
+            </div>
+          </li>
+        )}
+      />
+    </>
   )
 }
 

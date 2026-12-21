@@ -1,6 +1,7 @@
 import { confirmEpisodes, episodeCounts } from '@filmes/finder/episode-marks'
-import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
+import { EpisodePreview, useSeason, type Preview } from './season-previews'
 import { EpisodeAction } from './film-watch'
 import { AppLink, BusyLabel } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
@@ -109,8 +110,6 @@ export function StaleSessions({
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
-  /** "Temporada 2". */
-  season: (n: number) => `Temporada ${n}`,
   /** "2015 · 29min": what the IMDb gives of an episode. */
   meta: (year: number | null, runtime: string | null) =>
     [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
@@ -662,35 +661,8 @@ function MarkButtons({
   )
 }
 
-function EpisodeSummary({
-  episode,
-  seen,
-}: {
-  episode: PageEpisode
-  seen: boolean
-}) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="shrink-0 text-control-s tabular-nums">
-          {episode.code}
-        </span>
-        <span className="truncate text-body-m">{episode.title}</span>
-        {seen && (
-          <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-2">
-            <Icon name="check" size={14} />
-            {SHOW_SEASONS.watched}
-          </span>
-        )}
-      </span>
-      <span className="text-caption text-fg-2 tabular-nums">
-        {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
-      </span>
-    </div>
-  )
-}
-
 function EpisodeRow({
+  preview,
   episode,
   seen,
   mark,
@@ -698,6 +670,7 @@ function EpisodeRow({
   viewerName,
   ...playback
 }: EpisodePlaybackProps & {
+  preview: Preview
   seen: boolean
   /** The next episode's "Marcar até aqui" in sight, a later one's in the
    * ⋯, or none (one she watched, or no viewer). */
@@ -722,8 +695,25 @@ function EpisodeRow({
       tabIndex={-1}
       className="border-b border-line py-2 last:border-b-0"
     >
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <EpisodeSummary episode={episode} seen={seen} />
+      <EpisodePreview
+        item={preview}
+        image={page.details.backdrop ?? page.poster}
+        status={
+          page.viewer?.episodePlayback?.interrupted === episode.episode
+            ? 'Continuar'
+            : mark === 'next'
+              ? 'A seguir'
+              : null
+        }
+      >
+        {seen && (
+          <span className="text-caption text-fg-2">{SHOW_SEASONS.watched}</span>
+        )}
+        <span className="text-caption text-fg-2">
+          {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
+        </span>
+      </EpisodePreview>
+      <div className="flex flex-wrap items-center gap-2">
         {mark === 'later' ? (
           <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
             {button}
@@ -732,7 +722,10 @@ function EpisodeRow({
           button
         )}
       </div>
-      <EpisodePlayback episode={episode} {...playback} />
+      <EpisodePlayback
+        episode={{ ...episode, title: preview.title }}
+        {...playback}
+      />
     </li>
   )
 }
@@ -796,15 +789,6 @@ type ShowSeasonsProps = {
   viewerProgress?: { name: string; watched: readonly string[] }
 }
 
-function seasonList(number: number, children: ReactNode) {
-  return (
-    <div key={number} className="flex flex-col gap-1">
-      <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
-      <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
-    </div>
-  )
-}
-
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
 export function ShowSeasons({
@@ -816,6 +800,14 @@ export function ShowSeasons({
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
+  const browse = useSeason(
+    page.id,
+    page.seasons,
+    show.selection[0],
+    resume,
+    page.viewer?.episodePlayback?.interrupted,
+    progress?.next?.code,
+  )
   const marking = episodeMarking(page, watched)
   return (
     <section
@@ -840,14 +832,16 @@ export function ShowSeasons({
       ) : (
         progress && <Where progress={progress} />
       )}
+      {browse.selector}
       <FinderEpisodePicker
         selection={show.selection}
         key={page.id}
         resume={resume}
-        seasons={page.seasons}
-        season={seasonList}
+        seasons={browse.seasons}
+        season={browse.list}
         row={(episode, playing, select, advance, household) => (
           <EpisodeRow
+            preview={browse.preview(episode)}
             key={episode.episode}
             episode={episode}
             playing={playing}

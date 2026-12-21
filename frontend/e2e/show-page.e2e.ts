@@ -72,6 +72,41 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await expect(page).toHaveURL(/\/serie\/tt9050701$/u)
   await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
   await expect(page.getByText('A seguir: T1E1 · Chegada')).toBeVisible()
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  await choose.click()
+  await expect(
+    page.getByRole('button', { name: 'Temporada 1', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(choose).toBeFocused()
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Temporada 1' })).toHaveCount(0)
+  await expect(page.getByText('A vila enfrenta uma tempestade.')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Ler sinopse de T2E1/ }),
+  ).toHaveCount(0)
+  await expect(page.locator('video')).toHaveCount(0)
+  await snap(
+    page,
+    info,
+    'serie-previas',
+    page.getByRole('region', { name: 'Temporadas' }),
+  )
+  await page.addStyleTag({
+    content:
+      '[aria-label="Temporada 2"] p {font-size: 2rem;line-height:1.4;max-width: 5em}',
+  })
+  const expand = page.getByRole('button', { name: 'Ler sinopse de T2E1' })
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await expand.click()
+  const collapse = page.getByRole('button', {
+    name: 'Recolher sinopse de T2E1',
+  })
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true')
+  await collapse.click()
+  await expect(expand).toBeVisible()
   await expect(page.getByText('Você está em dia')).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
@@ -91,6 +126,10 @@ test('confirming across seasons and undoing preserves earlier history', async ({
   )
   await loginAs(page, email)
   await page.goto('/serie/' + ESTACAO)
+  await page
+    .getByRole('button', { name: 'Escolher temporada. Temporada 1' })
+    .click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
   const more = page.getByLabel('Mais sobre T2E1 de Estação Norte')
   await reactHydrated(more)
   await more.click()
