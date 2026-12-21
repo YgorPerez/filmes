@@ -1332,7 +1332,8 @@ function useSource(
                 : undefined,
           )
         }
-        setReplacement({ source: candidate, check })
+        // The preview mounts the same player that will announce the switch.
+        setReplacement({ source: { ...candidate, chosen: true }, check })
         work.signal.addEventListener('abort', cancel)
       })
       work.signal.throwIfAborted()

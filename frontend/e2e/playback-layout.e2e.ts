@@ -206,6 +206,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
 }) => {
   await loginAsBruno(page)
   let broken = true
+  let verified = false
   const delayed = Promise.withResolvers<void>()
   const waiting = Promise.withResolvers<void>()
   await page.route('**/api/tv/resolver', async (route) => {
@@ -214,7 +215,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
     const { requestedAudio } = route.request().postDataJSON() as {
       requestedAudio?: string
     }
-    if (!broken && requestedAudio === 'de') {
+    if (verified && requestedAudio === 'de') {
       waiting.resolve()
       await delayed.promise
     }
@@ -231,7 +232,10 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
         sources: [1, 2],
         sourceDetails: [
           { next: 1, audio: ['en'] },
-          { next: 2, audio: ['de', 'fr'] },
+          {
+            next: 2,
+            audio: verified && requestedAudio ? [requestedAudio] : ['de', 'fr'],
+          },
         ],
       },
     })
@@ -263,6 +267,13 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   ).toContainText('Não foi possível abrir esta fonte')
   await expect(video).toHaveAttribute('data-original', 'yes')
   broken = false
+  // A dual listing alone cannot tell a browser without audioTracks what plays.
+  await german.click()
+  await expect(
+    page.getByText(/^Fonte 2 .*não tem o áudio escolhido/),
+  ).toBeVisible()
+  await expect(video).toHaveAttribute('data-original', 'yes')
+  verified = true
 
   try {
     await german.click()
