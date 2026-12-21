@@ -3665,10 +3665,9 @@ async function deviceCommand(
   admin: ReturnType<typeof tvPairing>['admin'],
   token: string,
 ) {
-  const body: unknown =
-    action === 'administrar' || action === 'importar'
-      ? await importBody(request)
-      : await request.json().catch(() => null)
+  const body: unknown = ['administrar', 'importar'].includes(action)
+    ? await importBody(request)
+    : await request.json().catch(() => null)
   if (action === 'nome' && object(body) && typeof body.name === 'string')
     return result(
       await engine.run(nameDevice(token, body.name, body.initial === true)),
