@@ -11,6 +11,9 @@ declare module 'webtorrent/dist/webtorrent.min.js' {
   export type TorrentFile = { streamURL: string; deselect(): void }
   export type Torrent = {
     files: TorrentFile[]
+    /** Peers connected now, and bytes a second from them. */
+    numPeers: number
+    downloadSpeed: number
     once(event: 'ready' | 'error', listener: Listener): void
     destroy(
       options?: { destroyStore?: boolean },
