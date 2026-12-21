@@ -56,6 +56,7 @@ import {
   browserTorrents,
   openBrowserTorrent,
   type BrowserTorrent,
+  type TorrentObservation,
 } from './browser-torrent'
 import {
   chooseSubtitle,
@@ -2163,7 +2164,7 @@ function useEngineService() {
     }
     opened.current.get(played.url)?.()
     opened.current.set(played.url, played.close)
-    return played.url
+    return played
   }
   function activate(url?: string) {
     for (const [other, close] of opened.current)
@@ -2203,6 +2204,9 @@ type RecoveryOptions = {
   trace: ResolverAttempt
 }
 
+/** A torrent no peer answered for. */
+const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
+
 /** What the loading screen says while a ready source waits for a better
  * one (#2575). */
 const READY_WAIT =
@@ -2235,10 +2239,20 @@ function useLocalEngine(props: FilmPlayerProps) {
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
   const [capabilities] = useState(browserCapabilities)
+  // What this page saw of each torrent it played or tried itself, by file
+  // (#2575): the resolver ranks one without peers behind one that has them.
+  const observations = useRef(new Map<string, () => TorrentObservation>())
+  const observed = () =>
+    observations.current.size
+      ? Object.fromEntries(
+          [...observations.current].map(([file, seen]) => [file, seen()]),
+        )
+      : undefined
   const [context] = useState(browserContext)
   const options = (maxResolution: number) => ({
     sources: true,
     capabilities,
+    observed: observed(),
     context,
     audio: props.profile.preferredAudioLanguage,
     maxResolution,
@@ -2458,13 +2472,16 @@ function useLocalEngine(props: FilmPlayerProps) {
       torrentOnly.current = true
       return playTorrent(local, from, cap, recovery)
     }
+    const file = chosen.fileId
     try {
-      const url = await engine.openBrowser(torrent, recovery.signal)
+      const played = await engine.openBrowser(torrent, recovery.signal)
+      if (file) observations.current.set(file, played.seen)
       // Its address is this page's: never handed to another player.
-      return { ...chosen, url, local: true }
+      return { ...chosen, url: played.url, local: true }
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable)) throw error
+      if (file) observations.current.set(file, () => NO_PEERS)
       const remaining =
         chosen.remaining ?? chosen.sources.filter((n) => n > chosen.next).length
       if (recovery.manual || remaining <= 0)

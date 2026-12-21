@@ -72,7 +72,11 @@ const appPlugins = (): PluginOption[] => [
   },
   nitro({
     features: { websocket: true },
-    handlers: [{ route: '/api/tv/ao-vivo', handler: './server/live.ts' }],
+    handlers: [
+      { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
+      // The WebTorrent tracker of the pages that play one torrent (#2574).
+      { route: '/api/tv/sinal', handler: './server/signal.ts' },
+    ],
   }),
   viteReact(),
   // The React Compiler memoizes every component and hook in the build.

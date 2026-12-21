@@ -82,6 +82,25 @@ export const appEnv = (
   `PORT=${port}`,
 ]
 
+/** What a file's server loads first: the fixture's playback sources and a
+ * clock the test moves (`live-clock.ts`), or the Casa's torrent addons
+ * answering from the test (`torrent-addons.ts`, #2574). */
+function preload(file: string) {
+  if (file === 'webrtc-signaling.e2e.ts')
+    return '--import ./e2e/torrent-addons.ts '
+  return [
+    'live.e2e.ts',
+    'playback.e2e.ts',
+    'browser-torrent.e2e.ts',
+    'playback-layout.e2e.ts',
+    'subtitle-sync.e2e.ts',
+    'subtitle-appearance.e2e.ts',
+    'embedded-audio.e2e.ts',
+  ].includes(file)
+    ? '--import ./e2e/live-clock.ts '
+    : ''
+}
+
 // Playwright starts the web servers one after the other: the first file's
 // builds the app, and the others serve that build. With `E2E_BUILT`, the
 // build is already there (CI builds in a step of its own, #1192).
@@ -89,7 +108,7 @@ const build = process.env.E2E_BUILT ? '' : 'pnpm build && '
 const appServers = E2E_FILES.map((file, index) => {
   const server = serverOf(file)
   return {
-    command: `${index === 0 ? build : ''}${appEnv(server, file).join(' ')} node ${['live.e2e.ts', 'playback.e2e.ts', 'browser-torrent.e2e.ts', 'playback-layout.e2e.ts', 'subtitle-sync.e2e.ts', 'subtitle-appearance.e2e.ts', 'embedded-audio.e2e.ts'].includes(file) ? '--import ./e2e/live-clock.ts ' : ''}.output/server/index.mjs`,
+    command: `${index === 0 ? build : ''}${appEnv(server, file).join(' ')} node ${preload(file)}.output/server/index.mjs`,
     url: `${server.origin}/entrar`,
     reuseExistingServer: false,
     stdout: 'ignore' as const,
