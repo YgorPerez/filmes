@@ -132,6 +132,7 @@ import {
   searchTags,
   tvSearch,
   tvEpisodes,
+  tvTitles,
   tvWatchedEpisode,
   tvShelves,
   tvTonight,
@@ -3028,6 +3029,12 @@ async function pairedEpisodes(
   show: string,
   season?: number,
 ) {
+  if (season !== undefined) {
+    const kept = await engine.run(tvTitles(token, person, [show]))
+    if (kept.exitCode !== 0) return result(kept)
+    if (!kept.output.includes(show))
+      return response({ error: 'not_found' }, 404)
+  }
   const catalog = await engine.run(tvEpisodes(token, person, show, season))
   if (catalog.exitCode !== 0 || season !== undefined) return result(catalog)
   const profiles = await engine.run(tvProfiles(token))
@@ -4237,26 +4244,31 @@ function homeProgress(
 
 /** Only a title in this browser's freshly authorized selection. Related
  * titles are not implicitly part of the selection. */
-export async function householdTitle(
-  selected: {
-    chooser: string
-    page?: { films: readonly { id: string }[] } | null
-    shelves: readonly { films: readonly { id: string }[] }[]
-    home: {
-      unfinished?: readonly { id: string }[]
-      group?: readonly { id: string }[]
-    }
-  } | null,
-  film?: string,
-  action?: string,
-) {
-  if (!selected || !film) return null
+type TitleSelection = {
+  chooser: string
+  page?: { films: readonly { id: string }[] } | null
+  shelves: readonly { films: readonly { id: string }[] }[]
+  home: {
+    unfinished?: readonly { id: string }[]
+    group?: readonly { id: string }[]
+  }
+}
+
+export function includesTitle(selected: TitleSelection, film: string) {
   const cards = selected.page?.films ?? [
     ...selected.shelves.flatMap<{ id: string }>((row) => row.films),
     ...(selected.home.group ?? []),
     ...(selected.home.unfinished ?? []),
   ]
-  if (!cards.some((card) => card.id === film)) return null
+  return cards.some((card) => card.id === film)
+}
+
+export async function householdTitle(
+  selected: TitleSelection | null,
+  film?: string,
+  action?: string,
+) {
+  if (!selected || !film || !includesTitle(selected, film)) return null
   const person = selected.chooser
   const engine = appEngine()
   const read = () =>

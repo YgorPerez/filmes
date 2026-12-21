@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Image, Modal, ScrollView, Text, View } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Image, BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
@@ -18,7 +18,16 @@ export function SeasonSelector({
   download: ReactNode
 }) {
   const { fontScale } = useViewport()
-  const [choosing, open] = useState(false)
+  const [choosing, open] = useState<boolean>()
+  const scroll = useRef<ScrollView>(null)
+  useEffect(() => {
+    if (!choosing) return
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      open(false)
+      return true
+    })
+    return () => back.remove()
+  }, [choosing])
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
@@ -30,7 +39,9 @@ export function SeasonSelector({
             accessibilityLabel={
               'Escolher temporada. Temporada ' + chosen.number
             }
-            onPress={() => open(true)}
+            expanded={!!choosing}
+            restore={choosing === false}
+            onPress={() => open(!choosing)}
           >
             <View className="flex-row items-center justify-between gap-2">
               <Text className="shrink text-title-s text-fg">
@@ -42,48 +53,55 @@ export function SeasonSelector({
         </View>
         {download}
       </View>
-      <Modal visible={choosing} transparent onRequestClose={() => open(false)}>
-        <View className="flex-1 justify-end bg-scrim">
-          <ScrollView
-            className="max-h-[75%] bg-raised"
-            contentContainerClassName="gap-2 p-4"
-          >
-            <Text accessibilityRole="header" className={label}>
-              Escolher temporada
-            </Text>
+      {choosing && (
+        <View className="gap-2">
+          <ScrollView horizontal ref={scroll} contentContainerClassName="gap-2">
             {seasons.map((row) => (
-              <Choice
+              <View
                 key={row.number}
-                selected={chosen.number === row.number}
-                onPress={() => {
-                  select(row.number)
-                  open(false)
+                onLayout={(event) => {
+                  if (row.number === chosen.number)
+                    scroll.current?.scrollTo({
+                      x: event.nativeEvent.layout.x,
+                      animated: false,
+                    })
                 }}
               >
-                <Text
-                  className={label}
-                  style={{
-                    color:
-                      chosen.number === row.number
-                        ? theme.color.brandInk
-                        : theme.color.fg,
+                <Choice
+                  preferred={chosen.number === row.number}
+                  selected={chosen.number === row.number}
+                  onPress={() => {
+                    select(row.number)
+                    open(false)
                   }}
                 >
-                  Temporada {row.number}
-                </Text>
-              </Choice>
+                  <Text
+                    className={label}
+                    style={{
+                      color:
+                        chosen.number === row.number
+                          ? theme.color.brandInk
+                          : theme.color.fg,
+                    }}
+                  >
+                    Temporada {row.number}
+                  </Text>
+                </Choice>
+              </View>
             ))}
-            <Choice quiet onPress={() => open(false)}>
-              <Text className={label}>Cancelar</Text>
-            </Choice>
           </ScrollView>
+          <Choice quiet onPress={() => open(false)}>
+            <Text className={link}>Fechar temporadas</Text>
+          </Choice>
         </View>
-      </Modal>
+      )}
     </>
   )
 }
 
 export function PhoneEpisode({
+  targetRef,
+  preferred,
   item,
   seriesImage,
   play,
@@ -94,6 +112,8 @@ export function PhoneEpisode({
   resumed,
   position,
 }: {
+  targetRef?: React.RefObject<View | null>
+  preferred: boolean
   item: Episode
   seriesImage?: string | null
   play: () => void
@@ -104,6 +124,7 @@ export function PhoneEpisode({
   resumed: boolean
   position?: number
 }) {
+  const [overflow, measure] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [failed, setFailed] = useState<string[]>([])
   const uri = [item.still, seriesImage].find(
@@ -112,14 +133,15 @@ export function PhoneEpisode({
   const { width, fontScale } = useViewport()
   const stack = width / fontScale < 360
   return (
-    <View className="gap-1">
+    <View ref={targetRef} collapsable={false} className="gap-1">
       <Choice
+        preferred={preferred}
         selected={resumed}
-        accessibilityLabel={episodePlayLabel(item, { watched, position })}
+        accessibilityLabel={episodePlayLabel(item, { watched, position, next })}
         onPress={play}
       >
         <View className={stack ? 'gap-3' : 'flex-row items-center gap-3'}>
-          {uri && (
+          {uri ? (
             <Image
               accessible={false}
               source={{ uri }}
@@ -130,13 +152,20 @@ export function PhoneEpisode({
                   : 'w-[108px] aspect-video rounded-sm'
               }
             />
+          ) : (
+            <View
+              accessible={false}
+              className="min-h-16 w-[108px] items-center justify-center rounded-sm bg-raised"
+            >
+              <Text className={label}>{item.code}</Text>
+            </View>
           )}
           <View className="shrink gap-1">
             <Text
               className={label}
               style={{ color: resumed ? theme.color.brandInk : theme.color.fg }}
             >
-              ▶ {item.number} · {item.title}
+              ▶ {item.code} · {item.title}
             </Text>
             {(!!position || next) && (
               <Text className={link}>{episodeStatus(position, next)}</Text>
@@ -148,16 +177,29 @@ export function PhoneEpisode({
         </View>
       </Choice>
       {item.synopsis && (
-        <Text
-          className="text-body-m text-fg-2"
-          numberOfLines={expanded ? undefined : 2}
-        >
-          {item.synopsis}
-        </Text>
+        <View>
+          <Text
+            accessible={false}
+            importantForAccessibility="no"
+            className="absolute w-full opacity-0 text-body-m"
+            onTextLayout={(event) =>
+              measure(event.nativeEvent.lines.length > 2)
+            }
+          >
+            {item.synopsis}
+          </Text>
+          <Text
+            className="text-body-m text-fg-2"
+            numberOfLines={expanded ? undefined : 2}
+          >
+            {item.synopsis}
+          </Text>
+        </View>
       )}
       <View className="flex-row flex-wrap items-center gap-2">
-        {item.synopsis && (
+        {item.synopsis && overflow && (
           <Choice
+            expanded={expanded}
             quiet
             accessibilityLabel={
               (expanded ? 'Recolher' : 'Ler') + ' sinopse de ' + item.code
