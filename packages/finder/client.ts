@@ -137,6 +137,23 @@ export function afterViewing<
   return { ...screen, film }
 }
 
+export type TasteChange =
+  | 'favorite'
+  | 'unfavorite'
+  | 'veto'
+  | 'unveto'
+  | 'clear'
+  | number
+export type TasteItem = {
+  target: string
+  vetoOnly?: boolean
+  title: string
+  favorite: boolean
+  veto?: string
+  rating?: number
+  derived?: boolean
+  editable?: boolean
+}
 type Request = (
   action:
     | 'administrar'
@@ -163,6 +180,7 @@ type Request = (
     | 'downloads'
     | 'download'
     | 'download-options'
+    | 'gosto'
     | 'titulo'
     | 'acao',
   body?: Record<string, unknown>,
@@ -629,6 +647,18 @@ export function finderClient(request: Request) {
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
       await request('assistida', { film, viewers })
+    },
+    async taste(
+      person: string,
+      change?: { target: string; action: TasteChange },
+    ) {
+      const view = (await request('gosto', { person, ...change })) as {
+        person: string
+        items: TasteItem[]
+      }
+      if (view.person !== person || !Array.isArray(view.items))
+        throw new Error('Invalid taste response')
+      return view.items
     },
     /** Her title page (#2153), the view model the web's `/filme` reads. */
     async title(person: string, film: string) {

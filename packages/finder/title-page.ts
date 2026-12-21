@@ -169,6 +169,7 @@ export type TitleYou = {
   readonly whyTitle: string
   readonly why: readonly WhyLine[]
   /** Her Nota, 1 to 10. */
+  readonly derived?: boolean
   readonly rating?: number
   /** Her facts on the title, in words: "Você já viu · 20 nov". */
   readonly facts?: readonly string[]
