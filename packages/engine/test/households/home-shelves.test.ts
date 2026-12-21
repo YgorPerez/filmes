@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite'
+import { withObserver } from '@filmes/engine/sqlite-observer'
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
   accountShelves,
@@ -8,7 +10,8 @@ import {
   tvPosition,
   watchlistAdd,
 } from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
+import { type Fixture, useFixture } from '../fixture.ts'
+import { tasteWeights } from '../recommendation/support.ts'
 import { viewingFixture } from './support.ts'
 
 // The home's shelves (#2632): one computation per Pessoa while her taste
@@ -115,4 +118,80 @@ test('new settings show at once, even when they land while the old shelves are c
   const after = await home.load('bruno')
   expect(after).not.toEqual(before)
   expect(after).toEqual(await homeEngine(f.vars).load('bruno'))
+})
+
+/** Bruno with 50 more Notas, on films that 12 users of the MovieLens sample
+ * rated too, each user 60 films. */
+const manyNotas = (fixture: Fixture) => {
+  using db = new DatabaseSync(fixture.database)
+  db.exec(`
+    CREATE TEMP TABLE f AS SELECT id, row_number() OVER (ORDER BY id) AS i
+      FROM (SELECT id FROM filmes WHERE kind = 'film' ORDER BY id LIMIT 60);
+    CREATE TEMP TABLE u AS SELECT 1000 + i AS usuario
+      FROM f WHERE i <= 12;
+    INSERT INTO notas (fato_id, pessoa, filme_id, nota, data, fonte)
+      SELECT 'notas:many-' || i, 'bruno', id, 0.5 + (i * 7 % 10) * 0.5,
+             '2026-0' || (1 + i % 9) || '-01', 'IMDb' FROM f WHERE i <= 50;
+    INSERT INTO notas_gosto_movielens
+      SELECT usuario, id, 0.5 + ((usuario * 3 + i * 7) % 10) * 0.5 FROM u, f;
+    INSERT INTO percentis_gosto_movielens
+      SELECT DISTINCT usuario, nota, nota / 5.5
+      FROM notas_gosto_movielens WHERE usuario > 1000;`)
+}
+
+test('with many Notas, other requests get a turn while the taste sample is read, and the Notas previstas stay the same', async () => {
+  const fixture = useFixture()
+  manyNotas(fixture)
+  const home = homeEngine({ ...fixture.vars, ...tasteWeights(fixture, 5, 5) })
+  let turn = 0
+  let waiting = true
+  const count = () => {
+    turn += 1
+    if (waiting) setImmediate(count)
+  }
+  setImmediate(count)
+  // Each read of the sample: the turn of the event loop and its rows.
+  const reads: Array<{ turn: number; rows: number }> = []
+  const rows = await withObserver(
+    {
+      gitFork() {},
+      opened(_, db) {
+        const prepare = db.prepare.bind(db)
+        db.prepare = (sql) => {
+          const statement = prepare(sql)
+          if (!sql.includes('notas_gosto_movielens')) return statement
+          const all = statement.all.bind(statement)
+          return Object.assign(statement, {
+            all: (...params: never[]) => {
+              const rows = all(...params)
+              reads.push({ turn, rows: rows.length })
+              return rows
+            },
+          })
+        }
+      },
+    },
+    () => home.load('bruno'),
+  )
+  waiting = false
+  // Her 50 films have 12 ratings each: no read brings half of them, and no
+  // two reads run in one turn.
+  expect(Math.max(...reads.map((read) => read.rows))).toBeLessThan(300)
+  expect(new Set(reads.map((read) => read.turn)).size).toBe(reads.length)
+  const predicted = rows.flatMap((row) =>
+    row.films.flatMap((film) =>
+      'predicted' in film ? [[film.id, film.predicted]] : [],
+    ),
+  )
+  // What one read of the whole sample gave.
+  expect(predicted).toEqual([
+    ['tt9001904', { value: 8.4, confidence: 0.43 }],
+    ['tt9004801', { value: 9.55, confidence: 0.43 }],
+    ['tt9004901', { value: 7.25, confidence: 0.43 }],
+    ['tt9004804', { value: 6.86, confidence: 0.29 }],
+    ['tt9003501', { value: 1.5, confidence: 0.43 }],
+    ['tt9005502', { value: 4.18, confidence: 0.29 }],
+    ['tt9005501', { value: 3.8, confidence: 0.43 }],
+    ['tt9004803', { value: 2.65, confidence: 0.43 }],
+  ])
 })

@@ -220,6 +220,10 @@ export interface Connection {
     sql: string,
     ...params: SQLInputValue[]
   ) => Effect.Effect<ReadonlyArray<Row>, SqliteError>
+  /** Every row, read alone: `batchReads` neither joins it to other reads
+   * nor keeps its rows. For a read that is big or one slice of a big one
+   * (#2632): the caller lets each slice go before the next. */
+  readonly allAlone: Connection['all']
   /** The first row, or `undefined`. */
   readonly get: (
     sql: string,
@@ -372,8 +376,11 @@ const makeConnection = (db: DatabaseSync, memo: Memo = noMemo): Connection => {
     statements.set(sql, statement)
     return statement
   }
+  const all: Connection['all'] = (sql, ...params) =>
+    attempt(() => prepare(sql).all(...params))
   return {
-    all: (sql, ...params) => attempt(() => prepare(sql).all(...params)),
+    all,
+    allAlone: all,
     get: (sql, ...params) => attempt(() => prepare(sql).get(...params)),
     columns: (sql) =>
       attempt(() =>
@@ -1056,7 +1063,7 @@ ${sql}
   })
 
 /** For a single read-only operation, over a single connection. */
-export function batchReads(db: Connection, separate?: string): Connection {
+export function batchReads(db: Connection): Connection {
   const resolver = RequestResolver.make<Select>((entries) => {
     const [first] = entries
     if (entries.length === 1)
@@ -1076,7 +1083,6 @@ export function batchReads(db: Connection, separate?: string): Connection {
   >()
   const all: Connection['all'] = (sql, ...params) =>
     Effect.gen(function* () {
-      if (sql === separate) return yield* db.all(sql, ...params)
       const reads = cached.get(sql) ?? []
       const hit = reads.find(
         (entry) =>
