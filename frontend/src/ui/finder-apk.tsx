@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { buttonClass } from './ds/button-class'
 
 /** The stable Finder for Android, served by this site. */
-export const STABLE_APK = '/android/estavel/Finder.apk'
+const STABLE_APK = '/android/estavel/Finder.apk'
 
 /** Whether the stable APK is there to download now: a HEAD that answers the
  * APK's own type and a size, never a redirect or an error page. */
