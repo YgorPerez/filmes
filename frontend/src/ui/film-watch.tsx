@@ -503,7 +503,13 @@ function SourceFailure({
     )
   return (
     <>
-      {links && <PlayerHandoff links={links} resume={failure.resume} />}
+      {links && (
+        <PlayerHandoff
+          links={links}
+          resume={failure.resume}
+          continueInApp={failure.continueInApp}
+        />
+      )}
       {/* The hand-off already says it could not play. */}
       <FailureMessage message={message} episode={episode} alert={!links} />
       {/* The technical cause, so a screenshot says it (#2147). */}
@@ -648,9 +654,11 @@ function TorrentSources({
 function PlayerHandoff({
   links,
   resume,
+  continueInApp,
 }: {
   links: ReturnType<typeof playbackLinks>
   resume?: PlaybackResume
+  continueInApp?: (plain: string) => Promise<string>
 }) {
   return (
     <div id="player" className="flex flex-col gap-2">
@@ -663,6 +671,17 @@ function PlayerHandoff({
             href={href}
             rel="noreferrer"
             className={buttonClass({ variant: 'secondary' })}
+            onClick={
+              continueInApp && label === 'Abrir no Finder'
+                ? (event) => {
+                    // Her place is held first (#2571); this page stays if the app does not open.
+                    event.preventDefault()
+                    void continueInApp(href).then((next) => {
+                      location.assign(next)
+                    })
+                  }
+                : undefined
+            }
           >
             {label}
           </AppLink>

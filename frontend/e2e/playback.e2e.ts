@@ -1888,6 +1888,26 @@ for (const [device, agent] of [
         'href',
         `intent://play/tt9050703/2/1#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;S.browser_fallback_url=${fallback};end`,
       )
+      // Continuar no app (#2571): the tap holds her place on the server first.
+      // The media link never leaves the browser, and this page stays.
+      const issued = page.waitForResponse('**/api/tv/continuar')
+      await app.click()
+      const answer = await issued
+      expect(answer.status()).toBe(200)
+      const sent = answer.request().postDataJSON() as Record<string, unknown>
+      expect(sent).toMatchObject({
+        film: 'tt9050703',
+        season: 2,
+        episode: 1,
+        paused: false,
+      })
+      expect(JSON.stringify(sent)).not.toMatch(/fixture|https?:/)
+      expect(await answer.json()).toMatchObject({
+        handoff: expect.stringMatching(/^[\w-]{32}$/),
+      })
+      await expect(
+        page.getByRole('link', { name: 'Abrir no VLC' }),
+      ).toBeVisible()
     })
   })
 }

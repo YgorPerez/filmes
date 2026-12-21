@@ -349,6 +349,31 @@ class SourceTest {
         phone.finish()
     }
 
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun continuarNoAppRestoresTheBrowsersPlacePauseAudioAndSubtitlesOff() {
+        intent.putExtra("post", true)
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"},
+            "resume":{"position":31000,"paused":true,"subtitlesOff":true}}""")
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(31000L, player.currentPosition)
+        assertFalse(openedPlayback!!.playWhenReady)
+        fun tracks(mime: String, vararg languages: String): Tracks.Group {
+            val group = TrackGroup(*languages.map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }.toTypedArray())
+            return Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
+        }
+        val audio = tracks("audio/mp4a-latm", "en", "de")
+        val text = tracks("text/vtt", "pt")
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(audio, text)))
+        val chosen = player.trackSelectionParameters
+        assertEquals(listOf(1), chosen.overrides[audio.mediaTrackGroup]?.trackIndices)
+        assertTrue(C.TRACK_TYPE_TEXT in chosen.disabledTrackTypes)
+        phone.finish()
+    }
+
     @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
     class SimulatedTracks {
         companion object { var tracks = Tracks.EMPTY }
