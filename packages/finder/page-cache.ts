@@ -232,6 +232,36 @@ export function savedPages(
       }
       const key = pageKey(action, body, phone)
       if (!key) return request(action, body)
+      // A previous reader grant cannot authorize a newly private Lista.
+      const query = body?.query as Record<string, unknown> | undefined
+      const shared =
+        phone &&
+        action === 'conta' &&
+        typeof query?.de === 'string' &&
+        query.de !== body?.account &&
+        ['perfil', 'listas', 'lista'].includes(String(body?.path))
+      if (shared) {
+        try {
+          const page = await request(action, body)
+          await keep(key, page, viewingRevision)
+          return page
+        } catch (error) {
+          if (['missing', 'refused'].includes(String(codeOf(error)))) {
+            await forget(key)
+            emit({ kind: 'revoked', key })
+          }
+          if (codeOf(error) !== 'offline') throw error
+          const saved = await store.read(key)
+          if (
+            !saved ||
+            now().getTime() - Date.parse(saved.savedAt) >= 7 * 86400000
+          )
+            throw error
+          offline = true
+          emit({ kind: 'offline', savedAt: saved.savedAt })
+          return saved.page
+        }
+      }
       if (fresh) {
         const revision = viewingRevision
         const page = await request(action, body)

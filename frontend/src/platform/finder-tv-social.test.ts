@@ -38,6 +38,52 @@ async function pairedWithLists(fixture: Fixture) {
   return { ...tv, shown, hidden, as }
 }
 
+test('the selected TV viewer creates privately, shares ordered notes and withdraws access', async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const post = (action: string, data: Record<string, unknown>) =>
+    api(action, deviceToken, { person: 'bruno', ...data })
+  const created = await post('lista-criar', { title: 'Noite' })
+  expect(created.status).toBe(200)
+  const { id } = (await created.json()) as { id: string }
+  const open = async (personal: boolean) => post('lista', { id, personal })
+  expect((await open(false)).status).toBe(404)
+  const list = {
+    id,
+    title: 'Noite de verão',
+    description: 'Mar',
+    ranked: true,
+    visibility: 'public',
+    items: [
+      { film: 'tt9000102', note: 'Primeiro' },
+      { film: 'tt9000101', note: null },
+    ],
+  }
+  expect((await post('lista-salvar', { list })).status).toBe(200)
+  for (const personal of [true, false]) {
+    expect(await (await open(personal)).json()).toMatchObject({
+      list,
+      viewer: personal ? 'owner' : 'visitor',
+    })
+  }
+  expect(
+    (await post('lista', { person: 'iara', owner: 'bruno', id })).status,
+  ).toBe(400)
+  expect(
+    (await post('lista', { owner: '../bruno', id, personal: true })).status,
+  ).toBe(400)
+  const asIara = () =>
+    post('lista', { person: 'iara', owner: 'bruno', id, personal: true })
+  expect(await (await asIara()).json()).toMatchObject({ viewer: 'other', list })
+  expect((await post('lista-salvar', { person: 'iara', list })).status).toBe(
+    404,
+  )
+  const hidden = { ...list, visibility: 'private' }
+  expect((await post('lista-salvar', { list: hidden })).status).toBe(200)
+  expect((await asIara()).status).toBe(404)
+  expect(await (await open(true)).json()).toMatchObject({ list: hidden })
+  expect((await open(false)).status).toBe(404)
+})
+
 test('TV: her Perfil and Listas as her followers see them, never what only she sees (#2155)', async () => {
   const { api, deviceToken, shown, hidden } =
     await pairedWithLists(useFixture())
@@ -173,6 +219,11 @@ test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)'
 
 test('TV: a locked profile opens neither its Perfil nor its Listas without the PIN (#2155)', async () => {
   const { api, partial } = await protectedPair(useFixture())
+  for (const action of ['lista-criar', 'lista-salvar']) {
+    expect(
+      (await api(action, partial, { person: 'iara', title: 'Privada' })).status,
+    ).toBe(403)
+  }
   const denied = await api('estatisticas', partial, {
     person: 'bruno',
     people: ['bruno', 'iara'],

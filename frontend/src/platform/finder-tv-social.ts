@@ -5,6 +5,7 @@ import {
   readPersonalStats,
   personalStatsOf,
 } from './finder-personal-stats'
+import { writeTvList } from './finder-social'
 import {
   accountIdByEmail,
   accountLogin,
@@ -165,6 +166,18 @@ function periodReply(stats: object | 'unknown' | null) {
   return stats ? json(stats) : json({ error: 'unavailable' }, 503)
 }
 
+function validListOwner(
+  owner: unknown,
+  shown: string,
+  viewer: string | null,
+): owner is string {
+  return (
+    (viewer !== null || owner === shown) &&
+    typeof owner === 'string' &&
+    /^[\w.-]{1,64}$/.test(owner)
+  )
+}
+
 const answer = viewRefusal
 
 // Cursors belong to this server process and are bound to the selected account.
@@ -259,6 +272,24 @@ export const TV_SOCIAL = {
     }
     return ownStats(engine, person, viewer.output.name, selected, year, review)
   },
+  'lista-criar': async (engine, token, body) => {
+    const person = await shownProfile(engine, token, body.person)
+    return typeof person === 'string'
+      ? writeTvList(engine, person, 'lista-criar', body)
+      : person
+  },
+  'lista-salvar': async (engine, token, { person, list }) => {
+    const shown = await shownProfile(engine, token, person)
+    if (typeof shown !== 'string') return shown
+    if (!list || typeof list !== 'object')
+      return json({ error: 'invalid_request' }, 400)
+    return writeTvList(
+      engine,
+      shown,
+      'lista-salvar',
+      list as Record<string, unknown>,
+    )
+  },
 
   perfil: async (engine, token, { person, personal }) => {
     const shown = await shownProfile(engine, token, person)
@@ -271,17 +302,15 @@ export const TV_SOCIAL = {
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },
   amigos: friends,
-  lista: async (engine, token, { person, id, personal }) => {
+  lista: async (engine, token, { person, id, personal, owner = person }) => {
     if (typeof id !== 'string' || !LIST_ID.test(id))
       return json({ error: 'invalid_request' }, 400)
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
-    const list = await publicList(
-      engine,
-      shown,
-      id,
-      personal === true ? shown : null,
-    )
+    const viewer = personal === true ? shown : null
+    if (!validListOwner(owner, shown, viewer))
+      return json({ error: 'invalid_request' }, 400)
+    const list = await publicList(engine, owner, id, viewer)
     return answer(list) ?? json(list)
   },
 } satisfies Record<string, Play>

@@ -202,7 +202,7 @@ const client = finderClient(request)
 const liveClient = finderClient((action, body) =>
   pages.request(action, body, true),
 )
-const account = personalClient(request)
+const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
 const liveAccount = personalClient(network)
 /** The TV's QR of a page of the site (#2173), drawn natively. */
@@ -2094,6 +2094,7 @@ function Finder() {
           )
         return (
           <TvSocial
+            origin={device.origin}
             section={screen.section}
             key={screen.person}
             client={client}
