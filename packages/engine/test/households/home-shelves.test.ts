@@ -2,6 +2,7 @@ import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
   accountShelves,
   castVotes,
+  choiceSettingsSet,
   makeEngine,
   recommendSession,
   tvPosition,
@@ -95,4 +96,23 @@ test('a Session of others costs no computation, and each change in hers does', a
   await swipeNo(hers)
   await home.load('bruno')
   expect(home.computed()).toBe(3)
+})
+
+test('new settings show at once, even when they land while the old shelves are computed', async () => {
+  const f = useFixture()
+  const home = homeEngine(f.vars)
+  const [before, saved] = await Promise.all([
+    home.load('bruno'),
+    home.engine.run(
+      choiceSettingsSet({
+        person: 'bruno',
+        settings: { film: { min_rating: 9 } },
+      }),
+      { owner: 'bruno' },
+    ),
+  ])
+  expect(saved.exitCode).toBe(0)
+  const after = await home.load('bruno')
+  expect(after).not.toEqual(before)
+  expect(after).toEqual(await homeEngine(f.vars).load('bruno'))
 })

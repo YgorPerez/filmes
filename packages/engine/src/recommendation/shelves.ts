@@ -41,8 +41,8 @@ import { soloReasonTitle } from './header.ts'
 // order (#1418). Para você keeps its own top.
 //
 // Her Vetos hold; no Session's Restrições do. A shelf with no film is left out. Computed on request and kept in
-// memory for the day (`Run.today`), per Pessoa and the films of today's Session, by `ShelfCache`; nothing is
-// written.
+// memory for the day (`Run.today`), per Pessoa, her settings (Como o app escolhe) and the films of today's
+// Session, by `ShelfCache`; nothing is written.
 
 /** The films a shelf keeps, and the first page the home opens on. */
 const SHELF_MAX = 100
@@ -116,17 +116,16 @@ type ShelvesEffect<A> = Effect.Effect<
 export class ShelfCache extends Context.Service<
   ShelfCache,
   {
-    /** `session` keys the films of today's Session: a Session opened or
-     * redone since asks for the shelves again. */
+    /** `basis` is what shows before the day ends: her settings and the
+     * films of today's Session. Shelves computed on another are not hers
+     * any more, even when that computation ends after the change. */
     readonly get: (
       person: string,
       date: string,
-      session: string,
+      basis: string,
     ) => FullShelves | undefined
     /** Keeps `shelves`, and forgets every other day's. */
-    readonly set: (shelves: FullShelves, session: string) => void
-    /** Drops hers: what she changed shows before the day ends. */
-    readonly forget: (person: string) => void
+    readonly set: (shelves: FullShelves, basis: string) => void
   }
 >()('@filmes/engine/recommendation/ShelfCache') {
   static readonly layer: Layer.Layer<ShelfCache> = Layer.effect(
@@ -134,22 +133,19 @@ export class ShelfCache extends Context.Service<
     Effect.sync(() => {
       const kept = new Map<
         string,
-        { readonly shelves: FullShelves; readonly session: string }
+        { readonly shelves: FullShelves; readonly basis: string }
       >()
       return ShelfCache.of({
-        get: (person, date, session) => {
+        get: (person, date, basis) => {
           const found = kept.get(person)
-          return found?.shelves.date === date && found.session === session
+          return found?.shelves.date === date && found.basis === basis
             ? found.shelves
             : undefined
         },
-        set: (shelves, session) => {
+        set: (shelves, basis) => {
           for (const [person, old] of kept)
             if (old.shelves.date !== shelves.date) kept.delete(person)
-          kept.set(shelves.person, { shelves, session })
-        },
-        forget: (person) => {
-          kept.delete(person)
+          kept.set(shelves.person, { shelves, basis })
         },
       })
     }),
@@ -282,21 +278,24 @@ const compute = (
   })
 
 /** Her shelves with every film, from the cache when computed today with
- * the same films in today's Session. */
+ * the same settings and the same films in today's Session. */
 const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
   withMarkdown(
     ['sessions', 'people'],
     Effect.gen(function* () {
-      const { slug } = yield* resolvePerson(request.person)
+      const { slug, settings, adjustments } = yield* resolvePerson(
+        request.person,
+      )
       const { today } = yield* Run
       const { sessions } = yield* listSessions
       const sessionFilms = todaySessionFilms(slug, sessions, today)
-      const key = sessionFilms.join(' ')
+      // Read from the same documents as the shelves, so the two agree.
+      const basis = JSON.stringify([settings, adjustments, sessionFilms])
       const cache = yield* ShelfCache
-      const cached = cache.get(slug, today, key)
+      const cached = cache.get(slug, today, basis)
       if (cached !== undefined) return cached
       const computed = yield* compute(slug, today, sessions, sessionFilms)
-      cache.set(computed, key)
+      cache.set(computed, basis)
       return computed
     }),
   )
