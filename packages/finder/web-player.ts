@@ -71,8 +71,15 @@ import {
 export { delayLabel } from './subtitle-delay'
 export { languageName, subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
-import { subtitleFor, useSpeechSync } from './speech-sync'
+import {
+  subtitleFor,
+  useSpeechSync,
+  type SpeechReader,
+  type SpeechStatus,
+} from './speech-sync'
 import { pause, readLocally } from './local-reading'
+
+export type { SpeechReader } from './speech-sync'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -463,7 +470,7 @@ function useSubtitleDelay(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
-  fit: ReturnType<typeof useSpeechSync>,
+  fit: ReturnType<typeof useSpeechSync>['fit'],
 ) {
   const file = shown?.subtitleFile
   const key = file && `${file.hash}-${file.size}`
@@ -504,9 +511,10 @@ function useSubtitleDelay(
   return { value: delay, shift }
 }
 
-/** How a subtitle the server aligned shows (#2048): aligned, or with the
- * timing it came with after Desfazer. */
-export type SyncState = 'synced' | 'raw'
+/** How the chosen subtitle shows: aligned by the server (#2048) or by the
+ * audio (`speech`, #2641), with the timing it came with after Desfazer
+ * (`raw`), or while the audio is read and when it could not be. */
+export type SyncState = 'synced' | 'speech' | 'raw' | SpeechStatus
 
 const original: Record<string, boolean> = {}
 
@@ -519,13 +527,14 @@ function useSubtitleSync(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
+  readSpeech?: SpeechReader,
 ) {
   const [changed, setChanged] = useState<{
     source?: Source
     raw: Record<string, boolean>
   }>({ raw: {} })
   const raw = changed.source === shown ? changed.raw : original
-  const fit = useSpeechSync(
+  const { fit, status } = useSpeechSync(
     video,
     props.profile.subtitleAutosync !== false ? shown : undefined,
     raw,
@@ -542,14 +551,15 @@ function useSubtitleSync(
       }
       return result.alignment
     },
+    readSpeech,
   )
-  return syncControls(shown, video, fit, raw, setChanged)
+  return syncControls(shown, video, { fit, status }, raw, setChanged)
 }
 
 function syncControls(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
-  fit: ReturnType<typeof useSpeechSync>,
+  { fit, status }: ReturnType<typeof useSpeechSync>,
   raw: Record<string, boolean>,
   setChanged: (change: {
     source?: Source
@@ -572,9 +582,10 @@ function syncControls(
   return {
     fit,
     state(track: string): SyncState | undefined {
-      if (fit?.key === track) return 'synced'
-      if (!subtitleOf(track) && !raw[track]) return undefined
-      return raw[track] ? 'raw' : 'synced'
+      if (fit?.key === track) return 'speech'
+      if (raw[track]) return 'raw'
+      if (subtitleOf(track)) return 'synced'
+      return status?.key === track ? status.state : undefined
     },
     undo(track: string) {
       const subtitle = subtitleOf(track)
@@ -2897,6 +2908,8 @@ export function useAudioMarkers(
 export function usePlayer(
   props: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
+  /** Reads the speech in the browser when no Motor does (#2641). */
+  readSpeech?: SpeechReader,
 ) {
   const checkpoint = useCheckpoint(props)
   const { position, save, rememberPosition, finished } = checkpoint
@@ -2971,7 +2984,12 @@ export function usePlayer(
     }, 500)
     return () => window.clearInterval(timer)
   }, [video])
-  const { fit, ...subtitleSync } = useSubtitleSync(props, shown, video)
+  const { fit, ...subtitleSync } = useSubtitleSync(
+    props,
+    shown,
+    video,
+    readSpeech,
+  )
   const subtitleDelay = useSubtitleDelay(props, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
     if (!source.subtitles)

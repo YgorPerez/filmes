@@ -665,8 +665,12 @@ function trackDescription(
 ) {
   if (!track.id.startsWith('finder-'))
     return ['embutida', track.label].filter(Boolean).join(' · ')
-  const synced = sync.state(track.id) === 'synced'
-  return [track.label, synced && 'sincronizada automaticamente']
+  const state = sync.state(track.id)
+  return [
+    track.label,
+    state === 'synced' && 'sincronizada automaticamente',
+    state === 'speech' && 'sincronizada pelo áudio',
+  ]
     .filter(Boolean)
     .join(' · ')
 }
@@ -1220,7 +1224,7 @@ function TracksFooter({
     <>
       {state && (
         <SyncControls
-          synced={state === 'synced'}
+          state={state}
           onUndo={() => sync.undo(chosen)}
           onAgain={() => sync.again(chosen, video?.currentTime ?? 0)}
         />

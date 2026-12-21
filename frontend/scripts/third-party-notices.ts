@@ -2,7 +2,8 @@
 //
 // The player loads some libraries only when a file needs them: Mediabunny to
 // switch an MKV's audio track, its AC-3 extension (an FFmpeg WASM build) to
-// convert Dolby audio, WebTorrent to play a torrent in the browser. Their
+// convert Dolby audio, WebTorrent to play a torrent in the browser, the WebRTC
+// voice activity detector to sync a subtitle by the audio. Their
 // licenses ask for notices the minifier strips, so this plugin:
 //
 // - builds `virtual:third-party-notices`, the data of `/creditos/bibliotecas`,
@@ -170,6 +171,9 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
   '@mediabunny/ac3': {
     use: 'Converte no aparelho o áudio AC-3 e E-AC-3 (Dolby) que o navegador não toca.',
     embedded: ac3Embedded,
+  },
+  '@echogarden/fvad-wasm': {
+    use: 'Acha no aparelho os trechos de fala do áudio, para sincronizar a legenda pelo áudio.',
   },
   webtorrent: {
     use: 'Toca um torrent no navegador, de outros navegadores por WebRTC.',

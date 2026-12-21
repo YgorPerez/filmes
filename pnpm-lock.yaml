@@ -239,6 +239,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@echogarden/fvad-wasm':
+        specifier: 0.2.0
+        version: 0.2.0
       '@filmes/engine':
         specifier: workspace:*
         version: link:../packages/engine
@@ -329,7 +332,7 @@ importers:
         version: 0.2.4(@babel/core@7.29.13(supports-color@8.1.1))(@babel/plugin-transform-runtime@7.29.18(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@babel/runtime@7.29.15)(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(rolldown@1.3.3)
       '@storybook/react-vite':
         specifier: ^10.6.1
-        version: 10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)
+        version: 10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
@@ -362,7 +365,7 @@ importers:
         version: 6.3.0(@rolldown/plugin-babel@0.2.4(@babel/core@7.29.13(supports-color@8.1.1))(@babel/plugin-transform-runtime@7.29.18(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@babel/runtime@7.29.15)(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(rolldown@1.3.3))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(babel-plugin-react-compiler@1.0.0)
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 5.1.0(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(vitest@5.1.0)(yaml@2.9.1)
+        version: 5.1.0(@types/node@24.19.1)(bufferutil@4.2.0)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(vitest@5.1.0)(yaml@2.9.1)
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.0(@vitest/browser@5.1.0)(vitest@5.1.0)
@@ -377,16 +380,16 @@ importers:
         version: 3.34.0
       happy-dom:
         specifier: ^21.0.4
-        version: 21.0.4
+        version: 21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0)
       playwright:
         specifier: 1.64.0
         version: 1.64.0
       react-doctor:
         specifier: ^0.9.17
-        version: 0.9.23(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(eslint@10.15.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint-tsgolint@7.0.2005)(react@19.3.1)(supports-color@8.1.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
+        version: 0.9.23(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(eslint@10.15.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint-tsgolint@7.0.2005)(react@19.3.1)(supports-color@8.1.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1))
       storybook:
         specifier: ^10.6.1
-        version: 10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
+        version: 10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1))
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -395,7 +398,7 @@ importers:
         version: '@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)'
       vite-plus:
         specifier: 'catalog:'
-        version: 1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)
+        version: 1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)
 
   packages/engine:
     dependencies:
@@ -1119,6 +1122,9 @@ packages:
   '@csstools/css-tokenizer@4.0.3':
     resolution: {integrity: sha512-gdkFe/Z4KU1q8Y5S3GYScXGcOnO56dgWwIs5+97Ij1VIKISItOIUlCXUq4VLbdnRclF+SSQ49sLsn3KeV111AA==}
     engines: {node: '>=20.19.0'}
+
+  '@echogarden/fvad-wasm@0.2.0':
+    resolution: {integrity: sha512-jPPzN6uV23dsOkKnGxajBDw81Xx3ICecw72sIzI+m4PzFWpSf/QOLvlgf7mySfqCngD54LRC1aDgD5haB45dbg==}
 
   '@effect/tsgo-darwin-arm64@0.67.7':
     resolution: {integrity: sha512-5aqxhjyGPZvWxfWbxtS+F8YD3/edRcdAwVeksuZ56dWOIp3gnIMooTs2qr+aMbemvxpv6Da75yNTcyXXmbGcoA==}
@@ -7691,6 +7697,8 @@ snapshots:
   '@csstools/css-tokenizer@4.0.3':
     optional: true
 
+  '@echogarden/fvad-wasm@0.2.0': {}
+
   '@effect/tsgo-darwin-arm64@0.67.7':
     optional: true
 
@@ -8919,9 +8927,9 @@ snapshots:
     dependencies:
       '@sinonjs/commons': 3.0.1
 
-  '@storybook/builder-vite@10.6.9(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))':
+  '@storybook/builder-vite@10.6.9(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))':
     dependencies:
-      storybook: 10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
+      storybook: 10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1))
       ts-dedent: 2.3.0
       vite: '@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)'
 
@@ -8931,28 +8939,28 @@ snapshots:
     dependencies:
       react: 19.3.1
 
-  '@storybook/react-dom-shim@10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))':
+  '@storybook/react-dom-shim@10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      storybook: 10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
+      storybook: 10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1))
     optionalDependencies:
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
 
-  '@storybook/react-vite@10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)':
+  '@storybook/react-vite@10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)':
     dependencies:
       '@joshwooding/vite-plugin-react-docgen-typescript': 0.7.0(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(typescript@7.0.2)
       '@rollup/pluginutils': 5.5.1
-      '@storybook/builder-vite': 10.6.9(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))
-      '@storybook/react': 10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)
+      '@storybook/builder-vite': 10.6.9(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))
+      '@storybook/react': 10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)
       empathic: 2.1.0
       magic-string: 1.4.5
       react: 19.3.1
       react-docgen: 8.0.4(supports-color@8.1.1)
       react-dom: 19.3.1(react@19.3.1)
       resolve: 1.22.14
-      storybook: 10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
+      storybook: 10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1))
       tsconfig-paths: 4.2.0
       vite: '@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)'
     optionalDependencies:
@@ -8963,15 +8971,15 @@ snapshots:
       - rollup
       - supports-color
 
-  '@storybook/react@10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)':
+  '@storybook/react@10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))(supports-color@8.1.1)(typescript@7.0.2)':
     dependencies:
       '@storybook/global': 5.0.0
-      '@storybook/react-dom-shim': 10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)))
+      '@storybook/react-dom-shim': 10.6.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)))
       react: 19.3.1
       react-docgen: 8.0.4(supports-color@8.1.1)
       react-docgen-typescript: 2.4.0(typescript@7.0.2)
       react-dom: 19.3.1(react@19.3.1)
-      storybook: 10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
+      storybook: 10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1))
     optionalDependencies:
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
@@ -12460,30 +12468,6 @@ snapshots:
       oxlint-tsgolint: 7.0.2005
       vite-plus: 1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)
 
-  oxlint@1.81.0(oxlint-tsgolint@7.0.2005)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)):
-    optionalDependencies:
-      '@oxlint/binding-android-arm-eabi': 1.81.0
-      '@oxlint/binding-android-arm64': 1.81.0
-      '@oxlint/binding-darwin-arm64': 1.81.0
-      '@oxlint/binding-darwin-x64': 1.81.0
-      '@oxlint/binding-freebsd-x64': 1.81.0
-      '@oxlint/binding-linux-arm-gnueabihf': 1.81.0
-      '@oxlint/binding-linux-arm-musleabihf': 1.81.0
-      '@oxlint/binding-linux-arm64-gnu': 1.81.0
-      '@oxlint/binding-linux-arm64-musl': 1.81.0
-      '@oxlint/binding-linux-ppc64-gnu': 1.81.0
-      '@oxlint/binding-linux-riscv64-gnu': 1.81.0
-      '@oxlint/binding-linux-riscv64-musl': 1.81.0
-      '@oxlint/binding-linux-s390x-gnu': 1.81.0
-      '@oxlint/binding-linux-x64-gnu': 1.81.0
-      '@oxlint/binding-linux-x64-musl': 1.81.0
-      '@oxlint/binding-openharmony-arm64': 1.81.0
-      '@oxlint/binding-win32-arm64-msvc': 1.81.0
-      '@oxlint/binding-win32-ia32-msvc': 1.81.0
-      '@oxlint/binding-win32-x64-msvc': 1.81.0
-      oxlint-tsgolint: 7.0.2005
-      vite-plus: 1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)
-
   oxlint@1.91.0(oxlint-tsgolint@7.0.2005)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.91.0
@@ -12759,36 +12743,6 @@ snapshots:
       oxc-parser: 0.148.0
       oxc-resolver: 11.24.2
       oxlint: 1.81.0(oxlint-tsgolint@7.0.2005)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1))
-      oxlint-plugin-react-doctor: 0.9.23
-      playwright-core: 1.65.1
-      prompts: 2.4.2
-      typescript: 5.9.3
-      yaml: 2.9.1
-      yoga-layout: 3.2.1
-    transitivePeerDependencies:
-      - '@opentelemetry/core'
-      - '@opentelemetry/exporter-trace-otlp-http'
-      - eslint
-      - oxlint-tsgolint
-      - react
-      - supports-color
-      - vite-plus
-
-  react-doctor@0.9.23(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(eslint@10.15.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint-tsgolint@7.0.2005)(react@19.3.1)(supports-color@8.1.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)):
-    dependencies:
-      '@astrojs/compiler': 4.0.0
-      '@sentry/node': 10.78.0(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(supports-color@8.1.1)
-      agent-install: 0.0.5
-      bippy: 0.6.1(react@19.3.1)
-      conf: 15.1.0
-      confbox: 0.2.4
-      eslint-plugin-react-hooks: 7.1.1(eslint@10.15.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)
-      is-unicode-supported: 2.1.0
-      jiti: 2.7.0
-      magicast: 0.5.5
-      oxc-parser: 0.148.0
-      oxc-resolver: 11.24.2
-      oxlint: 1.81.0(oxlint-tsgolint@7.0.2005)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1))
       oxlint-plugin-react-doctor: 0.9.23
       playwright-core: 1.65.1
       prompts: 2.4.2
@@ -13144,7 +13098,7 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  storybook@10.6.9(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)):
+  storybook@10.6.9(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.1)(react@19.3.1)(utf-8-validate@6.1.0)(vite-plus@1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)):
     dependencies:
       '@storybook/global': 5.0.0
       '@storybook/icons': 2.2.0(react@19.3.1)
@@ -13162,11 +13116,11 @@ snapshots:
       recast: 0.23.21
       semver: 7.8.6
       use-sync-external-store: 1.7.0(react@19.3.1)
-      ws: 8.23.0
+      ws: 8.23.0(bufferutil@4.2.0)(utf-8-validate@6.1.0)
     optionalDependencies:
       '@types/react': 19.3.0
       prettier: 3.10.1
-      vite-plus: 1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(yaml@2.9.1)
+      vite-plus: 1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)
     transitivePeerDependencies:
       - bufferutil
       - react
