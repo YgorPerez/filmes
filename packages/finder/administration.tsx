@@ -155,7 +155,7 @@ export const HOUSEHOLDS = {
  * in the app's administration. */
 export const OPEN_SUBTITLES = {
   title: 'Legendas do OpenSubtitles',
-  lead: 'Quando o Stremio não acha legenda no seu idioma, o servidor procura no OpenSubtitles.com, no Subdl e no SubSource. Com uma conta do OpenSubtitles, os downloads usam a cota dela; sem conta, a cota anônima do app, que é pequena. Cada legenda baixada fica guardada para todas as Casas.',
+  lead: 'Quando o Stremio não acha legenda no seu idioma, o servidor procura no OpenSubtitles.com, no Subdl e no SubSource. Baixar do OpenSubtitles.com pede uma conta da própria Casa: ligue a sua para receber as legendas de lá, com a cota de downloads dela. Sem conta, as legendas vêm das outras fontes.',
   linked: (username: string, date?: string) =>
     date ? `Conta ${username} ligada em ${date}.` : `Conta ${username} ligada.`,
   username: 'Usuário do OpenSubtitles',

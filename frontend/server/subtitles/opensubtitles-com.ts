@@ -2,7 +2,8 @@ import { frameRate } from './frame-rate'
 // OpenSubtitles.com's REST API (map #1932, #1956), the second subtitle
 // source: the app's API key (`FILMES_OPENSUBTITLES_CHAVE`) and, when the
 // Casa linked one, its OpenSubtitles account. Searching is free; each
-// download costs the quota of the account, or the app key's anonymous one.
+// download costs the quota of the account, or the app key's anonymous one,
+// which every Casa without an account shares: a few a day (#2653).
 // Its terms let a file be kept only for the Casa that downloaded it (map
 // #2650), so each Casa downloads its own copy (index.ts).
 import { createHash } from 'node:crypto'
@@ -57,9 +58,29 @@ const tokenKey = (login: OpenSubtitlesLogin) =>
   '\0' +
   createHash('sha256').update(login.password).digest('base64url')
 
-/** Forgets the tokens: for tests. */
+/** Until when the app key's anonymous downloads are spent. In memory: a
+ * restart asks again and is refused again. */
+let anonymousSpentUntil = 0
+/** A refusal that gives no renewal is asked again an hour later. */
+const RECHECK = 3600_000
+
+/** Whether OpenSubtitles.com refused an anonymous download for its quota and
+ * has not renewed it yet: only a Casa with its own account downloads. */
+export const anonymousSpent = () => Date.now() < anonymousSpentUntil
+
+/** The API's 406: the day's downloads ran out, until `reset_time_utc`. */
+async function noteAnonymousSpent(reply: Response) {
+  const body = (await reply.json().catch(() => null)) as {
+    reset_time_utc?: unknown
+  } | null
+  const renews = Date.parse(String(body?.reset_time_utc))
+  anonymousSpentUntil = renews > Date.now() ? renews : Date.now() + RECHECK
+}
+
+/** Forgets the tokens and the spent quota: for tests. */
 export function forgetOpenSubtitlesCom() {
   tokens.clear()
+  anonymousSpentUntil = 0
 }
 
 async function logIn(login: OpenSubtitlesLogin, signal: AbortSignal) {
@@ -224,20 +245,24 @@ export async function downloadOpenSubtitles(
 ): Promise<string | null> {
   const file = Number(source.slice('opensubtitles:'.length))
   if (!key() || !Number.isInteger(file)) return null
-  const ask = async (token?: string, base = API) =>
-    fetch(base + 'download', {
+  const ask = async (token?: string, base = API) => {
+    if (!token && anonymousSpent()) return null
+    const reply = await fetch(base + 'download', {
       method: 'POST',
       headers: headers(token),
       body: JSON.stringify({ file_id: file }),
       signal,
     })
+    if (!token && reply.status === 406) await noteAnonymousSpent(reply)
+    return reply
+  }
   const account = await session(login, signal).catch(() => null)
   let reply = await ask(account?.token, account?.base)
-  if (reply.status === 401 && account) {
+  if (reply?.status === 401 && account) {
     tokens.delete(account.login.username)
     reply = await ask()
   }
-  if (!reply.ok) return null
+  if (!reply?.ok) return null
   const { link } = (await reply.json()) as { link?: unknown }
   if (typeof link !== 'string' || !link.startsWith('https://')) return null
   const text = await fetch(link, { signal })

@@ -10,8 +10,17 @@ import {
   type Offer,
   type SubtitleQuery,
 } from './opensubtitles-v3'
-import { forgetOpenSubtitlesCom, type LoginReader } from './opensubtitles-com'
-import { downloadSource, keptPerCasa, NEXT_SOURCES } from './sources'
+import {
+  anonymousSpent,
+  forgetOpenSubtitlesCom,
+  type LoginReader,
+} from './opensubtitles-com'
+import {
+  downloadSource,
+  keptPerCasa,
+  NEXT_SOURCES,
+  type NextSource,
+} from './sources'
 import { DEEPL_LANGUAGES } from './deepl'
 import { defaultPath, subtitleStore, type SubtitleStore } from './store'
 import { toVtt } from './vtt'
@@ -36,10 +45,19 @@ const group = (s: { language: string }) =>
  * files themselves are kept forever. */
 const LOOKUP_AGE = 7 * 24 * 3600_000
 const TIMEOUT = 8000
-/** The Casa login that pays each listed file's download, by its id; a
- * restart forgets it and the anonymous quota pays. */
-const LOGINS_LIMIT = 2000
-const logins = new Map<string, LoginReader>()
+/** What a file kept per Casa was listed for, by its id: the Casa login that
+ * pays its download, and what to ask the next source when it has none to
+ * give (#2653). A restart forgets it, and the anonymous quota pays. */
+type Listing = {
+  query: SubtitleQuery
+  language: string
+  household: string
+  login?: LoginReader
+}
+const LISTINGS_LIMIT = 2000
+const listings = new Map<string, Listing>()
+/** The ids last served from another source than their own (#2653). */
+const standIns = new Set<string>()
 
 const fileId = (source: string) =>
   createHash('sha256').update(source).digest('hex').slice(0, 32)
@@ -64,7 +82,8 @@ export const openSubtitleStore = () => void store()
 /** Starts from an empty store, or the one at `path`: for tests. */
 export function forgetSubtitles(path = ':memory:') {
   shared = opened(path)
-  logins.clear()
+  listings.clear()
+  standIns.clear()
   forgetOpenSubtitlesCom()
 }
 
@@ -73,10 +92,14 @@ export function forgetSubtitles(path = ':memory:') {
 const foundId = (source: string, household: string) =>
   fileId(keptPerCasa(source) ? `casa ${household} ${source}` : source)
 
-function payingLogin(id: string, login: LoginReader) {
-  logins.delete(id)
-  logins.set(id, login)
-  if (logins.size > LOGINS_LIMIT) logins.delete(logins.keys().next().value!)
+/** The last of its listings that had a login keeps paying: the shared-link
+ * lookup lists without one. */
+function keepListing(id: string, listing: Listing) {
+  const login = listing.login ?? listings.get(id)?.login
+  listings.delete(id)
+  listings.set(id, { ...listing, login })
+  if (listings.size > LISTINGS_LIMIT)
+    listings.delete(listings.keys().next().value!)
 }
 
 /** One source's offers, from the cache or asked; null when it failed (not
@@ -116,22 +139,50 @@ export async function findSubtitles(
   asker: ForHousehold,
 ): Promise<Subtitle[]> {
   const addon = await addonOffers(query)
-  let offers = addon?.filter((s) => group(s) === language) ?? []
+  const offers = addon?.filter((s) => group(s) === language) ?? []
+  if (offers.length) return listed(offers, query, asker)
   for (const next of NEXT_SOURCES) {
-    if (offers.length) break
-    offers =
-      (await offersOf(next.name, query, language, (signal) =>
-        next.find(query, language, signal),
-      )) ?? []
+    const found = await nextOffers(next, query, language, asker)
+    if (found.length) return listed(found, query, asker)
   }
-  return listed(offers, asker)
+  return []
 }
 
-function listed(offers: Offer[], { household, login }: ForHousehold) {
+/** One of the next sources' offers for the Casa. While the app key's
+ * anonymous quota is spent, a Casa without its own account gets from
+ * OpenSubtitles.com only the files it already has (#2653). */
+async function nextOffers(
+  next: NextSource,
+  query: SubtitleQuery,
+  language: string,
+  { household, login }: ForHousehold,
+) {
+  const offers =
+    (await offersOf(next.name, query, language, (signal) =>
+      next.find(query, language, signal),
+    )) ?? []
+  if (!next.perCasa || !anonymousSpent() || (await login?.().catch(() => null)))
+    return offers
+  return offers.filter(
+    ({ source }) => keptSubtitle(foundId(source, household)) !== null,
+  )
+}
+
+function listed(
+  offers: Offer[],
+  query: SubtitleQuery,
+  { household, login }: ForHousehold,
+): Subtitle[] {
   return offers.map(({ source, ...details }) => {
     const id = foundId(source, household)
     store().offer(id, source)
-    if (login && keptPerCasa(source)) payingLogin(id, login)
+    if (keptPerCasa(source))
+      keepListing(id, {
+        query,
+        language: group(details),
+        household,
+        login,
+      })
     return { id, url: `/api/legendas/${id}.vtt`, ...details }
   })
 }
@@ -151,7 +202,7 @@ export async function moreLanguages(
   )
   const hers = new Set([primary, ...fallbacks])
   const rest = (await addonOffers(query))?.filter((s) => !hers.has(group(s)))
-  return [...others.flat(), ...listed(rest ?? [], asker)]
+  return [...others.flat(), ...listed(rest ?? [], query, asker)]
 }
 
 /** A file's WebVTT, downloaded the first time its id is asked for; null
@@ -165,7 +216,7 @@ export async function subtitleFile(id: string): Promise<string | null> {
     const text = await downloadSource(
       file.source,
       AbortSignal.timeout(TIMEOUT),
-      logins.get(id),
+      listings.get(id)?.login,
     )
     if (text === null) return null
     const vtt = toVtt(text)
@@ -175,6 +226,44 @@ export async function subtitleFile(id: string): Promise<string | null> {
     return null
   }
 }
+
+/** A file's WebVTT or, when OpenSubtitles.com does not give it (without a
+ * Casa account its quota is a few downloads a day, #2653), the closest one
+ * the sources after it have in its language: `standIn` is that one, kept
+ * under its own id. Null when no source gives any. */
+export async function subtitleOrNext(
+  id: string,
+): Promise<{ vtt: string; standIn?: Subtitle } | null> {
+  const vtt = await subtitleFile(id)
+  if (vtt !== null) return { vtt }
+  const wanted = listings.get(id)
+  if (!wanted) return null
+  const { query, language, ...asker } = wanted
+  for (const next of NEXT_SOURCES.filter((s) => !s.perCasa)) {
+    const [standIn] = listed(
+      (await nextOffers(next, query, language, asker)).slice(0, 1),
+      query,
+      asker,
+    )
+    const file = standIn && (await subtitleFile(standIn.id))
+    if (file) return { vtt: file, standIn }
+  }
+  return null
+}
+
+/** Notes whether `id` was served from another source than its own. */
+export function noteStandIn(id: string, standIn: boolean) {
+  standIns.delete(id)
+  if (!standIn) return
+  standIns.add(id)
+  if (standIns.size > LISTINGS_LIMIT)
+    standIns.delete(standIns.values().next().value!)
+}
+
+/** Whether what `id` last served came from another source: nothing keeps it
+ * under `id`, whose own file may come later (the quota renews, the Casa
+ * links its account). */
+export const standsIn = (id: string) => standIns.has(id)
 
 /** The WebVTT kept under `id`, or null: a translation (translate.ts) looks
  * for its own before asking DeepL. */

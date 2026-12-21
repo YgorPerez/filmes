@@ -3,10 +3,12 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   findSubtitles,
   forgetSubtitles,
+  standsIn,
   subtitleFile,
   type LoginReader,
 } from './index'
 import { openSubtitlesStatus } from './opensubtitles-com'
+import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
 import { zipSubtitles } from './zip'
 
 // The sources after Stremio's OpenSubtitles v3 (#1956), from recorded
@@ -34,6 +36,7 @@ const checkLogin = async (login: typeof LOGIN) =>
 
 beforeEach(() => {
   forgetSubtitles()
+  forgetSync()
   vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
   vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake-subdl-key')
   vi.stubEnv('FILMES_SUBSOURCE_CHAVE', 'fake-subsource-key')
@@ -221,6 +224,92 @@ test('without a Casa login the download goes on the app key alone', async () => 
   const download = asked.find((a) => a.url.pathname.endsWith('/download'))!
   expect(new Headers(download.init?.headers).has('authorization')).toBe(false)
   expect(asked.some((a) => a.url.pathname.endsWith('/login'))).toBe(false)
+})
+
+/** OpenSubtitles.com's search finds Léon and refuses the app key's anonymous
+ * downloads, its quota spent; Subdl has the title too. */
+function stubSpentQuota() {
+  const asked: Asked[] = stub((url) => {
+    if (url.host === 'api.subdl.com')
+      return answer('subdl-movie-tt0099685.json')
+    if (last(url) !== 'download' || url.host !== 'api.opensubtitles.com')
+      return undefined
+    return new Headers(asked.at(-1)!.init?.headers).has('authorization')
+      ? undefined
+      : answer('opensubtitles-com-download-quota.json', 406)
+  })
+  return asked
+}
+const FROM_SUBDL =
+  'WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nDesde que me conheço por gente, sempre quis ser gângster.\n'
+const anonymousDownloads = (asked: Asked[]) =>
+  asked.filter(
+    (a) => a.url.host === 'api.opensubtitles.com' && last(a.url) === 'download',
+  )
+
+test('without a Casa account, a download OpenSubtitles.com refuses for its quota comes from the next source, and the next lists skip it until the quota renews', async () => {
+  vi.useFakeTimers({
+    now: Date.parse('2026-12-17T04:30:00Z'),
+    toFake: ['Date'],
+  })
+  onTestFinished(() => void vi.useRealTimers())
+  const asked = stubSpentQuota()
+  const [first] = await findSubtitles(LEON, 'pt-BR', { household: A })
+  expect(first!.provider).toBe('OpenSubtitles')
+
+  expect(await servedSubtitle(first!.id)).toBe(FROM_SUBDL)
+  expect(standsIn(first!.id)).toBe(true)
+
+  // Every Casa without an account shares the app key's quota.
+  const login: LoginReader = async () => null
+  const later = await findSubtitles(LEON, 'pt-BR', { household: B, login })
+  expect(later.map((s) => s.provider)).toEqual(['Subdl', 'Subdl'])
+  expect(await servedSubtitle(first!.id)).toBe(FROM_SUBDL)
+  expect(anonymousDownloads(asked)).toHaveLength(1)
+
+  vi.setSystemTime(Date.parse('2026-12-17T12:00:01Z'))
+  const [renewed] = await findSubtitles(LEON, 'pt-BR', { household: B, login })
+  expect(renewed!.provider).toBe('OpenSubtitles')
+})
+
+test("the app key's spent quota does not touch a Casa with its own account, nor the files a Casa already has", async () => {
+  vi.useFakeTimers({
+    now: Date.parse('2026-12-17T04:30:00Z'),
+    toFake: ['Date'],
+  })
+  onTestFinished(() => void vi.useRealTimers())
+  stubSpentQuota()
+  const login: LoginReader = async () => LOGIN
+  const [own] = await findSubtitles(LEON, 'pt-BR', { household: A, login })
+  const vtt = await servedSubtitle(own!.id)
+  const [other] = await findSubtitles(LEON, 'pt-BR', { household: B })
+  expect(await servedSubtitle(other!.id)).toBe(FROM_SUBDL)
+
+  const linked = await findSubtitles(LEON, 'pt-BR', { household: B, login })
+  expect(linked[0]!.id).toBe(other!.id)
+  expect(await servedSubtitle(other!.id)).toBe(vtt)
+  expect(standsIn(other!.id)).toBe(false)
+
+  const unlinked = await findSubtitles(LEON, 'pt-BR', { household: A })
+  expect(unlinked.map((s) => s.id)).toEqual([own!.id])
+})
+
+test("another source's stand-in is not kept as the aligned copy of the file it stood in for", async () => {
+  stubSpentQuota()
+  const asker = { household: A }
+  const aligned = await syncedSubtitles(
+    LEON,
+    await findSubtitles(LEON, 'pt-BR', asker),
+    asker,
+  )
+  const byTitle = aligned.find((s) => s.synced)!
+  expect(await servedSubtitle(byTitle.id)).toBe(FROM_SUBDL)
+  expect(standsIn(byTitle.id)).toBe(true)
+
+  const login: LoginReader = async () => LOGIN
+  await findSubtitles(LEON, 'pt-BR', { household: A, login })
+  expect(await servedSubtitle(byTitle.id)).toContain('O Léon não bebe leite')
+  expect(standsIn(byTitle.id)).toBe(false)
 })
 
 test('with none on OpenSubtitles.com, Subdl answers, pt-BR first, and its ZIP in Windows-1252 becomes WebVTT', async () => {

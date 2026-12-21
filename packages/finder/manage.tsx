@@ -732,6 +732,7 @@ function Settings({
       {fold(
         OPEN_SUBTITLES.title,
         <>
+          <Text className={body}>{OPEN_SUBTITLES.lead}</Text>
           {site(SERVICE_SITES.openSubtitles)}
           {data.openSubtitles && (
             <Text className={body}>Conta do OpenSubtitles ligada.</Text>

@@ -10,7 +10,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { synced } from './align'
 import {
   findSubtitles,
+  noteStandIn,
   subtitleFile,
+  subtitleOrNext,
   type ForHousehold,
   type Subtitle,
   type SubtitleQuery,
@@ -121,22 +123,30 @@ export async function syncedSubtitles<T extends Listed>(
  * downloaded with its reference and aligned the first time anyone asks. When
  * the reference cannot be read, it is served as found, and asked again.
  * With `from` (ms), Sincronizar de novo (#2048): aligned again around that
- * time, for whoever asked, and not kept. */
+ * time, for whoever asked, and not kept; neither is one another source stood
+ * in for (#2653). */
 export async function servedSubtitle(
   id: string,
   from?: number,
 ): Promise<string | null> {
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
-  if (!sync) return subtitleFile(id)
+  if (!sync) {
+    const found = await subtitleOrNext(id)
+    noteStandIn(id, Boolean(found?.standIn))
+    return found?.vtt ?? null
+  }
   if (sync.vtt !== null && from === undefined) return sync.vtt
+  // The reference is the file's own or none: another source's has no known
+  // timing.
   const [incoming, reference] = await Promise.all([
-    subtitleFile(sync.subtitle),
+    subtitleOrNext(sync.subtitle),
     subtitleFile(sync.reference),
   ])
-  if (incoming === null || reference === null) return incoming
-  const vtt = synced(reference, incoming, from)
-  if (from === undefined) store().keep(id, vtt)
+  noteStandIn(id, Boolean(incoming?.standIn))
+  if (incoming === null || reference === null) return incoming?.vtt ?? null
+  const vtt = synced(reference, incoming.vtt, from)
+  if (from === undefined && !incoming.standIn) store().keep(id, vtt)
   return vtt
 }
 
