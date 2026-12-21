@@ -115,6 +115,18 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
         }
     }
 
+    /** What the engine sees of an open torrent: its peers and the bytes a second they send. Blocks. */
+    fun observe(infoHash: String): TorrentObservation? {
+        val hash = infoHash.lowercase()
+        val root = synchronized(this) { base.takeIf { hash in opened } } ?: return null
+        val url = root.newBuilder().addPathSegment(hash).addPathSegment("stats.json").build()
+        return runCatching {
+            http.newCall(Request.Builder().url(url).build()).execute().use { reply ->
+                if (!reply.isSuccessful) null else TorrentObservation.of(JSONObject(reply.body!!.string()))
+            }
+        }.getOrNull()
+    }
+
     /** Removes the torrent, or forgets the relay; with none left open, stops the engine. */
     fun close(infoHash: String) {
         val hash = infoHash.lowercase()
