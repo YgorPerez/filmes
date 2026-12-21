@@ -602,8 +602,8 @@ test('audio this page cannot read leaves the subtitle to the delay, and says so'
   expect(asked).toBe(false)
 })
 
-// The nudge in the controls (#2642): while a subtitle shows, − and + over the
-// progress, and G and H, move the delay 0,5 s and save it for the file, as
+// The nudge in the controls (#2642): while a subtitle shows, − and + in the
+// top bar, and G and H, move the delay 0,5 s and save it for the file, as
 // the panel's Atraso da legenda does.
 test('the controls nudge the subtitle half a second, by button and by G and H', async ({
   page,
