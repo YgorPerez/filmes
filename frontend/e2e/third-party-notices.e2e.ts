@@ -79,7 +79,7 @@ test('a visitor finds the playback sources and IMDb’s statement on the credits
   await page.goto('/creditos')
   const sources = page.getByRole('list', { name: 'Fontes' })
   for (const [name, href] of [
-    ['OpenSubtitles', 'https://www.opensubtitles.com'],
+    ['OpenSubtitles', 'https://opensubtitles.com'],
     ['Subdl', 'https://subdl.com'],
     ['SubSource', 'https://subsource.net'],
     ['DeepL', 'https://www.deepl.com'],
@@ -92,6 +92,11 @@ test('a visitor finds the playback sources and IMDb’s statement on the credits
       }),
     ).toHaveAttribute('href', href)
   await expect(sources.getByText(/“traduzida · DeepL”/)).toBeVisible()
+  await expect(
+    sources.getByText('Subtitles provided by OpenSubtitles.com', {
+      exact: true,
+    }),
+  ).toBeVisible()
   await expect(
     sources.getByText(
       'Contains data from IntroDB (introdb.app), available under the ODbL.',

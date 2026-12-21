@@ -185,6 +185,45 @@ export const Panel: StoryObj<typeof meta> = {
   ),
 }
 
+/** An OpenSubtitles offer in Legendas: the credit its terms ask of a free
+ * key, under the list (map #2650). */
+export const OpenSubtitlesCredit: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Áudio e legendas"
+      groups={[
+        {
+          label: 'Legendas',
+          value: 'pt1',
+          choices: [
+            { value: 'off', label: 'Sem legendas' },
+            {
+              value: 'pt1',
+              label: 'Português 1',
+              note: 'deste arquivo · OpenSubtitles',
+              section: 'Português',
+            },
+            {
+              value: 'pt2',
+              label: 'Português 2',
+              note: 'do título · Subdl · Vila.Serena.1080p',
+              section: 'Português',
+            },
+          ],
+          empty: '',
+          choose,
+          credit: {
+            text: 'Subtitles provided by OpenSubtitles.com',
+            url: 'https://opensubtitles.com',
+          },
+        },
+      ]}
+      onClose={choose}
+    />
+  ),
+}
+
 /** A subtitle the server aligned (#2048): the sync above the delay. */
 export const SyncedSubtitle: StoryObj<typeof meta> = {
   decorators: frame,

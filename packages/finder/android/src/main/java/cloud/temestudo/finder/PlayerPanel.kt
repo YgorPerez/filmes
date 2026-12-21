@@ -39,6 +39,15 @@ internal class PanelChoice(
 /** A value moved in steps, such as the subtitle delay. */
 internal class PanelStepper(val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit)
 
+/** A line that credits a source and links to it, such as the one OpenSubtitles.com requires. */
+internal class PanelLink(val text: String, val url: String)
+
+/**
+ * The credit the terms of OpenSubtitles.com ask of a free key wherever its subtitles are picked
+ * (map #2650), in its own English wording.
+ */
+internal val OPENSUBTITLES_CREDIT = PanelLink("Subtitles provided by OpenSubtitles.com", "https://opensubtitles.com")
+
 /** A titled group of the side panel. [key] lets a button open the panel on it. */
 internal class PanelSection(
     val key: String,
@@ -49,7 +58,9 @@ internal class PanelSection(
     /** Lines that only tell, such as Detalhes'. */
     val height: Int? = null,
     val move: ((Int) -> Unit)? = null,
-    val facts: List<PanelFact> = emptyList()
+    val facts: List<PanelFact> = emptyList(),
+    /** Under the choices: who provided them, linked on the phone, with its address on TV. */
+    val credit: PanelLink? = null
 )
 
 /**
@@ -261,6 +272,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                     onChosen = true
                 }
             }
+            group.credit?.let { body.addView(credit(it)) }
             group.height?.let { level ->
                 val label = heading("Altura da legenda · $level%", caps = false)
                 body.addView(label)
@@ -409,6 +421,25 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         letterSpacing = .08f
         setTextColor(token(R.color.finder_fg2))
         setPadding(dp(4), dp(18), 0, dp(6))
+    }
+
+    /** On TV, where a link cannot be followed, the address goes under the sentence. */
+    private fun credit(link: PanelLink) = TextView(context).apply {
+        text = if (television) link.text + "\n" + link.url else link.text
+        typeface = cinemaFont("archivo-regular")
+        textToken(R.dimen.finder_text_body_m)
+        setTextColor(token(R.color.finder_fg2))
+        setPadding(dp(4), dp(12), 0, dp(6))
+        if (!television) {
+            paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+            minHeight = dp(44)
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = link.text + ", link"
+            setOnClickListener {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link.url))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
     }
 
     private fun note(label: String) = TextView(context).apply {

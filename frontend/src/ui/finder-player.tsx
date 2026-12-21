@@ -67,6 +67,7 @@ import {
   type usePlayer,
   useSeekThumbnails,
   delayLabel,
+  subtitleCredit,
   subtitleSections,
   type ListedTrack,
 } from '@filmes/finder/web-player'
@@ -721,6 +722,7 @@ function useSubtitleGroup(
       ? [{ value: off, label: 'Sem legendas' }, ...choices]
       : [],
     empty: 'Nenhuma legenda disponível nesta fonte.',
+    credit: subtitleCredit(listed),
     choose(value) {
       const index = value.startsWith('ass') ? Number(value.slice(3)) : null
       styled.choose(index)

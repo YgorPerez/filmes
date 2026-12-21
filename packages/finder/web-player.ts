@@ -69,7 +69,12 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
-export { languageName, subtitleSections, type ListedTrack } from './subtitles'
+export {
+  languageName,
+  subtitleCredit,
+  subtitleSections,
+  type ListedTrack,
+} from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { subtitleFor, useSpeechSync } from './speech-sync'
 import { pause, readLocally } from './local-reading'

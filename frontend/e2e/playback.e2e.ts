@@ -1252,6 +1252,10 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   })
   await second.press('Space')
   await expect(second).toBeChecked()
+  // The credit OpenSubtitles.com asks of a free key (map #2650).
+  await expect(
+    page.getByRole('link', { name: 'Subtitles provided by OpenSubtitles.com' }),
+  ).toHaveAttribute('href', 'https://opensubtitles.com')
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })

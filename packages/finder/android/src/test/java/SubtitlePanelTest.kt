@@ -1,6 +1,8 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import android.widget.TextView
+import androidx.core.view.allViews
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.ForwardingPlayer
@@ -15,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Áudio e legendas' Legendas (#2056): the web's list and its Sincronização automática. */
@@ -68,6 +71,34 @@ class SubtitlePanelTest {
             "deste arquivo · Subdl", "embutida", "embutida", "embutida · English SDH"), choices.map { it.note })
         // Nothing is chosen: no synchronization to offer.
         assertNull(sections().firstOrNull { it.key == "sync" })
+    }
+
+    @Test fun anOpenSubtitlesOfferCarriesItsRequiredCreditInLegendas() {
+        playback.open(media, "https://fixture.test/1", subtitles)
+        tracks = text(*formats)
+        assertEquals(OPENSUBTITLES_CREDIT, legendas().credit)
+        assertEquals("Subtitles provided by OpenSubtitles.com", OPENSUBTITLES_CREDIT.text)
+        assertEquals("https://opensubtitles.com", OPENSUBTITLES_CREDIT.url)
+    }
+
+    @Test fun thePanelShowsTheCreditAsALinkOnThePhoneAndWithItsAddressOnTv() {
+        playback.open(media, "https://fixture.test/1", subtitles)
+        tracks = text(*formats)
+        fun shown(television: Boolean) = PlayerPanel(RuntimeEnvironment.getApplication(), television) {}.apply {
+            open("Áudio e legendas", { sections() })
+        }.allViews.filterIsInstance<TextView>().single { it.text.startsWith("Subtitles provided by") }
+        val phone = shown(false)
+        assertEquals("Subtitles provided by OpenSubtitles.com", phone.text.toString())
+        phone.performClick()
+        val opened = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("https://opensubtitles.com", opened.dataString)
+        assertEquals("Subtitles provided by OpenSubtitles.com\nhttps://opensubtitles.com", shown(true).text.toString())
+    }
+
+    @Test fun withoutAnOpenSubtitlesOfferLegendasNamesNoCredit() {
+        playback.open(media, "https://fixture.test/1", subtitles.filter { it.provider != "OpenSubtitles" })
+        tracks = text(format("0", "en"), format("1:finder-hash-1", "pt-BR"))
+        assertNull(legendas().credit)
     }
 
     @Test fun aSyncedSubtitleOffersDesfazerThenSincronizarDeNovoFromTheCurrentSecond() {
