@@ -61,7 +61,10 @@ export function SessionsScreen(props: SessionsScreenProps) {
             preferred={index === 0}
             onPress={() => open(session.id)}
           >
-            <Text className={label}>{sessionDay(session)}</Text>
+            <Text className={label}>
+              {sessionDay(session)}
+              {session.told ? ' • Contada' : ''}
+            </Text>
           </Choice>
         ))
       )}
