@@ -128,6 +128,31 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   )
   const confirmed = await read(id)
   expect(confirmed.tonight).toMatchObject({ film: first, confirmed: true })
+  const response = {
+    session: id,
+    film: first,
+    rating: 9,
+    reports: [{ person: 'iara', level: 'liked' }],
+  }
+  expect(
+    (await post('sessao-contar', { ...response, film: second })).status,
+  ).toBe(400)
+  expect((await post('sessao-contar', response)).status).toBe(200)
+  expect((await post('sessao-contar', response)).status).toBe(200)
+  expect(
+    await (await post('sessao-contar', { session: id })).json(),
+  ).toMatchObject({
+    film: first,
+    rating: 9,
+    reports: [{ person: 'iara', level: 'liked' }],
+  })
+  const watches = await engine.run(
+    history({ person: 'bruno', viewer: 'bruno' }),
+  )
+  if (watches.exitCode !== 0) throw Error('history')
+  expect(
+    watches.output.items.filter((i) => i.source.session === id),
+  ).toMatchObject([{ film: first, rating: 9 }])
   expect(confirmed).not.toHaveProperty('canVote')
   expect((await get('sessao?id=nada-assim')).status).toBe(404)
 })

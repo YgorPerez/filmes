@@ -32,6 +32,7 @@ import {
   billboard,
   readRequest,
   type Billboard,
+  listSessions,
   sessionDeletion,
   readSession,
   sharedTurnOf,
@@ -396,10 +397,22 @@ async function filmPlayback(
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
   const household = house?.household ?? addon
+  const sessions = household ? await run(listSessions, { owner: viewer }) : null
+  const active =
+    sessions?.exitCode === 0
+      ? sessions.output.sessions.find(
+          (s) =>
+            s.open &&
+            s.tonight === id &&
+            Array.isArray(s.attendees) &&
+            s.attendees.includes(viewer),
+        )
+      : undefined
   return {
     playbackPosition: household
       ? {
           household,
+          ...(active && { responseSession: active.id }),
           // Removed from Continuar assistindo, it plays from the start.
           position:
             saved?.household === household && !saved.dismissed

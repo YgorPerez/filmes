@@ -1404,7 +1404,9 @@ export async function quickReactionLink(
 
 /** The film the Session is about, as the Lembrete has it: the Feedback's
  * (null for "não vimos nada"), or tonight's once confirmed. */
-function filmOf(front: YamlMapping): { id: string; title: string } | null {
+export function filmOf(
+  front: YamlMapping,
+): { id: string; title: string } | null {
   const tonight = tonightOf(front)
   if (tonight !== null)
     return tonight.confirmed ? { id: tonight.film, title: tonight.title } : null

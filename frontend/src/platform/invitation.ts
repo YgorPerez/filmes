@@ -1,3 +1,5 @@
+import { addReaction } from '@filmes/engine'
+import { appLinkEngine } from './engine'
 import {
   invitationPath,
   invitationStep,
@@ -81,7 +83,10 @@ async function viewOf({ link, path, search }: Guest): Promise<GuestResponse> {
   if (!link.selected) return { view }
   view.selected = link.selected.name
   view.guest = link.selected.guest
-  if (link.tonight?.confirmed) view.confirmed = link.tonight.title
+  if (link.tonight?.confirmed) {
+    view.confirmed = link.tonight.title
+    view.film = link.tonight.film
+  }
   if (step === '/votar' && !view.confirmed) {
     const deck = await anonymousLink.deck(search)
     if (!deck) return expired
@@ -265,6 +270,41 @@ async function participate(guest: Guest): Promise<GuestResponse> {
   const { body, link } = guest
   if (!body.action) return viewOf(guest)
   if (!link.selected) return body.action === 'join' ? join(guest) : refused
+  if (body.action === 'tell') {
+    const { rating, film } = body
+    if (
+      link.selected.owner ||
+      !link.tonight?.confirmed ||
+      film !== link.tonight.film ||
+      typeof rating !== 'number' ||
+      !Number.isInteger(rating) ||
+      rating < 1 ||
+      rating > 10 ||
+      body.person !== undefined ||
+      body.reports !== undefined
+    )
+      return refused
+    const saved = await appLinkEngine().run(
+      addReaction({
+        session: link.session,
+        person: link.selected.person,
+        film,
+        rating,
+      }),
+    )
+    if (saved.exitCode !== 0) return refused
+    return {
+      view: {
+        path: guest.path,
+        step: '',
+        names: [],
+        selected: link.selected.name,
+        films: [],
+        version: link.version,
+        saved: true,
+      },
+    }
+  }
   return submit(guest)
 }
 async function submit(guest: Guest) {

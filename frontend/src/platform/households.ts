@@ -209,6 +209,7 @@ import {
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
+import { sessionResponse } from './session-response'
 import { TV_SOCIAL } from './finder-tv-social'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
@@ -3201,7 +3202,8 @@ const PLAY: Readonly<Record<string, Play>> = {
   sessao: deviceFilmRequest,
   // The Sessões of the Casa on its screen (#2156): the list, and one as
   // the Sessão's view model, `{same: true}` while its revision holds.
-  sessoes: async (engine, token) => result(await deviceSessions(engine, token)),
+  sessoes: async (engine, token, body) =>
+    result(await deviceSessions(engine, token, body.includeTold === true)),
   'sessao-ler': async (engine, token, { session, revision, person, shared }) =>
     typeof session === 'string' &&
     (revision === undefined || typeof revision === 'string') &&
@@ -3216,6 +3218,10 @@ const PLAY: Readonly<Record<string, Play>> = {
             shared === true,
           ),
         )
+      : invalid(),
+  'sessao-contar': async (engine, token, body) =>
+    typeof body.person === 'string'
+      ? sessionResponse(engine, body, body.person, token)
       : invalid(),
   'sessao-editar': async (engine, token, body) =>
     typeof body.person === 'string'
@@ -3915,6 +3921,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     if (previous) sessions.delete(previous)
     return sharedRedirect('/entrar', '', secure)
   }
+  if (!owner && action === 'sessao-contar')
+    return sharedPlayback(request, action)
   if (!owner && personalAction(action)) return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
   if (action === 'pin' || action === 'desbloquear')
@@ -4482,6 +4490,11 @@ async function sharedPlayback(request: Request, action: string) {
   if (action === 'legendas')
     return sharedSubtitles(body, selection.film, entry.access.household)
   if (typeof selection.episode === 'object') return invalid()
+  if (action === 'sessao-contar') {
+    const chooser = entry.groups.get(selection.session)?.chooser
+    if (!chooser || chooser !== body.person) return invalid()
+    return sessionResponse(appEngine(), body, chooser, entry.access)
+  }
   return sharedWatch(entry.access, selection, body)
 }
 

@@ -11,6 +11,8 @@ export type Invitation = {
   films: SessionCard[]
   version: number
   confirmed?: string
+  film?: string
+  saved?: boolean
   tutorial?: boolean
   questions?: {
     answered: number

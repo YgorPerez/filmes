@@ -5,12 +5,56 @@ import { votingTransition } from './session-view.ts'
 import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
 import {
+  afterFilm,
   readSessionScreen,
   askHint,
   casaSessions,
   personalSessions,
   sessionDay,
 } from './session-access.ts'
+
+void test('the Casa reopens and submits Como foi as the chosen profile', async () => {
+  const { request, calls } = recorder(() => ({
+    ok: true,
+    film: 'tt1',
+    title: 'Cais',
+    rating: 8,
+    others: [],
+    reports: [],
+  }))
+  const access = casaSessions(finderClient(request), 'iara')
+  const response = await access.response('s1')
+  assert.equal(response.rating, 8)
+  await access.tell('s1', { film: 'tt1', rating: 9, reports: [] })
+  assert.deepEqual(calls, [
+    { action: 'sessao-contar', body: { person: 'iara', session: 's1' } },
+    {
+      action: 'sessao-contar',
+      body: {
+        person: 'iara',
+        session: 's1',
+        film: 'tt1',
+        rating: 9,
+        reports: [],
+      },
+    },
+  ])
+})
+
+void test('only a completed film from the same profile offers Como foi', () => {
+  const playback = { person: 'iara', film: 'tt1', position: 0, completed: true }
+  assert.equal(afterFilm(playback, 'iara', 'tt1'), true)
+  assert.equal(
+    afterFilm({ ...playback, episodeId: 'tt2' }, 'iara', 'tt1'),
+    false,
+  )
+  assert.equal(afterFilm(playback, 'bruno', 'tt1'), false)
+  assert.equal(afterFilm(playback, 'iara', 'tt2'), false)
+  assert.equal(
+    afterFilm({ ...playback, completed: false }, 'iara', 'tt1'),
+    false,
+  )
+})
 
 type Call = { action: string; body?: Record<string, unknown> }
 

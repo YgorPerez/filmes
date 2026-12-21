@@ -122,13 +122,16 @@ export const tvVote = Effect.fnUntraced(function* (
 /** How many Sessões the device lists: the latest of its Casa. */
 const LISTED = 5
 
-/** The open Sessões of the device's Casa it may read, the latest first. */
-export const tvSessions = Effect.fnUntraced(function* (token: GroupAccess) {
+/** Keep all open slots when the device also requests recent responses. */
+export const tvSessions = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  includeTold = false,
+) {
   const group = yield* groupMembers(token)
   const { sessions } = yield* listSessions
   const listed = sessions.filter(
     (s) =>
-      s.open &&
+      (s.open || (includeTold && !!s.chosen)) &&
       s.household?.household === group.h.slug &&
       Array.isArray(s.attendees) &&
       ofTheCasa(
@@ -137,8 +140,15 @@ export const tvSessions = Effect.fnUntraced(function* (token: GroupAccess) {
       ),
   )
   return {
-    sessions: listed
-      .slice(0, LISTED)
-      .map(({ id, date, version }) => ({ id, date, version })),
+    sessions: [
+      ...listed.filter((s) => s.open).slice(0, LISTED),
+      ...listed.filter((s) => !s.open).slice(0, LISTED),
+    ].map(({ id, date, version, open, chosen, tonight }) => ({
+      id,
+      date,
+      version,
+      ...(!open && { told: true }),
+      ...(includeTold && (chosen || tonight) && { film: chosen ?? tonight }),
+    })),
   }
 })
