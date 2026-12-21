@@ -45,6 +45,13 @@ const BEHIND = 15
 const CACHE_BYTES = 16 * 1024 * 1024
 /** How long a switch may take to show its first frame. */
 const SWITCH_MS = 15_000
+/** The waits between reads of a file already read once, when the
+ * connection drops (about 15 s, the player's stall watch): the stream
+ * waits for it as the browser's own does for a direct file. */
+const RECONNECT_SECONDS = [1, 2, 4, 4, 4]
+/** Seconds behind the latest copied packet that may not be in the buffer
+ * yet: the fragment being written. */
+const IN_FLIGHT = 5
 
 /** Mediabunny's codec names as the player's labels know them (`codecName`). */
 const CODECS: Record<string, string> = {
@@ -106,10 +113,18 @@ export type EmbeddedPlayback = { stop(): void }
  * the browser plays as it is, or cannot be read from this page (CORS, no
  * ranges, another format). */
 export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
+  // Before the first read, a failed fetch may be CORS: it is not retried
+  // for long. After it, a failed fetch is the connection (#2579).
+  let read = false
   const input = new Input({
     source: new UrlSource(url, {
       maxCacheSize: CACHE_BYTES,
-      getRetryDelay: (attempts) => (attempts < 2 ? 1 : null),
+      getRetryDelay: (attempts, error) =>
+        read && error instanceof TypeError
+          ? (RECONNECT_SECONDS[attempts - 1] ?? null)
+          : attempts < 2
+            ? 1
+            : null,
       handleUnhandledError: () => undefined,
     }),
     formats: [MATROSKA, WEBM, MP4],
@@ -117,6 +132,7 @@ export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
   try {
     const video = await input.getPrimaryVideoTrack()
     const audio = await input.getAudioTracks()
+    read = true
     const converts = await Promise.all(
       audio.map(async (track) => !(await playsNatively(track))),
     )
@@ -454,10 +470,14 @@ class Stream {
   }
 
   /** A seek the copy in flight will reach soon keeps it; any other starts
-   * a new one there. */
+   * a new one there. Behind what the copy reached, only its last seconds
+   * may still be on their way to the buffer: further back was evicted, and
+   * waiting for it stalls until the player reloads (#2579). */
   private followSeek() {
     const time = this.element.currentTime
-    const coming = time >= this.from && time <= this.reached + 5
+    const coming =
+      time >= Math.max(this.from, this.reached - IN_FLIGHT) &&
+      time <= this.reached + 5
     if (!this.covers(time) && !coming) this.seek(time)
   }
 
