@@ -551,13 +551,25 @@ function fileAudio(
       choices: nativeChoices(options, listed, section),
       value: audio?.value ?? '',
     }
-  if (embedded.tracks.length > 1)
-    return {
-      choices: embeddedChoices(embedded, section),
-      value: EMBEDDED + (embedded.switching ?? embedded.playing),
-    }
-  const label = current ?? options[0]?.label ?? 'Áudio desta fonte'
-  return { choices: [{ section, value: 'current', label }], value: 'current' }
+  if (embedded.tracks.length > 1) return embeddedAudio(embedded, section)
+  return sourceAudio(current ?? options[0]?.label, section)
+}
+
+function embeddedAudio(embedded: EmbeddedAudio, section: string | undefined) {
+  return {
+    choices: embeddedChoices(embedded, section),
+    value: EMBEDDED + (embedded.switching ?? embedded.playing),
+  }
+}
+
+/** The source's audio as one track. */
+function sourceAudio(label: string | undefined, section: string | undefined) {
+  return {
+    choices: [
+      { section, value: 'current', label: label ?? 'Áudio desta fonte' },
+    ],
+    value: 'current',
+  }
 }
 
 /** The languages of the file's tracks, when the player knows them. */

@@ -182,6 +182,40 @@ async function start(
 
 type Kind = 'video' | 'audio'
 
+/** Both tracks' packet runs, from the keyframe at or before `from`. */
+async function packetRuns(
+  video: InputVideoTrack,
+  audio: InputAudioTrack,
+  from: number,
+) {
+  const videoSink = new EncodedPacketSink(video)
+  const audioSink = new EncodedPacketSink(audio)
+  const key =
+    (await videoSink.getKeyPacket(from)) ??
+    (await videoSink.getFirstKeyPacket())
+  if (!key) return undefined
+  const first =
+    (await audioSink.getPacket(key.timestamp)) ??
+    (await audioSink.getFirstPacket())
+  return {
+    pictures: videoSink.packets(key),
+    sounds: first ? audioSink.packets(first) : undefined,
+  }
+}
+
+type Next = IteratorResult<EncodedPacket, unknown>
+
+/** Whether the next picture goes before the next sound. */
+function pictureFirst(
+  picture: Next,
+  sound: Next | undefined,
+): picture is IteratorYieldResult<EncodedPacket> {
+  if (picture.done) return false
+  return (
+    !sound || sound.done || picture.value.timestamp <= sound.value.timestamp
+  )
+}
+
 /** Both tracks' packets in one run, by time, from the keyframe at or before
  * `from`. */
 async function* interleave(
@@ -189,27 +223,14 @@ async function* interleave(
   audio: InputAudioTrack,
   from: number,
 ): AsyncGenerator<[Kind, EncodedPacket]> {
-  const videoSink = new EncodedPacketSink(video)
-  const audioSink = new EncodedPacketSink(audio)
-  const key =
-    (await videoSink.getKeyPacket(from)) ??
-    (await videoSink.getFirstKeyPacket())
-  if (!key) return
-  const first =
-    (await audioSink.getPacket(key.timestamp)) ??
-    (await audioSink.getFirstPacket())
-  const pictures = videoSink.packets(key)
-  const sounds = first ? audioSink.packets(first) : undefined
+  const runs = await packetRuns(video, audio, from)
+  if (!runs) return
+  const { pictures, sounds } = runs
   try {
     let picture = await pictures.next()
-    let sound = sounds ? await sounds.next() : undefined
+    let sound = await sounds?.next()
     while (!picture.done || (sound && !sound.done)) {
-      if (
-        !picture.done &&
-        (!sound ||
-          sound.done ||
-          picture.value.timestamp <= sound.value.timestamp)
-      ) {
+      if (pictureFirst(picture, sound)) {
         yield ['video', picture.value]
         picture = await pictures.next()
       } else if (sound && !sound.done) {
@@ -220,6 +241,18 @@ async function* interleave(
   } finally {
     await pictures.return(undefined)
     await sounds?.return(undefined)
+  }
+}
+
+/** Adds packets to `add`, with `meta` on the first one only. */
+function withFirstMeta<M>(
+  add: (packet: EncodedPacket, meta?: M) => Promise<void>,
+  meta: M,
+) {
+  let first = true
+  return async (packet: EncodedPacket) => {
+    await add(packet, first ? meta : undefined)
+    first = false
   }
 }
 
@@ -331,6 +364,25 @@ class Stream {
   }
 
   private async copy(from: number, signal: AbortSignal) {
+    const remux = await this.remux(signal)
+    for await (const [kind, packet] of interleave(
+      this.video,
+      this.audio,
+      from,
+    )) {
+      if (signal.aborted) return
+      await this.room(packet.timestamp, signal)
+      if (signal.aborted) return
+      this.reached = Math.max(this.reached, packet.timestamp)
+      await remux[kind](packet)
+    }
+    if (signal.aborted) return
+    await remux.finalize()
+    await this.end(signal)
+  }
+
+  /** The fragmented MP4 the copy writes into the buffer; `signal` cancels it. */
+  private async remux(signal: AbortSignal) {
     const target = new AppendOnlyStreamTarget(
       new WritableStream<Uint8Array>({
         write: (chunk) => this.append(chunk, signal),
@@ -355,34 +407,22 @@ class Stream {
       this.audio.getDecoderConfig(),
     ])
     if (!videoConfig || !audioConfig) throw new EmbeddedSwitchError('format')
-    let firstPicture = true
-    let firstSound = true
-    for await (const [kind, packet] of interleave(
-      this.video,
-      this.audio,
-      from,
-    )) {
-      if (signal.aborted) return
-      await this.room(packet.timestamp, signal)
-      if (signal.aborted) return
-      this.reached = Math.max(this.reached, packet.timestamp)
-      if (kind === 'video') {
-        await pictures.add(
-          packet,
-          firstPicture ? { decoderConfig: videoConfig } : undefined,
-        )
-        firstPicture = false
-      } else {
-        await sounds.add(
-          packet,
-          firstSound ? { decoderConfig: audioConfig } : undefined,
-        )
-        firstSound = false
-      }
+    return {
+      video: withFirstMeta(pictures.add.bind(pictures), {
+        decoderConfig: videoConfig,
+      }),
+      audio: withFirstMeta(sounds.add.bind(sounds), {
+        decoderConfig: audioConfig,
+      }),
+      finalize: async () => {
+        await output.finalize()
+        signal.removeEventListener('abort', cancel)
+      },
     }
-    if (signal.aborted) return
-    await output.finalize()
-    signal.removeEventListener('abort', cancel)
+  }
+
+  /** Ends the stream once the last append lands, unless cancelled. */
+  private async end(signal: AbortSignal) {
     if (signal.aborted || this.media.readyState !== 'open') return
     await this.idle()
     if (!signal.aborted && this.media.readyState === 'open')
