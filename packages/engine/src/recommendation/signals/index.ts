@@ -1168,6 +1168,80 @@ const titleNoun = (high: ReadonlyArray<Row>, n: number): string => {
   return n === 1 ? one : many
 }
 
+/** What a seed is on any edge: it does not depend on the link, so one that
+ * reaches thousands of Candidates is read and worded once (#2632). */
+interface SeedFacts {
+  readonly kind: SeedKind
+  readonly date: string
+  readonly source: string
+  readonly factId: string
+  readonly strength: Strength
+  /** The signed Decaimento, to multiply by the link's weight. */
+  readonly pull: readonly [direction: number, decay: number]
+  /** The line up to the link: "deu 9 de 10 a X". */
+  readonly start: string
+  readonly high: boolean
+}
+
+/** A seed linked to an entity or a collection. */
+interface Seed {
+  readonly row: Row
+  readonly film: string
+  readonly facts: SeedFacts
+  readonly genres: ReadonlyArray<string>
+}
+
+type ReadSeed = (row: Row) => Seed
+
+/** Reads the Pessoa's seeds, each Nota's facts once. */
+const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
+  const { today, weights } = round
+  const facts = (s: Row): SeedFacts => {
+    const kind = kindOf(text(s, 'nota_tipo')) as SeedKind
+    const rating = num(s, 'nota')
+    const date = text(s, 'nota_data')
+    const [strength, direction] = seedStrength(
+      kind,
+      scale,
+      rating,
+      date,
+      today,
+      {
+        fromFeedback: textOrNull(s, 'nota_sessao') !== null,
+        pairwise: num(s, 'par_a_par') === 1,
+      },
+    )
+    const film = filmText(text(s, 'titulo'), numOrNull(s, 'ano'))
+    return {
+      kind,
+      date,
+      source: text(s, 'nota_fonte'),
+      factId: text(s, 'nota_fato'),
+      strength,
+      pull: [direction, seedDecay(kind, date, today, weights.rating_decay)],
+      start:
+        seedText(kind, rating, film) +
+        ownScaleText(kind, rating, [strength, direction]),
+      high: isHigh(scale, s),
+    }
+  }
+  const read = new Map<string, SeedFacts>()
+  return (row) => {
+    const id = text(row, 'nota_fato')
+    let known = read.get(id)
+    if (known === undefined) {
+      known = facts(row)
+      read.set(id, known)
+    }
+    return {
+      row,
+      film: text(row, 'filme_id'),
+      facts: known,
+      genres: genresOf(row),
+    }
+  }
+}
+
 const highRatings = (high: ReadonlyArray<Row>): string => {
   const n = high.length
   const films = high
@@ -1183,7 +1257,7 @@ const highRatings = (high: ReadonlyArray<Row>): string => {
 interface LinkPath {
   readonly round: Round
   readonly person: string
-  readonly scale: RatingScale
+  readonly readSeed: ReadSeed
   readonly link: Link
   readonly weight: number
   readonly wording: (typeof WORDING)[Link]
@@ -1200,7 +1274,7 @@ interface Edge {
   readonly entity: string
   /** Whether `entity` is a Portuguese label. */
   readonly portuguese: boolean
-  readonly linked: ReadonlyArray<Row>
+  readonly linked: ReadonlyArray<Seed>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
   /** The elo, the link and the entity id (#1535). */
@@ -1212,94 +1286,75 @@ interface EvidenceOutput {
   readonly seeds: Map<string, Evidence>
 }
 
-const seedEvidence = (
-  path: LinkPath,
-  edge: Edge,
-  seedTemplate: string,
-  s: Row,
-): Evidence => {
-  const { round, person, scale, link, weight } = path
-  const { today, weights } = round
-  const kind = kindOf(text(s, 'nota_tipo')) as SeedKind
-  const rating = num(s, 'nota')
-  const date = text(s, 'nota_data')
-  const [seedStrengthValue, direction] = seedStrength(
-    kind,
-    scale,
-    rating,
-    date,
-    today,
-    {
-      fromFeedback: textOrNull(s, 'nota_sessao') !== null,
-      pairwise: num(s, 'par_a_par') === 1,
-    },
-  )
-  const start =
-    seedText(kind, rating, filmText(text(s, 'titulo'), numOrNull(s, 'ano'))) +
-    ownScaleText(kind, rating, [seedStrengthValue, direction])
-  return makeEvidence({
-    person,
-    filmId: edge.candidate,
-    text: `${start}, ${fill(seedTemplate, edge.entity)}`,
-    source: text(s, 'nota_fonte'),
-    date,
-    strength: edge.adjust(
-      genreStrength(
-        linkStrength(seedStrengthValue, link),
-        link,
-        sharesGenre(genresOf(s), edge.genres),
-      ),
-    ),
-    kind,
-    factId: text(s, 'nota_fato'),
-    link: edge.link,
-    base:
-      weight * direction * seedDecay(kind, date, today, weights.rating_decay),
-  })
-}
-
 /** The seed Evidence of the edge into `seeds`, and its node Evidence into
  * `out`. */
 const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
+  const { link, person, weight } = path
   const { weights } = path.round
   const { candidate, linked } = edge
   const seedTemplate = path.wording.seed
-  if (seedTemplate !== null)
-    for (const s of linked) {
-      const evidence = seedEvidence(path, edge, seedTemplate, s)
+  if (seedTemplate !== null) {
+    const end = `, ${fill(seedTemplate, edge.entity)}`
+    for (const { facts, genres } of linked) {
+      const { kind } = facts
+      const [direction, decay] = facts.pull
+      const base = weight * direction * decay
+      const strength = edge.adjust(
+        genreStrength(
+          linkStrength(facts.strength, link),
+          link,
+          sharesGenre(genres, edge.genres),
+        ),
+      )
       // The same Nota can reach the Candidate through more than one
       // node: the strongest link counts.
-      const key = `${candidate}\0${text(s, 'nota_fato')}`
+      const key = `${candidate}\0${facts.factId}`
       const before = into.seeds.get(key)
       if (
-        before === undefined ||
-        Math.abs(contribution(evidence, weights)) >
+        before !== undefined &&
+        Math.abs(contribution({ base, kind, strength }, weights)) <=
           Math.abs(contribution(before, weights))
       )
-        into.seeds.set(key, evidence)
+        continue
+      into.seeds.set(
+        key,
+        makeEvidence({
+          person,
+          filmId: candidate,
+          text: facts.start + end,
+          source: facts.source,
+          date: facts.date,
+          strength,
+          kind,
+          factId: facts.factId,
+          link: edge.link,
+          base,
+        }),
+      )
     }
+  }
 
-  const high = linked.filter((s) => isHigh(path.scale, s))
-  const nodeStrength = pathStrength(high.length, path.link)
-  const shares = high.some((s) => sharesGenre(genresOf(s), edge.genres))
+  const high = linked.filter((s) => s.facts.high)
+  const nodeStrength = pathStrength(high.length, link)
+  if (!nodeStrength) return
+  const shares = high.some((s) => sharesGenre(s.genres, edge.genres))
   const label = path.entityLabel(edge.entity, edge.portuguese)
-  if (nodeStrength)
-    into.out.push(
-      makeEvidence({
-        person: path.person,
-        filmId: candidate,
-        text: `${fill(path.wording.node, label ?? edge.entity)}, ${highRatings(high)}`,
-        // A genre with no Portuguese words still counts, with no line.
-        shown: label !== null,
-        source: text(edge.row, 'fonte'),
-        date: text(edge.row, 'data'),
-        strength: edge.adjust(genreStrength(nodeStrength, path.link, shares)),
-        kind: 'metadata',
-        factId: text(edge.row, 'fato_id'),
-        link: edge.link,
-        base: path.weight,
-      }),
-    )
+  into.out.push(
+    makeEvidence({
+      person,
+      filmId: candidate,
+      text: `${fill(path.wording.node, label ?? edge.entity)}, ${highRatings(high.map((s) => s.row))}`,
+      // A genre with no Portuguese words still counts, with no line.
+      shown: label !== null,
+      source: text(edge.row, 'fonte'),
+      date: text(edge.row, 'data'),
+      strength: edge.adjust(genreStrength(nodeStrength, link, shares)),
+      kind: 'metadata',
+      factId: text(edge.row, 'fato_id'),
+      link: edge.link,
+      base: weight,
+    }),
+  )
 }
 
 const linkEvidence = (path: LinkPath) =>
@@ -1307,11 +1362,10 @@ const linkEvidence = (path: LinkPath) =>
     const { db } = path.round
     const params = [LINK_PREDICATE[path.link], path.person] as const
 
-    const byEntity = new Map<string, Row[]>()
-    for (const row of yield* db.all(SEEDS, ...params)) {
-      const entity = text(row, 'entidade_id')
-      byEntity.set(entity, [...(byEntity.get(entity) ?? []), row])
-    }
+    const byEntity = Map.groupBy(
+      (yield* db.all(SEEDS, ...params)).map(path.readSeed),
+      (seed) => text(seed.row, 'entidade_id'),
+    )
 
     const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
     const edges = yield* byEntityWalk
@@ -1326,7 +1380,7 @@ const linkEvidence = (path: LinkPath) =>
       for (const row of edges) {
         const candidate = text(row, 'candidato')
         const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter(
-          (s) => text(s, 'filme_id') !== candidate,
+          (s) => s.film !== candidate,
         )
         const [first] = linked
         if (first === undefined) continue
@@ -1339,8 +1393,8 @@ const linkEvidence = (path: LinkPath) =>
           {
             row,
             candidate,
-            entity: text(first, 'entidade'),
-            portuguese: num(first, 'entidade_pt') === 1,
+            entity: text(first.row, 'entidade'),
+            portuguese: num(first.row, 'entidade_pt') === 1,
             linked,
             genres: genresOf(row),
             adjust,
@@ -1357,19 +1411,16 @@ const collectionEvidence = Effect.fnUntraced(function* (
   into: EvidenceOutput,
 ) {
   const { round, person } = path
-  const byCandidate = new Map<string, Row[]>()
-  for (const row of yield* round.db.all(
+  const rows = yield* round.db.all(
     TMDB_COLLECTION_SEEDS,
     person,
     candidatesJson(round),
-  )) {
-    const id = text(row, 'candidato')
-    const linked = byCandidate.get(id)
-    if (linked === undefined) byCandidate.set(id, [row])
-    else linked.push(row)
-  }
+  )
+  const byCandidate = Map.groupBy(rows.map(path.readSeed), (seed) =>
+    text(seed.row, 'candidato'),
+  )
   for (const [candidate, linked] of byCandidate) {
-    const [row] = linked
+    const row = linked[0]?.row
     if (row === undefined) continue
     edgeEvidence(
       path,
@@ -1395,7 +1446,7 @@ const contentPaths = Effect.fnUntraced(function* (
   person: string,
 ) {
   const { weights } = round
-  const scale = scaleOf(round, person)
+  const readSeed = seedReader(round, scaleOf(round, person))
   const paths: LinkPath[] = []
   const own = round.linkWeights?.get(person)
 
@@ -1411,7 +1462,7 @@ const contentPaths = Effect.fnUntraced(function* (
     const path = {
       round,
       person,
-      scale,
+      readSeed,
       link,
       weight,
       wording: WORDING[link],

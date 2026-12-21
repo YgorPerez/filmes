@@ -548,8 +548,11 @@ const collect = (
   into: Map<string, Evidence[]>,
   evidence: ReadonlyArray<Evidence>,
 ) => {
-  for (const e of evidence)
-    into.set(e.filmId, [...(into.get(e.filmId) ?? []), e])
+  for (const e of evidence) {
+    const lines = into.get(e.filmId)
+    if (lines === undefined) into.set(e.filmId, [e])
+    else lines.push(e)
+  }
 }
 
 /** The Evidence of the Pessoa signals (`byFilm`) and the film signals (`ofFilm`), by film, the request bonuses times the
