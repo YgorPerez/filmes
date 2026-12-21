@@ -7,6 +7,7 @@ import {
   phoneAction,
   afterViewing,
   updateLibrary,
+  libraryGroups,
   discoveryViewers,
   screenNavigation,
   pairingWatch,
@@ -298,12 +299,68 @@ await test('the film offers the last native position and quality only to its vie
   )
 })
 
+await test('the offline library separates seasons, series with the same title and standalone films', async () => {
+  const first = {
+    id: 'a',
+    title: 'Vila Serena · T1E1',
+    show: 'show',
+    season: 1,
+    number: 1,
+    quality: 720,
+  }
+  const second = {
+    ...first,
+    id: 'b',
+    number: 2,
+    title: 'Vila Serena · T1E2',
+    progress: 'queued',
+  }
+  const next = { ...first, id: 'c', season: 2, title: 'Vila Serena · T2E1' }
+  const other = { ...first, id: 'd', show: 'other' }
+  const film = { id: 'e', title: 'Luz', quality: 720 }
+  const groups = libraryGroups([first, second, next, other, film])
+  assert.deepEqual(
+    [...groups.values()],
+    [
+      { heading: 'Vila Serena · Temporada 1', items: [first, second] },
+      { heading: 'Vila Serena · Temporada 2', items: [next] },
+      { heading: 'Vila Serena · Temporada 1', items: [other] },
+      { items: [film] },
+    ],
+  )
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  assert.deepEqual(await client.discardDownload('bruno', second.id, false), {
+    person: 'bruno',
+    discard: 'b',
+    saved: false,
+  })
+  assert.deepEqual(await client.discardDownload('bruno', first.id, true), {
+    person: 'bruno',
+    discard: 'a',
+    saved: true,
+  })
+})
+
 await test('an online phone with downloads starts at its Casa, not at the downloads', async () => {
   const client = finderClient(async (action) => {
     if (action === 'downloads') return [{ person: 'bruno', name: 'Bruno' }]
     return { household: 'casa', profiles: [] }
   })
   assert.equal((await client.startPhone()).kind, 'profiles')
+})
+
+await test('download availability distinguishes inaccessible storage from insufficient space', async () => {
+  const client = (available: number) =>
+    finderClient(async (action) => {
+      assert.equal(action, 'download-space')
+      return { available }
+    })
+  assert.equal(await client(-1).downloadSpace(), 'unsupported')
+  assert.equal(await client(1024).downloadSpace(), 'full')
+  assert.equal(await client(500000000).downloadSpace(), 500000000)
 })
 
 await test('an offline phone with downloads starts at local profiles', async () => {
@@ -1746,6 +1803,21 @@ await test('the Explore filter panel restores the other kind without carrying th
     ordem: 'ano',
     decada: '1990',
   })
+})
+
+await test('CSV destination picker permits one background trip without extending the grant', async () => {
+  const { administrationExit } = await import('./client.ts')
+  const session = administrationExit(() => {})
+  session.picker(true)
+  session.state('background')
+  session.state('active')
+  assert.ok(session.active())
+  session.state('background')
+  assert.equal(session.active(), false)
+  const expired = administrationExit(() => {})
+  expired.picker(true)
+  expired.timeout()
+  assert.equal(expired.active(), false)
 })
 
 await test('Amigos keeps the chosen actor when opening another profile and switches on re-entry', async () => {

@@ -91,6 +91,7 @@ export type ShowProgress = {
 
 export function personalClient(request: Request, origin = '') {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
+  const listeners = new Set<(author: string, sent: number) => void>()
   async function signedIn() {
     const state = await request('conta', { op: 'estado' })
     return (
@@ -105,6 +106,22 @@ export function personalClient(request: Request, origin = '') {
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
   return {
+    onSync(listener: (author: string, sent: number) => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    async reconnect() {
+      const author = await this.reader()
+      if (!author) return
+      const sent = await this.edits(author).sync()
+      if (author !== (await this.reader())) {
+        for (const listener of listeners) listener(author, 0)
+        return
+      }
+      for (const listener of listeners) listener(author, sent)
+    },
     origin,
     async reader() {
       return ((await request('conta', { op: 'leitor' })) as { person?: string })
@@ -143,6 +160,7 @@ export function personalClient(request: Request, origin = '') {
         }
       }
       return {
+        sync: () => queue.sync(person, send),
         pending: () => queue.pending(person),
         discard: (id?: string) => queue.discard(person, id),
         retry: (edit: Edit) => queue.retry(edit, send),
@@ -407,6 +425,13 @@ export function personalClient(request: Request, origin = '') {
     },
     /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
      * one-use link with her token and opens it, so the link never reaches JS. */
+    importFile(person: string, input: Record<string, unknown>) {
+      return request('conta', {
+        op: 'agir',
+        path: 'importar',
+        body: { ...input, person },
+      })
+    },
     async openSite(this: void, path: SitePath) {
       await request('conta', { op: 'site', path })
     },

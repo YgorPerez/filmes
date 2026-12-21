@@ -655,3 +655,33 @@ test('a fresh engine recovers the exact mark, and a replay after undo cannot rem
     ),
   ).toEqual(['tt9050713'])
 })
+
+test('a manual rating conflict keeps the saved Assistida until the author chooses against its current value', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const { deviceToken: other } = await asBruno(f, pairTv(CASA))
+  const event = {
+    ...offline(film),
+    at,
+    completed: true,
+    position: 0,
+    manual: true,
+    rating: 8,
+  }
+  const local = { ...event, id: crypto.randomUUID(), rating: 5 }
+  await f.ok(tvSync(token, event))
+  expect(await f.ok(tvSync(other, local))).toMatchObject({ conflict: 8 })
+  expect(await watched()).toMatchObject([{ film, rating: 4 }])
+  const third = {
+    ...event,
+    id: crypto.randomUUID(),
+    expectedRating: 8,
+    rating: 9,
+  }
+  await f.ok(tvSync(token, third))
+  expect(
+    await f.ok(tvSync(other, { ...local, expectedRating: 8 })),
+  ).toMatchObject({ conflict: 9 })
+  await f.ok(tvSync(other, { ...local, expectedRating: 9 }))
+  await f.ok(tvSync(token, event))
+  expect(await watched()).toMatchObject([{ film, rating: 2.5 }])
+})

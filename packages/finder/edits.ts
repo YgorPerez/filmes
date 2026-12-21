@@ -196,7 +196,27 @@ export function editQueue(
       )
     return answer ?? { pending: true }
   }
+  // An automatic delivery never chooses a side of an existing conflict.
+  // Re-read each row to honor a discard or resolution in another tab.
+  const active = new Map<string, Promise<number>>()
+  async function deliver(person: string, send: Send) {
+    let sent = 0
+    for (const edit of await pending(person)) {
+      if (edit.conflict) continue
+      const reply = await retry(edit, send)
+      if (reply.locked) break
+      if (reply.to && !reply.pending) sent++
+    }
+    return sent
+  }
   return {
+    sync(person: string, send: Send) {
+      const running = active.get(person)
+      if (running) return running
+      const sending = deliver(person, send).finally(() => active.delete(person))
+      active.set(person, sending)
+      return sending
+    },
     pending,
     discard,
     retry,

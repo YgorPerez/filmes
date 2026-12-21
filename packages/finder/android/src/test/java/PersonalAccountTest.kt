@@ -51,6 +51,26 @@ class PersonalAccountTest {
         "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
     ))
 
+    @Test fun fullSizeExportStaysBelowGatewayLimitAndUsesPersonalBearer() {
+        val site = site()
+        val file = ImportFile()
+        val phone = PersonalAccount(site.client, records, file)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        site.routes["/api/pessoal/importar"] = mutableListOf(200 to "{}")
+        val bytes = ByteArray(20 * 1024 * 1024) { 65 }
+        val metadata = JSONObject(file.select("seen.csv", bytes)).put("person", "bruno").put("action", "preview")
+        assertEquals(200, phone.act("importar", metadata.toString()).first)
+        val (_, bearer, body) = site.seen.last()
+        assertEquals("Bearer access-1", bearer)
+        assertTrue(body.length in bytes.size until 25 * 1024 * 1024)
+        assertTrue(body.contains("application/octet-stream"))
+        assertTrue(body.contains(metadata.toString()))
+        file.clear()
+        assertThrows(IllegalArgumentException::class.java) { phone.act("importar", metadata.toString()) }
+    }
+
     @Test fun pendingEditsRequireFreshVerificationAndSurviveLeavingTheHousehold() {
         val site = site()
         val phone = PersonalAccount(site.client, records)
@@ -72,7 +92,51 @@ class PersonalAccountTest {
         store.signOut()
         assertEquals(1, restarted.edits(ask).getJSONArray("rows").length())
         restarted.signOut()
-        assertFalse(store.pendingSync())
+        assertTrue(store.pendingSync())
+        assertThrows(IllegalArgumentException::class.java) { restarted.edits(ask) }
+    }
+
+    @Test fun accountZipNeedsSeparateApprovalAndNeverReplacesThePhoneLogin() {
+        val site = site()
+        val phone = PersonalAccount(site.client, records)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        val backup = JSONObject().put("action", "backup").put("person", "bruno")
+        assertEquals(403, phone.zip(backup, null).first)
+        site.routes.putAll(site().routes)
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(2))
+        site.routes["/api/pessoal/pacote"] = mutableListOf(200 to """{"person":"bruno","content":"UEsD"}""")
+        phone.startZip()
+        assertEquals("done", phone.pollZip())
+        val output = java.io.ByteArrayOutputStream()
+        assertEquals("saved", CsvExport("bruno", "zip").save({ phone.zip(backup, null) }, { output }, {}))
+        assertEquals(listOf<Byte>(80, 75, 3), output.toByteArray().toList())
+        assertEquals("Bearer access-1", site.seen.last().second)
+        phone.clearZip()
+        assertEquals("/oauth/revoke", site.seen.last().first)
+        assertEquals("token=access-2", site.seen.last().third)
+        assertEquals(403, phone.zip(backup, null).first)
+    }
+
+    @Test fun csvOnlyUsesTheCurrentVerifiedProfile() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        val body = JSONObject().put("person", "bruno").put("format", "imdb")
+        site.routes["/api/pessoal/perfil"] = mutableListOf(
+            200 to """{"profile":{"handle":"bruno"}}""", 200 to """{"profile":{"handle":"ana"}}""",
+        )
+        val path = "/api/pessoal/exportar"
+        site.routes[path] = mutableListOf(200 to "csv")
+        assertEquals(403, account.exportCsv(body).first)
+        account.read("perfil")
+        assertEquals(200, account.exportCsv(body).first)
+        account.read("perfil")
+        assertEquals(403, account.exportCsv(body).first)
+        assertEquals(Triple(path, "Bearer access-1", body.toString()), site.seen.single { it.first == path })
     }
 
     @Test fun personalProgressRequiresThePhoneGrant() {

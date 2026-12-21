@@ -1,9 +1,10 @@
 import optionsContract from './download-options.json' with { type: 'json' }
 import { EstimateBar } from './estimate-bar'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useColors } from './palette'
 import { theme } from './theme'
-import { Modal, ScrollView, Text, View, Switch } from 'react-native'
+import { Platform, Modal, ScrollView, Text, View, Switch } from 'react-native'
+import { libraryGroups } from './client'
 import type {
   Download,
   DownloadMode,
@@ -45,19 +46,82 @@ function Action({
 
 const waiting = new Map(Object.entries(optionsContract.waiting))
 
+export function DownloadDestination({
+  client,
+  viewer,
+}: {
+  client: OptionsClient
+  viewer?: string
+}) {
+  const [space, setSpace] =
+    useState<Awaited<ReturnType<OptionsClient['downloadSpace']>>>()
+  useEffect(() => {
+    let active = true
+    void client.downloadSpace().then(
+      (value) => {
+        if (active) setSpace(value)
+      },
+      () => {
+        if (active) setSpace('unsupported')
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [client])
+  return (
+    <View className="gap-1">
+      <Text className={label}>
+        {Platform.isTV ? 'Nesta TV' : 'Neste celular'} · Armazenamento interno
+        {viewer && ' · ' + viewer}
+      </Text>
+      <Text className={body}>
+        {space === undefined
+          ? 'Consultando espaço…'
+          : space === 'unsupported'
+            ? 'Download local indisponível. Abra o Finder em um celular Android compatível.'
+            : typeof space === 'number'
+              ? Math.floor(space / 1000000).toLocaleString('pt-BR') +
+                ' MB livres'
+              : 'Até 1 MB livre. Remova downloads ou use outro celular.'}
+      </Text>
+      <Text className={body}>
+        O cache é temporário. Para assistir sem internet, confira se o título
+        aparece como baixado.
+      </Text>
+    </View>
+  )
+}
+
 export function Library({
   name,
   films,
   retry,
+  discard,
   play,
 }: {
   name: string
   films: Download[]
+  discard: (id: string, saved: boolean) => Promise<unknown>
   retry: (id: string) => Promise<void>
   play: (id: string) => void
 }) {
   const color = useColors()
-  const [error, fail] = useState(false)
+  const [error, fail] = useState('')
+  function action(film: Download, text: string, run: () => Promise<unknown>) {
+    return (
+      <Action
+        title={text + ' · ' + film.title}
+        short={text}
+        run={() => {
+          fail('')
+          void run().catch(() =>
+            fail('Não foi possível concluir a ação em ' + film.title + '.'),
+          )
+        }}
+      />
+    )
+  }
   return (
     <>
       <Text accessibilityRole="header" className={heading}>
@@ -68,53 +132,64 @@ export function Library({
           ? 'Assista sem internet aos títulos já baixados.'
           : 'Você ainda não baixou nada. Abra um filme ou uma série no catálogo para baixar.'}
       </Text>
-      {films.map((film) => {
-        const title = film.title + ' · ' + qualityLabel(film.quality)
-        const { progress } = film
-        if (!progress)
-          return (
-            <Choice
-              key={film.id}
-              accessibilityLabel={'Assistir · ' + title}
-              onPress={() => play(film.id)}
-            >
-              <Text className={label}>{film.title}</Text>
-              <Text className={alert}>
-                Baixado · Assistir · {qualityLabel(film.quality)}
-              </Text>
-            </Choice>
-          )
-        const failed = progress === 'failed'
-        return (
-          <View key={film.id} style={{ gap: 8 }}>
-            <Text className={label}>{title}</Text>
-            <Text
-              accessibilityLiveRegion="polite"
-              className={body}
-              style={{
-                color: failed ? color.error : color.markInk,
-              }}
-            >
-              {failed
-                ? 'Download interrompido.'
-                : (waiting.get(progress) ?? progress)}
+      {Array.from(libraryGroups(films), ([key, group]) => (
+        <View key={key} className="gap-3">
+          {group.heading && (
+            <Text accessibilityRole="header" className={heading}>
+              {group.heading} · Baixados neste aparelho ·{' '}
+              {group.items.filter((item) => !item.progress).length}
             </Text>
-            {progress.includes('%') && <EstimateBar estimate={progress} />}
-            {failed && (
-              <Action
-                title="Tentar novamente"
-                run={() => {
-                  fail(false)
-                  void retry(film.id).catch(() => fail(true))
-                }}
-              />
-            )}
-          </View>
-        )
-      })}
+          )}
+          {group.items.map((film) => {
+            const { progress } = film
+            const failed =
+              progress === 'failed' ||
+              progress === 'unsupported' ||
+              progress?.startsWith('space:')
+            return (
+              <View key={film.id} className="gap-2">
+                <Text className={label}>
+                  {film.title} · {qualityLabel(film.quality)}
+                </Text>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  className={body}
+                  style={{ color: failed ? color.error : color.markInk }}
+                >
+                  {!progress
+                    ? 'Baixado · Disponível sem internet'
+                    : progress === 'failed'
+                      ? 'Download interrompido.'
+                      : progress === 'unsupported'
+                        ? 'Este aparelho não reproduz o arquivo. Tente outra qualidade ou baixe no celular.'
+                        : (waiting.get(progress) ??
+                          progress.replace(/^space:/, ''))}
+                </Text>
+                {progress?.includes('%') && <EstimateBar estimate={progress} />}
+                <View className="flex-row flex-wrap gap-2">
+                  {!progress && (
+                    <Action
+                      title={'Assistir · ' + film.title}
+                      short="Assistir"
+                      run={() => play(film.id)}
+                    />
+                  )}
+                  {failed &&
+                    action(film, 'Tentar novamente', () => retry(film.id))}
+                  {action(
+                    film,
+                    progress ? 'Cancelar download' : 'Remover download',
+                    () => discard(film.id, !progress),
+                  )}
+                </View>
+              </View>
+            )
+          })}
+        </View>
+      ))}
       {error && (
         <Text accessibilityRole="alert" className={label}>
-          Não foi possível reiniciar o download.
+          {error}
         </Text>
       )}
     </>
@@ -123,16 +198,18 @@ export function Library({
 
 type OptionsClient = Pick<
   ReturnType<typeof finderClient>,
-  'prepareDownload' | 'saveDownloadOptions'
+  'prepareDownload' | 'saveDownloadOptions' | 'downloadSpace'
 >
 
 export function DownloadAction({
   client,
   title,
   short,
+  description,
   mode,
   save,
 }: {
+  description?: string
   client: OptionsClient
   title: string
   short?: string
@@ -159,6 +236,18 @@ export function DownloadAction({
     fail('')
     setSaved(false)
     try {
+      if (mode !== 'edit') {
+        const space = await client.downloadSpace()
+        if (typeof space !== 'number') {
+          fail(
+            space === 'full'
+              ? 'Libere espaço removendo downloads e tente novamente.'
+              : 'Download local indisponível. Abra o Finder em um celular Android compatível.',
+          )
+          setBusy(false)
+          return
+        }
+      }
       if (!draft) setDraft(await client.prepareDownload(mode, start))
       else {
         if (draft.editing) await client.saveDownloadOptions(draft.options)
@@ -202,6 +291,8 @@ export function DownloadAction({
                 <Text accessibilityRole="header" className={heading}>
                   {title}
                 </Text>
+                {description && <Text className={body}>{description}</Text>}
+                <DownloadDestination client={client} />
                 {draft.editing ? (
                   <Options
                     options={draft.options}
@@ -212,7 +303,7 @@ export function DownloadAction({
                     {qualityLabel(draft.options.quality)} ·{' '}
                     {draft.options.cellular
                       ? 'Wi-Fi ou dados móveis'
-                      : 'Só Wi-Fi'}
+                      : 'Wi-Fi ou cabo'}
                   </Text>
                 )}
                 {message}
@@ -248,7 +339,7 @@ function Options({
   return (
     <>
       <Text className={body}>
-        Estas escolhas valem para os próximos downloads neste celular.
+        Estas escolhas valem para os próximos downloads neste aparelho.
       </Text>
       <Text className={label}>Qualidade</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

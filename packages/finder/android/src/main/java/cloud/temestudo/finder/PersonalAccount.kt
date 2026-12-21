@@ -23,7 +23,7 @@ private val PERSONAL_READS = setOf(
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and Pedir
  * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
-    "editar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
+    "editar", "importar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
     "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
 )
 
@@ -33,7 +33,7 @@ private val PERSONAL_ACTS = setOf(
 private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "retrospectiva", "como", "pag", "q", "alvo", "revisao")
 
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
-internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/casas", "/meu-gosto/dados")
+internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
@@ -44,6 +44,7 @@ internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retr
 internal class PersonalAccount(
     private val client: OkHttpClient,
     private val records: DeviceRecords,
+    private val importFile: ImportFile = ImportFile(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     // Only a live self-profile read unlocks personal edits for this launch.
@@ -70,8 +71,50 @@ internal class PersonalAccount(
 
     fun signedIn() = saved() != null
 
+    private var confirmation: PersonalAccount? = null
+    private var approval: String? = null
+    private var deadline = 0L
+
+    fun clearZip() {
+        confirmation = null
+        val token = approval ?: return
+        approval = null
+        try {
+            send("/oauth/revoke", form("token" to token))
+        } catch (_: IOException) {
+            // The server also limits ZIP confirmation to five minutes.
+        }
+    }
+
+    fun startZip(): JSONObject {
+        clearZip()
+        check(signedIn())
+        return PersonalAccount(client, records, now = now).also { confirmation = it }.start()
+    }
+
+    fun pollZip(): String {
+        val challenge = confirmation ?: return "expired"
+        return challenge.exchange { _, tokens ->
+            // A separate grant confirms identity without replacing the active session.
+            approval = tokens.getString("access_token")
+            deadline = now() + 300_000L
+            confirmation = null
+        }
+    }
+
+    fun zip(input: JSONObject, upload: RequestBody?): Pair<Int, String> {
+        val proof = approval?.takeIf { now() < deadline } ?: return 403 to ""
+        return authorized { access ->
+            val request = Request.Builder().url("$ORIGIN/api/pessoal/pacote")
+                .header("Authorization", "Bearer $access").header("X-Finder-Confirmation", proof)
+                .post(upload ?: input.toString().toRequestBody(JSON)).build()
+            client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+        }
+    }
+
     /** A new code for the browser: `{code, url}`. */
     fun start(): JSONObject {
+        clearZip()
         reader = null
         pending = null
         val metadata = JSONObject().put("client_name", "Finder no celular")
@@ -89,14 +132,16 @@ internal class PersonalAccount(
     }
 
     /** `pending` until she confirms in the browser, then `done` once; `expired` or `denied` ask for a new code. */
-    fun poll(): String {
+    fun poll(): String = exchange(::save)
+
+    private fun exchange(accept: (String, JSONObject) -> Unit): String {
         val (clientId, device) = pending ?: return "expired"
         val (status, body) = send(
             "/oauth/token",
             form("grant_type" to DEVICE_GRANT, "device_code" to device, "client_id" to clientId),
         )
         if (status == 200) {
-            save(clientId, JSONObject(body))
+            accept(clientId, JSONObject(body))
             pending = null
             return "done"
         }
@@ -124,6 +169,11 @@ internal class PersonalAccount(
             if (path == "perfil" && query.isEmpty() && status == 200)
                 reader = JSONObject(data).optJSONObject("profile")?.optString("handle")
         }
+    }
+
+    fun exportCsv(body: JSONObject): Pair<Int, String> {
+        if (body.getString("person") != reader()) return 403 to ""
+        return authorized { access -> post("exportar", body.toString(), access) }
     }
 
     /** One action, a JSON POST, with the body of its answer, a refusal's too (its code says why). */
@@ -171,7 +221,8 @@ internal class PersonalAccount(
 
     /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */
     fun signOut() {
-        reader()?.let { edits(JSONObject().put("person", it).put("rows", JSONArray())) }
+        clearZip()
+        // Only the explicit discard operation may erase an undelivered edit.
         reader = null
         pending = null
         val tokens = saved()
@@ -193,9 +244,11 @@ internal class PersonalAccount(
     }
 
     private fun post(path: String, json: String, access: String): Pair<Int, String> {
+        val upload = if (path == "importar") importFile.upload(JSONObject(json)) else null
         val request = Request.Builder().url("$ORIGIN/api/pessoal/$path")
-            .header("Authorization", "Bearer $access").post(json.toRequestBody(JSON)).build()
-        return client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+            .header("Authorization", "Bearer $access").post(upload ?: json.toRequestBody(JSON)).build()
+        val transport = if (path == "importar") client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build() else client
+        return transport.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
     }
 
     private fun send(path: String, body: RequestBody): Pair<Int, String> {

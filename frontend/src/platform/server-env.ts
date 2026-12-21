@@ -1,3 +1,4 @@
+import { authDatabasePath } from './auth-database-path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Engine } from '@filmes/engine'
 import { createHash } from 'node:crypto'
@@ -146,7 +147,7 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * key that `prepare-vps.sh` generates once. Without it, push stays off. */
   FILMES_VAPID_CHAVE: optional(env.FILMES_VAPID_CHAVE),
   /** Web sessions and the MCP connector's OAuth clients and tokens (ADR 0005, 0007). */
-  AUTH_DATABASE_PATH: optional(env.AUTH_DATABASE_PATH) ?? '/data/auth.sqlite',
+  AUTH_DATABASE_PATH: authDatabasePath(env),
   /** The filmes-dados checkout, where the Pessoas (and their `email:`) are. */
   DATA_REPO_PATH: optional(env.DATA_REPO_PATH) ?? '/data/filmes-dados',
   /** The derived SQLite the engine reads, `/data/db/<version>.sqlite` on the
@@ -346,6 +347,8 @@ const migrations: readonly string[] = [
   // minutes; opening one deletes it.
   `CREATE TABLE site_links (token_hash TEXT PRIMARY KEY, account TEXT NOT NULL,
     email TEXT NOT NULL, path TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;`,
+  `ALTER TABLE web_sessions ADD COLUMN confirmed_until INTEGER;
+   ALTER TABLE web_sessions ADD COLUMN confirmation_scope TEXT;`,
 ]
 
 export const tokenHash = (token: string) =>

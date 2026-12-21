@@ -76,6 +76,17 @@ async function navigateAfterMutation(
   }
 }
 
+function submissionData(form: HTMLFormElement, submitter: HTMLElement | null) {
+  const data = new FormData(form, submitter)
+  const scope = form.closest<HTMLElement>('[data-edit-person]')
+  if (scope?.dataset.editPerson && scope.dataset.editVersion) {
+    data.set('_reader', scope.dataset.editPerson)
+    data.set('_title', scope.dataset.editTitle ?? '')
+    data.set('_version', scope.dataset.editVersion)
+  }
+  return data
+}
+
 /** `onSubmit` for a `<form method="post">`; `busy`, the `name` of the
  * button whose post is running (`''` for one without a name), null when
  * none is; and `failed`, true when the last post got no answer to go by:
@@ -91,6 +102,8 @@ export function useMutationSubmit(
   const running = useRef(false)
 
   const go = async (to: string, form: HTMLFormElement) => {
+    if (to.startsWith('/auth/google?confirmar='))
+      return window.location.assign(to)
     const answered = onAnswer?.(to, form) ?? false
     if (answered === true) return
     if (!router) return window.location.assign(to)
@@ -114,13 +127,7 @@ export function useMutationSubmit(
     running.current = true
     setBusy(submitter?.getAttribute('name') ?? '')
     setFailed(false)
-    const data = new FormData(form, submitter)
-    const scope = form.closest<HTMLElement>('[data-edit-person]')
-    if (scope?.dataset.editPerson && scope.dataset.editVersion) {
-      data.set('_reader', scope.dataset.editPerson)
-      data.set('_title', scope.dataset.editTitle ?? '')
-      data.set('_version', scope.dataset.editVersion)
-    }
+    const data = submissionData(form, submitter)
     count(1)
     void submit(form.action, data)
       .then((result) => {

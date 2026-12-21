@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
@@ -158,7 +158,7 @@ class SourceTest {
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
         var network: okhttp3.OkHttpClient? = null
-        override val downloads by lazy { PhoneDownloads(this, store, {}, { network }, { it.run() }) }
+        override val downloads by lazy { PhoneDownloads(this, store, { true }, {}, { network }, { it.run() }) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         lateinit var params: android.app.PictureInPictureParams
         override fun enterPictureInPictureMode(value: android.app.PictureInPictureParams): Boolean {
@@ -242,6 +242,7 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
+    // Measure the restored position before the silent fixture can advance to its end.
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")

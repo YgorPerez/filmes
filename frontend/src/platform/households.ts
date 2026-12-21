@@ -1,3 +1,5 @@
+import { viewingGrants } from '../../server/viewing-grants'
+import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
@@ -107,6 +109,8 @@ import {
   deleteHousehold,
   householdHistory,
   householdTvs,
+  pairedDevices,
+  groupMembers,
   type TvDevice,
   type TvViewer,
   pairTv,
@@ -213,6 +217,7 @@ import {
 } from '#/content/session-request'
 import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
 import { TV_SOCIAL } from './finder-tv-social'
@@ -233,6 +238,8 @@ import {
 } from './device-sessions'
 import { playerFilm } from '#/content/player-details'
 import {
+  confirmation,
+  finderSigningKey,
   attemptLimit,
   type AttemptLimit,
   clientIpHash,
@@ -1571,6 +1578,8 @@ export const serveHouseholdAction = async (
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)
+  const prompt = owner && confirmation(request.http, 'casa', household)
+  if (prompt) return destination(prompt)
   return householdAction(request, household, owner, appHouseholds(), origin)
 }
 
@@ -1695,13 +1704,18 @@ async function confirm(
 
 /** One server process owns the short handshake. Only the Casa grant
  * survives a restart. Never put the poll token or device token in a URL. */
-export function tvPairing(now: () => number = Date.now) {
+export function tvPairing(
+  now: () => number = Date.now,
+  secret?: () => Uint8Array,
+) {
+  const ephemeral = randomBytes(32)
   const exchange: Exchange = {
     now,
     pending: new Map(),
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
+    delivery: viewingGrants(secret ?? (() => ephemeral)),
     admin: administration(
       now,
       householdsFromEngine,
@@ -1721,7 +1735,7 @@ export function tvPairing(now: () => number = Date.now) {
   }
 }
 
-const pairing = tvPairing()
+const pairing = tvPairing(Date.now, finderSigningKey)
 
 export const approveOwnProfile = pairing.admin.approveSelf
 
@@ -1758,6 +1772,11 @@ export async function tvAction(
 
 export async function serveTvAction(request: TvCommand) {
   const { owner, origin } = await identity(request.http)
+  const prompt =
+    owner &&
+    request.data.household &&
+    confirmation(request.http, 'tv', request.data.household)
+  if (prompt) return destination(prompt)
   return tvAction(request, owner, origin, appEngine(), pairing)
 }
 
@@ -3098,6 +3117,27 @@ type Play = (
   signal?: AbortSignal,
 ) => Promise<Response>
 
+function viewingReply(saved: Outcome<{ saved: boolean; conflict?: number }>) {
+  // Older Finders remove a queued entry on every 2xx response.
+  if (saved.exitCode === 0 && saved.output.conflict !== undefined)
+    return response(saved.output, 409)
+  return result(saved)
+}
+function viewingDetails(body: Record<string, unknown>) {
+  const details = syncDetails(body)
+  if (!details || body.manual === undefined) return details
+  if (
+    body.manual !== true ||
+    !details.completed ||
+    body.episodeId !== undefined
+  )
+    return null
+  const { expectedRating } = body
+  if (expectedRating !== undefined && typeof expectedRating !== 'number')
+    return null
+  return { ...details, manual: true, expectedRating }
+}
+
 function syncDetails(body: Record<string, unknown>) {
   const { at, completed, rating, membership } = body
   if (at !== undefined && typeof at !== 'number') return null
@@ -3147,6 +3187,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
+  baixar: pairedDownload,
   transmitir: casting,
   episodios: async (engine, token, { person, show, season }) =>
     typeof person === 'string' &&
@@ -3165,7 +3206,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       : invalid(),
   sincronizar: async (engine, token, body) => {
     const { id, person, film, day, position } = body
-    const details = syncDetails(body)
+    const details = viewingDetails(body)
     if (
       typeof id !== 'string' ||
       typeof person !== 'string' ||
@@ -3179,7 +3220,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     if (target === null || typeof target === 'string') return invalid()
     const data = { id, person, film, day, position }
     const event = { ...data, ...details, target }
-    return result(await engine.run(tvSync(token, event)))
+    return viewingReply(await engine.run(tvSync(token, event)))
   },
   posicao: (engine, token, body) => reportPosition(engine, token, body),
   explorar: async (engine, token, { person, filters, field, query }) => {
@@ -3570,6 +3611,7 @@ const PERSONAL_PLAY: Readonly<
     ) => Promise<Response>
   >
 > = {
+  baixar: pairedDownload,
   transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
@@ -3702,6 +3744,47 @@ function deviceBearer(action: string, token: string) {
   return /^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token)
 }
 
+async function departedRequest(
+  request: Request,
+  action: string,
+  engine: Engine,
+  delivery: ReturnType<typeof viewingGrants>,
+  token: string,
+) {
+  const grant = delivery.open(token)
+  if (!grant) return response({}, 401)
+  if (action === 'sair' && grant.person === undefined)
+    return result(await engine.run(signOutDevice(grant.token)))
+  if (action !== 'sincronizar' || !grant.person) return forbidden()
+  const body: unknown = await request.json().catch(() => null)
+  if (!object(body) || !delivery.matches(grant, body)) return forbidden()
+  return PLAY.sincronizar!(engine, grant.token, body)
+}
+
+async function deviceProfiles(
+  request: Request,
+  engine: Engine,
+  delivery: ReturnType<typeof viewingGrants>,
+  token: string,
+) {
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0 || !request.headers.has('x-finder-delivery'))
+    return result(roster)
+  const { profiles } = roster.output
+  return response({
+    ...roster.output,
+    departure: delivery.issue(token),
+    profiles: profiles.map((profile) =>
+      profile.locked
+        ? profile
+        : {
+            ...profile,
+            delivery: delivery.issue(token, profile.person, profile.membership),
+          },
+    ),
+  })
+}
+
 async function deviceRequest(
   request: Request,
   action: string,
@@ -3713,10 +3796,23 @@ async function deviceRequest(
   )?.[1]
   if (!token) return response({ error: 'unauthorized' }, 401)
   if (action === 'token') return exchange.poll(token)
+  if (token.startsWith('delivery.v1.'))
+    return departedRequest(request, action, engine, exchange.delivery, token)
   if (!deviceBearer(action, token))
     return response({ error: 'unauthorized' }, 401)
+  return pairedRequest(request, action, engine, exchange, token)
+}
+
+async function pairedRequest(
+  request: Request,
+  action: string,
+  engine: Engine,
+  exchange: ReturnType<typeof tvPairing>,
+  token: string,
+) {
   if (action === 'sair') return result(await engine.run(signOutDevice(token)))
-  if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
+  if (action === 'perfis')
+    return deviceProfiles(request, engine, exchange.delivery, token)
   if (action === 'debrid') return debrid(engine, token)
   return deviceCommand(request, action, engine, exchange.admin, token)
 }
@@ -3728,7 +3824,9 @@ async function deviceCommand(
   admin: ReturnType<typeof tvPairing>['admin'],
   token: string,
 ) {
-  const body: unknown = await request.json().catch(() => null)
+  const body: unknown = ['administrar', 'importar'].includes(action)
+    ? await importBody(request)
+    : await request.json().catch(() => null)
   if (action === 'nome' && object(body) && typeof body.name === 'string')
     return result(
       await engine.run(nameDevice(token, body.name, body.initial === true)),
@@ -3784,11 +3882,30 @@ export async function serveTv(request: Request, action: string) {
     !request.headers.has('authorization')
   ) {
     const { owner, origin } = await identity(request)
+    if (
+      action === 'aprovar' &&
+      owner &&
+      origin &&
+      request.headers.get('origin') === origin
+    ) {
+      const prompt = await tvConfirmation(request)
+      if (prompt) return sharedRedirect(prompt)
+    }
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }
   const origin =
     action === 'codigo' ? (await identity(request)).origin : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
+}
+
+async function tvConfirmation(request: Request) {
+  const household = (
+    await request
+      .clone()
+      .formData()
+      .catch(() => null)
+  )?.get('household')
+  return typeof household === 'string' && confirmation(request, 'tv', household)
 }
 
 // Shared browser sessions (#1845).
@@ -3955,6 +4072,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     const household = form?.get('casa')
     if (typeof household !== 'string' || !/^[a-z0-9-]+$/.test(household))
       return new Response(null, { status: 400 })
+    const prompt = confirmation(request, 'casa', household)
+    if (prompt) return sharedRedirect(prompt)
     const saved = await appEngine().run(
       setHouseholdLogin(household, identifier, password),
       { owner: owner.person },
@@ -4593,6 +4712,16 @@ async function sharedPlayback(request: Request, action: string) {
   if (!entry) return response({ error: 'unauthorized' }, 401)
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
+  if (action === 'baixar') return sharedDownload(entry, body)
+  return playSelection(request, action, entry, body)
+}
+
+function playSelection(
+  request: Request,
+  action: string,
+  entry: SharedSession,
+  body: Record<string, unknown>,
+) {
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
   if (action === 'resolver')
@@ -4706,8 +4835,11 @@ async function profileAction(
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
-  if (action === 'pin')
-    return owner ? savePin(owner, person, form) : forbidden()
+  if (action === 'pin') {
+    if (!owner) return forbidden()
+    const prompt = confirmation(request, 'pin', person)
+    return prompt ? sharedRedirect(prompt) : savePin(owner, person, form)
+  }
   if (owner) return forbidden()
   return unlockSharedProfile(request, form, person, previous)
 }
@@ -5120,6 +5252,117 @@ function availableTitles(household: string, sources = configuredSources()) {
     return titles
   }
 }
+
+function sharedDownload(entry: SharedSession, body: Record<string, unknown>) {
+  const audience = sharedAudience(entry, body)
+  if (
+    !audience ||
+    typeof body.person !== 'string' ||
+    !audience.people.has(body.person)
+  )
+    return invalid()
+  return pairedDownload(appEngine(), entry.access, body)
+}
+
+async function downloadScope(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  household: string,
+  person: string,
+  owner?: Owner,
+) {
+  if (token === null)
+    return ownerDownloadScope(engine, household, person, owner)
+  const group = await engine.run(groupMembers(token))
+  if (group.exitCode !== 0) return null
+  const member = group.output.members.find((m) => m.slug === person)
+  if (!member || group.output.h.slug !== household) return null
+  return {
+    household,
+    person,
+    name: member.name,
+    devices: pairedDevices(group.output.h),
+    receiver: typeof token === 'string' ? group.output.id : undefined,
+  }
+}
+
+async function ownerDownloadScope(
+  engine: Engine,
+  household: string,
+  person: string,
+  owner?: Owner,
+) {
+  if (!owner || owner.person !== person) return null
+  const list = await engine.run(householdTvs(household), {
+    owner: owner.person,
+  })
+  if (list.exitCode !== 0) return null
+  return { household, person, name: owner.name, devices: list.output }
+}
+
+async function downloadCodes(
+  engine: Engine,
+  film: string,
+  season: unknown,
+  episodeId: unknown,
+) {
+  const codes = new Set<string>()
+  if (positive(season)) {
+    const show = await engine.run(showEpisodes({ show: film }))
+    if (show.exitCode !== 0) return null
+    for (const item of show.output.episodes)
+      if (
+        item.season === season &&
+        item.code &&
+        (!episodeId || item.episode === episodeId)
+      )
+        codes.add(item.code)
+  } else codes.add('')
+  return codes
+}
+
+async function pairedDownload(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const { household, person } = body
+  if (typeof household !== 'string' || typeof person !== 'string')
+    return invalid()
+  const options = owner ? { owner: owner.person } : undefined
+  const access = await engine.run(
+    playbackCredential(household, [person], token, ''),
+    options,
+  )
+  if (access.exitCode !== 0) return forbidden()
+  const scope = await downloadScope(engine, token, household, person, owner)
+  if (!scope) return forbidden()
+  if (body.inbox === true) return downloadExchange(scope, body, [])
+  return sendDownload(engine, token, body, scope, options)
+}
+
+async function sendDownload(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  scope: Parameters<typeof downloadExchange>[0],
+  options?: { owner: string },
+) {
+  const { household, person } = scope
+  const { film, season } = body
+  if (typeof film !== 'string' || !/^tt[0-9]{7,10}$/.test(film))
+    return invalid()
+  const codes = await downloadCodes(engine, film, season, body.episodeId)
+  if (!codes) return invalid()
+  const titles = await engine.run(
+    castTitles(household, [person], token, () => new Map([[film, codes]]), ''),
+    options,
+  )
+  if (titles.exitCode !== 0 || !titles.output.length) return invalid()
+  return downloadExchange(scope, body, titles.output)
+}
+
 async function casting(
   engine: Engine,
   token: string | null,

@@ -1,3 +1,4 @@
+import { mergeLists } from './list-merge'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import {
@@ -152,15 +153,31 @@ async function listChange(
   )
     return { pending: true }
   if (operation === 'create') return create(edit, caller, key)
-  return updateList(edit, caller)
+  return updateList(edit, caller, key)
 }
-async function updateList(edit: ListEdit, caller: Caller): Promise<Answer> {
+async function updateList(
+  edit: ListEdit,
+  caller: Caller,
+  key: string,
+): Promise<Answer> {
   const { operation, list } = edit
   const { engine, owner } = caller
   const current = await listEditor(engine, owner, list.id)
   if (current === 'unknown' && operation === 'delete')
     return { to: MY_LISTS + '?feito=excluida' }
-  if (!current || current === 'unknown') return { pending: true }
+  if (!current) return { pending: true }
+  if (current === 'unknown') {
+    const conflict = digest('missing:' + list.id)
+    if (edit.version !== conflict)
+      return {
+        conflict,
+        current: 'Lista excluída. Sua versão cria uma nova Lista.',
+      }
+    const restored = await create(edit, caller, key)
+    if (!restored.listId) return restored
+    const saved = await saveList({ ...list, id: restored.listId }, caller)
+    return { ...saved, listId: restored.listId }
+  }
   return changeExisting(edit, caller, current)
 }
 function changeExisting(
@@ -185,9 +202,16 @@ function changeExisting(
     }) === version
   )
     return { to: listEditorPath(list.id) + '?feito=salva' }
-  if (!matches(edit, version))
+  if (!matches(edit, version)) {
+    const merged =
+      operation !== 'delete' && mergeLists(edit.version, list, current)
+    if (merged) return saveList(merged, { engine, owner })
     return { conflict: digest(version), current: listSummary(current) }
+  }
   if (operation === 'delete') return deletePersonalList(engine, owner, list.id)
+  return saveList(list, { engine, owner })
+}
+function saveList(list: ListEdit['list'], { engine, owner }: Caller) {
   const data = listEdit({
     ...list,
     query: list.query ?? '',

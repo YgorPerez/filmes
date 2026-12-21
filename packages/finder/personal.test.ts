@@ -325,6 +325,7 @@ await test('she opens a page of the site signed in: the native side asks for the
     SITE_PAGES.map((page) => [page.path, page.label]),
     [
       ['/meu-gosto/importar', 'Importar'],
+      ['/meu-gosto/levar', 'Exportar CSV'],
       ['/casas', 'Configurações da Casa'],
       ['/meu-gosto/dados', 'Baixar meus dados'],
     ],

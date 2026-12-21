@@ -269,7 +269,7 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await snap(page, info, 'list-editor-rows')
 })
 
-test('creating and deleting a private list offline waits for explicit send', async ({
+test('creating and deleting a private list offline synchronizes on reconnect', async ({
   page,
   context,
 }, info) => {
@@ -285,17 +285,17 @@ test('creating and deleting a private list offline waits for explicit send', asy
     await expect(retry).toBeVisible()
     await snap(page, info, shot)
     await context.setOffline(false)
-    await page.reload()
-    await retry.click()
+    await expect(retry).toHaveCount(0)
+    await page.goto('/listas')
   }
   await reactHydrated(title)
   await title.fill('No inverno')
   await offline('Criar Lista', 'lista-criar-pendente')
-  await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
+  await page.getByRole('link', { name: /^No inverno/ }).click()
   await reactHydrated(title)
   await expect(title).toHaveValue('No inverno')
   await page.getByText('Excluir esta Lista').click()
   await offline('Excluir de vez', 'lista-excluir-pendente')
-  await expect(page).toHaveURL(/\/listas\?feito=excluida$/)
+  await expect(page).toHaveURL(/\/listas$/)
   await expect(page.getByRole('link', { name: 'No inverno' })).toHaveCount(0)
 })

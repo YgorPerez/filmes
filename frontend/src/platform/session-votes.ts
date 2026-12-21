@@ -1,3 +1,4 @@
+import { attendeeSlugs } from './session-selection'
 import { namedVotes, sharedVotingCards } from './session-view'
 import {
   starterFirst,
@@ -92,7 +93,6 @@ import {
   type SessionLinkView,
   signedSessionLinkPath,
   type LinkPerson,
-  attendeeSlugs,
   sessionFilms,
 } from './session-link'
 import { fromThisSite, serverEnv } from './server-env'

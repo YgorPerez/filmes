@@ -9,6 +9,7 @@ export type SitePath =
   | typeof TASTE_PATH
   | typeof REVIEW_PATH
   | '/meu-gosto/importar'
+  | '/meu-gosto/levar'
   | '/casas'
   | '/meu-gosto/dados'
 
@@ -19,6 +20,11 @@ export const SITE_PAGES: readonly SitePage[] = [
     path: '/meu-gosto/importar',
     label: 'Importar',
     hint: 'Letterboxd, Trakt, IMDb, Netflix e outros CSV.',
+  },
+  {
+    path: '/meu-gosto/levar',
+    label: 'Exportar CSV',
+    hint: 'Notas, diário ou watchlist da sua Pessoa.',
   },
   {
     path: '/casas',

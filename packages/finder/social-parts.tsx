@@ -24,6 +24,7 @@ export type SocialRoute =
       name: string
       side: 'followers' | 'following'
     }
+  | { kind: 'import'; name: string }
   | { kind: 'stats' }
   | { kind: 'review' }
   | { kind: 'history' | 'lists' }

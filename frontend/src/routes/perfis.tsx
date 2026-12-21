@@ -49,6 +49,7 @@ import { plainClick } from '#/ui/came-from'
 import { Alert } from '#/ui/ds/notice'
 import {
   DeviceSettings,
+  HouseholdSettings,
   ProfileSettings,
   SettingsMenu,
   type SettingsArea,
@@ -167,7 +168,7 @@ export const Route = createFileRoute('/perfis')({
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
     ),
-    ajustes: (['perfil', 'aparelho'] as const).find(
+    ajustes: (['perfil', 'aparelho', 'casa'] as const).find(
       (area) => area === search.ajustes,
     ),
   }),
@@ -467,12 +468,10 @@ function Settings({ data, className }: { data: View; className: string }) {
           {...(chooser && { avatar: chooser.avatar })}
           playback={chooser?.playbackProfile}
         />
+      ) : ajustes === 'casa' ? (
+        <HouseholdSettings name={data.name} household={data.household} />
       ) : (
-        <DeviceSettings
-          name={data.name}
-          household={data.household}
-          signOut={forgetLastViewers}
-        />
+        <DeviceSettings signOut={forgetLastViewers} />
       )}
     </div>
   )

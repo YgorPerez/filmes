@@ -22,7 +22,6 @@ for (const system of ['light', 'dark'] as const) {
       const theme = page.getByLabel('Tema no celular e na web')
       await reactHydrated(theme)
       await theme.selectOption(preferred)
-      await page.getByRole('button', { name: 'Salvar preferências' }).click()
       await expect(page.getByText('Preferências salvas.')).toBeVisible()
       await expect(root).toHaveCSS('color-scheme', preferred)
       await page.goto('/explorar')

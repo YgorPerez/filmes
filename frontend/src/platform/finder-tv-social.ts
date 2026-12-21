@@ -1,3 +1,4 @@
+import { finderImport } from './finder-import'
 import { randomBytes } from 'node:crypto'
 import {
   readHouseholdPeriod,
@@ -241,6 +242,11 @@ function friendsUrl(query: unknown) {
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
 export const TV_SOCIAL = {
+  importar: async (engine, token, body) => {
+    const shown = await shownProfile(engine, token, body.person)
+    if (typeof shown !== 'string') return shown
+    return finderImport(engine, { person: shown, name: shown, email: '' }, body)
+  },
   estatisticas: async (
     engine,
     token,
