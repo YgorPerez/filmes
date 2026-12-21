@@ -255,6 +255,23 @@ export function BrandBar({ column }: { column: string }) {
   )
 }
 
+type OutsideShellProps = {
+  /** "Entrar" at the bar's right, for a public page a visitor reads
+   * (the Perfil, #594); a path is where it leads, when the login comes
+   * back to the page (a title's, #1175). */
+  signIn?: boolean | string
+  /** The Finder's screens (#1949): the room with the lights down, whatever
+   * the device prefers, as on the phone and the TV. */
+  dark?: boolean
+  palette?: 'light' | 'dark'
+  /** The Finder's home (#1953): the bar spans the screen, over the hero. */
+  wide?: boolean
+  /** What sits at the bar's right instead of "Entrar": the home's search
+   * and profiles. */
+  aside?: ReactNode
+  children: ReactNode
+}
+
 /** A page with no Dono (the 404 and the error outside the shell,
  * `/creditos` logged out, the public Perfil for a visitor): the design
  * system's raised bar (#993) with the Finder mark leading home, over the page, in
@@ -264,30 +281,19 @@ export function BrandBar({ column }: { column: string }) {
 export function OutsideShell({
   signIn = false,
   dark = false,
+  palette,
   wide = false,
   aside,
   children,
-}: {
-  /** "Entrar" at the bar's right, for a public page a visitor reads
-   * (the Perfil, #594); a path is where it leads, when the login comes
-   * back to the page (a title's, #1175). */
-  signIn?: boolean | string
-  /** The Finder's screens (#1949): the room with the lights down, whatever
-   * the device prefers, as on the phone and the TV. */
-  dark?: boolean
-  /** The Finder's home (#1953): the bar spans the screen, over the hero. */
-  wide?: boolean
-  /** What sits at the bar's right instead of "Entrar": the home's search
-   * and profiles. */
-  aside?: ReactNode
-  children: ReactNode
-}) {
+}: OutsideShellProps) {
   return (
     <div
-      data-theme={dark ? 'dark' : undefined}
+      data-theme={dark ? 'dark' : palette}
       className={cx(
         'flex min-h-dvh flex-col',
-        dark && 'bg-canvas font-ui text-fg scheme-dark',
+        (dark || palette) && 'bg-canvas font-ui text-fg',
+        (dark || palette === 'dark') && 'scheme-dark',
+        palette === 'light' && 'scheme-light',
       )}
     >
       <SkipLink />

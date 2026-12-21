@@ -194,7 +194,12 @@ export function SheetHeader({
         className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong min-[900px]:hidden"
       />
       <header className="flex min-h-14 items-center gap-1 px-1 py-1">
-        <IconButton icon="close" label={closeLabel} onClick={onClose} />
+        <IconButton
+          className="size-12 shrink-0"
+          icon="close"
+          label={closeLabel}
+          onClick={onClose}
+        />
         {title === undefined ? (
           <span className="flex-1" />
         ) : (

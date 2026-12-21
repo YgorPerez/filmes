@@ -394,7 +394,10 @@ function migrateAuth(path: string, changes: readonly string[] = migrations) {
 }
 
 const pool = new DatabasePool()
-process.once('exit', () => pool.close())
+export function closeAuthDatabases() {
+  pool.close()
+}
+process.once('exit', closeAuthDatabases)
 
 type Session = { email: string; account: string | null; expires: number }
 const sessions = connectionCache<Session>()

@@ -1,4 +1,4 @@
-import type { Page, BrowserContext } from '@playwright/test'
+import type { Page, BrowserContext, TestInfo } from '@playwright/test'
 // Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
 // Reprodução, save through the page, and read the same profile from engine.
 
@@ -137,16 +137,7 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   test.setTimeout(90000)
   await loginAsBruno(page)
   const settings = '/meu-gosto/audio?pessoa=iara'
-  await page.goto(settings)
-  await page.getByLabel('Novo PIN').fill('0482')
-  await page.getByRole('button', { name: 'Salvar PIN' }).click()
-  await expect(page.getByText('PIN atualizado.')).toBeVisible()
-  await snap(page, info, 'settings')
-  await expect(page.getByLabel('Novo PIN')).toHaveValue('')
-  await page.goto('/meu-gosto/audio')
-  await page.getByLabel('Novo PIN').fill('1357')
-  await page.getByRole('button', { name: 'Salvar PIN' }).click()
-  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+  await protectProfiles(page, info, settings)
   const password = 'senha da sala compartilhada'
   await engineRun((engine) =>
     engine.run(setHouseholdLogin('casa-do-bruno', 'sala-pin', password), {
@@ -176,7 +167,8 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await expect(page.getByLabel('Buscar um título')).toBeVisible()
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await checkCancelledSwitch(page)
   await checkGroupUnlock(page, submit)
   await resetGroupPin(page, personal, settings, submit)
   const denied = await page.request.post('/api/casa/pin', {
@@ -190,6 +182,43 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await page.getByRole('button', { name: 'Remover PIN' }).click()
   await expect(page.getByText('PIN removido.')).toBeVisible()
 })
+
+async function checkCancelledSwitch(page: Page) {
+  const iara = page.getByRole('link', { name: /Iara.*PIN/ })
+  await expect(iara).toBeFocused()
+  await page.getByRole('link', { name: /Bruno.*PIN/ }).click()
+  await expect(page.getByLabel('PIN de Bruno')).toBeVisible()
+  await page.getByRole('link', { name: 'Cancelar' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+  ).toBeVisible()
+  await expect(iara).toBeFocused()
+  await iara.click()
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByText('Prateleiras de Iara')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Cancelar' }).click()
+}
+
+async function protectProfiles(page: Page, info: TestInfo, settings: string) {
+  await page.goto(settings)
+  await expect(
+    page.getByText(
+      /Sem PIN, qualquer pessoa com acesso à Casa pode ver o histórico/,
+    ),
+  ).toBeVisible()
+  await expect(
+    page.getByText(/confirmar uma Conta com permissão/),
+  ).toBeVisible()
+  await page.getByLabel('Novo PIN').fill('0482')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+  await snap(page, info, 'settings')
+  await expect(page.getByLabel('Novo PIN')).toHaveValue('')
+  await page.goto('/meu-gosto/audio')
+  await page.getByLabel('Novo PIN').fill('1357')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+}
 
 async function checkGroupUnlock(
   page: Page,
@@ -217,7 +246,7 @@ async function checkGroupUnlock(
   await expect(page.locator('input[name=escolha]')).toHaveValue('bruno')
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
   await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
-  // In another tab, the same two with Iara choosing (the first tapped):
+  // In another tab, the same two with Iara choosing:
   // the PINs ask again, and the shelves lead with her.
   await startGroup(other, 'Iara')
   await other.getByLabel('PIN de Iara').fill('0482')
@@ -240,10 +269,12 @@ async function checkGroupUnlock(
 
 async function startGroup(page: Page, chooser: string) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
-  // The first one tapped chooses (#1950).
   const pins = [/Bruno.*PIN/, /Iara.*PIN/]
-  for (const name of chooser === 'Iara' ? pins.reverse() : pins)
-    await page.getByRole('button', { name }).click()
+  for (const name of pins) await page.getByRole('button', { name }).click()
+  if (chooser === 'Iara') {
+    await snap(page, test.info(), 'chooser-pin')
+    await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
+  }
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(page.getByLabel('PIN de ' + chooser)).toBeVisible()
 }

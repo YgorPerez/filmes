@@ -2394,6 +2394,11 @@ function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
     <FilmPlayer
       key={page.id}
       fullWidth={paged}
+      resumeNow={
+        paged &&
+        typeof window !== 'undefined' &&
+        window.location.hash === '#continuar'
+      }
       film={page.id}
       details={playerDetails(page, viewer)}
       person={viewer.person}

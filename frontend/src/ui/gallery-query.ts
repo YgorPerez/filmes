@@ -3,7 +3,6 @@ import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { seenStamp } from '@filmes/finder/title-card'
 import {
   nominateFromGallerySubmit,
   markSeenSubmit,
@@ -369,10 +368,6 @@ export const GALLERY_RATING = {
   /** A Já vi without a Nota (#1977). */
   seenNoRating: 'Vi sem nota',
   close: 'Fechar',
-  /** The mark on a poster with something in the draft, as the Galeria
-   * writes a Já vi (#1035). */
-  marked: (value: number | 'seen') =>
-    value === 'seen' ? 'Já vi' : `Já vi · ${ratingText(value)}`,
   /** What waits for Pronto: not written yet (#968). */
   pending: (ratings: number, seen: number, saga = 0) => {
     const draft =
@@ -545,17 +540,12 @@ export const GALLERY = {
     explore: 'Explorar',
     rate: 'Dar notas',
   },
-  imdb: (rating: string) => `${rating} IMDb`,
-  poster: (title: string, year: number | null) =>
-    year === null ? title : `${title} (${year})`,
   more: 'Mais filmes',
   /** While the next page comes (#894). */
   loadingMore: 'Carregando mais filmes…',
   /** The next page did not come. */
   moreFailed: 'Não deu para trazer mais filmes.',
   retry: 'Tentar de novo',
-  /** The JÁ VI stamp on a poster (#562), with her Nota. */
-  stamp: seenStamp,
   /** The poster's button that opens the 1–10 strip. */
   seenButton: (title: string, mark: number | 'seen' | null) =>
     mark === null

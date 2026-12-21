@@ -306,6 +306,7 @@ export type OwnerSagaCommand = Command<OwnerSagaInput> & {
 export const audioProfileInput = input(
   {
     person: 'pessoa',
+    theme: 'tema',
     preferredAudioLanguage: 'audio-preferido',
     fallbackAudioLanguage: 'audio-alternativo',
     subtitleLanguage: 'legenda-idioma',

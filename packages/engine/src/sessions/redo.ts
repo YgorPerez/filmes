@@ -74,7 +74,7 @@ import {
   sessionIds,
 } from './file.ts'
 import { DataStore } from '../data/DataStore.ts'
-import { youngestChild } from '../people/edit.ts'
+import { youngestChild } from '../people/people.ts'
 import { resolveAttendees } from '../recommendation/candidates.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { compareTuple } from '../compat/text.ts'

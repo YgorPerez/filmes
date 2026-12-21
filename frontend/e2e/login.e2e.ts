@@ -97,8 +97,8 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(name).toHaveValue(
     `Nina Souza ${project.charAt(0).toUpperCase()}${project.slice(1)}`,
   )
-  // Before her first Nota, the home is the guide alone (#1109).
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  // Before her first Nota, the guide leaves the catalog and requests available.
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
   await expect(page.getByRole('link', { name: /Para contar/ })).toHaveCount(0)
   await expect(

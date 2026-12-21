@@ -50,7 +50,7 @@ test('Para você on the home, and a tap opens the film', async ({
 }, info) => {
   await homeWithShelves(page)
 
-  const forYou = page.getByRole('region', { name: 'Para você' })
+  const forYou = page.getByRole('region', { name: 'Para você', exact: true })
   await expect(forYou).toBeVisible()
   await snap(page, info, 'home-shelves')
   // The shelves scroll inside their row; the page never pans sideways
@@ -62,8 +62,15 @@ test('Para você on the home, and a tap opens the film', async ({
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 
   const first = forYou.locator('a[href^="/filme/"]').first()
+  await expect(first.getByRole('heading', { level: 3 })).toBeVisible()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
+  await expect(
+    page.getByRole('link', { name: 'Ver recomendação' }),
+  ).toHaveAttribute('href', href!)
+  await expect(
+    page.getByRole('link', { name: 'Pedir filme', exact: true }),
+  ).toBeVisible()
   await first.click()
   await expect(page).toHaveURL(new RegExp(`${href}$`))
 })
@@ -125,7 +132,7 @@ test('a visitor opens Hoje without taste, and Entrar brings her back', async ({
   await expect(
     page.getByRole('heading', { name: 'O que vai ser hoje?' }),
   ).toBeVisible()
-  await expect(tab(page, 'Hoje')).toBeVisible()
+  await expect(tab(page, 'Início')).toBeVisible()
 
   const owner = await page.goto('/')
   expect(owner?.headers()['cache-control']).toBe('private, no-store')
@@ -144,7 +151,7 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   // arrows opens every film of it, in her taste order.
   await homeWithShelves(page)
 
-  const forYou = page.getByRole('region', { name: 'Para você' })
+  const forYou = page.getByRole('region', { name: 'Para você', exact: true })
   await forYou
     .getByRole('link', { name: 'Ver todos de Para você' })
     .first()
@@ -160,7 +167,7 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
     /^\/filme\/tt\d+$/u,
   )
   expect(await grid.getByRole('link').count()).toBeGreaterThan(12)
-  await expect(tab(page, 'Hoje')).toHaveAttribute('aria-current', 'page')
+  await expect(tab(page, 'Início')).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'shelf-page')
   const links = grid.getByRole('link')
   // The arrows move focus only once the grid hydrated.
@@ -168,7 +175,10 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   await links.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(links.nth(1)).toBeFocused()
-  const title = await links.nth(1).getByRole('heading').innerText()
+  const title = await links
+    .nth(1)
+    .getByRole('heading', { level: 2 })
+    .innerText()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
   await page.goBack()
@@ -181,7 +191,7 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
   test.skip(info.project.name === 'mobile', 'a finger drags the row')
   await homeWithShelves(page)
 
-  const forYou = page.getByRole('region', { name: 'Para você' })
+  const forYou = page.getByRole('region', { name: 'Para você', exact: true })
   const next = forYou.getByRole('button', { name: 'Próximos' })
   await expect(next).toBeEnabled()
   const cards = forYou.locator('a[href^="/filme/"]')
@@ -204,6 +214,22 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 })
 
+test('the first keyboard action pages the home shelf without a mouse', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a finger scrolls the native list')
+  await homeWithShelves(page)
+  const shelf = page.getByRole('region', { name: 'Para você', exact: true })
+  const previous = shelf.getByRole('button', { name: 'Anteriores' })
+  await expect(previous).toBeDisabled()
+  const first = shelf.locator('a[href^="/filme/"]').first()
+  await first.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(previous).toBeEnabled()
+  await page.keyboard.press('ArrowLeft')
+  await expect(previous).toBeDisabled()
+})
+
 test('the top bar keeps one edge on every tab, wide page or narrow', async ({
   page,
 }, info) => {
@@ -223,7 +249,7 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     await page.goto(path)
     const bar = page.getByRole('navigation', { name: 'Principal' })
     const brand = await bar.getByRole('img', { name: 'Finder' }).boundingBox()
-    const tabs = await tab(page, 'Hoje').boundingBox()
+    const tabs = await tab(page, 'Início').boundingBox()
     edges.add(`${brand?.x} ${tabs?.x}`)
   }
   expect([...edges]).toHaveLength(1)
@@ -322,17 +348,48 @@ test(
   },
 )
 
+test(
+  'the five destinations keep their order on a round trip to Sessões',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const links = page
+      .getByRole('navigation', { name: 'Principal' })
+      .getByRole('list')
+      .getByRole('link')
+    await expect(links).toHaveText([
+      'Início',
+      'Explorar',
+      'Sessões',
+      'Amigos',
+      'Você',
+    ])
+    const sessions = tab(page, 'Sessões')
+    if (info.project.name === 'mobile') await sessions.tap()
+    else {
+      await tab(page, 'Explorar').focus()
+      await page.keyboard.press('Tab')
+      await expect(sessions).toBeFocused()
+      await page.keyboard.press('Enter')
+    }
+    await expect(page).toHaveURL(/\/sessoes$/u)
+    await expect(sessions).toHaveAttribute('aria-current', 'page')
+    await page.goBack()
+    await expect(tab(page, 'Início')).toHaveAttribute('aria-current', 'page')
+  },
+)
+
 test('the Finder logo goes home without reloading the document', async ({
   page,
 }, info) => {
   test.skip(info.project.name === 'mobile', 'the bottom bar has no logo')
   await loginAsBruno(page)
   await page.goto('/sessoes')
-  await reactHydrated(tab(page, 'Hoje'))
+  await reactHydrated(tab(page, 'Início'))
   const bar = page.getByRole('navigation', { name: 'Principal' })
   const logo = bar.getByRole('link', { name: 'Finder, início' })
   await expect(logo).toHaveAttribute('href', '/')
-  await tab(page, 'Hoje').focus()
+  await tab(page, 'Início').focus()
   await page.keyboard.press('Shift+Tab')
   await expect(logo).toBeFocused()
   await expect(logo).toHaveCSS('outline-style', 'solid')

@@ -1,9 +1,18 @@
+import { homeRows } from './shelf-context'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { browseCatalog, makeEngine } from '@filmes/engine'
+import {
+  addHouseholdMember,
+  browseCatalog,
+  makeEngine,
+  personCreate,
+  personRate,
+  setupGuide,
+} from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
-import { appHomeShelves } from './sessions'
+import { pairedDevice, tvCasa, withRecordings } from '../../test/finder'
+import { appHomeShelves, appShelfPage } from './sessions'
 import { logEngineError } from './engine'
 import { appVisitorHome } from './operations'
 import { visitorHome } from './visitor-home'
@@ -40,8 +49,7 @@ test.each([
 
 test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste of anyone', async () => {
   const engine = useFixtureEngine()
-  const { hidden, shelves } = await visitorHome(engine, logEngineError)
-  expect(hidden).toBe(false)
+  const { shelves } = await visitorHome(engine, logEngineError)
   const [cinema, ...genres] = shelves
   expect(cinema).toMatchObject({
     key: 'cinema',
@@ -80,7 +88,7 @@ test('a visitor’s Hoje the engine refused is left without its rows, and read a
   const failing = vi.spyOn(engine, 'run').mockResolvedValue(refused as never)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
-  expect(await appVisitorHome()).toEqual({ hidden: false, shelves: [] })
+  expect(await appVisitorHome()).toEqual({ shelves: [] })
   failing.mockRestore()
   const { shelves } = await appVisitorHome()
   expect(shelves.length).toBeGreaterThan(0)
@@ -95,8 +103,84 @@ test('the app keeps a visitor’s Hoje, and a Dono still gets her own Prateleira
   expect(await appVisitorHome()).toBe(first)
   expect(run.mock.calls.length).toBe(calls)
 
-  // Bruno's are his own (the fixture gives him too few Notas for a row),
-  // none of the visitor's.
+  // Bruno has fewer than twenty ratings, yet his own row is already available.
   const own = await appHomeShelves('bruno')
-  expect(own).toEqual({ hidden: true, shelves: [] })
+  expect(own.shelves[0]?.title).toBe('Para você')
+  expect(own.shelves[0]?.films.length).toBeGreaterThan(0)
+})
+
+test('the same viewer can browse the home, full shelf and paired device at zero, one and twenty ratings', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(
+    withRecordings(useFixture()),
+  )
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const person = 'nova'
+  const owner = { owner: 'bruno' }
+  expect(
+    (await engine.run(personCreate({ name: 'Nova' }), owner)).exitCode,
+  ).toBe(0)
+  expect(
+    (await engine.run(addHouseholdMember({ household: tvCasa, person }), owner))
+      .exitCode,
+  ).toBe(0)
+  const read = async (count: number) => {
+    const guide = await engine.run(setupGuide({ person, connected: false }))
+    expect(guide.output).toMatchObject({ ratings: count })
+    const title = count ? 'Para você' : 'Filmes do catálogo'
+    const home = await appHomeShelves(person)
+    const lead = home.shelves[0]!
+    expect(lead.title).toBe(title)
+    expect(lead.films.length).toBeGreaterThan(0)
+    const page = await appShelfPage(person, {
+      slug: 'para-voce',
+      cursor: 0,
+      size: 24,
+    })
+    if (!page || page === 'unknown') throw new Error('missing shelf')
+    expect(page.title).toBe(title)
+    const ids = lead.films.map((f) => f.id)
+    expect(page.films.slice(0, ids.length).map((f) => f.id)).toEqual(ids)
+    const response = await api('prateleiras', deviceToken, { person })
+    const device = (await response.json()) as {
+      invite: boolean
+      shelves: { title: string; films: { id: string }[] }[]
+    }
+    expect(
+      home.shelves.map((row) => [row.title, row.films.map((f) => f.id)]),
+    ).toEqual(
+      device.shelves.map((row) => [row.title, row.films.map((f) => f.id)]),
+    )
+    expect(device.invite).toBe(!count)
+    expect(device.shelves[0]?.title).toBe(title)
+    expect(device.shelves[0]?.films.map((f) => f.id)).toEqual(ids)
+    return page.films
+  }
+  const films = await read(0)
+  for (const count of [1, 20]) {
+    const ratings = films
+      .slice(count === 1 ? 0 : 1, count)
+      .map((f) => ({ film: f.id, rating: 8 }))
+    expect(
+      (await engine.run(personRate({ person, ratings }), owner)).exitCode,
+    ).toBe(0)
+    await read(count)
+  }
+})
+
+test('a duplicate release keeps its own extras and the first prediction', async () => {
+  const engine = useFixtureEngine()
+  const predicted = { value: 8, confidence: 0.7 }
+  const rows = [undefined, predicted, { value: 5, confidence: 0.1 }].map(
+    (prediction, index) => ({
+      slug: 'releases',
+      title: 'Lançamentos',
+      films: [{ id: 'tt9000101', predicted: prediction, index }],
+    }),
+  )
+  const { shelves } = await homeRows(engine, 'iara', rows, (film, card) => [
+    { ...film, ...card },
+  ])
+  expect(shelves.map((row) => row.films[0])).toMatchObject(
+    [0, 1, 2].map((index) => ({ index, predicted })),
+  )
 })
