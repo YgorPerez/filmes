@@ -198,6 +198,47 @@ test('A language listed only as a subtitle is not audio, and German release name
   ])
 })
 
+test('a browser on Real-Debrid plays a German release the account holds before uncached ones over HTTP (#2638)', async () => {
+  const titles = [kontrast, gerEng, rutracker('Eng'), moviesMod]
+  const streams = titles.map((title, i) => ({
+    name: 'Torrentio\n' + (title === moviesMod ? '720p' : '1080p'),
+    title,
+    infoHash: (i + 1).toString(16).repeat(40),
+    fileIdx: 1,
+  }))
+  const [german, , english, heldGerman] = streams.map((s) => s.infoHash)
+  const media = { film: 'tt27792190', season: 1, episode: 2, from: 0 }
+  const browser = {
+    language: 'de',
+    browser: true,
+    capabilities: { repackage: ['mkv'] },
+  }
+  const resolve = async (
+    options: Parameters<typeof resolveAddon>[2],
+    held: string[],
+  ) => {
+    stub({ torrentio: () => Response.json({ streams }) }, held)
+    const resolved = await resolveAddon(media, 'fake-key', options, allow, [
+      stremioAddon('torrentio', 'https://torrentio.test/'),
+    ])
+    if (resolved instanceof Response || !('url' in resolved))
+      throw new Error(JSON.stringify(resolved))
+    return resolved
+  }
+  const opened = await resolve(browser, [heldGerman, english])
+  expect(opened.choices?.map((c) => c.hash).slice(0, 2)).toEqual([
+    heldGerman,
+    german,
+  ])
+  expect(opened).toMatchObject({ audio: ['en', 'de'], resolution: 720 })
+  expect(opened.url).toMatch(/^https:\/\//)
+  // Nothing held, or a device that is no browser: quality still leads.
+  expect((await resolve(browser, [])).resolution).toBe(1080)
+  expect(
+    (await resolve({ language: 'de' }, [heldGerman])).choices?.[0]?.hash,
+  ).toBe(german)
+})
+
 test('Without a cap, 4K comes first; a release that names no language is English', async () => {
   const ranked = await order({ language: 'en' })
   expect(ranked.slice(0, 4).map((c) => [c.resolution, c.seeds])).toEqual([
@@ -1038,6 +1079,52 @@ test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby 
     capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3'] },
   })
   expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
+})
+
+test('The Android player ranks by the codecs it decodes, never by the container (#2664)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 90', file: 'hevc.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DTS 👤 50', file: 'dts.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD5.1 👤 20', file: 'ac3.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc.mkv' },
+  ]
+  const native = { ...pt, requestedAudio: 'de' }
+  // Without capabilities, every file plays as it is: the seeds decide.
+  expect(await ranking(streams, native)).toEqual([
+    'hevc.mkv',
+    'dts.mkv',
+    'ac3.mkv',
+    'avc.mkv',
+  ])
+  // A TV without HEVC and DTS decoders plays the AC-3 and AAC MKVs first.
+  const tv = { ...native, capabilities: { video: ['H.264'], audio: ['AC-3'] } }
+  expect(await ranking(streams, tv)).toEqual([
+    'ac3.mkv',
+    'avc.mkv',
+    'hevc.mkv',
+    'dts.mkv',
+  ])
+  // Its own torrent engine ranks the same way.
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: streams.map(({ name, title, file }, i) => ({
+          name,
+          title,
+          infoHash: hashOf(i),
+          behaviorHints: { filename: file },
+        })),
+      }),
+  })
+  const own = await torrentSources(film, { ...tv, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  expect(own.choices?.map((c) => c.filename)).toEqual([
+    'ac3.mkv',
+    'avc.mkv',
+    'hevc.mkv',
+    'dts.mkv',
+  ])
 })
 
 // Anonymous aggregates break the remaining ties (#2576).

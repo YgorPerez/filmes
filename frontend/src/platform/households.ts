@@ -22,7 +22,7 @@ import { browserOpens, capabilitiesOf, observedOf } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { playerEpisodes } from '@filmes/finder/player-options'
-import type { SourceDetail } from '@filmes/finder/source-details'
+import { languageBase, type SourceDetail } from '@filmes/finder/source-details'
 import {
   administration,
   sharedAccess,
@@ -2616,7 +2616,24 @@ function torrentList(
     // Only a browser shows it; an older client gets the list as it was.
     reason: options.browser ? browserReason(c, options) : undefined,
   }))
-  return response({ error: 'torrent_only', debrid, torrents }, 422)
+  const language = options.browser ? spokenIn(choices, options) : undefined
+  return response({ error: 'torrent_only', debrid, language, torrents }, 422)
+}
+
+/** The language the browser asked for, when torrents speak it and none of
+ * them reaches it (no WebRTC, or no peer): the page names it (#2638). */
+function spokenIn(
+  choices: readonly Stream[],
+  options: ReturnType<typeof sourceOptions>,
+) {
+  const wanted = options.requestedAudio ?? options.language
+  if (wanted === 'original') return undefined
+  const speaking = choices.filter((c) =>
+    c.audio.some((tag) => languageBase(tag) === languageBase(wanted)),
+  )
+  const unreachable = (c: Stream) =>
+    ['browser', 'peers'].includes(browserReason(c, options) ?? '')
+  return speaking.length && speaking.every(unreachable) ? wanted : undefined
 }
 const magnet = ({ hash, trackers = [] }: Stream) =>
   'magnet:?xt=urn:btih:' +

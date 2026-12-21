@@ -1060,6 +1060,38 @@ it('after a file in the chosen language fails, prepares the next two in that lan
   expect(result.current.audioResults[2]).toBe('missing')
 })
 
+it('without Real-Debrid, says this browser cannot reach the sources in the language asked for, and offers the app (#2638)', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    return Response.json(
+      {
+        error: 'torrent_only',
+        language: 'de',
+        torrents: [
+          {
+            next: 1,
+            magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+            resolution: 1080,
+            audio: ['de', 'en'],
+            reason: 'peers',
+          },
+        ],
+      },
+      { status: 422 },
+    )
+  })
+  const user = userEvent.setup()
+  render(<FilmPlayer {...film} />)
+  await user.click(screen.getByRole('button', { name: /Assistir filme/ }))
+  expect(
+    await screen.findByText(
+      /^Este navegador não alcança as fontes com áudio em alemão deste título\./,
+    ),
+  ).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Abrir no app' })).toBeTruthy()
+})
+
 /** The torrent list (#2639), the second Fonte with `reason`. */
 const fonteListing = (reason: string) =>
   Response.json(
