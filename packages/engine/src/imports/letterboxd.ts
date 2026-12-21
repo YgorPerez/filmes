@@ -1618,16 +1618,36 @@ const decisionFields = (
   })
 
 /** `decide` inside the data write. */
-const recordDecision = (db: Connection, id: string, decided: Decided) =>
+const recordDecision = (
+  db: Connection,
+  id: string,
+  decided: Decided,
+  onlyPerson?: string,
+) =>
   Effect.gen(function* () {
     yield* ensureLetterboxdTables(db)
     // An item of none of the Pessoas the Conta sees is not hers to decide
     // (#516): as if it were not queued.
     const access = yield* AccountAccess
-    const item = (yield* db.all(
-      "SELECT nome, ano, pessoa FROM itens_letterboxd WHERE id = ? AND situacao = 'fila'",
+    const rows = yield* db.all(
+      'SELECT nome, ano, pessoa, situacao FROM itens_letterboxd WHERE id = ?',
       id,
-    )).find((row) => access === null || access.people.has(String(row.pessoa)))
+    )
+    const item = rows.find(
+      (row) =>
+        row.situacao === 'fila' &&
+        (access === null || access.people.has(String(row.pessoa))),
+    )
+    // A confirmation applies globally. Check every import inside the write,
+    // including those hidden from this Conta or already matched automatically.
+    if (
+      onlyPerson !== undefined &&
+      (!item || rows.some((row) => row.pessoa !== onlyPerson))
+    )
+      return yield* engineError(
+        'item_not_queued',
+        'Este perfil não pode confirmar este filme na fila.',
+      )
     const resolutions = yield* readResolutions
     if (item === undefined)
       return yield* repeatedDecision(id, decided, resolutions)
@@ -1650,6 +1670,7 @@ const decide = (
   id: string,
   decided: Decided,
   author: Author,
+  onlyPerson?: string,
 ): Effect.Effect<
   QueueDecision,
   EngineError | SqliteError | GitError,
@@ -1660,7 +1681,7 @@ const decide = (
     const action = decided.film === undefined ? 'discard' : 'confirm'
     return yield* writer.transaction(
       { author, message: `letterboxd queue ${action} ${id}` },
-      (db) => recordDecision(db, id, decided),
+      (db) => recordDecision(db, id, decided, onlyPerson),
     )
   })
 
@@ -1670,7 +1691,9 @@ export const confirmQueueItem = (input: {
   readonly id: string
   readonly film: string
   readonly author: Author
-}) => decide(input.id, { film: input.film }, input.author)
+  /** A native profile may confirm only a film exclusive to its own imports. */
+  readonly onlyPerson?: string
+}) => decide(input.id, { film: input.film }, input.author, input.onlyPerson)
 
 /** The Dono discards a queued item (`fila descartar`), with the reason
  * ("não é filme", "ignorar"). */

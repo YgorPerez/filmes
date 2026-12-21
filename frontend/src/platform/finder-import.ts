@@ -111,9 +111,17 @@ export async function finderImport(
     )
       return invalid()
     const done = await engine.run(
-      confirmQueueItem({ id: body.id, film: body.film, author }),
+      confirmQueueItem({
+        id: body.id,
+        film: body.film,
+        author,
+        onlyPerson: owner.person,
+      }),
     )
-    if (done.exitCode !== 0) return invalid()
+    if (done.exitCode !== 0)
+      return done.output.error.code === 'item_not_queued'
+        ? reply({ error: 'forbidden' }, 403)
+        : invalid()
     return reply({ queue: queue.filter((item) => item.id !== body.id) })
   }
   if (
