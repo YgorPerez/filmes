@@ -4033,3 +4033,111 @@ test('a refused German source disappears from audio and source choices without r
   const panel = await openSources(page)
   await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toHaveCount(0)
 })
+
+for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
+  test(`restricted audio searches distinct German files for the same episode: ${outcome} @layout`, async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    const details = [
+      ['en', 'hi'],
+      ['fr'],
+      ['es'],
+      ['de'],
+      ['de'],
+      ['de-AT'],
+      ['de'],
+      ['es'],
+      ['de'],
+    ].map((audio, i) => ({
+      next: i + 1,
+      audio,
+      resolution: i === 6 ? 8640 : 720,
+      fileId: i === 4 ? '4' : String(i + 1),
+    }))
+    const attempts: number[] = []
+    const release = Promise.withResolvers<void>()
+    let first: object = {}
+    const sent = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { from } = route.request().postDataJSON() as { from: number }
+      const next = from + 1
+      if (next === 1) first = (await (await route.fetch()).json()) as object
+      else attempts.push(next)
+      if (next === 4)
+        return route.fulfill({
+          status: 451,
+          json: {
+            error: 'file_restricted',
+            failures: { 4: 'file_restricted' },
+          },
+        })
+      if (next === 6) await release.promise
+      if (next === 6 && outcome === 'denied')
+        return route.fulfill({
+          status: 502,
+          json: { error: 'provider_denied' },
+        })
+      if (outcome === 'exhausted' && next > 4)
+        return route.fulfill({ status: 404, json: { error: 'no_source' } })
+      const active =
+        next === 1 ? details : details.filter((d) => d.fileId !== '4')
+      await route.fulfill({
+        json: {
+          ...first,
+          next,
+          fileId: String(next),
+          audio: details[from]?.audio,
+          sources: active.map((d) => d.next),
+          sourceDetails: active,
+        },
+      })
+      if (next === 6) sent.resolve()
+    })
+    await page.goto('/serie/tt9050703')
+    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução de T1E2')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    await pauseWithSubtitles(video)
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = 20
+    })
+    const audio = await audioGroup(page)
+    await audio.getByRole('radio', { name: /Alemão/ }).click()
+    const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+    try {
+      await expect(panel.getByText(/Procurando áudio em Alemão/i)).toBeVisible()
+      await expect(
+        panel.getByRole('button', { name: 'Cancelar' }),
+      ).toBeInViewport({ ratio: 0.9 })
+      if (outcome === 'success') await snap(page, info, 'audio-search', panel)
+      if (outcome === 'cancel')
+        await panel.getByRole('button', { name: 'Cancelar' }).click()
+    } finally {
+      release.resolve()
+    }
+    if (outcome !== 'success') {
+      if (outcome === 'cancel') await sent.promise
+      else
+        await expect(audio.getByRole('alert')).toContainText(
+          outcome === 'denied'
+            ? 'recusou o acesso'
+            : 'Áudio em Alemão indisponível',
+        )
+      await expect(
+        audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+      ).toBeChecked()
+      expect(await shownSubtitle(video)).toBe('pt-BR')
+      expect(attempts).toEqual(outcome === 'exhausted' ? [4, 6, 9] : [4, 6])
+      return
+    }
+    await expect(panel).toHaveCount(0)
+    await expect(
+      (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }),
+    ).toBeChecked()
+    expect(attempts).toEqual([4, 6])
+  })

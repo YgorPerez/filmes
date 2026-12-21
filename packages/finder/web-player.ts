@@ -39,6 +39,7 @@ import {
 } from './local-service'
 import {
   chooseSubtitle,
+  languageName,
   languageBase as language,
   externalLabel,
   fileHash,
@@ -1131,6 +1132,13 @@ function useSource(
   const [recovering, setRecovering] = useState('')
   function stopRecovery(choose: boolean) {
     controller.current?.abort()
+    if (source && pending && selectedSource) {
+      revision.current++
+      setSelectedSource(undefined)
+      setPending(false)
+      setRecovering('')
+      return
+    }
     if (!choose) {
       failedFiles.current.clear()
       links.current = []
@@ -1190,8 +1198,13 @@ function useSource(
     quality = maxResolution,
     trigger: 'silent' | 'stalled' | 'error' = 'error',
     manual = false,
+    requestedAudio?: string,
   ) {
-    if (pending || (mediaFailed && failure?.mediaFailed)) return
+    if (
+      (pending && !(manual && selectedSource)) ||
+      (mediaFailed && failure?.mediaFailed)
+    )
+      return
     setSelectedSource(manual ? from + 1 : undefined)
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
@@ -1204,7 +1217,12 @@ function useSource(
     const work = new AbortController()
     controller.current?.abort()
     controller.current = work
+    const details = [...(source?.sourceDetails ?? [])].sort(
+      (a, b) => a.next - b.next,
+    )
+    const refused = new Set<number>()
     const recovery = {
+      requestedAudio,
       failedFiles: manual ? [] : [...failedFiles.current, ...preparing.current],
       preparingOnly: () =>
         !failedFiles.current.size && preparing.current.size > 0,
@@ -1215,9 +1233,11 @@ function useSource(
       links: manual ? [] : links.current,
       progress: () =>
         setRecovering(
-          tried.current === 0 && !source
-            ? 'Procurando fonte'
-            : attemptNote(tried.current + 1),
+          refused.size > 0 && requestedAudio
+            ? 'Procurando áudio em ' + languageName(requestedAudio)
+            : tried.current === 0 && !source
+              ? 'Procurando fonte'
+              : attemptNote(tried.current + 1),
         ),
       exclude: (id: string, reason: string) => {
         if (reason === 'preparing') preparing.current.add(id)
@@ -1238,10 +1258,13 @@ function useSource(
     setFailure(undefined)
     held.current = undefined
     if (failure?.mediaFailed) setSource(undefined)
-    async function resolve() {
+    async function resolve(cursor: number) {
       try {
-        return await engine.resolve(from, quality, {
+        return await engine.resolve(cursor, quality, {
           ...recovery,
+          expectedFile: requestedAudio
+            ? details.find((d) => d.next === cursor + 1)?.fileId
+            : undefined,
           trace: trace.begin(
             mediaFailed
               ? 'replacement'
@@ -1261,16 +1284,79 @@ function useSource(
         )
           throw error
         if (manual || version !== revision.current) throw error
-        return engine.resolve(from, quality, {
+        return engine.resolve(cursor, quality, {
           ...recovery,
           trace: trace.begin('retry'),
         })
       }
     }
+    async function search() {
+      let cursor = from
+      const triedFiles = new Set<string>()
+      const device = readMaxQuality(browserStorage())
+      const cap = Math.min(device, quality || device)
+      while (true) {
+        try {
+          return await resolve(cursor)
+        } catch (error) {
+          work.signal.throwIfAborted()
+          if (!manual || !source) throw error
+          const restricted =
+            error instanceof PlaybackProblem && error.code === 'file_restricted'
+          if (
+            !restricted &&
+            !(
+              refused.size > 0 &&
+              (error instanceof NoSource ||
+                (error instanceof PlaybackProblem &&
+                  error.code === 'preparing'))
+            )
+          )
+            throw error
+          const next = cursor + 1
+          const id = details.find((d) => d.next === next)?.fileId
+          if (id) triedFiles.add(id)
+          if (restricted) {
+            if (id) blocked.current.add(id)
+            refused.add(next)
+            if (id)
+              for (const item of details)
+                if (item.fileId === id) refused.add(item.next)
+            setSource(
+              (now) =>
+                now && {
+                  ...now,
+                  sources: now.sources.filter((n) => !refused.has(n)),
+                  sourceDetails: now.sourceDetails?.filter(
+                    (d) => !refused.has(d.next),
+                  ),
+                },
+            )
+          }
+          if (!requestedAudio) throw error
+          const other = details.find(
+            (d) =>
+              d.next > next &&
+              d.next !== source.next &&
+              source.sources.includes(d.next) &&
+              (d.resolution ?? 0) <= cap &&
+              (!d.fileId ||
+                (!triedFiles.has(d.fileId) &&
+                  !failedFiles.current.has(d.fileId) &&
+                  !blocked.current.has(d.fileId) &&
+                  d.fileId !== source.fileId)) &&
+              d.audio?.some((tag) => language(tag) === requestedAudio),
+          )
+          if (!other) throw new PlaybackProblem('file_restricted')
+          cursor = other.next - 1
+          setSelectedSource(other.next)
+        }
+      }
+    }
     let chosen: Source
     try {
       chosen = {
-        ...(await resolve()),
+        ...(await search()),
         ...(manual && { manual: true }),
         // The player says the last one did not open (#2052), or that the
         // one she chose took over (#2097).
@@ -1279,25 +1365,24 @@ function useSource(
     } catch (error) {
       if (version !== revision.current) return
       setRecovering('')
-      if (
-        manual &&
-        source &&
-        error instanceof PlaybackProblem &&
-        error.code === 'file_restricted'
-      ) {
-        // Keep playing, but retire the refused choice in both open menus.
-        setSource({
-          ...source,
-          sources: source.sources.filter((next) => next !== from + 1),
-          sourceDetails: source.sourceDetails?.filter(
-            (detail) => detail.next !== from + 1,
-          ),
-        })
-      }
       if (failure?.mediaFailed && source && error instanceof NoSource) {
         setSource(source)
         setFailure(handoff(props, source))
-      } else setFailure(failureOf(error, props, { from, mediaFailed, source }))
+      } else {
+        const failed = failureOf(error, props, { from, mediaFailed, source })
+        if (
+          refused.size > 0 &&
+          requestedAudio &&
+          error instanceof PlaybackProblem &&
+          error.code === 'file_restricted'
+        )
+          failed.message =
+            'Áudio em ' +
+            languageName(requestedAudio) +
+            ' indisponível. ' +
+            failed.message
+        setFailure(failed)
+      }
       setPending(false)
       return
     }
@@ -1373,8 +1458,8 @@ function useSource(
     pending,
     failure,
     play,
-    chooseSource: (next: number) =>
-      play(next - 1, false, maxResolution, undefined, true),
+    chooseSource: (next: number, language?: string) =>
+      play(next - 1, false, maxResolution, undefined, true, language),
     settle,
     found,
     maxResolution,
@@ -1458,6 +1543,8 @@ type RecoveryOptions = {
   skipped: () => void
   failedFiles: string[]
   manual?: boolean
+  expectedFile?: string
+  requestedAudio?: string
   trace: ResolverAttempt
 }
 
@@ -1479,6 +1566,8 @@ function useLocalEngine(props: FilmPlayerProps) {
     data: object,
     {
       trace,
+      expectedFile,
+      requestedAudio,
       manual,
       failedFiles,
       links,
@@ -1503,6 +1592,8 @@ function useLocalEngine(props: FilmPlayerProps) {
       'resolver',
       {
         ...data,
+        expectedFile,
+        requestedAudio,
         preferredFile:
           !manual && !failedFiles.length && !blocked.size
             ? previousPlay(props).fileId

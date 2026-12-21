@@ -408,7 +408,12 @@ function useAudioGroup(
     ],
     empty: '',
     choose(value) {
-      if (value !== 'current') void player.chooseSource(Number(value))
+      if (value !== 'current')
+        void player.chooseSource(
+          Number(value),
+          others.find((o) => o.next === Number(value))?.language,
+        )
+      else if (player.pending) player.stopRecovery(false)
     },
   }
 }
@@ -697,7 +702,7 @@ function Panel(props: PanelProps) {
     <PlayerPanel
       title={PANEL_TITLES[kind]}
       groups={{ tracks, speed: [speed], details: [] }[kind]}
-      busy={player.pending}
+      busy={player.pending && !player.selectedSource}
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     />
@@ -708,6 +713,19 @@ function panelFooter(
   { kind, player, video, source, details, episode }: PanelProps,
   tracks: PanelGroup[],
 ) {
+  if (kind === 'tracks' && player.pending && player.selectedSource)
+    return (
+      <div className="sticky bottom-0 z-10 flex shrink-0 items-center justify-between gap-2 rounded-sm bg-raised px-2 py-1">
+        <span role="status">{player.recovering}</span>
+        <button
+          type="button"
+          className={tap + ' px-4 py-2'}
+          onClick={() => player.stopRecovery(false)}
+        >
+          Cancelar
+        </button>
+      </div>
+    )
   if (kind === 'tracks')
     return (
       <TracksFooter player={player} video={video} chosen={tracks[1]!.value} />
@@ -1745,7 +1763,7 @@ function Loading({
   step: string | null
   details: Props['details']
 }) {
-  const status = player.recovering || step
+  const status = (!player.selectedSource && player.recovering) || step
   if (status)
     return (
       <LoadingScreen
@@ -1823,7 +1841,7 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
       >
         Cancelar
       </button>
-      {(player.source?.sources.length ?? 0) > 1 && (
+      {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
         <button
           type="button"
           className={tap + ' px-4 py-2'}
