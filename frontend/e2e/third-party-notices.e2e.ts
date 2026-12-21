@@ -50,3 +50,22 @@ test('a visitor reads the media libraries’ licenses from the credits', async (
     ac3.getByText(/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/),
   ).toBeVisible()
 })
+
+// AGPL §13 (#2536): whoever uses the site reaches its source from the credits,
+// which also say the tags derived from Wikipedia plots are CC BY-SA.
+test('a visitor finds the source code and its licence on the credits', async ({
+  page,
+}) => {
+  await page.goto('/creditos')
+  const source = page.getByRole('region', { name: 'Código-fonte' })
+  await expect(source.getByText(/AGPL-3\.0/)).toBeVisible()
+  await expect(source.getByText(/GPLv3/)).toBeVisible()
+  await expect(
+    source.getByRole('link', { name: 'Código-fonte no GitHub' }),
+  ).toHaveAttribute('href', 'https://github.com/YgorPerez/filmes')
+  await expect(
+    page
+      .getByRole('list', { name: 'Fontes' })
+      .getByText(/tags .*CC BY-SA 4\.0/),
+  ).toBeVisible()
+})
