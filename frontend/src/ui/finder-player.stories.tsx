@@ -28,6 +28,7 @@ const player = {
   selectedLanguage: undefined,
   audioResults: {},
   vlc: undefined,
+  supply: idle,
   endSearch: undefined,
   replacement: undefined,
   recovering: '',
@@ -48,6 +49,8 @@ const player = {
   track: idle,
   save: idle,
   attach: () => undefined,
+  continueAgain: () => undefined,
+  preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },
   subtitleSync: { state: () => undefined, undo: idle, again: idle },
 } satisfies ReturnType<typeof usePlayer>

@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { stremioAddon } from './addons/stremio'
-import { resolveAddon, torrentSources } from './real-debrid'
+import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
+import { playbackFile } from './playback-file'
 import { forgetAddonAnswers } from './sources'
+import { playbackAggregates } from './playback-aggregates'
 
 const recorded = (name: string) =>
   readFileSync(
@@ -348,6 +350,57 @@ test('Each torrent keeps the public trackers its addons listed, merged across ad
     hash,
     index: 2,
     trackers: [opentrackr, 'udp://93.158.213.92:1337/announce'],
+  })
+})
+
+test("A browser's secure WebSocket trackers and HTTPS web seeds stay apart from the native trackers, public only (#2573)", async () => {
+  const hash = 'c'.repeat(40)
+  const opentrackr = 'udp://tracker.opentrackr.org:1337/announce'
+  const webtorrent = 'wss://tracker.webtorrent.dev/'
+  const seed = 'https://seed.example.org/files/'
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Torrentio\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: [
+              'tracker:' + opentrackr,
+              'tracker:' + webtorrent,
+              'tracker:ws://tracker.example.org/',
+              'tracker:wss://192.168.0.2/',
+              'tracker:wss://user:secret@tracker.example.org/',
+              'webseed:' + seed,
+              'webseed:http://seed.example.org/',
+              'webseed:https://10.0.0.1/',
+              'dht:' + hash,
+            ],
+          },
+        ],
+      }),
+    brazuca: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Brazuca\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: ['tracker:wss://tracker.openwebtorrent.com/'],
+          },
+        ],
+      }),
+  })
+  const found = await torrentSources(film, { ...pt, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+  ])
+  expect(found.choices?.[0]).toMatchObject({
+    hash,
+    trackers: [opentrackr],
+    webTrackers: [webtorrent, 'wss://tracker.openwebtorrent.com/'],
+    webSeeds: [seed],
   })
 })
 
@@ -754,3 +807,420 @@ test.each([0, 1])(
     expect([...failures.values()]).toEqual(['no_source'])
   },
 )
+
+// Sustainable quality in the requested language (#2575).
+type Listed = { name: string; title: string; file: string }
+const hashOf = (i: number) => String(i + 1).repeat(40)
+/** The order a browser on a Casa with Real-Debrid gets for these streams,
+ * by file name. */
+async function ranking(
+  streams: Listed[],
+  options: Parameters<typeof refreshAddon>[2],
+  held: string[] = [],
+) {
+  stub(
+    {
+      torrentio: () =>
+        Response.json({
+          streams: streams.map(({ name, title, file }, i) => ({
+            name,
+            title,
+            infoHash: hashOf(i),
+            behaviorHints: { filename: file },
+          })),
+        }),
+      mediafusion: () => Response.json({ streams: [] }),
+    },
+    held,
+  )
+  const listed = await refreshAddon(film, 'quality-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => c.filename)
+}
+
+test('German 720p comes before English 1080p when German is selected', async () => {
+  const order = await ranking(
+    [
+      { name: '1080p', title: 'Film 🇬🇧 👤 90', file: 'en-1080.mp4' },
+      { name: '720p', title: 'Film 🇩🇪 👤 3', file: 'de-720.mp4' },
+    ],
+    { ...pt, requestedAudio: 'de', browser: true },
+  )
+  expect(order).toEqual(['de-720.mp4', 'en-1080.mp4'])
+})
+
+const dolby = [
+  { name: '1080p', title: 'Film 🇩🇪 DD5.1 👤 40', file: 'de-1080-ac3.mkv' },
+  { name: '720p', title: 'Film 🇩🇪 AAC 👤 40', file: 'de-720.mp4' },
+  { name: '1080p', title: 'Film 🇩🇪 DTS-HD MA 👤 80', file: 'de-1080-dts.mkv' },
+]
+
+test('A browser that converts the audio and repackages MKV takes 1080p over direct 720p; one it cannot convert stays behind', async () => {
+  const converting = await ranking(dolby, {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+    capabilities: { repackage: ['mkv'], convertAudio: ['AC-3'] },
+  })
+  expect(converting).toEqual([
+    'de-1080-ac3.mkv',
+    'de-720.mp4',
+    'de-1080-dts.mkv',
+  ])
+  // An older browser says nothing it can do: the MP4 plays as it is.
+  const older = await ranking(dolby, {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+  })
+  expect(older[0]).toBe('de-720.mp4')
+})
+
+test('At equal quality, the file that plays as it is beats one the browser must convert, whatever the seeds', async () => {
+  const order = await ranking(
+    [
+      { name: '1080p', title: 'Film 🇩🇪 DD5.1 👤 500', file: 'de-ac3.mkv' },
+      { name: '1080p', title: 'Film 🇩🇪 AAC 👤 2', file: 'de-aac.mp4' },
+    ],
+    {
+      ...pt,
+      requestedAudio: 'de',
+      browser: true,
+      capabilities: { repackage: ['mkv'], convertAudio: ['AC-3'] },
+    },
+  )
+  expect(order).toEqual(['de-aac.mp4', 'de-ac3.mkv'])
+})
+
+/** What the device observed of the i-th stream of `ranking`. */
+const observedAt = (
+  seen: Record<number, { throughput?: number; peers?: number }>,
+) =>
+  new Map(
+    Object.entries(seen).map(([i, value]) => [
+      playbackFile({ hash: hashOf(Number(i)) }),
+      value,
+    ]),
+  )
+const german = { ...pt, requestedAudio: 'de', browser: true }
+
+test('Peers the device reached and the throughput it saw come before the seeds an addon advertises', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'no-peers.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 4', file: 'few-seeds.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 50', file: 'unknown.mp4' },
+  ]
+  // Without anything observed, the seeds decide.
+  expect(await ranking(streams, german)).toEqual([
+    'no-peers.mp4',
+    'unknown.mp4',
+    'few-seeds.mp4',
+  ])
+  const observed = observedAt({
+    0: { peers: 0 },
+    1: { peers: 3, throughput: 900_000 },
+  })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'few-seeds.mp4',
+    'unknown.mp4',
+    'no-peers.mp4',
+  ])
+})
+
+test('What the device saw beats what Real-Debrid already holds; the cache only breaks a tie (#2567)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 90', file: 'held.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 10', file: 'faster.mp4' },
+  ]
+  const held = [hashOf(0)]
+  const faster = observedAt({
+    0: { throughput: 700_000, peers: 4 },
+    1: { throughput: 1_500_000, peers: 4 },
+  })
+  expect(await ranking(streams, { ...german, observed: faster }, held)).toEqual(
+    ['faster.mp4', 'held.mp4'],
+  )
+  // The same seen of both: the cache breaks the tie, before the seeds.
+  const even = observedAt({
+    0: { throughput: 900_000, peers: 4 },
+    1: { throughput: 900_000, peers: 4 },
+  })
+  expect(
+    await ranking(streams, { ...german, observed: even }, [hashOf(1)]),
+  ).toEqual(['faster.mp4', 'held.mp4'])
+})
+
+test('A 1080p the device cannot sustain gives way to 720p; a faster file wins a tie', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 300', file: 'slow-1080.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 90', file: 'slower-720.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 10', file: 'faster-720.mp4' },
+  ]
+  const observed = observedAt({
+    0: { throughput: 200_000, peers: 8 },
+    1: { throughput: 400_000 },
+    2: { throughput: 1_000_000 },
+  })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'faster-720.mp4',
+    'slower-720.mp4',
+    'slow-1080.mp4',
+  ])
+})
+
+test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby audio plays it as it is', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 90', file: 'hevc.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD5.1 👤 9', file: 'ac3.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc-720.mp4' },
+  ]
+  const phone = await ranking(streams, {
+    ...german,
+    capabilities: { video: ['H.264'] },
+  })
+  // Neither 1080p plays on it: HEVC it cannot decode, AC-3 it cannot convert.
+  expect(phone[0]).toBe('avc-720.mp4')
+  const desktop = await ranking(streams, {
+    ...german,
+    capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3'] },
+  })
+  expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
+})
+
+// Anonymous aggregates break the remaining ties (#2576).
+/** The order on a Casa with Real-Debrid when Torrentio and Brazuca each list
+ * their own streams, by file name. */
+async function acrossAddons(
+  streams: Partial<Record<'torrentio' | 'brazuca', Listed[]>>,
+  options: Parameters<typeof refreshAddon>[2],
+) {
+  forgetAddonAnswers()
+  let hash = 0
+  const listing = (listed: Listed[] = []) =>
+    Response.json({
+      streams: listed.map(({ name, title, file }) => ({
+        name,
+        title,
+        infoHash: hashOf(hash++),
+        behaviorHints: { filename: file },
+      })),
+    })
+  stub({
+    torrentio: () => listing(streams.torrentio),
+    brazuca: () => listing(streams.brazuca),
+    mediafusion: () => Response.json({ streams: [] }),
+  })
+  const listed = await refreshAddon(film, 'history-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => c.filename)
+}
+/** Brazuca's files played 19 times in 20 on phones on mobile data, and
+ * Torrentio's 10 in 20. */
+function brazucaPlaysBetter() {
+  const aggregates = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const [provider, played] of [
+    ['torrentio', 10],
+    ['brazuca', 19],
+  ] as const)
+    for (let i = 0; i < 20; i++)
+      aggregates.record({
+        provider,
+        route: 'debrid',
+        context,
+        played: i < played,
+        firstFrame: i < played ? 2000 : undefined,
+      })
+  return (route: 'debrid' | 'torrent') => aggregates.standing(context, route)
+}
+const twin = (file: string) => ({
+  name: '1080p',
+  title: 'Film 🇩🇪 👤 40',
+  file,
+})
+
+test('Between equivalent sources, the provider that played more often on comparable phones comes first, in either listing order', async () => {
+  const history = brazucaPlaysBetter()
+  const listed = { torrentio: [twin('t.mp4')], brazuca: [twin('b.mp4')] }
+  // Without aggregates, the addons' order.
+  expect(await acrossAddons(listed, german)).toEqual(['t.mp4', 'b.mp4'])
+  expect(await acrossAddons(listed, { ...german, history })).toEqual([
+    'b.mp4',
+    't.mp4',
+  ])
+  const reversed = { torrentio: [twin('b.mp4')], brazuca: [twin('t.mp4')] }
+  expect(await acrossAddons(reversed, { ...german, history })).toEqual([
+    't.mp4',
+    'b.mp4',
+  ])
+})
+
+test('A better history never beats language, what plays on the device, sustainability or quality', async () => {
+  const history = brazucaPlaysBetter()
+  const brazuca = [
+    { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'english.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'unplayable.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'slow.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 900', file: 'lower.mp4' },
+  ]
+  const slow = observedAt({ 3: { throughput: 100_000 } })
+  const order = await acrossAddons(
+    { torrentio: [twin('best.mp4')], brazuca },
+    { ...german, history, observed: slow },
+  )
+  expect(order[0]).toBe('best.mp4')
+  expect(order.indexOf('lower.mp4')).toBeLessThan(order.indexOf('slow.mp4'))
+})
+
+test('Without aggregates, or when reading them fails, ties keep the addons order', async () => {
+  const listed = { torrentio: [twin('t.mp4')], brazuca: [twin('b.mp4')] }
+  const failing = () => {
+    throw new Error('aggregates unavailable')
+  }
+  expect(await acrossAddons(listed, { ...german, history: failing })).toEqual([
+    't.mp4',
+    'b.mp4',
+  ])
+  const sparse = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (let i = 0; i < 5; i++)
+    sparse.record({
+      provider: 'brazuca',
+      route: 'debrid',
+      context,
+      played: true,
+      firstFrame: 900,
+    })
+  expect(
+    await acrossAddons(listed, {
+      ...german,
+      history: (route) => sparse.standing(context, route),
+    }),
+  ).toEqual(['t.mp4', 'b.mp4'])
+})
+
+// Independent sources beside the Casa's debrid (#2578).
+/** Torrentio and Brazuca on each route: on `better`, Brazuca's and
+ * Torrentio's files played 19 times in 20; on the other, 8. */
+function routeHistory(better: 'debrid' | 'torrent', only?: 'debrid') {
+  const aggregates = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const route of ['debrid', 'torrent'] as const) {
+    if (only && route !== only) continue
+    const played = route === better ? 19 : 8
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context,
+          played: i < played,
+          firstFrame: i < played ? 2000 : undefined,
+        })
+  }
+  return (route: 'debrid' | 'torrent') => aggregates.standing(context, route)
+}
+/** Each listed file and the route it ranks by. */
+async function routes(
+  options: Parameters<typeof refreshAddon>[2],
+  held: string[] = [],
+) {
+  forgetAddonAnswers()
+  stub(
+    {
+      torrentio: () =>
+        Response.json({
+          streams: [twin('t.mp4')].map(({ name, title, file }) => ({
+            name,
+            title,
+            infoHash: hashOf(0),
+            behaviorHints: { filename: file },
+          })),
+        }),
+      mediafusion: () => Response.json({ streams: [] }),
+    },
+    held,
+  )
+  const listed = await refreshAddon(film, 'route-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => [c.filename, c.route ?? 'debrid'])
+}
+
+test('A file the device also plays itself goes by the route that played better on comparable devices, and only when both routes have plays (#2578)', async () => {
+  const itself = { ...german, independent: () => true }
+  // Its own peers played better: the device gets them.
+  expect(await routes({ ...itself, history: routeHistory('torrent') })).toEqual(
+    [['t.mp4', 'torrent']],
+  )
+  // The debrid played better, or the device cannot play it itself.
+  expect(await routes({ ...itself, history: routeHistory('debrid') })).toEqual([
+    ['t.mp4', 'debrid'],
+  ])
+  expect(await routes({ ...german, history: routeHistory('torrent') })).toEqual(
+    [['t.mp4', 'debrid']],
+  )
+  // A route nobody played is not worse than one with plays, and no route
+  // wins a tie by itself (#2567): only what Real-Debrid already holds breaks
+  // it; else the device's own peers, which need nothing fetched first.
+  const debridOnly = routeHistory('debrid', 'debrid')
+  expect(await routes({ ...itself, history: debridOnly })).toEqual([
+    ['t.mp4', 'torrent'],
+  ])
+  expect(await routes(itself)).toEqual([['t.mp4', 'torrent']])
+  expect(await routes(itself, [hashOf(0)])).toEqual([['t.mp4', 'debrid']])
+})
+
+/** Real-Debrid lists one file of `hash` and never finishes fetching it. */
+function stillFetching(hash: string) {
+  const addon = stremioAddon('torrentio', 'https://torrentio.example/', {})
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.example')
+      return Response.json({
+        streams: [{ name: '1080p', infoHash: hash, title: 'Film 🇧🇷' }],
+      })
+    if (url.pathname.endsWith('/torrents')) return Response.json([])
+    if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'P1' })
+    return Response.json({
+      status: 'downloading',
+      files: [{ id: 1, path: '/film.mp4', selected: 1 }],
+      links: [],
+    })
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  return addon
+}
+
+test('While Real-Debrid still fetches a file, a device that plays it itself gets it from its peers; another waits (#2578)', async () => {
+  const hash = 'e'.repeat(40)
+  const step = { ...pt, step: true, failedFiles: new Set<string>() }
+  const play = async (options: Parameters<typeof resolveAddon>[2]) => {
+    let settled = false
+    const resolved = resolveAddon(film, 'fetching', options, allow, [
+      stillFetching(hash),
+    ]).finally(() => {
+      settled = true
+    })
+    // The clock moves only once the resolver waits on it between two checks
+    // of the job: never ahead of the work in between.
+    while (!settled) {
+      await vi.waitFor(() => {
+        if (!settled && vi.getTimerCount() === 0) throw new Error('working')
+      })
+      await vi.runOnlyPendingTimersAsync()
+    }
+    return resolved
+  }
+  expect(await play({ ...step, independent: () => true })).toMatchObject({
+    independent: { hash, next: 1 },
+    next: 1,
+    remaining: 0,
+  })
+  expect(await play(step)).toMatchObject({
+    advance: { next: 1, reason: 'preparing' },
+  })
+})

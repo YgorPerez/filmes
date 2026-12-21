@@ -1,0 +1,222 @@
+// How often each provider's sources played, and how soon, on comparable
+// devices and networks (#2576): the last tie-break of source ranking, after
+// language, feasibility, sustainability and quality.
+//
+// Only counts and timing sums are kept, per provider, route, coarse device
+// class, network type and UTC day. No play, title, link, file, address,
+// account, Casa, profile or device is ever stored. The counts live in memory:
+// a restart forgets them and ranking is neutral until enough plays come back.
+
+import {
+  DEVICE_CLASSES,
+  NETWORK_TYPES,
+  PLAYBACK_ROUTES,
+  type PlaybackContext,
+  type PlaybackRoute,
+} from '@filmes/finder/playback-outcome'
+import { object } from '#/platform/is-object'
+
+export type { PlaybackContext, PlaybackRoute }
+
+type PlaybackOutcome = {
+  /** The addon that lists the file. */
+  provider: string
+  route: PlaybackRoute
+  context: PlaybackContext
+  /** Whether a first frame came. */
+  played: boolean
+  /** Milliseconds from the attempt to the first frame. */
+  firstFrame?: number
+}
+
+/** Plays further back than this no longer count. */
+const RECENT_DAYS = 14
+/** Attempts a provider needs in the window, on comparable devices and
+ * networks, before its success rate counts; fewer is sparse and neutral. */
+const MIN_ATTEMPTS = 20
+/** First frames a provider needs before its timing counts. */
+const MIN_FRAMES = 10
+/** Success rates closer than this are the same. */
+const RATE_STEP = 0.05
+/** First frames closer than this are the same. */
+const TIME_STEP = 500
+/** Distinct providers kept: a report from any more is dropped. */
+const MAX_PROVIDERS = 16
+const MAX_FIRST_FRAME = 120_000
+const DAY = 86_400_000
+
+const DEVICES: readonly string[] = DEVICE_CLASSES
+const NETWORKS: readonly string[] = NETWORK_TYPES
+const ROUTES: readonly string[] = PLAYBACK_ROUTES
+
+/** The device class and network type a client sent, or none when either is
+ * missing or outside the coarse categories. */
+export function playbackContextOf(value: unknown): PlaybackContext | undefined {
+  if (!object(value)) return undefined
+  const { device, network } = value
+  if (typeof device !== 'string' || !DEVICES.includes(device)) return undefined
+  if (typeof network !== 'string' || !NETWORKS.includes(network))
+    return undefined
+  return { device, network } as PlaybackContext
+}
+
+/** A client's report of one attempt, or none when anything in it is out of
+ * bounds. */
+export function playbackOutcomeOf(value: unknown): PlaybackOutcome | undefined {
+  if (!object(value)) return undefined
+  const { provider, route, played, firstFrame } = value
+  const context = playbackContextOf(value.context)
+  if (
+    !context ||
+    typeof provider !== 'string' ||
+    !/^[a-z][a-z0-9-]{0,23}$/.test(provider) ||
+    typeof route !== 'string' ||
+    !ROUTES.includes(route) ||
+    typeof played !== 'boolean'
+  )
+    return undefined
+  if (!played)
+    return {
+      provider,
+      route: route as PlaybackRoute,
+      context,
+      played,
+      firstFrame: undefined,
+    }
+  if (
+    typeof firstFrame !== 'number' ||
+    !Number.isFinite(firstFrame) ||
+    firstFrame < 0 ||
+    firstFrame > MAX_FIRST_FRAME
+  )
+    return undefined
+  return {
+    provider,
+    route: route as PlaybackRoute,
+    context,
+    played,
+    firstFrame: Math.round(firstFrame),
+  }
+}
+
+type Counts = { attempts: number; played: number; firstFrameTotal: number }
+type Row = Counts & {
+  provider: string
+  route: PlaybackRoute
+  device: PlaybackContext['device']
+  network: PlaybackContext['network']
+  day: number
+}
+
+/** The ranking key of a provider: success rate, then time to first frame,
+ * lower first. `[0, 0]` for every provider is neutral. */
+export type Standing = (provider: string) => readonly [number, number]
+const NEUTRAL: Standing = () => [0, 0]
+
+const rate = (c: Counts) => Math.round(c.played / c.attempts / RATE_STEP)
+const firstFrame = (c: Counts) =>
+  Math.round(c.firstFrameTotal / c.played / TIME_STEP)
+
+function sum(rows: Iterable<Counts>) {
+  const total = { attempts: 0, played: 0, firstFrameTotal: 0 }
+  for (const row of rows) {
+    total.attempts += row.attempts
+    total.played += row.played
+    total.firstFrameTotal += row.firstFrameTotal
+  }
+  return total
+}
+
+/** Counts one attempt in today's row, unless it would add a provider past
+ * `MAX_PROVIDERS`. */
+function count(
+  rows: Map<string, Row>,
+  day: number,
+  { provider, route, context, played, firstFrame }: PlaybackOutcome,
+) {
+  const { device, network } = context
+  const key = [provider, route, device, network, day].join(' ')
+  let row = rows.get(key)
+  if (!row) {
+    const providers = new Set([...rows.values()].map((r) => r.provider))
+    if (!providers.has(provider) && providers.size >= MAX_PROVIDERS) return
+    const empty = { attempts: 0, played: 0, firstFrameTotal: 0 }
+    row = { provider, route, device, network, day, ...empty }
+    rows.set(key, row)
+  }
+  row.attempts++
+  if (played) {
+    row.played++
+    row.firstFrameTotal += firstFrame ?? 0
+  }
+}
+
+/** Each provider's totals on this route, device class and network type. */
+function comparable(
+  rows: Iterable<Row>,
+  { device, network }: PlaybackContext,
+  route: PlaybackRoute,
+) {
+  const byProvider = new Map<string, Row[]>()
+  for (const row of rows)
+    if (row.route === route && row.device === device && row.network === network)
+      byProvider.set(row.provider, [
+        ...(byProvider.get(row.provider) ?? []),
+        row,
+      ])
+  return [...byProvider].map(
+    ([provider, list]) => [provider, sum(list)] as const,
+  )
+}
+
+/** How the providers compare on this device class and network type. With
+ * fewer than two providers past `MIN_ATTEMPTS`, all are neutral; a sparse
+ * one sits where the comparable providers do together. */
+function compare(
+  rows: Iterable<Row>,
+  context: PlaybackContext,
+  route: PlaybackRoute,
+): Standing {
+  const enough = comparable(rows, context, route).filter(
+    ([, c]) => c.attempts >= MIN_ATTEMPTS,
+  )
+  if (enough.length < 2) return NEUTRAL
+  const pooled = sum(enough.map(([, c]) => c))
+  const pooledRate = rate(pooled)
+  const pooledFrame = pooled.played >= MIN_FRAMES ? firstFrame(pooled) : 0
+  const known = new Map(enough)
+  return (provider) => {
+    const counts = known.get(provider)
+    if (!counts) return [-pooledRate, pooledFrame]
+    return [
+      -rate(counts),
+      counts.played >= MIN_FRAMES ? firstFrame(counts) : pooledFrame,
+    ]
+  }
+}
+
+export function playbackAggregates(now: () => number = Date.now) {
+  const rows = new Map<string, Row>()
+  const today = () => Math.floor(now() / DAY)
+  function recent() {
+    const oldest = today() - RECENT_DAYS + 1
+    for (const [key, row] of rows) if (row.day < oldest) rows.delete(key)
+    return rows
+  }
+  return {
+    record: (outcome: PlaybackOutcome) => count(recent(), today(), outcome),
+    standing: (context: PlaybackContext, route: PlaybackRoute) =>
+      compare(recent().values(), context, route),
+    /** Every count kept, for inspection. */
+    snapshot: (): Row[] => [...recent().values()].map((r) => ({ ...r })),
+    forget: () => rows.clear(),
+  }
+}
+
+/** The server's aggregates. */
+export const aggregates = playbackAggregates()
+
+/** Forgets every count: for tests. */
+export function forgetPlaybackAggregates() {
+  aggregates.forget()
+}

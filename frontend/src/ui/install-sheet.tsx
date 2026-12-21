@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { ApkLink, useStableApk } from './finder-apk'
 import { AppLink } from './ds/button'
 import {
   lazy,
@@ -45,7 +45,6 @@ function useInstall(): {
   return { path, start, sheet }
 }
 
-const apk = '/android/estavel/Finder.apk'
 const dismissed = 'finder.android.dismissed'
 
 const subscribe = (refresh: () => void) => subscribeEdits(refresh, dismissed)
@@ -56,29 +55,6 @@ function blocked() {
   } catch {
     return true
   }
-}
-
-function useStableApk() {
-  return useQuery({
-    queryKey: [apk],
-    retry: false,
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: async ({ signal }) => {
-      const response = await fetch(apk, {
-        method: 'HEAD',
-        redirect: 'error',
-        cache: 'no-store',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      }).catch(() => null)
-      return (
-        response?.status === 200 &&
-        response.headers.get('content-type')?.split(';')[0] ===
-          'application/vnd.android.package-archive' &&
-        Number(response.headers.get('content-length')) > 0
-      )
-    },
-  })
 }
 
 function AndroidInstall({
@@ -102,16 +78,13 @@ function AndroidInstall({
           Android.
         </p>
       )}
-      <a
-        href={apk}
-        download
-        className={buttonClass({ variant: 'secondary' })}
+      <ApkLink
         onClick={(event) => {
           if (migration && hasPendingEdits()) event.preventDefault()
         }}
       >
         Baixar o Finder para Android
-      </a>
+      </ApkLink>
       {dismissible && (
         <button
           type="button"

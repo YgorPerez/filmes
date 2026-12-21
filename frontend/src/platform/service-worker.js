@@ -74,6 +74,10 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET') return
+  if (url.origin === self.location.origin && TORRENT.test(url.pathname)) {
+    event.respondWith(torrentFile(event, url))
+    return
+  }
   const video = videos.get(event.clientId)
   if (
     video &&
@@ -379,4 +383,83 @@ async function videoRange(request, video) {
   } catch {
     return response
   }
+}
+
+// A torrent the page plays itself (#2573): WebTorrent's server in that tab
+// answers its file, and only that tab is asked. The page stops the peers;
+// nothing here outlives the request.
+const TORRENT = /^\/webtorrent\//u
+let torrentCancels = false
+function torrentHead(tab, request) {
+  const { port1, port2 } = new MessageChannel()
+  return new Promise((done) => {
+    const quiet = setTimeout(() => done([null, port1]), 5000)
+    port1.onmessage = ({ data }) => {
+      clearTimeout(quiet)
+      done([data, port1])
+    }
+    tab.postMessage(
+      {
+        type: 'webtorrent',
+        url: request.url,
+        method: request.method,
+        headers: Object.fromEntries(request.headers),
+        scope: self.registration.scope,
+        destination: request.destination,
+      },
+      [port2],
+    )
+  })
+}
+async function torrentFile({ request, clientId }, url) {
+  if (url.pathname === '/webtorrent/keepalive/') return new Response()
+  if (url.pathname === '/webtorrent/cancel/')
+    return new Response(
+      new ReadableStream({
+        cancel() {
+          torrentCancels = true
+        },
+      }),
+    )
+  const tab = clientId ? await self.clients.get(clientId) : undefined
+  if (!tab) return new Response(null, { status: 404 })
+  const [head, port] = await torrentHead(tab, request)
+  if (!head) return new Response(null, { status: 504 })
+  let idle
+  function stop() {
+    port.postMessage(false)
+    clearTimeout(idle)
+    port.onmessage = null
+  }
+  if (head.body !== 'STREAM') {
+    stop()
+    return new Response(head.body, head)
+  }
+  return new Response(
+    new ReadableStream({
+      pull(controller) {
+        return new Promise((done) => {
+          port.onmessage = ({ data }) => {
+            if (data) controller.enqueue(data)
+            else {
+              stop()
+              controller.close()
+            }
+            done()
+          }
+          // Without stream cancellation, a read nobody pulls ends after 5 s.
+          if (!torrentCancels) {
+            clearTimeout(idle)
+            idle = setTimeout(() => {
+              stop()
+              done()
+            }, 5000)
+          }
+          port.postMessage(true)
+        })
+      },
+      cancel: stop,
+    }),
+    head,
+  )
 }

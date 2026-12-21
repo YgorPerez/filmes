@@ -1,10 +1,14 @@
 import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
-import { progress, tvPosition, pairTv } from '@filmes/engine'
+import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
+import {
+  aggregates,
+  forgetPlaybackAggregates,
+} from '../../server/playback-aggregates'
 import {
   forgetSubtitles,
   keepSubtitle,
@@ -38,6 +42,7 @@ import {
 } from '../../test/finder'
 import { tvPairing, tvRequest } from './households'
 import { closeFingerprints } from '../../server/fingerprints'
+import { processSignaling } from '../../server/signaling'
 import { fingerprints, uploaded } from '../../test/fingerprints'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -770,7 +775,7 @@ test('offline playback requires a current device and membership and validates th
 /** Torrentio lists one torrent; the other addons are down, and the list
  * still comes. */
 const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
-function addonReply(url: URL, filename?: string) {
+function addonReply(url: URL, filename?: string, extra: object[] = []) {
   return url.host === 'torrentio.strem.fun'
     ? Response.json({
         streams: [
@@ -781,6 +786,7 @@ function addonReply(url: URL, filename?: string) {
             sources: ['tracker:' + addonTracker, 'dht:' + 'a'.repeat(40)],
             behaviorHints: filename ? { filename } : undefined,
           },
+          ...extra,
         ],
       })
     : new Response(null, { status: 503 })
@@ -806,7 +812,7 @@ function torrentInfoReply(ready: boolean) {
   })
 }
 
-function stubRealDebrid(key: string, filename?: string) {
+function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
   const calls: string[] = []
   const account = {
     valid: false,
@@ -821,7 +827,7 @@ function stubRealDebrid(key: string, filename?: string) {
     expect(url.href).not.toContain(key)
     if (url.host !== 'api.real-debrid.com') {
       addonHeaders ??= init.headers
-      return addonReply(url, filename)
+      return addonReply(url, filename, extra)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     const about = accountReply(url, account.valid)
@@ -874,6 +880,340 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   expect(warn.mock.calls).toEqual([
     ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
   ])
+})
+
+test.each([
+  ['provider_denied', () => new Response(null, { status: 403 })],
+  ['invalid_key', () => new Response(null, { status: 401 })],
+  [
+    'provider_unavailable',
+    () => Response.json({ error_code: 25 }, { status: 400 }),
+  ],
+] as const)(
+  'with Real-Debrid %s, a device that plays on its own gets the authorized torrent and legacy clients keep the refusal (#2568)',
+  async (error, reject) => {
+    const { post, engine } = personalPlayback(useFixture())
+    const key = 'independent-' + error
+    const { household } = playback
+    await saveDebrid(engine, 'real-debrid', key)
+    const { account } = stubRealDebrid(key)
+    account.valid = true
+    await post('verificar', { household, enabled: true })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    account.reject = reject
+    const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+    const legacy = await post('resolver', request)
+    expect(legacy.status).toBe(502)
+    expect(await legacy.json()).toEqual({ error })
+    const device = await post('resolver', { ...request, torrents: true })
+    expect(device.status).toBe(200)
+    const played = await device.text()
+    expect(played).not.toContain(key)
+    expect(JSON.parse(played)).toEqual({
+      torrent: {
+        infoHash: 'a'.repeat(40),
+        fileIdx: 1,
+        trackers: [addonTracker],
+      },
+      next: 1,
+      audio: ['en'],
+    })
+    // A browser that understands independent sources gets them to hand off,
+    // told the Casa's service is why.
+    const browser = await post('resolver', {
+      ...request,
+      browser: true,
+      independent: true,
+    })
+    expect(browser.status).toBe(422)
+    expect(await browser.json()).toMatchObject({
+      error: 'torrent_only',
+      debrid: error,
+      torrents: [{ next: 1 }],
+    })
+  },
+)
+
+test('a file the player blocked never returns through an independent source, with or without Real-Debrid (#2568)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'independent-blocked'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+  }
+  const first = await post('resolver', { ...request, failedFiles: [] })
+  const { fileId } = (await first.json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  // Without Real-Debrid: the torrent path honours the block.
+  const plain = await post('resolver', { ...request, blocked: [fileId] })
+  expect(plain.status).toBe(404)
+  // With Real-Debrid refusing the account, the same block holds.
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  account.reject = () => new Response(null, { status: 403 })
+  const denied = await post('resolver', { ...request, blocked: [fileId] })
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).toEqual({ error: 'no_source' })
+  // A child who may not see the title gets no independent source either.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const child = await api('resolver', deviceToken, {
+    ...request,
+    film: 'tt9000401',
+    attendees: ['bruno', 'teo'],
+  })
+  expect(child.status).toBe(403)
+  expect(await child.json()).toEqual({ error: 'age_rating' })
+})
+
+test('an independent source keeps the requested language over quality and never substitutes another (#2568)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'independent-language'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const german = 'b'.repeat(40)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: german,
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.🇩🇪.mkv' },
+    },
+  ])
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  account.reject = () => new Response(null, { status: 403 })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  }
+  const played = await post('resolver', { ...request, audio: 'de' })
+  expect(await played.json()).toMatchObject({
+    torrent: { infoHash: german },
+    audio: ['de'],
+    // What a listing says of the audio is advertised, not a verified track.
+    sourceDetails: [
+      { resolution: 720, audio: ['de'], audioEvidence: 'advertised' },
+      { resolution: 1080, audio: ['en'], audioEvidence: 'advertised' },
+    ],
+  })
+  // An explicit German pick never falls to the English file.
+  const explicit = await post('resolver', {
+    ...request,
+    audio: 'en',
+    requestedAudio: 'de',
+    failedFiles: [],
+  })
+  expect(await explicit.json()).toMatchObject({ torrent: { infoHash: german } })
+  const missing = await post('resolver', {
+    ...request,
+    requestedAudio: 'it',
+    failedFiles: [],
+  })
+  expect(missing.status).toBe(404)
+})
+
+test('a browser says what it converts and what it saw, and the resolver ranks by sustainable quality (#2575)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'sustainable-quality'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.DD5.1.🇩🇪.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.AAC.🇩🇪.mp4' },
+    },
+  ])
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    sources: true,
+    refresh: true,
+    requestedAudio: 'de',
+  }
+  const heights = async (extra: object) => {
+    const answer = await post('resolver', { ...request, ...extra })
+    expect(answer.status).toBe(200)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { resolution: number; fileId: string }[]
+    }
+    return sourceDetails
+  }
+  // An older browser: the MP4 plays as it is, the MKV does not.
+  expect((await heights({})).map((d) => d.resolution)).toEqual([720, 1080])
+  const capabilities = { repackage: ['mkv'], convertAudio: ['AC-3'] }
+  const converting = await heights({ capabilities })
+  expect(converting.map((d) => d.resolution)).toEqual([1080, 720])
+  // The 1080p came too slowly on this device: the 720p goes first.
+  const observed = { [converting[0].fileId]: { throughput: 100_000 } }
+  expect(
+    (await heights({ capabilities, observed })).map((d) => d.resolution),
+  ).toEqual([720, 1080])
+  // Anything malformed is ignored, as an older client.
+  const malformed = await heights({
+    capabilities: { repackage: 'mkv' },
+    observed: { 'not-a-file': { throughput: -1 } },
+  })
+  expect(malformed.map((d) => d.resolution)).toEqual([720, 1080])
+})
+
+/** Real-Debrid holds nothing and Torrentio and Brazuca each list one 1080p
+ * file of the film, alike in all but the addon. */
+function equivalentAddons(key: string) {
+  const listing = (hash: string, file: string) =>
+    Response.json({
+      streams: [
+        {
+          name: '1080p',
+          title: 'Film 👤 40',
+          infoHash: hash.repeat(40),
+          behaviorHints: { filename: file },
+        },
+      ],
+    })
+  forgetAddonAnswers()
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.strem.fun') return listing('c', 'Film.T.mp4')
+    if (url.host.endsWith('baby-beamup.club')) return listing('d', 'Film.B.mp4')
+    if (url.host !== 'api.real-debrid.com')
+      return new Response(null, { status: 503 })
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    return accountReply(url, true) ?? new Response(null, { status: 404 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
+
+const phoneOnData = { device: 'phone', network: 'cellular' }
+
+/** A browser on a Casa with Real-Debrid where Torrentio and Brazuca list
+ * equivalent files: the order of their providers, and its reports. */
+async function aggregatePlayback(fixture: ReturnType<typeof useFixture>) {
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'aggregates-real-debrid'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  equivalentAddons(key)
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  await post('verificar', { household, enabled: true })
+  const target = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const providers = async (extra: object = {}) => {
+    const answer = await post('resolver', {
+      ...target,
+      browser: true,
+      sources: true,
+      refresh: true,
+      ...extra,
+    })
+    expect(answer.status).toBe(200)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { addons: string[] }[]
+    }
+    return sourceDetails.map((d) => d.addons[0])
+  }
+  /** 20 attempts each on a phone on mobile data: Torrentio played 8,
+   * Brazuca 19. */
+  const reportPlays = async () => {
+    const report = (provider: string, played: boolean) =>
+      post('desfecho', {
+        ...target,
+        provider,
+        route: 'debrid',
+        context: phoneOnData,
+        played,
+        firstFrame: played ? 1800 : undefined,
+      })
+    for (let i = 0; i < 20; i++) {
+      expect((await report('torrentio', i < 8)).status).toBe(204)
+      expect((await report('brazuca', i < 19)).status).toBe(204)
+    }
+  }
+  return { post, target, providers, reportPlays }
+}
+
+test('equivalent sources follow how each provider played on comparable devices (#2576)', async () => {
+  const { providers, reportPlays } = await aggregatePlayback(useFixture())
+  const phone = { context: phoneOnData }
+  // No counts yet: the addons' order.
+  expect(await providers(phone)).toEqual(['torrentio', 'brazuca'])
+  await reportPlays()
+  expect(await providers(phone)).toEqual(['brazuca', 'torrentio'])
+  // Another network, or a client that says nothing: neutral.
+  const wifi = { device: 'phone', network: 'wifi' }
+  expect(await providers({ context: wifi })).toEqual(['torrentio', 'brazuca'])
+  expect(await providers()).toEqual(['torrentio', 'brazuca'])
+})
+
+test('a play report keeps only anonymous counts, and one out of the coarse categories counts nothing (#2576)', async () => {
+  const { post, target, reportPlays } = await aggregatePlayback(useFixture())
+  await reportPlays()
+  // Only counts by provider, route, device class, network and day are kept.
+  const kept = JSON.stringify(aggregates.snapshot())
+  for (const secret of [...Object.values(target).flat(), 'c'.repeat(40)])
+    expect(kept).not.toContain(secret)
+  expect(kept).not.toContain('Film.B')
+  expect(aggregates.snapshot().map((r) => Object.keys(r).sort())[0]).toEqual([
+    'attempts',
+    'day',
+    'device',
+    'firstFrameTotal',
+    'network',
+    'played',
+    'provider',
+    'route',
+  ])
+  const wrong = await post('desfecho', {
+    ...target,
+    provider: 'https://torrentio.strem.fun/key',
+    route: 'debrid',
+    context: phoneOnData,
+    played: true,
+    firstFrame: 1,
+  })
+  expect(wrong.status).toBe(400)
+  expect(JSON.stringify(aggregates.snapshot())).toBe(kept)
+})
+
+test('a paired device reports how a source played into the same anonymous counts (#2576)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  const answer = await api('desfecho', deviceToken, {
+    provider: 'torrentio',
+    route: 'torrent',
+    context: { device: 'tv', network: 'wired' },
+    played: false,
+  })
+  expect(answer.status).toBe(204)
+  expect(aggregates.snapshot()).toMatchObject([
+    { provider: 'torrentio', device: 'tv', attempts: 1, played: 0 },
+  ])
+  expect((await api('desfecho', 'not-a-token', {})).status).toBe(401)
+  // A token of the right shape that no device holds counts nothing.
+  const unknown = 'casa.' + 'x'.repeat(43)
+  expect((await api('desfecho', unknown, {})).status).not.toBe(204)
+  expect(aggregates.snapshot()[0].attempts).toBe(1)
 })
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
@@ -979,6 +1319,247 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   const device = await post('resolver', request)
   expect(await device.json()).not.toHaveProperty('remux')
 })
+
+/** 20 plays per provider and route on phones on mobile data: files played
+ * through the device's own peers 19 times, through the debrid 8. */
+function peersPlayBetter() {
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  for (const [route, played] of [
+    ['debrid', 8],
+    ['torrent', 19],
+  ] as const)
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context: { device: 'phone', network: 'cellular' },
+          played: i < played,
+          firstFrame: i < played ? 1800 : undefined,
+        })
+}
+
+test('with Real-Debrid on, a device that plays the torrent itself gets it when its peers played better on comparable devices or nothing tells the routes apart; others keep Real-Debrid (#2578, #2567)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'independent-beside-debrid'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.mp4')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  peersPlayBetter()
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    context: phoneOnData,
+    failedFiles: [],
+    step: true,
+  }
+  const native = await post('resolver', { ...request, torrents: true })
+  const played = await native.text()
+  expect(played).not.toContain(key)
+  expect(JSON.parse(played)).toMatchObject({
+    torrent: { infoHash: 'a'.repeat(40), trackers: [addonTracker] },
+    next: 1,
+    remaining: 0,
+  })
+  expect(JSON.parse(played)).not.toHaveProperty('url')
+  // A client that plays no torrent keeps the Casa's debrid.
+  expect(await (await post('resolver', request)).json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+    next: 1,
+  })
+  // One that says nothing of its device has no history to compare: neither
+  // route wins the tie by itself, and a file Real-Debrid does not hold yet
+  // goes by the device's own peers (#2567).
+  expect(
+    await (
+      await post('resolver', { ...request, torrents: true, context: undefined })
+    ).json(),
+  ).toMatchObject({ torrent: { infoHash: 'a'.repeat(40) }, next: 1 })
+  // A browser whose WebRTC peers cannot reach the torrent keeps it too.
+  const browser = await post('resolver', {
+    ...request,
+    browser: true,
+    independent: true,
+    webTorrents: true,
+  })
+  expect(await browser.json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+  })
+  // Who watches is checked on this route as well.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const child = await api('resolver', deviceToken, {
+    ...request,
+    torrents: true,
+    film: 'tt9000401',
+    attendees: ['bruno', 'teo'],
+  })
+  expect(child.status).toBe(403)
+  expect(await child.json()).toEqual({ error: 'age_rating' })
+})
+
+test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'web-torrents'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const webTracker = 'wss://tracker.webtorrent.dev/'
+  const webSeed = 'https://seed.example.org/files/'
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker, 'webseed:' + webSeed],
+    },
+  ])
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+  }
+  // An older browser still gets the list to hand off.
+  expect((await post('resolver', request)).status).toBe(422)
+  const web = await post('resolver', {
+    ...request,
+    webTorrents: true,
+    failedFiles: [],
+    step: true,
+  })
+  expect(web.status).toBe(200)
+  const played = (await web.json()) as { fileId: string }
+  expect(played).toMatchObject({
+    torrent: {
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      webTrackers: [webTracker],
+      webSeeds: [webSeed],
+    },
+    next: 2,
+    remaining: 0,
+  })
+  expect(played).not.toHaveProperty('torrent.trackers')
+  // The app's engine never gets a WebSocket tracker.
+  const native = await post('resolver', {
+    ...request,
+    torrents: true,
+    from: 1,
+  })
+  expect(await native.json()).toMatchObject({
+    torrent: { infoHash: 'b'.repeat(40), trackers: [] },
+  })
+  // Once its peers did not answer, the browser hands the title off.
+  for (const refused of [
+    { failedFiles: [played.fileId], step: true },
+    { blocked: [played.fileId] },
+  ]) {
+    const exhausted = await post('resolver', {
+      ...request,
+      webTorrents: true,
+      ...refused,
+    })
+    expect(exhausted.status).toBe(422)
+    expect(await exhausted.json()).toMatchObject({ error: 'torrent_only' })
+  }
+})
+
+test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'finder-tracker'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const hash = 'c'.repeat(40)
+  // A listing with no secure WebSocket tracker: no public peer of a page.
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio 720p',
+      infoHash: hash,
+      fileIdx: 0,
+      sources: ['tracker:udp://tracker.example.org:1337/announce'],
+    },
+  ])
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    webTorrents: true,
+    failedFiles: [],
+    step: true,
+  }
+  expect((await post('resolver', request)).status).toBe(422)
+
+  // Another Finder page holds it now, through the tracker.
+  const tracker = processSignaling()
+  const holder = trackerSocket(tracker.grant(hash))
+  tracker.open(holder)
+  tracker.message(
+    holder,
+    JSON.stringify({
+      action: 'announce',
+      info_hash: Buffer.from(hash, 'hex').toString('latin1'),
+      peer_id: '-WW0208-holderholder',
+      left: 0,
+    }),
+  )
+  onTestFinished(() => holder.close())
+  const web = await post('resolver', request)
+  expect(web.status).toBe(200)
+  const played = (await web.json()) as { torrent: { signal: string } }
+  expect(played).toMatchObject({
+    torrent: { infoHash: hash, webTrackers: [], webSeeds: [] },
+  })
+  // The grant lets this page into that swarm, and into no other.
+  const viewer = trackerSocket(played.torrent.signal)
+  tracker.open(viewer)
+  expect(viewer.closed).toBe(false)
+  tracker.message(
+    viewer,
+    JSON.stringify({
+      action: 'announce',
+      info_hash: Buffer.from('d'.repeat(40), 'hex').toString('latin1'),
+      peer_id: '-WW0208-viewerviewer',
+    }),
+  )
+  expect(viewer.closed).toBe(true)
+  // The app's engine gets no grant: it never speaks WebRTC.
+  const native = await post('resolver', {
+    ...request,
+    webTorrents: undefined,
+    torrents: true,
+  })
+  expect(await native.json()).not.toHaveProperty('torrent.signal')
+})
+
+/** A page's socket to the Finder's tracker with `grant`. */
+function trackerSocket(grant: string) {
+  const socket = {
+    id: crypto.randomUUID(),
+    closed: false,
+    request: new Request(
+      'https://finder.example/api/tv/sinal?acesso=' + grant,
+      {
+        headers: { origin: 'https://finder.example', host: 'finder.example' },
+      },
+    ),
+    send: () => undefined,
+    close() {
+      if (socket.closed) return
+      socket.closed = true
+      processSignaling().close(socket)
+    },
+  }
+  return socket
+}
 
 test('Finder validates the Casa key before enabling Torrentio and keeps the bearer off the addon and the player', async () => {
   const { post, engine } = personalPlayback(useFixture())

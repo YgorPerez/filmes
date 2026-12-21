@@ -102,6 +102,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private var written: Format? = null
     private var captionsOff = false
 
+    /** Legendas desligadas, as she left them in the browser (#2571), until she picks one. */
+    fun turnCaptionsOff() {
+        captionsOff = true
+        written = null
+    }
+
     fun remember(current: LivePlayer) {
         positionMs = current.currentPosition.toLong()
         playWhenReady = current.isPlaying

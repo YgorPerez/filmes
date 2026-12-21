@@ -18,6 +18,9 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
+import { capabilitiesOf, observedOf } from '../../server/sources'
+import { processSignaling } from '../../server/signaling'
+import { playbackHistory, recordOutcome } from './playback-history'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -221,6 +224,7 @@ import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
 import { TV_SOCIAL } from './finder-tv-social'
+import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
@@ -256,6 +260,7 @@ import {
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
+import { object } from './is-object'
 
 // Editing an open Session's request and Restrições on the web (#372, map #369): the page is the form filled with the
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
@@ -1715,6 +1720,7 @@ export function tvPairing(
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
+    handoffs: continuations(now),
     delivery: viewingGrants(secret ?? (() => ephemeral)),
     admin: administration(
       now,
@@ -1862,8 +1868,6 @@ function result(done: Outcome<unknown>) {
   }
 }
 
-const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const viewer = (v: unknown): v is TvViewer =>
   object(v) &&
   typeof v.person === 'string' &&
@@ -2268,6 +2272,24 @@ async function addonPlayback(
   if (resolved.advance) return response({ advance: resolved.advance }, 202)
   if ('error' in resolved)
     return addonFailure(resolved.error, resolved.tried, resolved)
+  if (resolved.independent)
+    return torrentAnswer(
+      engine,
+      request,
+      body,
+      {
+        selected: resolved.independent,
+        options: sourceOptions(body),
+        choices: resolved.choices,
+        title,
+        step: {
+          remaining: resolved.remaining,
+          skipped: resolved.skipped || undefined,
+          rejectedFiles: resolved.rejectedFiles,
+        },
+      },
+      check,
+    )
   const url = directLink(resolved.url, key)
   if (!url) return unavailableFile(resolved)
   const [extras, denied] = await Promise.all([
@@ -2289,6 +2311,50 @@ async function addonPlayback(
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
+  })
+}
+
+/** A torrent the device plays itself, and who watches checked again before
+ * the answer: on a Casa without debrid (#2568), or one of the Casa's addons
+ * ranked ahead of its debrid or ready while the debrid still fetches it
+ * (#2578). */
+async function torrentAnswer(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  {
+    selected,
+    options,
+    choices,
+    title,
+    step,
+  }: {
+    selected: Stream & { next: number }
+    options: ReturnType<typeof sourceOptions>
+    choices: Choice[]
+    title: string
+    step: { remaining?: number; skipped?: number; rejectedFiles?: string[] }
+  },
+  check: () => Promise<Response | null> = async () => null,
+) {
+  const [extras, denied] = await Promise.all([
+    episodeExtras(engine, request, body, torrentCredential),
+    check(),
+  ])
+  if (denied) return denied
+  return response({
+    ...step,
+    ...torrentDetails(
+      selected,
+      options,
+      body.title === true ? title : undefined,
+    ),
+    ...audioExtras(
+      extras,
+      request,
+      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
+    ),
+    ...playbackOptions(choices, body, selected.resolution),
   })
 }
 
@@ -2347,46 +2413,124 @@ function sourceOptions(body: Record<string, unknown>) {
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
     remux: body.remux === true,
-    torrents: body.torrents === true,
+    ...torrentReach(devicePlays(body)),
+    capabilities: capabilitiesOf(body.capabilities),
+    observed: observedOf(body.observed),
+    history: playbackHistory(body.context),
   }
 }
+
+/** What the asking device does with a torrent, as its client said once. */
+type DevicePlays = {
+  /** Its own torrent engine (the Android app): any torrent (`torrents`). */
+  engine: boolean
+  /** A browser whose WebRTC peers reach some torrents (`webTorrents`, #2573). */
+  peers: boolean
+  /** It takes a source independent of the Casa's debrid, playing it or
+   * handing off what it cannot (`independent`, #2568). */
+  independent: boolean
+}
+
+function devicePlays(body: Record<string, unknown>): DevicePlays {
+  const engine = body.torrents === true
+  return {
+    engine,
+    peers: body.webTorrents === true,
+    independent: engine || body.independent === true,
+  }
+}
+
+/** The ranking's view of a device's torrents: which it plays itself beside
+ * the Casa's debrid (#2578), any with its own engine, one its WebRTC peers
+ * reach in a browser that plays torrents. */
+function torrentReach(plays: DevicePlays) {
+  return {
+    torrents: plays.engine,
+    webTorrents: plays.peers,
+    independent: plays.engine
+      ? () => true
+      : plays.peers
+        ? webReachable
+        : undefined,
+  }
+}
+
+/** Failures of the Casa's debrid account as a whole, not of one file. */
+const DEBRID_WIDE = ['invalid_key', 'provider_denied', 'provider_unavailable']
+
+/** The same title through a source independent of the Casa's debrid (#2568),
+ * once the debrid refused the account as a whole: for a client that plays on
+ * its own (`torrents`) or hands off what it cannot (`independent`). Older
+ * clients keep the refusal. A file the debrid refused stays out, and who
+ * watches is checked again before the answer. */
+async function independentPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  viaDebrid: Response,
+  {
+    authorize,
+    refused,
+  }: {
+    authorize: () => Promise<Outcome<PlaybackCredential>>
+    refused: ReadonlyMap<string, string>
+  },
+) {
+  if (!devicePlays(body).independent) return null
+  const error = viaDebrid.headers.get('X-Finder-Error')
+  if (viaDebrid.status !== 502 || !error || !DEBRID_WIDE.includes(error))
+    return null
+  const access = await allowedPlayback(engine, request, authorize)
+  if (access instanceof Response) return access
+  const blocked = [
+    ...(strings(body.blocked) ? body.blocked : []),
+    ...[...refused].flatMap(([file, why]) =>
+      why === 'preparing' ? [] : [file],
+    ),
+  ]
+  return torrentPlayback(engine, request, { ...body, blocked }, error)
+}
+
 /** A Casa without Real-Debrid. A device with its own torrent engine (it says
  * `torrents`) gets the torrent to play, with the trackers that spare it the
- * DHT wait; any other gets the ranked torrents for "Trocar fonte" and the
- * hand-off to the app. */
+ * DHT wait; a browser that plays torrents itself (`webTorrents`, #2573) gets
+ * one with a secure WebSocket tracker, which reaches its WebRTC peers; any
+ * other, or that browser once none is left, gets the ranked torrents for
+ * "Trocar fonte" and the hand-off to the app. */
 async function torrentPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
+  debrid?: string,
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
   const options = sourceOptions(body)
   const found = await torrentSources(request, options)
   if (found.error !== undefined) return addonFailure(found.error)
+  const choices = options.blocked?.size
+    ? found.choices.filter((c) => !options.blocked?.has(playbackFile(c)))
+    : found.choices
   if (options.refresh)
-    return response(playbackOptions(found.choices, body, undefined))
-  if (!found.choices.length) return response({ error: 'no_source' }, 404)
-  if (!options.torrents) return torrentList(found.choices)
-  const eligible = found.choices.filter((c) =>
-    compatibleTorrent(c, request, options),
+    return response(playbackOptions(choices, body, undefined))
+  if (!choices.length) return response({ error: 'no_source' }, 404)
+  if (!options.torrents && !options.webTorrents)
+    return torrentList(choices, debrid)
+  const eligible = choices.filter(
+    (c) =>
+      (options.torrents || webReachable(c)) &&
+      compatibleTorrent(c, request, options),
   )
+  if (!options.torrents && !eligible.length) return torrentList(choices, debrid)
   preferFile(eligible, options.preferredFile, playbackFile)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
-  return response({
-    remaining: options.step ? remainingFiles(eligible) : undefined,
-    ...torrentDetails(
-      selected,
-      options,
-      body.title === true ? title : undefined,
-    ),
-    ...audioExtras(
-      await episodeExtras(engine, request, body, torrentCredential),
-      request,
-      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
-    ),
-    ...playbackOptions(found.choices, body, selected.resolution),
+  return torrentAnswer(engine, request, body, {
+    selected,
+    options,
+    choices,
+    title,
+    step: { remaining: options.step ? remainingFiles(eligible) : undefined },
   })
 }
 function torrentDetails(
@@ -2396,21 +2540,36 @@ function torrentDetails(
 ) {
   return {
     fileId: options.failedFiles && playbackFile(selected),
-    torrent: {
-      infoHash: selected.hash,
-      fileIdx: selected.index,
-      trackers: selected.trackers ?? [],
-    },
+    torrent: options.torrents
+      ? {
+          infoHash: selected.hash,
+          fileIdx: selected.index,
+          trackers: selected.trackers ?? [],
+        }
+      : {
+          infoHash: selected.hash,
+          fileIdx: selected.index,
+          webTrackers: selected.webTrackers ?? [],
+          webSeeds: selected.webSeeds ?? [],
+          // The page joins the Finder's own tracker with it (#2574).
+          signal: processSignaling().grant(selected.hash),
+        },
     next: selected.next,
     audio: selected.audio,
     title,
   }
 }
 
+/** A torrent a browser's WebRTC peers reach: one its listing names a
+ * secure WebSocket tracker for, or one other Finder pages hold now, found
+ * through the Finder's own tracker (#2574). */
+const webReachable = (c: Stream) =>
+  Boolean(c.webTrackers?.length) || processSignaling().peers(c.hash) > 0
+
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }
 
-function torrentList(choices: (Stream & { next: number })[]) {
+function torrentList(choices: (Stream & { next: number })[], debrid?: string) {
   const torrents = choices.map((c) => ({
     next: c.next,
     magnet: magnet(c),
@@ -2419,7 +2578,7 @@ function torrentList(choices: (Stream & { next: number })[]) {
     audio: c.audio,
     filename: c.filename,
   }))
-  return response({ error: 'torrent_only', torrents }, 422)
+  return response({ error: 'torrent_only', debrid, torrents }, 422)
 }
 const magnet = ({ hash, trackers = [] }: Stream) =>
   'magnet:?xt=urn:btih:' +
@@ -2585,6 +2744,30 @@ async function withFilm(
   return response({ ...found, details: playerFilm(page.output) })
 }
 
+/** The Casa's debrid, or an independent source once it refuses (#2568). */
+async function debridPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  key: string,
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+  recovery: PlaybackRecovery,
+) {
+  const viaDebrid = await addonPlayback(
+    engine,
+    request,
+    body,
+    key,
+    authorize,
+    recovery,
+  )
+  return (
+    (await independentPlayback(engine, request, body, viaDebrid, {
+      authorize,
+      refused: recovery.failures,
+    })) ?? viaDebrid
+  )
+}
 async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -2607,7 +2790,7 @@ async function sourceAnswer(
     return response(await playbackEpisodes(engine, request, access.output))
   if (dynamicSources())
     return access.output?.torrentio
-      ? addonPlayback(
+      ? debridPlayback(
           engine,
           request,
           body,
@@ -2873,6 +3056,8 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     hdr: stream.hdr,
     size: stream.size,
     audio: stream.audio,
+    // A listing names audio it advertises; only the device confirms a track.
+    audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
     seeds: stream.seeds,
@@ -3623,6 +3808,8 @@ const PERSONAL_PLAY: Readonly<
  * only for her own browser), and the ones `personalPlayback` answers on its own. */
 const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
   'verificar',
+  'continuar',
+  'desfecho',
   'posicao',
   'assistida',
   ...Object.keys(PERSONAL_PLAY).filter((action) => action !== 'transmitir'),
@@ -3630,14 +3817,105 @@ const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
 
 const personalAction = (action: string) => PERSONAL_ACTIONS.has(action)
 
+type Handoffs = ReturnType<typeof tvPairing>['handoffs']
+
+/** Continuar no app (#2571) from her own browser: bound to her profile in a Casa she can see. */
+async function ownHandoff(
+  engine: Engine,
+  body: Record<string, unknown>,
+  owner: Owner,
+  handoffs: Handoffs,
+) {
+  const place = readPlace(body)
+  const { household } = body
+  if (!place || !validId(household, /^[a-z0-9-]+$/)) return invalid()
+  const person = owner.person
+  const check = tvPosition(
+    { household },
+    [person],
+    place.film,
+    undefined,
+    undefined,
+    handoffTarget(place),
+  )
+  const allowed = await engine.run(check, { owner: person })
+  if (allowed.exitCode !== 0) return result(allowed)
+  return handoffs.issue({ household, person }, place)
+}
+
+/** The same from a Casa browser, for the profile that chose what it plays. */
+function sharedHandoff(
+  entry: SharedSession,
+  body: Record<string, unknown>,
+  { film, session, attendees }: NonNullable<ReturnType<typeof sharedSelection>>,
+) {
+  const place = readPlace(body)
+  if (!place || place.film !== film) return invalid()
+  const person = entry.groups.get(session)?.chooser ?? attendees[0]!
+  const { household } = entry.access
+  return pairing.handoffs.issue({ household, person }, place)
+}
+
+/** The Finder app takes a continuation once, on this device's Casa and the profile she
+ * confirmed, after her access to the title is read again. */
+async function takeHandoff(
+  request: Request,
+  engine: Engine,
+  exchange: ReturnType<typeof tvPairing>,
+  token: string,
+) {
+  const body: unknown = await request.json().catch(() => null)
+  if (!object(body) || typeof body.person !== 'string') return invalid()
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0) return result(roster)
+  const { person } = body
+  const binding = { household: roster.output.household, person }
+  return exchange.handoffs.take(body.handoff, binding, async (place) => {
+    const check = tvPosition(
+      token,
+      [person],
+      place.film,
+      undefined,
+      undefined,
+      handoffTarget(place),
+    )
+    const allowed = await engine.run(check)
+    if (allowed.exitCode === 0) return null
+    const { code, reason } = allowed.output.error
+    // Out of the Casa, or the Episode is gone: the device stays paired. A locked
+    // profile asks for its PIN, an unpaired device pairs again, as anywhere else.
+    return reason !== 'profile_locked' &&
+      ['invalid_usage', 'unknown_target'].includes(code)
+      ? response({ error: 'revoked' }, 403)
+      : result(allowed)
+  })
+}
+
+/** The personal actions that answer without a playback source: her account, and her place. */
+const PERSONAL_OWN = new Map<
+  string,
+  (
+    engine: Engine,
+    body: Record<string, unknown>,
+    owner: Owner,
+    handoffs: Handoffs,
+  ) => Promise<Response>
+>([
+  ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
+  ['continuar', ownHandoff],
+  ['desfecho', async (_, body) => recordOutcome(body)],
+])
+
 async function personalPlayback(
   engine: Engine,
   action: string,
   body: Record<string, unknown>,
   owner: Owner,
+  handoffs: Handoffs,
   signal?: AbortSignal,
 ) {
-  if (action === 'verificar') return accountStatus(engine, owner, body)
+  const own = PERSONAL_OWN.get(action)
+  if (own) return own(engine, body, owner, handoffs)
   const play = Object.hasOwn(PERSONAL_PLAY, action)
     ? PERSONAL_PLAY[action]
     : undefined
@@ -3730,7 +4008,14 @@ export async function tvRequest(
     if (!object(body)) return invalid()
     return action === 'impressao'
       ? personalFingerprint(engine, body, owner)
-      : personalPlayback(engine, action, body, owner, request.signal)
+      : personalPlayback(
+          engine,
+          action,
+          body,
+          owner,
+          exchange.handoffs,
+          request.signal,
+        )
   }
   return deviceRequest(request, action, engine, exchange)
 }
@@ -3785,6 +4070,38 @@ async function deviceProfiles(
   })
 }
 
+/** The device actions that need nothing but the bearer, the Casa's profiles or its place. */
+const DEVICE_ANSWERS = new Map<
+  string,
+  (
+    request: Request,
+    engine: Engine,
+    exchange: ReturnType<typeof tvPairing>,
+    token: string,
+  ) => Promise<Response>
+>([
+  [
+    'sair',
+    async (_, engine, __, token) =>
+      result(await engine.run(signOutDevice(token))),
+  ],
+  [
+    'perfis',
+    (request, engine, { delivery }, token) =>
+      deviceProfiles(request, engine, delivery, token),
+  ],
+  ['debrid', (_, engine, __, token) => debrid(engine, token)],
+  ['retomar', takeHandoff],
+  [
+    'desfecho',
+    async (request, engine, __, token) => {
+      const paired = await engine.run(tvProfiles(token))
+      if (paired.exitCode !== 0) return result(paired)
+      return recordOutcome(await request.json().catch(() => null))
+    },
+  ],
+])
+
 async function deviceRequest(
   request: Request,
   action: string,
@@ -3800,20 +4117,8 @@ async function deviceRequest(
     return departedRequest(request, action, engine, exchange.delivery, token)
   if (!deviceBearer(action, token))
     return response({ error: 'unauthorized' }, 401)
-  return pairedRequest(request, action, engine, exchange, token)
-}
-
-async function pairedRequest(
-  request: Request,
-  action: string,
-  engine: Engine,
-  exchange: ReturnType<typeof tvPairing>,
-  token: string,
-) {
-  if (action === 'sair') return result(await engine.run(signOutDevice(token)))
-  if (action === 'perfis')
-    return deviceProfiles(request, engine, exchange.delivery, token)
-  if (action === 'debrid') return debrid(engine, token)
+  const answer = DEVICE_ANSWERS.get(action)
+  if (answer) return answer(request, engine, exchange, token)
   return deviceCommand(request, action, engine, exchange.admin, token)
 }
 
@@ -4707,6 +5012,24 @@ async function dismissShared(
 
 // Bind reports to the film or episode resolved by this browser for this selection.
 // The Casa cookie never authenticates the personal or device endpoints.
+/** The Casa browser's actions on the title it is playing that answer before the watch. */
+const SHARED_BOUND = new Map<
+  string,
+  (
+    entry: SharedSession,
+    body: Record<string, unknown>,
+    selection: NonNullable<ReturnType<typeof sharedSelection>>,
+  ) => Response | Promise<Response>
+>([
+  ['continuar', sharedHandoff],
+  ['desfecho', (_, body) => recordOutcome(body)],
+  [
+    'legendas',
+    (entry, body, { film }) =>
+      sharedSubtitles(body, film, entry.access.household),
+  ],
+])
+
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
@@ -4728,17 +5051,8 @@ function playSelection(
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
   if (entry.playing.get(selection.key) !== selection.binding) return invalid()
-  return sharedPlayingAction(action, entry, selection, body)
-}
-
-function sharedPlayingAction(
-  action: string,
-  entry: SharedSession,
-  selection: NonNullable<ReturnType<typeof sharedSelection>>,
-  body: Record<string, unknown>,
-) {
-  if (action === 'legendas')
-    return sharedSubtitles(body, selection.film, entry.access.household)
+  const bound = SHARED_BOUND.get(action)
+  if (bound) return bound(entry, body, selection)
   if (typeof selection.episode === 'object') return invalid()
   if (action === 'sessao-contar') {
     const chooser = entry.groups.get(selection.session)?.chooser

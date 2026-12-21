@@ -1,7 +1,10 @@
 // The torrents of a film or an episode, from every addon at once, merged by
 // infoHash and ranked for the device and the profile that asked.
+import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
+import { playbackFile } from './playback-file'
+import type { PlaybackRoute, Standing } from './playback-aggregates'
 import {
   AddonFailure,
   MAX_TRACKERS,
@@ -10,6 +13,7 @@ import {
   type Media,
   type Stream,
 } from './addons/stremio'
+import { object } from '#/platform/is-object'
 
 const kept = 30 * 60_000
 const throttled = 60_000
@@ -66,6 +70,7 @@ async function listStreams(
   }
 }
 
+/** Two addons' lists of a torrent's addresses, as one. */
 function mergedTrackers(a?: string[], b?: string[]) {
   if (!a || !b) return a ?? b
   return [...new Set([...a, ...b])].slice(0, MAX_TRACKERS)
@@ -85,6 +90,8 @@ function merged(known: Stream, stream: Stream): Stream {
     addons: union(known.addons, stream.addons),
     hdr: hdrFormats(union(known.hdr, stream.hdr)),
     trackers: mergedTrackers(known.trackers, stream.trackers),
+    webTrackers: mergedTrackers(known.webTrackers, stream.webTrackers),
+    webSeeds: mergedTrackers(known.webSeeds, stream.webSeeds),
   } as Stream
 }
 
@@ -119,6 +126,9 @@ export async function discover(
 export type Ranking = {
   /** The profile's audio language (`pt-BR`, `en`...). */
   language: string
+  /** The audio she picked for this play: it ranks in place of the profile's
+   * language (#2575). */
+  requestedAudio?: string
   /** The device's maximum height; none prefers the highest. */
   cap?: number
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
@@ -130,9 +140,100 @@ export type Ranking = {
   debrid: boolean
   /** The device plays a bare torrent itself (the Android app's engine). */
   torrents?: boolean
+  /** On a Casa with Real-Debrid, whether the device could play the torrent
+   * itself instead (#2578): its own engine, or a browser's WebRTC peers. Such
+   * a stream ranks by the better of its two routes. */
+  independent?: (stream: Stream) => boolean
   /** Torrents Real-Debrid already holds for the Casa's account. */
   cached?: ReadonlySet<string>
+  /** What the browser does on the device itself (#2575); an older browser
+   * says nothing, and plays MP4 and WebM as they are. */
+  capabilities?: Capabilities
+  /** What the device saw of a file in this play, by its playback file id:
+   * bytes a second it received and peers it reached (#2575). */
+  observed?: ReadonlyMap<string, Observation>
+  /** How each provider's files played on comparable devices and networks
+   * (#2576): the last tie-break before seeds. None, or failing, is neutral. */
+  history?: (route: PlaybackRoute) => Standing
 }
+
+export type Observation = { throughput?: number; peers?: number }
+
+/** The bytes a second a height needs to play without stalling, a rough
+ * bitrate for web releases: a file the device saw receive less is not
+ * sustainable there. */
+const NEEDED: [height: number, bytes: number][] = [
+  [2160, 2_000_000],
+  [1080, 625_000],
+  [720, 312_500],
+  [0, 190_000],
+]
+/** Whether what the device saw of `stream` sustains it: no peer reached, or
+ * less throughput than its height needs, does not. Nothing seen is neutral. */
+function sustainable(stream: Stream, seen?: Observation) {
+  if (seen?.peers === 0) return false
+  if (seen?.throughput === undefined) return true
+  const height = stream.resolution ?? 0
+  const needed = NEEDED.find(([h]) => height >= h)?.[1] ?? 0
+  return seen.throughput >= needed
+}
+
+/** What a browser converts or decodes on the device, as it probed it. */
+export type Capabilities = {
+  /** Containers it repackages for its player (MKV through MSE, #2570). */
+  repackage?: readonly string[]
+  /** Audio codecs it converts to one it plays (AC-3 to AAC, #2572). */
+  convertAudio?: readonly string[]
+  /** Audio codecs it decodes besides AAC and Opus (AC-3 on a desktop). */
+  audio?: readonly string[]
+  /** Video codecs it decodes; none said, any. */
+  video?: readonly string[]
+}
+
+const words = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= 8 &&
+  value.every((v) => typeof v === 'string' && v.length <= 16)
+
+/** The capabilities a browser sent, or none when anything in them is
+ * malformed: it then ranks as an older browser. */
+export function capabilitiesOf(value: unknown): Capabilities | undefined {
+  if (!object(value)) return undefined
+  const { repackage, convertAudio, audio, video } = value
+  const lists = [repackage, convertAudio, audio, video]
+  if (!lists.every((list) => list === undefined || words(list)))
+    return undefined
+  return {
+    repackage: repackage as string[] | undefined,
+    convertAudio: convertAudio as string[] | undefined,
+    audio: audio as string[] | undefined,
+    video: video as string[] | undefined,
+  }
+}
+
+const amount = (value: unknown) =>
+  value === undefined ||
+  (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+
+/** What the device saw of each file, by playback file id: at most 50, and
+ * any malformed entry is dropped. */
+export function observedOf(value: unknown) {
+  if (!object(value)) return undefined
+  const seen = new Map<string, Observation>()
+  for (const [file, about] of Object.entries(value).slice(0, 50)) {
+    if (!/^[a-f0-9]{64}$/.test(file) || !object(about)) continue
+    const { throughput, peers } = about
+    if (amount(throughput) && amount(peers))
+      seen.set(file, {
+        throughput: throughput as number | undefined,
+        peers: peers as number | undefined,
+      })
+  }
+  return seen.size ? seen : undefined
+}
+
+/** Audio every browser plays as it is. */
+const PLAIN_AUDIO = new Set(['AAC', 'Opus'])
 
 /** Whether a browser opens the file as it is: MP4 and WebM, not MKV or AVI
  * (a release without a file name is given the benefit of the doubt). */
@@ -140,43 +241,151 @@ export function browserPlays(stream: Pick<Stream, 'filename'>) {
   return !stream.filename || /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
 }
 
-function plays(stream: Stream, ranking: Ranking) {
-  const { debrid, browser, torrents, remux } = ranking
+type Delivery = 'direct' | 'converted' | undefined
+
+const containerOf = (stream: Stream) =>
+  /\.(\w+)$/.exec(stream.filename ?? '')?.[1].toLowerCase() ?? ''
+
+const decodesVideo = ({ codec }: Stream, { video }: Capabilities) =>
+  !codec || !video || video.includes(codec)
+
+/** Whether the audio is converted on the device: false when it plays as it
+ * is, undefined when the device can do neither. */
+function audioConversion(stream: Stream, capabilities: Capabilities) {
+  const audio = stream.audioCodec
+  if (!audio || PLAIN_AUDIO.has(audio) || capabilities.audio?.includes(audio))
+    return false
+  return capabilities.convertAudio?.includes(audio) ? true : undefined
+}
+
+/** How a browser that said what it does plays the stream. */
+function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
+  const repackaged = !browserPlays(stream)
+  if (repackaged && !capabilities.repackage?.includes(containerOf(stream)))
+    return undefined
+  if (!decodesVideo(stream, capabilities)) return undefined
+  const converted = audioConversion(stream, capabilities)
+  if (converted === undefined) return undefined
+  return repackaged || converted ? 'converted' : 'direct'
+}
+
+/** How the device plays the stream: as it is, after converting it on the
+ * device (repackaging the container or the audio), or not at all. */
+function delivery(stream: Stream, ranking: Ranking): Delivery {
+  const { debrid, browser, torrents, remux, capabilities } = ranking
   // Without Real-Debrid, only a device with its own torrent engine plays.
-  if (!debrid) return torrents === true && !browser
-  return !browser || remux === true || browserPlays(stream)
+  if (!debrid) return torrents === true && !browser ? 'direct' : undefined
+  if (!browser || remux === true) return 'direct'
+  if (capabilities) return probedDelivery(stream, capabilities)
+  return browserPlays(stream) ? 'direct' : undefined
 }
 
 const held = (s: Stream, { debrid, cached }: Ranking) =>
   debrid && Boolean(cached?.has(s.hash))
 
-/** The order source choice follows: plays on this device > audio in the
- * profile's language > quality > already cached in
- * Real-Debrid > more seeds. Ties keep the addons' order. */
-export function rank(streams: readonly Stream[], ranking: Ranking) {
-  const key = (s: Stream) => [
-    plays(s, ranking) ? 0 : 1,
-    s.audio.includes(ranking.language) ||
-    (ranking.language === 'en' && s.assumedEnglish)
-      ? 0
-      : 1,
-    -(s.resolution ?? 0),
-    held(s, ranking) ? 0 : 1,
-    -(s.seeds ?? 0),
-  ]
+/** 1 sorts after 0. */
+const last = (yes: boolean) => (yes ? 1 : 0)
+
+/** Whether the stream has audio in `language`. */
+const speaks = (s: Stream, language: string) =>
+  s.audio.some((tag) => languageBase(tag) === languageBase(language)) ||
+  (language === 'en' && s.assumedEnglish === true)
+
+/** More throughput, then more peers, the device saw first. */
+const seenOrder = (seen?: Observation) => [
+  -(seen?.throughput ?? 0),
+  -(seen?.peers ?? 0),
+]
+
+/** How the providers compare from what played before, or neutral when the
+ * aggregates cannot be read. */
+function standingOf({ history }: Ranking) {
+  return (route: PlaybackRoute, provider: string) => {
+    try {
+      return history?.(route)(provider) ?? [0, 0]
+    } catch {
+      return [0, 0]
+    }
+  }
+}
+
+/** The ways the Casa reaches the stream: its debrid, the device's own peers,
+ * or both (#2578). */
+function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
+  if (!ranking.debrid) return ['torrent']
+  return ranking.independent?.(s) ? ['debrid', 'torrent'] : ['debrid']
+}
+
+const NEUTRAL = [0, 0] as const
+
+const before = (a: readonly number[], b: readonly number[]) => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
+}
+
+/** The order source choice follows (#2575): plays on this device > audio in
+ * the requested language, else the profile's > sustainable by what the device
+ * saw > quality > nothing to convert > the throughput and peers the device
+ * saw > how often and how soon the provider's files played on comparable
+ * devices (#2576) > already cached in Real-Debrid, a tie-break only (#2567) >
+ * more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
+ * A stream the device can also play itself on a Casa with Real-Debrid ranks
+ * by the better of the two routes, and says when that is its own peers
+ * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
+ * break it, goes by the device's peers, which need nothing fetched first. */
+export function rank(
+  streams: readonly Stream[],
+  ranking: Ranking,
+): (Stream & { route?: 'torrent' })[] {
+  const language = ranking.requestedAudio ?? ranking.language
+  const standing = standingOf(ranking)
+  const key = (s: Stream, route: PlaybackRoute, compared = true) => {
+    const way = delivery(s, ranking)
+    const seen = ranking.observed?.get(playbackFile(s))
+    return [
+      last(way === undefined),
+      last(!speaks(s, language)),
+      last(!sustainable(s, seen)),
+      -(s.resolution ?? 0),
+      last(way === 'converted'),
+      ...seenOrder(seen),
+      ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
+      // What Real-Debrid already holds only breaks a tie (#2567).
+      last(route !== 'debrid' || !held(s, ranking)),
+      -(s.seeds ?? 0),
+    ]
+  }
+  /** The better route of a stream both reach. History decides between them
+   * only when both routes have it: a route nobody played is not worse. */
+  const routeOf = (s: Stream): PlaybackRoute => {
+    const routes = routesOf(s, ranking)
+    if (routes.length === 1) return routes[0]!
+    const provider = s.addons[0] ?? ''
+    const compared = routes.every((r) =>
+      standing(r, provider).some((v) => v !== 0),
+    )
+    // A full tie favours neither: the device's own peers need nothing
+    // fetched first, and a file Real-Debrid holds broke the tie above.
+    return before(key(s, 'torrent', compared), key(s, 'debrid', compared)) <= 0
+      ? 'torrent'
+      : 'debrid'
+  }
   const keyed = streams
     .filter(
       (s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap,
     )
-    .map((stream) => ({ stream, key: key(stream) }))
-  keyed.sort((a, b) => {
-    for (let i = 0; i < a.key.length; i++)
-      if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]
-    return 0
+    .map((stream) => {
+      const route = routeOf(stream)
+      return { stream, route, key: key(stream, route) }
+    })
+  keyed.sort((a, b) => before(a.key, b.key))
+  return keyed.map(({ stream: { assumedEnglish, ...stream }, route }) => {
+    const routed =
+      ranking.debrid && route === 'torrent'
+        ? { ...stream, route: 'torrent' as const }
+        : stream
+    return assumedEnglish && !routed.audio.length
+      ? { ...routed, audio: ['en'], ambiguousAudio: true }
+      : routed
   })
-  return keyed.map(({ stream: { assumedEnglish, ...stream } }) =>
-    assumedEnglish && !stream.audio.length
-      ? { ...stream, audio: ['en'], ambiguousAudio: true }
-      : stream,
-  )
 }

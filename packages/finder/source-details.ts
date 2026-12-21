@@ -21,6 +21,9 @@ export type SourceDetail = {
   size?: number
   /** Audio languages (`pt-BR`, `en`...). */
   audio?: string[]
+  /** `advertised`: the listing names it (#2568); `confirmed`: the device
+   * found the track in the file. */
+  audioEvidence?: 'advertised' | 'confirmed'
   ambiguousAudio?: boolean
   channels?: string
   seeds?: number

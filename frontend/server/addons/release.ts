@@ -14,9 +14,24 @@ export type Release = {
   size?: number
   /** `2.0`, `5.1`, `7.1`... */
   channels?: string
+  /** The audio codec the release names (#2575): a browser may need to
+   * convert Dolby audio, and cannot play DTS or TrueHD. */
+  audioCodec?: AudioCodec
   /** The site the addon found the torrent on (ThePirateBay, Comando...). */
   site?: string
 }
+
+export type AudioCodec = 'TrueHD' | 'DTS' | 'E-AC-3' | 'AC-3' | 'Opus' | 'AAC'
+const AUDIO_CODECS: [RegExp, AudioCodec][] = [
+  [/\btrue-?hd\b/i, 'TrueHD'],
+  [/\bdts(?:\b|-|hd|x)/i, 'DTS'],
+  [/\b(?:e-?ac-?3|ddp|dd\+|dolby digital plus)/i, 'E-AC-3'],
+  [/\b(?:ac-?3|dd(?=\d|\b)|dolby digital)/i, 'AC-3'],
+  [/\bopus\b/i, 'Opus'],
+  [/\baac/i, 'AAC'],
+]
+const audioCodecOf = (text: string) =>
+  AUDIO_CODECS.find(([pattern]) => pattern.test(text))?.[1]
 
 function codecOf(text: string): Release['codec'] {
   if (/\bav1\b/i.test(text)) return 'AV1'
@@ -90,6 +105,7 @@ export function releaseInfo(
     hdr: hdrOf(all),
     size: sizeOf(all),
     channels: channelsOf(all),
+    audioCodec: audioCodecOf(all),
     site: siteOf(about),
   }
 }

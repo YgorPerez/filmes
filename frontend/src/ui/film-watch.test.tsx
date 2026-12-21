@@ -16,6 +16,7 @@ import { FilmPlayer, AfterFilm } from './film-watch'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it('names the failed episode and links to playback settings when no source matches', async () => {
@@ -743,6 +744,7 @@ it.each(['showing', 'disabled'])(
     await act(() => result.current.play(1, true))
     expect(result.current.failure?.resume).toEqual({
       position: 2220000,
+      paused: true,
       subtitles: mode === 'showing' ? 'pt-BR' : null,
       subtitleUrl: mode === 'showing' ? url : undefined,
     })
@@ -941,4 +943,118 @@ it('retains VLC choices during an outage and removes vanished, replaced and wron
     await verify()
     expect(result.current.vlc?.files).toHaveLength(remaining)
   }
+})
+
+const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile'
+
+it('offers the app for a chosen language whose files did not play in this browser, on an Android phone', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ANDROID)
+  const sourceDetails = ['en', 'de', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from, refresh } = JSON.parse(init.body) as {
+      from: number
+      refresh?: boolean
+    }
+    if (refresh) return Response.json({ sources: [1, 2, 3], sourceDetails })
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2, 3],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.preferredInApp).toBeUndefined()
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  // Neither German file opens in this browser.
+  await act(async () => result.current.replacement?.check())
+  await act(async () => result.current.replacement?.check())
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.preferredInApp?.language).toBe('de')
+  expect(result.current.vlc?.files.map((d) => d.next)).toEqual([2, 3])
+})
+
+it('keeps VLC alone for a chosen language that is missing, not unplayable here', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ANDROID)
+  const sourceDetails = ['en', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from, refresh } = JSON.parse(init.body) as {
+      from: number
+      refresh?: boolean
+    }
+    if (refresh) return Response.json({ sources: [1, 2], sourceDetails })
+    if (from === 1)
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.chooseSource(2, 'de'))
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.preferredInApp).toBeUndefined()
+})
+
+it('after a file in the chosen language fails, prepares the next two in that language side by side', async () => {
+  const sourceDetails = ['en', 'de', 'en', 'de', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  const waiting: number[] = []
+  let open!: () => void
+  const gate = new Promise<void>((done) => (open = done))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    if (from === 1)
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    if (from) {
+      waiting.push(from + 1)
+      await gate
+    }
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2, 3, 4, 5],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  // Neither English file is prepared, and both German ones are at once.
+  expect(waiting).toEqual([4, 5])
+  await act(async () => open())
+  expect(result.current.replacement?.source.next).toBe(4)
+  await act(async () =>
+    result.current.replacement?.check(document.createElement('video')),
+  )
+  expect(result.current.source?.next).toBe(4)
+  expect(result.current.audioResults[2]).toBe('missing')
 })

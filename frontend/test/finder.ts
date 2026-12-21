@@ -191,6 +191,10 @@ export function tvPairingSetup(
     expire: () => {
       now += 600_001
     },
+    pairing,
+    advance: (ms: number) => {
+      now += ms
+    },
   }
 }
 
