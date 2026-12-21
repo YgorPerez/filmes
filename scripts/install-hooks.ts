@@ -12,6 +12,9 @@
 // the one of any other worktree of this repository, counts as installed:
 // `.githooks/pre-push` hands off to the one of the worktree doing the push.
 //
+// The refused e-mail domains and roots `pre-push` reads belong to the machine:
+// this script only says how to set them.
+//
 // Safe to run again as often as you like. It replaces nothing that already
 // exists: if `core.hooksPath` points elsewhere, or `.git/hooks/` holds
 // someone's hook, it warns and stops without touching anything, because
@@ -25,6 +28,10 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { envWithoutHookGit } from './git-env.ts'
 
 const HOOKS_PATH = '.githooks'
+const HOW_TO_REFUSE =
+  'To refuse commits by e-mail domain, or pushes to origin by root commit, run, once per value: ' +
+  '`git config --local --add filmes.refusedEmailDomain <domain>`, ' +
+  '`git config --local --add filmes.refusedRoot <hash>` (the full hash).'
 
 /** Installs, or says why not. `ok` also when it was already installed. */
 export function installHooks(folder: string): { ok: boolean; text: string } {
@@ -64,7 +71,10 @@ export function installHooks(folder: string): { ok: boolean; text: string } {
       scope === 'local' &&
       (value === HOOKS_PATH || fromOneOfOurWorktrees(value))
     )
-      return { ok: true, text: `already installed: core.hooksPath = ${value}.` }
+      return {
+        ok: true,
+        text: `already installed: core.hooksPath = ${value}. ${HOW_TO_REFUSE}`,
+      }
     return {
       ok: false,
       text:
@@ -93,7 +103,8 @@ export function installHooks(folder: string): { ok: boolean; text: string } {
     ok: true,
     text:
       `installed: core.hooksPath = ${HOOKS_PATH}, for every worktree. ` +
-      'pre-push checks suppressions, commit email and master history. Tests run in CI; `git push --no-verify` skips it.',
+      'pre-push checks suppressions and master history. Tests run in CI; `git push --no-verify` skips it. ' +
+      HOW_TO_REFUSE,
   }
 }
 

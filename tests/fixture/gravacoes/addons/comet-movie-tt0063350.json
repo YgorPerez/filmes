@@ -2,57 +2,57 @@
   "streams": [
     {
       "name": "[TORRENT🧲] Comet 2160p",
-      "description": "📄 Night of the Living Dead 1968 Criterion RM4k 1080p BluRay x265 HEVC 10bit AAC 1 0 Commentary George A Rom\n📹 hevc • 10bit | 🔊 AAC\n⭐ BluRay\n👤 23 💾 7.1 GB 🔎 The Pirate Bay\n🇷🇴",
+      "description": "📄 Night of the Living Dead 1968 Archive RM4k 1080p BluRay x265 HEVC 10bit AAC 1 0 Commentary George A Rom\n📹 hevc • 10bit | 🔊 AAC\n⭐ BluRay\n👤 23 💾 7.1 GB 🔎 Indice Um\n🇷🇴",
       "behaviorHints": {
-        "bingeGroup": "comet|torrent|d70c3b9880ebcf05969462cd180f83f8b5350310",
-        "filename": "Night of the Living Dead 1968 Criterion RM4k 1080p BluRay x265 HEVC 10bit AAC 1 0 Commentary George A Rom",
+        "bingeGroup": "comet|torrent|6826f77332232ccc56352d24f4b1ba140709b797",
+        "filename": "Night of the Living Dead 1968 Archive RM4k 1080p BluRay x265 HEVC 10bit AAC 1 0 Commentary George A Rom",
         "videoSize": 7623566950
       },
-      "infoHash": "d70c3b9880ebcf05969462cd180f83f8b5350310",
+      "infoHash": "6826f77332232ccc56352d24f4b1ba140709b797",
       "sources": [
-        "dht:d70c3b9880ebcf05969462cd180f83f8b5350310",
+        "dht:6826f77332232ccc56352d24f4b1ba140709b797",
         "tracker:http://tracker.opentrackr.org:1337/announce"
       ]
     },
     {
       "name": "[TORRENT🧲] Comet 1080p",
-      "description": "📄 Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-GPRS\n📹 avc | 🔊 Dolby Digital Plus • 2.0\n⭐ WEB-DL | 🏷️ GPRS\n👤 11 💾 6.3 GB 🔎 The Pirate Bay",
+      "description": "📄 Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-DUNA\n📹 avc | 🔊 Dolby Digital Plus • 2.0\n⭐ WEB-DL | 🏷️ DUNA\n👤 11 💾 6.3 GB 🔎 Indice Um",
       "behaviorHints": {
-        "bingeGroup": "comet|torrent|ef0cba6572524eff2ac78af0c6702a7091aca7e0",
-        "filename": "Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-GPRS",
+        "bingeGroup": "comet|torrent|c81c0233c0dbe5d1ae54ca0470253927e81fe462",
+        "filename": "Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-DUNA",
         "videoSize": 6759060762
       },
-      "infoHash": "ef0cba6572524eff2ac78af0c6702a7091aca7e0",
+      "infoHash": "c81c0233c0dbe5d1ae54ca0470253927e81fe462",
       "sources": [
-        "dht:ef0cba6572524eff2ac78af0c6702a7091aca7e0",
+        "dht:c81c0233c0dbe5d1ae54ca0470253927e81fe462",
         "tracker:http://tracker.opentrackr.org:1337/announce"
       ]
     },
     {
       "name": "[TORRENT🧲] Comet 1080p",
-      "description": "📄 Night.of.the.Living.Dead.1968.REMASTERED.1080p.BluRay.X264-AMIAB\n📹 avc\n⭐ BluRay | 🏷️ AMIAB\n👤 87 💾 9.8 GB 🔎 The Pirate Bay",
+      "description": "📄 Night.of.the.Living.Dead.1968.REMASTERED.1080p.BluRay.X264-PRAIA\n📹 avc\n⭐ BluRay | 🏷️ PRAIA\n👤 87 💾 9.8 GB 🔎 Indice Um",
       "behaviorHints": {
-        "bingeGroup": "comet|torrent|ea7dcdfd19ae0be46e3bf52ef310225f7aa97855",
-        "filename": "Night.of.the.Living.Dead.1968.REMASTERED.1080p.BluRay.X264-AMIAB",
+        "bingeGroup": "comet|torrent|4fabeae1bee0e84321994c521da85194e6117fa7",
+        "filename": "Night.of.the.Living.Dead.1968.REMASTERED.1080p.BluRay.X264-PRAIA",
         "videoSize": 10575236092
       },
-      "infoHash": "ea7dcdfd19ae0be46e3bf52ef310225f7aa97855",
+      "infoHash": "4fabeae1bee0e84321994c521da85194e6117fa7",
       "sources": [
-        "dht:ea7dcdfd19ae0be46e3bf52ef310225f7aa97855",
+        "dht:4fabeae1bee0e84321994c521da85194e6117fa7",
         "tracker:http://tracker.opentrackr.org:1337/announce"
       ]
     },
     {
       "name": "[TORRENT🧲] Comet 720p",
-      "description": "📄 Night.of.the.Living.Dead.1968.REMASTERED.720p.BluRay.X264-AMIAB\n📹 avc\n⭐ BluRay | 🏷️ AMIAB\n👤 0 💾 5.5 GB 🔎 The Pirate Bay",
+      "description": "📄 Night.of.the.Living.Dead.1968.REMASTERED.720p.BluRay.X264-PRAIA\n📹 avc\n⭐ BluRay | 🏷️ PRAIA\n👤 0 💾 5.5 GB 🔎 Indice Um",
       "behaviorHints": {
-        "bingeGroup": "comet|torrent|d4b40ef62455d721dec6901406df8d0487d1dcaa",
-        "filename": "Night.of.the.Living.Dead.1968.REMASTERED.720p.BluRay.X264-AMIAB",
+        "bingeGroup": "comet|torrent|12852c577e68b2b6e1b5ed1046112bf50f9db1fc",
+        "filename": "Night.of.the.Living.Dead.1968.REMASTERED.720p.BluRay.X264-PRAIA",
         "videoSize": 5866500451
       },
-      "infoHash": "d4b40ef62455d721dec6901406df8d0487d1dcaa",
+      "infoHash": "12852c577e68b2b6e1b5ed1046112bf50f9db1fc",
       "sources": [
-        "dht:d4b40ef62455d721dec6901406df8d0487d1dcaa",
+        "dht:12852c577e68b2b6e1b5ed1046112bf50f9db1fc",
         "tracker:http://tracker.opentrackr.org:1337/announce"
       ]
     }

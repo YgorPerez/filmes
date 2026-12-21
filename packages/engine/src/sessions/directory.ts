@@ -13,6 +13,7 @@ import {
   isOpen,
   readAnySession,
   sessionIds,
+  SESSIONS_FOLDER,
   currentVersion,
   newSessionId,
   sessionBody,
@@ -23,6 +24,7 @@ import {
 import {
   additionsOf,
   earlierFilmsOf,
+  everyAttendee,
   starsOf,
   type EarlierFilm,
   syncSession,
@@ -47,6 +49,7 @@ import {
   DataStore,
   ENGINE_AUTHOR,
   type Author,
+  withMarkdown,
 } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
@@ -81,7 +84,7 @@ import {
   HOUSEHOLD_LIST_TABLE,
 } from '../recommendation/signals/index.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { Owner, Run, AccountAccess } from '../runtime/Run.ts'
+import { AccountAccess, cachedRead, Owner, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   sessionHousehold,
@@ -799,6 +802,31 @@ export const listSessions: Effect.Effect<
   )
   return { sessions }
 })
+
+/** The ids of the Sessions the Pessoa is or was a Presente of, in any
+ * version: all a solo Recomendação of hers reads of Sessions, so a cache
+ * can depend on them alone (#2632). Kept until some Session changes. */
+export const attendedSessions = (person: string) =>
+  cachedRead(
+    'attendedSessions',
+    [person],
+    { perViewer: false, scope: { sessions: true } },
+    withMarkdown(
+      [SESSIONS_FOLDER],
+      Effect.gen(function* () {
+        const attended: string[] = []
+        for (const id of yield* sessionIds) {
+          // One that cannot be read gives the Recomendação nothing.
+          const file = yield* readAnySession(id).pipe(
+            Effect.orElseSucceed(() => null),
+          )
+          if (file !== null && everyAttendee(file.frontmatter).has(person))
+            attended.push(id)
+        }
+        return attended
+      }),
+    ),
+  )
 
 /** The Sessions without Feedback, the latest first (`sessao.abertas`).
  * Reads the files only. */

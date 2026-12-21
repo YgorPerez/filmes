@@ -97,7 +97,7 @@ test("deleting the Casa drops its copies of OpenSubtitles.com's files, only when
     vi.unstubAllEnvs()
     forgetSubtitles()
   })
-  const film = { imdb: 'tt0110413' }
+  const film = { imdb: 'tt0013442' }
   const [file] = await findSubtitles(film, 'pt-BR', { household: casa })
   const vtt = await subtitleFile(file!.id)
   expect(vtt).toMatch(/^WEBVTT/)

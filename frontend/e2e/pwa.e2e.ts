@@ -62,6 +62,42 @@ test('without network, a navigation shows the offline page', async ({
 })
 
 test(
+  'the offline page keeps the tabs, and Voltar goes back',
+  { tag: '@layout' },
+  async ({ page, context }, info) => {
+    await page.goto('/entrar')
+    await page.evaluate(async () => navigator.serviceWorker.ready)
+    await context.setOffline(true)
+    await page.goto('/sessoes')
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeVisible()
+    await snap(page, info, 'offline-tabs')
+    for (const [name, href] of [
+      ['Início', '/'],
+      ['Explorar', '/explorar'],
+      ['Sessões', '/sessoes'],
+      ['Amigos', '/amigos'],
+      ['Você', '/voce'],
+    ])
+      await expect(tab(page, name)).toHaveAttribute('href', href)
+    // The tabs never cover the buttons: at the foot on the phone, the
+    // page's room above them; at the top from 900px.
+    const voltar = page.getByRole('button', { name: 'Voltar' })
+    const bar = await page
+      .getByRole('navigation', { name: 'Principal' })
+      .boundingBox()
+    const button = await voltar.boundingBox()
+    if (info.project.name === 'mobile')
+      expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
+    else expect(bar!.y + bar!.height).toBeLessThanOrEqual(button!.y)
+    await context.setOffline(false)
+    await voltar.click()
+    await expect(page).toHaveURL(/\/entrar$/)
+  },
+)
+
+test(
   'offline Explore keeps saved films and opens known facts for an unseen title',
   { tag: '@layout' },
   async ({ page, context }, info) => {
@@ -127,6 +163,33 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
   await cold.getByRole('button', { name: 'Sair', exact: true }).click()
   await expect(cold).toHaveURL(/\/entrar$/)
   await expect(page.getByText(/Cópia salva/)).toHaveCount(0)
+})
+
+test('without network, the tabs open the pages a verified tab saved', async ({
+  page,
+  context,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  await saved(page)
+  await context.setOffline(true)
+  const offline = page.getByRole('heading', { name: 'Sem conexão' })
+  // Amigos was never opened, so there is no copy of it.
+  await reactHydrated(tab(page, 'Amigos'))
+  await tab(page, 'Amigos').click()
+  await expect(offline).toBeVisible()
+  await tab(page, 'Você').click()
+  await expect(page.getByText(/Cópia salva/)).toBeVisible()
+  await expect(page.locator('h1')).toHaveText('Você')
+  await tab(page, 'Amigos').click()
+  await expect(offline).toBeVisible()
+  // A tab nobody verified gets no copy from the tabs either.
+  const cold = await context.newPage()
+  await cold.goto('/amigos')
+  await tab(cold, 'Você').click()
+  await expect(cold).toHaveURL(/\/voce$/)
+  await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
+  await expect(cold.getByText(/Cópia salva/)).toHaveCount(0)
 })
 
 test('a saved page expires after a week', async ({ page, context }) => {
@@ -212,6 +275,27 @@ test.describe('client navigation', () => {
       release.resolve()
     }
   })
+})
+
+// The worker used to answer "Sem conexão" at ten seconds (#2633): a slow
+// server is not a lost connection, so the page keeps loading.
+test('a page slower than ten seconds still opens, never as "Sem conexão"', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/explorar')
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await context.route('**/filme/tt9000601', async (route) => {
+    // The slow server under test, past the old ten-second limit; not a
+    // wait for the app.
+    await new Promise((done) => setTimeout(done, 11_000))
+    await route.continue()
+  })
+  // The offline page reloads itself, so a retrying assertion on the page
+  // would pass after it. What this navigation got is the film.
+  const response = await page.goto('/filme/tt9000601')
+  expect(await response?.text()).toContain('Pequenos Milagres')
+  await expect(page.locator('h1')).toContainText('Pequenos Milagres')
 })
 
 test('a controlled document can still open after the warning', async ({

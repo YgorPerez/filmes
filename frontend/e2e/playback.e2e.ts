@@ -386,7 +386,8 @@ const SOURCE_DETAILS = [
   {
     next: 1,
     resolution: 1080,
-    release: 'Interestelar.2014.1080p.BluRay.5.1.x264.DUAL-WWW.BLUDV.COM.mkv',
+    release:
+      'A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.5.1.x264.DUAL-WWW.CINEFAROL.EXAMPLE.mkv',
     codec: 'H.264',
     size: 2_995_739_771,
     audio: ['pt-BR', 'en'],
@@ -397,7 +398,7 @@ const SOURCE_DETAILS = [
     next: 2,
     resolution: 2160,
     release:
-      'Interstellar.2014.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-KC',
+      'Night.of.the.Living.Dead.1968.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-LUA',
     codec: 'HEVC',
     hdr: ['DV', 'HDR10'],
     size: 95_100_000_000,
@@ -2987,7 +2988,7 @@ async function startFilm(page: Page, start: Locator) {
  * to a browser, the chosen one to a device with its own engine (the
  * resolver's side is in engine.test.ts; its addons are on the network). */
 async function torrentOnlyCasa(page: Page) {
-  const hash = '08ada5a7a6183aae1e09d831df6748d566095a10'
+  const hash = 'e8f4646f2f9980f97838b1cea2a709aeea44a530'
   const trackers = ['udp://tracker.example:1337/announce']
   await page.route('**/api/tv/resolver', async (route) => {
     const body = route.request().postDataJSON() as { torrents?: boolean }
@@ -5070,7 +5071,7 @@ test('inspect advertised audio files and try just one before searching the other
     fileId: String(i === 7 ? 2 : i + 1),
     resolution: i < 4 ? 1080 : 720,
     audio: i ? ['de'] : ['en'],
-    release: 'Maxton.Hall.' + 'German.'.repeat(8) + i + '.mkv',
+    release: 'Estacao.Norte.' + 'German.'.repeat(8) + i + '.mkv',
   }))
   const attempts: number[] = []
   await page.route('**/api/tv/resolver', async (route) => {

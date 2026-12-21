@@ -14,10 +14,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class SourceDetailsTest {
     private val details = SourceDetail.list(JSONArray("""[
-        {"next":1,"resolution":1080,"release":"Interestelar.2014.1080p.BluRay.5.1.x264.DUAL-WWW.BLUDV.COM.mkv",
+        {"next":1,"resolution":1080,"release":"A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.5.1.x264.DUAL-WWW.CINEFAROL.EXAMPLE.mkv",
          "codec":"H.264","size":2995739771,"audio":["pt-BR","en"],"channels":"5.1",
          "addons":["torrentio"]},
-        {"next":2,"resolution":2160,"release":"Interstellar.2014.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-KC",
+        {"next":2,"resolution":2160,"release":"Night.of.the.Living.Dead.1968.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-LUA",
          "codec":"HEVC","hdr":["DV","HDR10"],"size":95100000000,"audio":["en","pt-BR"],"channels":"7.1",
          "addons":["torrentio","mediafusion"]},
         {"next":3}]"""))
@@ -41,7 +41,7 @@ class SourceDetailsTest {
         assertEquals(listOf("em reprodução"), uhd.notes)
         val best = groups[1].rows.single()
         assertEquals(listOf("Fonte 1", "H.264", "2,8 GB", "PT-BR · EN 5.1", "Torrentio"), best.badges)
-        assertEquals("Interestelar.2014.1080p.BluRay.5.1.x264.DUAL-WWW.BLUDV.COM.mkv", best.release)
+        assertEquals("A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.5.1.x264.DUAL-WWW.CINEFAROL.EXAMPLE.mkv", best.release)
         assertEquals(listOf("recomendada"), best.notes)
         // A source the server knows nothing of has its number.
         assertEquals(listOf("Fonte 3"), groups[2].rows.single().badges)

@@ -595,7 +595,7 @@ export const makeEvidence = (
 /** What an Evidence adds to the order: `base` times the multiplier of its
  * strength, or of `guess` for a guess. */
 export const contribution = (
-  evidence: Evidence,
+  evidence: Pick<Evidence, 'base' | 'kind' | 'strength'>,
   weights: Pick<Weights, 'strength'>,
 ): number =>
   evidence.base *

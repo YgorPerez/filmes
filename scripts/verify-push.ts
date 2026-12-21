@@ -10,8 +10,14 @@
 // - Tests run in CI. The hook never starts a test runner.
 // - `master` only moves forward.
 // - A commit the remote does not have yet, with an author or committer e-mail
-//   at `infotera.com.br`, refuses the push: GitHub credits it to the work
-//   account, and this repository's commits go as YgorPerez (#1501).
+//   at a `filmes.refusedEmailDomain`, refuses the push (#1501, #2690).
+// - A commit or tag that descends from a `filmes.refusedRoot`, or is one, does
+//   not go to `origin` (#2690).
+//
+// The refused domains and roots belong to the machine, so they come from the
+// clone's `.git/config`, which every worktree shares. With none set, a rule is
+// off.
+// `scripts/install-hooks.ts` says how to set them.
 //
 // A hook belongs to the client: `git push --no-verify` skips it, and the
 // server checks none of this. It catches mistakes, not someone set on getting
@@ -24,23 +30,20 @@ import { readFileSync } from 'node:fs'
 import { envWithoutHookGit } from './git-env.ts'
 
 const MAIN = 'refs/heads/master'
-const CORPORATE = /@infotera\.com\.br$/i
+const ZERO = /^0+$/
+const FULL_HASH = /^([0-9a-f]{40}|[0-9a-f]{64})$/
 
-/** The commits whose author or committer e-mail is a corporate one, from
+/** The commits whose author or committer e-mail is at one of `domains`, from
  * `git log --format='%h %ae %ce'` lines. */
-export function corporateCommits(log: string): string[] {
+function commitsAtDomains(log: string, domains: readonly string[]): string[] {
   return log
     .split('\n')
-    .filter(Boolean)
-    .filter((l) =>
-      l
-        .split(' ')
-        .slice(1)
-        .some((e) => CORPORATE.test(e)),
+    .map((l) => l.toLowerCase().split(' '))
+    .filter(([, ...emails]) =>
+      emails.some((e) => domains.some((d) => e.endsWith(`@${d}`))),
     )
-    .map((l) => l.split(' ')[0] as string)
+    .map(([hash = '']) => hash)
 }
-const ZERO = /^0+$/
 
 /** The remote branch the commit is closest to: the one with the fewest
  * commits between the merge-base and it. A ticket branches off a `spec/*`,
@@ -73,6 +76,18 @@ export function verifyPush({
       env: envWithoutHookGit(),
     })
   const line = (...args: string[]) => git(...args).stdout.trim()
+  /** Every value of `key` in the clone's own config. */
+  const configured = (key: string) =>
+    line('config', '--local', '--get-all', key)
+      .toLowerCase()
+      .split('\n')
+      .map((value) => value.trim())
+      .filter(Boolean)
+  const refusedDomains = configured('filmes.refusedEmailDomain').map((d) =>
+    d.replace(/^@/, ''),
+  )
+  const refusedRoots =
+    remote === 'origin' ? configured('filmes.refusedRoot') : []
   let fetched = false
   let refused = false
 
@@ -125,6 +140,25 @@ export function verifyPush({
       } else say(`${ref}: deleting needs nothing.`)
       continue
     }
+    // Before the target: a refused root may share no history with `master`.
+    for (const refusedRoot of refusedRoots) {
+      if (!FULL_HASH.test(refusedRoot)) {
+        say(
+          `${ref}: filmes.refusedRoot has "${refusedRoot}", which is not a full commit hash, so it cannot be checked.`,
+        )
+        refused = true
+        continue
+      }
+      // Git fails with another status when this clone does not have the root:
+      // then nothing here descends from it.
+      if (git('merge-base', '--is-ancestor', refusedRoot, sha).status === 0) {
+        say(
+          `${ref}: ${sha.slice(0, 7)} descends from ${refusedRoot.slice(0, 7)}, a root this clone refuses to push to origin (filmes.refusedRoot). ` +
+            'Push a commit without that history.',
+        )
+        refused = true
+      }
+    }
     fetchTargets()
     const target = targetOf(sha, ref)
     if (target === null) {
@@ -135,13 +169,14 @@ export function verifyPush({
     const targetSha = line('rev-parse', target)
     say(`${ref} ← ${sha.slice(0, 7)}: target ${target}`)
 
-    const corporate = corporateCommits(
+    const refusedEmails = commitsAtDomains(
       line('log', '--format=%h %ae %ce', sha, '--not', `--remotes=${remote}`),
+      refusedDomains,
     )
-    if (corporate.length > 0) {
+    if (refusedEmails.length > 0) {
       say(
-        `${ref}: ${corporate.join(', ')} carry an @infotera.com.br e-mail, which GitHub credits to the work account. ` +
-          'Set the YgorPerez identity for this clone (`git config user.email 54226652+YgorPerez@users.noreply.github.com`, or an includeIf for the YgorPerez remotes in ~/.gitconfig) ' +
+        `${ref}: ${refusedEmails.join(', ')} carry an e-mail at a domain this clone refuses (filmes.refusedEmailDomain). ` +
+          'Set another one (`git config user.email <address>`) ' +
           `and rewrite them: \`git rebase --exec 'git commit --amend --no-edit --reset-author' ${target}\`.`,
       )
       refused = true
