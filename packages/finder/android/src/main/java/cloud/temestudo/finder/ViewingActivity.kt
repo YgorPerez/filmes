@@ -1520,7 +1520,7 @@ open class ViewingActivity : Activity() {
         val link = response.getString("url")
         val profile = session.optJSONObject("playbackProfile")
         val language = profile?.optString("subtitleLanguage").orEmpty()
-        val asking = subtitleRequest(body, profile).put("liveSpeech", true)
+        val asking = subtitleRequest(body, profile, response).put("liveSpeech", true)
         val device = token
         torrentWorker.execute {
             val opened = JSONObject(response.toString())

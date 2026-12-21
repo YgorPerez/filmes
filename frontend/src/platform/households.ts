@@ -2814,17 +2814,23 @@ async function sourceAnswer(
 }
 /** The file the device plays, by the hash it read from the bytes, when it
  * could, and the language the subtitles are wanted in. */
+const validRelease = (value: unknown): value is string | undefined =>
+  value === undefined || typeof value === 'string'
+
 function subtitleQuery(body: Record<string, unknown>, film: string) {
-  const { season, episode, hash, size, language } = body
+  const { season, episode, hash, size, language, release } = body
   const read = hash === undefined && size === undefined
   if (castCode(body) === undefined) return null
   if (!read && !(validId(hash, /^[0-9a-f]{16}$/) && positive(size))) return null
+  // The playing file's release name (#2640), as the resolver listed it.
+  if (!validRelease(release)) return null
   const wanted = AUDIO_LANGUAGES.find((l) => l === language)
   if (!wanted) return null
   const title = {
     imdb: film,
     season: season as number,
     episode: episode as number,
+    ...(release ? { release: release.slice(0, 300) } : {}),
   }
   return { language: wanted, query: read ? title : { ...title, hash, size } }
 }
