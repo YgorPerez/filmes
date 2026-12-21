@@ -1,9 +1,11 @@
-// This file gets a fresh fixture. Both layouts seek Bruno's episode and
-// require manual skip independently of playback preference and resume tests.
+// This file gets a fresh fixture, and both projects share its server and
+// Bruno's progress on Estação Norte: every series test starts T1E2, so none
+// may leave it watched or saved past the 60-second clip's end (#2624).
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
   holdResolver,
+  keepPositionsInPage,
   shownSubtitle,
   stubAudioTracks,
 } from './playback-support'
@@ -343,6 +345,9 @@ for (const episode of [true, false])
       )
       const language = episode ? 'de' : 'fr'
       const long = episode && !success
+      // A save at 37:00 would make the next T1E2 resume past the clip's
+      // end and finish it, so T2E1 would come next.
+      if (long) await keepPositionsInPage(page)
       if (long)
         await page.route('**/fixture.ass', (route) =>
           route.fulfill({

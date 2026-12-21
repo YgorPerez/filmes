@@ -20,6 +20,7 @@ import {
   snap,
   test,
   writeWatch,
+  pastSignUpStep,
 } from './support'
 
 /** The two Donas of the project: who follows, and whom. */
@@ -325,6 +326,7 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
   await expect(page).toHaveURL(/\/filme\/tt9000101$/)
   await expect(
     page.getByRole('button', { name: /Vi .*Nota 10\/10/ }),

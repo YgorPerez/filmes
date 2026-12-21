@@ -98,6 +98,7 @@ const USERS_TABLES = new Set([
   'household_deepl',
   'household_opensubtitles',
   'household_access',
+  'household_playback', // Which Casas an admin let play (#2610).
   'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',
   'catalog_additions', // The Filmes acrescentados: films, no one (ADR 0018).

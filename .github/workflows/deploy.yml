@@ -183,6 +183,16 @@ jobs:
           # the VPS keeps the ones it has, or the app asks the public one.
           FILMES_MEDIAFUSION_POSTGRES_URL: ${{ secrets.FILMES_MEDIAFUSION_POSTGRES_URL }}
           FILMES_MEDIAFUSION_REDIS_URL: ${{ secrets.FILMES_MEDIAFUSION_REDIS_URL }}
+          # The addons' addresses and their indexers' settings (#2613),
+          # never in the code: each one set replaces the VPS's, each one left
+          # empty keeps it, and an addon the VPS never had settings for is
+          # off (`ADDON_SETTINGS` in frontend/scripts/deploy-plan.ts).
+          FILMES_TORRENTIO_URL: ${{ secrets.FILMES_TORRENTIO_URL }}
+          FILMES_BRAZUCA_URL: ${{ secrets.FILMES_BRAZUCA_URL }}
+          FILMES_MEDIAFUSION_PUBLIC_URL: ${{ secrets.FILMES_MEDIAFUSION_PUBLIC_URL }}
+          FILMES_PROWLARR_INDEXERS: ${{ secrets.FILMES_PROWLARR_INDEXERS }}
+          FILMES_COMET_SETTINGS: ${{ secrets.FILMES_COMET_SETTINGS }}
+          FILMES_MEDIAFUSION_SETTINGS: ${{ secrets.FILMES_MEDIAFUSION_SETTINGS }}
         run: |
           node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log || {
             status=("${PIPESTATUS[@]}")

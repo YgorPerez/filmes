@@ -112,9 +112,12 @@ const MATCH_WORD: Record<ExternalSubtitle['match'], string> = {
 export function externalLabel(subtitle: ExternalSubtitle) {
   if (subtitle.provider === 'embedded') return 'embutida'
   const match = MATCH_WORD[subtitle.match]
+  // A translation always names DeepL, as the Créditos say it does (#2531).
+  const provider =
+    subtitle.provider ?? (subtitle.match === 'translated' ? 'DeepL' : undefined)
   return [
     match,
-    subtitle.provider,
+    provider,
     subtitle.release,
     subtitle.hearingImpaired && 'para surdos',
     subtitle.note !== match && subtitle.note,

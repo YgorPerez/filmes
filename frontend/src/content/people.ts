@@ -169,6 +169,16 @@ export const readAccountDeletion = createServerFn({ method: 'GET' })
     return appAccountDeletion(context.owner)
   })
 
+/** The same, for a Conta that has not given the sign-up step (#2534):
+ * deleting her data is her right without accepting the Termos (LGPD art.
+ * 18). `undefined` when there is no Conta logged in. */
+export const readConsentAccountDeletion = createServerFn({
+  method: 'GET',
+}).handler(async () => {
+  const { consentAccountDeletion } = await import('#/platform/push')
+  return { deletion: await consentAccountDeletion(requestContext().http) }
+})
+
 export const deleteAccount = createServerFn({ method: 'POST' })
   .validator((data: { confirm: string }) => {
     if (typeof data?.confirm !== 'string')

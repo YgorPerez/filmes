@@ -15,6 +15,7 @@ import {
   type SubtitleQuery,
 } from './index'
 import { embeddedSubtitle } from './local'
+import { releaseScore, sameRelease } from './release-match'
 import { defaultPath } from './store'
 
 const SCHEMA = `
@@ -68,25 +69,39 @@ export function forgetSync(path = ':memory:') {
   shared = syncStore(path)
 }
 
-/** The hash-matched subtitle the others align to: one in the list, else
+/** The subtitle the others align to: a hash-matched one in the list, else
  * one in English, which most releases carry, else the file's own embedded
- * track its device sent (#1945). None without the file's hash. */
+ * track its device sent (#1945). Without those, the one made for the same
+ * release as the file (#2640), in the list, else in English. */
 async function referenceOf(query: SubtitleQuery, listed: Listed[]) {
   const own = listed.find((s) => s.match === 'hash')
-  if (own || !query.hash) return own
+  if (own || !(query.hash || query.release)) return own
   const english = await findSubtitles(query, 'en')
-  return (
-    english.find((s) => s.match === 'hash') ??
-    embeddedSubtitle(query) ??
-    undefined
-  )
+  const matched = query.hash
+    ? (english.find((s) => s.match === 'hash') ?? embeddedSubtitle(query))
+    : null
+  return matched ?? sameReleaseOf(query.release, [...listed, ...english])
+}
+
+/** The title-matched subtitle whose release matches the file's best, when
+ * one is of the same release. */
+function sameReleaseOf(release: string | undefined, subtitles: Listed[]) {
+  if (!release) return undefined
+  const score = (s: Listed) => releaseScore(release, s.release)
+  return subtitles
+    .filter((s) => s.match === 'imdb' && sameRelease(release, s.release))
+    .reduce<Listed | undefined>(
+      (best, s) => (best && score(best) >= score(s) ? best : s),
+      undefined,
+    )
 }
 
 /** A subtitle as a list gives it: found, or translated (#1944). */
 type Listed = Omit<Subtitle, 'match'> & { match: string }
 
 /** The list with each subtitle found only by the title served aligned to a
- * hash-matched one; `raw` keeps its own timing, for Desfazer (#2048). */
+ * hash-matched one, or to one of the same release (#2640); `raw` keeps its
+ * own timing, for Desfazer (#2048). */
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
@@ -95,7 +110,8 @@ export async function syncedSubtitles<T extends Listed>(
   const reference = await referenceOf(query, listed)
   if (!reference) return listed
   return listed.map((subtitle) => {
-    if (subtitle.match !== 'imdb') return subtitle
+    if (subtitle.match !== 'imdb' || subtitle.id === reference.id)
+      return subtitle
     const id = createHash('sha256')
       .update(`sync ${subtitle.id} ${reference.id}`)
       .digest('hex')

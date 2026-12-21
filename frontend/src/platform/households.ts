@@ -127,6 +127,9 @@ import {
   tvSync,
   tvDebrid,
   playbackCredential,
+  playCredential,
+  acceptPlaybackTerms,
+  playbackGate,
   castTitles,
   filmTileMeta,
   showEpisodes,
@@ -1851,9 +1854,14 @@ async function submitDeviceRequest(
   )
 }
 
+/** The gate's refusals (#2610, #2611), which the clients show as they are. */
+const gateRefusal = (reason?: string) =>
+  reason === 'playback_off' || reason === 'playback_terms'
+
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
-  if (done.output.error.reason === 'profile_locked')
+  const { reason } = done.output.error
+  if (reason === 'profile_locked' || gateRefusal(reason))
     return playbackDenied(done.output.error)
   switch (done.output.error.code) {
     case 'unknown_household':
@@ -2071,6 +2079,16 @@ type PlaybackCredential = {
   torrentio?: boolean
 } | null
 const dynamicSources = () => process.env.FILMES_PLAYBACK_SOURCES === undefined
+/** Her Casas an admin let play (#2610): the others show no play action. */
+export async function playingHouseholds<H extends { household: string }>(
+  run: Engine['run'],
+  members: readonly H[],
+) {
+  const open = await Promise.all(
+    members.map(async (h) => (await run(playbackGate(h.household))).output),
+  )
+  return members.filter((_, index) => open[index] === 'open')
+}
 export async function addonHousehold(
   run: Engine['run'],
   viewer: string,
@@ -2574,7 +2592,6 @@ function torrentList(choices: (Stream & { next: number })[], debrid?: string) {
     next: c.next,
     magnet: magnet(c),
     resolution: c.resolution,
-    seeds: c.seeds,
     audio: c.audio,
     filename: c.filename,
   }))
@@ -2779,9 +2796,10 @@ async function sourceAnswer(
   if (!request) return invalid()
   const session = typeof body.session === 'string' ? body.session : undefined
   const { household, attendees } = request
+  // Resolving asks the Termos de reprodução too (#2611); listing does not.
   const authorizePlayback = () =>
     engine.run(
-      playbackCredential(household, attendees, token, session),
+      playCredential(household, attendees, token, session),
       owner ? { owner: owner.person } : undefined,
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
@@ -2812,12 +2830,20 @@ async function sourceAnswer(
     recovery,
   )
 }
+/** The playing file's release name (#2640), as the resolver listed it: none,
+ * or a name cut to 300 characters; anything else is refused. */
+function releaseOf(value: unknown): { release?: string } | null {
+  if (value === undefined || value === '') return {}
+  return typeof value === 'string' ? { release: value.slice(0, 300) } : null
+}
+
 /** The file the device plays, by the hash it read from the bytes, when it
  * could, and the language the subtitles are wanted in. */
 function subtitleQuery(body: Record<string, unknown>, film: string) {
   const { season, episode, hash, size, language } = body
   const read = hash === undefined && size === undefined
-  if (castCode(body) === undefined) return null
+  const named = releaseOf(body.release)
+  if (castCode(body) === undefined || !named) return null
   if (!read && !(validId(hash, /^[0-9a-f]{16}$/) && positive(size))) return null
   const wanted = AUDIO_LANGUAGES.find((l) => l === language)
   if (!wanted) return null
@@ -2825,6 +2851,7 @@ function subtitleQuery(body: Record<string, unknown>, film: string) {
     imdb: film,
     season: season as number,
     episode: episode as number,
+    ...named,
   }
   return { language: wanted, query: read ? title : { ...title, hash, size } }
 }
@@ -3060,9 +3087,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
-    seeds: stream.seeds,
     addons: stream.addons,
-    site: stream.site,
   }) satisfies SourceDetail
 
 function playbackOptions(
@@ -3085,6 +3110,7 @@ function playbackOptions(
 
 function playbackDenied({ code, reason }: { code: string; reason?: string }) {
   if (reason === 'profile_locked') return response({ error: 'locked' }, 403)
+  if (gateRefusal(reason)) return response({ error: reason }, 403)
   if (code === 'invalid_usage' || code === 'closed_session') return invalid()
   return ['not_found', 'unknown_household'].includes(code)
     ? response({ error: 'unauthorized' }, 401)
@@ -3367,10 +3393,31 @@ async function pairedEpisodes(
   })
 }
 
+/** The Termos de reprodução accepted (#2611) by `person`, a profile of the
+ * paired device or of the Casa browser, or the signed-in Dono herself. */
+async function acceptTerms(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  { household, person, version }: Record<string, unknown>,
+  owner?: Owner,
+) {
+  if (
+    typeof household !== 'string' ||
+    typeof person !== 'string' ||
+    typeof version !== 'number'
+  )
+    return invalid()
+  const accept = acceptPlaybackTerms({ household, person, version, token })
+  return result(
+    await engine.run(accept, owner ? { owner: owner.person } : undefined),
+  )
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
+  'termos-reproducao': acceptTerms,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   baixar: pairedDownload,
   transmitir: casting,
@@ -3594,6 +3641,8 @@ async function debrid(engine: Engine, token: string) {
   const read = await engine.run(tvDebrid(token))
   if (read.exitCode === 0 && read.output.debrid?.service === 'real-debrid')
     return forbidden()
+  if (read.exitCode !== 0 && read.output.error.reason === 'playback_off')
+    return result(read)
   return read.exitCode !== 0 && read.output.error.code === 'invalid_usage'
     ? response({ error: 'unavailable' }, 503)
     : result(read)
@@ -3802,6 +3851,7 @@ const PERSONAL_PLAY: Readonly<
   legendas: subtitlesPlayback,
   remover: personalDismiss,
   aparencia: personalAppearance,
+  'termos-reproducao': acceptTerms,
 }
 
 /** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions but casting (`transmitir`,
@@ -5036,6 +5086,11 @@ async function sharedPlayback(request: Request, action: string) {
   const body: unknown = await request.json().catch(() => null)
   if (!object(body)) return invalid()
   if (action === 'baixar') return sharedDownload(entry, body)
+  if (action === 'termos-reproducao')
+    return acceptTerms(appEngine(), entry.access, {
+      ...body,
+      household: entry.access.household,
+    })
   return playSelection(request, action, entry, body)
 }
 

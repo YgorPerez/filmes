@@ -382,7 +382,16 @@ export async function externalSubtitles(
       ? fileHash(url)
       : sourceHash(url, () => knownLocalService(browserStorage()))
   ).catch(() => undefined)
-  return listedSubtitles(props, file)
+  return listedSubtitles(props, file, releaseOf(source))
+}
+
+/** The release name of the file `source` plays, which ranks the subtitles
+ * found by the title alone (#2640). */
+function releaseOf(source: Source) {
+  const release = source.sourceDetails?.find(
+    (d) => d.next === source.next,
+  )?.release
+  return release ? { release } : {}
 }
 
 /** The server's subtitles for `file`, sending what the Motor read of it
@@ -747,7 +756,6 @@ export type Torrent = {
   next: number
   magnet: string
   resolution?: number
-  seeds?: number
   audio: string[]
   filename?: string
 }
@@ -792,6 +800,35 @@ class TorrentOnly extends Error {
   constructor(readonly torrents: Torrent[]) {
     super('torrent_only')
   }
+}
+/** Who plays has not accepted the Termos de reprodução in force (#2611):
+ * the page asks them, and the same play starts once she accepts. */
+class TermsRequired extends Error {
+  constructor() {
+    super('playback_terms')
+  }
+}
+
+/** She accepts the Termos de reprodução of `version` (#2611), for
+ * `person`: her own profile, or one of the Casa browser's. */
+export async function acceptPlaybackTerms(
+  { household, shared }: FilmPlayerProps,
+  version: number,
+  person: string,
+) {
+  const response = await fetch(
+    (shared ? '/api/casa/' : '/api/tv/') + 'termos-reproducao',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        household,
+        person,
+        version,
+      }),
+    },
+  )
+  if (!response.ok) throw new Error('Terms not accepted')
 }
 
 function fileFailure(error: unknown) {
@@ -884,6 +921,10 @@ async function post(
       debrid?: string
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
+    if (data?.error === 'playback_terms') {
+      trace?.(response, data.error, true)
+      throw new TermsRequired()
+    }
     const tried = typeof data?.tried === 'number' ? data.tried : 0
     const { status } = response
     const header = response.headers.get('X-Finder-Error')
@@ -1164,6 +1205,9 @@ type Failure = {
   torrents?: Torrent[]
   /** No engine here: the Motor's installers for this computer. */
   installers?: ReturnType<typeof motorInstallers>
+  /** The Termos de reprodução wait for her (#2611): no message, the page
+   * asks them. */
+  terms?: true
 }
 
 /** What a failed play says, from what failed. */
@@ -1172,6 +1216,7 @@ function failureOf(
   props: FilmPlayerProps,
   { from, mediaFailed, source }: Attempt,
 ): Failure {
+  if (error instanceof TermsRequired) return { mediaFailed, terms: true }
   if (error instanceof TorrentOnly) {
     const installers = motorInstallers()
     // The outcome, never the way the file would travel (#2567).
@@ -2265,6 +2310,8 @@ function useSource(
     source,
     pending,
     failure,
+    /** Puts a failure away with nothing tried: she declined the terms. */
+    dismissFailure: () => setFailure(undefined),
     play,
     chooseSource: (next: number, language?: string, mode?: AudioMode) =>
       play(next - 1, false, maxResolution, undefined, true, language, mode),
@@ -2869,7 +2916,10 @@ export function usePlayer(
     if (embedded !== undefined)
       found(
         source,
-        await listedSubtitles(props, source.subtitleFile, { embedded }),
+        await listedSubtitles(props, source.subtitleFile, {
+          embedded,
+          ...releaseOf(source),
+        }),
       )
   })
   useEffect(() => {
@@ -3117,15 +3167,14 @@ const languageNames: Record<string, string> = {
   ru: 'russo',
   hi: 'hindi',
 }
-/** "1080p · áudio em português e inglês · 31 seeds". */
-export function torrentLabel({ resolution, audio, seeds }: Torrent) {
+/** "1080p · áudio em português e inglês". */
+export function torrentLabel({ resolution, audio }: Torrent) {
   const names = audio.flatMap((a) => languageNames[a] ?? [])
   const last = names.pop()
   return [
     resolution === 2160 ? '4K' : resolution ? resolution + 'p' : undefined,
     last &&
       'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last),
-    seeds !== undefined && seeds + (seeds === 1 ? ' seed' : ' seeds'),
   ]
     .filter(Boolean)
     .join(' · ')

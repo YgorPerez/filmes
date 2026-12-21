@@ -1,4 +1,4 @@
-import type { Api } from './embla'
+import type { Api, EmblaProps } from './embla'
 import {
   createContext,
   lazy,
@@ -33,7 +33,15 @@ import { cx } from '../ds/cx'
 const FINE_POINTER = '(pointer: fine)'
 const NARROW_FINE_POINTER = '(pointer: fine) and (max-width: 899.98px)'
 
-const Embla = lazy(() => import('./embla'))
+// Drag is an enhancement: when its chunk cannot load (offline, not cached
+// yet), the row goes back to the browser's own scroll instead of failing
+// the page.
+const Embla = lazy(() => import('./embla').catch(() => ({ default: NoDrag })))
+
+function NoDrag({ onUnavailable }: EmblaProps) {
+  useEffect(() => onUnavailable(true), [onUnavailable])
+  return null
+}
 
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
@@ -156,7 +164,9 @@ export function Carousel({
   wrapsWide = false,
   children,
 }: CarouselProps) {
-  const on = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
+  const [dragless, setDragless] = useState(false)
+  const on =
+    useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER) && !dragless
   const [viewport, setViewport] = useState<HTMLElement | null>(null)
   const [active, setActive] = useState(!deferDrag)
   const [api, setApi] = useState<Api>()
@@ -186,7 +196,7 @@ export function Carousel({
     >
       {on && active && (
         <Suspense fallback={null}>
-          <Embla viewport={viewport} ref={setApi} />
+          <Embla viewport={viewport} ref={setApi} onUnavailable={setDragless} />
         </Suspense>
       )}
       <div

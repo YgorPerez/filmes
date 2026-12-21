@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import {
   createHmac,
   timingSafeEqual,
@@ -15,6 +16,11 @@ import {
   accountIdBySubject,
   accountLimits,
   accountLogin,
+  accountConsent,
+  giveConsent,
+  type AccountConsent,
+  type GiveConsentInput,
+  type ProfileChoice,
   signIn,
   type Outcome,
   type SignIn,
@@ -24,6 +30,9 @@ import {
   CLAIM_PATH,
   CLAIMED_HOME,
   claimPagePath,
+  consentPath,
+  ACCOUNT_DELETION_PAGE,
+  CONSENT_DELETION_PAGE,
   isClaimKey,
   loginBack,
   type LoginRefusal,
@@ -176,11 +185,20 @@ export interface AccountDirectory {
   ): Promise<SignIn | null>
   /** New accounts a client IP may make in an hour (#527). */
   signUpsPerHour(): Promise<number | null>
-  /** The Dono an account is: her own Pessoa, while she is Dono. */
-  login(account: string): Promise<Owner | null>
+  /** The Dono an account is: her own Pessoa, while she is Dono and gave
+   * the sign-up step; `beforeConsent`, even before it, for the
+   * data-subject rights (LGPD art. 18). */
+  login(account: string, beforeConsent?: boolean): Promise<Owner | null>
   idBySubject(subject: string): Promise<string | null>
   /** The account of a login cookie from before accounts, by its e-mail. */
   idByEmail(email: string): Promise<string | null>
+  /** The sign-up step of an account (#2534): what it still has to give. */
+  consent(account: string): Promise<AccountConsent | null>
+  /** Records the step: whether the engine took it. */
+  giveConsent(
+    account: string,
+    answers: Omit<GiveConsentInput, 'account'>,
+  ): Promise<boolean>
 }
 
 /** The value of an engine run, or null with the error in the log. */
@@ -198,11 +216,16 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
     signUpsPerHour: async () =>
       valueOr(await engine.run(accountLimits))?.sign_ups.per_hour_per_ip ??
       null,
-    login: async (account) => valueOr(await engine.run(accountLogin(account))),
+    login: async (account, beforeConsent) =>
+      valueOr(await engine.run(accountLogin(account, { beforeConsent }))),
     idBySubject: async (subject) =>
       valueOr(await engine.run(accountIdBySubject(subject))),
     idByEmail: async (email) =>
       valueOr(await engine.run(accountIdByEmail(email))),
+    consent: async (account) =>
+      valueOr(await engine.run(accountConsent(account))),
+    giveConsent: async (account, answers) =>
+      (await engine.run(giveConsent({ account, ...answers }))).exitCode === 0,
   }
 }
 
@@ -768,6 +791,41 @@ function clientMetadata(text: string | null) {
   }
 }
 
+type SignedAccount = Extract<SignIn, { kind: 'account' }>
+
+/** `/aceite`'s "perfil" field (#2535): "Perfil público" or "Perfil
+ * privado"; null for none, or anything else. */
+const profileChoice = (field: string | null): ProfileChoice | null =>
+  field === 'publico' ? 'public' : field === 'privado' ? 'private' : null
+
+/** The account the MCP connector's login gives a code to, or why not, as
+ * the OAuth error and its description. */
+function connectorAccount(
+  signed: SignIn | null,
+): SignedAccount | [string, string] {
+  if (!signed)
+    return [
+      'temporarily_unavailable',
+      'The accounts could not be read; try again.',
+    ]
+  if (signed.kind === 'claim')
+    return [
+      'access_denied',
+      'A Pessoa of filmes has this e-mail: claim her on the site first.',
+    ]
+  if (signed.kind === 'limited')
+    return [
+      'access_denied',
+      'Too many new accounts from this network in the last hour; try again in an hour.',
+    ]
+  return signed.consentPending
+    ? [
+        'access_denied',
+        'Confirm your age and accept the Terms on the site first, then connect again.',
+      ]
+    : signed
+}
+
 export class OAuthServer {
   private readonly options: OAuthServerOptions
   /** The connector URL, the `resource` of every token. */
@@ -1010,28 +1068,14 @@ export class OAuthServer {
     if ('device' in parsed)
       return this.approveDevice(await signIn(identity), parsed.device, clear)
     const pending = parsed
-    const signed = await signIn(identity)
+    const signed = connectorAccount(await signIn(identity))
     const refuse = (error: string, description: string) =>
       this.toClient(
         pending.redirectUri,
         { error, error_description: description, state: pending.state },
         [clear],
       )
-    if (!signed)
-      return refuse(
-        'temporarily_unavailable',
-        'The accounts could not be read; try again.',
-      )
-    if (signed.kind === 'claim')
-      return refuse(
-        'access_denied',
-        'A Pessoa of filmes has this e-mail: claim her on the site first.',
-      )
-    if (signed.kind === 'limited')
-      return refuse(
-        'access_denied',
-        'Too many new accounts from this network in the last hour; try again in an hour.',
-      )
+    if (Array.isArray(signed)) return refuse(...signed)
     const code = oauthServerRandom()
     const now = this.options.now()
     this.db((db) => {
@@ -1289,7 +1333,8 @@ export class OAuthServer {
    * client's IP (#527): the page that says so. A refused e-mail is not
    * kept: the row only says it was refused. */
   private deviceAnswer(signed: SignIn, key: string) {
-    const account = signed.kind === 'account' ? signed : null
+    const account =
+      signed.kind === 'account' && !signed.consentPending ? signed : null
     const changed = this.db(
       (db) =>
         db
@@ -1315,6 +1360,12 @@ export class OAuthServer {
       return devicePage(
         'Pronto, conectado',
         `<p>O aplicativo agora usa o Finder como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
+      )
+    if (signed.kind === 'account')
+      return devicePage(
+        'Falta um passo no site',
+        `<p>Antes de conectar, entre no site, declare que tem 18 anos ou mais e aceite os Termos. Depois peça um novo código ao aplicativo.</p><p><a href="${consentPath()}">Abrir o site</a></p>`,
+        403,
       )
     return signed.kind === 'limited'
       ? devicePage(
@@ -1891,13 +1942,31 @@ export class Auth {
 
   /** The Dono of this request: the session's account and its own Pessoa,
    * or null. */
-  async current(request: Request): Promise<Owner | null> {
+  current(request: Request): Promise<Owner | null> {
+    return this.sessionOwner(request, false)
+  }
+
+  /** The Conta of this request for her data-subject rights (LGPD art. 18):
+   * the Dono, even before she gave the sign-up step (#2534). Downloading
+   * and deleting her data never wait for the Termos. */
+  rightsHolder(request: Request): Promise<Owner | null> {
+    return this.sessionOwner(request, true)
+  }
+
+  /** A session's Conta: its own, or the one of its e-mail for a session
+   * from before accounts. */
+  private async accountOf(session: { account: string | null; email: string }) {
+    return (
+      session.account ?? (await this.options.accounts.idByEmail(session.email))
+    )
+  }
+
+  private async sessionOwner(request: Request, beforeConsent: boolean) {
     const login = this.verifiedSession(request)
     if (!login) return null
-    const account =
-      login.account ?? (await this.options.accounts.idByEmail(login.email))
+    const account = await this.accountOf(login)
     if (!account) return null
-    const owner = await this.options.accounts.login(account)
+    const owner = await this.options.accounts.login(account, beforeConsent)
     // The rest of the request runs as her Conta (#516).
     if (owner) setRequestAccount(account)
     return owner
@@ -1929,6 +1998,39 @@ export class Auth {
       request.headers.get('origin') === this.options.origin
         ? this.logout(request)
         : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+    'POST /auth/aceite': (request) =>
+      request.headers.get('origin') === this.options.origin
+        ? this.consent(request)
+        : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+  }
+
+  /** The sign-up step this request's session still has to give (#2534),
+   * or null: no session, or the step is given. */
+  async pendingConsent(request: Request): Promise<AccountConsent | null> {
+    const login = this.verifiedSession(request)
+    if (!login) return null
+    const account = await this.accountOf(login)
+    if (!account) return null
+    const consent = await this.options.accounts.consent(account)
+    return consent && consent.missing.length > 0 ? consent : null
+  }
+
+  /** `/aceite`'s form (#2534): every choice it asks records the step and goes
+   * on to the page she came for; one missing comes back to the page. */
+  private async consent(request: Request) {
+    const session = this.verifiedSession(request)
+    if (!session) return redirect('/entrar')
+    const account = await this.accountOf(session)
+    if (!account) return redirect('/entrar')
+    const text = await readBody(request)
+    const form = new URLSearchParams(text ?? '')
+    const back = loginBack(form.get('voltar'))
+    const given = await this.options.accounts.giveConsent(account, {
+      adult: form.get('adulto') === 'sim',
+      terms: form.get('aceito') === 'sim' ? Number(form.get('termos')) : 0,
+      visibility: profileChoice(form.get('perfil')),
+    })
+    return given ? redirect(back ?? '/') : redirect(consentPath(back, 'faltou'))
   }
 
   /** A one-use link for `holder` to a page of this site (`sitePath`), or
@@ -1971,7 +2073,10 @@ export class Auth {
   }
 
   private async confirmIdentity(request: Request, query: URLSearchParams) {
-    const owner = await this.current(request)
+    // Deleting her Conta is one of her rights: no sign-up step first.
+    const owner = await (query.get('confirmar') === 'conta'
+      ? this.rightsHolder(request)
+      : this.current(request))
     const session = this.verifiedSession(request)
     if (!owner || !session?.account || !this.google) return refused('expirou')
     const change = operation(
@@ -2066,7 +2171,8 @@ export class Auth {
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
     if (signed.kind === 'limited') return refused('muitas-contas', [clear])
-    return redirect(loginBack(result.payload) ?? '/', [
+    const back = loginBack(result.payload)
+    return redirect(signed.consentPending ? consentPath(back) : (back ?? '/'), [
       this.createSession(request, signed.login.email, signed.account, true),
       clear,
     ])
@@ -2101,14 +2207,29 @@ export class Auth {
     return signed
   }
 
+  /** Deletes the sign-ups' IP summaries older than an hour (#527): before
+   * each count, and on `startSignUpSweep`'s schedule, so none outlives the
+   * hour the privacy policy gives it by more than the sweep's interval. */
+  sweepSignUps() {
+    // Before the first login there is no auth database, and so nothing to
+    // sweep: opening it here would make it, or fail on a missing folder.
+    if (!existsSync(this.options.databasePath)) return
+    const db = this.database()
+    try {
+      db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
+    } finally {
+      db.close()
+    }
+  }
+
   /** Whether the client's IP may still make a new account this hour
    * (#527); the rows older than an hour go first. */
   private async signUpsLeft(ip: string) {
     const limit = await this.options.accounts.signUpsPerHour()
     if (limit === null) return false
+    this.sweepSignUps()
     const db = this.database()
     try {
-      db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
       const row = db
         .prepare('SELECT COUNT(*) AS n FROM sign_ups WHERE ip_hash = ?')
         .get(ip)
@@ -2236,8 +2357,57 @@ export function authFromEnvironment(variables = process.env) {
   })
 }
 
+/** How often the server sweeps the sign-ups' IP summaries: the privacy
+ * policy's "apagado em até 10 minutos" after their hour (#2531). */
+export const SIGN_UP_SWEEP_MS = 10 * 60 * 1000
+
+/** Sweeps the sign-ups' IP summaries now and every `SIGN_UP_SWEEP_MS`,
+ * without holding the process. A failure waits for the next sweep. */
+export function startSignUpSweep() {
+  const sweep = () => {
+    try {
+      authFromEnvironment().sweepSignUps()
+    } catch (error) {
+      console.error('sign-up sweep failed', error)
+    }
+  }
+  sweep()
+  setInterval(sweep, SIGN_UP_SWEEP_MS).unref()
+}
+
 export const handleAuthRequest = (request: Request) =>
   authFromEnvironment().handle(request)
 
 export const currentOwner = (request: Request) =>
   requestMemo('owner', () => authFromEnvironment().current(request))
+
+/** The sign-up step this request's session still has to give (#2534). */
+export const currentConsent = (request: Request) =>
+  requestMemo('consent', () => authFromEnvironment().pendingConsent(request))
+
+/** The Conta of this request for her data-subject rights (LGPD art. 18),
+ * with or without the sign-up step. */
+export const currentRightsHolder = (request: Request) =>
+  requestMemo('rights', () => authFromEnvironment().rightsHolder(request))
+
+/** The pages a session with the step pending still opens: the step, its
+ * Excluir minha conta, the texts it links to and the credits. */
+const OPEN_BEFORE_CONSENT =
+  /^\/(?:aceite(?:\/excluir-conta)?|termos|privacidade|creditos)$/
+
+/** A page asked by a session that has not given the sign-up step goes to
+ * the step (#2534), and comes back to it after; null for any other
+ * request. Nothing of the app is hers until then: the server functions and
+ * forms find no Dono (`accountLogin`). */
+export async function consentGate(request: Request): Promise<Response | null> {
+  if (request.method !== 'GET') return null
+  if (!(request.headers.get('accept') ?? '').includes('text/html')) return null
+  const url = new URL(request.url)
+  if (OPEN_BEFORE_CONSENT.test(url.pathname)) return null
+  if (await currentOwner(request)) return null
+  if (!(await currentConsent(request))) return null
+  // Excluir minha conta, back from its Google confirmation, is the step's.
+  if (url.pathname === ACCOUNT_DELETION_PAGE)
+    return redirect(CONSENT_DELETION_PAGE + url.search)
+  return redirect(consentPath(loginBack(url.pathname + url.search)))
+}

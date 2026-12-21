@@ -135,7 +135,7 @@ test('a report or a context out of the coarse categories is refused', () => {
     firstFrame: undefined,
   })
   for (const wrong of [
-    { provider: 'https://torrentio.strem.fun/abc' },
+    { provider: 'https://torrentio.test/abc' },
     { provider: 'Torrentio' },
     { route: 'vpn' },
     { context: { device: 'Pixel 9', network: 'wifi' } },
