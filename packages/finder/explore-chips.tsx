@@ -35,10 +35,12 @@ export function ExploreChips({
   more,
   television,
   preferred = false,
+  highlight,
 }: {
   chrome: ExploreChrome
   filters: Filters
-  apply: (next: Filters) => void
+  highlight?: string
+  apply: (next: Filters, highlight?: string) => void
   /** Opens the panel of every filter. */
   more: () => void
   television: boolean
@@ -47,9 +49,9 @@ export function ExploreChips({
 }) {
   const [open, setOpen] = useState<Menu>()
   const [said, setSaid] = useState('')
-  const go = (next: GallerySearch) => {
+  const go = (next: GallerySearch, key?: string) => {
     setOpen(undefined)
-    apply(filtersOf(next, filters))
+    apply(filtersOf(next, filters), key)
   }
   const toggle = (menu: Menu) => setOpen(open === menu ? undefined : menu)
   const menu =
@@ -96,6 +98,12 @@ export function ExploreChips({
   )
   return (
     <View className="gap-2">
+      <ExploreTop
+        highlight={highlight}
+        chrome={chrome}
+        go={go}
+        television={television}
+      />
       {television ? (
         <View className="flex-row flex-wrap gap-2">
           {chips}
@@ -197,6 +205,57 @@ function ActiveChips({
           </Text>
         </Choice>
       ))}
+    </View>
+  )
+}
+
+/** The top of Explorar (#2182), as on the web: Filmes · Séries, then the
+ * Destaques, each a choice that opens its query at once. The phone scrolls
+ * the Destaques sideways; the TV wraps them, so the D-pad reaches each. */
+function ExploreTop({
+  highlight,
+  chrome,
+  go,
+  television,
+}: {
+  chrome: ExploreChrome
+  highlight?: string
+  go: (next: GallerySearch, key?: string) => void
+  television: boolean
+}) {
+  const choice = (item: ExploreChoice, key?: string) => (
+    <Choice
+      key={item.key}
+      selected={item.on}
+      preferred={!!key && key === highlight}
+      onPress={() => go(item.next, key)}
+      accessibilityLabel={item.label + (item.on ? ', ligado' : '')}
+    >
+      <Text className={item.on ? link : label}>
+        {item.on ? '✓ ' : ''}
+        {item.label}
+      </Text>
+    </Choice>
+  )
+  // Cached responses from before the top row still have the quick chips.
+  if (!chrome.kinds) return null
+  const shelves = chrome.shelves.map((item) => choice(item, item.key))
+  return (
+    <View className="gap-2">
+      <View accessibilityLabel={EXPLORE_WORDS.kinds} className="flex-row gap-2">
+        {chrome.kinds.map((item) => choice(item))}
+      </View>
+      {shelves.length > 0 && (
+        <View accessibilityLabel={EXPLORE_WORDS.shelves}>
+          {television ? (
+            <View className="flex-row flex-wrap gap-2">{shelves}</View>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View className="flex-row gap-2">{shelves}</View>
+            </ScrollView>
+          )}
+        </View>
+      )}
     </View>
   )
 }

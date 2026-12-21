@@ -78,3 +78,10 @@ void test('phone episode playback announces history separately from the resume p
     'Continuar T2E2 · O Farol · 0:44 · Já visto',
   )
 })
+
+void test('the episode action announces the next episode before playback', () => {
+  assert.equal(
+    episodePlayLabel({ code: 'T1E2', title: 'Chegada' }, { next: true }),
+    'Reproduzir T1E2 · Chegada · A seguir',
+  )
+})

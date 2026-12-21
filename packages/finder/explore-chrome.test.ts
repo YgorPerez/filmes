@@ -1,3 +1,6 @@
+import { DiscoveryFilters, type Filters } from './discovery.ts'
+import { discoveryGroups } from './filter-options.ts'
+import { preferredHighlight } from './title-search.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { exploreChrome, type ExploreOptions } from './explore-chrome.ts'
@@ -117,4 +120,98 @@ void test('each filter on is a removable chip, the query without it', () => {
   })
   // Mais filtros counts what the quick chips do not show: Brasil and votos.
   assert.equal(chrome.more, 2)
+})
+
+void test('Destaques toggle independently and preserve search, order and ordinary alternatives', () => {
+  const base = { q: 'Mar', genero: 'Drama,Horror', ordem: 'ano' } as const
+  const shelves = (search: Parameters<typeof exploreChrome>[0]) =>
+    exploreChrome(search, options).shelves
+  const first = shelves(base)[0]!.next
+  const both = shelves(first)[2]!.next
+  assert.deepEqual(both, { ...base, premio: 'Q179808,Q102427' })
+  assert.deepEqual(
+    shelves(both).map((item) => item.on),
+    [true, false, true, false],
+  )
+  assert.deepEqual(shelves(both)[0]!.next, { ...base, premio: 'Q102427' })
+  const all = shelves(shelves(both)[1]!.next)[3]!.next
+  assert.deepEqual(all, { ...both, curadoria: 'Q1204187', maior_nota: 'sim' })
+  assert.deepEqual(shelves(shelves(all)[1]!.next)[3]!.next, both)
+})
+
+void test('Filmes and Séries switch the kind and keep the filters', () => {
+  const chrome = exploreChrome({ genero: 'Drama' }, options)
+  assert.deepEqual(
+    chrome.kinds.map((c) => [c.label, c.on, c.next]),
+    [
+      ['Filmes', true, { genero: 'Drama' }],
+      ['Séries', false, { tipo: 'serie', genero: 'Drama' }],
+    ],
+  )
+  const shows = exploreChrome({ tipo: 'serie', nota: 7 }, options)
+  assert.deepEqual(shows.kinds[0]?.next, { nota: 7 })
+  assert.equal(shows.kinds[1]?.on, true)
+})
+
+void test('the prizes and lists are of films: no Destaques under Séries nor in a group', () => {
+  assert.deepEqual(exploreChrome({ tipo: 'serie' }, options).shelves, [])
+  assert.deepEqual(exploreChrome({}, options, { group: true }).shelves, [])
+})
+
+void test('TV returns to the pressed Destaque even after removing it, without targeting it on phone', () => {
+  const initial = exploreChrome({}, options)
+  const oscar = initial.shelves[2]!
+  const included = exploreChrome(oscar.next, options)
+  const removed = exploreChrome(included.shelves[2]!.next, options)
+  for (const chrome of [included, removed]) {
+    assert.equal(preferredHighlight(chrome, oscar.key, true), oscar.key)
+    assert.equal(preferredHighlight(chrome, oscar.key, false), undefined)
+    assert.equal(preferredHighlight(chrome, undefined, true), undefined)
+  }
+})
+
+void test('Mais filtros exposes Excluir for Prêmio without replacing the other award or order', () => {
+  const groups = discoveryGroups(
+    {
+      ...options,
+      awards: [{ id: 'Q102427', label: 'Oscar de melhor filme' }],
+    },
+    [],
+  )
+  let filters: Filters = { premio: 'Q179808', ordem: 'ano' }
+  let excluding = false
+  let active: string | undefined
+  const press = (label: string) => {
+    const buttons = new Map<string, () => void>()
+    void DiscoveryFilters({
+      groups,
+      filters,
+      active,
+      excluding,
+      change: (next) => {
+        filters = next
+      },
+      open: (key) => {
+        active = key
+      },
+      setExcluding: (value) => {
+        excluding = value
+      },
+      button: (_key, text, action) => {
+        buttons.set(text, action)
+        return null
+      },
+    })
+    const action = buttons.get(label)
+    assert.ok(action, label)
+    action()
+  }
+  press('Prêmio · Q179808')
+  press('Excluir')
+  press('Oscar de melhor filme')
+  assert.deepEqual(filters, {
+    premio: 'Q179808',
+    ordem: 'ano',
+    'sem-premio': 'Q102427',
+  })
 })

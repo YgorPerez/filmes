@@ -356,6 +356,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(siteQr(JSONObject(requireNotNull(body)).getString("path"), reactApplicationContext).toString())
                     return@execute
                 }
+                if (action == "catalogo-local") {
+                    val data = JSONObject(requireNotNull(body))
+                    val key = data.getString("key")
+                    val preferences = reactApplicationContext.getSharedPreferences("finder_catalog", 0)
+                    val memory = data.optJSONObject("memory")
+                    if (memory != null) preferences.edit().putString(key, memory.toString()).apply()
+                    promise.resolve(preferences.getString(key, "{}"))
+                    return@execute
+                }
                 if (action == "ultimo") {
                     last.save(requireNotNull(body))
                     promise.resolve("{}")

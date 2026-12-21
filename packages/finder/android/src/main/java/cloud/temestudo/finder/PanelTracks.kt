@@ -15,7 +15,8 @@ internal fun audioName(format: Format, position: Int): String = audioTrackLabel(
  * gets the notice that says it (#2097).
  */
 internal fun trackSections(
-    media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {}, picked: () -> Unit
+    media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {},
+    alternatives: (List<Track>) -> PanelSection? = { null }, picked: () -> Unit
 ): List<PanelSection> {
     if (media == null) return emptyList()
     val tracks = media.currentTracks
@@ -30,7 +31,7 @@ internal fun trackSections(
     }
     val sections = mutableListOf<PanelSection>()
     val audio = tracks.available(C.TRACK_TYPE_AUDIO)
-    sections += audioSection(audio) { track, name ->
+    sections += alternatives(audio) ?: audioSection(audio) { track, name ->
         val already = track.group.isTrackSelected(track.index)
         choose(C.TRACK_TYPE_AUDIO, track)
         if (!already) told(switchNotice(Switch.Audio(name)))

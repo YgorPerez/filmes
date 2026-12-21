@@ -1,6 +1,6 @@
 import { MONTHS } from './personal-words.ts'
 
-const count = (n: number) => n.toLocaleString('pt-BR')
+export const count = (n: number) => n.toLocaleString('pt-BR')
 
 /** A mean on 1 to 10 with one decimal at most: "8,3". */
 export const oneDecimal = (value: number) => Math.round(value * 10) / 10

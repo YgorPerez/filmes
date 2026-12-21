@@ -302,6 +302,9 @@ function apply(c: Controller, m: Frame, basis: Frame) {
   tv.state = undefined
   send(tv.peer, {
     ...action,
+    ...(m.type === 'start' || m.type === 'replace'
+      ? { chooser: c.person, controller: peer.id }
+      : {}),
     generation: basis.generation,
     sample: basis.sample,
   })

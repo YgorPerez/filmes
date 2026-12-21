@@ -3,7 +3,9 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import {
   TITLE_PAGE,
+  titleShortcuts,
   showAction,
+  seasonFor,
   breakdownLines,
   offerGroups,
   type WatchOffers,
@@ -97,6 +99,23 @@ await test('the app reads the title page and runs its actions for the profile', 
   await assert.rejects(client.title('bruno', 'tt0000001'))
 })
 
+await test('shortcuts keep the unavailable offer and omit absent facts and cast', () => {
+  const about = { imdbUrl: 'https://imdb' }
+  assert.deepEqual(titleShortcuts({ id: 'tt9050703', about }), ['watch'])
+  assert.deepEqual(
+    titleShortcuts({
+      id: 'tt9050703',
+      about: {
+        ...about,
+        cast: [{ name: 'Ana' }],
+        ficha: [{ label: 'Ano', value: '2015' }],
+      },
+      you: { whyTitle: 'Por que', why: [], actions: [] },
+    }),
+    ['watch', 'why', 'cast', 'ficha'],
+  )
+})
+
 await test('show playback identifies the available episode without assuming completion', () => {
   const first = { episode: 'a', code: 'T1E1' }
   const next = { episode: 'b', code: 'T2E1' }
@@ -119,4 +138,19 @@ await test('show playback identifies the available episode without assuming comp
   assert.equal(showAction(both, undefined).caughtUp, false)
   assert.equal(showAction([first], following).caughtUp, true)
   assert.equal(showAction(both, { next: null, watched: ['b'] }).caughtUp, false)
+})
+
+await test('browse a long series from the interruption, next episode or first season', () => {
+  const seasons = Array.from({ length: 80 }, (_, i) => ({
+    number: i + 1,
+    episodes: [{ episode: String(i), code: 'T' + (i + 1) + 'E1' }],
+  }))
+  const viewer = { interrupted: '72', next: 'T8E1' }
+  assert.equal(seasonFor(seasons, undefined, viewer)?.number, 73)
+  assert.equal(seasonFor(seasons, 4, viewer)?.number, 4)
+  assert.equal(
+    seasonFor(seasons, undefined, { ...viewer, interrupted: 'gone' })?.number,
+    8,
+  )
+  assert.equal(seasonFor(seasons)?.number, 1)
 })

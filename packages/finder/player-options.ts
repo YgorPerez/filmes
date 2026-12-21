@@ -53,26 +53,48 @@ type Episode = {
   title: string
 }
 
-/** The resolver gives all three players the same rows. Only Próximo
- * episódio can cross into another season. */
+/** All clients browse the same catalog, with availability scoped to the Casa. */
 export function playerEpisodes(
   episodes: readonly Episode[],
   season: number,
   number: number,
   available: (season: number, number: number) => boolean,
 ) {
+  const groups = new Map<string | null, number>()
+  for (const e of episodes) groups.set(e.code, (groups.get(e.code) ?? 0) + 1)
+  const unique = (e: Episode) => groups.get(e.code) === 1
   const at = episodes.findIndex(
     (e) => e.season === season && e.number === number,
   )
-  if (at < 0) return {}
+  if (at < 0 || !unique(episodes[at]!)) return {}
   const nextEpisode = episodes
     .slice(at + 1)
-    .find((e) => e.season && e.number && available(e.season, e.number))
-  const seasonEpisodes = episodes.flatMap((e) => {
-    if (e.season !== season || !e.number || !e.code) return []
-    const current = e.number === number
-    if (!current && !available(season, e.number)) return []
-    return [{ ...e, label: e.code + ' · ' + e.title, current }]
+    .find(
+      (e) => unique(e) && e.season && e.number && available(e.season, e.number),
+    )
+  const allEpisodes = episodes.flatMap((e, index) => {
+    if (!unique(e) || !e.season || !e.number || !e.code) return []
+    const current = index === at
+    return [
+      {
+        ...e,
+        season: e.season,
+        label: e.code + ' · ' + e.title,
+        current,
+        unavailable: !current && !available(e.season, e.number),
+      },
+    ]
   })
-  return { nextEpisode, seasonEpisodes }
+  // Older players start any row they receive here.
+  const seasonEpisodes = allEpisodes.flatMap(({ unavailable, ...item }) =>
+    !unavailable && item.season === season ? [item] : [],
+  )
+  const immediate = episodes[at + 1]
+  if (nextEpisode && immediate !== nextEpisode)
+    return {
+      nextEpisode: { ...nextEpisode, missing: immediate },
+      seasonEpisodes,
+      allEpisodes,
+    }
+  return { nextEpisode, seasonEpisodes, allEpisodes }
 }

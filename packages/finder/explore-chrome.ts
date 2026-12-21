@@ -1,4 +1,4 @@
-import { LIST_GROUPS } from './filter-fields.ts'
+import { HIGHLIGHTS, LIST_GROUPS } from './filter-fields.ts'
 import {
   GALLERY_RATINGS,
   LIST_FILTERS,
@@ -8,6 +8,7 @@ import {
 import {
   GALLERY_SORTS,
   galleryListState,
+  gallerySearch,
   offersOf,
   withListState,
   type GallerySearch,
@@ -103,6 +104,8 @@ export type ExploreActiveChip = {
 }
 
 export type ExploreChrome = {
+  readonly kinds: ReadonlyArray<ExploreChoice>
+  readonly shelves: ReadonlyArray<ExploreChoice>
   /** None in a group, whose Recomendação has its own order. */
   readonly sort?: ExploreSort
   readonly quick: ReadonlyArray<ExploreQuickChip>
@@ -419,11 +422,15 @@ export function exploreChrome(
   const quick = quickChips(options, search, !visitor)
   if (group)
     return {
+      kinds: kindChoices(search),
+      shelves: [],
       quick: quick.filter((chip) => chip.id !== 'seen'),
       active: activeChips(options, search, others),
       more: moreOn(search),
     }
   return {
+    kinds: kindChoices(search),
+    shelves: shelfChoices(search, options.topRated.size),
     sort: {
       text: EXPLORE_WORDS.sortBy(now),
       short: now,
@@ -452,3 +459,41 @@ function activeChips(
     })),
   ]
 }
+
+/** Each Destaque changes only its own criterion, including the top-rated cutoff. */
+export function shelfChoices(
+  search: GallerySearch,
+  topRated: number,
+): ExploreChoice[] {
+  if (search.tipo === 'serie') return []
+  const state = galleryListState(search)
+  const top = search.maior_nota === 'sim'
+  return [
+    ...HIGHLIGHTS.map(({ label, group, value }) => ({
+      key: value,
+      label,
+      on: state[group]?.[value] === 'include',
+      next: quickToggled(search, group, value),
+    })),
+    {
+      key: 'maior_nota',
+      label: EXPLORE_WORDS.topRated(topRated),
+      on: top,
+      next: gallerySearch({ ...search, maior_nota: top ? undefined : 'sim' }),
+    },
+  ]
+}
+
+/** Filmes and Séries: the query of each kind, the page's own on. */
+const kindChoices = (search: GallerySearch): ExploreChoice[] =>
+  (
+    [
+      [EXPLORE_WORDS.films, undefined],
+      [EXPLORE_WORDS.shows, 'serie'],
+    ] as const
+  ).map(([label, tipo]) => ({
+    key: tipo ?? 'filme',
+    label,
+    on: search.tipo === tipo,
+    next: gallerySearch({ ...search, tipo }),
+  }))

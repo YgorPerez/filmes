@@ -6,11 +6,10 @@
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
 
-import { asHolder, cursorsOf, sealCursor, openCursor } from './finder-cursors'
+import { asHolder, cursorsOf } from './finder-cursors'
+import { episodeKey, changeEpisodes } from './episode-marks'
 import {
   correctEpisode,
-  markEpisodes,
-  unmarkEpisodes,
   subtitleAppearanceSet,
   type Engine,
 } from '@filmes/engine'
@@ -42,9 +41,8 @@ import {
   SESSION_READERS,
 } from './finder-sessions'
 import { serverEnv } from './server-env'
-import { signingKey } from './session-link'
-
 import { applyEdit } from './personal-edits'
+
 export type PersonalDeps = {
   editLock?: string
   /** The OAuth server's check: a live access token and its Conta. */
@@ -133,12 +131,6 @@ async function readProgress(url: URL, engine: Engine, { owner }: SocialCaller) {
   return progress ? reply(progress) : reply({ error: 'unavailable' }, 404)
 }
 
-function progressAction({ show, upTo, undo }: Record<string, unknown>) {
-  if (typeof show !== 'string' || !/^tt[0-9]+$/.test(show)) return
-  if (typeof undo === 'string' && upTo === undefined) return { show, undo }
-  if (typeof upTo === 'string' && undo === undefined) return { show, upTo }
-}
-
 async function changeProgress(
   request: Request,
   engine: Engine,
@@ -160,37 +152,7 @@ async function changeProgress(
       ? reply({ ok: true })
       : reply({ error: 'forbidden' }, 403)
   }
-  return markOrUndo(engine, body, by, account, key)
-}
-
-async function markOrUndo(
-  engine: Engine,
-  body: Record<string, unknown>,
-  by: { person: string; author: { name: string; email: string } },
-  account: string,
-  key: Uint8Array,
-) {
-  const action = progressAction(body)
-  const invalid = () => reply({ error: 'invalid_request' }, 400)
-  if (!action) return invalid()
-  const { show, upTo, undo } = action
-  // Bind the exact additions to this account and show. An undo never accepts a caller's episode list.
-  const bound = 'mark:' + account + '\0' + by.person + '\0' + show
-  if (undo !== undefined) {
-    const ids = openCursor(key, bound, undo)
-    if (!ids) return invalid()
-    const result = await engine.run(
-      unmarkEpisodes({ ...by, episodes: ids.split(',') }),
-    )
-    return result.exitCode === 0 ? reply({ ok: true }) : invalid()
-  }
-  const result = await engine.run(markEpisodes({ ...by, show, upTo }))
-  if (result.exitCode !== 0) return invalid()
-  const added = result.output.marked.map((item) => item.episode)
-  return reply({
-    ok: true,
-    undo: sealCursor(key, bound, added.length ? added.join(',') : null),
-  })
+  return changeEpisodes(body, engine, owner, account, key)
 }
 
 const READERS = {
@@ -328,7 +290,7 @@ export function servePersonal(
 ) {
   const auth = authFromEnvironment()
   const { oauth } = auth
-  const cursorKey = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
+  const cursorKey = episodeKey()
   if (!oauth || !cursorKey) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
     verify: (token) => oauth.verifyAccessToken(token),

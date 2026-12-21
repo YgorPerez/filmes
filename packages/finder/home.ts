@@ -245,9 +245,21 @@ export function focusRow<F extends { id: string }>(
 ) {
   const contains = (row: HomeRow<F>) => row.films.some((f) => f.id === selected)
   return (
-    rows.find((row) => row.key === key && contains(row)) ??
+    rows.find((row) => row.key === key && row.films.length) ??
     rows.find(contains) ??
     rows[0]
+  )
+}
+
+/** A refreshed shelf can lose the title or shrink past the old column. */
+export function restoreCard<T extends { id: string }>(
+  cards: readonly T[],
+  id?: string,
+  index = 0,
+) {
+  return (
+    cards.find((card) => card.id === id) ??
+    cards[Math.min(index, cards.length - 1)]
   )
 }
 
