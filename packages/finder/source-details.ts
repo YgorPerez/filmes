@@ -10,6 +10,7 @@ import { languageName } from './subtitles.ts'
 export type SourceDetail = {
   /** The source's number, as `Source.sources` lists it: its rank. */
   next: number
+  fileId?: string
   /** The picture's height. */
   resolution?: number
   release?: string
