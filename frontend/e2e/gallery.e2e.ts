@@ -263,6 +263,26 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   expect(owner?.headers()['cache-control']).toBe('private, no-store')
 })
 
+test('the first arrow key pages Destaques on a narrow desktop', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a finger scrolls the native list')
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/explorar')
+  const shelves = page.getByRole('navigation', { name: 'Destaques' })
+  const links = shelves.getByRole('link')
+  await expect(shelves.locator('[data-slot="carousel"]')).toHaveAttribute(
+    'data-carousel',
+    'on',
+  )
+  await links.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(links.first()).not.toBeInViewport()
+  await page.keyboard.press('ArrowLeft')
+  await expect(links.first()).toBeInViewport()
+})
+
 // The editorial shelves (#658): a link of the row opens the Galeria with
 // its filter in the address, and the filters say it. The fixture has two
 // films with 25.000 votes and a rating, and none with the Palme d'Or.
