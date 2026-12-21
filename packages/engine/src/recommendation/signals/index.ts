@@ -1405,8 +1405,8 @@ const linkEvidence = Effect.fnUntraced(function* (
     : turns) {
     yield* Effect.yieldNow
     const edges = yield* byEntityWalk
-      ? db.all(EDGES_BY_ENTITY, params[0], entities, candidates)
-      : db.all(EDGES, ...params, candidates)
+      ? db.allAlone(EDGES_BY_ENTITY, params[0], entities, candidates)
+      : db.allAlone(EDGES, ...params, candidates)
     yield* Effect.yieldNow
     for (const row of edges) addEdge(path, byEntity, row, into)
   }

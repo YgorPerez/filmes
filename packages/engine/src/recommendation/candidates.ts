@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect'
+import { Array as Arr, Effect, Schema } from 'effect'
 import {
   compareTuple,
   pyRound,
@@ -129,6 +129,10 @@ const readCandidates = (
     )
   })
 
+/** How many shows' episodes are read before the event loop gets a turn: with
+ * a cold disk, those of every show took a second (#2632). */
+const SHOWS_PER_TURN = 100
+
 /** `rows`, each Série de TV the IMDb gives no runtime for with the median
  * of its episodes' runtimes (#512), when they have one. */
 const withEpisodeRuntimes = (
@@ -140,22 +144,26 @@ const withEpisodeRuntimes = (
       (row) => row.kind === 'show' && row.duracao_min === null,
     )
     if (without.length === 0) return rows
-    const byShow = new Map<string, number[]>()
-    for (const row of yield* db.all(
-      `SELECT serie_id, duracao_min FROM episodios
-       WHERE duracao_min IS NOT NULL
-         AND serie_id IN (SELECT value FROM json_each(?))
-       ORDER BY serie_id, duracao_min`,
-      JSON.stringify(without.map((row) => row.id)),
-    )) {
-      const show = text(row, 'serie_id')
-      byShow.set(show, [...(byShow.get(show) ?? []), num(row, 'duracao_min')])
+    const byShow = new Map<string, number>()
+    for (const shows of Arr.chunksOf(without, SHOWS_PER_TURN)) {
+      yield* Effect.yieldNow
+      const episodes = yield* db.allAlone(
+        `SELECT serie_id, duracao_min FROM episodios
+         WHERE duracao_min IS NOT NULL
+           AND serie_id IN (SELECT value FROM json_each(?))
+         ORDER BY serie_id, duracao_min`,
+        JSON.stringify(shows.map((row) => row.id)),
+      )
+      for (const [show, rows] of Map.groupBy(episodes, (row) =>
+        text(row, 'serie_id'),
+      ))
+        byShow.set(show, median(rows.map((row) => num(row, 'duracao_min'))))
     }
     return rows.map((row) => {
       const minutes = byShow.get(row.id)
       return minutes === undefined || row.duracao_min !== null
         ? row
-        : { ...row, duracao_min: median(minutes) }
+        : { ...row, duracao_min: minutes }
     })
   })
 
