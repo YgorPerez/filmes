@@ -89,6 +89,11 @@ open class ViewingActivity : Activity() {
     private val observations = Observations()
     /** The codecs this device decodes, told to the resolver (#2588). */
     private val capabilities by lazy { mediaCapabilities() }
+    /** Each file handed to the player, reported once to the anonymous ranking aggregates (#2594). */
+    private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }) { outcome ->
+        val device = token ?: return@PlaybackOutcomes
+        runCatching { worker.execute { runCatching { requests.save("desfecho", device, outcome) } } }
+    }
     /** The alternatives preparing side by side after a failure (#2588). */
     private var race: SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>? = null
     /** Reads the frames of the seek-bar thumbnails (#1948) on this device. */
@@ -727,6 +732,7 @@ open class ViewingActivity : Activity() {
         operation = "language"
         resetAttempts()
         if (controls.prepared != null) chosenSource = true
+        outcomes.search()
         resolve(titleId, 0)
     }
 
@@ -802,6 +808,7 @@ open class ViewingActivity : Activity() {
             if (cap != qualityLimit && !replacing) {
                 qualityCap = cap
                 chosenSource = true
+                outcomes.search()
                 resolve(titleId, 0)
             }
         } else null
@@ -1175,6 +1182,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
+        outcomes.failed()
         stopSource()
         if (remaining > 0 || language.requested != null) {
             fellBack = true
@@ -1334,6 +1342,7 @@ open class ViewingActivity : Activity() {
             pickedAudio?.let(playback::speak)
         }
         describeTitle()
+        outcomes.search()
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
         if (phone != null) playerDownload = downloads?.let { queue ->
             PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
@@ -1395,6 +1404,7 @@ open class ViewingActivity : Activity() {
         resetAttempts()
         language = playLanguage()
         stalls = 0
+        outcomes.search()
         resolve(titleId, from, choice)
     }
 
@@ -1410,6 +1420,7 @@ open class ViewingActivity : Activity() {
         race?.cancel()
         if (ended) return
         if (manual) resetAttempts()
+        if (manual) outcomes.search()
         nextEpisode.clear()
         val request = ++resolution
         val phone = phone
@@ -1578,6 +1589,7 @@ open class ViewingActivity : Activity() {
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true)
         body.put("capabilities", capabilities)
+        body.put("context", playbackContext())
         observations.json()?.let { body.put("observed", it) }
         return body
     }
@@ -1886,6 +1898,7 @@ open class ViewingActivity : Activity() {
 
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
+        outcomes.begin(source.data)
         loadingTorrent = source.torrent
         loading.sourceType = if (source.torrent != null) "torrent" else "direct"
         loading.connect(sourceNote)
@@ -1911,6 +1924,8 @@ open class ViewingActivity : Activity() {
             prepared = null
             releaseTorrents(keep = restore?.torrent)
             report()
+            // A relay that failed is the same file again, read directly.
+            if (source.direct == null) outcomes.failed()
             main.post {
                 if (version != generation || ended) return@post
                 if (source.local) {
@@ -2220,7 +2235,9 @@ open class ViewingActivity : Activity() {
                 { alignSpeech(device, it) }, { overlay.panel.refresh() })
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
-                if (!ended && titleView === view) rendered()
+                if (ended || titleView !== view) return
+                outcomes.rendered()
+                rendered()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
