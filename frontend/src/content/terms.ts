@@ -1,8 +1,9 @@
 // The Termos de uso (#2533, map #2531) and the privacy policy (#2532): their
 // addresses, and the versions in force from the engine (`@filmes/engine/terms`),
-// the one source the pages print and the sign-up step (#2534) records.
+// the one source the pages print and the sign-up step (#2534) records, and
+// the Termos de reprodução (#2611) a play asks before its first source.
 
-export { PRIVACY_POLICY, TERMS } from '@filmes/engine/terms'
+export { PLAYBACK_TERMS, PRIVACY_POLICY, TERMS } from '@filmes/engine/terms'
 
 /** The page's address, open to anyone. */
 export const TERMS_PATH = '/termos'

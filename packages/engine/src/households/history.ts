@@ -80,7 +80,13 @@ import {
   requester,
   visible,
 } from './households.ts'
-import { playbackClosed, playbackGate } from './playback-gate.ts'
+import {
+  playbackClosed,
+  playbackGate,
+  playbackRefusal,
+  playbackTermsOf,
+  recordPlaybackTerms,
+} from './playback-gate.ts'
 import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
 import type { ClassIndRating } from '../catalog/credits.ts'
 import {
@@ -304,12 +310,18 @@ export const nameDevice = Effect.fnUntraced(function* (
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   const { h, all, locked, id, target, deviceName } = yield* paired(token)
+  // The Termos de reprodução (#2611): the device asks a profile in `pending` before its first play.
+  const terms = yield* playbackTermsOf(
+    h.slug,
+    all.map((p) => p.slug),
+  )
   return {
     id,
     target,
     ...(deviceName && { deviceName }),
     ...profileList(h, all, locked, yield* requestToday, id),
-    playback: yield* playbackGate(h.slug),
+    playback: terms !== null,
+    ...(terms?.pending.length && { playbackTerms: terms }),
   }
 })
 
@@ -557,7 +569,7 @@ const predictionOf = (film: RecommendedFilm, person: string) => {
 export const tvDebrid = Effect.fnUntraced(function* (token: string) {
   const { h, shared, locked } = yield* paired(token)
   if (shared || locked.size) return yield* denied()
-  if (!(yield* playbackGate(h.slug))) return yield* playbackClosed()
+  if ((yield* playbackGate(h.slug)) === 'off') return yield* playbackClosed()
   return { debrid: yield* debridCredentialOf(h.slug) }
 })
 
@@ -573,8 +585,51 @@ export const playbackCredential = Effect.fnUntraced(function* (
   const mismatch = typeof token === 'string' ? invalid : denied
   const { h } = yield* playbackGroup(access, attendees, session, mismatch)
   if (h.slug !== household) return yield* denied()
-  if (!(yield* playbackGate(h.slug))) return yield* playbackClosed()
+  if ((yield* playbackGate(h.slug)) === 'off') return yield* playbackClosed()
   return yield* debridCredentialOf(h.slug, h.rest.get('torrentio') ?? null)
+})
+
+/** Server only. The credential to resolve sources now: `playbackCredential`, and the Termos de reprodução (#2611)
+ * accepted by who plays, the profile that chose among the attendees (`chooser`), else the first of them. Listing
+ * what plays asks `playbackCredential` alone, so the play action shows and its first tap asks for the terms. */
+export const playCredential = Effect.fnUntraced(function* (
+  household: string,
+  attendees: readonly string[],
+  token: GroupAccess | null,
+  session?: string,
+  chooser?: string,
+) {
+  const credential = yield* playbackCredential(
+    household,
+    attendees,
+    token,
+    session,
+  )
+  const player =
+    chooser !== undefined && attendees.includes(chooser)
+      ? chooser
+      : attendees[0]
+  const gate = yield* playbackGate(household, player)
+  if (gate !== 'open') return yield* playbackRefusal(gate)
+  return credential
+})
+
+/** `person` accepts the Termos de reprodução of `version` (#2611), where the access lets her play in the Casa: a
+ * paired device's or a shared browser's profile, or the logged-in Dono herself. */
+export const acceptPlaybackTerms = Effect.fnUntraced(function* (input: {
+  readonly household: string
+  readonly person: string
+  readonly version: number
+  readonly token: GroupAccess | null
+}) {
+  const { household, person, token } = input
+  const { h } = yield* playbackGroup(
+    token ?? { household },
+    [person],
+    token === null ? undefined : '',
+  )
+  if (h.slug !== household) return yield* denied()
+  return yield* recordPlaybackTerms({ person, version: input.version })
 })
 
 export const titleSuggestions = Effect.fnUntraced(function* (

@@ -82,12 +82,12 @@ test('Operações: an admin stops a Casa from this site; anyone else is refused'
   expect(await playbackToggle(post(), null, engine, tvOrigin)).toEqual({
     to: '/entrar',
   })
-  expect(await fixture.ok(playbackGate(tvCasa))).toBe(true)
+  expect(await fixture.ok(playbackGate(tvCasa))).toBe('open')
 
   expect(await playbackToggle(post(), admin, engine, tvOrigin)).toEqual({
     to: '/operacoes?feito=bloqueada#reproducao',
   })
-  expect(await fixture.ok(playbackGate(tvCasa))).toBe(false)
+  expect(await fixture.ok(playbackGate(tvCasa))).toBe('off')
   expect(await playbackHouseholdsPage(engine)).toEqual([
     { household: tvCasa, name: 'Casa do Bruno', members: 3, enabledOn: null },
   ])

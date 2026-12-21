@@ -198,6 +198,7 @@ type Request = (
     | 'assistida'
     | 'entrar'
     | 'desbloquear'
+    | 'termos-reproducao'
     | 'episodios'
     | 'buscar'
     | 'perfis'
@@ -266,7 +267,34 @@ export type Home =
       last?: LastViewers
       /** The Casa plays nothing: an admin has not let it (#2610). */
       playback?: false
+      /** The Termos de reprodução (#2611), while a profile in `pending`
+       * has yet to accept them: asked before its first play. */
+      playbackTerms?: PlaybackTerms
     }
+
+/** The Termos de reprodução in force, as the server words them, and the
+ * profiles still to accept them. */
+export type PlaybackTerms = {
+  version: number
+  title: string
+  text: readonly string[]
+  pending: readonly string[]
+}
+
+/** The terms the server sent, when they are whole. */
+function readPlaybackTerms(value: unknown): PlaybackTerms | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { version, title, text, pending } = value as Record<string, unknown>
+  const strings = (list: unknown): list is string[] =>
+    Array.isArray(list) && list.every((item) => typeof item === 'string')
+  return typeof version === 'number' &&
+    typeof title === 'string' &&
+    strings(text) &&
+    strings(pending) &&
+    pending.length > 0
+    ? { version, title, text, pending }
+    : undefined
+}
 
 /** Asks whether the pairing was approved, one question at a time (#2099):
  * the TV and the phone move on alone once the Dono confirms in the browser.
@@ -448,6 +476,7 @@ export function finderClient(request: Request) {
         membershipUrl,
         last,
         playback,
+        playbackTerms,
       } = (await request('perfis')) as {
         profiles: Profile[]
         household: string
@@ -457,8 +486,10 @@ export function finderClient(request: Request) {
         id?: string
         last?: unknown
         playback?: boolean
+        playbackTerms?: unknown
       }
       const remembered = readLastViewers(last, household)
+      const terms = readPlaybackTerms(playbackTerms)
       return {
         kind: 'profiles',
         profiles,
@@ -469,6 +500,7 @@ export function finderClient(request: Request) {
         ...(deviceName && { deviceName }),
         ...(membershipUrl && { membershipUrl }),
         ...(playback === false && { playback }),
+        ...(terms && { playbackTerms: terms }),
       }
     } catch (error) {
       if (!needsPairing(error)) throw error
@@ -530,6 +562,15 @@ export function finderClient(request: Request) {
     },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
+    },
+    /** The profile accepts the Termos de reprodução of `version` (#2611). */
+    async acceptPlaybackTerms(
+      this: void,
+      household: string,
+      person: string,
+      version: number,
+    ) {
+      await request('termos-reproducao', { household, person, version })
     },
     async signIn(identifier: string, password: string): Promise<Home> {
       try {

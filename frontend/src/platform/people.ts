@@ -1720,6 +1720,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: Não vi on the film page (#2029).
   seen_elsewhere: 'indisponivel',
   playback_off: 'indisponivel',
+  playback_terms: 'indisponivel',
   undo_expired: 'indisponivel',
   // Not met on create: taking a Pessoa out.
   is_owner: 'indisponivel',

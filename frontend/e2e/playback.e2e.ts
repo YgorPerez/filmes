@@ -33,6 +33,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  playbackTermsOf,
   ownOwner,
   reactHydrated,
   expectTouchTarget,
@@ -184,6 +185,33 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   await expect(
     page.getByRole('button', { name: 'Continuar de 0:18' }),
   ).toBeVisible()
+})
+
+test('the first play asks the Termos de reprodução: Agora não plays nothing, Aceito plays the same film', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  playbackTermsOf('bruno', null)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de \d+:\d{2})$/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const terms = page.getByRole('dialog', { name: 'Antes de assistir' })
+  await expect(terms).toContainText('só o que você tem direito de assistir')
+  await snap(page, info, 'playback-terms')
+  await terms.getByRole('button', { name: 'Agora não' }).click()
+  await expect(terms).toBeHidden()
+  await expect(page.locator('video')).toHaveCount(0)
+
+  await start.click()
+  await terms.getByRole('button', { name: 'Aceito' }).click()
+  await expect(terms).toBeHidden()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
 })
 
 test.describe('navigation during playback', () => {

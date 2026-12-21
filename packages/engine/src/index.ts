@@ -628,6 +628,7 @@ export {
   removeFromCollection,
 } from './households/households.ts'
 export {
+  type PlaybackGate,
   playbackGate,
   playbackHouseholds,
   setHouseholdPlayback,
@@ -1064,7 +1065,7 @@ export {
   type DeletedAccount,
   deleteMyAccount,
 } from './people/accounts.ts'
-export { TERMS } from './people/terms.ts'
+export { PLAYBACK_TERMS, TERMS } from './people/terms.ts'
 export {
   type ConsentStep,
   type AccountConsent,

@@ -187,6 +187,7 @@ import { ViewingChoices } from './viewing-choices'
 import { TellSession } from './tell-session'
 import { SessionScreen } from './session-screen'
 import { InvitationScreen, useInvitation } from './invitation-screen'
+import { PlaybackTermsScreen, usePlaybackTerms } from './playback-terms-screen'
 import { SessionsScreen } from './sessions-screen'
 import { afterFilm, viewerSessions, type SessionAccess } from './session-access'
 import { TitleSections } from './title-sections'
@@ -220,15 +221,18 @@ async function network(action: string, body?: Record<string, unknown>) {
     await device.call(action, body ? JSON.stringify(body) : null),
   )
 }
+/** The native player, with the play's JSON. */
+const openPlayer = (body: string) => device.view(body)
 /** A title a link opened: the player, and what kept it from opening. The
  * link is spent unless a Continuar no app waits for the right profile. */
 function showViewing(
   opened: Awaited<ReturnType<typeof targetViewing>>,
   spend: () => void,
+  watch: (body: string) => void,
 ) {
   if (!opened.keep) spend()
   if (opened.notice) Alert.alert(opened.notice)
-  if (opened.viewing) device.view(JSON.stringify(opened.viewing))
+  if (opened.viewing) watch(JSON.stringify(opened.viewing))
   else if (!opened.notice)
     Alert.alert('Não foi possível encontrar esse episódio.')
 }
@@ -1250,6 +1254,8 @@ function Finder() {
       }),
     [lastShelf],
   )
+  const playbackTerms = usePlaybackTerms(openPlayer, client.acceptPlaybackTerms)
+  const { watch, known: knownTerms } = playbackTerms
   const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
   useEffect(() => {
     if (!recovery) return
@@ -1397,34 +1403,41 @@ function Finder() {
     Platform.isTV,
   )
   /** A phone remembers only the chooser. Its group lives in the open shell. */
-  const openViewers = useCallback(async function openViewers(
-    home: ProfilesHome,
-    viewers: Profile[],
-    chooser: Profile,
-  ): Promise<ShelfScreen> {
-    void client
-      .remember(
-        home.household,
-        device.television ? viewers : [chooser],
+  const openViewers = useCallback(
+    async function openViewers(
+      home: ProfilesHome,
+      viewers: Profile[],
+      chooser: Profile,
+    ): Promise<ShelfScreen> {
+      void client
+        .remember(
+          home.household,
+          device.television ? viewers : [chooser],
+          chooser,
+        )
+        .catch(() => undefined)
+      setHousehold(home.household)
+      knownTerms(home.playbackTerms)
+      setSelected(undefined)
+      return {
+        kind: 'shelf',
+        household: home.household,
+        ...(await recoveringShelves<ShelfData>(
+          () => shelfFor(viewers, chooser),
+          {
+            title: '',
+            films: [],
+          },
+        )),
+        target: home.target,
+        ...(home.playback === false && { playback: home.playback }),
+        viewers,
         chooser,
-      )
-      .catch(() => undefined)
-    setHousehold(home.household)
-    setSelected(undefined)
-    return {
-      kind: 'shelf',
-      household: home.household,
-      ...(await recoveringShelves<ShelfData>(() => shelfFor(viewers, chooser), {
-        title: '',
-        films: [],
-      })),
-      target: home.target,
-      ...(home.playback === false && { playback: home.playback }),
-      viewers,
-      chooser,
-      profiles: home.profiles,
-    }
-  }, [])
+        profiles: home.profiles,
+      }
+    },
+    [knownTerms],
+  )
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
       'FinderPlayback',
@@ -1474,7 +1487,7 @@ function Finder() {
         paired,
         link,
       )
-      if (opened && isCurrent()) showViewing(opened, forgetTarget)
+      if (opened && isCurrent()) showViewing(opened, forgetTarget, watch)
       // A PIN prompt identifies the signed-in member, not the last shared chooser.
       const start =
         next.kind === 'profiles' && 'start' in next ? next.start : undefined
@@ -1501,7 +1514,7 @@ function Finder() {
         )
       return load()
     },
-    [openViewers, setScreen, forgetTarget],
+    [openViewers, setScreen, forgetTarget, watch],
   )
   useEffect(() => {
     device.updateScreen(
@@ -2360,7 +2373,7 @@ function Finder() {
                       chooser,
                     )
                     if (!isCurrent()) return screen
-                    showViewing(opened, forgetTarget)
+                    showViewing(opened, forgetTarget, watch)
                     return screen
                   },
                   { shelves: !target },
@@ -2696,7 +2709,7 @@ function Finder() {
             episode,
             device.television ? participants : undefined,
           )
-          device.view(
+          watch(
             JSON.stringify({
               household,
               target: screen.target,
@@ -3706,7 +3719,7 @@ function Finder() {
             ...shelf.films,
             ...(shelf.rows ?? []).flatMap((row) => row.films),
           ]
-          device.view(
+          watch(
             JSON.stringify({
               household,
               attendees,
@@ -3827,6 +3840,19 @@ function Finder() {
           tv={device.television}
           posterWidth={cardWidth}
           exit={invitation.exit}
+        />
+      )}
+      {playbackTerms.asking && (
+        <PlaybackTermsScreen
+          terms={playbackTerms.asking.terms}
+          name={
+            shelfShell?.profiles.find(
+              (p) => p.person === playbackTerms.asking?.person,
+            )?.name ?? playbackTerms.asking.person
+          }
+          tv={device.television}
+          accept={playbackTerms.accept}
+          decline={playbackTerms.decline}
         />
       )}
       {remote}

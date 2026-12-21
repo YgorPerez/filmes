@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
+  PLAYBACK_TERMS,
   history,
   makeEngine,
   personCreate,
@@ -209,6 +210,24 @@ export async function pastSignUpStep(page: Page) {
   await page.getByRole('radio', { name: /^Perfil público/u }).check()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await page.waitForURL((url) => url.pathname !== '/aceite')
+  playbackTermsOf(null, PLAYBACK_TERMS.version)
+}
+
+/** The Conta of `person` (every Conta of the file's copy, with null) has
+ * accepted the Termos de reprodução of `version`, or none (#2611): the
+ * sign-up step accepts them for every Conta, so the fixture's play as before
+ * unless a test asks for the terms. */
+export function playbackTermsOf(person: string | null, version: number | null) {
+  const db = new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'))
+  try {
+    db.prepare(
+      `UPDATE accounts SET playback_terms_version = ?1,
+         playback_terms_on = CASE WHEN ?1 IS NULL THEN NULL ELSE '2026-11-20' END
+       WHERE ?2 IS NULL OR person = ?2`,
+    ).run(version, person)
+  } finally {
+    db.close()
+  }
 }
 
 /** A tab of the app shell (#987): Hoje, Explorar, Amigos or Você, at the

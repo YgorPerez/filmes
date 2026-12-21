@@ -452,6 +452,39 @@ await test('a Casa no admin let play comes home without playback; one that plays
   assert.equal('playback' in (await home(true)), false)
 })
 
+await test('the Termos de reprodução come home while a profile has to accept them, and the profile accepts', async () => {
+  const profiles = [{ person: 'bruno', name: 'Bruno' }]
+  const terms = {
+    version: 1,
+    title: 'Antes de assistir',
+    text: ['Você responde pelo que assiste.'],
+    pending: ['bruno'],
+  }
+  const sent: [string, unknown][] = []
+  const client = finderClient(async (action, body) => {
+    sent.push([action, body])
+    return { household: 'casa', profiles, playback: true, playbackTerms: terms }
+  })
+  assert.deepEqual((await client.home()) as unknown, {
+    kind: 'profiles',
+    household: 'casa',
+    profiles,
+    target: false,
+    playbackTerms: terms,
+  })
+  await client.acceptPlaybackTerms('casa', 'bruno', 1)
+  assert.deepEqual(sent.at(-1), [
+    'termos-reproducao',
+    { household: 'casa', person: 'bruno', version: 1 },
+  ])
+  const partial = finderClient(async () => ({
+    household: 'casa',
+    profiles,
+    playbackTerms: { ...terms, text: 'not a list' },
+  }))
+  assert.equal('playbackTerms' in (await partial.home()), false)
+})
+
 await test('a viewer can find a show, get no matches or retry a failed search', async () => {
   const show = { id: 'tt9050701', title: 'Vila Serena', kind: 'show' }
   const client = finderClient(async (action, body) => {

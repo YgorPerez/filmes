@@ -781,6 +781,34 @@ class TorrentOnly extends Error {
     super('torrent_only')
   }
 }
+/** Who plays has not accepted the Termos de reprodução in force (#2611):
+ * the page asks them, and the same play starts once she accepts. */
+class TermsRequired extends Error {
+  constructor() {
+    super('playback_terms')
+  }
+}
+
+/** She accepts the Termos de reprodução of `version` (#2611), for the
+ * profile that plays: her own, or the first of the Casa browser's. */
+export async function acceptPlaybackTerms(
+  { household, person, shared }: FilmPlayerProps,
+  version: number,
+) {
+  const response = await fetch(
+    (shared ? '/api/casa/' : '/api/tv/') + 'termos-reproducao',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        household,
+        person: shared?.viewers[0]?.person ?? person,
+        version,
+      }),
+    },
+  )
+  if (!response.ok) throw new Error('Terms not accepted')
+}
 
 function fileFailure(error: unknown) {
   if (error instanceof PreviewFailure) return error.result
@@ -872,6 +900,10 @@ async function post(
       debrid?: string
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
+    if (data?.error === 'playback_terms') {
+      trace?.(response, data.error, true)
+      throw new TermsRequired()
+    }
     const tried = typeof data?.tried === 'number' ? data.tried : 0
     const { status } = response
     const header = response.headers.get('X-Finder-Error')
@@ -1152,6 +1184,9 @@ type Failure = {
   torrents?: Torrent[]
   /** No engine here: the Motor's installers for this computer. */
   installers?: ReturnType<typeof motorInstallers>
+  /** The Termos de reprodução wait for her (#2611): no message, the page
+   * asks them. */
+  terms?: true
 }
 
 /** What a failed play says, from what failed. */
@@ -1160,6 +1195,7 @@ function failureOf(
   props: FilmPlayerProps,
   { from, mediaFailed, source }: Attempt,
 ): Failure {
+  if (error instanceof TermsRequired) return { mediaFailed, terms: true }
   if (error instanceof TorrentOnly) {
     const installers = motorInstallers()
     // The outcome, never the way the file would travel (#2567).
@@ -2253,6 +2289,8 @@ function useSource(
     source,
     pending,
     failure,
+    /** Puts a failure away with nothing tried: she declined the terms. */
+    dismissFailure: () => setFailure(undefined),
     play,
     chooseSource: (next: number, language?: string, mode?: AudioMode) =>
       play(next - 1, false, maxResolution, undefined, true, language, mode),
