@@ -155,6 +155,7 @@ import {
   type Tab,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
+import { GridRating } from './grid-rating'
 import { ExploreChips } from './explore-chips'
 import { SessionScreen } from './session-screen'
 import { SessionsScreen } from './sessions-screen'
@@ -1245,6 +1246,7 @@ function Finder() {
     page === 'search' &&
       screen.kind === 'shelf' &&
       !!screen.search?.results?.computing &&
+      !screen.search.rating &&
       !screen.search.offered,
     refresh,
   )
@@ -1581,6 +1583,8 @@ function Finder() {
       setScreen(screen.originSession ?? { ...screen, film: undefined })
     } else if (screen.search?.editing) {
       setScreen({ ...screen, search: { ...screen.search, editing: false } })
+    } else if (screen.search?.rating) {
+      setScreen({ ...screen, search: { ...screen.search, rating: undefined } })
     } else if (screen.search) {
       setSelected(undefined)
       setScreen({ ...screen, search: screen.search.back })
@@ -2695,6 +2699,20 @@ function Finder() {
           device.television,
         )
         const filters = search.filters
+        const rater = screen.viewers.find(
+          (v) => v.person === chooser.person && !v.locked,
+        )
+        const rating =
+          rater && search.rating?.person === rater.person
+            ? search.rating
+            : undefined
+        const rate = (film?: Film) => {
+          if (!rater || !search) return
+          setScreen({
+            ...screen,
+            search: { ...search, rating: { person: rater.person, film } },
+          })
+        }
         const suggestions = search.results?.suggestions
         const shortcut =
           suggestions && otherKind(suggestions, filters?.tipo === 'serie')
@@ -2723,7 +2741,8 @@ function Finder() {
         )
         const openResult = (item: Film) => {
           setSelected(item.id)
-          setScreen({ ...screen, film: item })
+          if (rating) rate(item)
+          else setScreen({ ...screen, film: item })
         }
         const change = (query: string) =>
           search.live
@@ -2897,6 +2916,49 @@ function Finder() {
                 <Text accessibilityRole="header" className={heading}>
                   Explorar
                 </Text>
+                {rater && !search.status && (
+                  <Choice
+                    selected={!!rating}
+                    onPress={() => (rating ? back() : rate())}
+                  >
+                    <Text className={label}>
+                      {rating ? 'Concluir' : 'Dar notas'} · {rater.name}
+                    </Text>
+                  </Choice>
+                )}
+                {rater && rating?.film && (
+                  <GridRating
+                    key={JSON.stringify([rater.person, rating.film.id])}
+                    profile={rater}
+                    film={rating.film}
+                    client={liveClient}
+                    close={(value) => {
+                      const id = rating.film?.id
+                      const update = (item: Film) =>
+                        item.id === id && value !== undefined
+                          ? { ...item, seen: value }
+                          : item
+                      setScreen((current) =>
+                        current !== screen
+                          ? current
+                          : {
+                              ...screen,
+                              search: {
+                                ...search,
+                                rating: { person: rater.person },
+                                films: search.films?.map(update),
+                                results: search.results && {
+                                  ...search.results,
+                                  films: search.results.films.map(update),
+                                  suggestions:
+                                    search.results.suggestions?.map(update),
+                                },
+                              },
+                            },
+                      )
+                    }}
+                  />
+                )}
                 {status?.notice && (
                   <Text className={label}>{status.notice}</Text>
                 )}
@@ -2993,6 +3055,7 @@ function Finder() {
                   onPress={() => {
                     rememberColumn(films.indexOf(item))
                     setSelected(item.id)
+                    if (rating) return rate(item)
                     setScreen({
                       ...screen,
                       film: item,

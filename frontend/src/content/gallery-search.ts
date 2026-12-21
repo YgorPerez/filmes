@@ -1126,7 +1126,8 @@ export function ratingModeHref(
     : path
 }
 
-export const rateModeHref = (search: GallerySearch) => ratingModeHref(search)
+export const rateModeHref = (search: GallerySearch) =>
+  ratingModeHref(search.visto ? search : { ...search, todos: 1 })
 export const exploreModeHref = (search: RatingModeSearch) =>
   galleryHref(gallerySearch(search))
 

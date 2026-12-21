@@ -135,14 +135,12 @@ export async function appTitleAction(
   }
   if (!action) return episodeAction(engine, token, profile, asked.film, body)
   if (action.kind === 'rate') {
-    // Resolve the editable fact from this profile and series, never from a device-supplied id.
+    // Resolve the editable fact from this profile and title, never from a device-supplied id.
     const current = await engine.run(
       filmPage({ id: asked.film, viewer: asked.person }),
       { owner: asked.person },
     )
     if (current.exitCode !== 0) return refused(current)
-    if (current.output.kind !== 'show')
-      return reply({ error: 'invalid_request' }, 400)
     action.replaces = current.output.viewer?.rating?.id
   }
   const done = await runFilmAction(

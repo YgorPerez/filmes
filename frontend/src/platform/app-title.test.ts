@@ -171,6 +171,31 @@ test('Quero ver and Nunca mais from the app, and back, answer with the page agai
   expect(refused.status).toBe(400)
 })
 
+test('Dar notas reopens consecutive titles for the active profile only', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const client = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    if (!response.ok) throw new Error(String(response.status))
+    return response.json()
+  })
+  for (const [person, film, rating] of [
+    ['bruno', FICHA_COMPLETA, 8],
+    ['bruno', PEQUENOS_MILAGRES, 9],
+    ['iara', FICHA_COMPLETA, 3],
+    ['bruno', FICHA_COMPLETA, 7],
+  ] as const) {
+    expect(
+      (await client.rateTitle(person, film, rating)).page.you?.rating,
+    ).toBe(rating)
+  }
+  await expect(client.rateTitle('bruno', FICHA_COMPLETA, 11)).rejects.toThrow(
+    '400',
+  )
+  expect((await client.title('bruno', FICHA_COMPLETA)).you?.rating).toBe(7)
+  expect((await client.title('iara', FICHA_COMPLETA)).you?.rating).toBe(3)
+  expect((await client.title('bruno', PEQUENOS_MILAGRES)).you?.rating).toBe(9)
+})
+
 test('rating a series on the phone edits the web rating without changing episodes or resume', async () => {
   const fixture = useFixture()
   const { engine, api, deviceToken, show, report, series, saveNext } =
@@ -185,7 +210,7 @@ test('rating a series on the phone edits the web rating without changing episode
   const before = await series('iara')
   expect(before?.watched).toBe(1)
   for (const rating of [8, 10]) {
-    expect((await phone.rateShow('iara', show, rating)).page.you?.rating).toBe(
+    expect((await phone.rateTitle('iara', show, rating)).page.you?.rating).toBe(
       rating,
     )
     expect((await phone.title('iara', show)).you?.rating).toBe(rating)
@@ -197,17 +222,17 @@ test('rating a series on the phone edits the web rating without changing episode
   }
 })
 
-test('a series rating requires the chosen profile unlock and an integer on the scale', async () => {
+test('ratings require the chosen profile unlock and an integer on the scale', async () => {
   const { api, partial, complete } = await protectedPair(useFixture())
   const body = { person: 'iara', film: 'tt9050701', acao: 'nota', rating: 7 }
   expect((await api('acao', partial, body)).status).toBe(400)
+  const movie = { ...body, film: FICHA_COMPLETA }
+  expect((await api('acao', partial, movie)).status).toBe(400)
   const token = await complete('0456')
   for (const rating of [0, 7.5, 11]) {
     expect((await api('acao', token, { ...body, rating })).status).toBe(400)
   }
-  expect(
-    (await api('acao', token, { ...body, film: FICHA_COMPLETA })).status,
-  ).toBe(400)
+  expect((await api('acao', token, movie)).status).toBe(200)
   expect((await api('acao', token, body)).status).toBe(200)
 })
 
@@ -263,6 +288,13 @@ test('Bruno sees the same Estação Norte title and actions on Casa web, persona
     await titlePage(engine, film, chooser, { log: () => {} }),
   )
   expect(await householdTitle(selection, film, 'unveto:unknown')).toBeNull()
+  expect(await householdTitle(selection, film, 'nota:11')).toBeNull()
+  expect(await householdTitle(selection, FICHA_COMPLETA, 'nota:8')).toBeNull()
+  for (const rating of [8, 6]) {
+    const rated = await householdTitle(selection, film, 'nota:' + rating)
+    expect(rated?.you?.rating).toBe(rating)
+    expect(rated).toEqual(await paired())
+  }
   const changed = await householdTitle(selection, film, 'veto')
   expect(changed?.you?.actions).toContainEqual(
     expect.objectContaining({ kind: 'unveto' }),

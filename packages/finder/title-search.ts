@@ -6,6 +6,7 @@ import type { CatalogMemory } from './catalog-memory'
 import type { Film } from './screens'
 
 export type Search = {
+  rating?: { person: string; film?: Film }
   memory?: CatalogMemory
   live?: ReturnType<typeof tvTitleSearch>
   filters?: Filters
@@ -175,6 +176,7 @@ export function galleryVisit(
         ? { ...search, editing: false, back: undefined }
         : search?.back
   return {
+    ...(origin?.rating && { rating: { person: origin.rating.person } }),
     query: text ?? filters.q ?? '',
     filters,
     otherFilters: switched ? previous : origin?.otherFilters,

@@ -211,6 +211,7 @@ import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
 import { titlePage } from './title-page'
 import { peopleFromEngine } from './people'
+import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
@@ -4260,20 +4261,36 @@ export async function householdTitle(
   const page = await read()
   if (!page || page === 'unknown') return null
   if (!action) return page
-  const choice = page.you?.actions.find(
-    (item) =>
-      (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
-      action,
-  )
+  const rating =
+    action.startsWith('nota:') &&
+    parseFilmAction({ action: 'nota', rating: action.slice(5) })
+  if (rating && rating.kind === 'rate') {
+    if (!page.you) return null
+    const current = await engine.run(filmPage({ id: film, viewer: person }), {
+      owner: person,
+    })
+    if (current.exitCode !== 0) return null
+    rating.replaces = current.output.viewer?.rating?.id
+  }
+  const choice =
+    rating && rating.kind === 'rate'
+      ? rating
+      : page.you?.actions.find(
+          (item) =>
+            (item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind) ===
+            action,
+        )
   if (!choice) return null
   const done = await runFilmAction(
     peopleFromEngine(engine),
     { person, name: person, email: '' },
-    choice.kind === 'veto'
-      ? { kind: 'veto', text: 'nunca mais' }
-      : choice.kind === 'unveto'
-        ? choice
-        : { kind: choice.kind },
+    choice.kind === 'rate'
+      ? choice
+      : choice.kind === 'veto'
+        ? { kind: 'veto', text: 'nunca mais' }
+        : choice.kind === 'unveto'
+          ? choice
+          : { kind: choice.kind },
     film,
   )
   if (done.exitCode !== 0) return null

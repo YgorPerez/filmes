@@ -29,6 +29,7 @@ import {
 import { cardInfo } from '@filmes/finder/home'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import { EpisodeAction, FilmPlayer } from '#/ui/film-watch'
+import { RatingStrip } from '#/ui/rating-strip'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { useCount } from '#/ui/list-filters'
 import { TriChip } from '#/ui/ds/chip'
@@ -880,6 +881,101 @@ const count = createServerFn({ method: 'GET' })
 
 const countDraft = (data: Parameters<typeof count>[0]['data']) =>
   count({ data })
+function CasaGrid(props: ComponentProps<typeof ProfileShelf>) {
+  const selected = Route.useLoaderData()?.selected
+  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  return chooser ? (
+    <RatingGrid key={chooser.person} {...props} chooser={chooser} />
+  ) : (
+    <ProfileShelf {...props} />
+  )
+}
+
+function RatingGrid({
+  films,
+  href,
+  chooser,
+}: ComponentProps<typeof ProfileShelf> & {
+  chooser: { person: string; name: string }
+}) {
+  const deps = Route.useLoaderDeps()
+  const [rating, toggle] = useState(false)
+  const [open, select] = useState<Film>()
+  const [marks, update] = useState<Record<string, number>>({})
+  const [status, change] = useState<'ready' | 'saving' | 'failed'>('ready')
+  async function save(value: number) {
+    if (!open || status === 'saving') return
+    change('saving')
+    const page = await changeTitle({
+      data: {
+        ...deps,
+        film: open.id,
+        chooser: chooser.person,
+        action: 'nota:' + value,
+      },
+    }).catch(() => null)
+    if (page?.you?.rating !== value) return change('failed')
+    update((current) => ({ ...current, [open.id]: value }))
+    change('ready')
+    select(undefined)
+  }
+  function close() {
+    if (status === 'saving') return
+    select(undefined)
+    change('ready')
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+        aria-pressed={rating}
+        disabled={status === 'saving'}
+        onClick={() => {
+          close()
+          toggle(!rating)
+        }}
+      >
+        {rating ? 'Concluir' : 'Dar notas'} · {chooser.name}
+      </button>
+      <ProfileShelf
+        films={films.map((f) =>
+          marks[f.id] === undefined ? f : { ...f, seen: marks[f.id] },
+        )}
+        href={href}
+        rate={
+          rating
+            ? (film) => {
+                if (status !== 'saving') {
+                  change('ready')
+                  select(film)
+                }
+              }
+            : undefined
+        }
+      />
+      {open && (
+        <div className="sticky bottom-0 z-10 flex flex-col gap-3 rounded-t-lg border border-line bg-raised px-4 pt-3 pb-bar-safe">
+          {status === 'failed' && (
+            <Alert>Não foi possível confirmar a nota.</Alert>
+          )}
+          {status === 'saving' && <p role="status">Salvando nota…</p>}
+          <RatingStrip
+            key={open.id}
+            title={`${open.title} · ${chooser.name}`}
+            value={open.seen ?? undefined}
+            onRate={(value) => void save(value)}
+            onClose={close}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
 const Browser = createWebDiscovery({
   Home: FinderHome,
   TriChip,
@@ -889,7 +985,7 @@ const Browser = createWebDiscovery({
       !filters.servico && !filters['sem-servico'],
       countDraft,
     ),
-  Shelf: ProfileShelf,
+  Shelf: CasaGrid,
   Detail: ProfileFilm,
   Alert,
   lookup: (person, field, query) => lookup({ data: { person, field, query } }),

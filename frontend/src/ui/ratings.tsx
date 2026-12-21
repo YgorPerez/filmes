@@ -1615,17 +1615,15 @@ function Grid({
 const progressOf = (view: Page, given: number) =>
   GALLERY_RATING.progress(view.rated, view.needed, view.self, given)
 
-/** Whose taste, for another Pessoa (her own page is just "Dar notas",
- * #1558), and the count of her Notas while nothing waits for Pronto:
+/** Whose taste, and the count of her Notas while nothing waits for Pronto:
  * with a draft, the count goes into the bar at the foot. Its line keeps
  * its room, hidden: with the grid in the first screen (#1596) the page
  * sits at its top, where scroll anchoring cannot hold the poster she just
  * graded in place (#968). */
 function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
-  const as = GALLERY_RATING.as(view.name, view.self)
   return (
     <div className="flex min-w-0 flex-col">
-      {as !== null && <p className="text-title-m">{as}</p>}
+      <p className="text-title-m">{GALLERY_RATING.as(view.name)}</p>
       <p
         className={`text-body-m text-fg-2 tabular-nums ${drafting ? 'invisible' : ''}`}
         aria-hidden={drafting || undefined}
@@ -1727,12 +1725,14 @@ const RatingFilmSheet = lazy(async () => ({
 }))
 
 function Foot({
+  name,
   state,
   action,
   hide,
   sagaPending,
   progress,
 }: {
+  name: string
   state: ReturnType<typeof useGalleryRatingDraft>
   action: string
   hide: (film: string) => void
@@ -1751,7 +1751,7 @@ function Foot({
       {open && (
         <RatingStrip
           key={open.id}
-          title={open.title}
+          title={`${open.title} · ${name}`}
           value={draft[open.id] ?? open.seen ?? undefined}
           onRate={(n) => mark(open, n)}
           onSeen={() => mark(open, 'seen')}
@@ -1996,6 +1996,7 @@ function RatingPage(props: RatingPageProps) {
         </div>
       )}
       <Foot
+        name={view.name}
         state={state}
         action={nav.action}
         hide={hide}
