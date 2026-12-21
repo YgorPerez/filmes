@@ -628,6 +628,12 @@ export {
   removeFromCollection,
 } from './households/households.ts'
 export {
+  type PlaybackGate,
+  playbackGate,
+  playbackHouseholds,
+  setHouseholdPlayback,
+} from './households/playback-gate.ts'
+export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,
   setHouseholdDeepl,
@@ -1059,6 +1065,15 @@ export {
   type DeletedAccount,
   deleteMyAccount,
 } from './people/accounts.ts'
+export { PLAYBACK_TERMS, TERMS } from './people/terms.ts'
+export {
+  type ConsentStep,
+  type AccountConsent,
+  accountConsent,
+  type GiveConsentInput,
+  giveConsent,
+  type ProfileChoice,
+} from './people/consent.ts'
 export {
   importLetterboxd,
   importLetterboxdRss,

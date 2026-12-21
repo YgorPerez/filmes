@@ -183,6 +183,11 @@ void test('a subtitle says how it was found, by whom, from which release and whe
     }),
     'traduzida · DeepL · Film.1080p',
   )
+  // The Créditos say a translation is labelled so, whatever the server sent.
+  assert.equal(
+    externalLabel({ ...at, language: 'pt-BR', match: 'translated' }),
+    'traduzida · DeepL',
+  )
   assert.equal(
     externalLabel({
       ...at,

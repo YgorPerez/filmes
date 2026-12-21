@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-import {
-  makeEngine,
-  signIn,
-  type ErrorCode,
-  type Outcome,
-} from '@filmes/engine'
+import { makeEngine, type ErrorCode, type Outcome } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { peopleDirectory } from './engine'
 import { personActionInput } from '#/content/people-mutations'
 import { command, submitted } from '../../test/domain-command'
@@ -623,7 +619,7 @@ describe('people', () => {
       const { engine, people, send } = useAccessForm()
       try {
         const signUp = (sub: string, email: string) =>
-          engine.run(signIn({ sub, email, name: null }))
+          engine.run(signedUp({ sub, email, name: null }))
         await signUp('g-bruno', 'bruno@example.org')
         expect(
           (await signUp('g-iara', 'iara@example.org')).output,

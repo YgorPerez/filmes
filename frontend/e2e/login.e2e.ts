@@ -1,12 +1,13 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { openVia, reactHydrated, snap, youTab } from './support'
+import { openVia, reactHydrated, snap, youTab, pastSignUpStep } from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
 }
 
 test(
@@ -34,6 +35,12 @@ test(
       you.getByRole('heading', { level: 1, name: 'Bruno' }),
     ).toBeVisible()
     await expect(you.getByText('bruno@example.org')).toBeVisible()
+    await expect(
+      you.getByRole('link', { name: /^Política de privacidade/ }),
+    ).toHaveAttribute('href', '/privacidade')
+    await expect(
+      you.getByRole('link', { name: /^Termos de uso/ }),
+    ).toHaveAttribute('href', '/termos')
     await you.getByRole('button', { name: 'Sair' }).click()
     await expect(page).toHaveURL(/\/entrar$/)
     await page.goto('/')
@@ -73,6 +80,31 @@ test('a visitor reads the example Cartaz from Entrar, with no account', async ({
   await page.getByRole('link', { name: 'Entrar', exact: true }).click()
   await expect(page).toHaveURL(/\/entrar$/)
   await expect(robots).toHaveCount(0)
+})
+
+test('a visitor reads the privacy policy from Entrar, with no account', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  const card = page.getByRole('region', { name: 'Entrar' })
+  await expect(
+    card.getByRole('link', { name: 'Termos de uso' }),
+  ).toHaveAttribute('href', '/termos')
+  const footer = page.getByRole('contentinfo')
+  await expect(
+    footer.getByRole('link', { name: 'privacidade@temestudo.cloud' }),
+  ).toHaveAttribute('href', 'mailto:privacidade@temestudo.cloud')
+  await expect(
+    footer.getByRole('link', { name: 'Termos de uso' }),
+  ).toHaveAttribute('href', '/termos')
+  await card.getByRole('link', { name: 'Política de privacidade' }).click()
+  await expect(page).toHaveURL(/\/privacidade$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Versão 1, em vigor desde /)).toBeVisible()
+  await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
+  await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
 
 test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
@@ -154,4 +186,33 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   ).toBeVisible()
   await page.goto('/sessoes')
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
+})
+
+test('a visitor opens the Termos de uso from Entrar and from its footer, with no account', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  const card = page.getByRole('region', { name: 'Entrar' })
+  await expect(card.getByText('18 anos ou mais')).toBeVisible()
+  await expect(
+    card.getByRole('link', { name: 'Política de privacidade' }),
+  ).toHaveAttribute('href', '/privacidade')
+  await card.getByRole('link', { name: 'Termos de uso' }).click()
+  await expect(page).toHaveURL(/\/termos$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Termos de uso' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Versão 1, em vigor desde /)).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'privacidade@temestudo.cloud' }).first(),
+  ).toHaveAttribute('href', 'mailto:privacidade@temestudo.cloud')
+  await expect(page.getByText('5 dias úteis')).toBeVisible()
+
+  await page.goto('/entrar')
+  const footer = page.getByRole('contentinfo')
+  await expect(
+    footer.getByRole('link', { name: 'Política de privacidade' }),
+  ).toHaveAttribute('href', '/privacidade')
+  await footer.getByRole('link', { name: 'Termos de uso' }).click()
+  await expect(page).toHaveURL(/\/termos$/)
 })

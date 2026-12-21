@@ -59,6 +59,7 @@ export const FLAG_REASONS = [
   'hate',
   'sexual',
   'spoiler',
+  'copyright',
   'other',
 ] as const
 export type FlagReason = (typeof FLAG_REASONS)[number]

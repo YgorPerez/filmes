@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs'
 import {
   addHouseholdMember,
   revokeTv,
-  signIn,
   signInHousehold,
   setHouseholdLogin,
 } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../packages/engine/test/consent.ts'
 import type { AdminPage } from '@filmes/finder/administration'
 import {
   approvedDevice,
@@ -152,7 +152,7 @@ test('Casa administration requires a separate personal approval for this device 
     (await approve(first.code, tv.id, tvOwner, tv.deviceToken)).status,
   ).toBe(403)
   expect((await approve(first.code, tv.id)).status).toBe(403)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   expect((await approve(first.code, tv.id)).status).toBe(303)
   expect((await approve(first.code, tv.id)).status).toBe(403)
   expect((await send(first.proof, 'open', other.deviceToken)).status).toBe(403)
@@ -172,7 +172,7 @@ test('another approved device reopens the same Casa after changes, even after a 
   const { engine, api, pair, approve } = tvPairingSetup(
     withRecordings(useFixture()),
   )
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   const outsider = {
     ...tvOwner,
     person: 'vera',
@@ -180,7 +180,7 @@ test('another approved device reopens the same Casa after changes, even after a 
     email: 'vera@example.org',
   }
   expect(
-    (await engine.run(signIn({ ...outsider, sub: 'vera' }))).exitCode,
+    (await engine.run(signedUp({ ...outsider, sub: 'vera' }))).exitCode,
   ).toBe(0)
   const tv = await pair()
   const phone = await pair()
@@ -335,7 +335,7 @@ test('phone approval binds the verified owner to a live personal challenge and i
     expire,
     approve: confirm,
   } = tvPairingSetup(useFixture())
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   const phone = await pair()
   const start = async (personal?: string) => {
     const answer = await api('administrar', phone.deviceToken, {
@@ -459,7 +459,9 @@ test('an unrelated member cannot confirm the PIN of a Pessoa without a Conta', a
     email: 'luz@example.org',
     person: 'luz',
   }
-  expect((await engine.run(signIn({ ...member, sub: 'luz' }))).exitCode).toBe(0)
+  expect((await engine.run(signedUp({ ...member, sub: 'luz' }))).exitCode).toBe(
+    0,
+  )
   expect(
     (
       await engine.run(

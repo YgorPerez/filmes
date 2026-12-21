@@ -106,6 +106,10 @@ const movielensNotice = (datasets: string) =>
 
 /** Source → the text it requires, in the order they come out. */
 const TEXTS: ReadonlyArray<Attribution> = [
+  // The statement the non-commercial datasets' licence asks for, word for
+  // word: help.imdb.com, "Can I use IMDb data in my software?", item 4
+  // (#2537). "Used with permission" is IMDb's wording for that licence, not a
+  // separate grant.
   {
     source: 'IMDb',
     text: 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
@@ -152,6 +156,11 @@ export type CreditSource =
   | 'Simkl'
   | 'TV Time'
   | 'YouTube'
+  | 'OpenSubtitles'
+  | 'Subdl'
+  | 'SubSource'
+  | 'DeepL'
+  | 'IntroDB'
 
 /** A source on the credits page: its name, where it lives, and the notice
  * its terms ask for, or `null` when they ask for none. */
@@ -252,6 +261,40 @@ export const CREDITS: ReadonlyArray<Credit> = [
     source: 'YouTube',
     url: 'https://www.youtube.com',
     notice: null,
+  },
+  // The playback's sources (#2537). OpenSubtitles' and Subdl's terms refuse
+  // an automated read, so their lines only name and link them; SubSource's
+  // API terms ask for nothing.
+  {
+    source: 'OpenSubtitles',
+    url: 'https://www.opensubtitles.com',
+    notice: 'Legendas do OpenSubtitles.com (https://www.opensubtitles.com).',
+  },
+  {
+    source: 'Subdl',
+    url: 'https://subdl.com',
+    notice: 'Legendas do Subdl (https://subdl.com).',
+  },
+  {
+    source: 'SubSource',
+    url: 'https://subsource.net',
+    notice: null,
+  },
+  // DeepL API terms §8.3.3 (deepl.com/pro-license): an app shows DeepL's
+  // name next to what it translated and does not make DeepL answer for it.
+  {
+    source: 'DeepL',
+    url: 'https://www.deepl.com',
+    notice:
+      'Traduções de legendas pela API do DeepL (https://www.deepl.com), marcadas na lista como “traduzida · DeepL”. O DeepL não responde pelo texto delas.',
+  },
+  // The line IntroDB's terms (introdb.app/docs/terms) suggest; the API asks
+  // for none, its open data export for this one.
+  {
+    source: 'IntroDB',
+    url: 'https://introdb.app',
+    notice:
+      'Contains data from IntroDB (introdb.app), available under the ODbL.',
   },
 ]
 
