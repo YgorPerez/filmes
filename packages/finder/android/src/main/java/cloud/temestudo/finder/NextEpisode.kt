@@ -19,9 +19,13 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
     val offered get() = advance != null
     val counting get() = tick != null
 
-    fun show(code: String, autoplay: Boolean, play: () -> Unit) {
+    private var gap = false
+    val gapVisible get() = gap && panel?.visibility == View.VISIBLE
+
+    fun show(code: String, autoplay: Boolean, missing: String? = null, online: Boolean = false, find: (() -> Unit)? = null, play: () -> Unit) {
         clear()
         advance = play
+        gap = missing != null
         val title = TextView(activity).apply {
             setTextColor(token(R.color.finder_fg))
             textToken(R.dimen.finder_text_title_l)
@@ -30,9 +34,9 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
             setPadding(0, 0, 0, dp(14))
         }
         val now = Button(activity).apply {
-            text = "Reproduzir agora $code"
+            text = if (gap) "Pular para $code" else "Reproduzir agora $code"
             cinemaStyle(true)
-            setOnClickListener { start() }
+            setOnClickListener { start(confirmed = true) }
         }
         val stop = Button(activity).apply {
             text = "Cancelar"
@@ -45,6 +49,16 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
             setBackgroundColor(token(R.color.finder_canvas).seenThrough(.93f))
             setPadding(dp(16), dp(20), dp(16), dp(16))
             addView(title)
+            if (find != null && missing != null) addView(Button(activity).apply {
+                text = when {
+                    online && missing.isEmpty() -> "Ver série online"
+                    online -> "Procurar $missing online"
+                    missing.isEmpty() -> "Ver episódios"
+                    else -> "Procurar $missing"
+                }
+                cinemaStyle()
+                setOnClickListener { clear(); find() }
+            })
             addView(LinearLayout(activity).apply {
                 gravity = Gravity.CENTER
                 val config = resources.configuration
@@ -59,6 +73,14 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
                 addView(now)
             })
             root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        if (missing != null) {
+            title.text = if (missing.isEmpty()) "Ordem dos episódios não confirmada · Próximo disponível: $code"
+                else "$missing indisponível · Próximo disponível: $code"
+            cancel = { panel?.visibility = View.GONE }
+            stop.requestFocus()
+            report()
+            return
         }
         cancel = {
             title.text = "Próximo episódio · $code"
@@ -87,7 +109,11 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         report()
     }
 
-    fun start() {
+    fun start(confirmed: Boolean = false) {
+        if (gap && !confirmed) {
+            panel?.visibility = View.VISIBLE
+            return
+        }
         val play = advance ?: return
         clear()
         play()
@@ -102,6 +128,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         stopTimer()
         panel?.let { root.removeView(it) }
         panel = null
+        gap = false
         advance = null
         cancel = null
     }

@@ -326,6 +326,9 @@ const MONTHS = [
 export const TITLE_PAGE = {
   rating: (rating: string) => `Classificação: ${rating}`,
   watch: 'Onde assistir',
+  why: 'Por que',
+  unavailable: 'Ofertas indisponíveis agora.',
+  noReasons: 'Ainda não há motivos para mostrar.',
   noOffer: 'Não achei onde assistir no Brasil.',
   /** The day TMDB answered, `YYYY-MM-DD`: "dados: JustWatch · conferido em 8 dez". */
   checked: (iso: string) =>
@@ -354,6 +357,16 @@ export const TITLE_PAGE = {
   failed: 'Não foi possível salvar. Tente novamente.',
 } as const
 
+export function titleShortcuts(page: TitlePage) {
+  return (['watch', 'why', 'cast', 'ficha'] as const).filter(
+    (key) =>
+      key === 'watch' || (key === 'why' ? page.you : page.about[key]?.length),
+  )
+}
+export const actionLabel = (action: TitleAction) =>
+  action.kind === 'unveto'
+    ? TITLE_PAGE.actions.unveto(action.text)
+    : TITLE_PAGE.actions[action.kind]
 export type ShowProgressView = Pick<
   import('./personal').ShowProgress,
   'watched' | 'next'
@@ -394,3 +407,34 @@ export function showAction<T extends { episode: string; code: string | null }>(
       available.every((e) => watched.has(e.episode)),
   }
 }
+
+export function seasonFor<
+  T extends {
+    number: number
+    episodes: readonly { episode: string; code: string | null }[]
+  },
+>(
+  seasons: readonly T[],
+  current?: number,
+  viewer?: { interrupted?: string; next?: string | null },
+) {
+  return (
+    seasons.find((row) => row.number === current) ??
+    (viewer?.interrupted
+      ? seasons.find((row) =>
+          row.episodes.some((item) => item.episode === viewer.interrupted),
+        )
+      : undefined) ??
+    (viewer?.next
+      ? seasons.find((row) =>
+          row.episodes.some((item) => item.code === viewer.next),
+        )
+      : undefined) ??
+    seasons[0]
+  )
+}
+
+export const seasonLabel = (number: number) =>
+  'Escolher temporada. Temporada ' + number
+export const synopsisLabel = (expanded: boolean) =>
+  expanded ? 'Recolher' : 'Ler sinopse'

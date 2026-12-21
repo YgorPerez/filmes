@@ -731,6 +731,25 @@ await test('discovery combines genres, excludes one and clears filters without l
   assert.deepEqual(filters, { q: 'Mar' })
 })
 
+await test('Explore announces empty, singular and plural results', async () => {
+  const { discoveryStatus, resultCount } = await import('./discovery.ts')
+  const films = [
+    { id: 'tt1', title: 'Mar' },
+    { id: 'tt2', title: 'Sol' },
+  ]
+  const title = (total: number) =>
+    discoveryStatus({
+      films: films.slice(0, total),
+      groups: [],
+      total,
+      next: null,
+    }).title
+  assert.equal(resultCount(0), '0 resultados')
+  assert.equal(title(0), 'Nenhum filme ou série encontrado.')
+  assert.equal(title(1), '1 resultado')
+  assert.equal(title(2), '2 resultados')
+})
+
 await test('discovery distinguishes provisional results and uncounted streaming pages', async () => {
   const { discoveryStatus } = await import('./discovery.ts')
   const page = {
@@ -1016,6 +1035,7 @@ await test('shared discovery excludes private lists and keeps individual filters
   assert.deepEqual(discoverySearch(shared), filters)
   assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
     genero: 'Drama',
+    q: 'Farol',
   })
 })
 
@@ -1054,6 +1074,7 @@ await test('the picker queues an episode or its season for the first group viewe
     season: 2,
     number: 1,
     title: 'Vila Serena · T2E1 · Inverno',
+    successorCode: 'T2E2',
   }
   const second = {
     id: 'tt9050714',
@@ -1670,6 +1691,7 @@ await test('phone and TV keep the group, order and search across a switch, clear
     }
     const origin = {
       query: 'norte',
+      rating: { person: 'iara' },
       filters,
       otherFilters: saved,
       films: [{ id: 'x', title: 'Norte' }],
@@ -1687,6 +1709,8 @@ await test('phone and TV keep the group, order and search across a switch, clear
       q: 'norte',
       grupo: 'teo',
     })
+    assert.equal(cleared.rating?.person, 'iara')
+    assert.equal(cleared.back?.rating?.person, 'iara')
     assert.deepEqual(cleared.back?.filters, filters)
     assert.deepEqual(cleared.back?.films, origin.films)
     assert.deepEqual(switchGallery({ q: 'norte' }, saved).grupo, undefined)

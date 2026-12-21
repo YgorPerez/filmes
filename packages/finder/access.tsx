@@ -1,4 +1,11 @@
-import { useMemo, useEffect, useState, type ReactNode, type Ref } from 'react'
+import {
+  useCallback,
+  useMemo,
+  useEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { useColors } from './palette'
 import { theme } from './theme'
 import { ink, body, heading, alert } from './cinema'
@@ -127,6 +134,7 @@ export function Choice({
   onPress,
   children,
   accessibilityLabel,
+  expanded,
   excluded,
   selected,
   checked,
@@ -135,6 +143,7 @@ export function Choice({
   card = false,
   primary = false,
   preferred = false,
+  restore = false,
   width,
   testID,
 }: {
@@ -144,6 +153,7 @@ export function Choice({
   testID?: string
   children: ReactNode
   accessibilityLabel?: string
+  expanded?: boolean
   excluded?: boolean
   selected?: boolean
   checked?: boolean
@@ -152,15 +162,26 @@ export function Choice({
   card?: boolean
   primary?: boolean
   preferred?: boolean
+  restore?: boolean
   width?: number
 }) {
+  const focus = useCallback(
+    (node: View | null) => {
+      node?.focus()
+      if (typeof ref === 'function') return ref(node)
+      if (ref) ref.current = node
+    },
+    [ref],
+  )
   return (
     <Pressable
-      ref={ref}
+      ref={restore ? focus : ref}
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
-      accessibilityState={checked === undefined ? { selected } : { checked }}
+      accessibilityState={
+        checked === undefined ? { selected, expanded } : { checked }
+      }
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}

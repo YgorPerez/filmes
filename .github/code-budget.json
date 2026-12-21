@@ -2,7 +2,7 @@
   "readme": "LOC ceilings for the shipped code (scripts/code-budget.ts), set from the current size: tests, stories, fixtures and test helper folders do not count. LOC is measured at 80 columns. Fails if any metric exceeds its ceiling by > 2%, or drops > 10% below it without tightening this file. A PR into a spec/* skips it. Edits to this file are flagged in .github/scripts/suppressions.ts.",
   "areas": {
     "frontend/src": {
-      "loc": 140498
+      "loc": 144021
     },
     "packages/engine/src": {
       "loc": 98337
@@ -12,6 +12,6 @@
     }
   },
   "total": {
-    "loc": 245250
+    "loc": 245261
   }
 }

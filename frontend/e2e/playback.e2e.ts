@@ -243,7 +243,9 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await reactHydrated(film)
   await film.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
+  await expect(
+    dialog.getByRole('button', { name: 'Por que', exact: true }),
+  ).toBeVisible()
   // The phone layout test may already have paused this film for Bruno.
   const start = dialog.getByRole('button', {
     name: /^(Assistir filme|Continuar de \d+:\d{2})$/,
@@ -410,6 +412,15 @@ test('Opções › Fonte groups the sources by resolution and says what each one
     v.pause()
     v.currentTime = 56
   })
+  await audioGroup(page)
+  const tracks = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await expect(
+    tracks.getByText('Nenhuma legenda disponível nesta fonte.'),
+  ).toBeVisible()
+  await expect(
+    tracks.getByRole('button', { name: '0,1 s depois' }),
+  ).toHaveCount(0)
+  await tracks.getByRole('button', { name: 'Fechar' }).click()
   const { panel, best, uhd } = await sourceGroups(page)
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
@@ -1389,7 +1400,67 @@ async function startGroupFilm(
   return video
 }
 
+test('Bruno returns from Casa title details to the same filtered result', async ({
+  page,
+}, info) => {
+  await enterCasa(page)
+  const query = new URLSearchParams({ tipo: 'serie', q: 'Norte' })
+  await page.goto(
+    '/perfis?' +
+      new URLSearchParams({ pessoa: 'bruno', explorar: query.toString() }),
+  )
+  const card = page.getByRole('link', { name: /Estação Norte/ }).first()
+  await expect(card).toBeVisible()
+  await card.click()
+  await expect(
+    page
+      .getByRole('region', { name: 'Sobre o título' })
+      .getByText('Para Bruno'),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
+  ).toBeVisible()
+  await snap(page, info, 'casa-title-bruno')
+  await page.getByRole('link', { name: 'Voltar a Explorar' }).click()
+  await expect(card).toBeFocused()
+  expect(new URL(page.url()).searchParams.get('explorar')).toBe(
+    query.toString(),
+  )
+})
+
+async function expectTitleBeforeEpisodes(page: Page, start: Locator) {
+  const actions = page.getByRole('region', { name: 'Sobre o título' })
+  await expect(
+    actions.getByRole('button', { name: /Nunca mais|Tirar o Veto/ }),
+  ).toBeVisible()
+  await expect(
+    actions.getByText('Onde assistir', { exact: true }),
+  ).toBeVisible()
+  expect(
+    await actions.evaluate(
+      (node, play) =>
+        Boolean(
+          node.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      await start.elementHandle(),
+    ),
+  ).toBe(true)
+}
+
+async function browseSeason(page: Page, number: number) {
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  if (await page.getByRole('list', { name: 'Temporada ' + number }).isVisible())
+    return
+  await choose.click()
+  await page
+    .getByRole('button', { name: 'Temporada ' + number, exact: true })
+    .click()
+  await expect(page.locator('video')).toHaveCount(0)
+}
+
 async function casaEpisodeControls(page: Page) {
+  await browseSeason(page, 2)
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
   await expect(
@@ -1415,7 +1486,23 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .getByRole('link', { name: /Estação Norte/ })
     .click()
   const start = await casaEpisodeControls(page)
+  await expectTitleBeforeEpisodes(page, start)
   await snap(page, info, 'casa-episodes')
+  const row = page.locator('[id="tt9050733"]')
+  const more = row.locator('summary').filter({ hasText: 'Mais opções' })
+  if (await more.isVisible()) await more.click()
+  const mark = row.getByRole('button', { name: 'Vi até aqui' })
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toMatch(/Marcar 2 episódios como vistos por Teo/)
+    await dialog.accept()
+  })
+  await mark.click()
+  const undo = page.getByRole('button', { name: 'Desfazer', exact: true })
+  await expect(undo).toBeVisible()
+  await snap(page, info, 'household-marked')
+  await undo.click()
+  await expect(undo).toBeHidden()
+  await browseSeason(page, 2)
   const read = page.waitForResponse('**/api/casa/posicao')
   await start.click()
   const request = await read
@@ -1869,6 +1956,7 @@ for (const [device, agent] of [
     }) => {
       await loginAsBruno(page)
       await page.goto('/serie/tt9050703')
+      await browseSeason(page, 2)
       const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
       await reactHydrated(start)
       const { attempts, resolved } = await failBothSources(page)
@@ -2118,23 +2206,29 @@ async function completeAndRewind(page: Page) {
   await expect(page.getByText('Episódio visto.')).toHaveCount(0)
 }
 
-test('a search result leads to a playable episode on the series ficha', async ({
-  page,
-}, info) => {
+async function openSeriesResult(page: Page) {
   await loginAsBruno(page)
   await page.goto('/explorar?tipo=serie')
   const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
   await reactHydrated(poster)
   await poster.click()
-  await page
-    .getByRole('dialog')
-    .getByRole('link', { name: 'Abrir página' })
-    .click()
+  const sheet = page.getByRole('dialog', { name: 'Série' })
+  await expect(
+    sheet.getByRole('heading', { name: 'Estação Norte' }),
+  ).toBeVisible()
+  await sheet.getByRole('link', { name: 'Abrir página' }).click()
   await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
+}
+
+test('a search result leads to a playable episode on the series ficha', async ({
+  page,
+}, info) => {
+  await openSeriesResult(page)
   const html = await (await page.reload())!.text()
+  await browseSeason(page, 2)
   const season = page.getByRole('list', { name: 'Temporada 2' })
   await snap(page, info, 'seasons', season.locator('../..'))
-  expect(html.includes('Reproduzir T2E1')).toBe(true)
+  expect(html).toMatch(/Reproduzir T[12]E[12]/u)
   expect(html).not.toContain('fixture.webm')
   const start = season.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
@@ -2166,18 +2260,22 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await snap(page, info, 'episode', season)
   await completeAndRewind(page)
   await page.reload()
+  await browseSeason(page, 2)
   await expect(season.getByText('visto', { exact: true })).toBeVisible()
+  await browseSeason(page, 1)
   await expect(
     page
       .getByRole('list', { name: 'Temporada 1' })
       .getByText('visto', { exact: true }),
   ).toHaveCount(0)
   expect(completions).toEqual(['tt9050733'])
+  await browseSeason(page, 2)
   await snap(page, info, 'watched', season.locator('../..'))
 })
 
 async function playEpisode(page: Page) {
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 2)
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
   await start.click()
@@ -2257,7 +2355,9 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   const resume = page
     .getByRole('region', { name: 'Continuar assistindo' })
     .getByRole('link', { name: /^Estação Norte \(\d{4}\), T2E1,/ })
+  await reactHydrated(resume)
   await resume.click()
+  await expect(video).toBeVisible()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThanOrEqual(23)
@@ -2466,6 +2566,61 @@ async function preferOtherHouseholdForNextEpisode() {
   )
 }
 
+test('a gap requires a deliberate skip even with autoplay enabled @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.clock.install()
+  // A keepalive can outlive Playwright's routes. Intercept the synthetic
+  // gap's writes in the document so they never reach Bruno's shared history.
+  await page.addInitScript(() => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (input === '/api/tv/posicao' && typeof init?.body === 'string') {
+        const { position, revisions } = JSON.parse(init.body) as {
+          position?: number
+          revisions: unknown
+        }
+        if (position !== undefined)
+          return Response.json({ position, revisions })
+      }
+      return request(input, init)
+    }
+  })
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (json.nextEpisode?.code === 'T2E1')
+      json.nextEpisode.missing = { code: 'T1E3', episode: 'tt9050799' }
+    await route.fulfill({ response, json })
+  })
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.currentTime = v.duration
+  })
+  const skip = page.getByRole('button', { name: 'Pular para T2E1' })
+  await expect(skip).toBeVisible()
+  await page.clock.runFor(11000)
+  await expect(video).toBeVisible()
+  await snap(page, info, 'episode-gap', video.locator('..'))
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(skip).toBeHidden()
+  const next = page.getByRole('button', { name: 'Próximo episódio' })
+  if (info.project.name === 'mobile') await next.tap()
+  else {
+    await video.hover()
+    await next.click()
+  }
+  await skip.click()
+  await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
+})
+
 test('episode countdown cancels, then advances once across seasons on replay', async ({
   page,
 }, info) => {
@@ -2473,6 +2628,7 @@ test('episode countdown cancels, then advances once across seasons on replay', a
   await loginAsBruno(page)
   await page.clock.install()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2521,6 +2677,7 @@ test('IntroDB markers skip the recap and the intro and start the countdown at th
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2555,6 +2712,7 @@ test('IntroDB markers skip the recap and the intro and start the countdown at th
   await expect(countdown).toHaveCount(0)
 
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 2)
   const second = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(second)
   await second.click()
@@ -2593,6 +2751,7 @@ test('auto-skip jumps past the recap and intro without a tap', async ({
   await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2623,6 +2782,7 @@ test('disabling autoplay leaves the next episode available manually', async ({
   await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -3248,6 +3408,7 @@ test('a paused rewatch takes priority over a caught-up show', async ({
   await expect(page.getByText('Você está em dia', { exact: true })).toHaveCount(
     0,
   )
+  await expect(page.getByRole('list', { name: 'Temporada 2' })).toBeVisible()
   await snap(page, info, 'show-interrupted')
   const resolver = page.waitForRequest('**/api/tv/resolver')
   await resume.press('Enter')
@@ -3636,6 +3797,7 @@ test('a manual episode switch only replaces the saved audio once it plays @layou
   await isolateEpisodePosition(page)
   const open = async (episode: string) => {
     await page.goto('/serie/tt9050703')
+    await browseSeason(page, episode === 'T2E1' ? 2 : 1)
     const start = page.getByRole('button', { name: 'Reproduzir ' + episode })
     await reactHydrated(start)
     await start.click()
@@ -4263,6 +4425,7 @@ for (const outcome of [
       if (next === 6) sent.resolve()
     })
     await page.goto('/serie/tt9050703', { waitUntil: 'domcontentloaded' })
+    await browseSeason(page, 1)
     const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
     await reactHydrated(start)
     await start.click()
