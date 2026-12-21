@@ -8,7 +8,9 @@ import {
   externalLabel,
   fileHash,
   sourceHash,
+  subtitleCredit,
   subtitleSections,
+  type ListedTrack,
   type SubtitleCandidate,
 } from './subtitles.ts'
 
@@ -294,4 +296,31 @@ void test('full fallback dialogue takes precedence over forced translations', ()
       chooseSubtitle(tracks, { ...wish, audio, subtitleFallbacks: ['es'] }),
       1,
     )
+})
+
+void test('an OpenSubtitles offer in the list brings the credit its terms require (map #2650)', () => {
+  const track = (description: string): ListedTrack => ({
+    value: description,
+    language: 'pt-BR',
+    description,
+  })
+  assert.deepEqual(
+    subtitleCredit([
+      track('embutida'),
+      track(
+        'do título · OpenSubtitles · Sal.1080p · sincronizada automaticamente',
+      ),
+    ]),
+    {
+      text: 'Subtitles provided by OpenSubtitles.com',
+      url: 'https://opensubtitles.com',
+    },
+  )
+  assert.equal(
+    subtitleCredit([
+      track('deste arquivo · Subdl'),
+      track('traduzida · DeepL'),
+    ]),
+    null,
+  )
 })

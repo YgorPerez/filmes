@@ -201,6 +201,23 @@ export function subtitleSections(
     .map(({ rank: _rank, ...section }) => section)
 }
 
+/** The credit the terms of OpenSubtitles.com ask of a free key wherever
+ * its subtitles are picked (map #2650), in its own English wording. The
+ * Android panel says the same (PlayerPanel.kt). */
+export const OPENSUBTITLES_CREDIT = {
+  text: 'Subtitles provided by OpenSubtitles.com',
+  url: 'https://opensubtitles.com',
+} as const
+
+/** The credit the list owes, or null: OpenSubtitles.com's, when one of
+ * its offers is listed (`externalLabel` names it among the parts). */
+export function subtitleCredit(tracks: readonly ListedTrack[]) {
+  const listed = tracks.some((track) =>
+    track.description.split(' · ').includes('OpenSubtitles'),
+  )
+  return listed ? OPENSUBTITLES_CREDIT : null
+}
+
 const CHUNK = 65536
 
 async function range(

@@ -268,7 +268,11 @@ describe('content', () => {
       )
       expect(named('DeepL').notice).toContain('traduzida · DeepL')
       expect(named('DeepL').notice).toContain('não responde')
-      expect(named('OpenSubtitles').url).toBe('https://www.opensubtitles.com')
+      // Map #2650: the credit a free OpenSubtitles.com key must show.
+      expect(named('OpenSubtitles').notice).toBe(
+        'Subtitles provided by OpenSubtitles.com',
+      )
+      expect(named('OpenSubtitles').url).toBe('https://opensubtitles.com')
       expect(named('Subdl').url).toBe('https://subdl.com')
       expect(named('SubSource').url).toBe('https://subsource.net')
       expect(named('IntroDB').notice).toContain('introdb.app')
