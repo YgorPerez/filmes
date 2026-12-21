@@ -15,6 +15,39 @@ import {
 import { reply } from './app-reply'
 import { finderFile } from './imports'
 
+/** Keep JSON for queue actions and clients that sent the export in base64. */
+export async function importBody(request: Request): Promise<unknown> {
+  if (!request.headers.get('content-type')?.startsWith('multipart/form-data'))
+    return request.json().catch(() => null)
+  const data = await request.formData().catch(() => null)
+  const file = data?.get('file')
+  const metadata = data?.get('metadata')
+  if (
+    !(file instanceof File) ||
+    file.size > MAX_UPLOAD_BYTES ||
+    typeof metadata !== 'string'
+  )
+    return null
+  try {
+    const fields: unknown = JSON.parse(metadata)
+    if (!fields || typeof fields !== 'object') return null
+    return { ...fields, content: Buffer.from(await file.arrayBuffer()) }
+  } catch {
+    return null
+  }
+}
+
+function exportBytes(value: unknown) {
+  if (Buffer.isBuffer(value)) return value
+  if (
+    typeof value !== 'string' ||
+    value.length > 4 * Math.ceil(MAX_UPLOAD_BYTES / 3)
+  )
+    return null
+  const bytes = Buffer.from(value, 'base64')
+  return bytes.toString('base64') === value ? bytes : null
+}
+
 const invalid = () => reply({ error: 'invalid_file' }, 400)
 export async function finderImport(
   engine: Engine,
@@ -87,18 +120,11 @@ export async function finderImport(
     (body.action !== 'preview' && body.action !== 'apply') ||
     !('original' in body) ||
     typeof body.original !== 'string' ||
-    !('content' in body) ||
-    typeof body.content !== 'string' ||
-    body.content.length > 4 * Math.ceil(MAX_UPLOAD_BYTES / 3)
+    !('content' in body)
   )
     return invalid()
-  const content = Buffer.from(body.content, 'base64')
-  if (
-    !content.length ||
-    content.length > MAX_UPLOAD_BYTES ||
-    content.toString('base64') !== body.content
-  )
-    return invalid()
+  const content = exportBytes(body.content)
+  if (!content?.length || content.length > MAX_UPLOAD_BYTES) return invalid()
   const original = body.original
   if (!original.trim() || original.length > 255 || /[\\/\r\n\0]/.test(original))
     return invalid()

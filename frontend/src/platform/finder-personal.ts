@@ -44,7 +44,7 @@ import {
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
-import { finderImport } from './finder-import'
+import { finderImport, importBody } from './finder-import'
 import { applyEdit } from './personal-edits'
 export type PersonalDeps = {
   editLock?: string
@@ -291,11 +291,7 @@ export async function personalRequest(
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
     if (action === 'importar')
-      return finderImport(
-        as,
-        signed.owner,
-        await request.json().catch(() => null),
-      )
+      return finderImport(as, signed.owner, await importBody(request))
     if (action === 'editar')
       return reply(
         await applyEdit(
