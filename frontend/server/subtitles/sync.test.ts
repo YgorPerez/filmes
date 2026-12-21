@@ -2,8 +2,16 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { shifted, spans, synced } from './align'
 import { findSubtitles, forgetSubtitles } from './index'
 import {
+  audioSyncedFile,
+  forgetLocal,
+  keepReading,
+  liveAlignment,
+  withLocalReading,
+} from './local'
+import {
   fileDelay,
   forgetSync,
+  keptServed,
   saveDelay,
   servedSubtitle,
   subtitleAnswer,
@@ -14,6 +22,7 @@ import { toVtt } from './vtt'
 beforeEach(() => {
   forgetSubtitles()
   forgetSync()
+  forgetLocal()
 })
 
 /** A dialogue of `count` lines, each 1 to 4 s long with 0.5 to 6 s between
@@ -326,9 +335,43 @@ test('without the hash, the best release match is the reference the others align
     await findSubtitles(episode, 'pt-BR'),
   )
   expect(found[0]).not.toHaveProperty('synced')
-  expect(found[1]).toMatchObject({ synced: true })
   const vtt = (await servedSubtitle(found[1]!.id))!
   expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
+})
+
+test('aligned to a release-name guess, a subtitle is not "synced", and the audio syncs it from what plays', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-KILLERS'),
+    other('pob', '1080p.WEB.h264-kontrast'),
+  ])
+  const found = await syncedSubtitles(
+    episode,
+    await findSubtitles(episode, 'pt-BR'),
+  )
+  const aligned = found[1]!
+  expect(aligned).not.toHaveProperty('synced')
+  expect(aligned.raw).not.toBe(aligned.url)
+  // The guess was wrong by 5 s: the speech moves the lines the player got.
+  await servedSubtitle(aligned.id)
+  const speech = reference
+    .slice(0, 60)
+    .map(({ start, end }) => [start + 5000, end + 5000])
+  const heard = { subtitle: aligned.id, speech }
+  const alignment = liveAlignment(heard, true, keptServed)?.alignment
+  expect(alignment?.ratio).toBe(1)
+  expect(Math.abs(alignment!.offset - 5000)).toBeLessThan(50)
+  // With the file's speech read (#1945), it aligns from its own timing.
+  const file = { ...episode, hash: 'a'.repeat(16), size: 1000 }
+  keepReading(file, { speech, embedded: false })
+  const answer = withLocalReading(file, 'pt-BR', { subtitles: found })
+  const heardOne = answer.subtitles[1]!
+  expect(heardOne).toMatchObject({ synced: true, raw: aligned.raw })
+  expect(
+    Math.abs(
+      spans((await audioSyncedFile(heardOne.id))!)[0]!.start -
+        (reference[0]!.start + 5000),
+    ),
+  ).toBeLessThan(50)
 })
 
 test('a release match in English serves as reference too, and none of another release does (#2640)', async () => {

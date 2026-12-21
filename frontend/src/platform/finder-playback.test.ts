@@ -1948,7 +1948,9 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   ).subtitles
   expect(ranked[0]).toMatchObject({ release: 'HDCAM-CPG-TS.XViD-SiMPLE' })
   expect(ranked[0]).not.toHaveProperty('synced')
-  expect(ranked[1]).toMatchObject({ synced: true })
+  // A release name is a guess: the audio still syncs what aligned to it.
+  expect(ranked[1]).toMatchObject({ raw: expect.any(String) })
+  expect(ranked[1]).not.toHaveProperty('synced')
   for (const wrong of [
     { hash: 'not-a-hash', size: 1 },
     { hash: file.hash },

@@ -48,7 +48,7 @@ import {
 } from './household-services'
 import { moreLanguages } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
-import { subtitleAnswer } from '../../server/subtitles/sync'
+import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
 import {
@@ -2992,7 +2992,7 @@ async function translatedSubtitles(
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined) {
-    const result = liveAlignment(body.alignment, autosync)
+    const result = liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
   // What the device's local server read from the file (#1945) comes first:
