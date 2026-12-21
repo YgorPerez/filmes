@@ -27,7 +27,8 @@
 // removed; an SPF on the root stops the run, to be merged by hand. Records on
 // subdomains (`rsend.temestudo.cloud`, Resend's) stay as they are, and so do
 // the zone's other routing rules. Cloudflare e-mails the mailbox a link to
-// confirm it, which `cloudflare-email-wizard.sh` walks the Owner through.
+// confirm it, which `cloudflare-email-wizard.sh` walks the Owner through, and
+// forwards only to a confirmed mailbox: the rule goes in on the first run after.
 //
 // `ips` prints `../nginx/cloudflare-ips.conf` from Cloudflare's published
 // ranges, without the token.
@@ -342,13 +343,14 @@ async function routingPlan(
     })
   plan.changes.push({
     what: 'email routing: enable',
-    apply: () =>
-      api('POST', `/zones/${zone}/email/routing/dns`, { name: ZONE }),
+    // The root takes no `name`: Cloudflare refuses its own name with 2007,
+    // "must be a subdomain" (#2592).
+    apply: () => api('POST', `/zones/${zone}/email/routing/dns`, {}),
   })
 }
 
 /** The mailbox as a destination of the account, which Cloudflare has the
- * Owner confirm by e-mail. */
+ * Owner confirm by e-mail; whether it is confirmed. */
 async function destinationPlan(
   api: Api,
   zone: Zone,
@@ -376,21 +378,26 @@ async function destinationPlan(
     plan.ok.push(
       `${label}: waiting for the Owner to confirm Cloudflare's e-mail (cloudflare-email-wizard.sh)`,
     )
+  return Boolean(found?.verified)
 }
 
-/** The privacy rule; the zone's other rules stay as they are. */
-async function rulePlan(api: Api, zone: string, plan: Plan, mailbox: string) {
+/** The privacy rule; the zone's other rules stay as they are. Cloudflare
+ * refuses a rule to an unconfirmed destination (2054), so until the Owner
+ * confirms it the rule waits, and a later run adds it (#2592). */
+async function rulePlan(
+  api: Api,
+  zone: string,
+  plan: Plan,
+  mailbox: string,
+  confirmed: boolean,
+) {
   const path = `/zones/${zone}/email/routing/rules`
   const rules = (await api('GET', `${path}?per_page=50`)) as EmailRule[]
   const current = rules.find(isPrivacyRule)
   const { name: _, ...wanted } = privacyRule(mailbox)
   const label = `email rule ${PRIVACY_ADDRESS} → ${FORWARD_VARIABLE}`
-  if (!current)
-    plan.changes.push({
-      what: `${label}: add`,
-      apply: () => api('POST', path, privacyRule(mailbox)),
-    })
-  else if (
+  const matches =
+    current &&
     same(
       {
         matchers: current.matchers,
@@ -399,8 +406,14 @@ async function rulePlan(api: Api, zone: string, plan: Plan, mailbox: string) {
       },
       wanted,
     )
-  )
-    plan.ok.push(label)
+  if (matches) plan.ok.push(label)
+  else if (!confirmed)
+    plan.skipped.push(`${label}: waiting for the destination to be confirmed`)
+  else if (!current)
+    plan.changes.push({
+      what: `${label}: add`,
+      apply: () => api('POST', path, privacyRule(mailbox)),
+    })
   else
     plan.changes.push({
       what: `${label}: change`,
@@ -426,8 +439,8 @@ async function zonePlan(api: Api, mailbox: string | undefined) {
     return plan
   }
   await routingPlan(api, zone.id, plan, records)
-  await destinationPlan(api, zone, plan, mailbox)
-  await rulePlan(api, zone.id, plan, mailbox)
+  const confirmed = await destinationPlan(api, zone, plan, mailbox)
+  await rulePlan(api, zone.id, plan, mailbox, confirmed)
   return plan
 }
 

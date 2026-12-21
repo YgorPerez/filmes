@@ -208,8 +208,9 @@ finish() {
 # The mailbox is private: it goes into `.env.deploy` (PRIVACY_FORWARD_TO,
 # outside git), never into the repository, and `pnpm cloudflare` never prints
 # it. The wizard adds Email Routing's permissions to the zone token that
-# cloudflare-wizard.sh made, shows `pnpm cloudflare`'s plan, applies it, and
-# waits for the Owner to confirm the mailbox in Cloudflare's e-mail.
+# cloudflare-wizard.sh made, shows `pnpm cloudflare`'s plan, applies it,
+# waits for the Owner to confirm the mailbox in Cloudflare's e-mail, and then
+# applies again to add the forwarding rule, which needs the confirmed mailbox.
 
 ZONE=temestudo.cloud
 ADDRESS="privacidade@$ZONE"
@@ -290,6 +291,8 @@ until grep -q 'email destination PRIVACY_FORWARD_TO: confirmed' < <(plan 2>&1); 
   pause "Enter once you clicked the link (Ctrl-C to stop and come back later)."
 done
 say "✓ Cloudflare has the mailbox confirmed."
+note "Cloudflare only forwards to a confirmed mailbox, so the rule for $ADDRESS goes in now."
+plan --apply || { warn "The apply failed: read the error, fix it and run again."; exit 1; }
 pause
 
 # ──────────────────────────────────────────────────────────────────────────
