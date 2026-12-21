@@ -681,6 +681,71 @@ function CasaEpisodes({
   )
 }
 
+type CasaEpisodeRowProps = {
+  viewerProgress: ComponentProps<typeof CasaEpisodes>['viewerProgress']
+  interrupted?: string
+  playback: ComponentProps<typeof CasaEpisodes>['playback']
+  playing: boolean
+  select: () => void
+  advance: (id: string, household: string) => void
+  episode: ComponentProps<
+    typeof CasaEpisodes
+  >['seasons'][number]['episodes'][number]
+  preview: ComponentProps<typeof EpisodePreview>['item']
+}
+
+function CasaEpisodeRow({
+  viewerProgress,
+  interrupted,
+  playback,
+  playing,
+  select,
+  advance,
+  episode,
+  preview,
+}: CasaEpisodeRowProps) {
+  return (
+    <li
+      id={episode.episode}
+      className="flex flex-col gap-2 border-b border-line py-2"
+    >
+      <EpisodePreview
+        item={preview}
+        image={playback.details.backdrop ?? playback.details.poster}
+        status={
+          interrupted === episode.episode
+            ? 'Continuar'
+            : viewerProgress?.next === episode.code
+              ? 'A seguir'
+              : null
+        }
+      >
+        {viewerProgress?.watched.includes(episode.episode) && (
+          <span>visto</span>
+        )}
+      </EpisodePreview>
+      <div>
+        <EpisodeAction
+          {...playback}
+          details={{
+            ...playback.details,
+            episodeTitle: preview.title,
+          }}
+          playing={playing}
+          select={select}
+          episode={{
+            episodeId: episode.episode,
+            season: episode.season,
+            episode: episode.number,
+            code: episode.code,
+          }}
+          advance={(id) => advance(id, playback.household)}
+        />
+      </div>
+    </li>
+  )
+}
+
 function CasaEpisodePicker({
   viewerProgress,
   selection,
@@ -710,45 +775,17 @@ function CasaEpisodePicker({
         seasons={browse.seasons}
         season={browse.list}
         row={(episode, playing, select, advance) => (
-          <li
-            id={episode.episode}
+          <CasaEpisodeRow
             key={episode.episode}
-            className="flex flex-col gap-2 border-b border-line py-2"
-          >
-            <EpisodePreview
-              item={browse.preview(episode)}
-              image={item.backdrop ?? item.poster}
-              status={
-                interrupted === episode.episode
-                  ? 'Continuar'
-                  : viewerProgress?.next === episode.code
-                    ? 'A seguir'
-                    : null
-              }
-            >
-              {viewerProgress?.watched.includes(episode.episode) && (
-                <span>visto</span>
-              )}
-            </EpisodePreview>
-            <div>
-              <EpisodeAction
-                {...playback}
-                details={{
-                  ...playback.details,
-                  episodeTitle: browse.preview(episode).title,
-                }}
-                playing={playing}
-                select={select}
-                episode={{
-                  episodeId: episode.episode,
-                  season: episode.season,
-                  episode: episode.number,
-                  code: episode.code,
-                }}
-                advance={(id) => advance(id, playback.household)}
-              />
-            </div>
-          </li>
+            viewerProgress={viewerProgress}
+            interrupted={interrupted}
+            playback={playback}
+            episode={episode}
+            preview={browse.preview(episode)}
+            playing={playing}
+            select={select}
+            advance={advance}
+          />
         )}
       />
     </>

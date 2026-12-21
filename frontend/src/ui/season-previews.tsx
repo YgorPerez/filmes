@@ -11,6 +11,32 @@ export type Preview = {
   synopsis?: string
 }
 
+function useSeasonDetails(
+  show: string,
+  season: number | undefined,
+  access: boolean | SeasonSelection,
+) {
+  const [details, setDetails] = useState<ReadonlyMap<string, Preview>>()
+  useEffect(() => {
+    if (season === undefined || !access) return
+    const casa = access === true ? undefined : access
+    const controller = new AbortController()
+    void readSeason({ data: { show, season, casa } }).then(
+      (rows) => {
+        if (!controller.signal.aborted)
+          setDetails(new Map(rows.map((e) => [e.episode, e])))
+      },
+      () => {
+        if (!controller.signal.aborted) setDetails(undefined)
+      },
+    )
+    return () => {
+      controller.abort()
+    }
+  }, [show, season, access])
+  return details
+}
+
 export function useSeason<
   T extends { number: number; episodes: readonly Preview[] },
 >(
@@ -37,24 +63,7 @@ export function useSeason<
     next,
   })
   const season = chosen?.number
-  const [details, setDetails] = useState<ReadonlyMap<string, Preview>>()
-  useEffect(() => {
-    if (season === undefined || !access) return
-    const casa = access === true ? undefined : access
-    const controller = new AbortController()
-    void readSeason({ data: { show, season, casa } }).then(
-      (rows) => {
-        if (!controller.signal.aborted)
-          setDetails(new Map(rows.map((e) => [e.episode, e])))
-      },
-      () => {
-        if (!controller.signal.aborted) setDetails(undefined)
-      },
-    )
-    return () => {
-      controller.abort()
-    }
-  }, [show, season, access])
+  const details = useSeasonDetails(show, season, access)
   return {
     selector: season !== undefined && (
       <Selector
@@ -76,20 +85,40 @@ export function useSeason<
   }
 }
 
-function Selector({
-  seasons,
-  current,
-  select,
-}: {
+type SelectorProps = {
   seasons: readonly { number: number }[]
   current: number
   select: (n: number) => void
-}) {
-  const [open, setOpen] = useState(false)
+}
+
+function SeasonOptions({ seasons, current, select }: SelectorProps) {
   const selected = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (open) selected.current?.focus()
-  }, [open])
+    selected.current?.focus()
+  }, [])
+  return (
+    <div className="grid max-h-[40vh] grid-cols-2 sm:grid-cols-3 gap-2 overflow-auto p-1">
+      {seasons.map(({ number }) => (
+        <button
+          key={number}
+          type="button"
+          ref={number === current ? selected : undefined}
+          aria-pressed={number === current}
+          className={buttonClass({
+            variant: number === current ? 'primary' : 'secondary',
+            className: 'min-h-12',
+          })}
+          onClick={() => select(number)}
+        >
+          Temporada {number}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Selector({ seasons, current, select }: SelectorProps) {
+  const [open, setOpen] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
   function close() {
     setOpen(false)
@@ -117,26 +146,14 @@ function Selector({
       </button>
       {open && (
         <div className="mt-2 flex flex-col gap-2">
-          <div className="grid max-h-[40vh] grid-cols-2 sm:grid-cols-3 gap-2 overflow-auto p-1">
-            {seasons.map(({ number }) => (
-              <button
-                key={number}
-                type="button"
-                ref={number === current ? selected : undefined}
-                aria-pressed={number === current}
-                className={buttonClass({
-                  variant: number === current ? 'primary' : 'secondary',
-                  className: 'min-h-12',
-                })}
-                onClick={() => {
-                  select(number)
-                  close()
-                }}
-              >
-                Temporada {number}
-              </button>
-            ))}
-          </div>
+          <SeasonOptions
+            seasons={seasons}
+            current={current}
+            select={(number) => {
+              select(number)
+              close()
+            }}
+          />
           <button
             type="button"
             className={buttonClass({ variant: 'quiet', className: 'min-h-12' })}
@@ -164,18 +181,6 @@ export function EpisodePreview({
   const [failed, fail] = useState<string[]>([])
   const [loaded, setLoaded] = useState<string>()
   const src = [item.still, image].find((url) => url && !failed.includes(url))
-  const [expanded, expand] = useState(false)
-  const [overflow, measure] = useState(false)
-  const text = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    const node = text.current
-    if (!item.synopsis || !node || expanded) return
-    const observer = new ResizeObserver(() =>
-      measure(node.scrollHeight > node.clientHeight),
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [expanded, item.synopsis])
   return (
     <div className="@container w-full min-w-0">
       <div className="flex flex-col gap-3 @[360px]:flex-row">
@@ -206,38 +211,56 @@ export function EpisodePreview({
             <span className="text-title-s text-brand-ink">{status}</span>
           )}
           {children}
-          {item.synopsis && (
-            <>
-              <p
-                ref={text}
-                className={
-                  'text-body-m text-fg-2 ' + (expanded ? '' : 'line-clamp-2')
-                }
-              >
-                {item.synopsis}
-              </p>
-              {overflow && (
-                <button
-                  type="button"
-                  className={buttonClass({
-                    variant: 'quiet',
-                    className: 'min-h-12',
-                  })}
-                  aria-expanded={expanded}
-                  aria-label={
-                    (expanded ? 'Recolher' : 'Ler') +
-                    ' sinopse de ' +
-                    (item.code ?? item.title)
-                  }
-                  onClick={() => expand(!expanded)}
-                >
-                  {expanded ? 'Recolher' : 'Ler sinopse'}
-                </button>
-              )}
-            </>
-          )}
+          <EpisodeSynopsis item={item} />
         </div>
       </div>
     </div>
+  )
+}
+
+function EpisodeSynopsis({ item }: { item: Preview }) {
+  const [expanded, expand] = useState(false)
+  const [overflow, measure] = useState(false)
+  const text = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const node = text.current
+    if (!item.synopsis || !node || expanded) return
+    const observer = new ResizeObserver(() =>
+      measure(node.scrollHeight > node.clientHeight),
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [expanded, item.synopsis])
+  return (
+    item.synopsis && (
+      <>
+        <p
+          ref={text}
+          className={
+            'text-body-m text-fg-2 ' + (expanded ? '' : 'line-clamp-2')
+          }
+        >
+          {item.synopsis}
+        </p>
+        {overflow && (
+          <button
+            type="button"
+            className={buttonClass({
+              variant: 'quiet',
+              className: 'min-h-12',
+            })}
+            aria-expanded={expanded}
+            aria-label={
+              (expanded ? 'Recolher' : 'Ler') +
+              ' sinopse de ' +
+              (item.code ?? item.title)
+            }
+            onClick={() => expand(!expanded)}
+          >
+            {expanded ? 'Recolher' : 'Ler sinopse'}
+          </button>
+        )}
+      </>
+    )
   )
 }

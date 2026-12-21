@@ -661,6 +661,39 @@ function MarkButtons({
   )
 }
 
+function EpisodeSummary({
+  page,
+  episode,
+  preview,
+  seen,
+  next,
+}: Pick<EpisodePlaybackProps, 'page' | 'episode'> & {
+  preview: Preview
+  seen: boolean
+  next: boolean
+}) {
+  return (
+    <EpisodePreview
+      item={preview}
+      image={page.details.backdrop ?? page.poster}
+      status={
+        page.viewer?.episodePlayback?.interrupted === episode.episode
+          ? 'Continuar'
+          : next
+            ? 'A seguir'
+            : null
+      }
+    >
+      {seen && (
+        <span className="text-caption text-fg-2">{SHOW_SEASONS.watched}</span>
+      )}
+      <span className="text-caption text-fg-2">
+        {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
+      </span>
+    </EpisodePreview>
+  )
+}
+
 function EpisodeRow({
   preview,
   episode,
@@ -695,24 +728,13 @@ function EpisodeRow({
       tabIndex={-1}
       className="border-b border-line py-2 last:border-b-0"
     >
-      <EpisodePreview
-        item={preview}
-        image={page.details.backdrop ?? page.poster}
-        status={
-          page.viewer?.episodePlayback?.interrupted === episode.episode
-            ? 'Continuar'
-            : mark === 'next'
-              ? 'A seguir'
-              : null
-        }
-      >
-        {seen && (
-          <span className="text-caption text-fg-2">{SHOW_SEASONS.watched}</span>
-        )}
-        <span className="text-caption text-fg-2">
-          {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
-        </span>
-      </EpisodePreview>
+      <EpisodeSummary
+        page={page}
+        episode={episode}
+        preview={preview}
+        seen={seen}
+        next={mark === 'next'}
+      />
       <div className="flex flex-wrap items-center gap-2">
         {mark === 'later' ? (
           <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
@@ -789,6 +811,22 @@ type ShowSeasonsProps = {
   viewerProgress?: { name: string; watched: readonly string[] }
 }
 
+function usePageSeason(
+  page: ShowSeasonsProps['page'],
+  show: ShowSeasonsProps['show'],
+  resume: ReturnType<typeof useEpisodeHash>,
+) {
+  return useSeason(
+    page.id,
+    page.seasons,
+    show.selection[0],
+    resume,
+    page.viewer?.episodePlayback?.interrupted,
+    page.viewer?.progress?.next?.code,
+    !!page.viewer,
+  )
+}
+
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
 export function ShowSeasons({
@@ -800,15 +838,7 @@ export function ShowSeasons({
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
-  const browse = useSeason(
-    page.id,
-    page.seasons,
-    show.selection[0],
-    resume,
-    page.viewer?.episodePlayback?.interrupted,
-    progress?.next?.code,
-    !!page.viewer,
-  )
+  const browse = usePageSeason(page, show, resume)
   const marking = episodeMarking(page, watched)
   return (
     <section
