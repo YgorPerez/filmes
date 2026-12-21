@@ -2433,9 +2433,14 @@ function useLocalEngine(props: FilmPlayerProps) {
     cap: number,
     recovery: RecoveryOptions,
   ): Promise<Source> {
-    const chosen = await request<
-      Omit<Source, 'url'> & { torrent: LocalTorrent }
-    >({ ...options(cap), from, torrents: true }, recovery)
+    const chosen = await request<Source & { torrent?: LocalTorrent }>(
+      { ...options(cap), from, torrents: true },
+      recovery,
+    )
+    // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
+    // remuxes it.
+    if (!chosen.torrent)
+      return remuxed({ ...chosen, remux: true }, recovery.signal)
     try {
       const url = await engine.open(
         local,

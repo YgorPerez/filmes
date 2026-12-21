@@ -2181,6 +2181,15 @@ async function addonPlayback(
   if (resolved.advance) return response({ advance: resolved.advance }, 202)
   if ('error' in resolved)
     return addonFailure(resolved.error, resolved.tried, resolved)
+  if (resolved.independent)
+    return independentAnswer(
+      engine,
+      request,
+      body,
+      { ...resolved, independent: resolved.independent },
+      check,
+      title,
+    )
   const url = directLink(resolved.url, key)
   if (!url) return unavailableFile(resolved)
   const [extras, denied] = await Promise.all([
@@ -2202,6 +2211,52 @@ async function addonPlayback(
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
+  })
+}
+
+/** A torrent of the Casa's addons the device plays itself, ranked ahead of
+ * the debrid for it or ready while the debrid still fetches it (#2578). Who
+ * watches is checked again before the answer. */
+async function independentAnswer(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  {
+    independent: selected,
+    remaining,
+    skipped,
+    choices,
+    rejectedFiles,
+  }: {
+    independent: Stream & { next: number }
+    remaining?: number
+    skipped: number
+    choices: Choice[]
+    rejectedFiles?: string[]
+  },
+  check: () => Promise<Response | null>,
+  title: string,
+) {
+  const [extras, denied] = await Promise.all([
+    episodeExtras(engine, request, body, torrentCredential),
+    check(),
+  ])
+  if (denied) return denied
+  return response({
+    remaining,
+    skipped: skipped || undefined,
+    rejectedFiles,
+    ...torrentDetails(
+      selected,
+      sourceOptions(body),
+      body.title === true ? title : undefined,
+    ),
+    ...audioExtras(
+      extras,
+      request,
+      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
+    ),
+    ...playbackOptions(choices, body, selected.resolution),
   })
 }
 
@@ -2262,10 +2317,19 @@ function sourceOptions(body: Record<string, unknown>) {
     remux: body.remux === true,
     torrents: body.torrents === true,
     webTorrents: body.webTorrents === true,
+    independent: independentOf(body),
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
     history: playbackHistory(body.context),
   }
+}
+
+/** Which torrents the device plays itself, beside the Casa's debrid
+ * (#2578): any, with its own engine; one its WebRTC peers reach, in a
+ * browser that plays torrents. */
+function independentOf(body: Record<string, unknown>) {
+  if (body.torrents === true) return () => true
+  return body.webTorrents === true ? webReachable : undefined
 }
 
 /** How each provider played on devices and networks like the one asking

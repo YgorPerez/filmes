@@ -139,6 +139,10 @@ export type Ranking = {
   debrid: boolean
   /** The device plays a bare torrent itself (the Android app's engine). */
   torrents?: boolean
+  /** On a Casa with Real-Debrid, whether the device could play the torrent
+   * itself instead (#2578): its own engine, or a browser's WebRTC peers. Such
+   * a stream ranks by the better of its two routes. */
+  independent?: (stream: Stream) => boolean
   /** Torrents Real-Debrid already holds for the Casa's account. */
   cached?: ReadonlySet<string>
   /** What the browser does on the device itself (#2575); an older browser
@@ -296,12 +300,28 @@ const seenOrder = (seen?: Observation) => [
 
 /** How the providers compare from what played before, or neutral when the
  * aggregates cannot be read. */
-function standingOf({ history, debrid }: Ranking): Standing {
-  try {
-    return history?.(debrid ? 'debrid' : 'torrent') ?? (() => [0, 0])
-  } catch {
-    return () => [0, 0]
+function standingOf({ history }: Ranking) {
+  return (route: PlaybackRoute, provider: string) => {
+    try {
+      return history?.(route)(provider) ?? [0, 0]
+    } catch {
+      return [0, 0]
+    }
   }
+}
+
+/** The ways the Casa reaches the stream: its debrid, the device's own peers,
+ * or both (#2578). */
+function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
+  if (!ranking.debrid) return ['torrent']
+  return ranking.independent?.(s) ? ['debrid', 'torrent'] : ['debrid']
+}
+
+const NEUTRAL = [0, 0] as const
+
+const before = (a: readonly number[], b: readonly number[]) => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
 }
 
 /** The order source choice follows (#2575): plays on this device > audio in
@@ -309,11 +329,17 @@ function standingOf({ history, debrid }: Ranking): Standing {
  * saw > quality > nothing to convert > already cached in Real-Debrid > the
  * throughput and peers the device saw > how often and how soon the provider's
  * files played on comparable devices (#2576) > more seeds. No provider ranks
- * ahead by itself. Ties keep the addons' order. */
-export function rank(streams: readonly Stream[], ranking: Ranking) {
+ * ahead by itself. Ties keep the addons' order. A stream the device can also
+ * play itself on a Casa with Real-Debrid ranks by the better of the two
+ * routes, and says when that is its own peers (`route: 'torrent'`, #2578);
+ * a full tie keeps the Casa's debrid. */
+export function rank(
+  streams: readonly Stream[],
+  ranking: Ranking,
+): (Stream & { route?: 'torrent' })[] {
   const language = ranking.requestedAudio ?? ranking.language
   const standing = standingOf(ranking)
-  const key = (s: Stream) => {
+  const key = (s: Stream, route: PlaybackRoute, compared = true) => {
     const way = delivery(s, ranking)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
@@ -322,25 +348,41 @@ export function rank(streams: readonly Stream[], ranking: Ranking) {
       last(!sustainable(s, seen)),
       -(s.resolution ?? 0),
       last(way === 'converted'),
-      last(!held(s, ranking)),
+      last(route !== 'debrid' || !held(s, ranking)),
       ...seenOrder(seen),
-      ...standing(s.addons[0] ?? ''),
+      ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       -(s.seeds ?? 0),
     ]
+  }
+  /** The better route of a stream both reach. History decides between them
+   * only when both routes have it: a route nobody played is not worse. */
+  const routeOf = (s: Stream): PlaybackRoute => {
+    const routes = routesOf(s, ranking)
+    if (routes.length === 1) return routes[0]!
+    const provider = s.addons[0] ?? ''
+    const compared = routes.every((r) =>
+      standing(r, provider).some((v) => v !== 0),
+    )
+    return before(key(s, 'torrent', compared), key(s, 'debrid', compared)) < 0
+      ? 'torrent'
+      : 'debrid'
   }
   const keyed = streams
     .filter(
       (s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap,
     )
-    .map((stream) => ({ stream, key: key(stream) }))
-  keyed.sort((a, b) => {
-    for (let i = 0; i < a.key.length; i++)
-      if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]
-    return 0
+    .map((stream) => {
+      const route = routeOf(stream)
+      return { stream, route, key: key(stream, route) }
+    })
+  keyed.sort((a, b) => before(a.key, b.key))
+  return keyed.map(({ stream: { assumedEnglish, ...stream }, route }) => {
+    const routed =
+      ranking.debrid && route === 'torrent'
+        ? { ...stream, route: 'torrent' as const }
+        : stream
+    return assumedEnglish && !routed.audio.length
+      ? { ...routed, audio: ['en'], ambiguousAudio: true }
+      : routed
   })
-  return keyed.map(({ stream: { assumedEnglish, ...stream } }) =>
-    assumedEnglish && !stream.audio.length
-      ? { ...stream, audio: ['en'], ambiguousAudio: true }
-      : stream,
-  )
 }
