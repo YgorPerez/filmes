@@ -4,6 +4,10 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
 import {
+  aggregates,
+  forgetPlaybackAggregates,
+} from '../../server/playback-aggregates'
+import {
   forgetSubtitles,
   keepSubtitle,
   madeSubtitleId,
@@ -896,6 +900,133 @@ test('a browser says what it converts and what it saw, and the resolver ranks by
     observed: { 'not-a-file': { throughput: -1 } },
   })
   expect(malformed.map((d) => d.resolution)).toEqual([720, 1080])
+})
+
+/** Real-Debrid holds nothing and Torrentio and Brazuca each list one 1080p
+ * file of the film, alike in all but the addon. */
+function equivalentAddons(key: string) {
+  const listing = (hash: string, file: string) =>
+    Response.json({
+      streams: [
+        {
+          name: '1080p',
+          title: 'Film 👤 40',
+          infoHash: hash.repeat(40),
+          behaviorHints: { filename: file },
+        },
+      ],
+    })
+  forgetAddonAnswers()
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.strem.fun') return listing('c', 'Film.T.mp4')
+    if (url.host.endsWith('baby-beamup.club')) return listing('d', 'Film.B.mp4')
+    if (url.host !== 'api.real-debrid.com')
+      return new Response(null, { status: 503 })
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    return accountReply(url, true) ?? new Response(null, { status: 404 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
+
+test('equivalent sources follow how each provider played on comparable devices, from anonymous counts only (#2576)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'aggregates-real-debrid'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  equivalentAddons(key)
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  await post('verificar', { household, enabled: true })
+  const film = 'tt9000102'
+  const phone = { device: 'phone', network: 'cellular' }
+  const providers = async (extra: object = {}) => {
+    const answer = await post('resolver', {
+      household,
+      film,
+      attendees: ['bruno'],
+      browser: true,
+      sources: true,
+      refresh: true,
+      ...extra,
+    })
+    expect(answer.status).toBe(200)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { addons: string[] }[]
+    }
+    return sourceDetails.map((d) => d.addons[0])
+  }
+  // No counts yet: the addons' order.
+  expect(await providers({ context: phone })).toEqual(['torrentio', 'brazuca'])
+  const report = (provider: string, played: boolean) =>
+    post('desfecho', {
+      household,
+      film,
+      attendees: ['bruno'],
+      provider,
+      route: 'debrid',
+      context: phone,
+      played,
+      firstFrame: played ? 1800 : undefined,
+    })
+  for (let i = 0; i < 20; i++) {
+    expect((await report('torrentio', i < 8)).status).toBe(204)
+    expect((await report('brazuca', i < 19)).status).toBe(204)
+  }
+  expect(await providers({ context: phone })).toEqual(['brazuca', 'torrentio'])
+  // Another network, or a client that says nothing: neutral.
+  const wifi = { device: 'phone', network: 'wifi' }
+  expect(await providers({ context: wifi })).toEqual(['torrentio', 'brazuca'])
+  expect(await providers()).toEqual(['torrentio', 'brazuca'])
+  // Only counts by provider, route, device class, network and day are kept.
+  const kept = JSON.stringify(aggregates.snapshot())
+  for (const secret of [household, film, 'bruno', 'c'.repeat(40), 'Film.B'])
+    expect(kept).not.toContain(secret)
+  expect(aggregates.snapshot().map((r) => Object.keys(r).sort())[0]).toEqual([
+    'attempts',
+    'day',
+    'device',
+    'firstFrameTotal',
+    'network',
+    'played',
+    'provider',
+    'route',
+  ])
+  // A report out of the coarse categories is refused and counts nothing.
+  const before = JSON.stringify(aggregates.snapshot())
+  const wrong = await post('desfecho', {
+    household,
+    provider: 'https://torrentio.strem.fun/key',
+    route: 'debrid',
+    context: phone,
+    played: true,
+    firstFrame: 1,
+  })
+  expect(wrong.status).toBe(400)
+  expect(JSON.stringify(aggregates.snapshot())).toBe(before)
+})
+
+test('a paired device reports how a source played into the same anonymous counts (#2576)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  const answer = await api('desfecho', deviceToken, {
+    provider: 'torrentio',
+    route: 'torrent',
+    context: { device: 'tv', network: 'wired' },
+    played: false,
+  })
+  expect(answer.status).toBe(204)
+  expect(aggregates.snapshot()).toMatchObject([
+    { provider: 'torrentio', device: 'tv', attempts: 1, played: 0 },
+  ])
+  expect((await api('desfecho', 'not-a-token', {})).status).toBe(401)
+  // A token of the right shape that no device holds counts nothing.
+  const unknown = 'casa.' + 'x'.repeat(43)
+  expect((await api('desfecho', unknown, {})).status).not.toBe(204)
+  expect(aggregates.snapshot()[0].attempts).toBe(1)
 })
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {

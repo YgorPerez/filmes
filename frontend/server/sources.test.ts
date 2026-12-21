@@ -4,6 +4,7 @@ import { stremioAddon } from './addons/stremio'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
 import { forgetAddonAnswers } from './sources'
+import { playbackAggregates } from './playback-aggregates'
 
 const recorded = (name: string) =>
   readFileSync(
@@ -906,4 +907,116 @@ test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby 
     capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3'] },
   })
   expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
+})
+
+// Anonymous aggregates break the remaining ties (#2576).
+/** The order on a Casa with Real-Debrid when Torrentio and Brazuca each list
+ * their own streams, by file name. */
+async function acrossAddons(
+  streams: Partial<Record<'torrentio' | 'brazuca', Listed[]>>,
+  options: Parameters<typeof refreshAddon>[2],
+) {
+  forgetAddonAnswers()
+  let hash = 0
+  const listing = (listed: Listed[] = []) =>
+    Response.json({
+      streams: listed.map(({ name, title, file }) => ({
+        name,
+        title,
+        infoHash: hashOf(hash++),
+        behaviorHints: { filename: file },
+      })),
+    })
+  stub({
+    torrentio: () => listing(streams.torrentio),
+    brazuca: () => listing(streams.brazuca),
+    mediafusion: () => Response.json({ streams: [] }),
+  })
+  const listed = await refreshAddon(film, 'history-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => c.filename)
+}
+/** Brazuca's files played 19 times in 20 on phones on mobile data, and
+ * Torrentio's 10 in 20. */
+function brazucaPlaysBetter() {
+  const aggregates = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const [provider, played] of [
+    ['torrentio', 10],
+    ['brazuca', 19],
+  ] as const)
+    for (let i = 0; i < 20; i++)
+      aggregates.record({
+        provider,
+        route: 'debrid',
+        context,
+        played: i < played,
+        firstFrame: i < played ? 2000 : undefined,
+      })
+  return (route: 'debrid' | 'torrent') => aggregates.standing(context, route)
+}
+const twin = (file: string) => ({
+  name: '1080p',
+  title: 'Film 🇩🇪 👤 40',
+  file,
+})
+
+test('Between equivalent sources, the provider that played more often on comparable phones comes first, in either listing order', async () => {
+  const history = brazucaPlaysBetter()
+  const listed = { torrentio: [twin('t.mp4')], brazuca: [twin('b.mp4')] }
+  // Without aggregates, the addons' order.
+  expect(await acrossAddons(listed, german)).toEqual(['t.mp4', 'b.mp4'])
+  expect(await acrossAddons(listed, { ...german, history })).toEqual([
+    'b.mp4',
+    't.mp4',
+  ])
+  const reversed = { torrentio: [twin('b.mp4')], brazuca: [twin('t.mp4')] }
+  expect(await acrossAddons(reversed, { ...german, history })).toEqual([
+    't.mp4',
+    'b.mp4',
+  ])
+})
+
+test('A better history never beats language, what plays on the device, sustainability or quality', async () => {
+  const history = brazucaPlaysBetter()
+  const brazuca = [
+    { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'english.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'unplayable.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'slow.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 900', file: 'lower.mp4' },
+  ]
+  const slow = observedAt({ 3: { throughput: 100_000 } })
+  const order = await acrossAddons(
+    { torrentio: [twin('best.mp4')], brazuca },
+    { ...german, history, observed: slow },
+  )
+  expect(order[0]).toBe('best.mp4')
+  expect(order.indexOf('lower.mp4')).toBeLessThan(order.indexOf('slow.mp4'))
+})
+
+test('Without aggregates, or when reading them fails, ties keep the addons order', async () => {
+  const listed = { torrentio: [twin('t.mp4')], brazuca: [twin('b.mp4')] }
+  const failing = () => {
+    throw new Error('aggregates unavailable')
+  }
+  expect(await acrossAddons(listed, { ...german, history: failing })).toEqual([
+    't.mp4',
+    'b.mp4',
+  ])
+  const sparse = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (let i = 0; i < 5; i++)
+    sparse.record({
+      provider: 'brazuca',
+      route: 'debrid',
+      context,
+      played: true,
+      firstFrame: 900,
+    })
+  expect(
+    await acrossAddons(listed, {
+      ...german,
+      history: (route) => sparse.standing(context, route),
+    }),
+  ).toEqual(['t.mp4', 'b.mp4'])
 })
