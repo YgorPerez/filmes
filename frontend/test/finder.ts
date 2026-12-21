@@ -126,10 +126,14 @@ function deviceApi(
     const req = new Request(tvOrigin + '/api/tv/' + action, {
       method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        ...(body instanceof FormData
+          ? {}
+          : { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: 'Bearer ' + token }),
       },
-      ...(body && { body: JSON.stringify(body) }),
+      ...(body && {
+        body: body instanceof FormData ? body : JSON.stringify(body),
+      }),
     })
     return tvRequest(req, action, engine, pairing, tvOrigin)
   }

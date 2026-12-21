@@ -22,16 +22,17 @@ export async function importBody(request: Request): Promise<unknown> {
   const data = await request.formData().catch(() => null)
   const file = data?.get('file')
   const metadata = data?.get('metadata')
-  if (
-    !(file instanceof File) ||
-    file.size > MAX_UPLOAD_BYTES ||
-    typeof metadata !== 'string'
-  )
-    return null
+  if (!(file instanceof File) || typeof metadata !== 'string') return null
   try {
     const fields: unknown = JSON.parse(metadata)
     if (!fields || typeof fields !== 'object') return null
-    return { ...fields, content: Buffer.from(await file.arrayBuffer()) }
+    return {
+      ...fields,
+      content:
+        file.size <= MAX_UPLOAD_BYTES
+          ? Buffer.from(await file.arrayBuffer())
+          : null,
+    }
   } catch {
     return null
   }

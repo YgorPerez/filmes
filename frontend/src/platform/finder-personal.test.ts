@@ -1328,6 +1328,31 @@ test('Finder previews a Netflix file for its owner without changing history (#23
   })
 })
 
+function exportForm(person: string, size: number) {
+  const form = new FormData()
+  form.set(
+    'metadata',
+    JSON.stringify({ action: 'preview', person, original: 'seen.csv' }),
+  )
+  form.set('file', new Blob(['Obra,Dia\n'.padEnd(size, 'X')]), 'export')
+  return form
+}
+
+test('Finder accepts a 20 MiB export and refuses one extra byte (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const preview = (size: number) =>
+    ask('importar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: exportForm('bruno', size),
+    })
+  const limit = 20 * 1024 * 1024
+  expect(await (await preview(limit)).json()).toEqual({
+    columns: ['Obra', 'Dia'],
+  })
+  expect((await preview(limit + 1)).status).toBe(400)
+})
+
 test('TV imports a mapped CSV only after the intended profile unlocks (#2372)', async () => {
   const { api, partial, complete } = await protectedPair(useFixture())
   const file = {
@@ -1339,7 +1364,12 @@ test('TV imports a mapped CSV only after the intended profile unlocks (#2372)', 
     ).toString('base64'),
   }
   expect((await api('importar', partial, file)).status).toBe(403)
+  const form = exportForm('iara', 100)
+  expect((await api('importar', partial, form)).status).toBe(403)
   const token = await complete('0456')
+  expect(await (await api('importar', token, form)).json()).toEqual({
+    columns: ['Obra', 'Dia'],
+  })
   expect(await (await api('importar', token, file)).json()).toMatchObject({
     columns: ['Obra', 'Dia', 'Código'],
   })
