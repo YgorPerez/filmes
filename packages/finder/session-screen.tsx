@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { TellSession } from './tell-session'
 import { BillboardEditor } from './billboard-editor'
 import { Choice, label, link } from './access'
 import { GroupDetails } from './title-sections'
@@ -495,6 +496,18 @@ function SessionBody({
       {view.tonight && (
         <Tonight view={view} confirm={confirm} tonight={view.tonight} />
       )}
+      {!view.shared && (view.tonight?.confirmed || !view.open) && (
+        <TellSession access={access} session={view.id} />
+      )}
+      {view.tonight?.confirmed &&
+        view.members.length > 1 &&
+        view.cards
+          .filter((card) => card.id === view.tonight?.film)
+          .map((card) => (
+            <Choice key={card.id} onPress={() => open(card)}>
+              <Text className={label}>Abrir {card.title}</Text>
+            </Choice>
+          ))}
       <Members view={view} />
       {missing !== '' && <Text className={body}>{missing}</Text>}
       {billboard && view.shared && view.canVote && (
