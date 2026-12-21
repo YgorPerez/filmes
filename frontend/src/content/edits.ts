@@ -74,8 +74,14 @@ async function authorized(person: string) {
 }
 export async function pendingEdits(person: string) {
   if (!hasPendingEdits(person)) return []
+  if (!navigator.onLine) {
+    // Only the server can confirm who may see or resolve a conflict.
+    const rows = localEdits(person)?.filter((row) => !row.conflict)
+    return rows?.length ? rows : null
+  }
   if (!(await authorized(person))) return null
-  return localEdits(person)
+  // A confirmed author can discard a locked queue at logout without reading it.
+  return localEdits(person) ?? undefined
 }
 function localEdits(person: string) {
   return storage().getItem(locked) === person
@@ -127,13 +133,26 @@ export async function syncEdits(displayed: string, client: QueryClient) {
   if (sent) return person
 }
 export const retryEdit = (edit: Edit) =>
-  changeEdits(async () => {
+  changeEdits<Answer>(async () => {
+    if (!navigator.onLine && !edit.conflict) return { pending: true }
     if (!(await authorized(edit.person))) throw Error('Author required')
     return queue.retry(edit, send)
   })
-export const discardEdit = (person: string, id?: string) =>
+export const discardEdit = (person: string, id?: string, conflict?: string) =>
   changeEdits(async () => {
-    if (!(await authorized(person))) throw Error('Author required')
+    if (navigator.onLine) {
+      if (!(await authorized(person))) throw Error('Author required')
+    } else {
+      const rows = localEdits(person)
+      if (!rows || rows.some((row) => (!id || row.id === id) && row.conflict))
+        throw Error('Author required')
+    }
+    if (
+      id &&
+      read().find((row) => row.person === person && row.id === id)?.conflict !==
+        conflict
+    )
+      return
     await queue.discard(person, id)
     if (!hasPendingEdits(person) && storage().getItem(locked) === person)
       storage().removeItem(locked)

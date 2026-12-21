@@ -11,10 +11,12 @@ import {
 } from '#/content/edits'
 import { buttonClass } from './ds/button-class'
 
+type Rows = Edit[] | null | undefined
+
 function watchEdits(
   person: string,
   client: ReturnType<typeof useQueryClient>,
-  setRows: (rows: Edit[] | null) => void,
+  setRows: (rows: Rows) => void,
   setSynced: (value: boolean) => void,
   setLogout: (form: HTMLFormElement) => void,
 ) {
@@ -39,10 +41,14 @@ function watchEdits(
   }
   const controller = new AbortController()
   const { signal } = controller
-  const reconnect = () => {
-    refresh()
+  const reconnect = (event?: Event) => {
+    // Ordinary offline edits stay pending until delivery actually finishes.
+    // Clearing them on 'online' would signal success before the server replies.
+    if (event?.type !== 'online') refresh()
     void syncEdits(person, client).then((author) => {
-      if (!signal.aborted && author === person) setSynced(true)
+      if (signal.aborted) return
+      if (author === person) setSynced(true)
+      else refresh()
     }, refresh)
   }
   reconnect()
@@ -79,7 +85,7 @@ export function PendingEdits({ person }: { person: string }) {
 }
 function AuthorEdits({ person }: { person: string }) {
   const client = useQueryClient()
-  const [rows, setRows] = useState<Edit[] | null>([])
+  const [rows, setRows] = useState<Rows>([])
   const [logout, setLogout] = useState<HTMLFormElement>()
   const [busy, setBusy] = useState(false)
   const [synced, setSynced] = useState(false)
@@ -95,7 +101,7 @@ function AuthorEdits({ person }: { person: string }) {
       .finally(() => setBusy(false))
   }
   async function apply(send: boolean, one?: Edit) {
-    if (!send) await discardEdit(person, one?.id)
+    if (!send) await discardEdit(person, one?.id, one?.conflict)
     else if (one) {
       const result = await retryEdit(one)
       if (result.to && !result.pending) location.assign(result.to)
@@ -135,7 +141,7 @@ function EditChoices({
   resolve,
   cancel,
 }: {
-  rows: Edit[] | null
+  rows: Rows
   busy: boolean
   logout?: HTMLFormElement
   resolve: (send: boolean, one?: Edit) => Promise<void>
@@ -195,7 +201,7 @@ function EditChoices({
           </button>
           <button
             className={button}
-            disabled={!rows || busy}
+            disabled={rows === null || busy}
             onClick={() => {
               if (
                 window.confirm(

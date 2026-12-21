@@ -24,6 +24,8 @@ test('a stale page cannot show, replace or discard a previous author’s conflic
   try {
     const [choice] = (await pendingEdits('ana'))!
     expect(choice?.current).toBe('7')
+    await discardEdit('ana', 'one', 'older-stamp')
+    expect(localStorage.getItem(key)).toBeTruthy()
     session.mockResolvedValue({ ...ana, person: 'bruno' })
     expect(await pendingEdits('ana')).toBeNull()
     await expect(retryEdit(choice!)).rejects.toThrow('Author required')
@@ -36,5 +38,33 @@ test('a stale page cannot show, replace or discard a previous author’s conflic
   } finally {
     vi.restoreAllMocks()
     localStorage.removeItem(key)
+  }
+})
+
+test('offline choices stay local to the displayed author and exclude conflicts', async () => {
+  const keys = ['mine', 'conflict', 'other'].map(
+    (id) => 'finder.edits.v1.' + id,
+  )
+  const rows = [
+    { person: 'ana', id: 'mine' },
+    { person: 'ana', id: 'conflict', conflict: 'stamp', current: '7' },
+    { person: 'bruno', id: 'other' },
+  ]
+  keys.forEach((key, index) =>
+    localStorage.setItem(key, JSON.stringify(rows[index])),
+  )
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    const choices = await pendingEdits('ana')
+    expect(choices).toEqual([rows[0]])
+    expect(await retryEdit(choices![0]!)).toEqual({ pending: true })
+    await expect(discardEdit('ana')).rejects.toThrow('Author required')
+    await discardEdit('ana', 'mine')
+    expect(await pendingEdits('ana')).toBeNull()
+    expect(await pendingEdits('bruno')).toEqual([rows[2]])
+    expect(localStorage.getItem(keys[1]!)).toBeTruthy()
+  } finally {
+    vi.restoreAllMocks()
+    keys.forEach((key) => localStorage.removeItem(key))
   }
 })
