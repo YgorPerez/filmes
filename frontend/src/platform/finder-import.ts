@@ -12,7 +12,7 @@ import {
   csvMappingOf,
   MAX_UPLOAD_BYTES,
 } from '#/content/gallery-search'
-import { reply } from './app-reply'
+import { reply, unavailable } from './app-reply'
 import { finderFile } from './imports'
 
 /** Keep JSON for queue actions and clients that sent the export in base64. */
@@ -50,9 +50,14 @@ function exportBytes(value: unknown) {
 }
 
 const invalid = () => reply({ error: 'invalid_file' }, 400)
+const forbidden = () => reply({ error: 'forbidden' }, 403)
+
+type Owner = Author & { person: string }
+type RequestBody = { action: unknown }
+
 export async function finderImport(
   engine: Engine,
-  owner: Author & { person: string },
+  owner: Owner,
   body: unknown,
 ) {
   if (
@@ -61,72 +66,100 @@ export async function finderImport(
     !('person' in body) ||
     body.person !== owner.person
   )
-    return reply({ error: 'forbidden' }, 403)
+    return forbidden()
   if (!('action' in body)) return invalid()
-  const author = { name: owner.name, email: owner.email }
-  const pending = async () => {
-    const result = await engine.run(viewQueue)
-    if (result.exitCode !== 0) return null
-    return result.output.items
-      .filter((item) => item.people.includes(owner.person))
-      .map(({ id, name, year }) => ({ id, name, year }))
-  }
-  if (
-    body.action === 'queue' ||
-    body.action === 'resolve' ||
-    body.action === 'search'
-  ) {
-    const queue = await pending()
-    if (!queue) return reply({ error: 'unavailable' }, 503)
-    if (body.action === 'queue') return reply({ queue })
-    if (
-      !('id' in body) ||
-      typeof body.id !== 'string' ||
-      !queue.some((item) => item.id === body.id)
-    )
+  switch (body.action) {
+    case 'queue':
+    case 'search':
+    case 'resolve':
+      return handleQueue(engine, owner, body)
+    case 'preview':
+    case 'apply':
+      return handleFile(engine, owner, body)
+    default:
       return invalid()
-    if (body.action === 'search') {
-      if (
-        !('query' in body) ||
-        typeof body.query !== 'string' ||
-        body.query.length > 200
-      )
-        return invalid()
-      const found = await engine.run(
-        searchCatalog({ query: body.query, kinds: ['film'] }),
-      )
-      return found.exitCode === 0
-        ? reply({
-            films: found.output.films.map(({ id, title, year }) => ({
-              id,
-              title,
-              year,
-            })),
-          })
-        : invalid()
-    }
-    if (
-      !('film' in body) ||
-      typeof body.film !== 'string' ||
-      !/^tt[0-9]+$/.test(body.film)
-    )
-      return invalid()
-    const done = await engine.run(
-      confirmQueueItem({
-        id: body.id,
-        film: body.film,
-        author,
-        onlyPerson: owner.person,
-      }),
-    )
-    if (done.exitCode !== 0)
-      return done.output.error.code === 'item_not_queued'
-        ? reply({ error: 'forbidden' }, 403)
-        : invalid()
-    return reply({ queue: queue.filter((item) => item.id !== body.id) })
   }
+}
+
+async function handleQueue(engine: Engine, owner: Owner, body: RequestBody) {
+  const result = await engine.run(viewQueue)
+  if (result.exitCode !== 0) return unavailable()
+  const queue = result.output.items
+    .filter((item) => item.people.includes(owner.person))
+    .map(({ id, name, year }) => ({ id, name, year }))
+  if (body.action === 'queue') return reply({ queue })
   if (
-    (body.action !== 'preview' && body.action !== 'apply') ||
+    !('id' in body) ||
+    typeof body.id !== 'string' ||
+    !queue.some((item) => item.id === body.id)
+  )
+    return invalid()
+  if (body.action === 'search') return searchFilms(engine, body)
+  if (
+    !('film' in body) ||
+    typeof body.film !== 'string' ||
+    !/^tt[0-9]+$/.test(body.film)
+  )
+    return invalid()
+  const done = await engine.run(
+    confirmQueueItem({
+      id: body.id,
+      film: body.film,
+      author: { name: owner.name, email: owner.email },
+      onlyPerson: owner.person,
+    }),
+  )
+  if (done.exitCode !== 0)
+    return done.output.error.code === 'item_not_queued'
+      ? forbidden()
+      : invalid()
+  return reply({ queue: queue.filter((item) => item.id !== body.id) })
+}
+
+async function searchFilms(engine: Engine, body: RequestBody) {
+  if (
+    !('query' in body) ||
+    typeof body.query !== 'string' ||
+    body.query.length > 200
+  )
+    return invalid()
+  const found = await engine.run(
+    searchCatalog({ query: body.query, kinds: ['film'] }),
+  )
+  if (found.exitCode !== 0) return invalid()
+  return reply({
+    films: found.output.films.map(({ id, title, year }) => ({
+      id,
+      title,
+      year,
+    })),
+  })
+}
+
+function csvMapping(body: RequestBody, original: string, content: Buffer) {
+  const text = csvTextOf(content)
+  const columns = csvColumnsOf(text)
+  if (
+    columns.length === 0 ||
+    columns.length > 100 ||
+    !original.toLowerCase().endsWith('.csv')
+  )
+    return invalid()
+  if (!('mapping' in body))
+    return body.action === 'preview' && /[\r\n]/.test(text.trim())
+      ? reply({ columns })
+      : invalid()
+  if (!body.mapping || typeof body.mapping !== 'object') return invalid()
+  const fields = new URLSearchParams()
+  for (const [key, value] of Object.entries(body.mapping)) {
+    if (typeof value !== 'string') return invalid()
+    fields.set(key, value)
+  }
+  return csvMappingOf(fields) ?? invalid()
+}
+
+async function handleFile(engine: Engine, owner: Owner, body: RequestBody) {
+  if (
     !('original' in body) ||
     typeof body.original !== 'string' ||
     !('content' in body)
@@ -139,37 +172,19 @@ export async function finderImport(
     return invalid()
   const source = exportSource(content) ?? 'csv'
   const file = { original, content }
-  const fields = new URLSearchParams()
+  let action
   if (source === 'csv') {
-    const text = csvTextOf(content)
-    const columns = csvColumnsOf(text)
-    if (
-      columns.length === 0 ||
-      columns.length > 100 ||
-      !original.toLowerCase().endsWith('.csv')
-    )
-      return invalid()
-    if (!('mapping' in body))
-      return body.action === 'preview' && /[\r\n]/.test(text.trim())
-        ? reply({ columns })
-        : invalid()
-    if (!body.mapping || typeof body.mapping !== 'object') return invalid()
-    for (const [key, value] of Object.entries(body.mapping)) {
-      if (typeof value !== 'string') return invalid()
-      fields.set(key, value)
-    }
+    const mapping = csvMapping(body, original, content)
+    if (mapping instanceof Response) return mapping
+    action = { ...file, kind: source, mapping } as const
+  } else {
+    action = { ...file, kind: source }
   }
-  const mapping = csvMappingOf(fields)
-  const action =
-    source === 'csv'
-      ? mapping && { ...file, kind: 'csv' as const, mapping }
-      : { ...file, kind: source }
-  if (!action) return invalid()
   const done = await finderFile(
     engine,
     owner.person,
     action,
-    author,
+    { name: owner.name, email: owner.email },
     body.action === 'preview',
   )
   return done.exitCode === 0 ? reply({ source, ...done.output }) : invalid()

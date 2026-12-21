@@ -1303,6 +1303,15 @@ test('Finder previews a Netflix file for its owner without changing history (#23
   expect(applied.status).toBe(200)
   const { queue } = (await applied.json()) as { queue: { id: string }[] }
   const item = { person: 'bruno', id: queue[0]!.id }
+  for (const change of [
+    { action: 'search', query: 'x'.repeat(201) },
+    { action: 'resolve', film: '9012601' },
+    { action: 'resolve', film: 'tt9012601', id: 'unknown' },
+  ]) {
+    expect((await act(ask, 'importar', { ...item, ...change })).status).toBe(
+      400,
+    )
+  }
   const choices = await act(ask, 'importar', {
     ...item,
     action: 'search',
@@ -1326,6 +1335,36 @@ test('Finder previews a Netflix file for its owner without changing history (#23
       expect.objectContaining({ film: 'tt9000401' }),
     ]),
   })
+})
+
+test('Finder rejects malformed files and requires a mapping to apply a custom CSV (#2372)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const file = {
+    person: 'bruno',
+    action: 'apply',
+    original: 'seen.csv',
+    content: Buffer.from('Obra,Dia\nFronteira,2025-04-01\n').toString('base64'),
+  }
+  for (const change of [
+    {},
+    { original: '../seen.csv' },
+    { content: '%%%' },
+    { mapping: { tipo: 1 } },
+    { mapping: {} },
+  ]) {
+    const result = await act(ask, 'importar', { ...file, ...change })
+    expect(result.status).toBe(400)
+    expect(await result.json()).toEqual({ error: 'invalid_file' })
+  }
+  const body = exportForm('bruno', 100)
+  body.set('metadata', '{')
+  const denied = await ask('importar', {
+    ...bearer('phone'),
+    method: 'POST',
+    body,
+  })
+  expect(denied.status).toBe(403)
+  expect(await denied.json()).toEqual({ error: 'forbidden' })
 })
 
 function exportForm(person: string, size: number) {
