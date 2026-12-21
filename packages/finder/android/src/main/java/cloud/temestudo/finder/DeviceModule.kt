@@ -381,6 +381,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
+                    "amigos",
                     "lista-criar", "lista-salvar",
                     "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje" ->
@@ -397,6 +398,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     promise.reject(when {
                         rejected -> "pair"
+                        action == "amigos" && status == 404 -> "missing"
+                        action == "amigos" && status in 400..499 -> "refused"
                         !reactApplicationContext.isTelevision() && status in setOf(403, 404) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
                         else -> "offline"

@@ -1,3 +1,4 @@
+import { personalClient } from './personal.ts'
 import {
   reviewOf,
   householdStatsOf,
@@ -156,6 +157,7 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'amigos'
     | 'estatisticas'
     | 'perfil'
     | 'lista'
@@ -468,6 +470,9 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    friends(person: string) {
+      return personalClient((_, body) => request('amigos', { ...body, person }))
     },
     async socialReview(this: void, person: string, target: ReviewTarget) {
       return reviewOf(

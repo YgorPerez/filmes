@@ -131,7 +131,7 @@ import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { PersonalStatsArea } from './personal-stats-screen'
-import { TvSocial, type SocialSection } from './tv-social'
+import { PairedFriends, TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
 import { TASTE_PATH, type SitePath } from './site-pages'
 import {
@@ -364,6 +364,7 @@ type SessionsScreen = {
 }
 /** The avatar menu (#1952); from the shelves it goes back to them. */
 const shortcuts = {
+  friends: 'Amigos',
   history: 'Histórico',
   lists: 'Listas',
   taste: 'Meu gosto',
@@ -406,7 +407,7 @@ type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {
       kind: 'social'
-      section: SocialSection | 'stats' | 'review'
+      section: SocialSection | 'friends' | 'stats' | 'review'
       person: string
       menu: Menu
     }
@@ -1435,7 +1436,7 @@ function Finder() {
     const person = from.back?.chooser.person
     if (!person) return
     const menu = { ...from, focus: kind }
-    if (kind === 'preview')
+    if (kind === 'preview' || kind === 'friends')
       return setScreen({ kind: 'social', section: kind, person, menu })
     if (kind === 'taste') {
       const target = TASTE_PATH
@@ -2070,6 +2071,15 @@ function Finder() {
           />
         )
       case 'social':
+        if (screen.section === 'friends')
+          return (
+            <PairedFriends
+              key={screen.person}
+              person={screen.person}
+              client={client}
+              back={() => setScreen(screen.menu)}
+            />
+          )
         if (screen.section === 'stats' || screen.section === 'review')
           return (
             <PersonalStatsArea
