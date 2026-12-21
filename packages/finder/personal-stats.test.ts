@@ -12,7 +12,44 @@ import {
   withoutDuration,
   type PersonalStats,
 } from './personal-stats.ts'
+import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
+
+await test('phone and TV keep the year, scope and actor when opening a review (#2368)', async () => {
+  const seen: unknown[] = []
+  const reply = async (_: string, body?: unknown) => {
+    seen.push(body)
+    return { name: 'Bruno', year: 2026, soon: true }
+  }
+  const phone = personalClient(reply)
+  const tv = finderClient(reply)
+  const target = { person: 'bruno', year: 2026 }
+  await phone.review(target)
+  await tv.socialReview('bruno', target)
+  await phone.review({ household: 'sala', year: 2026 })
+  await tv.socialReview('bruno', { household: 'sala', year: 2026 })
+  assert.deepEqual(seen, [
+    {
+      op: 'ler',
+      path: 'estatisticas',
+      query: { ano: '2026', p: 'bruno', retrospectiva: '1' },
+    },
+    { person: 'bruno', people: ['bruno'], year: 2026, review: true },
+    {
+      op: 'ler',
+      path: 'estatisticas',
+      query: { ano: '2026', casa: 'sala', retrospectiva: '1' },
+    },
+    {
+      person: 'bruno',
+      people: ['bruno'],
+      household: 'sala',
+      year: 2026,
+      review: true,
+    },
+  ])
+  await assert.rejects(phone.review({ person: 'bruno', year: 1901 }))
+})
 
 const stats: PersonalStats = {
   year: 2025,

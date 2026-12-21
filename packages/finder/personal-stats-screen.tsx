@@ -1,6 +1,7 @@
+import { ReviewStory, HouseholdTotals } from './annual-review'
 import { COMPARE, STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Platform, ScrollView, Text, View } from 'react-native'
+import { BackHandler, Platform, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { actionColor, body, heading, surface, alert } from './cinema'
 import { theme } from './theme'
@@ -15,17 +16,30 @@ import {
   statsTiles,
   totalHours,
   withoutDuration,
+  type Review,
+  type ReviewTarget,
+  type HouseholdStats,
   type PersonalRank,
   type PersonalStats,
 } from './personal-stats'
 
 /** A read's outcome, with the request it answers: an older one is still loading. */
 type Read =
+  | { request: Request; kind: 'review'; review: Review }
+  | { request: Request; kind: 'household'; stats: HouseholdStats }
   | { request: Request; kind: 'error' }
   | { request: Request; kind: 'ready'; stats: PersonalStats }
 
 /** The year asked (null for Sempre) and the attempt, so "Tentar novamente" asks again. */
-type Request = { people?: string[]; year: number | null; attempt: number }
+type Request = {
+  household?: string
+  review?: ReviewTarget
+  shortcut?: boolean
+  returning?: boolean
+  people?: string[]
+  year: number | null
+  attempt: number
+}
 
 const card = {
   gap: 6,
@@ -96,12 +110,19 @@ function YearTabs({
   stats,
   pick,
 }: {
-  stats: PersonalStats
+  stats: Pick<PersonalStats, 'year' | 'years'>
   pick: (year: number | null) => void
 }) {
   return (
     <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
-      {[null, ...[...stats.years].reverse()].map((year) => (
+      {[
+        null,
+        ...new Set(
+          [...stats.years, ...(stats.year === null ? [] : [stats.year])].sort(
+            (a, b) => b - a,
+          ),
+        ),
+      ].map((year) => (
         <Choice
           key={year ?? 'sempre'}
           selected={stats.year === year}
@@ -275,9 +296,15 @@ function Group({ stats }: { stats: PersonalStats }) {
 
 function Results({
   stats,
+  open,
+  home,
+  returning,
   pick,
 }: {
   stats: PersonalStats
+  open: (target: ReviewTarget) => void
+  home: (household: string) => void
+  returning?: boolean
   pick: (year: number | null, people?: string[]) => void
 }) {
   const selected = stats.selected ?? []
@@ -291,6 +318,11 @@ function Results({
           .join(' · ')}{' '}
         · {stats.year ?? STATS.tabs.all}
       </Text>
+      {stats.households?.map((h) => (
+        <Choice key={h.household} onPress={() => home(h.household)}>
+          <Text className={label}>Casa · {h.name}</Text>
+        </Choice>
+      ))}
       {stats.people && stats.people.length > 1 && (
         <>
           <Text className={body}>Selecione as Pessoas para comparar</Text>
@@ -323,6 +355,22 @@ function Results({
         stats={stats}
         pick={(year) => pick(year, selected.length ? selected : undefined)}
       />
+      {selected.length === 1 &&
+        (stats.year ?? stats.reviewYears?.[0]) !== undefined && (
+          <Choice
+            preferred={returning}
+            onPress={() =>
+              open({
+                person: selected[0]!,
+                year: stats.year ?? stats.reviewYears![0]!,
+              })
+            }
+          >
+            <Text className={label}>
+              Retrospectiva de {stats.year ?? stats.reviewYears?.[0]}
+            </Text>
+          </Choice>
+        )}
       {stats.year !== null &&
         pages.some(
           (p) => !p.totals.films && !p.shows.shows && !p.shows.episodes,
@@ -349,12 +397,20 @@ function Results({
 /** Same view on a phone and on the TV, scoped to the chosen profile. */
 export function PersonalStatsArea({
   account,
+  shortcut,
   tv,
   back,
 }: {
   account?: PersonalClient
+  shortcut?: boolean
   tv?: {
     person: string
+    review: (person: string, target: ReviewTarget) => Promise<Review>
+    householdStats: (
+      person: string,
+      household: string,
+      year: number | null,
+    ) => Promise<HouseholdStats>
     read: (
       person: string,
       year: number | null,
@@ -363,35 +419,126 @@ export function PersonalStatsArea({
   }
   back: () => void
 }) {
-  const [request, setRequest] = useState<Request>({ year: null, attempt: 0 })
+  const [request, setRequest] = useState<Request>({
+    year: null,
+    attempt: 0,
+    shortcut,
+  })
   const [read, setRead] = useState<Read | null>(null)
   const person = tv?.person
   const fetchStats = tv?.read
+  const fetchReview = tv?.review
+  const fetchHousehold = tv?.householdStats
   useEffect(() => {
     let live = true
-    const result =
-      fetchStats && person
-        ? fetchStats(person, request.year, request.people)
-        : account!.stats(request.year, request.people)
-    result.then(
-      (stats) => live && setRead({ request, kind: 'ready', stats }),
+    async function load(): Promise<Read> {
+      const { review, household, year, people } = request
+      if (review)
+        return {
+          request,
+          kind: 'review',
+          review: await (fetchReview && person
+            ? fetchReview(person, review)
+            : account!.review(review)),
+        }
+      if (household)
+        return {
+          request,
+          kind: 'household',
+          stats: await (fetchHousehold && person
+            ? fetchHousehold(person, household, year)
+            : account!.householdStats(household, year)),
+        }
+      const stats = await (fetchStats && person
+        ? fetchStats(person, year, people)
+        : account!.stats(year, people))
+      return { request, kind: 'ready', stats }
+    }
+    load().then(
+      (next) => {
+        if (!live) return
+        if (request.shortcut && next.kind === 'ready') {
+          const year = next.stats.reviewYears?.[0] ?? next.stats.years.at(-1)
+          const slug = next.stats.selected?.[0] ?? person
+          if (year && slug)
+            return setRequest({
+              year,
+              attempt: 0,
+              review: { person: slug, year },
+            })
+        }
+        setRead(next)
+      },
       () => live && setRead({ request, kind: 'error' }),
     )
     return () => {
       live = false
     }
-  }, [account, request, fetchStats, person])
+  }, [account, request, fetchStats, fetchReview, fetchHousehold, person])
+  const leave = () => {
+    if (request.review)
+      setRequest({ ...request, review: undefined, returning: true, attempt: 0 })
+    else if (request.household)
+      setRequest({ ...request, household: undefined, attempt: 0 })
+    else back()
+  }
+  useEffect(() => {
+    if (!request.review && !request.household) return
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave()
+      return true
+    })
+    return () => handler.remove()
+  })
+  const open = (review: ReviewTarget) =>
+    setRequest({
+      ...request,
+      year: review.year,
+      review,
+      shortcut: false,
+      attempt: 0,
+    })
   const shown = read?.request === request ? read : { kind: 'loading' as const }
   const setYear = (year: number | null, people?: string[]) =>
     setRequest({ year, people, attempt: 0 })
   return (
     <>
-      <Choice quiet onPress={back}>
+      <Choice quiet preferred={Boolean(request.review)} onPress={leave}>
         <Text className={label}>Voltar</Text>
       </Choice>
-      <Text accessibilityRole="header" className={heading}>
-        Estatísticas
-      </Text>
+      {!request.review && (
+        <Text accessibilityRole="header" className={heading}>
+          Estatísticas
+        </Text>
+      )}
+      {shown.kind === 'review' && <ReviewStory review={shown.review} />}
+      {shown.kind === 'household' && (
+        <>
+          <Text className={label}>
+            {shown.stats.name} · {shown.stats.year ?? STATS.tabs.all}
+          </Text>
+          <YearTabs
+            stats={shown.stats}
+            pick={(year) => setRequest({ ...request, year, attempt: 0 })}
+          />
+          {(shown.stats.year ?? shown.stats.years[0]) !== undefined && (
+            <Choice
+              preferred={request.returning}
+              onPress={() =>
+                open({
+                  household: shown.stats.household,
+                  year: shown.stats.year ?? shown.stats.years[0]!,
+                })
+              }
+            >
+              <Text className={label}>
+                Retrospectiva de {shown.stats.year ?? shown.stats.years[0]}
+              </Text>
+            </Choice>
+          )}
+          <HouseholdTotals stats={shown.stats} />
+        </>
+      )}
       {shown.kind === 'loading' && (
         <View
           accessibilityState={{ busy: true }}
@@ -415,7 +562,15 @@ export function PersonalStatsArea({
       )}
       {shown.kind === 'ready' && (
         <>
-          <Results stats={shown.stats} pick={setYear} />
+          <Results
+            stats={shown.stats}
+            pick={setYear}
+            returning={request.returning}
+            open={open}
+            home={(household) =>
+              setRequest({ ...request, household, shortcut: false, attempt: 0 })
+            }
+          />
         </>
       )}
     </>

@@ -82,7 +82,10 @@ beforeEach(() => {
 
 describe('a Casa’s page', () => {
   const load = () =>
-    option(Household, 'loader')({ params: { casa: 'casa-1' } }) as Promise<
+    option(
+      Household,
+      'loader',
+    )({ params: { casa: 'casa-1' }, deps: { year: 1901 } }) as Promise<
       Record<string, unknown>
     >
 
@@ -100,6 +103,9 @@ describe('a Casa’s page', () => {
       stats: null,
       shows: [],
     })
+    expect(answers.asked).toContain(
+      'stats {"data":{"household":"casa-1","year":1901}}',
+    )
     expect(answers.asked).toContain('shows {"data":"casa-1"}')
   })
 })

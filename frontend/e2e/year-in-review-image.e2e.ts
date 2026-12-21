@@ -5,7 +5,8 @@
 // PNG the server draws, 1200×630 and 1080×1920. A Perfil that does not
 // exist has no image.
 
-import { addOwner, expect, loginAs, test, writeWatch } from './support'
+import type { Page } from '@playwright/test'
+import { snap, addOwner, expect, loginAs, test, writeWatch } from './support'
 
 /** The Dona of the project: her name, slug and e-mail. */
 const donaOf = (project: string) =>
@@ -23,62 +24,150 @@ const sizeOf = (png: Buffer) => ({
   height: png.readUInt32BE(20),
 })
 
-test('a visitor gets the Retrospectiva as an image to share', async ({
-  page,
-  browser,
-}, info) => {
-  const dona = donaOf(info.project.name)
-  await addOwner(dona.name, dona.email)
-  await loginAs(page, dona.email)
-  await writeDiary(dona.slug)
-
-  const visitor = await browser.newContext({
-    viewport: page.viewportSize(),
-    isMobile: info.project.name === 'mobile',
-  })
-  const anonymous = await visitor.newPage()
-  try {
-    const review = `/u/${dona.slug}/retrospectiva/2025`
-    expect((await anonymous.goto(review))?.status()).toBe(200)
-    const preview = await anonymous
-      .locator('meta[property="og:image"]')
-      .getAttribute('content')
-    expect(preview).toMatch(new RegExp(`${review}/imagem\\.png$`))
-    // The same tags as every card (#2000), over its own PNG.
-    const tag = (key: string) =>
-      anonymous.locator(`meta[property="${key}"]`).getAttribute('content')
-    const title = `Retrospectiva de 2025 de ${dona.name}`
-    expect(await tag('og:title')).toBe(title)
-    const description = (await tag('og:description')) ?? ''
-    expect(description).toMatch(/^1 filme( e \d+ horas?)? em 2025, no Finder$/)
-    expect(await tag('og:url')).toMatch(new RegExp(`^https?://[^/]+${review}$`))
-    expect(await tag('og:image:alt')).toBe(`${title}: ${description}`)
-    expect(await tag('og:image:type')).toBe('image/png')
-    expect(await tag('og:image:width')).toBe('1200')
-    const download = anonymous.getByRole('link', { name: 'Baixar imagem' })
-    await expect(download).toHaveAttribute(
-      'href',
-      `${review}/imagem.png?formato=story`,
-    )
+test(
+  'return to the selected empty year and its review control',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAs(page, 'bruno@example.org')
+    await page.goto('/pessoas/bruno/estatisticas?ano=1901&tipo=tudo')
+    const link = page.getByRole('link', { name: /Retrospectiva de 1901/ })
+    await snap(page, info, 'stats')
+    await link.click()
     await expect(
-      anonymous.getByRole('button', { name: 'Compartilhar' }),
+      page.getByRole('heading', { name: /Retrospectiva de 1901/ }),
     ).toBeVisible()
+    await snap(page, info, 'review')
+    await page
+      .getByRole('link', { name: /Estatísticas/ })
+      .first()
+      .click()
+    await expect(link).toBeFocused()
+    await expect(page).toHaveURL(/estatisticas\?ano=1901&tipo=tudo/)
+  },
+)
 
-    for (const [address, size] of [
-      [`${review}/imagem.png`, { width: 1200, height: 630 }],
-      [`${review}/imagem.png?formato=story`, { width: 1080, height: 1920 }],
-    ] as const) {
-      const image = await anonymous.request.get(address)
-      expect(image.status()).toBe(200)
-      expect(image.headers()['content-type']).toBe('image/png')
-      expect(sizeOf(await image.body())).toEqual(size)
-    }
-
-    const nobody = await anonymous.request.get(
-      '/u/ninguem/retrospectiva/2025/imagem.png',
-    )
-    expect(nobody.status()).toBe(404)
-  } finally {
-    await visitor.close()
-  }
+test('group review keeps the participating people and empty year', async ({
+  page,
+}) => {
+  await loginAs(page, 'bruno@example.org')
+  await page.goto('/estatisticas/grupo?p=bruno,iara&ano=1901')
+  const link = page.getByRole('link', { name: /Retrospectiva de 1901/ })
+  await link.click()
+  await expect(
+    page.getByText(/não dividiram nenhuma Sessão em 1901/),
+  ).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Estatísticas do grupo', exact: true })
+    .click()
+  await expect(link).toBeFocused()
+  await expect(page).toHaveURL(/grupo\?p=bruno,iara&ano=1901/)
 })
+
+test(
+  'a member returns to the Casa year even without sessions',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAs(page, 'bruno@example.org')
+    await page.goto('/casas/casa-do-bruno?ano=1901')
+    const link = page.getByRole('link', { name: /Retrospectiva de 1901/ })
+    await snap(page, info, 'household')
+    await expect(link).toBeVisible()
+    await link.click()
+    await expect(
+      page.getByText(/Nenhuma Sessão saiu desta Casa em 1901/i),
+    ).toBeVisible()
+    await expect(page.getByText(/Só quem tem acesso à Casa/)).toBeVisible()
+    await snap(page, info, 'household-review')
+    await page.getByRole('link', { name: 'Casa', exact: true }).click()
+    await expect(link).toBeFocused()
+    await expect(page).toHaveURL(/casa-do-bruno\?ano=1901/)
+  },
+)
+
+test(
+  'a visitor gets the Retrospectiva as an image to share',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    const dona = donaOf(info.project.name)
+    await addOwner(dona.name, dona.email)
+    await loginAs(page, dona.email)
+    await writeDiary(dona.slug)
+    await writeWatch(dona.slug, {
+      film: 'tt9000102',
+      watched: '2025-03-03',
+      private: true,
+      rating: 10,
+    })
+    await page.goto('/pessoas/' + dona.slug + '/estatisticas?ano=2025')
+    await page.getByRole('link', { name: /Retrospectiva de 2025/ }).click()
+    await expect(page.getByText('vezes, com as Reprises')).toBeVisible()
+    await snap(page, info, 'private')
+
+    const visitor = await browser.newContext({
+      viewport: page.viewportSize(),
+      isMobile: info.project.name === 'mobile',
+    })
+    const anonymous = await visitor.newPage()
+    try {
+      const review = `/u/${dona.slug}/retrospectiva/2025`
+      expect((await anonymous.goto(review))?.status()).toBe(200)
+      await snap(anonymous, info, 'shared')
+      await checkPublicImage(anonymous, review, dona.name)
+      await anonymous.goto('/u/' + dona.slug + '/retrospectiva/1901?tipo=tudo')
+      await anonymous
+        .getByRole('link', { name: 'Estatísticas', exact: true })
+        .click()
+      await expect(
+        anonymous.getByRole('link', { name: /Retrospectiva de 1901/ }),
+      ).toBeFocused()
+      await expect(anonymous).toHaveURL(/estatisticas\?ano=1901&tipo=tudo/)
+      const denied = await page.request.get(
+        '/casas/casa-do-bruno/retrospectiva/1901',
+      )
+      expect(denied.status()).toBe(404)
+    } finally {
+      await visitor.close()
+    }
+  },
+)
+
+async function checkPublicImage(anonymous: Page, review: string, name: string) {
+  const preview = await anonymous
+    .locator('meta[property="og:image"]')
+    .getAttribute('content')
+  expect(preview).toMatch(new RegExp(`${review}/imagem\\.png$`))
+  // The same tags as every card (#2000), over its own PNG.
+  const tag = (key: string) =>
+    anonymous.locator(`meta[property="${key}"]`).getAttribute('content')
+  const title = `Retrospectiva de 2025 de ${name}`
+  expect(await tag('og:title')).toBe(title)
+  const description = (await tag('og:description')) ?? ''
+  expect(description).toMatch(/^1 filme( e \d+ horas?)? em 2025, no Finder$/)
+  expect(await tag('og:url')).toMatch(new RegExp(`^https?://[^/]+${review}$`))
+  expect(await tag('og:image:alt')).toBe(`${title}: ${description}`)
+  expect(await tag('og:image:type')).toBe('image/png')
+  expect(await tag('og:image:width')).toBe('1200')
+  const download = anonymous.getByRole('link', { name: 'Baixar imagem' })
+  await expect(download).toHaveAttribute(
+    'href',
+    `${review}/imagem.png?formato=story`,
+  )
+  await expect(
+    anonymous.getByRole('button', { name: 'Compartilhar' }),
+  ).toBeVisible()
+
+  for (const [address, size] of [
+    [`${review}/imagem.png`, { width: 1200, height: 630 }],
+    [`${review}/imagem.png?formato=story`, { width: 1080, height: 1920 }],
+  ] as const) {
+    const image = await anonymous.request.get(address)
+    expect(image.status()).toBe(200)
+    expect(image.headers()['content-type']).toBe('image/png')
+    expect(sizeOf(await image.body())).toEqual(size)
+  }
+
+  const nobody = await anonymous.request.get(
+    '/u/ninguem/retrospectiva/2025/imagem.png',
+  )
+  expect(nobody.status()).toBe(404)
+}

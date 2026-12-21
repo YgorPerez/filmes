@@ -29,7 +29,11 @@ import {
 import { approveOwnProfile } from './households'
 import { personalShowProgress } from './title-page'
 import { reply } from './app-reply'
-import { readPersonalStats, yearOf } from './finder-personal-stats'
+import {
+  readHouseholdPeriod,
+  readPersonalStats,
+  yearOf,
+} from './finder-personal-stats'
 import {
   isSocialAction,
   socialAction,
@@ -163,12 +167,30 @@ function cursorsOf(key: Uint8Array, account: string) {
 async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
   const year = yearOf(url)
   if (year === undefined) return reply({ error: 'invalid_request' }, 400)
-  const stats = await readPersonalStats(
-    engine,
-    caller.owner.person,
-    year,
-    url.searchParams.get('p'),
+  const household = url.searchParams.get('casa')
+  const review = url.searchParams.get('retrospectiva') === '1'
+  if (
+    (review && year === null) ||
+    (household !== null && url.searchParams.has('p'))
   )
+    return reply({ error: 'invalid_request' }, 400)
+  const stats =
+    household !== null
+      ? await readHouseholdPeriod(
+          engine,
+          caller.owner.person,
+          household,
+          year,
+          review,
+        )
+      : await readPersonalStats(
+          engine,
+          caller.owner.person,
+          year,
+          url.searchParams.get('p'),
+          undefined,
+          review,
+        )
   if (stats === 'unknown') return reply({ error: 'not_found' }, 404)
   return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }
