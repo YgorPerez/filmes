@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import {
   history,
   makeEngine,
@@ -25,6 +26,20 @@ export { expect, test }
 /** The fixture copy of the running test's file: its `config/`, `data/`
  * and database. */
 export const engineRoot = (): string => serverOf(test.info().file).engine
+
+/** The Casa let play (#2610), as an admin does on Operações: a new Casa
+ * starts without playback. The server's users.sqlite, the git store's. */
+export function letPlay(household: string) {
+  const db = new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'))
+  try {
+    db.prepare('INSERT OR IGNORE INTO household_playback VALUES (?, ?)').run(
+      household,
+      '2026-11-20',
+    )
+  } finally {
+    db.close()
+  }
+}
 
 /** Runs `task` on an engine over the file's fixture copy and gives its output; an
  * engine error fails the test. `vars` add to the engine's variables. */
