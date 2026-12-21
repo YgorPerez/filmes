@@ -807,6 +807,7 @@ export function ShowSeasons({
     resume,
     page.viewer?.episodePlayback?.interrupted,
     progress?.next?.code,
+    !!page.viewer,
   )
   const marking = episodeMarking(page, watched)
   return (

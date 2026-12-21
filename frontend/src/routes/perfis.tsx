@@ -699,6 +699,7 @@ function CasaEpisodePicker({
     resume,
     interrupted,
     viewerProgress?.next,
+    Route.useLoaderDeps(),
   )
   return (
     <>

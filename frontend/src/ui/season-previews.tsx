@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { seasonFor } from '@filmes/finder/title-page'
-import { readSeason } from '#/content/season-previews'
+import { readSeason, type SeasonSelection } from '#/content/season-previews'
 import { buttonClass } from './ds/button-class'
 
 export type Preview = {
@@ -17,9 +17,10 @@ export function useSeason<
   show: string,
   seasons: readonly T[],
   selection: { id: string } | undefined,
-  resume?: string,
-  interrupted?: string,
-  next?: string | null,
+  resume: string | undefined,
+  interrupted: string | undefined,
+  next: string | null | undefined,
+  access: boolean | SeasonSelection,
 ) {
   const [browse, setBrowse] = useState<{
     number: number
@@ -38,9 +39,10 @@ export function useSeason<
   const season = chosen?.number
   const [details, setDetails] = useState<ReadonlyMap<string, Preview>>()
   useEffect(() => {
-    if (season === undefined) return
+    if (season === undefined || !access) return
+    const casa = access === true ? undefined : access
     const controller = new AbortController()
-    void readSeason({ data: { show, season } }).then(
+    void readSeason({ data: { show, season, casa } }).then(
       (rows) => {
         if (!controller.signal.aborted)
           setDetails(new Map(rows.map((e) => [e.episode, e])))
@@ -52,7 +54,7 @@ export function useSeason<
     return () => {
       controller.abort()
     }
-  }, [show, season])
+  }, [show, season, access])
   return {
     selector: season !== undefined && (
       <Selector

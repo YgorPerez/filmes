@@ -3,6 +3,8 @@ import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
 import { titlePageOf } from './title-page'
 import {
+  householdView,
+  includesTitle,
   episodeAvailability,
   addonHousehold,
   episodeHouseholds,
@@ -91,6 +93,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
+import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'
 import {
@@ -1344,7 +1347,35 @@ export const serveShowAction = async (request: ShowActionCommand) => {
   return showAction(request, owner, appShelf(), origin)
 }
 
-export async function appSeasonPreviews(show: string, season: number) {
+export async function appSeasonPreviews(
+  request: Request,
+  owner: Owner | null,
+  {
+    show,
+    season,
+    casa,
+  }: { show: string; season: number; casa?: SeasonSelection },
+) {
+  // The visitor can browse catalog episodes without contacting TMDB.
+  if (!casa && !owner) return []
+  let visible: Set<string> | undefined
+  if (casa) {
+    const view = await householdView(
+      request,
+      casa.person,
+      casa.session,
+      casa.explore,
+      show,
+      'refresh',
+    )
+    if (!view?.selected || !includesTitle(view.selected, show)) return []
+    const chosen = view.selected.seasons.find((s) => s.number === season)
+    if (!chosen) return []
+    visible = new Set(chosen.episodes.map((e) => e.episode))
+  }
   const result = await appEngine().run(seasonPreviews(show, season))
-  return result.exitCode === 0 ? result.output.episodes : []
+  if (result.exitCode !== 0) return []
+  return result.output.episodes.filter(
+    (e) => !visible || visible.has(e.episode),
+  )
 }
