@@ -37,6 +37,52 @@ async function pairedWithLists(fixture: Fixture) {
   return { ...tv, shown, hidden }
 }
 
+test('the selected TV viewer creates privately, shares ordered notes and withdraws access', async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const post = (action: string, data: Record<string, unknown>) =>
+    api(action, deviceToken, { person: 'bruno', ...data })
+  const created = await post('lista-criar', { title: 'Noite' })
+  expect(created.status).toBe(200)
+  const { id } = (await created.json()) as { id: string }
+  const open = async (personal: boolean) => post('lista', { id, personal })
+  expect((await open(false)).status).toBe(404)
+  const list = {
+    id,
+    title: 'Noite de verão',
+    description: 'Mar',
+    ranked: true,
+    visibility: 'public',
+    items: [
+      { film: 'tt9000102', note: 'Primeiro' },
+      { film: 'tt9000101', note: null },
+    ],
+  }
+  expect((await post('lista-salvar', { list })).status).toBe(200)
+  for (const personal of [true, false]) {
+    expect(await (await open(personal)).json()).toMatchObject({
+      list,
+      viewer: personal ? 'owner' : 'visitor',
+    })
+  }
+  expect(
+    (await post('lista', { person: 'iara', owner: 'bruno', id })).status,
+  ).toBe(400)
+  expect(
+    (await post('lista', { owner: '../bruno', id, personal: true })).status,
+  ).toBe(400)
+  const asIara = () =>
+    post('lista', { person: 'iara', owner: 'bruno', id, personal: true })
+  expect(await (await asIara()).json()).toMatchObject({ viewer: 'other', list })
+  expect((await post('lista-salvar', { person: 'iara', list })).status).toBe(
+    404,
+  )
+  const hidden = { ...list, visibility: 'private' }
+  expect((await post('lista-salvar', { list: hidden })).status).toBe(200)
+  expect((await asIara()).status).toBe(404)
+  expect(await (await open(true)).json()).toMatchObject({ list: hidden })
+  expect((await open(false)).status).toBe(404)
+})
+
 test('TV: her Perfil and Listas as her followers see them, never what only she sees (#2155)', async () => {
   const { api, deviceToken, shown, hidden } =
     await pairedWithLists(useFixture())
@@ -220,50 +266,4 @@ test('Você opens private lists for the unlocked viewer only, separately from th
   expect(
     (await api('perfil', deviceToken, { ...body, person: 'ninguém' })).status,
   ).toBe(400)
-})
-
-test('the selected TV viewer creates privately, shares ordered notes and withdraws access', async () => {
-  const { api, deviceToken } = await pairedWithLists(useFixture())
-  const post = (action: string, data: Record<string, unknown>) =>
-    api(action, deviceToken, { person: 'bruno', ...data })
-  const created = await post('lista-criar', { title: 'Noite' })
-  expect(created.status).toBe(200)
-  const { id } = (await created.json()) as { id: string }
-  const open = async (personal: boolean) => post('lista', { id, personal })
-  expect((await open(false)).status).toBe(404)
-  const list = {
-    id,
-    title: 'Noite de verão',
-    description: 'Mar',
-    ranked: true,
-    visibility: 'public',
-    items: [
-      { film: 'tt9000102', note: 'Primeiro' },
-      { film: 'tt9000101', note: null },
-    ],
-  }
-  expect((await post('lista-salvar', { list })).status).toBe(200)
-  for (const personal of [true, false]) {
-    expect(await (await open(personal)).json()).toMatchObject({
-      list,
-      viewer: personal ? 'owner' : 'visitor',
-    })
-  }
-  expect(
-    (await post('lista', { person: 'iara', owner: 'bruno', id })).status,
-  ).toBe(400)
-  expect(
-    (await post('lista', { owner: '../bruno', id, personal: true })).status,
-  ).toBe(400)
-  const asIara = () =>
-    post('lista', { person: 'iara', owner: 'bruno', id, personal: true })
-  expect(await (await asIara()).json()).toMatchObject({ viewer: 'other', list })
-  expect((await post('lista-salvar', { person: 'iara', list })).status).toBe(
-    404,
-  )
-  const hidden = { ...list, visibility: 'private' }
-  expect((await post('lista-salvar', { list: hidden })).status).toBe(200)
-  expect((await asIara()).status).toBe(404)
-  expect(await (await open(true)).json()).toMatchObject({ list: hidden })
-  expect((await open(false)).status).toBe(404)
 })
