@@ -5,7 +5,13 @@ import {
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
-import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
+import type {
+  BrowserContext,
+  Locator,
+  Page,
+  Route,
+  TestInfo,
+} from '@playwright/test'
 import {
   addHouseholdMember,
   createHousehold,
@@ -4502,52 +4508,56 @@ test('inspect advertised audio files and try just one before searching the other
   expect(attempts).toEqual([7, 2, 3, 4, 5, 6])
 })
 
-/** Links of her own (#2569), served by the clip server under an https name
- * the page cannot tell apart: `cors` says whether the page may read them,
- * `ranges` whether they answer a byte range. */
+/** Links of her own (#2569) under an https name: `/expirado` and `/negado`
+ * refuse, `/lento` never answers, `/sem-cors` lets no page read it,
+ * `/inteiro` ignores ranges, and the rest is the clip server's. */
+const REFUSED: Record<string, number> = {
+  '/expirado.webm': 404,
+  '/negado.webm': 403,
+}
+
+/** The clip, with ranges unless `whole`. */
+async function clipAnswer(route: Route, path: string, whole: boolean) {
+  const clip = path.includes('96') ? '/fixture-96.webm' : '/fixture.webm'
+  const response = await route.fetch({
+    url: `http://localhost:${GOOGLE_PORT}${clip}`,
+    headers: whole ? {} : route.request().headers(),
+  })
+  const range = response.headers()['content-range']
+  return {
+    status: whole ? 200 : response.status(),
+    body: await response.body(),
+    headers: (whole ? {} : { 'content-range': range ?? '' }) as Record<
+      string,
+      string
+    >,
+  }
+}
+
 async function suppliedLinks(page: Page) {
   const served: string[] = []
   await page.route('https://media.example/**', async (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    served.push(url.pathname)
-    const cors = !url.pathname.startsWith('/sem-cors')
-    const corsHeaders: Record<string, string> = cors
-      ? {
-          'access-control-allow-origin': '*',
-          'access-control-allow-headers': 'range',
-          'access-control-expose-headers': 'content-range',
-        }
-      : // Playwright allows a fulfilled response without the header.
-        { 'access-control-allow-origin': 'https://outro.example' }
-    if (request.method() === 'OPTIONS')
-      return route.fulfill({ status: 204, headers: corsHeaders })
-    if (url.pathname === '/expirado.webm')
-      return route.fulfill({ status: 404, headers: corsHeaders })
-    if (url.pathname === '/negado.webm')
-      return route.fulfill({ status: 403, headers: corsHeaders })
-    if (url.pathname === '/lento.webm') return
-    const clip = url.pathname.includes('96')
-      ? '/fixture-96.webm'
-      : '/fixture.webm'
-    const ranges = !url.pathname.startsWith('/inteiro')
-    const response = await route.fetch({
-      url: `http://localhost:${GOOGLE_PORT}${clip}`,
-      headers: ranges ? request.headers() : {},
-    })
+    const { pathname } = new URL(route.request().url())
+    served.push(pathname)
+    if (pathname === '/lento.webm') return
+    // Playwright allows any page to read a response that names no origin.
+    const headers = {
+      'access-control-allow-origin': pathname.startsWith('/sem-cors')
+        ? 'https://outro.example'
+        : '*',
+      'access-control-expose-headers': 'content-range',
+      'content-type': 'video/webm',
+    }
+    const status = REFUSED[pathname]
+    if (status) return route.fulfill({ status, headers })
+    const answer = await clipAnswer(
+      route,
+      pathname,
+      pathname.startsWith('/inteiro'),
+    )
     await route.fulfill({
-      status: ranges ? response.status() : 200,
-      body: await response.body(),
-      headers: {
-        'content-type': 'video/webm',
-        ...(ranges
-          ? {
-              'accept-ranges': 'bytes',
-              'content-range': response.headers()['content-range'] ?? '',
-            }
-          : {}),
-        ...corsHeaders,
-      },
+      ...answer,
+      headers: { ...headers, ...answer.headers },
     })
   })
   return served

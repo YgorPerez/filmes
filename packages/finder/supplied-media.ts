@@ -118,54 +118,39 @@ export async function checkSupplied(
   return { kind: 'link', ...probe, opened }
 }
 
+const KEEPS = ' O vídeo atual continua.'
+const FAILURES = {
+  denied: 'O servidor do link recusou o acesso.',
+  expired: 'O link expirou ou o arquivo não existe mais.',
+  unreachable: 'O servidor do link não respondeu.',
+  unreadable: 'O link não abriu, e o servidor dele bloqueia a leitura (CORS).',
+}
+const PLAYS = 'O link toca direto no navegador'
+
 /** What she reads after a check: the outcome, never the link. */
 export function suppliedReport(check: SuppliedCheck): {
   ok: boolean
   message: string
 } {
-  if (check.kind === 'file')
-    return check.opened
-      ? {
-          ok: true,
-          message: 'O arquivo deste aparelho toca direto no navegador.',
-        }
-      : {
-          ok: false,
-          message:
-            'Este navegador não abre o formato deste arquivo. O vídeo atual continua.',
-        }
-  if (!check.opened) {
-    const reasons = {
-      denied:
-        'O servidor do link recusou o acesso. Confira se ele ainda vale para você. O vídeo atual continua.',
-      expired:
-        'O link expirou ou o arquivo não existe mais. Gere um link novo. O vídeo atual continua.',
-      unreachable:
-        'O servidor do link não respondeu. Tente de novo mais tarde. O vídeo atual continua.',
-      unreadable:
-        'O link não abriu, e o servidor dele não deixa este site ler os bytes (CORS) para saber o motivo. Ele pode ter expirado. O vídeo atual continua.',
-    }
+  if (!check.opened)
     return {
       ok: false,
-      message: check.problem
-        ? reasons[check.problem]
-        : 'O link responde, mas este navegador não abre o formato do arquivo. O vídeo atual continua.',
-    }
-  }
-  if (!check.readable)
-    return {
-      ok: true,
       message:
-        'O link toca direto no navegador, mas o servidor dele não deixa este site ler os bytes (CORS): não dá para conferir o áudio nem saber se avançar funciona.',
-    }
-  if (!check.seekable)
-    return {
-      ok: true,
-      message:
-        'O link toca direto no navegador, mas o servidor dele não aceita pedir um trecho: avançar ou voltar pode não funcionar.',
+        (check.problem
+          ? FAILURES[check.problem]
+          : 'Este navegador não abre o formato deste arquivo.') + KEEPS,
     }
   return {
     ok: true,
-    message: 'O link toca direto no navegador, e dá para avançar e voltar.',
+    message:
+      check.kind === 'file'
+        ? 'O arquivo deste aparelho toca direto no navegador.'
+        : !check.readable
+          ? PLAYS +
+            ', mas o servidor bloqueia a leitura dos bytes (CORS): não dá para conferir o áudio nem o avanço.'
+          : !check.seekable
+            ? PLAYS +
+              ', mas o servidor não aceita pedir um trecho: avançar pode não funcionar.'
+            : PLAYS + ', e dá para avançar e voltar.',
   }
 }
