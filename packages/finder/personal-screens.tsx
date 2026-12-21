@@ -150,7 +150,7 @@ function RouteScreen({
         <>
           {backChoice(back)}
           <ListRows nav={nav} lists={state.profile.lists} />
-          <NewList nav={nav} />
+          <NewList nav={nav} actor={state.profile.profile.name} />
         </>
       )
     case 'history':

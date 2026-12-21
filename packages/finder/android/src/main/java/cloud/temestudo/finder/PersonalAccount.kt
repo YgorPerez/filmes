@@ -16,7 +16,7 @@ internal const val EDIT_SLOT = 8
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
-    "progresso", "perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas",
+    "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "resenhas", "estatisticas",
     "seguidores", "seguindo", "pessoas", "reacoes", "sessoes", "sessao",
 )
 
