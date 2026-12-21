@@ -17,6 +17,8 @@ type Report = {
   ratings?: number
   seen?: number
   changed?: number
+  unresolvedShows?: number
+  unresolvedEpisodes?: number
   matched?: number
   unmatched?: string[]
   outside?: number
@@ -132,9 +134,16 @@ function Summary({ report: r }: { report: Report }) {
         {r.changed ?? 0} · Quero ver: {r.watchlist ?? 0}
       </Text>
       <Text className={body}>
-        Séries: {r.shows ?? 0} · Episódios: {r.episodes ?? 0} · Fora do
-        catálogo: {r.outside ?? 0} · Episódios ignorados: {r.series ?? 0}
+        Registros de séries: {r.shows ?? 0} · Novos episódios: {r.episodes ?? 0}{' '}
+        · Filmes fora do catálogo: {r.outside ?? 0} · Episódios ignorados:{' '}
+        {r.series ?? 0}
       </Text>
+      {r.unresolvedShows !== undefined && (
+        <Text className={body}>
+          Séries sem correspondência: {r.unresolvedShows} · Episódios sem
+          correspondência: {r.unresolvedEpisodes}
+        </Text>
+      )}
       {r.unmatched?.length ? (
         <Text className={body}>
           Fora do catálogo: {r.unmatched.slice(0, 10).join(', ')}
