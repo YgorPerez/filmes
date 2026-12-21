@@ -345,6 +345,10 @@ Campo de texto, área de texto e seleção com rótulo em cima (escondido só qu
 
 Um `radiogroup`. Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a quatro opções do mesmo eixo (Filmes ou Séries).
 
+### Card do Finder e menu de opções
+
+O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda com a Nota prevista e a Confiança conforme o espaço. O `CardMenu` de `card-menu.tsx` fica ao lado do link, sobre o canto superior direito da capa. Abre uma folha com os detalhes, a reprodução quando disponível e as ações da fileira.
+
 ### Pôster e card do filme: `poster.tsx`, `poster-card.tsx`
 
 A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
@@ -365,7 +369,7 @@ Uma fileira com título de cards que rola de lado, três e um pedaço no celular
 
 ### Continuar assistindo: `continue-row.tsx`
 
-A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o card do título do Finder (a capa, a barra de progresso, a etiqueta do próximo episódio), na regra da fileira do Finder (`homeRows`: um filme entre 3% e 95%, não tirado, ou uma série com episódio por ver). Cada card tem o ⋯ no canto da capa, sempre à vista, sobre um círculo do tom da página: o `RowMenu` de `fold-row.tsx`, com um só item, "Remover de Continuar assistindo" (#2030), que tira o card da fileira no lugar e passa o foco ao primeiro card; se falha, o card fica e uma linha diz por quê. O texto vem por props (`labels`).
+A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o card do título do Finder (a capa, a barra de progresso, a etiqueta do próximo episódio), na regra da fileira do Finder (`homeRows`: um filme entre 3% e 95%, não tirado, ou uma série com episódio por ver). Cada card tem o ⋯ no canto da capa, sempre à vista, sobre um círculo do tom da página: o `CardMenu`, com a ação extra "Remover de Continuar assistindo" (#2030), que tira o card da fileira no lugar e passa o foco ao primeiro card; se falha, o card fica e uma linha diz por quê. O texto vem por props (`labels`).
 
 ### Mais da lista: `load-more.tsx`
 

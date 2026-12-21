@@ -12,6 +12,7 @@ import {
 import { tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
+import { closeAuthDatabases } from './server-env'
 
 // The Sessões of a phone signed in with her Conta (#2172): she lists the open
 // ones she sees, reads one as the web's Cartaz builds it for her, and votes,
@@ -24,16 +25,8 @@ async function brunoPhone(fixture: Fixture) {
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.unstubAllEnvs()
-    try {
-      rmSync(auth, { recursive: true, force: true })
-    } catch (error) {
-      // The auth pool may still hold the temporary SQLite file on Windows.
-      if (
-        process.platform !== 'win32' ||
-        (error as NodeJS.ErrnoException).code !== 'EPERM'
-      )
-        throw error
-    }
+    closeAuthDatabases()
+    rmSync(auth, { recursive: true, force: true })
   })
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
@@ -89,7 +82,9 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   const { sessions } = (await (await get('sessoes')).json()) as {
     sessions: { id: string }[]
   }
-  expect(sessions.map((s) => s.id)).toContain(id)
+  expect(sessions).toContainEqual(
+    expect.objectContaining({ id, active: ['Bruno', 'Iara'] }),
+  )
   const view = await read(id)
   expect(view).toMatchObject({ id, open: true, canConfirm: true })
   expect(view.canVote).toBe(true)

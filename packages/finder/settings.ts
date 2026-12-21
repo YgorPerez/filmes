@@ -1,9 +1,15 @@
+import type { ThemePreference } from './viewer-theme'
 import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
 
 /** The avatar menu's two areas (#1952), the same on the phone, the TV and
  * the web: Perfil is hers, Conta e aparelho is this device and its Casa. */
 export const SETTINGS = {
   menu: 'Configurações',
+  withoutPin:
+    'Sem PIN, qualquer pessoa com acesso à Casa pode ver o histórico e agir em nome deste perfil, por exemplo, dando notas e editando listas.',
+  pinAccess:
+    'O PIN abre o perfil. Para mudar o PIN ou administrar a Casa, é preciso confirmar uma Conta com permissão.',
+
   profile: {
     title: 'Perfil',
     lead: 'Avatar, áudio, legendas, próximo episódio e PIN deste perfil.',
@@ -21,6 +27,7 @@ export const SETTINGS = {
 
 /** A Pessoa's playback preferences, as the engine's `PlaybackProfile`. */
 export type PlaybackPreferences = {
+  theme?: ThemePreference
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
   subtitleLanguage: string
@@ -65,8 +72,15 @@ export const SUBTITLE_SIZES: Options = SIZE_OPTIONS
 
 export const SUBTITLE_STYLES: Options = COLOR_OPTIONS
 
+export const THEME_OPTIONS: Options = [
+  ['system', 'Seguir o aparelho'],
+  ['light', 'Claro'],
+  ['dark', 'Escuro'],
+]
+
 /** Each choice of Perfil: the field, its title and its options. */
 export const PLAYBACK_CHOICES = [
+  ['theme', 'Tema no celular e na web', THEME_OPTIONS],
   ['preferredAudioLanguage', 'Idioma de áudio preferido', PREFERRED_AUDIO],
   ['fallbackAudioLanguage', 'Idioma de áudio alternativo', LANGUAGES],
   ['subtitleLanguage', 'Idioma das legendas', LANGUAGES],

@@ -76,7 +76,7 @@ export function fontRequest(request: Request): Response | null {
 // app, with no database: the manifest and `/sw.js` with `no-cache`, so a deploy reaches the phone on its next visit
 // (Nginx passes the header on, `nginx/filmes.conf`).
 
-import css from '../styles.css?url'
+import css from '../ui/app.css?url'
 
 import icon192 from '../../public/brand/app-icon-192.png?inline'
 import icon512 from '../../public/brand/app-icon-512.png?inline'

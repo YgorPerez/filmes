@@ -1,6 +1,4 @@
-import type { Engine } from '@filmes/engine'
-import { appEngine } from './engine'
-import { publicYearInReviewPage } from './stats'
+import { appPublicYearInReviewPage } from './stats'
 import { YearInReviewCard } from '#/ui/year-in-review-card'
 import { cardFilms, type CardFormat } from '#/ui/film-declared'
 import { currentOwner } from './owners'
@@ -36,12 +34,10 @@ interface ImageRequest {
 /** Her Retrospectiva as a PNG; `'unknown'` where the page is the 404, null
  * when the engine cannot run (logged). */
 async function yearInReviewImage(
-  engine: Engine,
   request: ImageRequest,
   fetchImage: FetchImage,
 ): Promise<Uint8Array<ArrayBuffer> | 'unknown' | null> {
-  const page = await publicYearInReviewPage(
-    engine,
+  const page = await appPublicYearInReviewPage(
     request.handle,
     request.viewer,
     request.year,
@@ -67,11 +63,10 @@ async function yearInReviewImage(
 
 /** The response of `GET .../imagem.png`. */
 async function yearInReviewImageResponse(
-  engine: Engine,
   request: ImageRequest,
   fetchImage: FetchImage,
 ): Promise<Response> {
-  const image = await yearInReviewImage(engine, request, fetchImage)
+  const image = await yearInReviewImage(request, fetchImage)
   const headers = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' }
   if (image === 'unknown') return new Response(null, { status: 404, headers })
   if (image === null) return new Response(null, { status: 503, headers })
@@ -98,7 +93,6 @@ export const serveYearInReviewImage = async (
       ? 'story'
       : 'og'
   return yearInReviewImageResponse(
-    appEngine(),
     {
       ...address,
       viewer: owner?.person ?? null,

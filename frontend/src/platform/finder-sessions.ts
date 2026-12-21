@@ -8,12 +8,14 @@ import {
   confirmTonight,
   castVotesNow,
   listSessions,
+  openSessionOfToday,
   type Engine,
   type ErrorOutput,
   type Outcome,
   type PersonLogin as Owner,
 } from '@filmes/engine'
 import { deviceRequestFields } from '#/content/session-request'
+import { sessionPeople } from './households'
 import { invalid, reply } from './app-reply'
 import { personSessionView, voteAsked, voted } from './device-sessions'
 import { editBillboard } from './billboard-actions'
@@ -40,17 +42,28 @@ const answer = <A>(outcome: Outcome<A>) =>
 /** How many recent Sessões the phone lists: the latest she sees. */
 const LISTED = 10
 
-/** `GET sessoes`: the latest open and told Sessões she sees. */
-async function readSessions(_url: URL, engine: Engine) {
+/** `GET sessoes`: the open Sessões she sees, the latest first. */
+async function readSessions(_url: URL, engine: Engine, caller: SocialCaller) {
   const listed = await engine.run(listSessions)
   if (listed.exitCode !== 0) return refused(listed)
+  const current = await engine.run(openSessionOfToday)
+  const today = current.exitCode === 0 ? current.output : null
+  const people = today && (await sessionPeople(engine, caller.owner.person))
+  const names = new Map(
+    people?.exitCode === 0 ? people.output.map((p) => [p.person, p.name]) : [],
+  )
   const sessions = listed.output.sessions.filter((s) => s.open || s.chosen)
   const recent = [
-    ...sessions.filter((s) => s.open).slice(0, LISTED),
+    ...sessions
+      .filter((s) => s.open)
+      .filter((s, index) => index < LISTED || s.id === today?.id),
     ...sessions.filter((s) => !s.open).slice(0, LISTED),
   ].map(({ id, date, open, chosen, tonight }) => ({
     id,
     date,
+    ...(today?.id === id && {
+      active: today.attendees.map((p) => names.get(p) ?? p),
+    }),
     ...(!open && { told: true }),
     ...((chosen || tonight) && { film: chosen ?? tonight }),
   }))

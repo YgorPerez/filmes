@@ -1,12 +1,14 @@
 import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
-  homeHero,
+  cardActions,
+  cardLabel,
+  homeFeature,
   trailerAutoplay,
   trailerEmbed,
+  type CardProgress,
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { cardInfo, cardLabel, type CardProgress } from '@filmes/finder/home'
 import {
   useEffect,
   useRef,
@@ -14,6 +16,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { FinderCard } from './finder-card'
+import { CardMenu } from './card-menu'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
@@ -81,11 +85,13 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
     '[data-home-row]',
   )
   if (!move || !from) return
-  const row = Number(from.dataset.homeRow) + move[0]
-  const column = Number(from.dataset.homeCol) + move[1]
-  const cells = [
+  const cellsOf = (row: number) => [
     ...home.querySelectorAll<HTMLElement>(`[data-home-row="${row}"]`),
   ]
+  const row = Number(from.dataset.homeRow)
+  const current = cellsOf(row)
+  const column = current.indexOf(from) + move[1]
+  const cells = move[0] ? cellsOf(row + move[0]) : current
   const target = move[0]
     ? cells[Math.min(column, cells.length - 1)]
     : cells[column]
@@ -166,7 +172,7 @@ function HeroActions({
   film: HomeFilm
   href: string
   trailer: boolean
-  ask: (asked: boolean) => void
+  ask?: (asked: boolean) => void
 }) {
   const action = heroAction(film)
   return (
@@ -175,17 +181,15 @@ function HeroActions({
         data-reload
         href={action.playsAtOnce ? href + '&continuar=sim' : href}
         data-home-row={-1}
-        data-home-col={0}
         className={buttonClass({ variant: 'primary', className: FOCUS })}
       >
         <InlineIcon name="play" />
         {action.label}
       </a>
-      {trailer && (
+      {trailer && ask && (
         <button
           type="button"
           data-home-row={-1}
-          data-home-col={1}
           onClick={() => ask(true)}
           className={buttonClass({ variant: 'secondary', className: FOCUS })}
         >
@@ -197,10 +201,12 @@ function HeroActions({
 }
 
 function FinderHero({
+  title,
   film,
   href,
   trailerDevice,
 }: {
+  title: string
   film: HomeFilm
   href: string
   /** For a story: the device as given, never the browser's. */
@@ -219,7 +225,7 @@ function FinderHero({
     >
       <HeroArt film={film} embed={playing} />
       <div className="relative flex flex-col gap-3 px-4 pt-5 pb-2 sm:px-8 md:w-[38%] md:min-w-80 md:py-12 lg:pl-12">
-        <p className="text-overline text-brand-ink">Para você</p>
+        <p className="text-overline text-brand-ink">{title}</p>
         <h2
           id="finder-hero-title"
           className="text-display text-fg font-stretch-condensed lg:text-display-wide"
@@ -243,81 +249,6 @@ function FinderHero({
   )
 }
 
-/** The Finder's one title card (#1973): the poster with her Já vi (#2151),
- * a thin bar along its bottom edge for what she saw and the episode tag of
- * a series, then the title and the year with the previsto or the IMDb
- * rating. The link around it carries the
- * words (`cardLabel`). A page whose heading already names the title
- * draws it without the caption. */
-export function FinderCard({
-  film,
-  priority = false,
-  caption = true,
-}: {
-  film: HomeFilm
-  priority?: boolean
-  caption?: boolean
-}) {
-  const { percent, detail } = cardInfo(film)
-  return (
-    <span aria-hidden="true" className="flex flex-col gap-1.5">
-      <span className="relative block aspect-[2/3] overflow-hidden rounded-md bg-sunken">
-        <Still
-          src={film.poster}
-          kind="poster"
-          sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
-          load={priority ? 'eager' : 'lazy'}
-        />
-        {film.episode && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
-            {film.episode.code}
-          </span>
-        )}
-        {film.seen != null && (
-          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
-            <Icon name="check" size={12} />
-            {film.seen !== 'seen' && String(film.seen).replace('.', ',')}
-          </span>
-        )}
-        {(percent > 0 || film.episode) && (
-          <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
-            <span
-              className="block h-full bg-brand"
-              style={{ width: percent + '%' }}
-            />
-          </span>
-        )}
-      </span>
-      {caption && (
-        <span className="line-clamp-2 text-body-m text-fg">{film.title}</span>
-      )}
-      {caption && detail && (
-        <span className="text-caption text-fg-2">{detail}</span>
-      )}
-    </span>
-  )
-}
-
-/** The ⋯ of a Continuar assistindo card, on a 44px target: the title's
- * page, where Remover lives. */
-function MoreButton({ href, title }: { href: string; title: string }) {
-  return (
-    <a
-      data-reload
-      className={cx(
-        'absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
-        FOCUS,
-      )}
-      href={href}
-      aria-label={'Detalhes e remover: ' + title}
-    >
-      <span className="grid size-8 place-items-center rounded-round bg-canvas hover:bg-sunken">
-        <Icon name="more" size={20} />
-      </span>
-    </a>
-  )
-}
-
 function FinderRow({
   row,
   index,
@@ -334,35 +265,39 @@ function FinderRow({
         {row.title}
       </h2>
       <ol className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:scroll-px-8 sm:px-8 lg:scroll-px-12 lg:px-12">
-        {row.films.map((film, column) => (
-          <li
-            key={film.id}
-            className="relative w-28 shrink-0 snap-start sm:w-36 lg:w-40"
-          >
-            <a
-              data-reload
-              href={
-                href(film.id) +
-                (row.key === 'continuar' ? '&continuar=sim' : '')
-              }
-              data-home-row={index}
-              data-home-col={column}
-              aria-label={
-                cardLabel(film) +
-                (row.key === 'continuar' ? ', continuar assistindo' : '')
-              }
-              className={cx(
-                'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
-                FOCUS,
-              )}
+        {row.films.map((film, column) => {
+          const play = cardActions(film, row.key).primary === 'play'
+          const details = href(film.id)
+          const playback = details + '&continuar=sim'
+          return (
+            <li
+              key={film.id}
+              className="relative shrink-0 snap-start"
+              style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
             >
-              <FinderCard film={film} priority={index < 2 && column < 6} />
-            </a>
-            {row.key === 'continuar' && (
-              <MoreButton href={href(film.id)} title={film.title} />
-            )}
-          </li>
-        ))}
+              <a
+                data-reload
+                href={play ? playback : details}
+                data-home-row={index}
+                aria-label={
+                  cardLabel(film) + (play ? ', continuar assistindo' : '')
+                }
+                className={cx(
+                  'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
+                  FOCUS,
+                )}
+              >
+                <FinderCard film={film} priority={index < 2 && column < 6} />
+              </a>
+              <CardMenu
+                href={details}
+                playHref={playback}
+                film={film}
+                row={row.key}
+              />
+            </li>
+          )
+        })}
       </ol>
     </section>
   )
@@ -429,63 +364,36 @@ export const FINDER_MENU_ITEM =
   'flex min-h-11 items-center rounded-md px-3 text-body-m text-fg no-underline hover:bg-sunken aria-[current=page]:text-brand-ink ' +
   FOCUS
 
-/** The bar's actions: Explorar (search and filters) on the home, and the
- * viewers' avatars, which open the menu with what the caller puts in it:
- * Trocar de perfil and the settings. */
+/** The viewers' avatars open profile switching and settings. */
 export function FinderBarActions({
-  explore,
   viewers,
-  label,
   children,
 }: {
-  explore?: string
   viewers: readonly BarViewer[]
-  /** The menu's name for a screen reader. */
-  label: string
   children: ReactNode
 }) {
   const menu = useMenuClose()
   return (
-    <div className="flex items-center gap-1">
-      {explore && (
-        <a
-          data-reload
-          href={explore}
-          aria-label="Explorar"
-          className={cx(
-            'inline-flex size-11 items-center justify-center rounded-round text-fg hover:bg-sunken',
-            FOCUS,
-          )}
-        >
-          <Icon name="search" />
-        </a>
-      )}
-      <details ref={menu} className="relative">
-        <summary
-          aria-label={label}
-          className={cx(
-            'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken [&::-webkit-details-marker]:hidden',
-            FOCUS,
-          )}
-        >
-          <MenuFace viewers={viewers} />
-          <Icon name="chevronDown" size={16} className="text-fg-2" />
-        </summary>
-        <div className="absolute top-full right-0 z-20 mt-2 flex w-64 flex-col rounded-lg border border-line bg-raised p-2 text-fg">
-          {children}
-        </div>
-      </details>
-    </div>
+    <details ref={menu} className="relative">
+      <summary
+        aria-label="Menu do perfil"
+        className={cx(
+          'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken [&::-webkit-details-marker]:hidden',
+          FOCUS,
+        )}
+      >
+        <MenuFace viewers={viewers} />
+        <Icon name="chevronDown" size={16} className="text-fg-2" />
+      </summary>
+      <div className="absolute top-full right-0 z-20 mt-2 flex w-64 flex-col rounded-lg border border-line bg-raised p-2 text-fg">
+        {children}
+      </div>
+    </details>
   )
 }
 
-export function FinderHome({
-  rows,
-  href,
-  heading,
-  empty,
-  trailerDevice,
-}: {
+type FinderHomeProps = {
+  attendees?: readonly string[]
   rows: readonly HomeRow<HomeFilm>[]
   href: (id: string) => string
   /** The page's name for a screen reader: whose home it is. */
@@ -493,8 +401,55 @@ export function FinderHome({
   /** What an empty home says. */
   empty: ReactNode
   trailerDevice?: TrailerDevice
-}) {
-  const hero = homeHero(rows)
+}
+
+function HomeLead({
+  attendees,
+  rows,
+  href,
+  empty,
+  trailerDevice,
+}: Omit<FinderHomeProps, 'heading'>) {
+  const feature = homeFeature(rows, attendees)
+  const first = rows.find((row) => row.key === 'grupo')?.films[0]
+  return feature?.kind === 'session' ? (
+    <section
+      aria-labelledby="active-session"
+      className="mx-4 mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 sm:mx-8 lg:mx-12"
+    >
+      <h2 id="active-session" className="text-title-l">
+        {feature.title}
+      </h2>
+      <p className="text-body-m text-fg-2">{feature.attendees}</p>
+      {first ? (
+        <>
+          <p className="text-title-m">{first.title}</p>
+          <HeroActions film={first} href={href(first.id)} trailer={false} />
+        </>
+      ) : (
+        empty
+      )}
+    </section>
+  ) : feature ? (
+    <FinderHero
+      title={feature.title}
+      film={feature.film}
+      href={href(feature.film.id)}
+      trailerDevice={trailerDevice}
+    />
+  ) : (
+    <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
+  )
+}
+
+export function FinderHome({
+  attendees,
+  rows,
+  href,
+  heading,
+  empty,
+  trailerDevice,
+}: FinderHomeProps) {
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = home.current
@@ -508,15 +463,23 @@ export function FinderHome({
   return (
     <div ref={home} className="flex flex-col gap-6 pb-12">
       <h1 className="sr-only">{heading}</h1>
-      {hero ? (
-        <FinderHero
-          film={hero}
-          href={href(hero.id)}
-          trailerDevice={trailerDevice}
-        />
-      ) : (
-        <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
-      )}
+      <HomeLead
+        attendees={attendees}
+        rows={rows}
+        href={href}
+        empty={empty}
+        trailerDevice={trailerDevice}
+      />
+      <div className="px-4 sm:px-8 lg:px-12">
+        <a
+          data-reload
+          href="/perfis"
+          data-home-row={-1}
+          className={buttonClass({ variant: 'secondary', className: FOCUS })}
+        >
+          Pedir filme
+        </a>
+      </div>
       <div className="flex flex-col gap-6">
         {rows.map((row, index) => (
           <FinderRow key={row.key} row={row} index={index} href={href} />

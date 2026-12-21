@@ -1,7 +1,9 @@
 import { useMemo, useEffect, useState, type ReactNode, type Ref } from 'react'
+import { useColors } from './palette'
 import { theme } from './theme'
-import { ink, body, heading, surface, accent, alert } from './cinema'
+import { ink, body, heading, alert } from './cinema'
 import {
+  BackHandler,
   DeviceEventEmitter,
   Image,
   Modal,
@@ -15,6 +17,7 @@ import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import {
   pinAttempt,
+  chooseViewer,
   CHILD_BADGE,
   childDescription,
   type Profile,
@@ -210,11 +213,11 @@ export function Credential({
     <TextInput
       accessibilityLabel={title}
       placeholder={title}
-      placeholderTextColor={theme.color.fg2}
+      placeholderTextColorClassName="accent-fg-2"
       autoFocus={television}
       secureTextEntry={secret}
       keyboardType={limit === 4 ? 'number-pad' : 'default'}
-      selectionColor={accent}
+      selectionColorClassName="accent-brand-ink"
       autoCapitalize="none"
       autoCorrect={false}
       maxLength={limit ?? (secret ? 128 : 48)}
@@ -223,13 +226,11 @@ export function Credential({
       returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit}
       onBlur={() => setEditing(false)}
-      className={label}
+      className={label + ' bg-sunken border-line-strong'}
       style={{
         minHeight: 52,
         padding: 12,
-        backgroundColor: surface,
         borderWidth: 1,
-        borderColor: theme.color.lineStrong,
         borderRadius: theme.radius.md,
         alignSelf: 'stretch',
       }}
@@ -304,12 +305,14 @@ export function Login({
 }
 
 export function PinPrompt({
+  backToPicker = false,
   profile,
   unlock,
   done,
   cancel,
   television,
 }: {
+  backToPicker?: boolean
   profile: Pick<Profile, 'person' | 'name'>
   unlock: (person: string, pin: string) => Promise<void>
   done: () => void
@@ -320,6 +323,14 @@ export function PinPrompt({
   useEffect(() => attempt.cancel, [attempt])
   const [pin, setPin] = useState('')
   const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
+  useEffect(() => {
+    if (!backToPicker) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (status !== 'busy') cancel()
+      return true
+    })
+    return () => listener.remove()
+  }, [backToPicker, cancel, status])
   return (
     <>
       <Text accessibilityRole="header" className={heading}>
@@ -367,6 +378,7 @@ export function Viewers({
   origin,
   profiles,
   last,
+  pinProfile,
   choose,
   reveal,
 }: {
@@ -376,11 +388,13 @@ export function Viewers({
   origin: string
   profiles: Profile[]
   last?: LastViewers
+  pinProfile?: Profile
   choose: (viewers: Profile[], chooser: Profile) => void
   // Scrolls the page to its end. On a TV, the native focus scroll leaves the
   // focused Continuar flush with the screen's edge, outside the safe area.
   reveal?: () => void
 }) {
+  const color = useColors()
   useEffect(() => {
     if (!television || !reveal) return
     const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
@@ -388,20 +402,30 @@ export function Viewers({
     })
     return () => sub.remove()
   }, [television, reveal])
-  const [pending, setPending] = useState<{
-    viewers: Profile[]
-    chooser: Profile
-  }>()
+  const [pending, setPending] = useState<
+    | {
+        viewers: Profile[]
+        chooser: Profile
+      }
+    | undefined
+  >(() =>
+    pinProfile ? { viewers: [pinProfile], chooser: pinProfile } : undefined,
+  )
   const { width, fontScale } = useViewport()
   const locked = pending?.viewers.find((p) => p.locked)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) setPending({ viewers, chooser })
-    else choose(viewers, chooser)
+    else
+      choose(
+        viewers,
+        viewers.find((p) => p.person === chooser.person) ?? chooser,
+      )
   }
   if (locked && pending)
     return (
       <PinPrompt
         key={locked.person}
+        backToPicker
         profile={locked}
         unlock={unlock}
         television={television}
@@ -421,6 +445,21 @@ export function Viewers({
     <ProfilePicker
       profiles={profiles}
       last={last}
+      actor={(profile, title, active, select) => (
+        <Choice
+          key={profile.person}
+          accessibilityLabel={title}
+          selected={active}
+          onPress={select}
+          compact
+        >
+          <ProfileAvatar profile={profile} size={32} origin={origin} />
+          <Text className={label}>
+            {active ? '✓ ' : ''}
+            {profile.name}
+          </Text>
+        </Choice>
+      )}
       choice={(profile, { selected, chooser, preferred, toggle }) => (
         <Choice
           key={profile.person}
@@ -457,7 +496,7 @@ export function Viewers({
               style={{
                 fontSize: 14,
                 textAlign: 'center',
-                color: selected ? theme.color.brandInk : theme.color.fg2,
+                color: selected ? color.brandInk : color.fg2,
               }}
             >
               {chooser ? 'Escolhe' : selected ? '✓ Junto' : 'Incluir'}
@@ -630,7 +669,16 @@ export function WatchTogether({
                   unlock={unlock}
                   cancel={() => setLocked(undefined)}
                   done={() => {
-                    setDraft((current) => current && [...current, locked])
+                    setDraft(
+                      (current) =>
+                        current &&
+                        (current.includes(locked)
+                          ? [
+                              { ...locked, locked: false },
+                              ...current.filter((p) => p !== locked),
+                            ]
+                          : [...current, { ...locked, locked: false }]),
+                    )
                     setLocked(undefined)
                   }}
                 />
@@ -639,7 +687,24 @@ export function WatchTogether({
                   <Text accessibilityRole="header" className={heading}>
                     Assistir junto
                   </Text>
-                  <Text className={label}>{draft[0].name} · Perfil atual</Text>
+                  <Text className={label}>Quem escolhe</Text>
+                  {draft.map((profile) => (
+                    <Choice
+                      key={profile.person}
+                      selected={profile === draft[0]}
+                      onPress={() =>
+                        profile.locked
+                          ? setLocked(profile)
+                          : setDraft(chooseViewer(draft, profile))
+                      }
+                    >
+                      <Text className={label}>
+                        {profile.name}
+                        {profile === draft[0] ? ' · Escolhe' : ''}
+                      </Text>
+                    </Choice>
+                  ))}
+                  <Text className={label}>Quem vai assistir?</Text>
                   {profiles
                     .filter((p) => p.person !== draft[0].person)
                     .map((profile) => {

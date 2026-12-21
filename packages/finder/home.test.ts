@@ -11,10 +11,14 @@ import {
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
 import {
+  cardActions,
   cardInfo,
   cardLabel,
   homeHero,
+  homeFeature,
+  heroRow,
   focusRow,
+  groupShelf,
   returnToShelf,
   homeRows,
   trailerAutoplay,
@@ -60,6 +64,10 @@ void test('Home from a search result keeps the group and chooser but leaves both
   const detail = { ...session, film: 'y', search: { query: 'yy' } }
   const home = returnToShelf(detail)
   assert.deepEqual(home, { ...session, film: undefined, search: undefined })
+  assert.deepEqual(
+    returnToShelf({ ...detail, fromSession: { id: 'old' } }),
+    home,
+  )
   assert.deepEqual(returnToShelf(home), home)
   assert.equal(detail.film, 'y')
 })
@@ -80,6 +88,17 @@ const shelves = [
   { slug: 'pra-pensar', title: 'Pra pensar', films: [] },
 ]
 
+void test('the first visit keeps the catalog label on both the shelf and the hero', () => {
+  const rows = homeRows({
+    shelves: [
+      { slug: 'para-voce', title: 'Filmes do catálogo', films: [film('a')] },
+    ],
+  })
+  assert.equal(rows[0]?.title, 'Filmes do catálogo')
+  assert.equal(heroRow(rows)?.title, 'Filmes do catálogo')
+  assert.equal(homeHero(rows)?.id, 'a')
+})
+
 void test('the home follows the map: continue, Para você, moods, lists, releases, Aposta', () => {
   const rows = homeRows({ shelves, unfinished: [film('z')] })
   assert.deepEqual(
@@ -99,14 +118,30 @@ void test('the home follows the map: continue, Para você, moods, lists, release
   assert.equal(homeHero(rows)?.id, 'a')
 })
 
-void test('in a group, the group recommendation is Para você and leads the hero', () => {
-  const rows = homeRows({ shelves, group: [film('g1'), film('g2')] })
+void test('in a group, the group leads and personal rows name the chooser', () => {
+  const rows = homeRows({
+    shelves,
+    chooser: 'Iara',
+    group: [film('g1'), film('g2')],
+  })
   assert.deepEqual(rows.slice(0, 2), [
-    { key: 'grupo', title: 'Para você', films: [film('g1'), film('g2')] },
-    { key: 'leve', title: 'Leve', films: [film('c')] },
+    { key: 'grupo', title: 'Para vocês', films: [film('g1'), film('g2')] },
+    { key: 'leve', title: 'Leve · Iara', films: [film('c')] },
   ])
   assert.ok(!rows.some((row) => row.key === 'para-voce'))
   assert.equal(homeHero(rows)?.id, 'g1')
+})
+
+void test('a session without artwork leads with the attendees and an immediate action', () => {
+  const rows = homeRows({ shelves, unfinished: [film('z')] })
+  assert.deepEqual(homeFeature(rows, ['Iara', 'Teo']), {
+    kind: 'session',
+    title: 'Sessão em andamento',
+    attendees: 'Iara e Teo',
+    action: 'Continuar sessão',
+  })
+  assert.equal(homeFeature(rows)?.kind, 'recommendation')
+  assert.equal(homeFeature([]), undefined)
 })
 
 void test('an empty home has no hero, and one with only progress leads with it', () => {
@@ -163,7 +198,7 @@ void test('film thresholds, dismissal and episode progress apply across poster r
   )
   assert.equal(
     cardInfo({ year: 2010, predicted: { value: 8.7, confidence: 0.6 } }).detail,
-    '2010 · previsto 8,7',
+    '2010 · previsto 8,7 · 60%',
   )
 })
 
@@ -178,7 +213,35 @@ void test('a title card says the previsto and the IMDb rating, and her Já vi', 
       imdbRating: 7.4,
       predicted: { value: 8.2, confidence: 0.5 },
     }).detail,
-    '2010 · previsto 8,2 · IMDb 7,4',
+    '2010 · previsto 8,2 · 50% · IMDb 7,4',
+  )
+  const film = {
+    title: 'A longa viagem de volta para casa',
+    year: 2010,
+    runtimeMinutes: 112,
+    predicted: { value: 8.2, confidence: 0.5 },
+    imdbRating: 7.4,
+    seen: 8,
+    progress: 0.4,
+  }
+  assert.equal(
+    cardInfo(film).detail,
+    '2010 · 1h52 · previsto 8,2 · 50% · IMDb 7,4',
+  )
+  assert.equal(cardInfo(film, 1.25).detail, 'previsto 8,2 · 50% · IMDb 7,4')
+  assert.equal(cardInfo(film, 1.5).detail, 'previsto 8,2 · IMDb 7,4')
+  assert.equal(cardInfo(film, 2).detail, 'previsto 8,2')
+  assert.equal(
+    cardInfo({ seasonCount: 3, imdbRating: 8.4 }).detail,
+    '3 temporadas · IMDb 8,4',
+  )
+  assert.equal(
+    cardInfo({ seasonCount: 3, imdbRating: 8.4 }, 2).detail,
+    'IMDb 8,4',
+  )
+  assert.equal(
+    cardLabel(film),
+    'A longa viagem de volta para casa (2010), 1h52, previsto 8,2, confiança 50%, IMDb 7,4, Já vi · 8 de 10, visto 40%',
   )
   // Explorar's cards carry how much she played as a fraction.
   assert.equal(cardInfo({ progress: 0.4 }).percent, 40)
@@ -364,4 +427,65 @@ void test('TV keyboard in Explore uses its authorized leader and keeps the galle
   assert.deepEqual(destination.back?.back, back)
   assert.equal(keyboardGallery({ ...search, query: 'e' }), undefined)
   assert.equal(keyboardGallery({ ...search, films: [] }), undefined)
+})
+
+void test('only the Continue row resumes on activation, with details always available', () => {
+  const partial = { position: 240000, runtimeMinutes: 10 }
+  assert.equal(cardActions(partial, 'continuar').primary, 'play')
+  assert.equal(cardActions(partial, 'para-voce').primary, 'details')
+  assert.equal(cardActions({}, 'grupo').primary, 'details')
+  assert.equal(cardActions({}, 'grupo').play, 'Assistir')
+  assert.equal(cardActions({ kind: 'show' }, 'grupo').play, null)
+  assert.equal(cardActions(partial, 'continuar').details, 'Ver detalhes')
+})
+
+await test('adding a child clears adult rows immediately and only opens the latest group read', async () => {
+  const screen = {
+    kind: 'shelf' as const,
+    film: 'detail',
+    search: { films: ['adult'] },
+    shelf: { films: ['adult'] },
+    recovery: Promise.resolve('adult'),
+  }
+  let done!: (title: string) => void
+  const old = {
+    ...screen,
+    ...groupShelf(
+      ['adult', 'guest'],
+      () =>
+        new Promise<string>((resolve) => {
+          done = resolve
+        }),
+    ),
+  }
+  const updated = {
+    ...old,
+    ...groupShelf(['guest', 'adult', 'child'], async (viewers, chooser) => ({
+      viewers,
+      chooser,
+      films: ['safe'],
+    })),
+  }
+  done('late')
+  const { film, ...home } = updated
+  assert.equal(film, 'detail')
+  assert.equal(home.recovery, undefined)
+  assert.equal(home.search, undefined)
+  assert.deepEqual(home.shelf.films, [])
+  assert.deepEqual(await home.pending(), {
+    viewers: ['guest', 'adult', 'child'],
+    chooser: 'guest',
+    films: ['safe'],
+  })
+})
+
+await test('a refused group prefetch only retries when explicitly opened again', async () => {
+  let calls = 0
+  const { pending } = groupShelf(['ana'], async () => {
+    if (++calls === 1) throw new Error('pair')
+    return 'fresh'
+  })
+  await assert.rejects(pending(), /pair/)
+  assert.equal(calls, 1)
+  assert.equal(await pending(), 'fresh')
 })

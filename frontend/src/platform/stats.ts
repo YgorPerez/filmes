@@ -345,7 +345,7 @@ const publicStatsTold = (review: PublicYearInReview): string[] => [
 /** Her Retrospectiva of `year` as `viewer` sees it; `'unknown'` where she
  * has no Perfil for him or the year is not offered, null when the engine
  * cannot run (logged). */
-export async function publicYearInReviewPage(
+async function publicYearInReviewPage(
   engine: Engine,
   handle: string,
   viewer: string | null,

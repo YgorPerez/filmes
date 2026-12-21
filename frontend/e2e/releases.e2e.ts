@@ -35,11 +35,10 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
   await expect(
     page
       .getByRole('region', { name: 'Chegando' })
-      .getByRole('link', { name: 'Deserto Branco', exact: true }),
+      .getByRole('link', { name: /^Deserto Branco/ }),
   ).toBeVisible()
   const release = now.getByRole('link', {
-    name: 'Pequenos Milagres',
-    exact: true,
+    name: /^Pequenos Milagres/,
   })
   await expect(release.getByText('Small Miracles')).toBeVisible()
   await expect(release.getByText('12 nov')).toBeVisible()
@@ -109,7 +108,7 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   await expect(
     page
       .getByRole('region', { name: 'Chegando' })
-      .getByRole('link', { name: 'Deserto Branco', exact: true }),
+      .getByRole('link', { name: /^Deserto Branco/ }),
   ).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
@@ -125,9 +124,9 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   await page.goto('/lancamentos?onde=cinema')
   await expect(page).toHaveURL(/\/lancamentos\?onde=cinema$/)
   await expect(now.getByRole('listitem').first()).toBeVisible()
-  await expect(
-    page.getByRole('link', { name: 'Deserto Branco', exact: true }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /^Deserto Branco/ })).toHaveCount(
+    0,
+  )
   await page.goto('/lancamentos?ordem=data')
   await expect(now.getByRole('listitem').first()).toContainText(
     'Pequenos Milagres',
@@ -196,7 +195,7 @@ test('Já vi in the film sheet stamps the release', async ({ page }, info) => {
     sheet.getByRole('link', { name: 'Registrar que vi' }),
   ).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(cover.getByText('Já vi', { exact: true })).toBeVisible()
+  await expect(cover).toHaveAccessibleName(/Já vi/)
 })
 
 test('Quero ver and a Nota in the sheet update the release cover', async ({
@@ -206,7 +205,7 @@ test('Quero ver and a Nota in the sheet update the release cover', async ({
   await addOwner('Nina', 'nina@example.org')
   await loginAs(page, 'nina@example.org')
   await page.goto('/lancamentos')
-  const cover = page.getByRole('link', { name: 'Deserto Branco', exact: true })
+  const cover = page.getByRole('link', { name: /^Deserto Branco/ })
   const card = page.getByRole('listitem').filter({ has: cover })
   await reactHydrated(cover)
   await cover.click()
@@ -220,11 +219,9 @@ test('Quero ver and a Nota in the sheet update the release cover', async ({
   )
   await cover.click()
   await sheet.getByRole('button', { name: 'Nota 7', exact: true }).click()
-  await expect(
-    page.getByText('Já vi · 7 de 10', { exact: true }).first(),
-  ).toBeAttached()
+  await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)
   await page.reload()
-  await expect(cover.getByText('Já vi · 7 de 10')).toBeVisible()
+  await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)
 })
 
 test(
@@ -234,8 +231,7 @@ test(
     await loginAsBruno(page)
     await page.goto('/lancamentos')
     const cover = page.getByRole('link', {
-      name: 'Guardiões: Hora Final',
-      exact: true,
+      name: /^Guardiões: Hora Final/,
     })
     await reactHydrated(cover)
     await cover.click()

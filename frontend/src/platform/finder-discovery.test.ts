@@ -131,6 +131,7 @@ test('Finder: search and shelves send the title card the web draws (#2151)', asy
     kind: 'film',
     title: 'O Farol de Areia',
     year: 2012,
+    runtimeMinutes: 112,
     seen: 10,
   })
   expect(await search('Vila Serena')).toContainEqual(
@@ -138,6 +139,7 @@ test('Finder: search and shelves send the title card the web draws (#2151)', asy
       id: 'tt9050701',
       kind: 'show',
       imdbRating: 8.4,
+      seasonCount: 3,
     }),
   )
   // Bruno has not seen Vila Serena: the card leaves the seal out.

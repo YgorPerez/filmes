@@ -70,6 +70,8 @@ export async function titleCards(
       ...present({
         kind: tile.kind === 'show' ? ('show' as const) : null,
         year: tile.year,
+        runtimeMinutes: tileOf.get(id)?.runtimeMinutes,
+        seasonCount: tileOf.get(id)?.seasonCount,
         originalTitle: originalTitle === tile.title ? null : originalTitle,
         poster: tileOf.get(id)?.poster,
         imdbRating: tile.imdbRating,

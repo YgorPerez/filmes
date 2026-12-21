@@ -407,7 +407,7 @@ function Step(props: StepProps) {
   return isSkipped(props.step) ? <Skipped {...props} /> : <Pending {...props} />
 }
 
-/** The setup guide, the whole home before her first Nota (#1109): what
+/** The setup guide above the catalog before her first Nota (#1109): what
  * Meu gosto buys her, her name (#926), then the step, with its one call.
  * From her first Nota the home has no guide (#1223). */
 export function Guide({

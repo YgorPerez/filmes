@@ -1,3 +1,4 @@
+import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -95,7 +96,13 @@ export const ownerQuery = {
 
 /** `readOwner`'s answer: the Dono's public fields, or null without one. */
 export const ownerView = (
-  owner: { name: string; person: string; admin: boolean; email: string } | null,
+  owner: {
+    name: string
+    person: string
+    admin: boolean
+    email: string
+    theme?: ThemePreference
+  } | null,
 ) =>
   owner
     ? {
@@ -103,6 +110,7 @@ export const ownerView = (
         person: owner.person,
         admin: owner.admin,
         email: owner.email,
+        ...(owner.theme && { theme: owner.theme }),
       }
     : null
 

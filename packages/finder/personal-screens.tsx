@@ -4,7 +4,7 @@ import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { body, codeStyle, heading, surface, alert } from './cinema'
+import { body, codeStyle, heading, alert } from './cinema'
 import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
 import type { PageEvent } from './page-cache'
@@ -12,6 +12,7 @@ import { PersonalStatsArea } from './personal-stats-screen'
 import { SiteLinks } from './site-links'
 import {
   appendPage,
+  signedInState,
   type PersonalClient,
   type PersonalPairing,
 } from './personal'
@@ -32,6 +33,7 @@ import {
 } from './social-screens'
 
 type State =
+  | { kind: 'locked' }
   | { kind: 'loading' }
   | { kind: 'out'; notice?: string }
   | { kind: 'pair'; pairing: PersonalPairing; notice?: string }
@@ -82,22 +84,6 @@ function HistorySection({
       )}
     </>
   )
-}
-
-/** Where she stands: out, or in with her Perfil (Favoritos and Listas) and the first page of her Histórico. A refused
- * sign-in (`pair`) is out. */
-async function signedInState(account: PersonalClient): Promise<State> {
-  try {
-    if (!(await account.signedIn())) return { kind: 'out' }
-    // Only the verified profile unlocks this reader's saved history.
-    const profile = await account.profile()
-    const history = await account.history()
-    return { kind: 'in', profile, history }
-  } catch (error) {
-    const code =
-      error instanceof Object && 'code' in error ? error.code : undefined
-    return code === 'pair' ? { kind: 'out' } : { kind: 'error' }
-  }
 }
 
 /** The screen a route opens over the tabs. */
@@ -237,6 +223,8 @@ function YouTab({
  * Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
   initial,
+  viewer,
+  friendsOnly,
   account,
   openUrl,
   back,
@@ -244,6 +232,8 @@ export function PersonalArea({
   accountChanged,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' | 'review' }
+  viewer?: string
+  friendsOnly: boolean
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -254,15 +244,15 @@ export function PersonalArea({
   const [state, setState] = useState<State>({ kind: 'loading' })
   const load = useCallback(() => {
     setState({ kind: 'loading' })
-    void signedInState(account).then(setState)
-  }, [account])
+    void signedInState(account, viewer).then(setState)
+  }, [account, viewer])
   const confirm = useCallback(
     async (pairing: PersonalPairing) => {
       try {
         const status = await account.poll()
         if (status === 'done') {
           accountChanged()
-          return load()
+          return
         }
         if (status === 'pending')
           return setState({ kind: 'pair', pairing, notice: NOTICES.pending })
@@ -271,11 +261,11 @@ export function PersonalArea({
         setState({ kind: 'error' })
       }
     },
-    [account, accountChanged, load],
+    [account, accountChanged],
   )
   useEffect(() => {
-    void signedInState(account).then(setState)
-  }, [account])
+    void signedInState(account, viewer).then(setState)
+  }, [account, viewer])
   useEffect(
     () =>
       listen?.((event) => {
@@ -286,13 +276,11 @@ export function PersonalArea({
           setState({ kind: 'out' })
         }
         if (event.kind === 'fresh' && event.key.startsWith('conta:'))
-          void signedInState(account).then((next) =>
-            setState((current) =>
-              current.kind === 'in' && next.kind === 'in' ? next : current,
-            ),
+          void signedInState(account, viewer).then((next) =>
+            setState((current) => (current.kind === 'in' ? next : current)),
           )
       }),
-    [account, accountChanged, listen],
+    [account, accountChanged, listen, viewer],
   )
   useEffect(() => {
     if (state.kind !== 'pair') return
@@ -343,16 +331,14 @@ export function PersonalArea({
       return (
         <View accessibilityState={{ busy: true }} style={{ gap: 12 }}>
           <View
+            className="bg-sunken"
             style={{
               width: '60%',
               height: 32,
-              backgroundColor: surface,
               borderRadius: 6,
             }}
           />
-          <View
-            style={{ height: 96, backgroundColor: surface, borderRadius: 8 }}
-          />
+          <View className="h-24 rounded-sm bg-sunken" />
         </View>
       )
     case 'error':
@@ -417,6 +403,15 @@ export function PersonalArea({
           {backButton}
         </>
       )
+    case 'locked':
+      return (
+        <>
+          <Text className={body}>
+            Escolha o perfil da sua Conta para continuar.
+          </Text>
+          {backButton}
+        </>
+      )
     case 'in':
       if (initial && initial.person !== state.profile.profile.handle)
         return (
@@ -430,6 +425,7 @@ export function PersonalArea({
           key={state.profile.profile.handle}
           initial={initial?.kind}
           leave={back}
+          friendsOnly={friendsOnly}
           account={account}
           state={state}
           change={setState}
@@ -450,6 +446,7 @@ export function PersonalArea({
 function SignedIn({
   initial,
   leave,
+  friendsOnly,
   account,
   state,
   change,
@@ -462,6 +459,7 @@ function SignedIn({
   leave: () => void
   change: (state: State) => void
   signOut: () => void
+  friendsOnly: boolean
   backButton: ReactNode
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
@@ -482,7 +480,7 @@ function SignedIn({
     if (stack.length === 1) setFocus(top?.kind)
     setStack((open) => open.slice(0, -1))
     if (stack.length === 1 || top?.kind === 'list')
-      void signedInState(account).then(change)
+      void signedInState(account, state.profile.profile.handle).then(change)
   }
   useEffect(() => {
     if (!top) return
@@ -523,6 +521,14 @@ function SignedIn({
         nav={nav}
         back={back}
       />
+    )
+  if (friendsOnly)
+    return (
+      <>
+        {backButton}
+        <Heading>Amigos</Heading>
+        <FriendsSection nav={nav} />
+      </>
     )
   return (
     <>

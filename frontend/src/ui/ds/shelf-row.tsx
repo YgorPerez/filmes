@@ -9,14 +9,17 @@ import {
 } from '../shadcn/carousel'
 
 // Keep shadcn's scroll, drag and keyboard behavior in the web adapter.
-export function ShelfRow(props: RowProps) {
+export function ShelfRow({
+  deferDrag,
+  ...props
+}: RowProps & { deferDrag?: boolean }) {
   const id = useId()
   return (
     <CinemaRow
       {...props}
       frame={(content) => (
         <section aria-labelledby={id} className="font-ui">
-          <Carousel>
+          <Carousel deferDrag={deferDrag}>
             <div className="flex flex-col gap-3">{content}</div>
           </Carousel>
         </section>
