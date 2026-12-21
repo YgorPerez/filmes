@@ -3601,11 +3601,20 @@ test('reopening a film prefers the file that played after recovery @layout', asy
   await addSubtitles(true)
 })
 
+// Pausing in the mobile audio tests must leave Bruno's next episode
+// unchanged for the desktop project, which shares the same fixture.
+async function isolateEpisodePosition(page: Page) {
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ json: { revisions: [1], position: 0 } }),
+  )
+}
+
 test('a manual episode switch only replaces the saved audio once it plays @layout', async ({
   page,
 }) => {
   await stubAudioTracks(page)
   await loginAsBruno(page)
+  await isolateEpisodePosition(page)
   const open = async (episode: string) => {
     await page.goto('/serie/tt9050703')
     const start = page.getByRole('button', { name: 'Reproduzir ' + episode })
@@ -4116,6 +4125,7 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
   }, info) => {
     if (outcome === 'success') await stubAudioTracks(page, true)
     await loginAsBruno(page)
+    await isolateEpisodePosition(page)
     const details = [
       ['en', 'hi'],
       ['fr'],
@@ -4174,7 +4184,7 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
       })
       if (next === 6) sent.resolve()
     })
-    await page.goto('/serie/tt9050703')
+    await page.goto('/serie/tt9050703', { waitUntil: 'domcontentloaded' })
     const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
     await reactHydrated(start)
     await start.click()
