@@ -363,6 +363,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    @ReactMethod fun saveTransfer(person: String, format: String, operation: String, promise: Promise) {
+        reactApplicationContext.runOnUiQueueThread {
+            csv.choose(reactApplicationContext.currentActivity, CsvExport(person, format), promise::resolve) {
+                transfer(JSONObject().put("person", person).put("operation", operation)
+                    .put("action", "files").put("step", "download"), true)
+            }
+        }
+    }
+
     @ReactMethod fun exportCsv(person: String, format: String, paired: Boolean, promise: Promise) {
         reactApplicationContext.runOnUiQueueThread {
             csv.choose(reactApplicationContext.currentActivity, CsvExport(person, format), promise::resolve) {

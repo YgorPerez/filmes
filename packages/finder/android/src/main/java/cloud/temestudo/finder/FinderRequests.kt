@@ -36,6 +36,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     // DeviceModule serializes requests. A pending approval never goes into
     // preferences, the JS bridge, profile unlocks or the live socket.
     private var proof: String? = null
+    private var recovery: String? = null
 
     fun approveSelf(account: PersonalAccount, device: String): Int {
         val current = proof ?: return 403
@@ -45,13 +46,25 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {
         val action = body.getString("action")
         if (action == "start") proof = null
+        if (action != "files") recovery = null
         body.put("proof", proof)
         if (action == "exit") proof = null
-        val transfer = action in setOf("exportar", "backup", "preview", "restore", "cancel")
-        val (status, data) = send("administrar", token, if (transfer) store.bearer(token) else token, body.toString())
+        val transfer = action in setOf("files", "exportar", "backup", "preview", "restore", "cancel")
+        val bearer = if (transfer) store.bearer(token) else token
+        val checking = action == "files" && body.optString("step") == "status"
+        if (action == "files" && !checking) {
+            val bytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            recovery = bytes.joinToString("") { "%02x".format(it) }
+            body.put("next", recovery)
+        }
+        val first = send("administrar", token, bearer, body.toString())
+        // Only retry a read. A command may have committed before its reply was lost.
+        val (status, data) = if (checking && first.first == 403 && recovery != null)
+            send("administrar", token, bearer, body.put("proof", recovery).toString()) else first
         if (status !in 200..299) return status to ""
         val result = JSONObject(data)
         val next = result.remove("proof")
+        recovery = null
         if (result.optBoolean("signedOut")) {
             proof = null
             store.revoke(token)
@@ -65,6 +78,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
         if (action == "perfis") {
             proof = null
+            recovery = null
             store.lockProfiles()
         }
         val bearer = store.bearer(token)
@@ -133,13 +147,13 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         val upload = when {
             action == "importar" -> importFile.upload(requireNotNull(input))
-            action == "administrar" && input?.optString("action") == "preview" -> importFile.upload(input)
+            action == "administrar" && input?.optString("action") in setOf("preview", "files") && input != null -> importFile.upload(input)
             else -> null
         }
         if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = when (action) {
             "resolver" -> resolver
-            "prateleiras", "sessao", "importar" -> recommendations
+            "prateleiras", "sessao", "importar", "administrar" -> recommendations
             "legendas" -> subtitles
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client

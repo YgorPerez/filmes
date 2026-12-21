@@ -1,3 +1,4 @@
+import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
@@ -57,6 +58,8 @@ type Administration = {
   proof: string
   expires: number
   confirmed?: boolean
+  fresh?: () => boolean
+  files?: Endpoint
   approved?: NonNullable<Awaited<ReturnType<typeof authorize>>>
 }
 const adminIdle = 5 * 60_000
@@ -396,6 +399,8 @@ async function confirmApproval(
   } else if (!(await grantApproval(state, engine, owner, attempt)))
     return forbidden()
   entry.confirmed = true
+  const until = state.now() + adminIdle
+  entry.fresh = () => state.now() < until
   return new Response(null, {
     status: 303,
     headers: {
@@ -444,6 +449,10 @@ function memberApproval(
   return approved && includes(approved.owner.person) ? approved : null
 }
 
+function deviceLabel(name?: string) {
+  return name || 'Finder'
+}
+
 async function run(
   state: State,
   engine: Engine,
@@ -467,12 +476,59 @@ async function run(
   if (entry.personal && entry.personal !== approved.owner.person)
     return keeperPin(entry, approved, entry.personal, body, includes)
   if (
-    ['exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
+    ['files', 'exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
       String(body.action),
     )
   )
-    return personalTransfer(entry, approved, body, profiles)
+    return personalTransfer(
+      entry,
+      approved,
+      body,
+      profiles,
+      state.sessions.values(),
+      deviceLabel(access.output.deviceName) +
+        ' · ' +
+        id.slice(-4).toUpperCase(),
+    )
   return execute(state, engine, entry, approved, id, body)
+}
+
+function nextFileProof(body: Body, previous: string) {
+  if (body.step === 'status') return previous
+  return typeof body.next === 'string' &&
+    body.next !== previous &&
+    /^[a-f0-9]{64}$/.test(body.next)
+    ? body.next
+    : newProof()
+}
+async function confirmedFiles(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  sessions: Iterable<Administration>,
+  name: string,
+) {
+  const { authorized, owner, verify } = approved
+  if (
+    (await authorized.run(verify, { owner: owner.person })).exitCode !== 0 ||
+    !approved.active() ||
+    entry.proof !== body.proof
+  )
+    return forbidden()
+  // A lost response can be recovered by the native client with a status read.
+  const proof = nextFileProof(body, entry.proof)
+  entry.proof = proof
+  const answer = await fileTransfer(
+    sessions,
+    entry,
+    approved,
+    name,
+    body,
+    proof,
+  )
+  if (entry.proof !== proof) return forbidden()
+  if (!answer.ok) entry.proof = String(body.proof)
+  return answer
 }
 
 async function personalTransfer(
@@ -480,14 +536,27 @@ async function personalTransfer(
   approved: Approved,
   body: Body,
   profiles: readonly { person: string; locked?: boolean }[],
+  sessions: Iterable<Administration>,
+  name: string,
 ) {
   if (
-    !entry.confirmed ||
+    !entry.fresh?.() ||
     !entry.personal ||
     body.person !== entry.personal ||
     !profiles.some((p) => p.person === entry.personal && !p.locked)
   )
     return forbidden()
+  if (body.action === 'files')
+    return confirmedFiles(entry, approved, body, sessions, name)
+  return directTransfer(entry, approved, body, entry.personal)
+}
+
+async function directTransfer(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  person: string,
+) {
   const proof = newProof()
   entry.proof = proof
   const result =
@@ -495,7 +564,7 @@ async function personalTransfer(
       ? await personCsv(
           approved.authorized,
           approved.account,
-          entry.personal,
+          person,
           body,
           proof,
         )

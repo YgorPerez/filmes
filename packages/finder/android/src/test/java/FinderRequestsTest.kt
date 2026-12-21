@@ -381,6 +381,36 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    @Test fun aLostConfirmationOnlyRetriesTheStatusAndKeepsBothProofsNative() {
+        store.pair(token)
+        fixtureUnlock()
+        val steps = mutableListOf<String>()
+        var expected = "first"
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val input = JSONObject(buffer.readUtf8())
+            val step = input.optString("step")
+            steps.add(step)
+            if (step == "confirm") {
+                assertEquals("first", input.getString("proof"))
+                expected = input.getString("next")
+                throw java.io.IOException("Lost reply")
+            }
+            val allowed = step.isEmpty() || input.getString("proof") == expected
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (allowed) 200 else 403).message("Fixture")
+                .body("""{"proof":"$expected","stage":"done"}""".toResponseBody()).build()
+        }.build(), store)
+        api.request("administrar", token, """{"action":"start"}""")
+        fun send(step: String) = api.request("administrar", token, """{"action":"files","step":"$step","person":"iara"}""")
+        assertThrows(java.io.IOException::class.java) { send("confirm") }
+        assertEquals(200 to """{"stage":"done"}""", send("status"))
+        assertEquals(listOf("", "confirm", "status", "status"), steps)
+        store.signOut()
+    }
+
     @Test fun personalTransfersSendTheUnlockWhileOtherAdministrationUsesOnlyTheDevice() {
         store.pair(token)
         fixtureUnlock()
@@ -390,10 +420,10 @@ class FinderRequestsTest {
             okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
                 .code(200).message("OK").body("{}".toResponseBody()).build()
         }.build(), store)
-        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "exit")) {
+        for (action in listOf("start", "exportar", "backup", "preview", "restore", "cancel", "files", "exit")) {
             api.request("administrar", token, """{"action":"$action","person":"iara"}""")
         }
-        assertEquals(listOf("Bearer $token") + List(5) { "Bearer $token.$proof" } + "Bearer $token", headers)
+        assertEquals(listOf("Bearer $token") + List(6) { "Bearer $token.$proof" } + "Bearer $token", headers)
         store.signOut()
     }
 
