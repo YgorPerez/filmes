@@ -67,6 +67,7 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await addOwner(`Serie Filme ${info.project.name}`, email)
   await loginAs(page, email)
 
+  await page.route('**/winter.jpg', (route) => route.abort())
   await page.goto('/filme/tt9050701')
 
   await expect(page).toHaveURL(/\/serie\/tt9050701$/u)
@@ -74,6 +75,9 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await expect(page.getByText('A seguir: T1E1 · Chegada')).toBeVisible()
   const choose = page.getByRole('button', { name: /Escolher temporada/ })
   await reactHydrated(choose)
+  expect(
+    await choose.evaluate((el) => el.getBoundingClientRect().height),
+  ).toBeGreaterThanOrEqual(48)
   await choose.click()
   await expect(
     page.getByRole('button', { name: 'Temporada 1', exact: true }),
@@ -87,6 +91,12 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await expect(
     page.getByRole('button', { name: /Ler sinopse de T2E1/ }),
   ).toHaveCount(0)
+  const season = page.getByRole('list', { name: 'Temporada 2' })
+  await expect(season.getByText('T2E1', { exact: true })).toBeVisible()
+  const widths = await season
+    .getByRole('listitem')
+    .evaluateAll((items) => items.map((item) => item.clientWidth))
+  expect(widths).toEqual([widths[0], widths[0]])
   await expect(page.locator('video')).toHaveCount(0)
   await snap(
     page,
@@ -94,7 +104,7 @@ test('a show’s id under /filme goes to its /serie page', async ({
     'serie-previas',
     page.getByRole('region', { name: 'Temporadas' }),
   )
-  await page.addStyleTag({
+  const narrow = await page.addStyleTag({
     content:
       '[aria-label="Temporada 2"] p {font-size: 2rem;line-height:1.4;max-width: 5em}',
   })
@@ -107,9 +117,13 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await expect(collapse).toHaveAttribute('aria-expanded', 'true')
   await collapse.click()
   await expect(expand).toBeVisible()
+  await narrow.evaluate((style) => {
+    style.textContent = ''
+  })
+  await expect(expand).toHaveCount(0)
   await expect(page.getByText('Você está em dia')).toHaveCount(0)
   await expect(
-    page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
+    page.getByRole('button', { name: /^(Assistir|Continuar|Reproduzir) T/ }),
   ).toHaveCount(0)
 })
 

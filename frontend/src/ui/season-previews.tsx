@@ -108,7 +108,7 @@ function Selector({
       <button
         type="button"
         ref={opener}
-        className={buttonClass({ variant: 'secondary' })}
+        className={buttonClass({ variant: 'secondary', className: 'min-h-12' })}
         aria-expanded={open}
         aria-label={'Escolher temporada. Temporada ' + current}
         onClick={() => setOpen(!open)}
@@ -117,7 +117,7 @@ function Selector({
       </button>
       {open && (
         <div className="mt-2 flex flex-col gap-2">
-          <div className="flex max-h-[40vh] flex-wrap gap-2 overflow-auto p-1">
+          <div className="grid max-h-[40vh] grid-cols-2 sm:grid-cols-3 gap-2 overflow-auto p-1">
             {seasons.map(({ number }) => (
               <button
                 key={number}
@@ -126,6 +126,7 @@ function Selector({
                 aria-pressed={number === current}
                 className={buttonClass({
                   variant: number === current ? 'primary' : 'secondary',
+                  className: 'min-h-12',
                 })}
                 onClick={() => {
                   select(number)
@@ -138,7 +139,7 @@ function Selector({
           </div>
           <button
             type="button"
-            className={buttonClass({ variant: 'quiet' })}
+            className={buttonClass({ variant: 'quiet', className: 'min-h-12' })}
             onClick={close}
           >
             Fechar temporadas
@@ -161,6 +162,7 @@ export function EpisodePreview({
   children?: ReactNode
 }) {
   const [failed, fail] = useState<string[]>([])
+  const [loaded, setLoaded] = useState<string>()
   const src = [item.still, image].find((url) => url && !failed.includes(url))
   const [expanded, expand] = useState(false)
   const [overflow, measure] = useState(false)
@@ -177,22 +179,24 @@ export function EpisodePreview({
   return (
     <div className="@container w-full min-w-0">
       <div className="flex flex-col gap-3 @[360px]:flex-row">
-        {src ? (
-          <img
-            alt=""
-            loading="lazy"
-            className="aspect-video w-full self-start rounded-sm object-cover @[360px]:w-[108px]"
-            src={src}
-            onError={() => fail((urls) => [...urls, src])}
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="flex min-h-16 w-[108px] items-center justify-center self-start rounded-sm bg-sunken text-title-s text-fg-2"
-          >
-            {item.code ?? '▶'}
-          </div>
-        )}
+        <div
+          aria-hidden="true"
+          className="relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden self-start rounded-sm bg-sunken text-title-s text-fg-2 @[360px]:w-[108px]"
+        >
+          {item.code ?? '▶'}
+          {src && (
+            <img
+              key={src}
+              alt=""
+              loading="lazy"
+              className="absolute inset-0 size-full object-cover"
+              style={{ opacity: loaded === src ? 1 : 0 }}
+              src={src}
+              onLoad={() => setLoaded(src)}
+              onError={() => fail((urls) => [...urls, src])}
+            />
+          )}
+        </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-anywhere">
           <h3 className="text-title-s">
             {item.code && item.code + ' · '}
@@ -215,7 +219,10 @@ export function EpisodePreview({
               {overflow && (
                 <button
                   type="button"
-                  className={buttonClass({ variant: 'quiet' })}
+                  className={buttonClass({
+                    variant: 'quiet',
+                    className: 'min-h-12',
+                  })}
                   aria-expanded={expanded}
                   aria-label={
                     (expanded ? 'Recolher' : 'Ler') +
