@@ -103,29 +103,37 @@ function snapshots(
 
 function documents(show: (url: string | null) => void) {
   let warning: number | undefined
+  let leaving: string | undefined
   function clear() {
     window.clearTimeout(warning)
+    leaving = undefined
     show(null)
+  }
+  // The service worker asks before it replaces a slow page with its own
+  // message (#2685): while this page is here, only this one speaks.
+  function answer({ data, ports }: MessageEvent) {
+    const asked = data as { type?: unknown; url?: unknown } | null
+    if (asked?.type === 'finder-leaving')
+      ports[0]?.postMessage(asked.url === leaving)
   }
   function start(event: NavigateEvent) {
     clear()
-    if (
-      event.destination.sameDocument ||
-      event.formData ||
-      event.downloadRequest !== null
-    )
-      return
+    if (event.destination.sameDocument) return
+    leaving = event.destination.url.split('#')[0]
+    event.signal.addEventListener('abort', clear, { once: true })
+    if (event.formData || event.downloadRequest !== null) return
     const url = new URL(event.destination.url)
     if (url.origin !== location.origin || !APP_PAGE.test(url.pathname)) return
     warning = window.setTimeout(() => show(url.href), 3000)
-    event.signal.addEventListener('abort', clear, { once: true })
   }
   window.navigation?.addEventListener('navigate', start)
   window.addEventListener('pagehide', clear)
+  navigator.serviceWorker?.addEventListener('message', answer)
   return () => {
     window.clearTimeout(warning)
     window.navigation?.removeEventListener('navigate', start)
     window.removeEventListener('pagehide', clear)
+    navigator.serviceWorker?.removeEventListener('message', answer)
   }
 }
 

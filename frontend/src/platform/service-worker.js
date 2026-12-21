@@ -2,24 +2,26 @@
 // worker retains its generation until the browser permits activation.
 const CACHE = 'filmes-offline-' + BUILD
 const OFFLINE = '/sem-conexao'
+const SLOW = '/demorando'
 /** Never answered by the worker: the MCP, the logins and their metadata. */
 const UNTOUCHED = /^\/(?:mcp|oauth|auth|\.well-known)(?:\/|$)/u
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) =>
-        cache.addAll([
-          OFFLINE,
-          ...(self.registration.active
-            ? ASSETS.map(
-                (path) =>
-                  new Request(path, { credentials: 'omit', redirect: 'error' }),
-              )
-            : []),
-        ]),
-      ),
+    caches.open(CACHE).then((cache) =>
+      cache.addAll([
+        OFFLINE,
+        SLOW,
+        // Both pages are drawn while the server answers nothing, so their
+        // stylesheet is kept from the first install.
+        ...ASSETS.filter(
+          (path) => self.registration.active || path === STYLE,
+        ).map(
+          (path) =>
+            new Request(path, { credentials: 'omit', redirect: 'error' }),
+        ),
+      ]),
+    ),
   )
 })
 
@@ -29,6 +31,10 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'finder-video') {
     registerVideo(event)
     event.ports[0]?.postMessage('ready')
+    return
+  }
+  if (event.data === 'finder-slow') {
+    hand(event)
     return
   }
   if (event.data !== 'finder-update') return
@@ -73,6 +79,7 @@ function staged(url) {
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
+  if (changesPerson(request, url)) for (const id of slow.keys()) drop(id)
   if (request.method !== 'GET') return
   if (url.origin === self.location.origin && TORRENT.test(url.pathname)) {
     event.respondWith(torrentFile(event, url))
@@ -187,9 +194,119 @@ function bounded(request, ms) {
 // APP_PAGE is shared with the outgoing document (pwa.ts). A slow server
 // is not a lost connection (#2633): the page keeps loading, and only a
 // network failure or a browser that knows it is offline gets OFFLINE.
-async function navigate({ request }) {
+async function navigate(event) {
+  const { request, resultingClientId } = event
+  const kept = take(request)
+  if (kept) return kept
   if (self.navigator.onLine === false) throw new TypeError('offline')
-  return fetch(request)
+  const response = fetch(request)
+  // Without the new tab's id its page could never be handed over.
+  if (!resultingClientId || request.destination !== 'document') return response
+  return (await slowPage(event, response)) ?? response
+}
+
+// A cold open on a slow server (#2685). The tab gets SLOW while its one
+// request goes on here, by the id of the tab's document. That page asks for
+// the answer, then opens its address again with the id in the referrer, the
+// only mark of the tab a navigation carries in every browser. If the browser
+// stops this worker, the request dies with it and the page asks anew.
+const slow = new Map()
+const address = (url) => url.split('#')[0]
+
+/** SLOW for a tab that waited 3 s with nothing on screen to say so. */
+async function slowPage(event, response) {
+  const { request } = event
+  let answered = false
+  const settled = response.then(
+    () => (answered = true),
+    () => (answered = true),
+  )
+  await soon(settled, 3000)
+  if (answered || (await warned(request.url))) return undefined
+  const page = await caches.open(CACHE).then((cache) => cache.match(SLOW))
+  if (answered || !page || request.signal.aborted) return undefined
+  keep(event, response, settled)
+  return page
+}
+
+function soon(work, ms) {
+  let timer
+  const limit = new Promise((done) => {
+    timer = setTimeout(done, ms)
+  })
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer))
+}
+
+/** Whether an open page is leaving for `url`: it shows its own message
+ * (`navigation-recovery.tsx`). A frozen tab never answers. */
+async function warned(url) {
+  const tabs = await self.clients.matchAll({
+    type: 'window',
+    includeUncontrolled: true,
+  })
+  let leaving = false
+  const answers = tabs.map(
+    (tab) =>
+      new Promise((done) => {
+        const { port1, port2 } = new MessageChannel()
+        port1.onmessage = ({ data }) => {
+          leaving ||= data === true
+          done()
+        }
+        tab.postMessage({ type: 'finder-leaving', url: address(url) }, [port2])
+      }),
+  )
+  await soon(Promise.all(answers), 300)
+  return leaving
+}
+
+/** Holds a response, and this worker, until its tab takes it. A tab that
+ * closed or went back never does. */
+function keep(event, response, settled) {
+  const id = event.resultingClientId
+  slow.set(id, { url: address(event.request.url), response, settled })
+  event.waitUntil(
+    settled
+      .then(() => new Promise((done) => setTimeout(done, 30000)))
+      .then(() => drop(id)),
+  )
+}
+
+function drop(id) {
+  const kept = slow.get(id)
+  slow.delete(id)
+  kept?.response.then(({ body }) => body?.cancel()).catch(() => undefined)
+}
+
+/** Tells the slow page when its response, or its failure, is here. */
+function hand(event) {
+  const { id } = event.source
+  const kept = slow.get(id)
+  if (!kept) {
+    event.ports[0].postMessage('gone')
+    return
+  }
+  event.waitUntil(kept.settled.then(() => event.ports[0].postMessage(id)))
+}
+
+/** The kept response of the tab this navigation comes from, once. */
+function take({ url, referrer }) {
+  const id = URL.canParse?.(referrer)
+    ? new URL(referrer).searchParams.get('finder-slow')
+    : null
+  const kept = slow.get(id)
+  if (kept?.url !== address(url)) return undefined
+  slow.delete(id)
+  return kept.response
+}
+
+/** A login, a sign-out or another profile: a kept page is someone else's. */
+function changesPerson({ method }, { origin, pathname }) {
+  return (
+    origin === self.location.origin &&
+    (pathname.startsWith('/auth/') ||
+      (method !== 'GET' && pathname.startsWith('/api/casa/')))
+  )
 }
 
 // A registration lives only in this worker, scoped to the controlling tab.

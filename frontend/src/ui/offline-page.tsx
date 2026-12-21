@@ -1,5 +1,5 @@
 import { formButtonClass } from './ds/button-class'
-import { OFFLINE } from './account-labels'
+import { OFFLINE, type SLOW } from './account-labels'
 import { TAB_HREFS } from './came-from'
 import { TabBar } from './ds/segmented'
 import { SkipLink, SkipTarget } from './outside-shell'
@@ -11,8 +11,13 @@ import { SkipLink, SkipTarget } from './outside-shell'
 
 /** The offline page: every tab as a plain link and none current, since it
  * knows neither the Dono nor the address it stands in for (#2634). In a
- * verified tab, the reader lets them open the pages saved there. */
-export function OfflinePage() {
+ * verified tab, the offline reader lets them open the pages saved there. */
+export function OfflinePage({
+  copy = OFFLINE,
+}: {
+  /** What it says: `SLOW` on a cold open the server is slow to answer. */
+  copy?: typeof OFFLINE | typeof SLOW
+}) {
   return (
     <div className="flex min-h-dvh flex-col pb-tab-room min-[900px]:pb-0">
       <SkipLink />
@@ -21,15 +26,13 @@ export function OfflinePage() {
         <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
           <div className="flex flex-col gap-xs">
             <h1 className="font-display text-page-title text-balance">
-              {OFFLINE.title}
+              {copy.title}
             </h1>
-            <p className="max-w-[60ch] text-pretty text-ink-2">
-              {OFFLINE.lead}
-            </p>
+            <p className="max-w-[60ch] text-pretty text-ink-2">{copy.lead}</p>
           </div>
           <form method="get" className="flex flex-wrap gap-sm">
             <button type="submit" className={formButtonClass()}>
-              {OFFLINE.retry}
+              {copy.retry}
             </button>
             <button
               type="button"

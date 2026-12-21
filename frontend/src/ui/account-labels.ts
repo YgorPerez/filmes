@@ -208,6 +208,13 @@ export const OFFLINE = {
   retry: 'Tentar de novo',
 } as const
 
+/** The slow page the service worker shows on a cold open (#2685). */
+export const SLOW = {
+  title: 'A página está demorando.',
+  lead: 'Ela abre sozinha quando o servidor responder.',
+  retry: 'Tentar de novo',
+} as const
+
 // The Session link's "Quer um lembrete amanhã" (#583, map #457).
 
 export const PUSH_OFFER = {
