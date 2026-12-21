@@ -69,3 +69,37 @@ test('a visitor finds the source code and its licence on the credits', async ({
       .getByText(/tags .*CC BY-SA 4\.0/),
   ).toBeVisible()
 })
+
+// The playback's sources (#2537): the subtitle sources, DeepL and IntroDB
+// are linked with what their terms ask, and IMDb's line is the statement its
+// non-commercial datasets' licence asks for.
+test('a visitor finds the playback sources and IMDb’s statement on the credits', async ({
+  page,
+}) => {
+  await page.goto('/creditos')
+  const sources = page.getByRole('list', { name: 'Fontes' })
+  for (const [name, href] of [
+    ['OpenSubtitles', 'https://www.opensubtitles.com'],
+    ['Subdl', 'https://subdl.com'],
+    ['SubSource', 'https://subsource.net'],
+    ['DeepL', 'https://www.deepl.com'],
+    ['IntroDB', 'https://introdb.app'],
+  ])
+    await expect(
+      sources.getByRole('heading', { level: 2 }).getByRole('link', {
+        name,
+        exact: true,
+      }),
+    ).toHaveAttribute('href', href)
+  await expect(sources.getByText(/“traduzida · DeepL”/)).toBeVisible()
+  await expect(
+    sources.getByText(
+      'Contains data from IntroDB (introdb.app), available under the ODbL.',
+    ),
+  ).toBeVisible()
+  await expect(
+    sources.getByText(
+      'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
+    ),
+  ).toBeVisible()
+})
