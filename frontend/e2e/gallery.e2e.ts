@@ -1,4 +1,4 @@
-// Explorar, the Galeria (#556, #1478), over the build and the fixture's 120
+// Explorar, the Galeria (#556, #1478), over the build and the fixture's
 // films, as Bruno: a genre from the chip menus and "Não vi" narrow it and go
 // into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
@@ -24,6 +24,14 @@ import {
   tab,
   test,
 } from './support'
+
+// The home can add two releases to the 120 films (#2459). Read them
+// before anyone opens Explorar, whose visitor page is cached for 10 min.
+const catalogSize = 122
+
+test.beforeEach(async ({ request }) => {
+  await expect(await request.get('/lancamentos')).toBeOK()
+})
 
 const resultCount = (page: Page) =>
   page.locator('p[aria-live=polite]').filter({ hasText: /^[\d.]+$/ })
@@ -85,7 +93,7 @@ const farolIsOut = (page: Page) =>
 
 /** Jumps to the page's foot until every page of the grid came: each jump
  * puts its end on the screen, which fetches the next page (#931). A screen
- * at a time took a phone's 120 posters past the test's time on a busy
+ * at a time took a phone's posters past the test's time on a busy
  * machine (#984). */
 async function scrollToTheEnd(page: Page) {
   const more = page.getByRole('button', { name: /Mais filmes|Carregando/ })
@@ -113,7 +121,7 @@ test(
     await tab(page, 'Explorar').click()
 
     await expect(page).toHaveURL(/\/explorar$/)
-    await expect(resultCount(page)).toHaveText('120')
+    await expect(resultCount(page)).toHaveText(String(catalogSize))
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
@@ -141,7 +149,7 @@ test(
       page.getByRole('button', { name: 'Tirar Drama' }),
     ).toBeVisible()
 
-    await expect(resultCount(page)).not.toHaveText('120')
+    await expect(resultCount(page)).not.toHaveText(String(catalogSize))
     await farolIsOut(page)
 
     await page.goto('/explorar')
@@ -150,7 +158,7 @@ test(
     await expect(page).toHaveURL(/genero=Drama$/)
     await page.getByRole('button', { name: 'Tirar Drama' }).click()
     await expect(page).toHaveURL(/\/explorar$/)
-    await expect(resultCount(page)).toHaveText('120')
+    await expect(resultCount(page)).toHaveText(String(catalogSize))
     await expect(posters(page).first()).toBeVisible()
     // Nothing loads past the screen until its end comes on it, so "Mais
     // filmes" follows the last poster drawn, with no blank gap (#931).
@@ -168,7 +176,7 @@ test(
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toHaveCount(0)
-    expect(await posters(page).count()).toBeLessThan(120)
+    expect(await posters(page).count()).toBeLessThan(catalogSize)
     await snap(page, info, 'galeria-fim')
 
     // #990: a poster opens the film's page in a sheet over the grid, which
@@ -203,7 +211,7 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   if (robots.ok())
     expect(await robots.text()).not.toMatch(/^Disallow: *\/(explorar)?\s*$/m)
 
-  await expect(resultCount(page)).toHaveText('120')
+  await expect(resultCount(page)).toHaveText(String(catalogSize))
   await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
@@ -242,7 +250,7 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
 
   await pick(page, 'Gênero', 'Drama')
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
-  await expect(resultCount(page)).not.toHaveText('120')
+  await expect(resultCount(page)).not.toHaveText(String(catalogSize))
   const seen = posters(page)
     .first()
     .getByRole('link', { name: /^Entre para dizer que já viu / })
@@ -419,9 +427,9 @@ test('Dar notas leaves its Já vi? Não behind', async ({ page }) => {
 
 // The service logos, now in the "Onde assistir" chip's menu (#1478), the
 // offer types and the year shortcuts (#1177). Bruno's Casa has no Serviço,
-// so the menu has the most common of Brazil. The recorded TMDB offers have As Horas Lentas on Netflix by
-// subscription and on Google Play only for rent; Today is 2026 and the
-// fixture's newest film is of 2024.
+// so the menu has the most common of Brazil. As Horas Lentas and Guardiões:
+// Hora Final are on Netflix by subscription. Google Play only rents As Horas
+// Lentas. Today is 2026 and the fixture has no film from 2025.
 test('a logo turns its service on, and the offer type says what counts', async ({
   page,
 }, info) => {
@@ -432,8 +440,11 @@ test('a logo turns its service on, and the offer type says what counts', async (
 
   await pick(page, 'Onde assistir', 'Netflix')
   await expect(page).toHaveURL(/\/explorar\?servico=8$/)
-  await expect(posters(page)).toHaveCount(1)
+  await expect(posters(page)).toHaveCount(2)
   await expect(hours).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Guardiões: Hora Final (2026)' }),
+  ).toBeVisible()
   await snap(page, info, 'galeria-servicos')
   await pick(page, 'Onde assistir', 'Netflix')
   await expect(page).toHaveURL(/\/explorar$/)
@@ -1113,7 +1124,7 @@ test('catalog preferences survive a new tab and stay with their owner', async ({
   await context.clearCookies()
   await loginAs(page, 'vera@example.org')
   await tab(page, 'Explorar').click()
-  await expect(resultCount(page)).toHaveText('120')
+  await expect(resultCount(page)).toHaveText(String(catalogSize))
   await expect(criterion).toBeVisible()
   await expect(page).toHaveURL(/\/explorar$/)
 })
@@ -1171,7 +1182,7 @@ test(
     )
     await page.getByRole('button', { name: 'Limpar a busca' }).click()
     await expect(row).toHaveCount(0)
-    await expect(resultCount(page)).toHaveText('120')
+    await expect(resultCount(page)).toHaveText(String(catalogSize))
   },
 )
 
