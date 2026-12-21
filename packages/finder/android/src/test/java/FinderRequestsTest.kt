@@ -827,7 +827,7 @@ class FinderRequestsTest {
         drain()
     }
 
-    @Config(shadows = [SilentTitle::class])
+    @Config(shadows = [PausedTitle::class])
     @Test fun leavingAnUnlockedCastDoesNotReturnItsPositionToTheTvProfile() = episodeTv {
         pinRequired = false
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
@@ -849,7 +849,7 @@ class FinderRequestsTest {
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
     }
 
-    @Config(shadows = [SilentTitle::class])
+    @Config(shadows = [PausedTitle::class])
     @Test fun incomingChooserRequiresConfirmationAndKeepsTheTvOutOfPersonalHistory() = episodeTv {
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
