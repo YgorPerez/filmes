@@ -196,28 +196,34 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
+  const by = {
+    person: owner.person,
+    author: { name: owner.name, email: owner.email },
+  }
   if (typeof body.remove === 'string' && /^tt[0-9]+$/.test(body.remove)) {
     const result = await engine.run(
-      correctEpisode({
-        person: owner.person,
-        episode: body.remove,
-        author: { name: owner.name, email: owner.email },
-      }),
+      correctEpisode({ ...by, episode: body.remove }),
     )
     return result.exitCode === 0
       ? reply({ ok: true })
       : reply({ error: 'forbidden' }, 403)
   }
+  return markOrUndo(engine, body, by, account, key)
+}
+
+async function markOrUndo(
+  engine: Engine,
+  body: Record<string, unknown>,
+  by: { person: string; author: { name: string; email: string } },
+  account: string,
+  key: Uint8Array,
+) {
   const action = progressAction(body)
   const invalid = () => reply({ error: 'invalid_request' }, 400)
   if (!action) return invalid()
   const { show, upTo, undo } = action
-  const by = {
-    person: owner.person,
-    author: { name: owner.name, email: owner.email },
-  }
   // Bind the exact additions to this account and show. An undo never accepts a caller's episode list.
-  const bound = 'mark:' + account + '\0' + owner.person + '\0' + show
+  const bound = 'mark:' + account + '\0' + by.person + '\0' + show
   if (undo !== undefined) {
     const ids = openCursor(key, bound, undo)
     if (!ids) return invalid()

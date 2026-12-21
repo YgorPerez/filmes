@@ -329,12 +329,6 @@ export const removeEpisode = createServerFn({ method: 'POST' })
   })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appEngine } = await import('#/platform/engine')
-    const { correctEpisode } = await import('@filmes/engine')
-    const { person, name, email } = context.owner
-    const done = await appEngine().run(
-      correctEpisode({ person, episode: data, author: { name, email } }),
-      { owner: person },
-    )
-    return done.exitCode === 0
+    const { appRemoveEpisode } = await import('#/platform/lists')
+    return appRemoveEpisode(context.owner, data)
   })

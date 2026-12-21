@@ -13,6 +13,7 @@ import {
   rejected,
 } from './form-post'
 import {
+  correctEpisode,
   episodeHistory,
   filmCovers,
   listClone,
@@ -1436,6 +1437,15 @@ export async function historyAction(
     feito: DONE[post.kind],
     ...(warning !== null && { aviso: warning }),
   })
+}
+
+export async function appRemoveEpisode(owner: Owner, episode: string) {
+  const { person, name, email } = owner
+  const result = await appEngine().run(
+    correctEpisode({ person, episode, author: { name, email } }),
+    as(owner),
+  )
+  return result.exitCode === 0
 }
 
 /** A page of the Histórico for the app. */

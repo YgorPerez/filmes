@@ -555,7 +555,7 @@ function RemoveFold({
   )
 }
 
-function SeriesHistory({ series }: { series: readonly HistorySeries[] }) {
+function useEpisodeRemoval() {
   const client = useQueryClient()
   const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle')
   async function remove(episode: string) {
@@ -571,6 +571,11 @@ function SeriesHistory({ series }: { series: readonly HistorySeries[] }) {
       setStatus('failed')
     }
   }
+  return { status, remove }
+}
+
+function SeriesHistory({ series }: { series: readonly HistorySeries[] }) {
+  const { status, remove } = useEpisodeRemoval()
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-body-m font-semibold">

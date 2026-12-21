@@ -219,6 +219,44 @@ export const progress = (input: {
 const editableEpisode = (source: string) =>
   source === finderSource || source === 'conversa com o Dono'
 
+function groupEpisodeHistory(rows: readonly Row[], ratings: readonly Row[]) {
+  const values = new Map(ratings.map((row) => [text(row, 'filme_id'), row]))
+  return Array.from(
+    Map.groupBy(rows, (r) => text(r, 'serie_id')),
+    ([show, marks]) => {
+      const first = marks[0]
+      const rating = values.get(show)
+      const value = rating && numOrNull(rating, 'nota')
+      return {
+        show,
+        title: String(first.title ?? show),
+        rating: value == null ? null : value * 2,
+        derived:
+          !!rating && text(rating, 'fato_id').startsWith('notas_de_episodios:'),
+        seasons: Array.from(
+          Map.groupBy(marks, (r) => numOrNull(r, 'temporada')),
+          ([season, entries]) => ({
+            season,
+            episodes: entries.map((r) => {
+              const source = text(r, 'fonte')
+              const episode = text(r, 'episodio_id')
+              return {
+                episode,
+                title: String(r.episode_title ?? episode),
+                code: codeOf(season, numOrNull(r, 'numero')),
+                source,
+                editable: editableEpisode(source),
+                date: r.sem_data ? null : text(r, 'data'),
+                rating: numOrNull(r, 'nota'),
+              }
+            }),
+          }),
+        ),
+      }
+    },
+  )
+}
+
 /** Private marks only. A missing catalog number must not hide a saved mark. */
 export const episodeHistory = (person: string) =>
   Effect.gen(function* () {
@@ -242,44 +280,7 @@ export const episodeHistory = (person: string) =>
           person,
           person,
         )
-        const values = new Map(
-          ratings.map((row) => [text(row, 'filme_id'), row]),
-        )
-        return Array.from(
-          Map.groupBy(rows, (r) => text(r, 'serie_id')),
-          ([show, marks]) => {
-            const first = marks[0]
-            const rating = values.get(show)
-            const value = rating && numOrNull(rating, 'nota')
-            return {
-              show,
-              title: String(first.title ?? show),
-              rating: value == null ? null : value * 2,
-              derived:
-                !!rating &&
-                text(rating, 'fato_id').startsWith('notas_de_episodios:'),
-              seasons: Array.from(
-                Map.groupBy(marks, (r) => numOrNull(r, 'temporada')),
-                ([season, entries]) => ({
-                  season,
-                  episodes: entries.map((r) => {
-                    const source = text(r, 'fonte')
-                    const episode = text(r, 'episodio_id')
-                    return {
-                      episode,
-                      title: String(r.episode_title ?? episode),
-                      code: codeOf(season, numOrNull(r, 'numero')),
-                      source,
-                      editable: editableEpisode(source),
-                      date: r.sem_data ? null : text(r, 'data'),
-                      rating: numOrNull(r, 'nota'),
-                    }
-                  }),
-                }),
-              ),
-            }
-          },
-        )
+        return groupEpisodeHistory(rows, ratings)
       }),
     )
   })
