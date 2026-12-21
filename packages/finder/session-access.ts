@@ -98,6 +98,18 @@ export async function readSessionScreen(
   return !shared && next?.shared ? read(id, undefined, true) : next
 }
 
+export async function viewerSessions(
+  account: PersonalClient,
+  client: FinderClient,
+  person: string,
+  live?: PersonalClient,
+): Promise<SessionAccess> {
+  const profile = await live?.profile().catch(() => null)
+  return profile?.profile.handle === person
+    ? personalSessions(account, client)
+    : casaSessions(client, person)
+}
+
 /** The Casa, voting for `voter`, the profile chosen here. */
 export function casaSessions(
   client: FinderClient,

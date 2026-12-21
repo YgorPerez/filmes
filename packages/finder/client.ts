@@ -857,6 +857,31 @@ export function screenNavigation() {
   return { begin, afterDownload }
 }
 
+// An unlock may finish after Back closed the prompt or the chooser changed.
+export function pinAttempt(person: string) {
+  const navigation = screenNavigation()
+  return {
+    cancel(this: void) {
+      navigation.begin()
+    },
+    async submit(
+      unlock: (person: string, pin: string) => Promise<void>,
+      pin: string,
+      done: () => void,
+      failed: () => void,
+    ) {
+      const current = navigation.begin()
+      try {
+        await unlock(person, pin)
+      } catch {
+        if (current()) failed()
+        return
+      }
+      if (current()) done()
+    },
+  }
+}
+
 // Android can report Back, a state change and the deadline together.
 export function administrationExit(exit: () => void, pending = false) {
   let ended = false

@@ -35,7 +35,7 @@ class MainActivity : ReactActivity() {
 
     override fun onCreate(state: android.os.Bundle?) {
         if ((state != null || intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) &&
-            intent.data?.host == "participar") intent.data = null
+            intent.data?.host in setOf("participar", "como-foi")) intent.data = null
         super.onCreate(state)
         val root = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, window ->

@@ -2676,28 +2676,59 @@ async function guestRound(page: Page, path: string) {
   expect((await read({})).view?.films).toEqual(deck.films)
   const saved = await send(answers)
   expect(saved.view?.step).toBe('')
-  expect(saved.view?.films[0]?.vote).toBe('yes')
+  expect(saved.view?.films[0]?.mine).toBe('yes')
   return saved.view!.path
 }
 
-test('a guest can tell only their own confirmed film, then the owner sees one attributed response (#2361)', async ({
+async function personalLink(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Copiar link de ' + name }).click()
+  await expect(
+    page.getByText('Copiado. Agora mande para ' + name + '.'),
+  ).toBeVisible()
+  const url = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+  return url.pathname + url.search
+}
+
+async function reopenReactions(
+  participant: Page,
+  info: TestInfo,
+  origin: string,
+  a: string,
+  b: string,
+) {
+  await participant.goto(origin + a)
+  await expect(participant.getByRole('status')).toHaveText('Anotado: 8 de 10')
+  await snap(participant, info, 'guest-response')
+  await participant.goto(origin + b)
+  await snap(participant, info, 'guest-tell')
+  await participant.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await expect(participant.getByRole('status')).toHaveText('Anotado: 7 de 10')
+  expect((await nativeGuest(participant, { path: b })).view?.rating).toBe(7)
+  expect((await nativeGuest(participant, { path: a })).view?.rating).toBe(8)
+}
+
+test('two guests reopen Como foi across clients without borrowing a Link identity (#2361)', async ({
   page,
   browser,
 }, info) => {
-  const { person } = await guestOf(info)
-  const id = (await openAsBruno({ attendees: ['dono', person], count: 3 }))
-    .session.id
+  const first = await guestOf(info)
+  const second = await ownPerson('Colega')
+  const id = (
+    await openAsBruno({
+      attendees: ['dono', first.person, second.person],
+      count: 3,
+    })
+  ).session.id
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await loginAsBruno(page)
   await page.goto('/sessoes/' + id)
-  const href = await sessionLinkFor(page, person)
+  const href = await sessionLinkFor(page, first.person)
   await asParticipant(browser, href, async (participant) => {
-    if (info.project.name === 'mobile')
-      await participant.setViewportSize({ width: 390, height: 844 })
     const url = new URL(href)
-    const path = url.pathname + url.search
-    const deck = (await nativeGuest(participant, { path })).view!
-    const film = deck.films[0]!.id
-    const submit = (extra: object) =>
+    const general = url.pathname + url.search
+    const film = (await nativeGuest(participant, { path: general })).view!
+      .films[0]!.id
+    const submit = (path: string, extra: object = {}) =>
       nativeGuest(participant, {
         path,
         action: 'tell',
@@ -2705,36 +2736,34 @@ test('a guest can tell only their own confirmed film, then the owner sees one at
         rating: 8,
         ...extra,
       })
-    expect((await submit({})).error).toBeTruthy()
     await engineRun((engine) =>
       engine.run(chooseFilm({ session: id, film }), { owner: 'bruno' }),
     )
     await participant.reload()
-    await expect(
-      participant.getByRole('button', { name: 'Contar como foi' }),
-    ).toBeVisible()
-    await snap(participant, info, 'guest-tell')
-    expect((await submit({ person: 'bruno' })).error).toBeTruthy()
-    expect((await submit({ film: 'tt0000000' })).error).toBeTruthy()
-    await participant.getByRole('button', { name: 'Contar como foi' }).click()
-    await snap(participant, info, 'guest-response')
-    await participant
-      .locator('section')
-      .filter({ hasText: 'qual é a sua nota?' })
-      .getByRole('button', { name: 'Agora não' })
-      .click()
-    expect((await nativeGuest(participant, { path })).view?.film).toBe(film)
-    await participant.getByRole('button', { name: 'Contar como foi' }).click()
-    await participant
-      .getByRole('button', { name: 'Nota 8', exact: true })
-      .click()
-    await expect(
-      participant.getByText('Resposta gravada.', { exact: true }),
-    ).toBeVisible()
-    expect((await submit({})).expired).toBe(true)
+    await expect(participant.getByText(/abra seu link pessoal/)).toBeVisible()
+    expect((await submit(general)).error).toBeTruthy()
+    await page.goto('/sessoes/' + id + '/contar')
+    const a = await personalLink(page, first.name)
+    const b = await personalLink(page, second.name)
+    expect(
+      (
+        await submit(
+          a.replace('/' + first.person + '?', '/' + second.person + '?'),
+        )
+      ).expired,
+    ).toBe(true)
+    expect((await submit(a, { person: second.person })).error).toBeTruthy()
+    expect((await submit(a, { film: 'tt0000000' })).error).toBeTruthy()
+    expect((await submit(a)).view?.rating).toBe(8)
+    expect((await submit(a)).view?.rating).toBe(8)
+    expect((await nativeGuest(participant, { path: general })).expired).toBe(
+      true,
+    )
+    await reopenReactions(participant, info, url.origin, a, b)
     const told = await engineRun((engine) => engine.run(recordedFeedback(id)))
     expect(told?.reactions).toEqual([
-      { person, rating: 8, report: null, comment: null },
+      expect.objectContaining({ person: first.person, rating: 8 }),
+      expect.objectContaining({ person: second.person, rating: 7 }),
     ])
   })
 })

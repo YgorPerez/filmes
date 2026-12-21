@@ -13,13 +13,27 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { pairedDevice, tvCasa, tvOrigin } from '../../test/finder'
+import {
+  protectedPair,
+  pairedDevice,
+  tvCasa,
+  tvOrigin,
+} from '../../test/finder'
 
 // The Sessões of a Casa on its TV and phone (#2156): the device reads the
 // Sessão's view model, the one the web's Cartaz reads, as the Casa.
 
 async function casaSessions(fixture: Fixture) {
   const device = await pairedDevice(fixture)
+  sessionAuth()
+  const call = async (action: string, body: object) =>
+    device.api(action, device.deviceToken, body)
+  const read = async (body: object) =>
+    (await (await call('sessao-ler', body)).json()) as SessionView
+  return { ...device, call, read }
+}
+
+function sessionAuth() {
   // Its own folder: the auth pool keeps the file open, which Windows
   // will not delete with the fixture.
   const auth = mkdtempSync(join(tmpdir(), 'filmes-auth-'))
@@ -33,12 +47,38 @@ async function casaSessions(fixture: Fixture) {
       // Still open on Windows: the system's temp cleanup takes it.
     }
   })
-  const call = async (action: string, body: object) =>
-    device.api(action, device.deviceToken, body)
-  const read = async (body: object) =>
-    (await (await call('sessao-ler', body)).json()) as SessionView
-  return { ...device, call, read }
 }
+
+test('the paired phone needs the second profile PIN for session reads and feedback (#2335)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  sessionAuth()
+  const unlocked = await complete('0456')
+  const opened = await api('sessao', unlocked, { attendees: ['bruno', 'iara'] })
+  expect(opened.status).toBe(200)
+  const { session, films } = (await opened.json()) as {
+    session: string
+    films: { id: string }[]
+  }
+  const film = films[0]!.id
+  expect((await api('hoje', unlocked, { session, film })).status).toBe(200)
+  const body = { session, person: 'iara' }
+  expect((await api('sessao-ler', partial, body)).ok).toBe(false)
+  expect((await api('sessao-contar', partial, body)).ok).toBe(false)
+  const answer = { ...body, film, rating: 9 }
+  expect((await api('sessao-contar', partial, answer)).ok).toBe(false)
+  expect(
+    await (await api('sessao-contar', unlocked, body)).json(),
+  ).toMatchObject({ rating: null })
+  expect((await api('sessao-contar', unlocked, answer)).status).toBe(200)
+  expect(
+    await (await api('sessao-contar', unlocked, body)).json(),
+  ).toMatchObject({ rating: 9 })
+  expect(
+    await (
+      await api('sessao-contar', unlocked, { session, person: 'bruno' })
+    ).json(),
+  ).toMatchObject({ rating: null })
+})
 
 test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, with no Evidence', async () => {
   const { call, read } = await casaSessions(useFixture())
@@ -117,6 +157,9 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
     rating: null,
     reports: [],
   })
+  expect((await tell('bruno', { film, rating: 6 })).status).toBe(200)
+  expect(await (await tell('iara')).json()).toMatchObject({ film, rating: 8 })
+  expect(await (await tell('bruno')).json()).toMatchObject({ film, rating: 6 })
 })
 
 test('Finder TV: a Sessão the web opened for the Casa is read, but not its to confirm; one outside the Casa is refused without unpairing', async () => {

@@ -1,15 +1,22 @@
 import {
+  reactionSearch,
+  stepOf,
   invitationPath,
   invitationStep,
   type Invitation,
   type GuestResponse,
 } from '@filmes/finder/invitation'
-import type { SessionCard } from '@filmes/finder/session-view'
 import { sessionLinkSearch, type SessionLinkSearch } from '#/content/paths'
 import { votesInput } from '#/content/session-link'
 import { validRating } from './session-response'
 import { serveJoinCode } from './push'
-import { serveGuestJoin, serveGuestImport } from './imports'
+import {
+  appQuickReactionPage,
+  serveQuickReaction,
+  type QuickReactionSearch,
+  serveGuestJoin,
+  serveGuestImport,
+} from './imports'
 import { anonymousLink, serveGroupPick } from './session-votes'
 type SessionLinkView = NonNullable<
   Awaited<ReturnType<typeof anonymousLink.read>>
@@ -51,24 +58,13 @@ async function open(
   return { path, http, search, body, link }
 }
 
-function card({ id, title, position, card, mine }: LinkFilm): SessionCard {
-  return {
-    id,
-    title,
-    number: position,
-    ...(card?.poster && { poster: card.poster }),
-    ...(card?.year && { year: card.year }),
-    ...(mine && { vote: mine }),
-  }
-}
-
 function round(path: string, deck: { films: LinkFilm[]; round: LinkFilm[] }) {
   const change = query(path).get('mudar')
   return change === '1' || change === 'true' ? deck.films : deck.round
 }
 
 async function viewOf({ link, path, search }: Guest): Promise<GuestResponse> {
-  const step = path.split('?')[0]!.slice('/participar'.length)
+  const step = stepOf(path)
   const names = link.attendees
     .filter((p) => !p.owner)
     .map(({ person, name }) => ({ person, name }))
@@ -77,7 +73,7 @@ async function viewOf({ link, path, search }: Guest): Promise<GuestResponse> {
     path,
     names,
     version: link.version,
-    films: link.films.map(card),
+    films: link.films,
   }
   if (!link.selected) return { view }
   view.selected = link.selected.name
@@ -91,7 +87,12 @@ async function viewOf({ link, path, search }: Guest): Promise<GuestResponse> {
     if (!deck) return expired
     view.version = deck.version
     view.tutorial = deck.tutorial
-    view.films = round(path, deck).map(card)
+    // A deck also carries private sheets. Resolve its order against the public Link.
+    if (deck.version !== link.version) return refused
+    const publicFilms = new Map(link.films.map((film) => [film.id, film]))
+    view.films = round(path, deck).flatMap(
+      ({ id }) => publicFilms.get(id) ?? [],
+    )
   }
   return extra(view, search)
 }
@@ -105,14 +106,14 @@ async function extra(
     view.questions = questions
   }
   if (view.step === '/indicar') {
-    const buscar = query(view.path).get('buscar')
-    if (buscar) view.results = await suggestions(search, buscar)
+    const term = query(view.path).get('buscar')
+    if (term) view.results = await suggestions(search, term)
   }
   return { view }
 }
 
-async function suggestions(search: SessionLinkSearch, buscar: string) {
-  const answer = await anonymousLink.find(search, buscar)
+async function suggestions(search: SessionLinkSearch, term: string) {
+  const answer = await anonymousLink.find(search, term)
   if (!answer || !('found' in answer)) return []
   return answer.found.films.map(({ id, title }) => ({ id, title }))
 }
@@ -269,49 +270,71 @@ async function participate(guest: Guest): Promise<GuestResponse> {
   const { body, link } = guest
   if (!body.action) return viewOf(guest)
   if (!link.selected) return body.action === 'join' ? join(guest) : refused
-  return body.action === 'tell' ? tell(guest, link.selected) : submit(guest)
+  return submit(guest)
 }
 
-async function tell(
-  { body, link, path }: Guest,
-  selected: NonNullable<SessionLinkView['selected']>,
-) {
-  if (selected.owner || body.person !== undefined || body.reports !== undefined)
-    return refused
-  const { rating, film } = body
-  if (!link.tonight?.confirmed || film !== link.tonight.film) return refused
-  if (!validRating(rating)) return refused
-  const saved = await anonymousLink.tell(
-    link.session,
-    selected.person,
-    film,
-    rating,
+function validReaction(body: Body, film: string) {
+  return (
+    body.action === 'tell' &&
+    body.person === undefined &&
+    body.reports === undefined &&
+    body.film === film &&
+    validRating(body.rating)
   )
-  if (saved.exitCode !== 0) return refused
+}
+
+async function reaction(
+  path: string,
+  http: Request,
+  body: Body,
+  search: QuickReactionSearch,
+): Promise<GuestResponse> {
+  let page = await appQuickReactionPage(search)
+  if (page.state !== 'film') return expired
+  if (body.action !== undefined) {
+    if (!validReaction(body, page.film.id)) return refused
+    if (page.rating !== body.rating) {
+      const saved = await serveQuickReaction(
+        {
+          http,
+          headers: http.headers,
+          data: { token: search.chave, rating: String(body.rating) },
+        },
+        search.session,
+        search.person,
+      )
+      if (fails(saved)) return refused
+      page = await appQuickReactionPage(search)
+      if (page.state !== 'film' || page.rating !== body.rating) return refused
+    }
+  }
   return {
     view: {
       path,
       step: '',
       names: [],
-      selected: selected.name,
       films: [],
-      version: link.version,
-      saved: true,
+      version: 0,
+      selected: page.name,
+      confirmed: page.film.title,
+      film: page.film.id,
+      rating: page.rating,
     },
   }
 }
+
 async function submit(guest: Guest) {
   const { body, path } = guest
-  switch (path.split('?')[0]) {
-    case '/participar/perguntas':
+  switch (stepOf(path)) {
+    case '/perguntas':
       return ['answer', 'groups'].includes(text(body.action))
         ? answerQuestion(guest)
         : refused
-    case '/participar/indicar':
+    case '/indicar':
       return body.action === 'nominate' ? nominate(guest) : refused
-    case '/participar/importar':
+    case '/importar':
       return body.action === 'taste' ? taste(guest) : refused
-    case '/participar/votar':
+    case '/votar':
       return voting(guest)
     default:
       return refused
@@ -352,6 +375,8 @@ export async function serveInvitation(http: Request) {
   const path = await enter(http, body)
   if (!path) return response(expired)
   if (typeof path !== 'string') return response(path)
+  const search = reactionSearch(path)
+  if (search) return response(await reaction(path, http, body, search))
   const guest = await open(path, http, body)
   return response(guest ? await participate(guest) : expired)
 }

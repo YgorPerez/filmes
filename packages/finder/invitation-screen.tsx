@@ -8,12 +8,16 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { theme } from './theme'
+import { PageSkeleton } from './page-skeleton'
 import { Choice, label } from './access'
-import { surface, body, heading, alert } from './cinema'
+import { body, heading, alert } from './cinema'
 import {
+  personalLinkHint,
   guestSession,
   readInvitation,
   invitationStep,
+  type InvitationStep,
   type Invitation,
   type GuestAnswer,
   type GuestResponse,
@@ -93,7 +97,7 @@ function useGuest({ send, initial, exit }: Props) {
 type Page = Pick<Props, 'posterWidth' | 'tv'> & {
   view: Invitation
   post: (data: object) => void
-  go: (step: string) => void
+  go: (step: InvitationStep) => void
 }
 const button = (name: string, press: () => void, key = name) => (
   <Choice key={key} onPress={press}>
@@ -104,7 +108,7 @@ const button = (name: string, press: () => void, key = name) => (
 export function InvitationScreen(props: Props) {
   const { view, post, busy, expired, error, close } = useGuest(props)
   const scroll = useRef<ScrollView>(null)
-  const go = (step: string) => {
+  const go = (step: InvitationStep) => {
     if (view) post({ path: invitationStep(view.path, step) })
   }
   const back = () => (view?.step ? go('') : close())
@@ -120,8 +124,8 @@ export function InvitationScreen(props: Props) {
     <Modal visible onRequestClose={back}>
       <ScrollView
         ref={scroll}
-        style={{ backgroundColor: surface }}
-        contentContainerStyle={{ padding: 28, gap: 14 }}
+        className="bg-sunken"
+        contentContainerClassName="p-7 gap-3.5"
         keyboardShouldPersistTaps="handled"
       >
         <Text className={heading}>
@@ -132,7 +136,10 @@ export function InvitationScreen(props: Props) {
             {error}
           </Text>
         )}
-        {busy && <Text className={body}>Aguarde…</Text>}
+        {busy && !view && (
+          <PageSkeleton shape="list" poster={props.posterWidth} />
+        )}
+        {busy && !!view && <Text className={body}>Aguarde…</Text>}
         {view ? (
           <Step
             key={view.step + view.selected + view.version}
@@ -143,7 +150,7 @@ export function InvitationScreen(props: Props) {
             posterWidth={props.posterWidth}
           />
         ) : (
-          !expired && <Entry initial={props.initial} post={post} />
+          !busy && !expired && <Entry initial={props.initial} post={post} />
         )}
         {!!view?.step && button('Voltar aos meus filmes', () => go(''))}
         {!expired &&
@@ -172,9 +179,8 @@ function Field({
         placeholder={placeholder}
         value={value}
         onChangeText={set}
-        className={body}
-        placeholderTextColor="#aaa"
-        style={{ padding: 12, borderWidth: 1, borderColor: '#888' }}
+        className={body + ' p-3 border border-line-strong'}
+        placeholderTextColor={theme.color.fg2}
         onSubmitEditing={() => submit(value.trim())}
       />
       {button(action, () => submit(value.trim()))}
@@ -199,10 +205,8 @@ function Entry({ initial, post }: Pick<Props, 'initial'> & Pick<Page, 'post'>) {
 
 function Step(page: Page) {
   const { view, post } = page
-  if (view.saved)
-    return (
-      <Text className={heading}>Resposta gravada para {view.selected}.</Text>
-    )
+  if (view.rating != null)
+    return <Text className={heading}>Anotado: {view.rating} de 10</Text>
   if (!view.selected)
     return (
       <>
@@ -230,13 +234,15 @@ function Step(page: Page) {
 }
 function Films({ view, go, post }: Page) {
   const [telling, tell] = useState(false)
-  const voted = view.films.some((f) => f.vote)
+  const voted = view.films.some((f) => f.mine)
   return (
     <>
       {view.confirmed ? (
         <>
           <Text className={heading}>Hoje é este • {view.confirmed}</Text>
-          {!telling ? (
+          {view.rating === undefined ? (
+            <Text className={body}>{personalLinkHint}</Text>
+          ) : !telling ? (
             button('Contar como foi', () => tell(true))
           ) : (
             <>
@@ -262,12 +268,13 @@ function Films({ view, go, post }: Page) {
           {button('Indicar um filme', () => go('/indicar'))}
         </>
       )}
-      {button('Responder perguntas', () => go('/perguntas'))}
+      {view.rating === undefined &&
+        button('Responder perguntas', () => go('/perguntas'))}
       {view.guest && button('Trazer minhas notas', () => go('/importar'))}
       {view.films.map((f) => (
         <Text className={body} key={f.id}>
-          {f.number}. {f.title}
-          {f.vote === 'yes' ? ' • Sim' : f.vote === 'no' ? ' • Não' : ''}
+          {f.position}. {f.title}
+          {f.mine === 'yes' ? ' • Sim' : f.mine === 'no' ? ' • Não' : ''}
         </Text>
       ))}
     </>
@@ -392,7 +399,13 @@ function Round({ view, post, tv, posterWidth, go }: Page) {
       </Text>
       <CardVote
         key={card.id}
-        card={card}
+        card={{
+          id: card.id,
+          title: card.title,
+          number: card.position,
+          poster: card.card?.poster ?? undefined,
+          year: card.card?.year ?? undefined,
+        }}
         shared={{
           tv,
           posterWidth,

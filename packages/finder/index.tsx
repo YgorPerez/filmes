@@ -154,12 +154,7 @@ import { TellSession } from './tell-session'
 import { SessionScreen } from './session-screen'
 import { InvitationScreen, useInvitation } from './invitation-screen'
 import { SessionsScreen } from './sessions-screen'
-import {
-  afterFilm,
-  casaSessions,
-  personalSessions,
-  type SessionAccess,
-} from './session-access'
+import { afterFilm, viewerSessions, type SessionAccess } from './session-access'
 import { TitleSections } from './title-sections'
 import {
   devicePageStore,
@@ -2981,9 +2976,13 @@ function Finder() {
       name: 'Sessões',
       icon: 'people',
       go: () => {
-        interrupt()
-        void sessionAccess(shell).then((access) =>
-          setScreen({ kind: 'sessions', access, back: shell }),
+        void open(
+          async () => ({
+            kind: 'sessions',
+            access: await sessionAccess(shell),
+            back: shell,
+          }),
+          { shape: 'list', tab: 'today' },
         )
       },
     }
@@ -3155,7 +3154,15 @@ function Finder() {
                   .map((p) => p.person)
                   .join(','),
               }
-              const updated = { ...screen, viewers, chooser }
+              const updated = {
+                ...screen,
+                viewers,
+                chooser,
+                fromSession:
+                  chooser.person === screen.chooser.person
+                    ? screen.fromSession
+                    : undefined,
+              }
               if (filters && filters.grupo !== search?.filters?.grupo)
                 discoverFilms(updated, filters)
               else setScreen(updated)
@@ -3295,11 +3302,12 @@ function PlaybackResponse({
 
 /** Use the signed-in phone account or the selected Casa profile. */
 async function sessionAccess(shelf: ShelfScreen): Promise<SessionAccess> {
-  const personal =
-    !device.television && (await account.signedIn().catch(() => false))
-  return personal
-    ? personalSessions(account, client)
-    : casaSessions(client, shelf.chooser.person)
+  return viewerSessions(
+    account,
+    client,
+    shelf.chooser.person,
+    device.television ? undefined : liveAccount,
+  )
 }
 
 /** When a kept page was saved, while the server does not answer; a newer

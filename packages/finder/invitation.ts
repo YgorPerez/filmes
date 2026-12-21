@@ -1,18 +1,33 @@
-import type { SessionCard, SharedVote } from './session-view.ts'
+import type { SessionVote, SharedVote } from './session-view.ts'
+
+export type LinkFilm<Card = { poster: string | null; year: number | null }> = {
+  position: number
+  id: string
+  title: string
+  new: boolean
+  card: Card | null
+  mine: SessionVote | null
+  /** Who nominated it (#506), by name, "você" for the chosen Presente
+   * (#935), and whether she is among them; absent when nobody did. */
+  nomination?: { by: string[]; yours: boolean; notMoods?: string }
+}
+
+export const personalLinkHint =
+  'Para contar como foi, abra seu link pessoal de Como foi.'
 
 // The signed URL is the guest's only credential. Keep it in memory, apart
 // from both the Casa and the phone's personal account.
 export type Invitation = {
   path: string
-  step: string
+  step: InvitationStep
   names: { person: string; name: string }[]
   selected?: string
   guest?: boolean
-  films: SessionCard[]
+  films: LinkFilm[]
   version: number
   confirmed?: string
   film?: string
-  saved?: boolean
+  rating?: number | null
   tutorial?: boolean
   questions?: {
     answered: number
@@ -34,15 +49,32 @@ export type GuestResponse =
   | { view: Invitation }
   | { error: string; expired?: boolean }
 
-const pages = new Set([
-  '/participar',
-  '/participar/votar',
-  '/participar/perguntas',
-  '/participar/indicar',
-  '/participar/importar',
-])
+export const steps = [
+  '',
+  '/votar',
+  '/perguntas',
+  '/indicar',
+  '/importar',
+] as const
+export type InvitationStep = (typeof steps)[number]
+export function stepOf(path: string) {
+  return steps.find((step) => '/participar' + step === path.split('?')[0]) ?? ''
+}
+
+export function reactionSearch(path: string) {
+  const match =
+    /^\/como-foi\/([\w.-]{1,120})\/([\w-]{1,120})\/?\?chave=(\d{8}\.[\w-]{43})$/u.exec(
+      path,
+    )
+  return match
+    ? { session: match[1]!, person: match[2]!, chave: match[3]! }
+    : null
+}
+
+const pages = new Set(steps.map((step) => '/participar' + step))
 
 export function invitationPath(value: string) {
+  if (reactionSearch(value)) return value
   const [raw, query] = value.split('?')
   const page = raw?.replace(/\/$/, '')
   if (
@@ -76,7 +108,11 @@ export function invitationPath(value: string) {
   return page + '?' + kept
 }
 
-export function invitationStep(path: string, step: string, person?: string) {
+export function invitationStep(
+  path: string,
+  step: InvitationStep,
+  person?: string,
+) {
   const [, query] = path.split('?')
   const params = new URLSearchParams(query)
   if (person !== undefined) params.set('presente', person)
@@ -85,7 +121,7 @@ export function invitationStep(path: string, step: string, person?: string) {
 }
 
 export function readInvitation(url: string) {
-  return url.startsWith('finder://participar')
+  return url.startsWith('finder://')
     ? invitationPath(url.slice('finder:/'.length))
     : null
 }

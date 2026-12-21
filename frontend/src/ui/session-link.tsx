@@ -1,3 +1,4 @@
+import { personalLinkHint } from '@filmes/finder/invitation'
 import {
   useId,
   useState,
@@ -16,8 +17,7 @@ import type { Missing } from './billboard-lines'
 import { buttonVariants } from './session-actions'
 import { SESSIONS, TONIGHT } from './billboard-lines'
 import type { SessionLinkView, LinkPerson } from '#/platform/session-link'
-import { RatingScale } from './rating-scale'
-import { AppLink, Button } from './ds/button'
+import { AppLink } from './ds/button'
 import { tonightSubmit } from '#/content/session-mutations'
 import { MutationForm, ValidatedForm, useHydrated } from './post-form'
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
@@ -1342,61 +1342,6 @@ function Instead({ view }: { view: SessionLinkView }) {
   return <p className="text-fg-2">{TONIGHT.ownerConfirms(view.owner)}</p>
 }
 
-function GuestFeedback({ film, name }: { film: string; name: string }) {
-  const [step, show] = useState<
-    'closed' | 'ready' | 'saving' | 'saved' | 'failed'
-  >('closed')
-  async function submit(rating: number) {
-    show('saving')
-    try {
-      const response = await fetch('/api/tv/convite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          path: window.location.pathname + window.location.search,
-          action: 'tell',
-          film,
-          rating,
-        }),
-      })
-      if (!response.ok) return show('failed')
-      const result = (await response.json()) as { view?: { saved?: boolean } }
-      show(result.view?.saved ? 'saved' : 'failed')
-    } catch {
-      show('failed')
-    }
-  }
-  if (step === 'closed')
-    return (
-      <Button variant="secondary" onClick={() => show('ready')}>
-        Contar como foi
-      </Button>
-    )
-  if (step === 'saved' || step === 'saving')
-    return (
-      <p role="status">
-        {step === 'saved' ? 'Resposta gravada.' : 'Gravando…'}
-      </p>
-    )
-  return (
-    <section className="grid gap-sm">
-      <p>{name}, qual é a sua nota?</p>
-      {step === 'failed' && (
-        <p role="alert">
-          Não deu para gravar. Confira o convite e tente de novo.
-        </p>
-      )}
-      <RatingScale
-        label={'Nota de ' + name}
-        onRate={(rating) => void submit(rating)}
-      />
-      <Button variant="quiet" onClick={() => show('closed')}>
-        Agora não
-      </Button>
-    </section>
-  )
-}
-
 /** Todos toparam and Hoje é este share a card when they name the same film. */
 function LinkTonight({ view }: { view: SessionLinkView }) {
   const film = view.films.find((f) => f.id === view.allYes?.[0])
@@ -1406,7 +1351,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
   return (
     <>
       {tonight?.confirmed && view.selected && !view.selected.owner && (
-        <GuestFeedback film={tonight.film} name={view.selected.name} />
+        <p>{personalLinkHint}</p>
       )}
       {allYes && !same && (
         <SessionAllYes

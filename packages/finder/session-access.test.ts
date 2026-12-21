@@ -2,9 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { guideFields } from './request-guide.ts'
 import { votingTransition } from './session-view.ts'
-import { finderClient } from './client.ts'
+import { finderClient, pinAttempt } from './client.ts'
 import { personalClient } from './personal.ts'
 import {
+  viewerSessions,
   afterFilm,
   readSessionScreen,
   askHint,
@@ -12,6 +13,48 @@ import {
   personalSessions,
   sessionDay,
 } from './session-access.ts'
+
+void test('canceling a PIN or choosing again discards a late profile unlock', async () => {
+  const attempt = pinAttempt('iara')
+  const { calls, request } = recorder(() => ({ ok: true }))
+  const client = finderClient(request)
+  const pending = attempt.submit(
+    client.unlock,
+    '1234',
+    () => {
+      void casaSessions(client, 'iara').sessions()
+    },
+    () => assert.fail('canceled'),
+  )
+  attempt.cancel()
+  await pending
+  assert.equal(calls.length, 1)
+})
+
+void test('a paired phone follows the unlocked chooser on reads and writes, including a return to the account', async () => {
+  const { request, calls } = recorder(({ body }) =>
+    body?.path === 'perfil'
+      ? { profile: { handle: 'bruno' }, lists: [] }
+      : { same: true, ok: true, film: 'tt1' },
+  )
+  const account = personalClient(request)
+  const select = (person: string) =>
+    viewerSessions(account, finderClient(request), person, account)
+  const other = await select('iara')
+  await other.read('s1')
+  await other.response('s1')
+  await other.tell('s1', { film: 'tt1', rating: 8, reports: [] })
+  assert.deepEqual(
+    calls.slice(1).map(({ action, body }) => [action, body?.person]),
+    [
+      ['sessao-ler', 'iara'],
+      ['sessao-contar', 'iara'],
+      ['sessao-contar', 'iara'],
+    ],
+  )
+  assert.equal((await select('bruno')).personal, true)
+  assert.equal((await select('iara')).personal, false)
+})
 
 void test('the Casa reopens and submits Como foi as the chosen profile', async () => {
   const { request, calls } = recorder(() => ({

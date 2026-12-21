@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { guestIntent } from './handoff.ts'
 import {
+  steps,
   guestSession,
   invitationStep,
   invitationPath,
@@ -10,9 +11,9 @@ import {
 } from './invitation.ts'
 
 const base = '/participar?sessao=2026-11-20-noite&chave=' + 'a'.repeat(43)
-const view = { path: base, step: '', names: [], version: 1, films: [] }
+const view = { path: base, step: '' as const, names: [], version: 1, films: [] }
 void test('a Link keeps exactly the invited step and person across the Android handoff', () => {
-  for (const step of ['', '/indicar', '/votar', '/perguntas', '/importar']) {
+  for (const step of steps) {
     const path = invitationStep(base, step, 'teo')
     const target = guestIntent('https://finder.temestudo.cloud' + path)
     assert.equal(
@@ -33,6 +34,14 @@ void test('a Link keeps exactly the invited step and person across the Android h
   assert.equal(invitationPath(base.replace('participar', 'sessoes')), null)
   assert.equal(invitationPath(base + '&presente=%ZZ'), null)
   assert.equal(invitationPath(base + '&redirect=/admin'), base)
+})
+
+void test('a Como foi handoff keeps the dated grant separate from selectable Link identities', () => {
+  const path = '/como-foi/noite/iara?chave=20261221.' + 'b'.repeat(43)
+  assert.equal(readInvitation('finder:/' + path), path)
+  assert.equal(readInvitation('finder:/' + path + '&presente=teo'), null)
+  assert.equal(readInvitation('finder:/' + path.replace('20261221.', '')), null)
+  assert.equal(invitationPath(path.replace('/iara?', '/iara/enviar?')), null)
 })
 
 void test('leaving a guest session forgets the grant, ignores late results and never signs the Casa out', async () => {
