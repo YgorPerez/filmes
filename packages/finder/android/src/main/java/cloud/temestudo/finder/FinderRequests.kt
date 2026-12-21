@@ -47,7 +47,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action == "start") proof = null
         body.put("proof", proof)
         if (action == "exit") proof = null
-        val (status, data) = send("administrar", token, token, body.toString())
+        val (status, data) = send("administrar", token, if (action == "exportar") store.bearer(token) else token, body.toString())
         if (status !in 200..299) return status to ""
         val result = JSONObject(data)
         val next = result.remove("proof")

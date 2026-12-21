@@ -4,6 +4,7 @@ import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
 import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
+  exportRatings,
   block,
   filmPage,
   personRate,
@@ -85,6 +86,78 @@ async function signedIn(
   })
   return { engine, account, ask, bearer }
 }
+
+test('CSV lets Ana export IMDb ratings for herself only', async () => {
+  const { bearer, engine, account } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const asAna = (person: string) =>
+    personalRequest(
+      new Request(tvOrigin + '/api/pessoal/exportar', {
+        ...bearer('ana'),
+        method: 'POST',
+        body: JSON.stringify({ person, format: 'imdb' }),
+      }),
+      'exportar',
+      {
+        engine,
+        cursorKey: randomBytes(32),
+        reads: requestLimit({ max: 10, windowMs: 60000, waitMs: 60000 }),
+        verify: async (token) => ({
+          token,
+          clientId: 'client',
+          scopes: ['finder'],
+          extra: {
+            account: ana.account,
+            owner: {
+              ...tvOwner,
+              person: ana.owner,
+              name: 'Ana',
+              email: 'ana@example.org',
+            },
+          },
+        }),
+      },
+    )
+  expect((await asAna('bruno')).status).toBe(403)
+  const second = await asAna(ana.owner)
+  expect(second.status).toBe(200)
+  const ratings = await engine.run(exportRatings(ana.owner, 'imdb'), ana)
+  if (ratings.exitCode !== 0) throw new Error('missing Ana fixture')
+  expect(ratings.output.content).toContain('tt9000101')
+  expect(await second.json()).toEqual({
+    person: ana.owner,
+    format: 'imdb',
+    content: ratings.output.content,
+  })
+})
+
+test('CSV validates the profile and format and returns each export without caching', async () => {
+  const { ask, bearer, engine } = await signedIn(useFixture())
+  const download = (person: string, format: string) =>
+    ask('exportar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: JSON.stringify({ person, format }),
+    })
+  expect((await download('iara', 'imdb')).status).toBe(403)
+  expect((await download('bruno', 'zip')).status).toBe(400)
+  for (const format of [
+    'imdb',
+    'letterboxd',
+    'letterboxd-watchlist',
+  ] as const) {
+    const file = await download('bruno', format)
+    expect(file.status).toBe(200)
+    expect(file.headers.get('cache-control')).toContain('no-store')
+    const expected = await engine.run(exportRatings('bruno', format))
+    if (expected.exitCode !== 0) throw new Error('missing fixture')
+    expect(await file.json()).toEqual({
+      person: 'bruno',
+      format,
+      content: expected.output.content,
+    })
+  }
+})
 
 test('Entrada pessoal: only a live finder token opens her screens; a cookie, an MCP token or another verb do not (#2102)', async () => {
   const { ask, bearer } = await signedIn(useFixture())

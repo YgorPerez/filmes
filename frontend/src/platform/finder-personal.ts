@@ -41,6 +41,7 @@ import {
   sessionAction,
   SESSION_READERS,
 } from './finder-sessions'
+import { personCsv } from '../../server/person-csv'
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
@@ -276,6 +277,7 @@ export async function personalRequest(
     action !== 'importar' &&
     action !== 'editar' &&
     action !== 'marcar' &&
+    action !== 'exportar' &&
     action !== 'aparencia' &&
     action !== 'autorizar-perfil' &&
     action !== SITE
@@ -303,6 +305,13 @@ export async function personalRequest(
               deps.editLock ?? serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
           },
         ),
+      )
+    if (action === 'exportar')
+      return personCsv(
+        as,
+        signed.account,
+        signed.owner.person,
+        await request.json().catch(() => null),
       )
     if (action === 'marcar')
       return changeProgress(request, as, signed, cursorKey)

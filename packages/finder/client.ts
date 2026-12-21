@@ -744,6 +744,7 @@ export function screenNavigation() {
 
 // Android can report Back, a state change and the deadline together.
 export function administrationExit(exit: () => void, pending = false) {
+  let picking = false
   let ended = false
   const leave = () => {
     if (!ended) {
@@ -761,7 +762,11 @@ export function administrationExit(exit: () => void, pending = false) {
     back: leave,
     timeout: leave,
     state(this: void, state: string) {
-      if (!pending && state !== 'active') leave()
+      if (state === 'active') picking = false
+      else if (!pending && !picking) leave()
+    },
+    picker(this: void, open: boolean) {
+      picking = open
     },
   }
 }
