@@ -1177,6 +1177,7 @@ function useSource(
     language?: string,
   ) {
     remember(language)
+    engine.activate(chosen.url)
     setMaxResolution(quality)
     // The play says what it switched on its own (#2052, #2092).
     const skipped = tried.current + (chosen.skipped ?? 0)
@@ -1408,29 +1409,38 @@ function useSource(
     if (requestedAudio && source) {
       // The new element is silent until it can play. Capture the viewing
       // position only then, as the old element can still be advancing.
+      const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
+      function clear() {
+        window.clearTimeout(timeout)
+        setReplacement(undefined)
+        work.signal.removeEventListener('abort', cancel)
+      }
+      function cancel() {
+        clear()
+        engine.activate(source?.url)
+      }
       function check(video?: HTMLVideoElement) {
         if (version !== revision.current) return
         revision.current++
-        setReplacement(undefined)
         const audio = (video as { audioTracks?: Tracks } | undefined)
           ?.audioTracks
-        if (!video || video.error)
-          setFailure({
-            mediaFailed: false,
-            message: 'Não foi possível abrir esta fonte.',
-          })
-        else if (audio?.length && !preferred(Array.from(audio), requestedAudio!))
-          setFailure({
-            mediaFailed: false,
-            message: 'Esta fonte não tem o áudio escolhido.',
-          })
-        else show(chosen, quality, false, requestedAudio)
+        const message =
+          !video || video.error
+            ? 'Não foi possível abrir esta fonte.'
+            : audio?.length && !preferred(Array.from(audio), requestedAudio!)
+              ? 'Esta fonte não tem o áudio escolhido.'
+              : undefined
+        if (message) {
+          cancel()
+          setFailure({ mediaFailed: false, message })
+        } else {
+          clear()
+          show(chosen, quality, false, requestedAudio)
+        }
         setPending(false)
       }
       setReplacement({ source: chosen, check })
-      work.signal.addEventListener('abort', () => setReplacement(undefined), {
-        once: true,
-      })
+      work.signal.addEventListener('abort', cancel)
       return
     }
     await resume(chosen, quality, version)
@@ -1523,13 +1533,12 @@ function useSource(
  * an engine installed meanwhile is found. */
 function useEngineService() {
   const service = useRef<Promise<LocalService | null>>(null)
-  const opened = useRef<{ local: LocalService; source: LocalSource }>(null)
+  const opened = useRef(new Map<string, () => void>())
   useEffect(() => {
     // Leaving the page unmounts nothing: the engine is told on the way out.
     function close() {
-      if (opened.current)
-        closeLocal(opened.current.local, opened.current.source)
-      opened.current = null
+      for (const close of opened.current.values()) close()
+      opened.current.clear()
     }
     window.addEventListener('pagehide', close)
     return () => {
@@ -1558,11 +1567,18 @@ function useEngineService() {
       closeLocal(local, source)
       signal.throwIfAborted()
     }
-    if (opened.current) closeLocal(opened.current.local, opened.current.source)
-    opened.current = { local, source }
+    // Keep the playing torrent or remux open until the replacement is usable.
+    opened.current.set(url, () => closeLocal(local, source))
     return url
   }
-  return { find, open }
+  function activate(url?: string) {
+    for (const [other, close] of opened.current)
+      if (other !== url) {
+        close()
+        opened.current.delete(other)
+      }
+  }
+  return { find, open, activate }
 }
 
 type Advance = {
@@ -1797,7 +1813,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       })
     }
   }
-  return { resolve }
+  return { resolve, activate: engine.activate }
 }
 
 /** How long the player waits before asking the Motor again for the frames

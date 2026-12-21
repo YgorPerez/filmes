@@ -1864,6 +1864,8 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
   )
 }
 
+// During preload only the media resource is connected. Promotion changes
+// the ref, letting useVideo catch up with metadata on that same element.
 function preload() {
   return undefined
 }
@@ -1951,7 +1953,7 @@ function useSwitchNotice(source: Source, loading: boolean) {
     })
   const key = source.next + ' ' + source.url
   const [seen, setSeen] = useState(key)
-  // Each source mounts the player anew (film-watch keys it by its number):
+  // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
     source.replaced || source.skipped || source.chosen ? sourceNotice() : null,

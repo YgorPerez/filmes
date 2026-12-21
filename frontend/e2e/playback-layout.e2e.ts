@@ -168,7 +168,9 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
     name: /Outras fontes com áudio em Alemão/,
   })
   await german.click()
-  await expect(page.getByText(/^Fonte 2 .*não tem o áudio escolhido/)).toBeVisible()
+  await expect(
+    page.getByText(/^Fonte 2 .*não tem o áudio escolhido/),
+  ).toBeVisible()
   await expect(video).toHaveAttribute('data-original', 'yes')
   await expect(video).toHaveJSProperty('paused', false)
   await snap(page, info, 'episode-audio-missing', video.locator('..'))
@@ -197,4 +199,88 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
         ).audioTracks[1]?.enabled,
     ),
   ).toBe(true)
+})
+
+test('a paused film keeps subtitles off across a broken file and a new audio choice @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  let broken = true
+  const delayed = Promise.withResolvers<void>()
+  const waiting = Promise.withResolvers<void>()
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const data = (await response.json()) as { next: number; url: string }
+    const { requestedAudio } = route.request().postDataJSON() as {
+      requestedAudio?: string
+    }
+    if (!broken && requestedAudio === 'de') {
+      waiting.resolve()
+      await delayed.promise
+    }
+    await route.fulfill({
+      response,
+      json: {
+        ...data,
+        url:
+          data.next === 2 && broken
+            ? 'data:video/webm,broken'
+            : requestedAudio
+              ? data.url + '#' + requestedAudio
+              : data.url,
+        sources: [1, 2],
+        sourceDetails: [
+          { next: 1, audio: ['en'] },
+          { next: 2, audio: ['de', 'fr'] },
+        ],
+      },
+    })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.pause()
+    v.currentTime = 32
+    v.dataset.original = 'yes'
+    v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
+  })
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await page.getByRole('radio', { name: 'Sem legendas' }).click()
+  await expect.poll(() => shownSubtitle(video)).toBeUndefined()
+  const german = page.getByRole('radio', {
+    name: /Outras fontes com áudio em Alemão/,
+  })
+  await german.click()
+  await expect(
+    page.getByRole('group', { name: 'Áudio', exact: true }).getByRole('alert'),
+  ).toContainText('Não foi possível abrir esta fonte')
+  await expect(video).toHaveAttribute('data-original', 'yes')
+  broken = false
+
+  try {
+    await german.click()
+    await waiting.promise
+    await expect(german).toBeChecked()
+    await page
+      .getByRole('radio', { name: /Outras fontes com áudio em Francês/ })
+      .click()
+  } finally {
+    delayed.resolve()
+  }
+  await expect(video).not.toHaveAttribute('data-original', 'yes')
+  await expect(video).toHaveJSProperty('paused', true)
+  await expect(video).toHaveAttribute('src', /#fr$/)
+  await expect(video).toHaveJSProperty('currentTime', 32)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
 })
