@@ -390,7 +390,7 @@ function useAudioGroup(
         : undefined,
     value:
       player.pending && player.selectedSource
-        ? String(player.selectedSource)
+        ? (player.selectedLanguage ?? String(player.selectedSource))
         : 'current',
     choices: [
       {
@@ -398,17 +398,19 @@ function useAudioGroup(
         label: current ?? options[0]?.label ?? 'Áudio desta fonte',
       },
       ...others.map((other) => ({
-        value: String(other.next),
+        value: other.language,
         label: other.label,
         note:
-          player.selectedSource === other.next && player.pending
+          player.selectedLanguage === other.language && player.pending
             ? 'Abrindo ' + other.summary
             : other.summary,
       })),
     ],
     empty: '',
     choose(value) {
-      if (value !== 'current') void player.chooseSource(Number(value))
+      const other = others.find((item) => item.language === value)
+      if (other) void player.chooseSource(other.next, other.language)
+      else if (player.pending) player.stopRecovery(false)
     },
   }
 }
@@ -697,7 +699,7 @@ function Panel(props: PanelProps) {
     <PlayerPanel
       title={PANEL_TITLES[kind]}
       groups={{ tracks, speed: [speed], details: [] }[kind]}
-      busy={player.pending}
+      busy={player.pending && !player.selectedLanguage}
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     />
@@ -1480,9 +1482,11 @@ function Media({
     player.cacheScope,
     Boolean(source.local && !source.file),
   )
+  const preview =
+    player.replacement?.source === source ? player.replacement : undefined
   const media = {
     className: 'absolute inset-0 size-full bg-subtitle-edge ' + picture,
-    'aria-label': label,
+    'aria-label': preview ? undefined : label,
     // The cues are drawn by `SubtitleCues`, in the Aparência da legenda.
     'data-own-cues': '',
     playsInline: true,
@@ -1492,28 +1496,39 @@ function Media({
     src: hls ? source.url : undefined,
     ref: hls ? attach : committed,
     fallback: null,
-    onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
-      player.loaded(event.currentTarget),
-    onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
-      player.track(event.currentTarget),
-    onPlay: player.started,
-    onPlaying: player.recovered,
-    onPause: (event: { currentTarget: HTMLVideoElement }) =>
-      player.save(event.currentTarget),
-    onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
-      if (event.currentTarget.paused) player.save(event.currentTarget)
-    },
-    onEnded: (event: { currentTarget: HTMLVideoElement }) =>
-      player.end(event.currentTarget),
-    onSeeking: player.seeking,
-    onError: () => void player.play(source.next, true),
   }
+  const props = preview
+    ? {
+        ...media,
+        preload: 'auto' as const,
+        onCanPlay: (event: { currentTarget: HTMLVideoElement }) =>
+          preview.check(event.currentTarget),
+        onError: () => preview.check(),
+      }
+    : {
+        ...media,
+        onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
+          player.loaded(event.currentTarget),
+        onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
+          player.track(event.currentTarget),
+        onPlay: player.started,
+        onPlaying: player.recovered,
+        onPause: (event: { currentTarget: HTMLVideoElement }) =>
+          player.save(event.currentTarget),
+        onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
+          if (event.currentTarget.paused) player.save(event.currentTarget)
+        },
+        onEnded: (event: { currentTarget: HTMLVideoElement }) =>
+          player.end(event.currentTarget),
+        onSeeking: player.seeking,
+        onError: () => void player.play(source.next, true),
+      }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...media} />
+      <HlsJsVideo {...props} />
     </Suspense>
   ) : (
-    <Video {...media} />
+    <Video {...props} />
   )
 }
 
@@ -1836,9 +1851,13 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
   )
 }
 
+function preload() {
+  return undefined
+}
 function Skin(props: Props) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
+  const preview = player.replacement?.source === source
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const styled = useStyledChoice(video, source, props.profile)
@@ -1846,47 +1865,58 @@ function Skin(props: Props) {
   const step = useLoading(video)
   const playing = usePlaying(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
-  useEffect(() => reveal(frame), [frame])
+  useEffect(() => {
+    if (!preview) reveal(frame)
+  }, [frame, preview])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
       <Player>
         <Container
           ref={setFrame}
-          data-player
+          hidden={preview}
+          data-player={preview ? undefined : true}
           data-dim={playing || undefined}
           data-theme="dark"
           className={frameClass}
         >
-          <Media {...props} picture={picture.value} attach={ref} />
-          <Subtitles
-            video={video}
-            frame={frame}
-            subtitle={styled.styled[styled.chosen ?? -1]}
-            delay={player.subtitleDelay.value}
-            look={look}
-          />
-          <GoogleCast />
-          <Loading
-            player={player}
-            episode={props.episode}
-            local={Boolean(source.local)}
-            // A source swapped on its own, or a start over that saves
-            // nothing, is said before the step (#2092).
-            step={step && (source.note ? source.note + ' · ' + step : step)}
-            details={details}
-          />
-          <PlaybackControls
-            picture={picture}
+          <Media
             {...props}
-            frame={frame}
-            video={video}
-            styled={styled}
-            look={look}
-            tell={notice.tell}
+            picture={picture.value}
+            attach={preview ? preload : ref}
           />
-          <SwitchNotice text={notice.text} />
-          <Shortcuts />
-          <StatusAnnouncer />
+          {!preview && (
+            <>
+              <Subtitles
+                video={video}
+                frame={frame}
+                subtitle={styled.styled[styled.chosen ?? -1]}
+                delay={player.subtitleDelay.value}
+                look={look}
+              />
+              <GoogleCast />
+              <Loading
+                player={player}
+                episode={props.episode}
+                local={Boolean(source.local)}
+                // A source swapped on its own, or a start over that saves
+                // nothing, is said before the step (#2092).
+                step={step && (source.note ? source.note + ' · ' + step : step)}
+                details={details}
+              />
+              <PlaybackControls
+                picture={picture}
+                {...props}
+                frame={frame}
+                video={video}
+                styled={styled}
+                look={look}
+                tell={notice.tell}
+              />
+              <SwitchNotice text={notice.text} />
+              <Shortcuts />
+              <StatusAnnouncer />
+            </>
+          )}
         </Container>
       </Player>
     </I18nProvider>
@@ -2050,7 +2080,14 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source, details } = props
-  if (source) return <Skin {...props} source={source} />
+  if (source) {
+    const replacement = props.player.replacement
+    return (replacement ? [source, replacement.source] : [source]).map(
+      (item) => (
+        <Skin key={item.fileId ?? item.next} {...props} source={item} />
+      ),
+    )
+  }
   return (
     <div ref={reveal} data-theme="dark" className={frameClass}>
       <Loading

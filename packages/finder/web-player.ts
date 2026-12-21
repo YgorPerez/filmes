@@ -1100,12 +1100,17 @@ type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 function useSource(
   props: FilmPlayerProps,
   checkpoint: { restore: () => Promise<void>; startOver: () => void },
-  remember: () => void,
+  remember: (language?: string) => void,
 ) {
   const { restore, startOver } = checkpoint
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
+  const [replacement, setReplacement] = useState<{
+    source: Source
+    check: (video?: HTMLVideoElement) => void
+  }>()
+  const [selectedLanguage, setSelectedLanguage] = useState<string>()
   const [selectedSource, setSelectedSource] = useState<number>()
   const [maxResolution, setMaxResolution] = useState(
     props.profile.maxResolution,
@@ -1153,8 +1158,13 @@ function useSource(
   }
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<{ chosen: Source; quality: number }>(undefined)
-  function show(chosen: Source, quality: number, fromStart = false) {
-    remember()
+  function show(
+    chosen: Source,
+    quality: number,
+    fromStart = false,
+    language?: string,
+  ) {
+    remember(language)
     setMaxResolution(quality)
     // The play says what it switched on its own (#2052, #2092).
     const skipped = tried.current + (chosen.skipped ?? 0)
@@ -1190,8 +1200,10 @@ function useSource(
     quality = maxResolution,
     trigger: 'silent' | 'stalled' | 'error' = 'error',
     manual = false,
+    language?: string,
   ) {
     if (pending || (mediaFailed && failure?.mediaFailed)) return
+    setSelectedLanguage(language)
     setSelectedSource(manual ? from + 1 : undefined)
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
@@ -1305,6 +1317,34 @@ function useSource(
     stalled.current = 0
     setRecovering('')
     for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
+    if (language && source) {
+      // The new element is silent until it can play. Capture the viewing
+      // position only then, as the old element can still be advancing.
+      function check(video?: HTMLVideoElement) {
+        if (version !== revision.current) return
+        revision.current++
+        setReplacement(undefined)
+        const audio = (video as { audioTracks?: Tracks } | undefined)
+          ?.audioTracks
+        if (!video || video.error)
+          setFailure({
+            mediaFailed: false,
+            message: 'Não foi possível abrir esta fonte.',
+          })
+        else if (audio?.length && !preferred(Array.from(audio), language!))
+          setFailure({
+            mediaFailed: false,
+            message: 'Esta fonte não tem o áudio escolhido.',
+          })
+        else show(chosen, quality, false, language)
+        setPending(false)
+      }
+      setReplacement({ source: chosen, check })
+      work.signal.addEventListener('abort', () => setReplacement(undefined), {
+        once: true,
+      })
+      return
+    }
     await resume(chosen, quality, version)
     if (version === revision.current) setPending(false)
   }
@@ -1369,12 +1409,14 @@ function useSource(
   return {
     diagnostics: trace.read,
     selectedSource,
+    selectedLanguage,
+    replacement,
     source,
     pending,
     failure,
     play,
-    chooseSource: (next: number) =>
-      play(next - 1, false, maxResolution, undefined, true),
+    chooseSource: (next: number, language?: string) =>
+      play(next - 1, false, maxResolution, undefined, true, language),
     settle,
     found,
     maxResolution,
@@ -1769,12 +1811,16 @@ export function usePlayer(
   )
   const resume = useRef(true)
   const { profile } = props
-  const controls = useSource(props, checkpoint, () => {
+  const controls = useSource(props, checkpoint, (language) => {
     const video = current.current
     if (video?.readyState && !video.error) {
       rememberPosition(video)
       resume.current = !video.paused
       rememberTracks(video, selection.current)
+      if (language) {
+        selection.current.audio = language
+        video.pause()
+      }
     }
   })
   const { found, stalledVideo, ...shared } = controls

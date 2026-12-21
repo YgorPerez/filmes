@@ -105,3 +105,96 @@ test('a playing sheet keeps its video through the title URL and Back @layout', a
   await page.goBack()
   await expect(video).toHaveCount(0)
 })
+
+test('an episode keeps playing until a replacement offers the chosen audio @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    await route.fulfill({
+      response,
+      json: {
+        ...json,
+        sources: [1, 2],
+        sourceDetails: [
+          { next: 1, audio: ['en', 'hi'] },
+          { next: 2, audio: ['fr', 'de'] },
+        ],
+      },
+    })
+  })
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.currentTime = 15
+    v.dataset.original = 'yes'
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
+    const lists = new WeakMap()
+    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
+      get(this: HTMLVideoElement) {
+        if (this === v) return
+        if (!lists.has(this)) {
+          const tracks = ['en', document.body.dataset.language ?? 'fr'].map(
+            (language, index) => ({
+              id: language,
+              label: '',
+              language,
+              enabled: index === 0,
+            }),
+          )
+          lists.set(
+            this,
+            Object.assign(new EventTarget(), tracks, {
+              length: 2,
+              [Symbol.iterator]: Array.prototype[Symbol.iterator],
+              getTrackById: (id: string) => tracks.find((t) => t.id === id),
+            }),
+          )
+        }
+        return lists.get(this)
+      },
+    })
+  })
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  const german = page.getByRole('radio', {
+    name: /Outras fontes com áudio em Alemão/,
+  })
+  await german.click()
+  await expect(page.getByText(/^Fonte 2 .*não tem o áudio escolhido/)).toBeVisible()
+  await expect(video).toHaveAttribute('data-original', 'yes')
+  await expect(video).toHaveJSProperty('paused', false)
+  await snap(page, info, 'episode-audio-missing', video.locator('..'))
+  await page.evaluate(() => {
+    document.body.dataset.language = 'deu'
+  })
+  await german.click()
+  await expect(video).not.toHaveAttribute('data-original', 'yes')
+  await expect(page.locator('video')).toHaveCount(1)
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(15)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'Português', 'por')
+    v.addTextTrack('subtitles', 'English', 'en')
+  })
+  await expect.poll(() => shownSubtitle(video)).toBe('por')
+  expect(
+    await video.evaluate(
+      (v: HTMLVideoElement) =>
+        (
+          v as HTMLVideoElement & {
+            audioTracks: ArrayLike<{ enabled: boolean }>
+          }
+        ).audioTracks[1]?.enabled,
+    ),
+  ).toBe(true)
+})
