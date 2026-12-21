@@ -29,6 +29,11 @@ import {
 import { browserStorage, readMaxQuality } from './settings'
 import { Exhausted, raceSources } from './source-race'
 import {
+  browserContext,
+  outcomeAttempt,
+  type OutcomeAttempt,
+} from './playback-outcome'
+import {
   closeLocal,
   findLocalService,
   knownLocalService,
@@ -812,7 +817,8 @@ async function post(
     | 'legendas'
     | 'impressao'
     | 'aparencia'
-    | 'continuar',
+    | 'continuar'
+    | 'desfecho',
   data: object,
   trace?: ResolverTrace,
   signal?: AbortSignal,
@@ -1285,6 +1291,22 @@ function useSource(
   )
   const [trace] = useState(playbackTrace)
   const engine = useLocalEngine(props)
+  /** When this play began, and the file shown for it until it plays or
+   * fails: reported once to the anonymous aggregates (#2576). */
+  const began = useRef(0)
+  const attempt = useRef<OutcomeAttempt & { began: number }>(undefined)
+  function report(played: boolean) {
+    const shown = attempt.current
+    attempt.current = undefined
+    const context = browserContext()
+    if (!shown || !context) return
+    const { provider, route } = shown
+    const firstFrame = played
+      ? Math.round(performance.now() - shown.began)
+      : undefined
+    const outcome = { provider, route, context, played, firstFrame }
+    void post(props, 'desfecho', outcome).catch(() => undefined)
+  }
   /** Sources of this play that did not open in the browser (#2092). */
   const failedFiles = useRef(new Set<string>())
   const tried = useRef(0)
@@ -1366,6 +1388,10 @@ function useSource(
     language?: string,
   ) {
     remember(language, true)
+    if (attempt.current?.fileId !== chosen.fileId) {
+      const next = outcomeAttempt(chosen)
+      attempt.current = next && { ...next, began: began.current }
+    }
     engine.activate(chosen.url)
     setMaxResolution(quality)
     // The play says what it switched on its own (#2052, #2092).
@@ -1398,6 +1424,8 @@ function useSource(
   }
   function mediaFailure(trigger: 'silent' | 'stalled' | 'error') {
     trace.media(trigger)
+    if (attempt.current && attempt.current.fileId === source?.fileId)
+      report(false)
     if (source?.fileId) failedFiles.current.add(source.fileId)
     if (source?.linkId && !links.current.includes(source.linkId))
       links.current.push(source.linkId)
@@ -1418,6 +1446,7 @@ function useSource(
       return
     setVlc(undefined)
     setEndSearch(undefined)
+    began.current = performance.now()
     if (mode !== 'others') setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
@@ -2038,6 +2067,7 @@ function useSource(
     stopRecovery,
     recovered: () => {
       if (!pending) setRecovering('')
+      if (attempt.current?.fileId === source?.fileId) report(true)
     },
   }
 }
@@ -2168,9 +2198,11 @@ function useLocalEngine(props: FilmPlayerProps) {
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
   const [capabilities] = useState(browserCapabilities)
+  const [context] = useState(browserContext)
   const options = (maxResolution: number) => ({
     sources: true,
     capabilities,
+    context,
     audio: props.profile.preferredAudioLanguage,
     maxResolution,
     successor: props.episode ? true : undefined,
