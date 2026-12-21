@@ -64,7 +64,7 @@ function button(title: string, press: () => void, preferred = false) {
  * address stays on screen for a TV without one. */
 function site({ label: title, url }: { label: string; url: string }) {
   return (
-    <View key={url} style={{ gap: 4 }}>
+    <View key={url} className="gap-1">
       {button(title, () => {
         Linking.openURL(url).catch(() => undefined)
       })}
@@ -383,7 +383,7 @@ export function Manage({
       {data &&
         ('person' in data ? (
           'keeper' in data ? (
-            <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 16 }}>
+            <View pointerEvents={busy ? 'none' : 'auto'} className="gap-4">
               <Text className={heading}>PIN de {data.name}</Text>
               <Text className={body}>
                 Conta confirmada por @{data.keeper}. Você pode alterar apenas o
@@ -398,7 +398,7 @@ export function Manage({
             </View>
           ) : (
             <View
-              style={{ gap: 24 }}
+              className="gap-6"
               pointerEvents={busy ? 'none' : 'auto'}
               accessibilityState={{ busy }}
             >
@@ -512,7 +512,7 @@ function Settings({
   const [chosen, setChosen] = useState(data.chosen)
   function fold(title: string, children: ReactNode) {
     return (
-      <View style={{ gap: 10 }}>
+      <View className="gap-2.5">
         <Choice
           selected={section === title}
           onPress={() => setSection(section === title ? '' : title)}

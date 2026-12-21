@@ -1,6 +1,8 @@
+import { fileResult } from './transfer'
+import { button } from './file-button'
 import { useEffect, useState } from 'react'
 import { Linking, NativeModules, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { label } from './access'
 import { body } from './cinema'
 
 const device: {
@@ -46,7 +48,7 @@ function summary(counts: Counts) {
 }
 export function Details({ report, done }: { report: Report; done: boolean }) {
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       <Text className={label}>
         {done ? 'Restauração concluída' : 'Prévia do ZIP de @' + report.from}
       </Text>
@@ -68,8 +70,9 @@ export function Details({ report, done }: { report: Report; done: boolean }) {
   )
 }
 
-function outcome(result: string) {
-  if (result.startsWith('saved:')) return 'ZIP salvo em ' + result.slice(6)
+function outcome(value: string) {
+  const { status: result, path } = fileResult(value)
+  if (result === 'saved') return 'ZIP salvo em ' + path
   if (result === 'cancelled') return 'Operação cancelada. Nada mudou.'
   if (result === 'invalid')
     return 'ZIP inválido. Escolha uma cópia do Finder de até 20 MB.'
@@ -180,11 +183,6 @@ export function AccountZip({
           : outcome(result),
       )
   }
-  const button = (title: string, press: () => void) => (
-    <Choice onPress={press}>
-      <Text className={label}>{title}</Text>
-    </Choice>
-  )
   const cancel = () =>
     void run('Cancelando…', async () => {
       if (step.kind === 'preview') await finish(step.preview, false)
@@ -195,7 +193,7 @@ export function AccountZip({
       }
     })
   return (
-    <View style={{ gap: 10 }}>
+    <View className="gap-2.5">
       {button(open ? 'Fechar backup' : 'Backup da Conta em ZIP', () => {
         if (!busy) {
           if (open) cancel()

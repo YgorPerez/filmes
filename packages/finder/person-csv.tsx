@@ -1,3 +1,4 @@
+import { fileResult } from './transfer'
 import { useState } from 'react'
 import { NativeModules, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -13,12 +14,10 @@ const device: {
   exportCsv(person: string, format: string, paired: boolean): Promise<string>
 } = NativeModules.FinderDevice
 
-function outcome(result: string) {
-  if (result.startsWith('saved:'))
-    return (
-      'CSV salvo. Em Arquivos, procure na pasta escolhida por ' +
-      result.slice(6)
-    )
+function outcome(value: string) {
+  const { status: result, path } = fileResult(value)
+  if (result === 'saved')
+    return 'CSV salvo. Em Arquivos, procure na pasta escolhida por ' + path
   if (result === 'cancelled')
     return 'Exportação cancelada. Nenhum dado foi enviado.'
   if (result === 'denied')
@@ -54,7 +53,7 @@ export function PersonCsv({
     setBusy(false)
   }
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       <Choice
         onPress={() => {
           if (!busy) {

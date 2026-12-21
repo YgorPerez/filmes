@@ -1,3 +1,4 @@
+import { button as action } from './file-button'
 import { useEffect, useState } from 'react'
 import { NativeModules, Text, TextInput, View } from 'react-native'
 import { Choice, label } from './access'
@@ -47,14 +48,6 @@ const sources: Record<string, string> = {
 }
 const itemName = (item: Item) =>
   item.name + (item.year ? ' (' + item.year + ')' : '')
-function action(text: string, press: () => void) {
-  return (
-    <Choice onPress={press}>
-      <Text className={label}>{text}</Text>
-    </Choice>
-  )
-}
-
 export function Mapping({
   columns,
   preview,
@@ -71,9 +64,9 @@ export function Mapping({
     title: string,
     options: Record<string, string>,
   ) => (
-    <View key={name} style={{ gap: 8 }}>
+    <View key={name} className="gap-2">
       <Text className={label}>{title}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         {Object.entries(options).map(([value, text]) => (
           <Choice
             key={value}

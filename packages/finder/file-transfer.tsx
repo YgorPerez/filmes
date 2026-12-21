@@ -1,6 +1,8 @@
+import { fileResult, type TransferKind, type TransferStage } from './transfer'
+import { button } from './file-button'
 import { useState, useEffect } from 'react'
 import { NativeModules, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { label } from './access'
 import { body } from './cinema'
 import { Details, type Report as ZipReport } from './account-zip'
 import { Mapping, Summary, type Report as ImportReport } from './import-screen'
@@ -16,7 +18,7 @@ const device: {
   ): Promise<string>
 } = NativeModules.FinderDevice
 
-const actions: Record<string, string> = {
+const actions: Record<TransferKind, string> = {
   import: 'Importar histórico e listas',
   imdb: 'Exportar Notas · CSV do IMDb',
   letterboxd: 'Exportar Diário · CSV do Letterboxd',
@@ -41,23 +43,16 @@ const messages: Record<string, string> = {
     'Não foi possível concluir. Confira o histórico ou a pasta antes de tentar novamente.',
 }
 type State = {
-  stage: string
+  stage: TransferStage
   phones?: { id: string; name: string }[]
   local?: boolean
-  kind: string
+  kind: TransferKind
   operation: string
   destination: string
   source: string
   original?: string
   columns?: string[]
   report?: ZipReport | ImportReport
-}
-function button(title: string, press: () => void) {
-  return (
-    <Choice key={title} onPress={press}>
-      <Text className={label}>{title}</Text>
-    </Choice>
-  )
 }
 type Props = {
   person: string
@@ -125,16 +120,14 @@ export function FileTransfer({ person, television, picker }: Props) {
   }
   async function save(state: State) {
     picker(true)
-    const result = await device.saveTransfer(
-      person,
-      state.kind,
-      state.operation,
+    const { status: outcome, path } = fileResult(
+      await device.saveTransfer(person, state.kind, state.operation),
     )
-    if (result === 'cancelled') return await send('cancel')
-    if (result === 'unavailable')
+    if (outcome === 'cancelled') return await send('cancel')
+    if (outcome === 'unavailable')
       throw Object.assign(new Error(), { code: 'picker' })
-    const saved = result.startsWith('saved:')
-    if (saved) location(result.slice(6))
+    const saved = outcome === 'saved'
+    if (saved) location(path)
     const resultState = { operation: state.operation, saved }
     remember(resultState)
     const current = await send('status')
@@ -183,7 +176,7 @@ export function FileTransfer({ person, television, picker }: Props) {
     )
   const terminal = done || stage === 'cancelled' || stage === 'failed'
   return (
-    <View style={{ gap: 10 }}>
+    <View className="gap-2.5">
       <Text className={label}>Arquivos de @{person} · Conta confirmada</Text>
       {view?.operation && (
         <Text className={body}>

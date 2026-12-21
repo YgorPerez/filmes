@@ -152,9 +152,7 @@ export function Library({
                 <Text
                   accessibilityLiveRegion="polite"
                   className={body}
-                  style={{
-                    color: failed ? theme.color.error : theme.color.markInk,
-                  }}
+                  style={failed ? { color: theme.color.error } : undefined}
                 >
                   {!progress
                     ? 'Baixado · Disponível sem internet'

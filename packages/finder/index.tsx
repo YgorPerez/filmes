@@ -1,6 +1,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
-import { leaveAccount, storageFailed } from './edit-feedback'
+import { PhoneInbox } from './phone-inbox'
+import { Disconnect } from './disconnect'
 import {
   showAction,
   chooseEpisode,
@@ -23,7 +24,8 @@ import {
   surface,
   canvas,
 } from './cinema'
-import { PairedDownload } from './paired-download'
+import { phoneDestination } from './send-to-phone'
+import { useEditSync } from './use-edit-sync'
 import { Casting } from './casting'
 import { Manage } from './manage'
 import {
@@ -86,7 +88,6 @@ import {
   afterViewing,
   updateLibrary,
   type DownloadEvent,
-  type Incoming,
   downloadReceiver,
   discoveryViewers,
   screenNavigation,
@@ -202,74 +203,6 @@ const request = pages.request
 const client = finderClient(request)
 
 const receiver = downloadReceiver(network)
-function PhoneInbox({
-  household,
-  person,
-  name,
-  open,
-  films,
-}: {
-  household: string
-  person: string
-  name: string
-  open?: () => void
-  films?: Download[]
-}) {
-  const [items, setItems] = useState<Incoming[]>([])
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let current = true
-    function read() {
-      void receiver
-        .read(household, person, films, () => current)
-        .then(
-          (result) => {
-            if (current) setItems(result)
-          },
-          () => {
-            if (current) setItems([])
-          },
-        )
-    }
-    read()
-    const timer = setInterval(read, 15000)
-    return () => {
-      current = false
-      clearInterval(timer)
-    }
-  }, [household, person, films])
-  async function accept(item: Incoming, cancel = false) {
-    try {
-      await receiver.accept(household, { person, name }, item, cancel)
-      setItems((previous) =>
-        previous.filter((entry) => entry.operation !== item.operation),
-      )
-      if (!cancel) open?.()
-    } catch {
-      setFailed(true)
-    }
-  }
-  if (!open || !items.length) return null
-  return (
-    <View>
-      <Text className={heading}>Pedidos para {name}</Text>
-      {failed && (
-        <Text className={body}>Confira a conexão e tente de novo.</Text>
-      )}
-      {items.map((item) => (
-        <View key={item.operation}>
-          <Choice onPress={() => void accept(item)}>
-            <Text className={label}>Baixar {item.title}</Text>
-          </Choice>
-          <Choice quiet onPress={() => void accept(item, true)}>
-            <Text className={label}>Cancelar pedido</Text>
-          </Choice>
-        </View>
-      ))}
-    </View>
-  )
-}
-
 const liveClient = finderClient((action, body) =>
   pages.request(action, body, true),
 )
@@ -1159,19 +1092,7 @@ function homeResumeState() {
 }
 
 function Finder() {
-  useEffect(() => {
-    if (device.television) return
-    const sync = () => void account.reconnect().catch(() => {})
-    const network = DeviceEventEmitter.addListener('FinderSync', sync)
-    const foreground = AppState.addEventListener('change', (state) => {
-      if (state === 'active') sync()
-    })
-    sync()
-    return () => {
-      network.remove()
-      foreground.remove()
-    }
-  }, [])
+  useEditSync(account, device.television)
   const {
     screen,
     shelfShell,
@@ -1688,40 +1609,13 @@ function Finder() {
         return home()
       })
     }
-    function confirmExit() {
-      // No active profile at the picker: never query or disclose anyone's edits.
-      if (!person) return disconnect()
-      const edits = (op: string) => network('edicoes-casa', { person, op })
-      void leaveAccount(
-        {
-          pending: async () => (await edits('pending')).pending,
-          sync: () => edits('sync'),
-          discard: () => edits('discard'),
-        },
-        disconnect,
-      ).catch(storageFailed)
-    }
     return (
-      <Choice
-        quiet
-        onPress={() =>
-          Alert.alert(
-            'Sair deste aparelho?',
-            device.television
-              ? 'Os downloads de todos os perfis serão apagados desta TV.'
-              : 'Os downloads de todos os perfis serão apagados deste celular.',
-            [
-              { text: 'Cancelar', style: 'cancel' },
-              {
-                text: 'Sair',
-                onPress: confirmExit,
-              },
-            ],
-          )
-        }
-      >
-        <Text className={link}>Sair deste aparelho</Text>
-      </Choice>
+      <Disconnect
+        person={person}
+        network={network}
+        television={device.television}
+        disconnect={disconnect}
+      />
     )
   }
   /** Sua Conta (#2102): only a phone signs in as a person; a TV stays the Casa's. */
@@ -1943,6 +1837,7 @@ function Finder() {
             {button('Voltar aos downloads', downloads)}
             {!device.television && household && (
               <PhoneInbox
+                receiver={receiver}
                 key={screen.person}
                 household={household}
                 person={screen.person}
@@ -2452,31 +2347,12 @@ function Finder() {
           )
         }
         const resume = shelf.unfinished?.find((item) => item.id === film?.id)
-        function sendToPhone(id: string, season?: number, episodeId?: string) {
-          return (
-            <PairedDownload
-              key={JSON.stringify([
-                household,
-                primary.person,
-                id,
-                season,
-                episodeId,
-              ])}
-              button={button}
-              message={(text) => <Text className={body}>{text}</Text>}
-              request={(data) =>
-                network('baixar', {
-                  ...data,
-                  household,
-                  person: primary.person,
-                  film: id,
-                  season,
-                  episodeId,
-                })
-              }
-            />
-          )
-        }
+        const sendToPhone = phoneDestination(
+          household,
+          primary.person,
+          button,
+          network,
+        )
         if (film)
           return (
             <>
@@ -2790,6 +2666,7 @@ function Finder() {
               )}
               {!device.television && screen.viewers.length === 1 && (
                 <PhoneInbox
+                  receiver={receiver}
                   key={primary.person}
                   household={household}
                   person={primary.person}

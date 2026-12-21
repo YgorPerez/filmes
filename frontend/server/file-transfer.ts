@@ -1,3 +1,8 @@
+import {
+  transferKinds,
+  type TransferKind,
+  type TransferStage,
+} from '@filmes/finder/transfer'
 import { randomUUID } from 'node:crypto'
 import type { Engine, Author } from '@filmes/engine'
 import { finderImport } from '#/platform/finder-import'
@@ -27,10 +32,10 @@ export type Endpoint = {
 type Body = Record<string, unknown>
 type Job = {
   operation: string
-  kind: string
+  kind: TransferKind
   tv: Endpoint
   phone: Endpoint
-  stage: string
+  stage: TransferStage
   original?: string
   mapping?: unknown
   report?: unknown
@@ -38,7 +43,6 @@ type Job = {
   columns?: unknown
   active: () => boolean
 }
-const formats = ['imdb', 'letterboxd', 'letterboxd-watchlist', 'zip']
 const uploads = new Map<Job, Buffer>()
 const refused = () =>
   Response.json(
@@ -46,7 +50,7 @@ const refused = () =>
     { status: 403, headers: { 'cache-control': 'private, no-store' } },
   )
 
-function finish(job: Job, stage: string) {
+function finish(job: Job, stage: TransferStage) {
   uploads.delete(job)
   job.stage = stage
   delete job.token
@@ -99,18 +103,16 @@ function summary(endpoint: Endpoint, job: Job) {
   }
 }
 
-function begin(
-  endpoint: Endpoint,
-  phones: ReturnType<typeof available>,
-  grant: Grant,
-  body: Body,
-) {
-  const { kind, destination } = body
-  if (
-    typeof kind !== 'string' ||
-    ![...formats, 'import', 'restore'].includes(kind)
-  )
-    return false
+type TransferRequest = {
+  endpoint: Endpoint
+  phones: ReturnType<typeof available>
+  grant: Grant
+  body: Body
+}
+function begin({ endpoint, phones, grant, body }: TransferRequest) {
+  const { destination } = body
+  const kind = transferKinds.find((value) => value === body.kind)
+  if (!kind) return false
   const other = phones.find(({ phone }) => phone.id === destination)
   const phone = destination === 'local' ? endpoint : other?.phone
   if (!phone) return false
@@ -121,7 +123,7 @@ function begin(
     kind,
     tv: endpoint,
     phone,
-    stage: formats.includes(kind) ? 'confirm' : 'select',
+    stage: kind !== 'import' && kind !== 'restore' ? 'confirm' : 'select',
     active: () =>
       endpoint.fresh() &&
       phone.fresh() &&
@@ -258,18 +260,14 @@ async function advance(job: Job, endpoint: Endpoint, grant: Grant, body: Body) {
   return endpoint === job.tv && onTv(job, grant, body)
 }
 
-async function command(
-  endpoint: Endpoint,
-  phones: ReturnType<typeof available>,
-  grant: Grant,
-  body: Body,
-) {
+async function command(request: TransferRequest) {
+  const { endpoint, grant, body } = request
   const job = current(endpoint)
   const { step } = body
   if (step === 'status') return {}
   if (['listen', 'begin', 'reset'].includes(String(step))) {
     if (job && !terminal(job)) return false
-    if (step === 'begin') return begin(endpoint, phones, grant, body)
+    if (step === 'begin') return begin(request)
     delete endpoint.job
     endpoint.listening = step === 'listen'
     return {}
@@ -297,7 +295,7 @@ export async function fileTransfer(
     fresh: session.fresh,
   })
   const phones = available(sessions, session, grant)
-  const file = await command(endpoint, phones, grant, body)
+  const file = await command({ endpoint, phones, grant, body })
   if (!file) return refused()
   if (!grant.active()) return refused()
   return Response.json(
