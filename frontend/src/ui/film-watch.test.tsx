@@ -86,6 +86,47 @@ const film = {
   },
 } as const
 
+it('offers a fresh search after episode restrictions without retrying refused files', async () => {
+  const calls: { blocked: string[]; refresh?: boolean }[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as (typeof calls)[number]
+    calls.push(body)
+    if (body.refresh) return Response.json({ sources: [], sourceDetails: [] })
+    const next = calls.length
+    return Response.json(
+      {
+        advance: {
+          next,
+          fileId: 'file' + next,
+          remaining: 2 - next,
+          reason: 'file_restricted',
+        },
+      },
+      { status: 202 },
+    )
+  })
+  render(
+    <FilmPlayer
+      {...film}
+      episode={{ episodeId: 'tt9050713', season: 1, episode: 2, code: 'T1E2' }}
+    />,
+  )
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('T1E2')
+  expect(calls.map((c) => c.blocked)).toEqual([[], ['file1']])
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Buscar novas fontes' }))
+  expect(calls).toHaveLength(3)
+  expect(calls[2]).toMatchObject({ refresh: true, blocked: ['file1', 'file2'] })
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Nenhuma fonte nova',
+  )
+})
+
 it.each([
   ['provider_unavailable', 502, 1],
   ['preparing', 409, 1],
