@@ -185,10 +185,14 @@ function keepPlay(
   key: string,
   fileId: string | undefined,
   selection: Selection,
+  video: HTMLVideoElement,
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { audio, subtitles } = selection
+    const { subtitles, hint } = selection
+    const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
+      .audioTracks
+    const audio = spokenLanguage(tracks, hint) ?? undefined
     browserStorage()?.setItem(key, JSON.stringify({ fileId, audio, subtitles }))
   } catch {
     /* Playback also works without browser storage. */
@@ -1760,13 +1764,9 @@ export function usePlayer(
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
   const [initialTracks] = useState(() => previousPlay(props))
-  const selection = useRef<Selection>(initialTracks)
-  const successful = useRef<string | undefined>(undefined)
+  const selection = useRef<Selection>({})
+  const successful = useRef<HTMLVideoElement | null>(null)
   const [key] = useState(() => playbackKey(props))
-  const persist = useCallback(
-    () => keepPlay(key, successful.current, selection.current),
-    [key],
-  )
   const resume = useRef(true)
   const { profile } = props
   const controls = useSource(props, checkpoint, () => {
@@ -1779,6 +1779,7 @@ export function usePlayer(
   })
   const { found, stalledVideo, ...shared } = controls
   const shown = controls.source
+  const fileId = shown?.fileId
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
@@ -1863,10 +1864,19 @@ export function usePlayer(
       current.current = video
       setVideo(video)
       if (!video) return
+      // The preferred file can be refused or fail to decode before playback.
+      if (!successful.current)
+        selection.current =
+          fileId && fileId === initialTracks.fileId ? { ...initialTracks } : {}
       const detach = playbackTracks(video, profile, selection.current)
+      // Until this element plays, its tracks must not replace the last working pair.
+      const persist = () => {
+        if (successful.current === video)
+          keepPlay(key, fileId, selection.current, video)
+      }
       const exit = () => {
         save(video, true)
-        if (successful.current) persist()
+        persist()
       }
       const retry = () => save(video)
       window.addEventListener('beforeunload', exit)
@@ -1877,20 +1887,21 @@ export function usePlayer(
         window.removeEventListener('pagehide', exit)
         window.removeEventListener('online', retry)
         retry()
-        if (successful.current) persist()
+        persist()
         current.current = null
         setVideo(null)
         detach()
       }
     },
-    [profile, save, persist],
+    [profile, save, key, fileId, initialTracks],
   )
   return {
     ...shared,
     recovered: () => {
       shared.recovered()
-      successful.current = shown?.fileId
-      keepPlay(key, shown?.fileId, selection.current)
+      successful.current = current.current
+      if (current.current)
+        keepPlay(key, fileId, selection.current, current.current)
     },
     cacheScope: cacheScope(props),
     video: () => current.current,
