@@ -44,9 +44,8 @@ import { tvPairing, tvRequest } from './households'
 import { closeFingerprints } from '../../server/fingerprints'
 import { processSignaling } from '../../server/signaling'
 import { fingerprints, uploaded } from '../../test/fingerprints'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 const downloadItems = async (response: Response) =>
   (
@@ -60,11 +59,10 @@ async function pairedPhones(fixture: ReturnType<typeof useFixture>) {
   const second = await engine.run(pairTv(tvCasa), { owner: 'bruno' })
   if (second.exitCode !== 0) throw new Error('pairing')
   const tv = second.output.deviceToken
-  const folder = mkdtempSync(join(tmpdir(), 'paired-'))
+  const folder = tempFolder('paired')
   vi.stubEnv('AUTH_DATABASE_PATH', join(folder, 'auth'))
   onTestFinished(() => {
     vi.unstubAllEnvs()
-    rmSync(folder, { recursive: true, force: true })
   })
   const target = {
     household: tvCasa,
@@ -701,11 +699,10 @@ test("without IntroDB markers, an episode gets the ones its season's audio finge
     url: `https://media.example/estacao-${episode}.mp4?token=abc`,
   }))
   sources(...episodes)
-  const store = mkdtempSync(join(tmpdir(), 'markers-'))
+  const store = tempFolder('markers')
   vi.stubEnv('FILMES_MARKERS_DB', join(store, 'markers.sqlite'))
   onTestFinished(() => {
     closeFingerprints()
-    rmSync(store, { recursive: true, force: true })
   })
   const ask = (episode: number) =>
     api('resolver', deviceToken, {

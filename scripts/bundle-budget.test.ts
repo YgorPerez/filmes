@@ -1,11 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vite-plus/test'
@@ -16,14 +9,10 @@ import {
   runBundleBudget,
   type BundleMetrics,
 } from './bundle-budget.ts'
+import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 
 function withTempDir(run: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), 'bundle-budget-test-'))
-  try {
-    run(dir)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  run(tempFolder('bundle-budget-test'))
 }
 
 describe('measureBundle', () => {

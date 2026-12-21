@@ -3,7 +3,6 @@
 // temestudo and has filmes' app live.
 import {
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -13,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { SCHEMA_VERSION } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import {
   FIXTURE_TODAY,
   ROOT,
@@ -23,6 +22,7 @@ import type { Runner } from './db-build.ts'
 import { runCommand } from './db-publish.ts'
 import { fakeFrontend, fakeVps, NEIGHBOUR_CONTAINERS } from './fake-vps.ts'
 import { type Vps, publish } from './vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const SHA_1 = 'aaaaaaa'
 const SHA_2 = 'bbbbbbb'
@@ -64,7 +64,7 @@ function dbPublish(
 
 /** A local database file: the SQLite header, then what tells it apart. */
 function aDatabase(content: string, header = 'SQLite format 3\0') {
-  const folder = mkdtempSync(join(tmpdir(), 'db-publish-'))
+  const folder = tempFolder('db-publish')
   const file = join(folder, 'filmes.sqlite')
   writeFileSync(file, `${header}${content}`)
   return file
@@ -613,7 +613,7 @@ function rowCounts(file: string) {
 
 /** A real SQLite file stamped with `stamp` in `PRAGMA user_version`. */
 function aStampedDatabase(stamp: number) {
-  const folder = mkdtempSync(join(tmpdir(), 'db-publish-'))
+  const folder = tempFolder('db-publish')
   const file = join(folder, 'filmes.sqlite')
   const db = new DatabaseSync(file)
   db.exec(`CREATE TABLE t (x INTEGER); PRAGMA user_version = ${stamp};`)
@@ -657,6 +657,11 @@ function build(
     head: () => SHA_1,
   })
   const built = said.find((line) => line.startsWith('built '))?.slice(6)
+  // A dry run keeps the database it built, for the plan it prints.
+  if (built)
+    onTestFinished(() =>
+      rmSync(dirname(built), { recursive: true, force: true }),
+    )
   return { printed: printed.join('\n'), said, built }
 }
 
@@ -723,7 +728,6 @@ describe('db:publish --build', () => {
     // The same database the engine built from the fixture.
     expect(rowCounts(built!)).toEqual(rowCounts(fixture.database))
     expect(rowCounts(built!)['pessoas']).toBe(6)
-    rmSync(dirname(built!), { recursive: true })
   }, 120_000)
 })
 

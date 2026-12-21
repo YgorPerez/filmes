@@ -8,7 +8,7 @@
 // alone.
 
 import { generateKeyPairSync } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { defineConfig, devices } from '@playwright/test'
 import buildEngineFixture from '../packages/engine/test/global-setup.ts'
@@ -25,7 +25,11 @@ import {
 // this config again and inherit the variable.
 if (!process.env.E2E_SERVERS) {
   await buildEngineFixture()
-  process.env.E2E_SERVERS = mkdtempSync(`${tmpdir()}/e2e-servers-`)
+  const servers = mkdtempSync(`${tmpdir()}/e2e-servers-`)
+  process.env.E2E_SERVERS = servers
+  // Not in a `globalTeardown`: it runs while the servers still write here,
+  // and not at all after `--list` or a server that did not start (#2682).
+  process.on('exit', () => rmSync(servers, { recursive: true, force: true }))
   for (const file of E2E_FILES) {
     const { engine } = serverOf(file)
     mkdirSync(engine, { recursive: true })

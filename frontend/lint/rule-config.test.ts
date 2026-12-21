@@ -43,6 +43,7 @@ describe('the lint rules', () => {
       'modules',
       'screens',
       'state',
+      'temp',
       'theme',
     ])
     expect(checkRules(lint, locals)).toEqual([])

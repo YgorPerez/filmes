@@ -7,17 +7,15 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { ROOT } from '../../packages/engine/test/fixture.ts'
 import { runEmbeddings } from './embeddings.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const FAKE = join(ROOT, 'tests/fixture/embeddings')
 const MODEL = 'fake/tiny-embedder'
@@ -25,12 +23,6 @@ const MATRIX = 'tt0133093'
 const SCHINDLER = 'tt0108052'
 const TWO_DAYS = 'tt0017839'
 const NO_TEXT = 'tt0000005'
-
-const folders: string[] = []
-afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
 
 const PLOT =
   'Thomas Anderson, a programmer who hacks at night, is contacted by a group of rebels who tell him that the world he lives in is a simulation built by machines, and that he may be the one who frees humanity from it.'
@@ -120,8 +112,7 @@ const fetch = (async (input: string | URL | Request) => {
 }) as typeof globalThis.fetch
 
 function setUp() {
-  const root = mkdtempSync(join(tmpdir(), 'filmes-embeddings-test-'))
-  folders.push(root)
+  const root = tempFolder('filmes-embeddings-test')
   const config = join(root, 'config')
   cpSync(join(ROOT, 'config'), config, {
     recursive: true,

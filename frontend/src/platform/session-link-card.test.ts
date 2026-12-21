@@ -1,8 +1,6 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Engine } from '@filmes/engine'
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { afterAll, describe, expect, it, vi } from 'vite-plus/test'
 import { Route as SessionCard } from '#/routes/cartao/sessao[.]jpg'
 import { cardVersion } from '#/ui/link-preview'
 import {
@@ -14,6 +12,7 @@ import {
   signingKey,
   type SessionCardView,
 } from './session-link'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 // The Link da Sessão's preview card (#1997, map #1993): its key opens the card and nothing else, the voting link's
 // key never opens the card, and the card route answers a key it does not know with a 404.
@@ -29,7 +28,7 @@ const VIEW: SessionCardView = {
 
 /** An auth database with the link's key issued. */
 const database = () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'card-key-')), 'auth.sqlite')
+  const path = join(tempFolder('card-key', afterAll), 'auth.sqlite')
   signingKey(path, true)
   return path
 }
