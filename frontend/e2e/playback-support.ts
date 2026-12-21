@@ -24,8 +24,8 @@ export async function holdResolver(page: Page) {
 
 /** Two audio tracks, English on, as a remuxed source has: the browser's own
  * list is empty for the fixture. */
-export function stubAudioTracks(page: Page) {
-  return page.addInitScript(() => {
+export function stubAudioTracks(page: Page, episode = false) {
+  return page.addInitScript((episode) => {
     const lists = new WeakMap<HTMLVideoElement, EventTarget>()
     Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
       get(this: HTMLVideoElement) {
@@ -45,7 +45,11 @@ export function stubAudioTracks(page: Page) {
                 id: 'pt',
                 kind: 'translation',
                 label: '',
-                language: 'pt',
+                language: episode
+                  ? this.src.includes('german')
+                    ? 'deu'
+                    : 'hi'
+                  : 'pt',
                 enabled: false,
               },
               [Symbol.iterator]: Array.prototype[Symbol.iterator],
@@ -57,5 +61,5 @@ export function stubAudioTracks(page: Page) {
         return lists.get(this)
       },
     })
-  })
+  }, episode)
 }
