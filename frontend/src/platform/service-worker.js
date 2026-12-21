@@ -184,19 +184,12 @@ function bounded(request, ms) {
 }
 
 // Never put a deadline on a download, API, auth flow or arbitrary HTML.
-// APP_PAGE is shared with the outgoing document (pwa.ts).
+// APP_PAGE is shared with the outgoing document (pwa.ts). A slow server
+// is not a lost connection (#2633): the page keeps loading, and only a
+// network failure or a browser that knows it is offline gets OFFLINE.
 async function navigate({ request }) {
-  const controller = new AbortController()
-  const cancel = () => controller.abort()
-  request.signal.addEventListener('abort', cancel, { once: true })
-  const deadline = setTimeout(cancel, 10000)
-  try {
-    return await fetch(request, { signal: controller.signal })
-  } finally {
-    // A timeout signal left attached here would also abort a successful stream.
-    clearTimeout(deadline)
-    request.signal.removeEventListener('abort', cancel)
-  }
+  if (self.navigator.onLine === false) throw new TypeError('offline')
+  return fetch(request)
 }
 
 // A registration lives only in this worker, scoped to the controlling tab.
