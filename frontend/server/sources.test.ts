@@ -219,7 +219,7 @@ test('a browser on Real-Debrid plays a German release the account holds before u
   ) => {
     stub({ torrentio: () => Response.json({ streams }) }, held)
     const resolved = await resolveAddon(media, 'fake-key', options, allow, [
-      stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+      stremioAddon('torrentio', 'https://torrentio.test/'),
     ])
     if (resolved instanceof Response || !('url' in resolved))
       throw new Error(JSON.stringify(resolved))
