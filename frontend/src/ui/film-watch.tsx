@@ -302,6 +302,8 @@ function recoveryControl(
   retry: () => void,
 ) {
   const { failure, source, pending } = player
+  if (failure?.discoverAgain)
+    return <Button onClick={retry}>Buscar novas fontes</Button>
   if (!failure?.actions) return
   if (!failure.actions.length) return null
   const { actions, mediaFailed } = failure

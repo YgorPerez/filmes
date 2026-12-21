@@ -1108,6 +1108,7 @@ type Failure = {
   details?: string
   /** What the screen offers besides (#2092). */
   actions?: RecoveryAction[]
+  discoverAgain?: boolean
   /** The source was found, but not where she stopped: "Tentar de novo" or
    * "Começar do início" (#2092). */
   position?: boolean
@@ -1488,6 +1489,23 @@ function useSource(
       attempted.add(from + 1)
       const device = readMaxQuality(browserStorage())
       const cap = Math.min(device, quality || device)
+      if (!source && failure?.discoverAgain) {
+        setRecovering('Buscando novas fontes')
+        const fresh = await engine.refresh(cap, {
+          ...recovery,
+          trace: trace.begin('retry'),
+        })
+        work.signal.throwIfAborted()
+        if (
+          !fresh.sourceDetails?.some(
+            (file) =>
+              file.fileId &&
+              !failedFiles.current.has(file.fileId) &&
+              !blocked.current.has(file.fileId),
+          )
+        )
+          throw new NoSource()
+      }
       const selected = details.find((d) => d.next === from + 1)
       const playing =
         source?.fileId ?? details.find((d) => d.next === source?.next)?.fileId
@@ -1729,6 +1747,17 @@ function useSource(
           error instanceof PreviewFailure
             ? { mediaFailed: false, message: error.message }
             : failureOf(error, props, { from, mediaFailed, source })
+        if (
+          !source &&
+          blocked.current.size &&
+          (fileFailure(error) === 'restricted' || error instanceof NoSource)
+        ) {
+          failed.discoverAgain = true
+          failed.message =
+            error instanceof NoSource
+              ? 'Nenhuma fonte nova disponível. Consulte “Onde assistir” na ficha do título.'
+              : 'O Real-Debrid bloqueou ao menos um arquivo. Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
+        }
         if (
           requestedAudio &&
           mode !== 'only' &&
