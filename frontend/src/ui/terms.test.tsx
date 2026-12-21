@@ -36,12 +36,22 @@ it('records at /aceite the version /termos shows, and refuses any other', async 
 
   expect(
     await fixture.run(
-      giveConsent({ account: signed.account, adult: true, terms: version + 1 }),
+      giveConsent({
+        account: signed.account,
+        adult: true,
+        terms: version + 1,
+        visibility: 'public',
+      }),
     ),
   ).toMatchObject({ output: { error: { reason: 'terms_required' } } })
 
   await fixture.ok(
-    giveConsent({ account: signed.account, adult: true, terms: version }),
+    giveConsent({
+      account: signed.account,
+      adult: true,
+      terms: version,
+      visibility: 'public',
+    }),
   )
   expect(await fixture.ok(accountConsent(signed.account))).toMatchObject({
     missing: [],

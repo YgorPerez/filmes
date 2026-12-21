@@ -180,8 +180,9 @@ export async function googleLogin(page: Page, email: string) {
 }
 
 /** Past the sign-up step (#2534) after the stand-in Google: on her first
- * login on this copy the app asks it, and every box is ticked; after it,
- * the login goes on to the page it was going to. */
+ * login on this copy the app asks it, every box is ticked and the Perfil
+ * is public (#2535), as the Perfis of the fixture are; after it, the login
+ * goes on to the page it was going to. */
 export async function pastSignUpStep(page: Page) {
   const { origin } = serverOf(test.info().file)
   await page.waitForURL(
@@ -190,6 +191,7 @@ export async function pastSignUpStep(page: Page) {
   if (new URL(page.url()).pathname !== '/aceite') return
   await page.getByLabel('Tenho 18 anos ou mais.').check()
   await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await page.getByRole('radio', { name: /^Perfil público/u }).check()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await page.waitForURL((url) => url.pathname !== '/aceite')
 }
