@@ -65,7 +65,19 @@ export function subscribeEdits(refresh: () => void, extraKey?: string) {
     window.removeEventListener('storage', changed)
   }
 }
-export function pendingEdits(person: string) {
+async function authorized(person: string) {
+  return (
+    navigator.onLine &&
+    (await ownerQuery.queryFn())?.person === person &&
+    navigator.onLine
+  )
+}
+export async function pendingEdits(person: string) {
+  if (!hasPendingEdits(person)) return []
+  if (!(await authorized(person))) return null
+  return localEdits(person)
+}
+function localEdits(person: string) {
   return storage().getItem(locked) === person
     ? null
     : read().filter((row) => row.person === person)
@@ -115,15 +127,19 @@ export async function syncEdits(displayed: string, client: QueryClient) {
   if (sent) return person
 }
 export const retryEdit = (edit: Edit) =>
-  changeEdits(() => queue.retry(edit, send))
+  changeEdits(async () => {
+    if (!(await authorized(edit.person))) throw Error('Author required')
+    return queue.retry(edit, send)
+  })
 export const discardEdit = (person: string, id?: string) =>
   changeEdits(async () => {
+    if (!(await authorized(person))) throw Error('Author required')
     await queue.discard(person, id)
     if (!hasPendingEdits(person) && storage().getItem(locked) === person)
       storage().removeItem(locked)
   })
 export const saveEdit = (edit: Edit) =>
   changeEdits<Answer>(async () => {
-    if (!pendingEdits(edit.person)) return { locked: true }
+    if (!localEdits(edit.person)) return { locked: true }
     return queue.submit(edit, send)
   })

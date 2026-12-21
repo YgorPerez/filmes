@@ -1309,6 +1309,8 @@ test('two devices merge additions once and the author chooses between incompatib
   const merged = await both()
   expect(listSaveBody(merged).items).toEqual([a, b, c, d])
   await send(change(merged, [b!, a!, c, d]))
+  expect((await send(change(merged, [a!, c, d]))).conflict).toBeTruthy()
+  expect(listSaveBody(await both()).items).toEqual([b!, a!, c, d])
   const mine = change(merged, [d, a!, b!, c])
   const refused = await send(mine)
   expect(refused.current).toContain('tt9000103')

@@ -11,52 +11,83 @@ import {
 } from '#/content/edits'
 import { buttonClass } from './ds/button-class'
 
+function watchEdits(
+  person: string,
+  client: ReturnType<typeof useQueryClient>,
+  setRows: (rows: Edit[] | null) => void,
+  setSynced: (value: boolean) => void,
+  setLogout: (form: HTMLFormElement) => void,
+) {
+  let revision = 0
+  const hide = () => {
+    revision++
+    setRows([])
+    setSynced(false)
+  }
+  const refresh = () => {
+    hide()
+    const current = revision
+    if (document.hidden) return
+    void pendingEdits(person).then(
+      (next) => {
+        if (current === revision) setRows(next)
+      },
+      () => {
+        if (current === revision) setRows(null)
+      },
+    )
+  }
+  const controller = new AbortController()
+  const { signal } = controller
+  const reconnect = () => {
+    refresh()
+    void syncEdits(person, client).then((author) => {
+      if (!signal.aborted && author === person) setSynced(true)
+    }, refresh)
+  }
+  reconnect()
+  window.addEventListener('offline', refresh, { signal })
+  window.addEventListener('blur', hide, { signal })
+  window.addEventListener('pageshow', reconnect, { signal })
+  document.addEventListener('visibilitychange', refresh, { signal })
+  window.addEventListener('online', reconnect, { signal })
+  window.addEventListener('focus', reconnect, { signal })
+  const leaving = (event: SubmitEvent) => {
+    const form = event.target
+    if (
+      form instanceof HTMLFormElement &&
+      new URL(form.action).pathname === '/auth/logout' &&
+      hasPendingEdits(person)
+    ) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      refresh()
+      setLogout(form)
+    }
+  }
+  window.addEventListener('submit', leaving, { capture: true, signal })
+  const stop = subscribeEdits(refresh)
+  return () => {
+    revision++
+    stop()
+    controller.abort()
+  }
+}
+
 export function PendingEdits({ person }: { person: string }) {
+  return <AuthorEdits key={person} person={person} />
+}
+function AuthorEdits({ person }: { person: string }) {
   const client = useQueryClient()
   const [rows, setRows] = useState<Edit[] | null>([])
   const [logout, setLogout] = useState<HTMLFormElement>()
   const [busy, setBusy] = useState(false)
   const [synced, setSynced] = useState(false)
   const [error, setError] = useState(false)
-  useEffect(() => {
-    const refresh = () => {
-      try {
-        setRows(pendingEdits(person))
-      } catch {
-        setError(true)
-      }
-    }
-    const controller = new AbortController()
-    const { signal } = controller
-    const reconnect = () => {
-      void syncEdits(person, client).then((author) => {
-        if (!signal.aborted && author === person) setSynced(true)
-      }, refresh)
-    }
-    refresh()
-    reconnect()
-    window.addEventListener('online', reconnect, { signal })
-    window.addEventListener('focus', reconnect, { signal })
-    const leaving = (event: SubmitEvent) => {
-      const form = event.target
-      if (
-        form instanceof HTMLFormElement &&
-        new URL(form.action).pathname === '/auth/logout' &&
-        hasPendingEdits(person)
-      ) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        refresh()
-        setLogout(form)
-      }
-    }
-    window.addEventListener('submit', leaving, { capture: true, signal })
-    const stop = subscribeEdits(refresh)
-    return () => {
-      stop()
-      controller.abort()
-    }
-  }, [person, client])
+  useEffect(
+    () => watchEdits(person, client, setRows, setSynced, setLogout),
+    [person, client],
+  )
   function resolve(send: boolean, one?: Edit) {
     setBusy(true)
     return apply(send, one)
@@ -77,7 +108,6 @@ export function PendingEdits({ person }: { person: string }) {
     }
     if (!one && !hasPendingEdits(person)) logout?.requestSubmit()
   }
-  const button = buttonClass({ variant: 'secondary' })
   if (error)
     return (
       <p role="alert">Não foi possível acessar as alterações neste aparelho.</p>
@@ -89,12 +119,38 @@ export function PendingEdits({ person }: { person: string }) {
       </p>
     ) : null
   return (
+    <EditChoices
+      rows={rows}
+      busy={busy}
+      logout={logout}
+      resolve={resolve}
+      cancel={() => setLogout(undefined)}
+    />
+  )
+}
+function EditChoices({
+  rows,
+  busy,
+  logout,
+  resolve,
+  cancel,
+}: {
+  rows: Edit[] | null
+  busy: boolean
+  logout?: HTMLFormElement
+  resolve: (send: boolean, one?: Edit) => Promise<void>
+  cancel: () => void
+}) {
+  const button = buttonClass({ variant: 'secondary' })
+  return (
     <aside
       className="sticky top-0 z-40 flex max-h-[45dvh] flex-col gap-2 overflow-auto bg-surface p-4"
       aria-label="Alterações pendentes"
     >
       {!rows ? (
-        <a href="/entrar">Entre novamente para acessar suas alterações.</a>
+        <a href="/entrar">
+          Conecte-se e confirme sua Conta para acessar as alterações.
+        </a>
       ) : (
         <p role="status">
           Salvo neste aparelho. Envio automático quando houver conexão.
@@ -139,7 +195,7 @@ export function PendingEdits({ person }: { person: string }) {
           </button>
           <button
             className={button}
-            disabled={busy}
+            disabled={!rows || busy}
             onClick={() => {
               if (
                 window.confirm(
@@ -151,11 +207,7 @@ export function PendingEdits({ person }: { person: string }) {
           >
             Descartar e sair
           </button>
-          <button
-            className={button}
-            disabled={busy}
-            onClick={() => setLogout(undefined)}
-          >
+          <button className={button} disabled={busy} onClick={cancel}>
             Cancelar
           </button>
         </div>

@@ -46,6 +46,29 @@ function insert(first: string[], second: string[], common: Set<string>) {
   }
   return [...first.flatMap((id) => [...(before.get(id) ?? []), id]), ...pending]
 }
+// A deleted film may still have moved across another original film.
+function movedDeletion(
+  base: string[],
+  side: Items,
+  other: Map<string, string | null>,
+) {
+  const rank = new Map(base.map((id, i) => [id, i]))
+  // An inversion matters if either endpoint was deleted on the other side.
+  let highest = -1
+  let highestDeleted = -1
+  for (const { film } of side) {
+    const index = rank.get(film)
+    if (index === undefined) continue
+    if (index < highestDeleted) return true
+    if (!other.has(film)) {
+      if (index < highest) return true
+      highestDeleted = index
+    }
+    highest = Math.max(index, highest)
+  }
+  return false
+}
+
 function mergedItems(
   base: Map<string, string | null>,
   local: Items,
@@ -53,6 +76,11 @@ function mergedItems(
 ) {
   const mine = notes(local),
     theirs = notes(remote)
+  if (
+    movedDeletion([...base.keys()], local, theirs) ||
+    movedDeletion([...base.keys()], remote, mine)
+  )
+    return null
   const kept = new Map<string, string | null>()
   for (const film of new Set([...mine.keys(), ...theirs.keys()])) {
     const note = choose(base.get(film), mine.get(film), theirs.get(film))
