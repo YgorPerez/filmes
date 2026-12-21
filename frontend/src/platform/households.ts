@@ -2885,6 +2885,20 @@ function subtitleFallbacksOf(
   return known.length === value.length && distinct ? known : null
 }
 
+/** The Casa a subtitle list is for and, when `withLogin`, its
+ * OpenSubtitles login (#1956), read only when a download needs it. */
+function subtitleAsker(
+  engine: Engine,
+  household: string,
+  withLogin: boolean,
+): ForHousehold {
+  const login = async () => {
+    const read = await engine.run(openSubtitlesLoginOf(household))
+    return read.exitCode === 0 ? read.output : null
+  }
+  return withLogin ? { household, login } : { household }
+}
+
 function subtitleListing(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
@@ -2947,13 +2961,7 @@ async function translatedSubtitles(
   if (!keepReading(wanted.query, body)) return invalid()
   const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
   if (fallbacks === null) return invalid()
-  const login = withLogin
-    ? async () => {
-        const read = await engine.run(openSubtitlesLoginOf(household))
-        return read.exitCode === 0 ? read.output : null
-      }
-    : undefined
-  const asker = { household, login }
+  const asker = subtitleAsker(engine, household, withLogin)
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
