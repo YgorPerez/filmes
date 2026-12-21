@@ -13,7 +13,7 @@ import {
   subtitleOrNext,
   translationId,
   type Subtitle,
-  type LoginReader,
+  type ForHousehold,
   type SubtitleQuery,
 } from './index'
 import { deeplTarget, deeplTranslate, deeplUsage, QuotaExceeded } from './deepl'
@@ -208,13 +208,12 @@ function listTranslation(
 export async function subtitlesWithTranslation(
   query: SubtitleQuery,
   language: string,
-  household: string,
+  asker: ForHousehold,
   key: () => Promise<string | null>,
   now = Date.now(),
-  login?: LoginReader,
   own: readonly Subtitle[] = [],
 ): Promise<TranslatedSubtitles> {
-  const asker = { household, login }
+  const { household } = asker
   const found = await findSubtitles(query, language, asker)
   const target = deeplTarget(language)
   if (found.length || !target) return { subtitles: found }

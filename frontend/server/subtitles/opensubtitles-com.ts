@@ -226,42 +226,65 @@ function ranked(
   return [{ offer, order, downloads: Number(a.download_count) || 0 }]
 }
 
-async function session(reader: LoginReader | undefined, signal: AbortSignal) {
-  const login = await reader?.()
-  if (!login) return null
+/** The login's token: the kept one, or a fresh one. Null when the account
+ * is refused. */
+async function session(login: OpenSubtitlesLogin, signal: AbortSignal) {
   const known = tokens.get(tokenKey(login))
-  if (known && known.until > Date.now()) return { login, ...known }
+  if (known && known.until > Date.now()) return known
   const done = await logIn(login, signal)
-  return done === 'refused' ? null : { login, ...done }
+  return done === 'refused' ? null : done
+}
+
+const askLink = (
+  file: number,
+  signal: AbortSignal,
+  account?: { token: string; base: string },
+) =>
+  fetch((account?.base ?? API) + 'download', {
+    method: 'POST',
+    headers: headers(account?.token),
+    body: JSON.stringify({ file_id: file }),
+    signal,
+  })
+
+/** The link on the Casa's account; a kept token the API refuses is dropped
+ * and the account logs in again, once. Null when it is refused: a Casa with
+ * an account never spends the anonymous quota. */
+async function accountLink(
+  file: number,
+  signal: AbortSignal,
+  login: OpenSubtitlesLogin,
+) {
+  const kept = await session(login, signal)
+  const reply = kept && (await askLink(file, signal, kept))
+  if (reply?.status !== 401) return reply
+  tokens.delete(tokenKey(login))
+  const fresh = await session(login, signal)
+  return fresh && askLink(file, signal, fresh)
+}
+
+/** The link on the app key's anonymous quota, while there is any. */
+async function anonymousLink(file: number, signal: AbortSignal) {
+  if (anonymousSpent()) return null
+  const reply = await askLink(file, signal)
+  if (reply.status === 406) await noteAnonymousSpent(reply)
+  return reply
 }
 
 /** The file's text: asks for a download link (the quota of the Casa's
- * `login`, else the anonymous one) and fetches it. Null when the source
+ * `login`; without one, the anonymous) and fetches it. Null when the source
  * gives none (the quota ran out, the file is gone). */
 export async function downloadOpenSubtitles(
   source: string,
   signal: AbortSignal,
-  login?: LoginReader,
+  reader?: LoginReader,
 ): Promise<string | null> {
   const file = Number(source.slice('opensubtitles:'.length))
   if (!key() || !Number.isInteger(file)) return null
-  const ask = async (token?: string, base = API) => {
-    if (!token && anonymousSpent()) return null
-    const reply = await fetch(base + 'download', {
-      method: 'POST',
-      headers: headers(token),
-      body: JSON.stringify({ file_id: file }),
-      signal,
-    })
-    if (!token && reply.status === 406) await noteAnonymousSpent(reply)
-    return reply
-  }
-  const account = await session(login, signal).catch(() => null)
-  let reply = await ask(account?.token, account?.base)
-  if (reply?.status === 401 && account) {
-    tokens.delete(tokenKey(account.login))
-    reply = await ask()
-  }
+  const login = await reader?.()
+  const reply = login
+    ? await accountLink(file, signal, login)
+    : await anonymousLink(file, signal)
   if (!reply?.ok) return null
   const { link } = (await reply.json()) as { link?: unknown }
   if (typeof link !== 'string' || !link.startsWith('https://')) return null

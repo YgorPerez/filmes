@@ -19,7 +19,7 @@ const recorded = (name: string) =>
 
 const film = { imdb: 'tt0816692', hash: '8e245d9679d31e12', size: 12909756 }
 const KEY = 'fake-deepl-key-for-tests:fx'
-const CASA = 'casa-do-bruno'
+const CASA = { household: 'casa-do-bruno' }
 const withKey = async () => KEY
 const noKey = async () => null
 /** 2026-11-20, the fixture's Hoje. */
@@ -144,7 +144,7 @@ test('a translation of an OpenSubtitles.com file is kept for the Casa it was mad
   const keyless = await subtitlesWithTranslation(
     film,
     'pt-BR',
-    'outra',
+    { household: 'outra' },
     noKey,
     NOW,
   )
@@ -153,7 +153,7 @@ test('a translation of an OpenSubtitles.com file is kept for the Casa it was mad
   const theirs = await subtitlesWithTranslation(
     film,
     'pt-BR',
-    'outra',
+    { household: 'outra' },
     withKey,
     NOW,
   )
@@ -218,7 +218,7 @@ test('the translation is kept for every Casa, even one without a key, and DeepL 
   const other = await subtitlesWithTranslation(
     film,
     'pt-BR',
-    'outra',
+    { household: 'outra' },
     noKey,
     NOW,
   )

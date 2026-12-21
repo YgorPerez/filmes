@@ -4,22 +4,19 @@
 // the TV and the browser show the same timing. Both live beside the found
 // subtitles (store.ts), in tables of their own.
 import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { synced } from './align'
 import {
   findSubtitles,
-  noteStandIn,
+  openBeside,
+  servedAs,
   subtitleFile,
   subtitleOrNext,
   type ForHousehold,
+  type Served,
   type Subtitle,
   type SubtitleQuery,
-  openSubtitleStore,
 } from './index'
 import { embeddedSubtitle } from './local'
-import { defaultPath } from './store'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS subtitle_syncs (
@@ -35,10 +32,8 @@ CREATE TABLE IF NOT EXISTS subtitle_delays (
 ) WITHOUT ROWID;
 `
 
-function syncStore(path: string) {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
-  const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + SCHEMA)
+function syncStore(path?: string) {
+  const db = openBeside(SCHEMA, path)
   const sync = db.prepare(
     'SELECT subtitle, reference, vtt FROM subtitle_syncs WHERE id = ?',
   )
@@ -65,11 +60,7 @@ function syncStore(path: string) {
 }
 
 let shared: ReturnType<typeof syncStore> | undefined
-const store = () => {
-  if (shared) return shared
-  openSubtitleStore()
-  return (shared = syncStore(defaultPath()))
-}
+const store = () => (shared ??= syncStore())
 
 /** Starts from an empty store: for tests. */
 export function forgetSync(path = ':memory:') {
@@ -128,26 +119,24 @@ export async function syncedSubtitles<T extends Listed>(
 export async function servedSubtitle(
   id: string,
   from?: number,
-): Promise<string | null> {
+): Promise<Served | null> {
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
-  if (!sync) {
-    const found = await subtitleOrNext(id)
-    noteStandIn(id, Boolean(found?.standIn))
-    return found?.vtt ?? null
-  }
-  if (sync.vtt !== null && from === undefined) return sync.vtt
+  if (!sync) return subtitleOrNext(id).then(servedAs)
+  if (sync.vtt !== null && from === undefined)
+    return { vtt: sync.vtt, final: true }
   // The reference is the file's own or none: another source's has no known
   // timing.
-  const [incoming, reference] = await Promise.all([
+  const [found, reference] = await Promise.all([
     subtitleOrNext(sync.subtitle),
     subtitleFile(sync.reference),
   ])
-  noteStandIn(id, Boolean(incoming?.standIn))
-  if (incoming === null || reference === null) return incoming?.vtt ?? null
+  const incoming = servedAs(found)
+  if (incoming === null || reference === null)
+    return incoming && { ...incoming, final: false }
   const vtt = synced(reference, incoming.vtt, from)
-  if (from === undefined && !incoming.standIn) store().keep(id, vtt)
-  return vtt
+  if (from === undefined && incoming.final) store().keep(id, vtt)
+  return { ...incoming, vtt }
 }
 
 /** The most a delay moves the subtitles, either way: the players' own cap. */

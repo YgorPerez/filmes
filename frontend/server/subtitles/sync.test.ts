@@ -142,12 +142,12 @@ test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one m
   })
   expect(subtitle!.url).toBe(`/api/legendas/${subtitle!.id}.vtt`)
 
-  const vtt = (await servedSubtitle(subtitle!.id))!
+  const vtt = (await servedSubtitle(subtitle!.id))!.vtt
   expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
   expect(vtt).toContain('Fala 0')
   // Aligned once, kept for everyone.
   vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
-  expect(await servedSubtitle(subtitle!.id)).toBe(vtt)
+  expect(await servedSubtitle(subtitle!.id)).toEqual({ vtt, final: true })
 })
 
 test('without the file hash there is nothing to align to', async () => {
@@ -174,9 +174,12 @@ test('a reference that cannot be read serves the subtitle as found, and tries ag
       : new Response(null, { status: 503 }),
   )
   const first = await servedSubtitle(subtitle!.id)
-  expect(first).toMatch(/^WEBVTT/)
+  expect(first).toEqual({
+    vtt: expect.stringMatching(/^WEBVTT/) as string,
+    final: false,
+  })
   addon()
-  expect(spans((await servedSubtitle(subtitle!.id))!)[0]!.start).toBe(
+  expect(spans((await servedSubtitle(subtitle!.id))!.vtt)[0]!.start).toBe(
     reference[0]!.start,
   )
 })
@@ -256,13 +259,15 @@ test('Sincronizar de novo aligns around the time it is asked from', async () => 
     await findSubtitles(film, 'pt-BR', CASA),
     CASA,
   )
-  const first = spans((await servedSubtitle(subtitle!.id))!)
+  const first = spans((await servedSubtitle(subtitle!.id))!.vtt)
   expect(Math.abs(first[10]!.start - reference[10]!.start)).toBeLessThan(40)
   expect(Math.abs(first[350]!.start - reference[350]!.start)).toBeGreaterThan(
     4000,
   )
-  const again = spans((await servedSubtitle(subtitle!.id, cut[350]!.start))!)
+  const again = spans(
+    (await servedSubtitle(subtitle!.id, cut[350]!.start))!.vtt,
+  )
   expect(Math.abs(again[350]!.start - reference[350]!.start)).toBeLessThan(40)
   // The kept alignment stays: asking again from the start gives the first.
-  expect(spans((await servedSubtitle(subtitle!.id))!)).toEqual(first)
+  expect(spans((await servedSubtitle(subtitle!.id))!.vtt)).toEqual(first)
 })
