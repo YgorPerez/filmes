@@ -1010,9 +1010,14 @@ export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
 export const tvSession = Effect.fnUntraced(function* (
   token: GroupAccess,
   attendees: readonly string[],
-  options: Pick<
+  options: Omit<
     RecommendSessionRequest,
-    'filters' | 'minRating' | 'minVotes' | 'unseen'
+    | 'attendees'
+    | 'household'
+    | 'householdFilled'
+    | 'nominate'
+    | 'bringBack'
+    | 'refillComments'
   > = {},
 ) {
   const { h, all: members, locked, id } = yield* groupMembers(token)
@@ -1416,8 +1421,16 @@ export const tvEpisodes = Effect.fnUntraced(function* (
 ) {
   const { members } = yield* paired(token)
   if (!includesAll(members, [person])) return yield* invalid()
+  return yield* season === undefined
+    ? showEpisodes({ show })
+    : seasonPreviews(show, season)
+})
+
+export const seasonPreviews = Effect.fnUntraced(function* (
+  show: string,
+  season: number,
+) {
   const catalog = yield* showEpisodes({ show })
-  if (season === undefined) return catalog
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
   const details = yield* (yield* Tmdb)

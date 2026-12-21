@@ -1,3 +1,4 @@
+import type { TitleAbout, WatchOffers } from './title-page.ts'
 import type { TitleCard } from './title-card.ts'
 
 // The Sessão's view model (#2156, map #2146, ADR 0017): what the web's
@@ -28,8 +29,62 @@ export type SharedVotingCard = TitleCard & {
   namedVotes?: NamedVotes
 }
 
+/** Public catalog signals only. A Presente's lines can name a private
+ * rating, a report or a source even when several people share a reason. */
+type GroupFacts = {
+  readonly id: string
+  readonly chips: readonly string[]
+  readonly show?: string
+  readonly imdbRatingText: string | null
+  readonly votesText: string
+  readonly awards?: readonly string[]
+  readonly curatedLists?: readonly string[]
+  readonly critics?: readonly string[]
+  readonly outsideRequest?: string
+}
+
+export const groupWhy = 'Por que para nós'
+export function groupReasons(
+  film: GroupFacts,
+  session: {
+    readonly request: {
+      readonly parts: readonly string[]
+      readonly floor?: string
+    }
+    readonly tonight?: { readonly allYes?: readonly string[] } | null
+  },
+) {
+  const parts = session.request.parts.filter((p) => p !== session.request.floor)
+  const rating = film.imdbRatingText
+  return [
+    ...(session.tonight?.allYes?.includes(film.id)
+      ? ['Todos toparam este filme.']
+      : []),
+    ...(parts.length ? ['Pedido do grupo · ' + parts.join(' · ')] : []),
+    film.outsideRequest
+      ? 'Fora do pedido: ' + film.outsideRequest
+      : 'Passou pelas restrições da Sessão.',
+    [...film.chips, film.show].filter(Boolean).join(' · '),
+    ...(rating
+      ? ['Nota ' + rating + ' no IMDb · ' + film.votesText + ' votos']
+      : []),
+    ...(film.awards ?? []),
+    ...(film.curatedLists ?? []),
+    ...(film.critics ?? []),
+  ].filter(Boolean)
+}
+
+/** A room can inspect the title without opening anyone's personal page. */
+export type GroupTitle = {
+  reasons: string[]
+  synopsis?: string
+  about: Omit<TitleAbout, 'related'>
+  watch?: WatchOffers
+}
+
 /** A film of the current list, on the screen's number. */
 export type SessionCard = SharedVotingCard & {
+  groupTitle?: GroupTitle
   /** Came in with this version. */
   new?: true
   /** "Fora do pedido: de 1951" (#1229): the Afrouxar let it in. */
@@ -149,6 +204,14 @@ export type SessionView = {
   /** Whoever looks may confirm Hoje é este here: a Dono among the
    * Presentes, or the TV in the Sessão it opened (ADR 0014). */
   canConfirm?: true
+  editor?: {
+    person: string
+    version: number
+    moods: readonly string[]
+    choices: readonly string[]
+    presets?: readonly string[]
+    removed?: { id: string; title: string }[]
+  }
   /** Who votes on this screen is a Presente and the Votos are open
    * (#2172): each card takes her Sim or Não. */
   canVote?: true
@@ -426,6 +489,22 @@ export function votingTransition() {
       }
     },
   }
+}
+
+export type BillboardMark = { swap: boolean; ratings: Record<string, number> }
+export type RequestChange = {
+  session: string
+  version: number
+  guide: Record<string, string[]>
+  request?: string
+  preset?: string
+}
+export type BillboardChange = {
+  session: string
+  version: number
+  moods: readonly string[]
+  marks: Record<string, BillboardMark>
+  bringBack?: string[]
 }
 
 export function reactionOptions(stage: Exclude<SharedStage, 'vote'>) {

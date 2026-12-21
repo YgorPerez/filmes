@@ -1,3 +1,4 @@
+import { personalLinkHint } from '@filmes/finder/invitation'
 import {
   useId,
   useState,
@@ -1341,8 +1342,7 @@ function Instead({ view }: { view: SessionLinkView }) {
   return <p className="text-fg-2">{TONIGHT.ownerConfirms(view.owner)}</p>
 }
 
-/** Todos toparam (#647) and Hoje é este on the link: one card when they
- * name the same film (#1036). */
+/** Todos toparam and Hoje é este share a card when they name the same film. */
 function LinkTonight({ view }: { view: SessionLinkView }) {
   const film = view.films.find((f) => f.id === view.allYes?.[0])
   const tonight = view.tonight
@@ -1350,6 +1350,9 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
   const same = allYes && tonight?.film === film.id
   return (
     <>
+      {tonight?.confirmed && view.selected && !view.selected.owner && (
+        <p>{personalLinkHint}</p>
+      )}
       {allYes && !same && (
         <SessionAllYes
           film={film.id}

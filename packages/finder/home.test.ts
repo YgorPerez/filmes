@@ -1,8 +1,12 @@
+import { catalogPage, switchCatalog } from './catalog-memory.ts'
 import { estimateProgress } from './page-shape.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { tvTitleSearch, searchRequest } from './tv-title-search.ts'
 import {
+  canExpand,
+  catalogSearch,
+  titleFilters,
   galleryText,
   searchEntry,
   TitleSearch,
@@ -18,6 +22,7 @@ import {
   homeFeature,
   heroRow,
   focusRow,
+  restoreCard,
   groupShelf,
   returnToShelf,
   homeRows,
@@ -48,7 +53,39 @@ void test('applying filters does not pull focus back to the title field', () => 
   )
 })
 
-void test('TV keeps Buscar separate from browsing with the remote', () => {
+void test('a title query changes only the text and restarts pagination', () => {
+  const filters = { tipo: 'serie', genero: 'Drama', ordem: 'nota' }
+  const narrowed = titleFilters({ ...filters, cursor: 'abc' }, ' Vila ')
+  assert.deepEqual(narrowed, { ...filters, q: 'Vila' })
+  assert.deepEqual(titleFilters(narrowed, '  '), filters)
+  assert.deepEqual(catalogSearch({ ...narrowed, grupo: 'iara' }), {
+    tipo: 'serie',
+    grupo: 'iara',
+    q: 'Vila',
+  })
+})
+
+void test('catalog search is offered only for an exhausted filtered query', () => {
+  const empty = { films: [], groups: [], next: null, total: 0 }
+  const filters = { q: 'Vila', tipo: 'serie', genero: 'Drama', grupo: 'iara' }
+  assert.equal(canExpand(filters, empty), true)
+  assert.equal(canExpand(filters, { ...empty, next: 'page2' }), false)
+  assert.equal(canExpand(catalogSearch(filters), empty), false)
+  assert.equal(canExpand(titleFilters(filters, ''), empty), false)
+})
+
+void test('TV keeps Buscar as a shortcut to the current selection', () => {
+  assert.equal(
+    searchEntry(
+      { filters: { tipo: 'serie' }, query: '', focusSearch: true },
+      true,
+    ),
+    'focus',
+  )
+  assert.equal(
+    searchEntry({ filters: { q: 'Vila' }, query: 'Vila' }, true),
+    'field',
+  )
   assert.equal(searchEntry({ filters: {}, query: '' }, true), 'shortcut')
   assert.equal(searchEntry({ query: '' }, true), 'focus')
   assert.equal(searchEntry({ query: 'Vila' }, true), 'field')
@@ -64,6 +101,10 @@ void test('Home from a search result keeps the group and chooser but leaves both
   const detail = { ...session, film: 'y', search: { query: 'yy' } }
   const home = returnToShelf(detail)
   assert.deepEqual(home, { ...session, film: undefined, search: undefined })
+  assert.deepEqual(
+    returnToShelf({ ...detail, fromSession: { id: 'old' } }),
+    home,
+  )
   assert.deepEqual(returnToShelf(home), home)
   assert.equal(detail.film, 'y')
 })
@@ -309,6 +350,11 @@ void test('Back restores the same occurrence of a repeated film even after rows 
   assert.equal(focusRow(rows.slice(1), 'a', 'mood'), rows[2])
   assert.equal(focusRow(rows, 'a', 'gone'), rows[0])
   assert.equal(focusRow([], 'a', 'gone'), undefined)
+  assert.equal(focusRow(rows, 'removed', 'mood'), rows[2])
+  const current = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.equal(restoreCard(current, 'removed', 1), current[1])
+  assert.equal(restoreCard(current, 'removed', 4), current[2])
+  assert.equal(restoreCard(current, 'c', 0), current[2])
 })
 
 void test('estimates keep time for later steps and never report completion during a delay', () => {
@@ -325,6 +371,106 @@ void test('estimates keep time for later steps and never report completion durin
     estimateProgress(2, times, 6000, 1),
     'Etapa 3 de 3 · ≈99% · faltam ≈1 s',
   )
+})
+
+void test('Explore reopens by Casa and chooser with independent film and series filters', async () => {
+  const storage = new Map<string, string>()
+  async function call(
+    _action: string,
+    { key, memory }: Record<string, unknown>,
+  ) {
+    if (memory) storage.set(String(key), JSON.stringify(memory))
+    return JSON.parse(storage.get(String(key)) ?? '{}')
+  }
+  const reopen = (person = 'ana', household = 'home') =>
+    catalogPage(call, household, person, undefined, {}, false)
+  const first = await reopen()
+  const films = await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...first, query: '' },
+    { genero: 'Drama', ordem: 'nota', q: 'Vila' },
+    true,
+  )
+  const series = switchCatalog(films.memory, films.filters, {
+    ...films.filters,
+    tipo: 'serie',
+  })
+  assert.deepEqual(series, { tipo: 'serie', q: 'Vila' })
+  await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...films, query: 'Vila' },
+    { ...series, visto: 'nao', cursor: 'abc' },
+    true,
+  )
+  const restarted = await reopen()
+  assert.deepEqual(restarted.filters, { tipo: 'serie', visto: 'nao' })
+  assert.deepEqual(switchCatalog(restarted.memory, restarted.filters, {}), {
+    genero: 'Drama',
+    ordem: 'nota',
+  })
+  assert.deepEqual((await reopen('bruno')).filters, {})
+  assert.deepEqual((await reopen('ana', 'other')).filters, {})
+  const link = { filters: { genero: 'Comedy' }, query: '' }
+  const applied = await catalogPage(
+    call,
+    'home',
+    'ana',
+    link,
+    { ...link.filters, q: 'Casa' },
+    true,
+  )
+  assert.deepEqual(applied.filters, { genero: 'Comedy', q: 'Casa' })
+  assert.deepEqual(await reopen(), restarted)
+  assert.deepEqual(
+    (
+      await catalogPage(
+        call,
+        'home',
+        'ana',
+        undefined,
+        { grupo: 'bruno' },
+        false,
+      )
+    ).filters,
+    { grupo: 'bruno', tipo: 'serie' },
+  )
+  await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...restarted, query: '' },
+    { grupo: 'bruno', genero: 'Drama' },
+    true,
+  )
+  assert.deepEqual(await reopen(), restarted)
+})
+
+void test('a device without working storage can still filter and search', async () => {
+  const unavailable = () => Promise.reject(new Error('storage unavailable'))
+  const page = await catalogPage(
+    unavailable,
+    'home',
+    'ana',
+    undefined,
+    {},
+    false,
+  )
+  assert.deepEqual(page.filters, {})
+  const filters = { genero: 'Drama', q: 'Vila' }
+  const result = await catalogPage(
+    unavailable,
+    'home',
+    'ana',
+    { ...page, query: '' },
+    filters,
+    true,
+  )
+  assert.deepEqual(result.filters, filters)
+  assert.deepEqual(result.memory.filme, { genero: 'Drama' })
 })
 
 void test('TV narrows popular titles and releases locally, then searches and restores on deletion', async () => {

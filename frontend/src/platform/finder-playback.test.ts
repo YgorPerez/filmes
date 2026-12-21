@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -404,6 +405,45 @@ test.each([true, false])(
   },
 )
 
+test('the resolver preserves an ambiguous gap before the next season', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const db = new DatabaseSync(f.database)
+  try {
+    db.exec(
+      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 1, 2, 'Outra linha', 2017, 30)",
+    )
+  } finally {
+    db.close()
+  }
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources(
+    { ...direct, ...first },
+    { ...direct, ...first, episode: 2 },
+    { ...direct, ...first, season: 2 },
+  )
+  for (const navigationOnly of [true, false]) {
+    const response = await api('resolver', deviceToken, {
+      ...first,
+      household: tvCasa,
+      attendees: ['bruno'],
+      episodeId: 'tt9050731',
+      successor: true,
+      navigationOnly,
+    })
+    expect(await response.json()).toMatchObject({
+      nextEpisode: { code: 'T2E1', missing: { code: 'T1E2' } },
+      allEpisodes: [{ code: 'T1E1' }, { code: 'T2E1' }],
+    })
+  }
+})
+
+const episodesAcrossSeasons = [
+  expect.objectContaining({ code: 'T1E1', current: true }),
+  expect.objectContaining({ code: 'T1E2', unavailable: true }),
+  expect.objectContaining({ code: 'T2E1', unavailable: false }),
+]
+
 test('a downloaded episode gets authorized navigation without a streaming URL', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const first = { film: 'tt9050703', season: 1, episode: 1 }
@@ -421,6 +461,7 @@ test('a downloaded episode gets authorized navigation without a streaming URL', 
       episode: 'tt9050733',
       code: 'T2E1',
     }),
+    allEpisodes: episodesAcrossSeasons,
     seasonEpisodes: [expect.objectContaining({ current: true, code: 'T1E1' })],
   })
   expect((await navigation('vera')).ok).toBe(false)
@@ -465,7 +506,11 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
   expect(await resolved.json()).toEqual({
     url: direct.url,
     next: 1,
-    nextEpisode,
+    nextEpisode: {
+      ...nextEpisode,
+      missing: expect.objectContaining({ code: 'T1E2', episode: 'tt9050732' }),
+    },
+    allEpisodes: episodesAcrossSeasons,
     seasonEpisodes: [
       {
         episode: 'tt9050731',

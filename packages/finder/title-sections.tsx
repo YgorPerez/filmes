@@ -14,6 +14,8 @@ import { TitleCard as Poster } from './cinema'
 import type { TitleCard } from './title-card.ts'
 import {
   TITLE_PAGE,
+  titleShortcuts,
+  actionLabel,
   BREAKDOWN,
   breakdownLines,
   offerGroups,
@@ -30,7 +32,7 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = {
-  rateShow(
+  rateTitle(
     person: string,
     film: string,
     rating: number,
@@ -63,7 +65,10 @@ export function TitleSections({
   title: string
   registration: ReactNode
   account: PersonalClient
-  children: (viewerProgress: TitlePage['viewerProgress']) => ReactNode
+  children: (
+    viewerProgress: TitlePage['viewerProgress'],
+    actions: ReactNode,
+  ) => ReactNode
   name: string
   person: string
   film: string
@@ -113,6 +118,7 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, television, listen])
+  const [section, select] = useState<string>()
   const page = shown?.page
   async function save(input: import('./edits').FilmInput) {
     const version = page?.you?.version
@@ -146,7 +152,7 @@ export function TitleSections({
     setBusy(true)
     const request =
       typeof action === 'number'
-        ? client.rateShow(person, film, action)
+        ? client.rateTitle(person, film, action)
         : client.titleAction(person, film, action)
     return request
       .then(
@@ -162,9 +168,8 @@ export function TitleSections({
       )
       .finally(() => setBusy(false))
   }
-  return (
+  const actions = (
     <>
-      {children(page?.viewerProgress)}
       {(group || !personal || !page?.you?.version) && registration}
       {personal && page?.you?.version && page.kind !== 'show' && (
         <Choice
@@ -185,6 +190,53 @@ export function TitleSections({
             save={run}
           />
         )}
+      {page && (
+        <>
+          {page.you?.derived && (
+            <Text className={quiet}>
+              Nota calculada pelos episódios · {page.you.rating}/10
+            </Text>
+          )}
+          <About page={page} />
+          {page.you?.predicted && (
+            <Text className={quiet}>{page.you.predicted.caption}</Text>
+          )}
+          {(television || page.kind !== 'show') && page.you?.rating != null && (
+            <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
+          )}
+          {page.you && (
+            <Actions you={page.you} run={run} notice={shown.notice} />
+          )}
+          <View className="flex-row flex-wrap gap-2">
+            {titleShortcuts(page).map((key) => (
+              <Choice
+                key={key}
+                compact
+                selected={section === key}
+                onPress={() => select(section === key ? undefined : key)}
+              >
+                <Text className={label}>{TITLE_PAGE[key]}</Text>
+              </Choice>
+            ))}
+          </View>
+          {section === 'watch' &&
+            (page.watch ? (
+              <Watch page={page} television={television} />
+            ) : (
+              <Text className={quiet}>{TITLE_PAGE.unavailable}</Text>
+            ))}
+          {section === 'why' && page.you && (
+            <Why you={page.you} television={television} />
+          )}
+          {section === 'cast' && <Cast page={page} television={television} />}
+          {section === 'ficha' && <Ficha page={page} />}
+        </>
+      )}
+    </>
+  )
+  return (
+    <>
+      {children(page?.viewerProgress, actions)}
       {!page && failedAttempt === attempt && (
         <View className="gap-2">
           <Text className={quiet}>
@@ -207,19 +259,10 @@ export function TitleSections({
       )}
       {page && (
         <View className="gap-6">
-          {!television && page.kind !== 'show' && page.you?.rating != null && (
-            <Text className={heading}>Sua nota · {page.you.rating}/10</Text>
-          )}
-          <About page={page} />
-          {page.you && (
-            <Actions you={page.you} run={run} notice={shown.notice} />
-          )}
-          {page.watch && <Watch page={page} television={television} />}
-          {page.you && <Why you={page.you} television={television} />}
           {page.friends && page.friends.friends.length > 0 && (
             <Friends page={page} />
           )}
-          <Cast page={page} television={television} />
+
           {page.about.related?.map((group) => (
             <Section key={group.heading} title={group.heading}>
               <ScrollView horizontal contentContainerClassName="gap-3">
@@ -239,16 +282,6 @@ export function TitleSections({
             lines={page.about.distinctions}
           />
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
-          {page.about.ficha && (
-            <Section title={TITLE_PAGE.ficha}>
-              {page.about.ficha.map((row) => (
-                <Text key={row.label} className={text}>
-                  <Text className="font-strong text-fg-2">{row.label}: </Text>
-                  {row.value}
-                </Text>
-              ))}
-            </Section>
-          )}
           {!television && <Links page={page} />}
         </View>
       )}
@@ -289,29 +322,15 @@ function ShowRating({
       </View>
       {editing && (
         <>
-          <Text className={label}>Nota de 1 a 10</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((value) => (
-              <Choice
-                key={value}
-                compact
-                selected={rating === value}
-                accessibilityLabel={'Nota ' + value}
-                onPress={() =>
-                  void save(value).then((ok) => {
-                    if (ok) setEditing(false)
-                    if (ok !== undefined) setFailed(!ok)
-                  })
-                }
-              >
-                <Text className={rating === value ? link : label}>{value}</Text>
-              </Choice>
-            ))}
-          </View>
-          <View className="flex-row justify-between">
-            <Text className={quiet}>1 · não gostei</Text>
-            <Text className={quiet}>adorei · 10</Text>
-          </View>
+          <RatingScale
+            rating={rating}
+            choose={(value) => {
+              void save(value).then((ok) => {
+                if (ok) setEditing(false)
+                if (ok !== undefined) setFailed(!ok)
+              })
+            }}
+          />
           {failed && (
             <Text accessibilityLiveRegion="polite" className={quiet}>
               {TITLE_PAGE.failed}
@@ -369,11 +388,6 @@ function Lines({ title, lines }: { title: string; lines?: readonly string[] }) {
     </Section>
   )
 }
-
-const actionLabel = (action: TitleAction) =>
-  action.kind === 'unveto'
-    ? TITLE_PAGE.actions.unveto(action.text)
-    : TITLE_PAGE.actions[action.kind]
 
 /** Quero ver or Tirar da lista, Nunca mais or Tirar o Veto, what the last
  * one did, and her facts on the title. */
@@ -457,7 +471,9 @@ function Why({ you, television }: { you: TitleYou; television: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <Section title={you.whyTitle}>
-      {you.predicted && <Text className={quiet}>{you.predicted.caption}</Text>}
+      {!you.predicted && !you.why.length && (
+        <Text className={quiet}>{TITLE_PAGE.noReasons}</Text>
+      )}
       {you.breakdown && (
         <Choice quiet onPress={() => setOpen(!open)}>
           <Text className={label}>{BREAKDOWN.title}</Text>
@@ -590,4 +606,70 @@ function About({ page }: { page: TitlePage }) {
   )
   if (!facts.length) return null
   return <Text className={quiet}>{facts.join(' · ')}</Text>
+}
+
+function Ficha({ page }: { page: TitlePage }) {
+  return page.about.ficha ? (
+    <Section title={TITLE_PAGE.ficha}>
+      {page.about.ficha.map((row) => (
+        <Text key={row.label} className={text}>
+          <Text className="font-strong text-fg-2">{row.label}: </Text>
+          {row.value}
+        </Text>
+      ))}
+    </Section>
+  ) : null
+}
+
+/** The catalog sections only, without a profile lookup or personal actions. */
+export function GroupDetails({
+  page,
+  television,
+}: {
+  page: Pick<TitlePage, 'id' | 'about' | 'watch'>
+  television: boolean
+}) {
+  return (
+    <>
+      <About page={page} />
+      {page.watch && <Watch page={page} television={television} />}
+      <Cast page={page} television={television} />
+      <Ficha page={page} />
+      {!television && <Links page={page} />}
+    </>
+  )
+}
+
+export function RatingScale({
+  rating,
+  choose,
+  focus = false,
+}: {
+  rating?: number
+  choose: (value: number) => void
+  focus?: boolean
+}) {
+  return (
+    <>
+      <Text className={label}>Nota de 1 a 10</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((value) => (
+          <Choice
+            key={value}
+            compact
+            selected={rating === value}
+            accessibilityLabel={'Nota ' + value}
+            preferred={focus && value === (rating ?? 1)}
+            onPress={() => choose(value)}
+          >
+            <Text className={rating === value ? link : label}>{value}</Text>
+          </Choice>
+        ))}
+      </View>
+      <View className="flex-row justify-between">
+        <Text className={quiet}>1 · não gostei</Text>
+        <Text className={quiet}>adorei · 10</Text>
+      </View>
+    </>
+  )
 }

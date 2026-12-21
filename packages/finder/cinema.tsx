@@ -20,6 +20,7 @@ import { FilmIdentity, type Film } from './screens'
 import type { SessionListed } from './personal'
 import type { ShelfData } from './client'
 import {
+  restoreCard,
   cardActions,
   cardInfo,
   cardLabel,
@@ -633,6 +634,8 @@ export function CardMenu({
 }
 
 export function Catalog({
+  offset,
+  saveOffset,
   personalSessions,
   chooser,
   attendees,
@@ -648,6 +651,8 @@ export function Catalog({
   resume,
   menu,
 }: {
+  offset: { x: number; y: number; index: number }
+  saveOffset: (value: { x: number; y: number; index: number }) => void
   personalSessions?: () => Promise<SessionListed[]>
   attendees: string[]
   openSession: (id: string) => void
@@ -697,6 +702,8 @@ export function Catalog({
           unfinished: continuing,
         })
   }, [shelf, chooser])
+  const positions = useRef(new Map<string, number>())
+  const vertical = useRef(offset.y)
   const [personal, setPersonal] = useState<SessionListed>()
   useEffect(() => {
     let current = true
@@ -717,8 +724,11 @@ export function Catalog({
   const request = menu.find((item) => item.id === 'sessions')
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
   const initial = focusRow(rows, selected, selectedRow)
-  const start =
-    initial?.films.find((f) => f.id === selected) ?? initial?.films[0]
+  const start = restoreCard(
+    initial?.films ?? [],
+    selected,
+    selectedRow ? offset.index : 0,
+  )
   const [preview, show] = useState<Film>()
   const [expanded, expand] = useState(false)
   const last = useRef<Pick<View, 'requestTVFocus'> | null>(null)
@@ -798,6 +808,14 @@ export function Catalog({
           </View>
         )}
         <ScrollView
+          contentOffset={{ x: 0, y: !tv && selectedRow ? offset.y : 0 }}
+          onScroll={
+            tv
+              ? undefined
+              : (event) => {
+                  vertical.current = event.nativeEvent.contentOffset.y
+                }
+          }
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
         >
@@ -874,6 +892,20 @@ export function Catalog({
                 track={(cards) => (
                   <ScrollView
                     horizontal
+                    contentOffset={{
+                      x: !tv && row === initial && selectedRow ? offset.x : 0,
+                      y: 0,
+                    }}
+                    onScroll={
+                      tv
+                        ? undefined
+                        : (event) => {
+                            positions.current.set(
+                              row.key,
+                              event.nativeEvent.contentOffset.x,
+                            )
+                          }
+                    }
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={{
                       paddingHorizontal: tv ? 0 : 14,
@@ -884,13 +916,30 @@ export function Catalog({
                   </ScrollView>
                 )}
               >
-                {row.films.map((item) => {
+                {row.films.map((item, column) => {
                   const actions = cardActions(item, row.key)
+                  const remember = () =>
+                    saveOffset({
+                      index: column,
+                      x:
+                        positions.current.get(row.key) ??
+                        (row === initial ? offset.x : 0),
+                      y: vertical.current,
+                    })
+
                   return (
                     <View key={item.id}>
                       <Pressable
                         testID={'poster/' + index + '/' + item.id}
                         ref={(node) => {
+                          if (
+                            !tv &&
+                            selectedRow &&
+                            node &&
+                            row === initial &&
+                            item === start
+                          )
+                            node.focus()
                           if (node && item === (preview ?? start))
                             last.current = node
                         }}
@@ -909,11 +958,11 @@ export function Catalog({
                           show(item)
                           expand(false)
                         }}
-                        onPress={() =>
-                          actions.primary === 'play'
-                            ? resume(item, row.key)
-                            : select(item, row.key)
-                        }
+                        onPress={() => {
+                          remember()
+                          if (actions.primary === 'play') resume(item, row.key)
+                          else select(item, row.key)
+                        }}
                         style={({ focused, pressed }) => ({
                           width: tv
                             ? Math.min(width * 0.125, 180)
@@ -943,8 +992,14 @@ export function Catalog({
                         film={item}
                         row={row.key}
                         tv={tv}
-                        select={() => select(item, row.key)}
-                        resume={() => resume(item, row.key)}
+                        select={() => {
+                          remember()
+                          select(item, row.key)
+                        }}
+                        resume={() => {
+                          remember()
+                          resume(item, row.key)
+                        }}
                       />
                     </View>
                   )

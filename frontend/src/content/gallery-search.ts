@@ -30,7 +30,11 @@ export {
   offerField,
   withListState,
 } from '@filmes/finder/filter-query'
-import { LIST_GROUPS, GALLERY_AGE_RATINGS } from '@filmes/finder/filter-fields'
+import {
+  HIGHLIGHTS,
+  LIST_GROUPS,
+  GALLERY_AGE_RATINGS,
+} from '@filmes/finder/filter-fields'
 export {
   LIST_GROUPS,
   GALLERY_PARAMS,
@@ -924,12 +928,6 @@ export function visitorSearch(search: GallerySearch): GallerySearch {
   return ordem === undefined || ordem === 'prevista' ? rest : { ...rest, ordem }
 }
 
-export const HIGHLIGHTS = [
-  { label: 'Palma de Ouro', group: 'awards', value: 'Q179808' },
-  { label: 'Criterion', group: 'curatedLists', value: 'Q1204187' },
-  { label: 'Oscar de melhor filme', group: 'awards', value: 'Q102427' },
-] as const
-
 /** Editorial picks are mandatory. Other values still use OR within a group. */
 function browseLists(state: ListState) {
   const remaining = { ...state }
@@ -1128,7 +1126,8 @@ export function ratingModeHref(
     : path
 }
 
-export const rateModeHref = (search: GallerySearch) => ratingModeHref(search)
+export const rateModeHref = (search: GallerySearch) =>
+  ratingModeHref(search.visto ? search : { ...search, todos: 1 })
 export const exploreModeHref = (search: RatingModeSearch) =>
   galleryHref(gallerySearch(search))
 

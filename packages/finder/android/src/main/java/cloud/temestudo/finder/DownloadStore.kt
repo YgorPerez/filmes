@@ -9,13 +9,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class Download(val person: String, val name: String, val id: String, val title: String, val quality: Int,
-                    val show: String? = null, val season: Int = 0, val number: Int = 0) {
+                    val show: String? = null, val season: Int = 0, val number: Int = 0, val successorCode: String = "") {
     constructor(data: JSONObject) : this(data.getString("person"), data.getString("name"),
         data.getString("id"), data.getString("title"), data.getInt("quality"),
-        if (data.has("show")) data.getString("show") else null, data.optInt("season"), data.optInt("number"))
+        if (data.has("show")) data.getString("show") else null, data.optInt("season"), data.optInt("number"), data.optString("successorCode"))
 
     fun json() = JSONObject().put("person", person).put("name", name).put("id", id)
         .put("title", title).put("quality", quality).apply {
+            if (successorCode.isNotEmpty()) put("successorCode", successorCode)
             if (show != null) put("show", show).put("season", season).put("number", number)
         }
 }

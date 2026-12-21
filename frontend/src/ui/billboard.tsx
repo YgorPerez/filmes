@@ -56,6 +56,8 @@ import { AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
 import { InlineIcon, Icon } from './ds/icons'
+import { groupReasons, groupWhy } from '@filmes/finder/session-view'
+import { useModal } from './ds/sheet-behaviour'
 import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './account-labels'
@@ -322,6 +324,7 @@ function BetStamp({
 // The kind of the Cartaz on screen (#804), for the words deep in its cards: a show Sessão says série where a film
 // Session says filme.
 
+const GroupSession = createContext<BillboardModel | undefined>(undefined)
 const PlaybackFractions = createContext<Record<string, number>>({})
 const BillboardKind = createContext<TitleKind>('film')
 
@@ -1753,6 +1756,82 @@ function BillboardCard({
   )
 }
 
+/** A room may look at the catalog, never the Dono's tabs or the notes
+ * behind the dialog. Closing it restores focus without navigating away. */
+function GroupExplanation({ film }: { film: BillboardFilm }) {
+  const session = useContext(GroupSession)
+  const [open, setOpen] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  useModal(dialog, open)
+  if (!session) return null
+  return (
+    <>
+      <button
+        type="button"
+        className={buttonClass({
+          variant: 'secondary',
+          className:
+            'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2',
+        })}
+        onClick={() => setOpen(true)}
+      >
+        {groupWhy}
+      </button>
+      {open && (
+        <dialog
+          ref={dialog}
+          aria-label={groupWhy}
+          tabIndex={-1}
+          onCancel={(event) => {
+            event.preventDefault()
+            setOpen(false)
+          }}
+          className="m-auto max-h-dvh w-full max-w-[720px] overflow-auto rounded-lg bg-raised p-xl text-fg backdrop:bg-raised"
+        >
+          <div className="flex flex-col gap-lg">
+            <button
+              type="button"
+              className={buttonClass({ variant: 'secondary' })}
+              onClick={() => setOpen(false)}
+            >
+              Voltar ao Cartaz
+            </button>
+            <h2 className="text-title-l">{film.title}</h2>
+            <h3 className="text-title-m">{groupWhy}</h3>
+            {groupReasons(film, session).map((line) => (
+              <p className="text-body-m" key={line}>
+                {line}
+              </p>
+            ))}
+            <GroupDetails film={film} />
+          </div>
+        </dialog>
+      )}
+    </>
+  )
+}
+
+function GroupDetails({ film }: { film: BillboardFilm }) {
+  return (
+    <details>
+      <summary className="min-h-touch cursor-pointer text-control-m text-brand-ink">
+        Ver detalhes
+      </summary>
+      <div className="flex flex-col gap-lg">
+        <Synopsis film={film} />
+        <BillboardCardChips film={film} />
+        <FilmDetails details={film.details} />
+        {film.watchProviders && (
+          <WatchProvidersBlock providers={film.watchProviders} />
+        )}
+        {film.trailer && (
+          <TrailerPlayer trailer={film.trailer} title={film.title} />
+        )}
+      </div>
+    </details>
+  )
+}
+
 /** Everything about the film, as a told Session (or one that takes no
  * reply) shows it. */
 function OpenCard({
@@ -1769,6 +1848,7 @@ function OpenCard({
   return (
     <>
       <Header film={film} level={level} />
+      {people.length > 1 && <GroupExplanation film={film} />}
       <Extras film={film} />
       <Why film={film} people={people} open={marks !== undefined} />
       {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
@@ -1826,6 +1906,7 @@ function ClosedCard({
   return (
     <>
       <Header compact film={film} level={level} onOpen={onOpen} />
+      {people.length > 1 && <GroupExplanation film={film} />}
       <Why film={film} people={people} open />
       {/* What the Session says of it, which the film sheet does not: the
           Coleção and the Lista da Casa (#1533). */}
@@ -2591,12 +2672,14 @@ function Shelf({
         </>
       )}
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
-      <Cards
-        billboard={billboard}
-        replying={replying}
-        marks={marks}
-        change={change}
-      />
+      <GroupSession value={billboard}>
+        <Cards
+          billboard={billboard}
+          replying={replying}
+          marks={marks}
+          change={change}
+        />
+      </GroupSession>
     </>
   )
 }

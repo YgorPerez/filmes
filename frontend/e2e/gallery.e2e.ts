@@ -402,17 +402,19 @@ test('Dar notas starts at Já vi? Não, and taking it away sticks', async ({
   await expect(farol).toBeVisible()
 })
 
-// The default is Dar notas' only (#1977): back in Explorar, "Já vi? Não"
-// is gone, and a Já vi? she picked herself stays both ways.
-test('Dar notas leaves its Já vi? Não behind', async ({ page }) => {
+// A direct visit still defaults to unseen. Switching from Explorar keeps the grid.
+test('Dar notas keeps both an unrestricted grid and an explicit Já vi filter', async ({
+  page,
+}) => {
   await loginAsBruno(page)
   const modes = page.getByRole('navigation', { name: 'Explorar ou dar notas' })
   await page.goto('/explorar?genero=Drama')
   await modes.getByRole('link', { name: 'Dar notas' }).click()
-  await expect(page).toHaveURL(/\/explorar\?avaliar=1&genero=Drama$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&genero=Drama&todos=1$/)
   await expect(
     page.getByRole('button', { name: 'Tirar Já vi? Não' }),
-  ).toBeVisible()
+  ).toHaveCount(0)
+  await expect(page.getByText('Avaliando como Bruno')).toBeVisible()
   await modes.getByRole('link', { name: 'Explorar' }).click()
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(
@@ -541,7 +543,8 @@ test('the Nota sheet opens film details and returns with its draft', async ({
   const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
   await addOwner(name, email)
   await loginAs(page, email)
-  await page.goto('/galeria/avaliar')
+  await page.goto('/explorar?ordem=nota')
+  await page.getByRole('link', { name: 'Dar notas' }).click()
 
   const posters = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   await expect(async () => {
@@ -573,6 +576,16 @@ test('the Nota sheet opens film details and returns with its draft', async ({
   await expect(
     page.getByRole('status').filter({ hasText: '2 notas salvas.' }),
   ).toBeVisible()
+  await page.reload()
+  for (const [index, value] of [8, 7].entries()) {
+    await posters.nth(index).click()
+    await expect(nota).toContainText(name)
+    await expect(
+      nota.getByRole('button', { name: 'Nota ' + value }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await nota.getByRole('button', { name: 'Fechar' }).click()
+    await expect(posters.nth(index)).toBeFocused()
+  }
 })
 
 // Rating for a child (#1102): from her page, the parent narrows the
@@ -1085,17 +1098,21 @@ test(
   async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/explorar?q=ca&ordem=nota')
-    const criterion = page.getByRole('link', { name: 'Criterion', exact: true })
-    await reactHydrated(criterion)
-    await criterion.click()
-    await expect(page).toHaveURL(/curadoria=Q1204187/)
+    await reactHydrated(
+      page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+    )
+    await expect(
+      page.getByRole('navigation', { name: 'Destaques' }),
+    ).toHaveCount(0)
+    await pick(page, 'Gênero', 'Drama')
+    await expect(page).toHaveURL(/q=ca&genero=Drama&ordem=nota$/)
     await page.goto('/explorar?genero=Comedy')
     await openSheet(page, 'Mais filtros')
     const more = sheet(page, 'Mais filtros')
     await more.getByRole('button', { name: /^Ver \d+ filmes?$/ }).click()
     await expect(more).toBeHidden()
     await page.goto('/explorar')
-    await expect(page).toHaveURL(/explorar\?curadoria=Q1204187&ordem=nota$/)
+    await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=nota$/)
     await page.getByRole('link', { name: 'Séries', exact: true }).click()
     await expect(page).toHaveURL(/explorar\?tipo=serie$/)
     const unseen = page.getByRole('link', { name: 'Não vi', exact: true })
@@ -1106,7 +1123,7 @@ test(
     await unseen.click()
     await expect(page).toHaveURL(/tipo=serie$/)
     await page.getByRole('link', { name: 'Filmes', exact: true }).click()
-    await expect(page).toHaveURL(/curadoria=Q1204187&ordem=nota$/)
+    await expect(page).toHaveURL(/genero=Drama&ordem=nota$/)
   },
 )
 
@@ -1163,6 +1180,27 @@ test('catalog preferences survive a new tab and stay with their owner', async ({
   await tab(page, 'Explorar').click()
   await expect(resultCount(page)).toHaveText(String(catalogSize))
   await expect(criterion).toBeVisible()
+  await expect(page).toHaveURL(/\/explorar$/)
+})
+
+test('catalog filters still work when the browser refuses storage', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage disabled', 'SecurityError')
+      },
+    })
+  })
+  await page.goto('/explorar?genero=Drama')
+  const criterion = page.getByRole('link', { name: 'Criterion', exact: true })
+  await reactHydrated(criterion)
+  await criterion.click()
+  await expect(page).toHaveURL(/genero=Drama&curadoria=Q1204187$/)
+  await page.goto('/explorar')
+  await expect(resultCount(page)).toHaveText(String(catalogSize))
   await expect(page).toHaveURL(/\/explorar$/)
 })
 

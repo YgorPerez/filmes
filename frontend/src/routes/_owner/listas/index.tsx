@@ -17,9 +17,11 @@ export const Route = createFileRoute('/_owner/listas/')({
 
 function MyListsRoute() {
   const { feito, erro } = Route.useSearch()
+  const { owner } = Route.useRouteContext()
   return (
     <MyListsScreen
-      person={Route.useRouteContext().owner.person}
+      actor={owner.name}
+      person={owner.person}
       lists={Route.useLoaderData()}
       done={feito}
       refusal={erro}

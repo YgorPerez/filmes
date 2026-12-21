@@ -1,3 +1,4 @@
+import { searchYear } from '#/content/stats'
 import { useCallback } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
@@ -27,12 +28,14 @@ import { pendingShape } from '#/ui/page-pending'
 export const Route = createFileRoute('/_owner/casas/$casa/')({
   validateSearch: (search: Record<string, unknown>) => ({
     ...householdSearch(search),
+    ano: searchYear(search.ano) ?? undefined,
     ...householdDefaultsSearch(search),
     ...householdCollectionSearch(search),
     ...householdListSearch(search),
     ...showSearch(search),
   }),
-  loader: async ({ params }) => {
+  loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
+  loader: async ({ params, deps }) => {
     // The Lista da Casa (#502) beside the Casa: null for a Casa she is
     // not in, which is the 404 anyway. Its shows (#526) the same.
     const [household, choices, collection, list, stats, shows] =
@@ -41,7 +44,9 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
         readDefaultsChoices(),
         readHouseholdCollection({ data: params.casa }),
         readHouseholdListSection({ data: params.casa }),
-        readHouseholdStats({ data: params.casa }),
+        readHouseholdStats({
+          data: { household: params.casa, year: deps.year },
+        }),
         readHouseholdShows({ data: params.casa }),
       ])
     if (household === 'unknown') throw notFound()
@@ -95,6 +100,7 @@ function HouseholdRoute() {
         notice: lista,
         describe,
       }}
+      year={search.ano}
       stats={stats}
       {...(shows && {
         shows: { shows, ...(showDone && { done: showDone }) },

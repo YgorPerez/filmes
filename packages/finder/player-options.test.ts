@@ -44,3 +44,65 @@ void test('Episódios marks the current row and keeps earlier playable episodes 
     { ...episodes[2], label: 'T2E3 · Parte 3', current: true },
   ])
 })
+
+void test('the immediate catalog successor can cross seasons but a later source carries the gap', () => {
+  const episodes = [
+    [1, 1],
+    [1, 2],
+    [2, 1],
+  ].map(([season, number]) => ({
+    episode: 'tt' + season + number,
+    season,
+    number,
+    code: 'T' + season + 'E' + number,
+    title: 'Parte ' + number,
+  }))
+  const onlySecondSeason = (season: number) => season === 2
+  const { allEpisodes } = playerEpisodes(episodes, 1, 1, onlySecondSeason)
+  assert.deepEqual(
+    allEpisodes?.map(({ code, current, unavailable }) => [
+      code,
+      current,
+      unavailable,
+    ]),
+    [
+      ['T1E1', true, false],
+      ['T1E2', false, true],
+      ['T2E1', false, false],
+    ],
+  )
+  assert.deepEqual(
+    playerEpisodes(episodes, 1, 1, onlySecondSeason).nextEpisode,
+    { ...episodes[2], missing: episodes[1] },
+  )
+  assert.deepEqual(
+    playerEpisodes(episodes, 1, 2, onlySecondSeason).nextEpisode,
+    episodes[2],
+  )
+  assert.equal(
+    playerEpisodes(episodes, 1, 1, () => false).nextEpisode,
+    undefined,
+  )
+})
+
+void test('an ambiguous successor blocks automatic advance even across seasons', () => {
+  for (const season of [1, 2]) {
+    const rows = [1, 2, 2, 3].map((number, index) => ({
+      episode: 'tt' + index,
+      season: number === 1 ? 1 : season,
+      number,
+      code: 'T' + (number === 1 ? 1 : season) + 'E' + number,
+      title: 'Parte',
+    }))
+    const result = playerEpisodes(rows, 1, 1, () => true)
+    assert.deepEqual(result.nextEpisode, { ...rows[3], missing: rows[1] })
+    assert.deepEqual(
+      result.allEpisodes?.map((e) => e.number),
+      [1, 3],
+    )
+    assert.deepEqual(
+      playerEpisodes(rows, season, 2, () => true),
+      {},
+    )
+  }
+})

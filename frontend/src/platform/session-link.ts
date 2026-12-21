@@ -138,17 +138,8 @@ export type LinkPerson = {
  * Catálogo no longer has it), the chosen Presente's standing Voto on it
  * and whether it came in after her last Voto (`new`, the NOVO sticker on
  * the swipe and the ranking, #380). */
-export type LinkFilm = {
-  position: number
-  id: string
-  title: string
-  new: boolean
-  card: PublicFilmCard | null
-  mine: VoteValue | null
-  /** Who nominated it (#506), by name, "você" for the chosen Presente
-   * (#935), and whether she is among them; absent when nobody did. */
-  nomination?: { by: string[]; yours: boolean; notMoods?: string }
-}
+export type LinkFilm =
+  import('@filmes/finder/invitation').LinkFilm<PublicFilmCard>
 
 /** What anyone with the link sees: no Evidence, Fato or Nota prevista. */
 export type SessionLinkView = {
@@ -198,7 +189,10 @@ export type LinkTonight = {
   watchProviders?: WatchProviders
 }
 
-export function signingKey(path: string, issue: boolean): Uint8Array | null {
+export function signingKey(
+  path = serverEnv().AUTH_DATABASE_PATH,
+  issue: boolean,
+): Uint8Array | null {
   using db = openAuthDatabase(path)
   const select = db.prepare('SELECT secret FROM session_link_key WHERE id = 1')
   const existing = select.get()

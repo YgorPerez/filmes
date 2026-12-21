@@ -41,8 +41,8 @@ const appPlugins = (): PluginOption[] => [
   }),
   routePreloads(),
   // JASSUB loads both subtitle worker variants by URL. Vite copies these
-  // modules as assets, bypassing JS minification. Compress both workers
-  // while keeping the module boundary and function and class names intact.
+  // modules as assets, bypassing JS minification. Compress and shorten local bindings,
+  // including internal functions, but leave the worker entry points intact.
   {
     name: 'compact-subtitle-workers',
     apply: 'build',
@@ -56,10 +56,7 @@ const appPlugins = (): PluginOption[] => [
         asset.source = minifySync(
           asset.fileName,
           Buffer.from(asset.source).toString(),
-          {
-            compress: { keepNames: { function: true, class: true } },
-            mangle: { toplevel: false, keepNames: true },
-          },
+          { compress: true, mangle: { toplevel: false } },
         ).code
       }
     },
@@ -69,11 +66,12 @@ const appPlugins = (): PluginOption[] => [
     handlers: [{ route: '/api/tv/ao-vivo', handler: './server/live.ts' }],
   }),
   viteReact(),
-  // The React Compiler memoizes every component and hook in the build.
-  // React's plugin 6 no longer brings Babel, and the compiler is still a
-  // Babel plugin: it runs through `@rolldown/plugin-babel`, only in the
-  // browser bundle (the preset skips SSR).
-  babel({ presets: [reactCompilerPreset()] }),
+  // The statistics report mostly renders a fixed snapshot. Its generated
+  // memo caches cost more client code than the few interactive controls warrant.
+  babel({
+    presets: [reactCompilerPreset()],
+    exclude: [/[/\\]node_modules[/\\]/, /[/\\]ui[/\\]stats\.tsx$/],
+  }),
 ]
 
 /** The case's colour (`--color-case` of `ui/tokens.css`, the manifest's
@@ -99,13 +97,6 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
-                // These thin routes share the same screen and client imports.
-                {
-                  name: 'stats-pages',
-                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {
@@ -116,18 +107,32 @@ export default defineConfig({
                 },
                 {
                   name: 'transfer-pages',
-                  test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
-                // Both guest routes load the same nomination controls.
+                // Guest step wrappers share the Link and form imports.
                 {
-                  name: 'nomination-pages',
-                  test: /\/routes\/participar\/(?:indicar|perguntas)\/index\.tsx\?/,
+                  name: 'invitation-pages',
+                  test: /\/routes\/participar(?:\/(?:index|votar|(?:perguntas|indicar|importar)\/index))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
-                // The session steps and the two title list routes each
+                // Public profile details share their route and reaction imports.
+                {
+                  name: 'profile-details',
+                  test: /\/routes\/u\/\$handle\/(?:viu|diario|historico|lista)\/\$\w+\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The feedback form and its follow-up share the same session.
+                {
+                  name: 'feedback-pages',
+                  test: /\/routes\/como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The session steps and title routes each
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
@@ -135,31 +140,25 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Search opens either kind of title with the same detail UI.
-                // Share the route imports without pulling them into Explore.
                 {
+                  // Film, series and credit pages share the same title UI
+                  // and route shell. Compress their thin wrappers together.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|nome\/\$id|serie\/\$id(?:_\.listas)?)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
                 {
-                  name: 'title-lists',
-                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                {
-                  // Both list routes already import the same list UI. Keep the
-                  // two thin route modules with it instead of repeating the imports.
+                  // Owner lists, public lists and watched films all use film-list.
+                  // Keep their route wrappers with the UI to share imports.
                   name: 'film-list',
-                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
+                  test: /\/(?:routes\/(?:_owner\/listas\/(?:index|\$id)|u\/\$handle\/(?:lista\/\$id|viu\/\$film))\.tsx\?|ui\/film-list\.tsx$)/,
                   priority: 7,
                 },
                 {
-                  // New sessions already import the Casa UI alongside its preset form.
+                  // Keep the TV controls, Casa settings and preset form with their routes.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -198,7 +197,7 @@ export default defineConfig({
                 // The Casa film page and the personal ficha share one player.
                 {
                   name: 'viewing',
-                  test: /\/(?:ui\/film-watch\.tsx$|finder\/web-player\.ts$)/,
+                  test: /\/(?:ui\/(?:film-watch|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
                   priority: 7,
                 },
                 // Widely used by editors and detail screens, but not by Home.
@@ -212,13 +211,8 @@ export default defineConfig({
                   test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,
                   priority: 7,
                 },
-                {
-                  name: 'imports',
-                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
-                  priority: 7,
-                },
-                // Explorar uses drag immediately. Início can fetch it separately
-                // when the viewer interacts with a shelf.
+                // Explore uses the same carousel as the streamed shelves.
+                // A row must never fetch the entire Friends screen.
                 {
                   name: 'embla',
                   test: /\/ui\/shadcn\/embla\.ts$/,
@@ -272,7 +266,7 @@ export default defineConfig({
                 {
                   name: 'profiles',
                   priority: 1,
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?|\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],

@@ -102,6 +102,7 @@ type BrowserProps = {
   button: Button
   household: string
   person: string
+  viewer: string
   id: string
 }
 
@@ -116,7 +117,7 @@ export function BrowserCasting(props: BrowserProps) {
 }
 
 function browserPanel(
-  { field, button, household, person, id }: BrowserProps,
+  { field, button, household, person, viewer, id }: BrowserProps,
   control: BrowserControl | undefined,
   { connect, disconnect }: ReturnType<typeof browserSession>,
 ) {
@@ -142,6 +143,7 @@ function browserPanel(
     )
   return (
     <div data-casting="" className="flex w-full flex-col gap-sm">
+      {message('Transmitir como ' + viewer + ' · TV ' + suffix(id))}
       {frame.type === 'waiting' &&
         message('Confirme o controle ' + suffix(frame.controller) + ' na TV.')}
       {frame.type === 'idle' && message('Sem reprodução na TV.')}

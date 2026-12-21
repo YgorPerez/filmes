@@ -1381,7 +1381,7 @@ export const showPagePath = (
 
 /** What the last marking did, as the query says it. */
 export type ShowDone =
-  | { kind: 'marked'; show: string; episodes: string[] }
+  | { kind: 'marked'; show: string; episodes: string[]; receipt?: string }
   | { kind: 'undone'; show: string }
   | { kind: 'refused'; show: string }
 
@@ -1398,6 +1398,7 @@ export function showDoneQuery(done: ShowDone): Record<string, string> {
   return {
     serie: done.show,
     resultado: result[done.kind],
+    ...(done.kind === 'marked' && done.receipt && { recibo: done.receipt }),
     ...(done.kind === 'marked' && { marcados: done.episodes.join(',') }),
   }
 }
@@ -1406,6 +1407,7 @@ export function showDoneQuery(done: ShowDone): Record<string, string> {
 export type ShowSearch = {
   serie?: string
   resultado?: (typeof RESULTS)[number]
+  recibo?: string
   marcados?: string
 }
 
@@ -1418,6 +1420,10 @@ export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
     RESULTS,
     typeof search.resultado === 'string' ? search.resultado : undefined,
   ),
+  recibo:
+    typeof search.recibo === 'string' && /^[a-f0-9]{64}$/.test(search.recibo)
+      ? search.recibo
+      : undefined,
   marcados:
     typeof search.marcados === 'string' &&
     /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados)
@@ -1434,6 +1440,7 @@ export function readShowDone(search: ShowSearch): ShowDone | undefined {
   return {
     kind: 'marked',
     show,
+    ...(search.recibo && { receipt: search.recibo }),
     episodes: marcados ? marcados.split(',') : [],
   }
 }

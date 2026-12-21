@@ -1,3 +1,4 @@
+import { awardCatalog } from '../../../packages/engine/test/titled-catalog.ts'
 import { expect, test } from 'vite-plus/test'
 import {
   computePredictions,
@@ -221,6 +222,12 @@ test('Finder: a child profile explores and plays only what her age allows (#1957
   sources({ ...direct, film: 'tt9000401' }, { ...direct, film: 'tt9000104' })
   const play = (film: string, people = attendees) =>
     api('resolver', deviceToken, { ...playback, attendees: people, film })
+  const cast = (film: string) =>
+    api('transmitir', deviceToken, { ...playback, attendees, film })
+  expect((await cast('tt9000401')).status).toBe(403)
+  expect(await (await cast('tt9000104')).json()).toMatchObject([
+    { film: 'tt9000104' },
+  ])
   const blocked = await play('tt9000401')
   expect(blocked.status).toBe(403)
   expect(await blocked.json()).toEqual({ error: 'age_rating' })
@@ -252,6 +259,19 @@ test('Finder discovery reports the provisional prediction order', async () => {
     (await engine.run(computePredictions({ person: 'bruno' }))).exitCode,
   ).toBe(0)
   expect(await read()).not.toHaveProperty('computing')
+})
+
+test('a title narrows the group selection and never broadens it', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const filters = { grupo: 'iara', visto: 'todos' }
+  const read = async (q: string) =>
+    (await (await explore({ ...filters, q })).json()) as { films: TitleCard[] }
+  const [first] = (await read('')).films
+  expect(first).toBeDefined()
+  expect((await read(first!.title)).films.map((item) => item.id)).toContain(
+    first!.id,
+  )
+  expect((await read('zzzzzz')).films).toEqual([])
 })
 
 test('Finder discovery ranks groups like a new Session', async () => {
@@ -328,6 +348,30 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
   for (const body of [group, individual, lookup])
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
+})
+
+test('Finder and web agree after adding a second award and removing it again', async () => {
+  const fixture = useFixture()
+  await awardCatalog(fixture)
+  const { engine, explore } = await pairedDevice(fixture)
+  const compare = async (premio: string, expected: string[]) => {
+    const filters = { premio, ordem: 'titulo' } as const
+    const page = await galleryPage(engine, 'bruno', filters)
+    const result = (await (await explore(filters)).json()) as {
+      films: TitleCard[]
+      chrome: ExploreChrome
+    }
+    expect(result.films).toEqual(page!.films)
+    expect(result.films.map((film) => film.id).sort()).toEqual(expected)
+    return result.chrome.shelves.find(
+      (item) => item.label === 'Oscar de melhor filme',
+    )!.next
+  }
+  const single = ['tt9000101', 'tt9000102']
+  const both = await compare('Q179808', single)
+  expect(both.ordem).toBe('titulo')
+  const again = await compare(String(both.premio), ['tt9000102'])
+  await compare(String(again.premio), single)
 })
 
 test('TV search starts afresh with the paired child’s permitted catalog', async () => {

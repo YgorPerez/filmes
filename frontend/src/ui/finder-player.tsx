@@ -9,6 +9,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  Fragment,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -88,7 +89,7 @@ import {
   type PanelGroup,
   type PlayingFact,
 } from './finder-player-panel'
-import { PlayerMenu, type MenuRow } from './finder-player-menu'
+import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
   audioSources,
@@ -777,30 +778,6 @@ const ACTION_ROWS = {
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
-function episodeRows(
-  source: Source,
-  advance: Props['advance'],
-  onClose: () => void,
-): MenuRow[] {
-  return (source.seasonEpisodes ?? []).map(({ label, episode, current }) => ({
-    label,
-    icon: current && <Icon name="check" size={20} />,
-    render: ({ className, children }) => (
-      <button
-        type="button"
-        className={className}
-        aria-current={current}
-        onClick={() => {
-          onClose()
-          if (!current) advance?.(episode)
-        }}
-      >
-        {children}
-      </button>
-    ),
-  }))
-}
-
 type PanelProps = Pick<
   Props,
   'source' | 'player' | 'details' | 'episode' | 'advance'
@@ -828,20 +805,25 @@ function Panel(props: PanelProps) {
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
-  if (kind === 'options' || kind === 'episodes') {
-    const rows =
-      kind === 'episodes'
-        ? episodeRows(props.source, props.advance, onClose)
-        : optionRows(
-            sourceRow(props.source, player),
-            speed,
-            qualityGroup(player),
-            props.picture,
-            appearanceRow(look.appearance, look.change, look.preview),
-          )
+  if (kind === 'episodes')
+    return (
+      <EpisodeMenu
+        source={props.source}
+        advance={props.advance}
+        onClose={onClose}
+      />
+    )
+  if (kind === 'options') {
+    const rows = optionRows(
+      sourceRow(props.source, player),
+      speed,
+      qualityGroup(player),
+      props.picture,
+      appearanceRow(look.appearance, look.change, look.preview),
+    )
     return (
       <PlayerMenu
-        title={kind === 'episodes' ? episodesLabel : optionsLabel}
+        title={optionsLabel}
         rows={rows}
         busy={player.pending}
         onClose={onClose}
@@ -1004,10 +986,13 @@ function panelFooter(
         </button>
       </div>
     )
-  if (kind === 'tracks')
+  if (kind === 'tracks') {
+    const subtitles = tracks[1]!
+    if (!subtitles.choices.length) return null
     return (
-      <TracksFooter player={player} video={video} chosen={tracks[1]!.value} />
+      <TracksFooter player={player} video={video} chosen={subtitles.value} />
     )
+  }
   if (kind === 'details')
     return (
       <DetailsBody
@@ -1445,7 +1430,7 @@ function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
 }
 
 type BarActionsProps = {
-  open: (panel: PanelKind) => void
+  open: (panel: PanelKind, trigger?: HTMLElement) => void
   next?: () => void
   episodes: boolean
 }
@@ -1457,7 +1442,7 @@ function BarActions({ open, next, episodes }: BarActionsProps) {
       aria-haspopup="dialog"
       aria-label={label}
       data-hint={label}
-      onClick={() => open(panel)}
+      onClick={(event) => open(panel, event.currentTarget)}
       className={control}
     >
       {icon}
@@ -2076,6 +2061,20 @@ function Loading({
   )
 }
 
+function useEpisodeActions(source: Source, advance: Props['advance']) {
+  const next = source.nextEpisode
+  const episodes = Boolean(
+    advance && (source.allEpisodes ?? source.seasonEpisodes)?.length,
+  )
+  const [gapRequest, setGapRequest] = useState(0)
+  if (!next || !advance) return { episodes, gapRequest }
+  const requestNext = () => {
+    if (next.missing) setGapRequest((request) => request + 1)
+    else advance(next.episode)
+  }
+  return { episodes, gapRequest, requestNext }
+}
+
 function PlaybackControls({
   frame,
   ...props
@@ -2084,7 +2083,10 @@ function PlaybackControls({
     frame: HTMLElement | null
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
-  const next = source.nextEpisode
+  const { episodes, gapRequest, requestNext } = useEpisodeActions(
+    source,
+    advance,
+  )
   const [panel, setPanel] = useState<PanelKind>()
   const opener = useRef<HTMLElement | null>(null)
   return (
@@ -2096,10 +2098,11 @@ function PlaybackControls({
         src={source.file ?? source.url}
         details={details}
         episode={episode}
-        next={next && advance ? () => advance(next.episode) : undefined}
-        episodes={Boolean(advance && source.seasonEpisodes?.length)}
-        open={(kind) => {
-          opener.current = document.activeElement as HTMLElement | null
+        next={requestNext}
+        episodes={episodes}
+        open={(kind, trigger) => {
+          opener.current =
+            trigger ?? (document.activeElement as HTMLElement | null)
           setPanel(kind)
         }}
       />
@@ -2107,9 +2110,11 @@ function PlaybackControls({
         video={video}
         markers={props.markers ?? source.markers}
         autoSkip={props.profile.autoSkip}
-        ended={ended}
+        ended={ended || gapRequest > 0}
       >
-        {panel !== 'episodes' && overlay}
+        {panel !== 'episodes' && overlay && (
+          <Fragment key={gapRequest}>{overlay}</Fragment>
+        )}
       </OverPicture>
       {panel && (
         <Panel

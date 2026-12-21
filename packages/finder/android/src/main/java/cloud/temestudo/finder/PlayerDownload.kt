@@ -29,6 +29,11 @@ internal class PlayerDownload(
             }
         }
 
+    fun successor(next: JSONObject?) {
+        val immediate = next?.optJSONObject("missing") ?: next ?: return
+        request.optJSONArray("episodes")?.optJSONObject(0)?.put("successorCode", immediate.getString("code"))
+    }
+
     private val button = controls.downloadAction()
     private val subscription = queue.observe { event ->
         if (event.optString("person") == person) {

@@ -1,6 +1,10 @@
 import { finderClient } from '@filmes/finder/client'
-import { expect, test } from 'vite-plus/test'
-import { childBirthYearSet } from '@filmes/engine'
+import * as engines from './engine'
+import { appSeasonPreviews } from './film-page'
+import { householdEpisodeChange, householdTitle } from './households'
+import * as sessionLink from './session-link'
+import { expect, test, vi } from 'vite-plus/test'
+import { childBirthYearSet, markEpisodes } from '@filmes/engine'
 import {
   breakdownLines,
   type TitleActionDone,
@@ -81,6 +85,31 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   ])
 })
 
+test('visitors and an unverified Casa never request season details', async () => {
+  const request = new Request('https://example.org/')
+  const season = { show: 'tt9050701', season: 2 }
+  const household = { person: 'bruno', session: '' }
+  const engine = vi.spyOn(engines, 'appEngine')
+  try {
+    expect(await appSeasonPreviews(request, null, season)).toEqual([])
+    expect(
+      await appSeasonPreviews(request, null, { ...season, household }),
+    ).toEqual([])
+    expect(
+      await householdEpisodeChange(request, {
+        ...household,
+        film: season.show,
+        chooser: 'bruno',
+        episode: 'tt9050711',
+        requestId: 'unverified',
+      }),
+    ).toBeNull()
+    expect(engine).not.toHaveBeenCalled()
+  } finally {
+    engine.mockRestore()
+  }
+})
+
 test('the title page is only for a profile of the Casa, and a child sees only what her age allows', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   const status = async (person: string, film: string) =>
@@ -97,6 +126,12 @@ test('the title page is only for a profile of the Casa, and a child sees only wh
   })
   expect(await hidden.json()).toEqual({ error: 'not_found' })
   expect(await status('teo', 'tt9000104')).toBe(200)
+  const show = 'tt9050701'
+  expect(await status('teo', show)).toBe(404)
+  const season = (person: string) =>
+    api('episodios', deviceToken, { person, show, season: 2 })
+  expect((await season('teo')).status).toBe(404)
+  expect((await season('bruno')).status).toBe(200)
 })
 
 test('a child opens an added Lançamento her age allows, once its BR rating is known (#2496)', async () => {
@@ -168,6 +203,31 @@ test('Quero ver and Nunca mais from the app, and back, answer with the page agai
   expect(refused.status).toBe(400)
 })
 
+test('Dar notas reopens consecutive titles for the active profile only', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const client = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    if (!response.ok) throw new Error(String(response.status))
+    return response.json()
+  })
+  for (const [person, film, rating] of [
+    ['bruno', FICHA_COMPLETA, 8],
+    ['bruno', PEQUENOS_MILAGRES, 9],
+    ['iara', FICHA_COMPLETA, 3],
+    ['bruno', FICHA_COMPLETA, 7],
+  ] as const) {
+    expect(
+      (await client.rateTitle(person, film, rating)).page.you?.rating,
+    ).toBe(rating)
+  }
+  await expect(client.rateTitle('bruno', FICHA_COMPLETA, 11)).rejects.toThrow(
+    '400',
+  )
+  expect((await client.title('bruno', FICHA_COMPLETA)).you?.rating).toBe(7)
+  expect((await client.title('iara', FICHA_COMPLETA)).you?.rating).toBe(3)
+  expect((await client.title('bruno', PEQUENOS_MILAGRES)).you?.rating).toBe(9)
+})
+
 test('rating a series on the phone edits the web rating without changing episodes or resume', async () => {
   const fixture = useFixture()
   const { engine, api, deviceToken, show, report, series, saveNext } =
@@ -182,7 +242,7 @@ test('rating a series on the phone edits the web rating without changing episode
   const before = await series('iara')
   expect(before?.watched).toBe(1)
   for (const rating of [8, 10]) {
-    expect((await phone.rateShow('iara', show, rating)).page.you?.rating).toBe(
+    expect((await phone.rateTitle('iara', show, rating)).page.you?.rating).toBe(
       rating,
     )
     expect((await phone.title('iara', show)).you?.rating).toBe(rating)
@@ -194,18 +254,107 @@ test('rating a series on the phone edits the web rating without changing episode
   }
 })
 
-test('a series rating requires the chosen profile unlock and an integer on the scale', async () => {
+test('ratings require the chosen profile unlock and an integer on the scale', async () => {
   const { api, partial, complete } = await protectedPair(useFixture())
   const body = { person: 'iara', film: 'tt9050701', acao: 'nota', rating: 7 }
   expect((await api('acao', partial, body)).status).toBe(400)
+  expect(
+    (
+      await api('acao', partial, {
+        ...body,
+        acao: 'marcar',
+        upTo: 'tt9050712',
+        requestId: 'locked',
+      })
+    ).status,
+  ).toBe(400)
+  const movie = { ...body, film: FICHA_COMPLETA }
+  expect((await api('acao', partial, movie)).status).toBe(400)
   const token = await complete('0456')
   for (const rating of [0, 7.5, 11]) {
     expect((await api('acao', token, { ...body, rating })).status).toBe(400)
   }
-  expect(
-    (await api('acao', token, { ...body, film: FICHA_COMPLETA })).status,
-  ).toBe(400)
+  expect((await api('acao', token, movie)).status).toBe(200)
   expect((await api('acao', token, body)).status).toBe(200)
+})
+
+test('a paired profile recovers a lost mark response and undoes only the new episodes', async () => {
+  const fixture = useFixture()
+  using key = vi
+    .spyOn(sessionLink, 'signingKey')
+    .mockReturnValue(new Uint8Array(32))
+  expect(key).not.toHaveBeenCalled()
+  const { api, deviceToken, show } = await pairedEpisodes(fixture)
+  const call = (acao: string, extra: object = {}, person = 'iara') =>
+    api('acao', deviceToken, { person, film: show, acao, ...extra })
+  const read = async () => (await call('progresso')).json()
+  const save = (upTo: string) =>
+    call('marcar', { upTo, requestId: 'episode-' + upTo })
+  expect(
+    (await call('marcar', { upTo: 'tt9050711', requestId: 'bad id' })).status,
+  ).toBe(400)
+  expect((await save('tt9050711')).status).toBe(200)
+  await save('tt9050713')
+  const { undo } = (await (await save('tt9050713')).json()) as { undo: string }
+  expect(undo).toEqual(expect.any(String))
+  expect(await read()).toMatchObject({
+    watched: ['tt9050711', 'tt9050712', 'tt9050713'],
+    next: 'T2E2',
+  })
+  expect((await call('marcar', { undo }, 'bruno')).status).toBe(400)
+  expect((await call('marcar', { undo })).status).toBe(200)
+  expect(await read()).toMatchObject({ watched: ['tt9050711'], next: 'T1E2' })
+  expect(await (await save('tt9050713')).json()).toEqual({
+    ok: true,
+    undo: null,
+  })
+  await save('tt9050712')
+  expect((await call('marcar', { undo })).status).toBe(200)
+  expect(await read()).toMatchObject({
+    watched: ['tt9050711', 'tt9050712'],
+    next: 'T2E1',
+  })
+})
+
+test('Bruno sees the same Estação Norte title and actions on Casa web, personal web and paired Finder', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  using app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const film = 'tt9050703'
+  const chooser = 'bruno'
+  const selection = {
+    chooser,
+    page: { films: [{ id: film }] },
+    home: {},
+    shelves: [],
+  }
+  expect(await householdTitle(null, film)).toBeNull()
+  expect(await householdTitle(selection, FICHA_COMPLETA, 'veto')).toBeNull()
+  expect(app).not.toHaveBeenCalled()
+  const paired = async () =>
+    await (await api('titulo', deviceToken, { person: chooser, film })).json()
+  const household = await householdTitle(selection, film)
+  expect(household).toMatchObject({
+    id: film,
+    kind: 'show',
+    you: { actions: expect.arrayContaining([{ kind: 'veto' }]) },
+  })
+  expect(household).toEqual(await paired())
+  expect(household).toEqual(
+    await titlePage(engine, film, chooser, { log: () => {} }),
+  )
+  expect(await householdTitle(selection, film, 'unveto:unknown')).toBeNull()
+  expect(await householdTitle(selection, film, 'nota:11')).toBeNull()
+  expect(await householdTitle(selection, FICHA_COMPLETA, 'nota:8')).toBeNull()
+  for (const rating of [8, 6]) {
+    const rated = await householdTitle(selection, film, 'nota:' + rating)
+    expect(rated?.you?.rating).toBe(rating)
+    expect(rated).toEqual(await paired())
+  }
+  const changed = await householdTitle(selection, film, 'veto')
+  expect(changed?.you?.actions).toContainEqual(
+    expect.objectContaining({ kind: 'unveto' }),
+  )
+  expect(changed).toEqual(await paired())
 })
 
 test('the paired title follows the chosen profile’s watched episodes', async () => {
@@ -219,4 +368,66 @@ test('the paired title follows the chosen profile’s watched episodes', async (
   expect(await read()).toMatchObject({
     viewerProgress: { next: 'T2E2', watched: ['tt9050713'] },
   })
+})
+
+test('Meu gosto reopens changes for the selected profile and restores the episode median', async () => {
+  const { engine, api, deviceToken, show } = await pairedEpisodes(useFixture())
+  const person = 'iara'
+  for (const [episode, rating] of [
+    ['tt9050711', 6],
+    ['tt9050712', 8],
+    ['tt9050713', 9],
+  ] as const) {
+    expect(
+      (
+        await engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating }),
+        )
+      ).exitCode,
+    ).toBe(0)
+  }
+  const phone = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    expect(response.status).toBe(200)
+    return response.json()
+  })
+  const read = async (who = person) =>
+    (await phone.taste(who)).find((i) => i.target === show)
+  expect(await read()).toMatchObject({
+    derived: true,
+    rating: 8,
+    editable: false,
+  })
+  const other = await read('bruno')
+  for (const [action, expected] of [
+    ['favorite', { favorite: true }],
+    ['veto', { veto: 'nunca mais' }],
+    [8, { rating: 8, derived: false, editable: true }],
+    [9, { rating: 9 }],
+    ['clear', { rating: 8, derived: true }],
+    ['unfavorite', { favorite: false }],
+    ['unveto', { derived: true }],
+  ] as const) {
+    for (let attempt = 0; attempt < 2; attempt++)
+      await phone.taste(person, { target: show, action })
+    expect(await read()).toMatchObject(expected)
+  }
+  expect((await read())?.veto).toBeUndefined()
+  expect(await read('bruno')).toEqual(other)
+  const target = 'silly_comedy'
+  await phone.taste(person, { target, action: 'veto' })
+  const group = async () =>
+    (await phone.taste(person)).find((i) => i.target === target)
+  expect(await group()).toMatchObject({ vetoOnly: true, veto: 'comédia boba' })
+  await phone.taste(person, { target, action: 'unveto' })
+  expect((await group())?.veto).toBeUndefined()
+})
+test('Meu gosto requires the selected profile PIN for reads and writes', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const person = 'iara'
+  const change = { person, target: FICHA_COMPLETA, action: 'favorite' }
+  expect((await api('gosto', partial, { person })).status).toBe(400)
+  expect((await api('gosto', partial, change)).status).toBe(400)
+  const token = await complete('0456')
+  expect((await api('gosto', token, change)).status).toBe(200)
 })

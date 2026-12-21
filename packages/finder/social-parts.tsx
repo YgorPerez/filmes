@@ -25,11 +25,15 @@ export type SocialRoute =
       side: 'followers' | 'following'
     }
   | { kind: 'stats' }
+  | { kind: 'review' }
+  | { kind: 'history' | 'lists' }
 
 /** What a screen needs to read, act and open another. */
 export type SocialNav = {
   account: PersonalClient
   me: string
+  actor: string
+  paired?: boolean
   go: (route: SocialRoute) => void
 }
 
@@ -219,6 +223,7 @@ export function ReactLine({
   hearts: number
   comments: number
 }) {
+  if (nav.paired) return null
   return (
     <View className="flex-row flex-wrap gap-2">
       <Choice
