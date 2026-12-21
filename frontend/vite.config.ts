@@ -9,8 +9,9 @@ import { readFileSync } from 'node:fs'
 import { routePreloads } from './scripts/route-preloads'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
-// Vitest only needs React: Start and nitro build the server, which no Vitest
-// test uses.
+// Vitest only needs React and the notices' virtual module (a test that
+// loads the route tree imports `/creditos/bibliotecas`): Start and nitro
+// build the server, which no Vitest test uses.
 const appPlugins = (): PluginOption[] => [
   // The Tailwind classes (`styles.css`, `ui/tokens.css`), before Start.
   tailwindcss(),
@@ -292,7 +293,9 @@ export default defineConfig({
   // (`?inline`, `platform/year-in-review-image.ts`, #628): Vite only takes
   // a `.wasm` as `?init` otherwise.
   assetsInclude: ['**/*.wasm'],
-  plugins: process.env.VITEST ? [viteReact()] : appPlugins(),
+  plugins: process.env.VITEST
+    ? [viteReact(), thirdPartyNotices()]
+    : appPlugins(),
   test: {
     include: [
       'src/**/*.test.{ts,tsx}',
