@@ -371,9 +371,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
                     "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
-                    "sessoes", "sessao-ler", "sessao-votar", "hoje" ->
+                    "sessoes", "sessao-ler", "sessao-votar", "hoje", "retomar" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
+                }
+                if (action == "retomar" && status in 400..499 && status != 401) {
+                    // A refused Continuar no app (#2571) names why; the device stays paired.
+                    promise.resolve(data)
+                    return@execute
                 }
                 if (status !in 200..299) {
                     val rejected = status == 401 || status == 410

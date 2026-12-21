@@ -6,6 +6,8 @@ import {
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import {
   appLink,
+  continuationLink,
+  continuationPlace,
   playbackLinks,
   playbackTarget,
   type PlaybackResume,
@@ -803,7 +805,8 @@ async function post(
     | 'assistida'
     | 'legendas'
     | 'impressao'
-    | 'aparencia',
+    | 'aparencia'
+    | 'continuar',
   data: object,
   trace?: ResolverTrace,
   signal?: AbortSignal,
@@ -1125,6 +1128,9 @@ type Failure = {
   position?: boolean
   resume?: PlaybackResume
   links?: ReturnType<typeof playbackLinks>
+  /** Abrir no Finder with her place (#2571): the link to open once the
+   * server holds it, else [plain], the title's own link. */
+  continueInApp?: (plain: string) => Promise<string>
   torrents?: Torrent[]
   /** No engine here: the Motor's installers for this computer. */
   installers?: ReturnType<typeof motorInstallers>
@@ -1185,7 +1191,8 @@ function failureOf(
 function handoff(
   props: FilmPlayerProps,
   source: Source,
-  resume: PlaybackResume,
+  place: PlaybackResume,
+  audio?: string,
 ): Failure {
   if (source.supplied)
     return {
@@ -1194,6 +1201,7 @@ function handoff(
         'O arquivo ou o link escolhido parou de tocar. Escolha outro, ou tente as fontes do Finder.',
       actions: ['retry'],
     }
+  const resume = audio ? { ...place, audio } : place
   const file = source.file ?? (source.local ? undefined : source.url)
   const links = file
     ? playbackLinks(playbackTarget(props), file, undefined, undefined, resume)
@@ -1205,6 +1213,7 @@ function handoff(
   return {
     mediaFailed: true,
     links: links?.length ? links : undefined,
+    continueInApp: (plain) => continueInApp(props, resume, plain),
     resume,
     installers,
     message: installers.length
@@ -1212,6 +1221,24 @@ function handoff(
         ' Este navegador não toca o formato ou o áudio deste arquivo. Você pode instalar o Motor do filmes e tentar novamente.'
       : message,
   }
+}
+
+/** Continuar no app (#2571): the server holds her place for 30 minutes and
+ * the app's link names only that; without it, the title's own link. */
+async function continueInApp(
+  props: FilmPlayerProps,
+  resume: PlaybackResume,
+  plain: string,
+) {
+  try {
+    const answer = await post(props, 'continuar', continuationPlace(resume))
+    const { handoff: held } = (await answer.json()) as { handoff?: unknown }
+    if (typeof held === 'string')
+      return continuationLink(playbackTarget(props), held)
+  } catch {
+    /* The title's own link still opens the app. */
+  }
+  return plain
 }
 
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
@@ -1430,7 +1457,9 @@ function useSource(
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      setFailure(handoff(props, source, playbackResume(source)))
+      setFailure(
+        handoff(props, source, playbackResume(source), selectedLanguage),
+      )
       return
     }
     setPending(true)
@@ -1763,7 +1792,9 @@ function useSource(
         error instanceof NoSource
       ) {
         setSource(source)
-        setFailure(handoff(props, source, playbackResume(source)))
+        setFailure(
+          handoff(props, source, playbackResume(source), selectedLanguage),
+        )
       } else {
         const failed =
           error instanceof PreviewFailure
@@ -1841,7 +1872,9 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return setFailure(handoff(props, source, playbackResume(source)))
+      return setFailure(
+        handoff(props, source, playbackResume(source), selectedLanguage),
+      )
     }
     const attempt = stalled.current++
     if (attempt === 0) {
@@ -2337,6 +2370,7 @@ export function usePlayer(
     if (!nativeOnly && styled)
       return {
         position: Math.round(time * 1000),
+        paused: live?.paused ?? false,
         subtitles: styled,
       }
     const lastShown = live
@@ -2346,6 +2380,7 @@ export function usePlayer(
     const track = lastShown && subtitleFor(source, lastShown.id)
     return {
       position: Math.round(time * 1000),
+      paused: live?.paused ?? false,
       subtitles: lastShown?.language ?? subtitles,
       subtitleUrl:
         track && track.language === lastShown?.language ? track.url : undefined,

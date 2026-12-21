@@ -133,7 +133,7 @@ import { tvTitleSearch, searchRequest, searchScope } from './tv-title-search'
 import {
   playbackChooser,
   viewingSelection,
-  handoffViewing,
+  targetViewing,
   launchPhoneViewing,
   listenHandoff,
   type readHandoff,
@@ -200,6 +200,18 @@ async function network(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
   )
+}
+/** A title a link opened: the player, and what kept it from opening. The
+ * link is spent unless a Continuar no app waits for the right profile. */
+function showViewing(
+  opened: Awaited<ReturnType<typeof targetViewing>>,
+  spend: () => void,
+) {
+  if (!opened.keep) spend()
+  if (opened.notice) Alert.alert(opened.notice)
+  if (opened.viewing) device.view(JSON.stringify(opened.viewing))
+  else if (!opened.notice)
+    Alert.alert('Não foi possível encontrar esse episódio.')
 }
 /** What she has seen stays on the phone across launches (#2152). */
 const pages = authorizedPages(
@@ -1259,17 +1271,13 @@ function Finder() {
       paired?: ProfilesHome,
       link?: typeof target,
     ): Promise<Screen> => {
-      const { screen: next, viewing } = await launchPhoneViewing(
+      const { screen: next, opened } = await launchPhoneViewing(
         client,
         liveAccount,
         paired,
         link,
       )
-      if (viewing !== undefined && isCurrent()) {
-        setTarget(null)
-        if (viewing) device.view(JSON.stringify(viewing))
-        else Alert.alert('Não foi possível encontrar esse episódio.')
-      }
+      if (opened && isCurrent()) showViewing(opened, () => setTarget(null))
       // A PIN prompt identifies the signed-in member, not the last shared chooser.
       const start =
         next.kind === 'profiles' && 'start' in next ? next.start : undefined
@@ -2054,7 +2062,7 @@ function Finder() {
                       .catch(() => undefined)
                     setHousehold(screen.household)
                     setSelected(undefined)
-                    const viewing = await handoffViewing(
+                    const opened = await targetViewing(
                       target,
                       screen.household,
                       viewers,
@@ -2062,10 +2070,7 @@ function Finder() {
                       chooser,
                     )
                     if (!isCurrent()) return screen
-                    setTarget(null)
-                    if (viewing) device.view(JSON.stringify(viewing))
-                    else
-                      Alert.alert('Não foi possível encontrar esse episódio.')
+                    showViewing(opened, () => setTarget(null))
                     return screen
                   },
                   { shelves: !target },

@@ -649,6 +649,7 @@ it.each(['showing', 'disabled'])(
     await act(() => result.current.play(1, true))
     expect(result.current.failure?.resume).toEqual({
       position: 2220000,
+      paused: true,
       subtitles: mode === 'showing' ? 'pt-BR' : null,
       subtitleUrl: mode === 'showing' ? url : undefined,
     })

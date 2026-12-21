@@ -1,24 +1,31 @@
 import type { Episode, finderClient, Profile } from './client'
 
-type Target = { film: string } & (
+/** A title to open; `handoff`, a Continuar no app (#2571), only names the
+ * place the server holds for 30 minutes: never a media link or a credential. */
+type Target = { film: string; handoff?: string } & (
   | { season?: never; episode?: never }
   | { season: number; episode: number }
 )
 
 export function readHandoff(url: string): Target | null {
   const match =
-    /^finder:\/\/play\/(tt\d{7,10})(?:\/([1-9]\d*)\/([1-9]\d*))?$/.exec(url)
+    /^finder:\/\/play\/(tt\d{7,10})(?:\/([1-9]\d*)\/([1-9]\d*))?(?:\?continuar=([\w-]{32}))?$/.exec(
+      url,
+    )
   if (!match) return null
-  const [, film, season, episode] = match
-  if (!season) return { film }
+  const [, film, season, episode, handoff] = match
+  const place = handoff ? { film, handoff } : { film }
+  if (!season) return place
   if (!Number.isSafeInteger(+season) || !Number.isSafeInteger(+episode))
     return null
-  return { film, season: +season, episode: +episode }
+  return { ...place, season: +season, episode: +episode }
 }
 
-function playPath({ film, season, episode }: Target) {
+function playPath({ film, season, episode, handoff }: Target) {
   return (
-    'finder://play/' + (season ? film + '/' + season + '/' + episode : film)
+    'finder://play/' +
+    (season ? film + '/' + season + '/' + episode : film) +
+    (handoff ? '?continuar=' + handoff : '')
   )
 }
 /** An Android intent that opens `uri` in `app`, or this page without it. */
@@ -56,6 +63,27 @@ export type PlaybackResume = {
   position: number
   subtitleUrl?: string
   subtitles?: string | null
+  /** Paused when the browser stopped (#2571); absent counts as playing. */
+  paused?: boolean
+  /** The audio she chose in the player, not a fallback it fell back to. */
+  audio?: string
+}
+
+/** Continuar no app (#2571): the Finder app on this phone, at the place the
+ * server holds under [handoff]. */
+export function continuationLink(
+  target: Target,
+  handoff: string,
+  page = location.href,
+) {
+  return intent(playPath({ ...target, handoff }), finderApp(page), page)
+}
+
+/** What the browser sends for a Continuar no app: the title and where it
+ * stopped. The subtitle file and the media link stay in the browser. */
+export function continuationPlace(resume: PlaybackResume) {
+  const { position, paused = false, audio, subtitles = null } = resume
+  return { position, paused, subtitles, ...(audio && { audio }) }
 }
 
 function parsed(url: string, page?: string) {
@@ -222,6 +250,53 @@ export function viewingSelection(
   }
 }
 
+const REFUSALS: Readonly<Record<string, string>> = {
+  expired:
+    'Esta continuação expirou. No navegador, toque em Abrir no Finder de novo.',
+  other_profile:
+    'Esta continuação é de outro perfil. Escolha o perfil que estava assistindo.',
+  other_household: 'Esta continuação é de outra Casa.',
+  revoked: 'Este perfil não pode mais continuar este título.',
+  locked: 'Desbloqueie o perfil para continuar.',
+  busy: 'Esta continuação já está abrindo em outro aparelho.',
+}
+
+/** The viewing with her place restored in the app's player: the audio she
+ * chose, the position, the pause and the Subtitle choice, off included. A
+ * continuation that expired still opens the title, from its saved position;
+ * any other refusal opens nothing and says why. */
+export async function continuedViewing<
+  V extends { playbackProfile: Profile['playbackProfile']; chooser: string },
+>(viewing: V, handoff: string, client: ReturnType<typeof finderClient>) {
+  const taken = await client
+    .takeHandoff(viewing.chooser, handoff)
+    .catch(() => ({
+      refused: 'offline',
+    }))
+  if ('refused' in taken)
+    return {
+      viewing: taken.refused === 'expired' ? viewing : null,
+      // The right profile, or its PIN, can still take it.
+      keep: taken.refused === 'other_profile' || taken.refused === 'locked',
+      notice:
+        REFUSALS[taken.refused] ??
+        'Não foi possível continuar agora. Tente de novo no navegador.',
+    }
+  const { audio, position, paused, subtitles } = taken
+  const profile = viewing.playbackProfile
+  return {
+    viewing: {
+      ...viewing,
+      playbackProfile: {
+        ...profile,
+        ...(audio && { preferredAudioLanguage: audio }),
+        ...(subtitles !== null && { subtitleLanguage: subtitles }),
+      },
+      resume: { position, paused, subtitlesOff: subtitles === null },
+    },
+  }
+}
+
 export async function handoffViewing(
   target: Target,
   household: string,
@@ -253,9 +328,9 @@ export async function launchPhoneViewing(
 ) {
   const screen = await client.startPhone(account, paired)
   const start = screen.kind === 'profiles' && 'start' in screen && screen.start
-  const viewing =
+  const opened =
     target && start && screen.kind === 'profiles'
-      ? await handoffViewing(
+      ? await targetViewing(
           target,
           screen.household,
           start.viewers,
@@ -263,5 +338,29 @@ export async function launchPhoneViewing(
           start.chooser,
         )
       : undefined
-  return { screen, viewing }
+  return { screen, viewing: opened?.viewing, opened }
+}
+
+/** The title a link opens for the confirmed profile, at the browser's place
+ * when the link carries a Continuar no app. */
+export async function targetViewing(
+  target: Target,
+  household: string,
+  viewers: readonly Profile[],
+  client: ReturnType<typeof finderClient>,
+  chooser = viewers[0],
+): Promise<{
+  viewing: Awaited<ReturnType<typeof handoffViewing>>
+  notice?: string
+  keep?: boolean
+}> {
+  const viewing = await handoffViewing(
+    target,
+    household,
+    viewers,
+    client,
+    chooser,
+  )
+  if (!viewing || !target.handoff) return { viewing }
+  return continuedViewing(viewing, target.handoff, client)
 }
