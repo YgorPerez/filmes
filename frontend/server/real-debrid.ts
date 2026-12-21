@@ -330,7 +330,7 @@ export function compatibleTorrent(
   )
 }
 
-const numbered = (streams: Stream[]) =>
+const numbered = <S extends Stream>(streams: S[]) =>
   streams.map((s, i) => ({ ...s, next: i + 1 }))
 /** The torrents of a Casa without Real-Debrid, best first, for a device that
  * plays torrents or to hand off to one. */
@@ -400,7 +400,7 @@ function candidateFailure(
   return previous
 }
 
-type Candidate = Stream & { next: number }
+type Candidate = Stream & { next: number; route?: 'torrent' }
 
 /** The account listing is just a hint. Inspect existing downloads without
  * touching their selection. Only the chosen file can request a new link. */
@@ -447,6 +447,7 @@ async function recoveryOpening(
   signal: AbortSignal,
   options: SourceOptions,
   cached: Map<string, string>,
+  all: Candidate[],
 ) {
   const rejected = new Set<string>()
   const attempted = new Set(options.links)
@@ -488,7 +489,7 @@ async function recoveryOpening(
       rejected.add(playbackFile(selected))
     }
   }
-  return advanceRecovery(candidates, selected, failures, attempted)
+  return advanceRecovery(candidates, selected, failures, attempted, all)
 }
 
 function advanceRecovery(
@@ -496,6 +497,7 @@ function advanceRecovery(
   selected: Candidate,
   failures: Map<string, string>,
   attempted: Set<string>,
+  all: Candidate[],
 ) {
   // Hosts take their terminal diagnosis from advance. Keep the reason
   // attached to the file that received it, regardless of response order.
@@ -512,8 +514,24 @@ function advanceRecovery(
     primary,
     failure,
     attempted,
-    remainingFiles(candidates) - failures.size,
+    remainingFiles(all) - failures.size,
   )
+}
+
+/** What follows a file Real-Debrid did not open: the device's own peers
+ * while Real-Debrid still fetches it (#2578; a file it refused stays out),
+ * the next file in a stepped play, or the next candidate. */
+function afterFailure(
+  error: unknown,
+  failure: string,
+  selected: Candidate,
+  options: SourceOptions,
+) {
+  if (reason(error) === 'preparing' && options.independent?.(selected))
+    return 'independent'
+  if (options.manual && failure === 'file_restricted')
+    options.failures?.set(playbackFile(selected), failure)
+  return options.step ? 'advance' : undefined
 }
 
 /** The first of `candidates` whose file Real-Debrid opens (#2092): a dead
@@ -522,7 +540,7 @@ function advanceRecovery(
  * candidates, the failure is the first preparing, else `no_source` with how
  * many were tried. */
 async function firstOpening(
-  candidates: (Stream & { next: number })[],
+  candidates: Candidate[],
   key: string,
   signal: AbortSignal,
   options: SourceOptions,
@@ -531,14 +549,18 @@ async function firstOpening(
   const rejected = new Set<string>()
   let failure = 'no_source'
   for (const [skipped, selected] of candidates.entries()) {
+    // The device's own peers rank ahead of the debrid for it (#2578).
+    if (selected.route === 'torrent')
+      return { independent: selected, skipped, rejected }
     try {
       const { url, linkId } = await readLink(selected, key, signal, attempted)
       return { selected, url, linkId, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
-      if (options.manual && failure === 'file_restricted')
-        options.failures?.set(playbackFile(selected), failure)
-      if (options.step)
+      const after = afterFailure(error, failure, selected, options)
+      if (after === 'independent')
+        return { independent: selected, skipped, rejected }
+      if (after === 'advance')
         return advanceFile(
           selected,
           failure,
@@ -589,6 +611,78 @@ export async function refreshAddon(
   }
 }
 
+/** Real-Debrid opens what ranks ahead of the first file the device's own
+ * peers play better (#2578); that file goes to the device. */
+function openRanked(
+  media: Media,
+  key: string,
+  options: SourceOptions,
+  signal: AbortSignal,
+  {
+    compatible,
+    cached,
+  }: { compatible: Candidate[]; cached: Map<string, string> },
+) {
+  const lead = compatible.findIndex((c) => c.route === 'torrent')
+  const viaDebrid = lead < 0 ? compatible : compatible.slice(0, lead)
+  if (!viaDebrid.length)
+    return {
+      independent: compatible[0]!,
+      skipped: 0,
+      rejected: new Set<string>(),
+    }
+  if (heldRecovery(options, viaDebrid, cached))
+    return recoveryOpening(viaDebrid, key, signal, options, cached, compatible)
+  return firstOpening(
+    firstBatch(media, options, compatible),
+    key,
+    signal,
+    options,
+  )
+}
+
+/** A stepped play after a failure, with a file Real-Debrid holds among the
+ * candidates: their downloads are inspected side by side. */
+const heldRecovery = (
+  options: SourceOptions,
+  candidates: Candidate[],
+  cached: Map<string, string>,
+) =>
+  Boolean(
+    options.step &&
+    !options.preparingOnly &&
+    options.failedFiles?.size &&
+    candidates.some((c) => cached.get(c.hash)),
+  )
+
+/** A stepped play tries every candidate; an older client, a few. */
+const firstBatch = (
+  media: Media,
+  options: SourceOptions,
+  compatible: Candidate[],
+) =>
+  options.step
+    ? compatible
+    : compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH)
+
+/** What the answer says of the files besides the one it opens. */
+function whatIsLeft(
+  rejected: Set<string>,
+  options: SourceOptions,
+  compatible: Candidate[],
+  allowed: Candidate[],
+) {
+  return {
+    remaining: options.step
+      ? remainingFiles(compatible) - rejected.size
+      : undefined,
+    choices: rejected.size
+      ? allowed.filter((c) => !rejected.has(playbackFile(c)))
+      : allowed,
+    rejectedFiles: rejected.size ? [...rejected] : undefined,
+  }
+}
+
 export async function resolveAddon(
   media: Media,
   key: string,
@@ -607,31 +701,29 @@ export async function resolveAddon(
     const denied = await authorize()
     if (denied) return denied
     signal.throwIfAborted()
-    const opened =
-      options.step &&
-      !options.preparingOnly &&
-      options.failedFiles?.size &&
-      compatible.some((c) => cached.get(c.hash))
-        ? await recoveryOpening(compatible, key, signal, options, cached)
-        : await firstOpening(
-            options.step
-              ? compatible
-              : compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH),
-            key,
-            signal,
-            options,
-          )
+    const opened = await openRanked(media, key, options, signal, {
+      compatible,
+      cached,
+    })
     if ('advance' in opened) return { advance: opened.advance }
-    const { selected, url, skipped, rejected } = opened
+    const { remaining, choices, rejectedFiles } = whatIsLeft(
+      opened.rejected,
+      options,
+      compatible,
+      allowed,
+    )
+    if ('independent' in opened && opened.independent) {
+      const { independent, skipped } = opened
+      const next = independent.next
+      return { independent, next, skipped, remaining, choices, rejectedFiles }
+    }
+    const { selected, url, skipped } = opened
     return {
       url,
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
       linkId: options.step ? opened.linkId : undefined,
-      remaining: options.step
-        ? remainingFiles(compatible) - rejected.size
-        : undefined,
       fileId: options.failedFiles && playbackFile(selected),
       next: selected.next,
       /** Sources before it that did not open (#2092). */
@@ -640,10 +732,9 @@ export async function resolveAddon(
       audio: selected.audio,
       /** A browser opens it as it is; otherwise it goes through the remux. */
       native: browserPlays(selected),
-      choices: rejected.size
-        ? allowed.filter((c) => !rejected.has(playbackFile(c)))
-        : allowed,
-      rejectedFiles: rejected.size ? [...rejected] : undefined,
+      remaining,
+      choices,
+      rejectedFiles,
     }
   } catch (error) {
     return { error: reason(error), ...resolutionDiagnostic(error) }
