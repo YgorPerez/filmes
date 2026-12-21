@@ -130,7 +130,7 @@ import { avatarImage } from './avatars'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
-import { TvSocial, type SocialSection } from './tv-social'
+import { PairedFriends, TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
 import { REVIEW_PATH, TASTE_PATH, type SitePath } from './site-pages'
 import {
@@ -361,6 +361,7 @@ type SessionsScreen = {
 }
 /** The avatar menu (#1952); from the shelves it goes back to them. */
 const shortcuts = {
+  friends: 'Amigos',
   history: 'Histórico',
   lists: 'Listas',
   taste: 'Meu gosto',
@@ -398,7 +399,12 @@ type Screen =
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
   | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
-  | { kind: 'social'; section: SocialSection; person: string; menu: Menu }
+  | {
+      kind: 'social'
+      section: SocialSection | 'friends'
+      person: string
+      menu: Menu
+    }
   | { kind: 'administration'; id: string; code: string; personal?: string }
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
@@ -1423,7 +1429,7 @@ function Finder() {
     const person = from.back?.chooser.person
     if (!person) return
     const menu = { ...from, focus: kind }
-    if (kind === 'preview')
+    if (kind === 'preview' || kind === 'friends')
       return setScreen({ kind: 'social', section: kind, person, menu })
     if (kind === 'review' || kind === 'taste') {
       const target = kind === 'review' ? REVIEW_PATH : TASTE_PATH
@@ -2061,6 +2067,15 @@ function Finder() {
           />
         )
       case 'social':
+        if (screen.section === 'friends')
+          return (
+            <PairedFriends
+              key={screen.person}
+              person={screen.person}
+              client={client}
+              back={() => setScreen(screen.menu)}
+            />
+          )
         return (
           <TvSocial
             section={screen.section}

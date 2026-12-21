@@ -143,13 +143,21 @@ function ProfileRoute() {
           favorites={<ProfileFavorites favorites={page.favorites} />}
           lists={ownedLists(page, viewer)}
           follow={
-            follow && (
-              <FollowButton
-                handle={profile.handle}
-                name={profile.name}
-                following={follow.following}
-                notice={search.seguir}
-              />
+            owner &&
+            viewer !== profile.handle && (
+              <>
+                <p className="text-body-m text-fg-2">
+                  Agindo como {owner.name}
+                </p>
+                {follow && (
+                  <FollowButton
+                    handle={profile.handle}
+                    name={profile.name}
+                    following={follow.following}
+                    notice={search.seguir}
+                  />
+                )}
+              </>
             )
           }
           notice={

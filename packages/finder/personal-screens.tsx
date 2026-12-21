@@ -456,6 +456,7 @@ function SignedIn({
   const nav: SocialNav = {
     account,
     me: state.profile.profile.handle,
+    actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
   }
   const top = stack.at(-1)

@@ -1,3 +1,4 @@
+import { personalClient } from './personal.ts'
 import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
@@ -149,6 +150,7 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'amigos'
     | 'perfil'
     | 'lista'
     | 'codigo'
@@ -458,6 +460,9 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    friends(person: string) {
+      return personalClient((_, body) => request('amigos', { ...body, person }))
     },
     /** Her Perfil and Histórico on the Casa's TV, in the public preview or her own view. */
     async socialProfile(person: string, personal = false) {

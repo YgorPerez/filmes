@@ -1,9 +1,14 @@
-import { useCallback, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { useCallback, useState, useMemo, useEffect } from 'react'
+import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import type { TvProfile } from './client'
-import { listDetails, memberSince, profileCounts } from './personal'
+import {
+  listDetails,
+  memberSince,
+  profileCounts,
+  type PersonalClient,
+} from './personal'
 import {
   Busy,
   Cover,
@@ -13,8 +18,16 @@ import {
   card,
   titled,
   useRead,
+  type SocialNav,
+  type SocialRoute,
 } from './social-parts'
-import { Favorites, WatchCard } from './social-screens'
+import { FriendsSection } from './friends-screens'
+import {
+  Favorites,
+  WatchCard,
+  ProfileScreen,
+  FollowsScreen,
+} from './social-screens'
 import type { ListJsonView, ListView } from './social-views'
 
 export type SocialSection = 'history' | 'lists' | 'preview'
@@ -201,5 +214,85 @@ export function TvSocial({
     )
   return (
     <ProfilePage section={section} page={value} open={setOpened} back={back} />
+  )
+}
+
+/** A paired device always reads as the selected Pessoa, even while inspecting another Perfil. */
+export function PairedFriends({
+  client,
+  person,
+  back,
+}: {
+  client: { friends: (person: string) => PersonalClient }
+  person: string
+  back: () => void
+}) {
+  const account = useMemo(() => client.friends(person), [client, person])
+  const { value, reload } = useRead(account.profile)
+  const [stack, setStack] = useState<SocialRoute[]>([])
+  const top = stack.at(-1)
+  const pop = useCallback(() => setStack((routes) => routes.slice(0, -1)), [])
+  useEffect(() => {
+    if (!top) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      pop()
+      return true
+    })
+    return () => listener.remove()
+  }, [top, pop])
+  const readList = useCallback(
+    () =>
+      top?.kind === 'list'
+        ? account.list(top.id, top.owner)
+        : Promise.reject(new Error('none')),
+    [top, account],
+  )
+  if (value === 'busy') return <Busy />
+  if (typeof value !== 'object' || value.profile.handle !== person)
+    return (
+      <>
+        {backChoice(back)}
+        <Failed>
+          Para abrir Amigos, escolha um perfil com Conta e desbloqueie se
+          precisar.
+        </Failed>
+        <Choice onPress={reload}>
+          <Text className={label}>Tentar de novo</Text>
+        </Choice>
+      </>
+    )
+  const nav: SocialNav = {
+    account,
+    me: person,
+    actor: value.profile.name,
+    paired: true,
+    go: (route) => setStack((routes) => [...routes, route]),
+  }
+  if (top?.kind === 'profile')
+    return (
+      <ProfileScreen
+        key={stack.length}
+        nav={nav}
+        handle={top.handle}
+        back={pop}
+      />
+    )
+  if (top?.kind === 'follows')
+    return (
+      <FollowsScreen
+        key={stack.length}
+        nav={nav}
+        handle={top.handle}
+        name={top.name}
+        side={top.side}
+        back={pop}
+      />
+    )
+  if (top?.kind === 'list') return <OpenList read={readList} back={pop} />
+  return (
+    <>
+      {backChoice(back)}
+      <FriendsSection nav={nav} />
+    </>
   )
 }
