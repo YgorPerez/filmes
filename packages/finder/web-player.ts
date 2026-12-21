@@ -738,6 +738,24 @@ export type Torrent = {
   seeds?: number
   audio: string[]
   filename?: string
+  /** Why this browser does not play it, as the server judged (#2639). */
+  reason?: TorrentReason
+}
+type TorrentReason = 'browser' | 'peers' | 'format' | 'failed'
+/** Under each Fonte (#2639): the outcome, never how the file travels. */
+export const TORRENT_REASONS: Record<TorrentReason, string> = {
+  browser: 'Este navegador não abre esta fonte',
+  peers: 'Sem conexão com esta fonte pelo navegador',
+  format: 'Formato não suportado neste navegador',
+  failed: 'Não abriu neste navegador',
+}
+/** The torrents handed off to this browser (#2639), kept while she tries one
+ * in the player: the failure that listed them, the one she chose, and why it
+ * did not play. */
+export type TorrentChoice = {
+  failure: Failure & { torrents: Torrent[] }
+  chosen?: number
+  error?: string
 }
 type AudioMode = 'only' | 'others'
 type AudioResult =
@@ -1293,6 +1311,9 @@ function nativeOffer(
   }
 }
 
+/** A Fonte she chose that opened and did not play in this browser. */
+const NOT_PLAYED = 'Não tocou neste navegador'
+
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 
 /** The language an automatic play looks for first (#2578): the profile's,
@@ -1313,6 +1334,25 @@ function useSource(
   const { restore, startOver } = checkpoint
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
+  const [torrents, setTorrents] = useState<TorrentChoice>()
+  /** A failed play, and what it says of the Fonte she chose from the
+   * torrents' list (#2639). */
+  function fail(failed: Failure, chosen?: number, error?: string) {
+    setTorrents((now) => {
+      const list = failed.torrents
+        ? { ...failed, torrents: failed.torrents }
+        : now?.failure
+      if (!list) return undefined
+      if (chosen === undefined) return { failure: list }
+      const reason = failed.torrents?.find((t) => t.next === chosen)?.reason
+      return {
+        failure: list,
+        chosen,
+        error: reason ? TORRENT_REASONS[reason] : (error ?? failed.message),
+      }
+    })
+    setFailure(failed)
+  }
   const [pending, setPending] = useState(false)
   const [replacement, setReplacement] = useState<{
     source: Source
@@ -1525,6 +1565,10 @@ function useSource(
     if (mode !== 'others') setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
+    if (!mediaFailed)
+      setTorrents((now) =>
+        manual && now ? { failure: now.failure, chosen: from + 1 } : undefined,
+      )
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
     if (!mediaFailed) {
@@ -1569,8 +1613,10 @@ function useSource(
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      setFailure(
+      fail(
         handoff(props, source, playbackResume(source), selectedLanguage),
+        torrents?.chosen,
+        NOT_PLAYED,
       )
       return
     }
@@ -2097,8 +2143,9 @@ function useSource(
         error instanceof NoSource
       ) {
         setSource(source)
-        setFailure(
+        fail(
           handoff(props, source, playbackResume(source), selectedLanguage),
+          manual ? from + 1 : undefined,
         )
       } else {
         const failed =
@@ -2127,7 +2174,7 @@ function useSource(
             languageName(requestedAudio) +
             ' indisponível. ' +
             failed.message
-        setFailure(failed)
+        fail(failed, manual ? from + 1 : undefined)
       }
       setPending(false)
       return
@@ -2177,8 +2224,10 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return setFailure(
+      return fail(
         handoff(props, source, playbackResume(source), selectedLanguage),
+        torrents?.chosen,
+        NOT_PLAYED,
       )
     }
     const attempt = stalled.current++
@@ -2213,6 +2262,7 @@ function useSource(
     stalled.current = 0
     setPending(false)
     setFailure(undefined)
+    setTorrents(undefined)
     setReplacement(undefined)
     setVlc(undefined)
     setLanguageInApp(undefined)
@@ -2253,6 +2303,7 @@ function useSource(
     source,
     pending,
     failure,
+    torrents,
     play,
     chooseSource: (next: number, language?: string, mode?: AudioMode) =>
       play(next - 1, false, maxResolution, undefined, true, language, mode),
@@ -2264,6 +2315,7 @@ function useSource(
     stopRecovery,
     recovered: () => {
       if (!pending) setRecovering('')
+      setTorrents(undefined)
       if (attempt.current?.fileId === source?.fileId) report(true)
     },
   }
@@ -2648,6 +2700,19 @@ function useLocalEngine(props: FilmPlayerProps) {
       if (file) observations.current.set(file, () => NO_PEERS)
       const remaining =
         chosen.remaining ?? chosen.sources.filter((n) => n > chosen.next).length
+      if (recovery.manual && file)
+        // The torrents to hand off (TorrentOnly), each with why it does not
+        // play here, this one too (#2639).
+        return request<Source>(
+          {
+            ...options(cap),
+            from,
+            browser: true,
+            independent: true,
+            webTorrents: true,
+          },
+          { ...recovery, failedFiles: [...recovery.failedFiles, file] },
+        )
       if (recovery.manual || remaining <= 0)
         // The server answers with the torrents to hand off (TorrentOnly).
         return request<Source>(
@@ -3098,14 +3163,16 @@ const languageNames: Record<string, string> = {
   ru: 'russo',
   hi: 'hindi',
 }
-/** "1080p · áudio em português e inglês · 31 seeds". */
+/** "1080p · áudio em português e inglês · 31 seeds"; a torrent that names
+ * no audio says so (#2639). */
 export function torrentLabel({ resolution, audio, seeds }: Torrent) {
   const names = audio.flatMap((a) => languageNames[a] ?? [])
   const last = names.pop()
   return [
     resolution === 2160 ? '4K' : resolution ? resolution + 'p' : undefined,
-    last &&
-      'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last),
+    last
+      ? 'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last)
+      : 'áudio não informado',
     seeds !== undefined && seeds + (seeds === 1 ? ' seed' : ' seeds'),
   ]
     .filter(Boolean)

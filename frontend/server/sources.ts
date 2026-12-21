@@ -269,6 +269,14 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
   return repackaged || converted ? 'converted' : 'direct'
 }
 
+/** Whether a browser opens the stream, by what it said it does, else by
+ * its container alone (#2639). */
+export function browserOpens(stream: Stream, capabilities?: Capabilities) {
+  return capabilities
+    ? probedDelivery(stream, capabilities) !== undefined
+    : browserPlays(stream)
+}
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(stream: Stream, ranking: Ranking): Delivery {

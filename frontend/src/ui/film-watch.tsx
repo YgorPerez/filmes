@@ -20,7 +20,9 @@ import {
   useCountdown,
   useViewing,
   torrentLabel,
+  TORRENT_REASONS,
   type FilmPlayerProps,
+  type TorrentChoice,
   type Source,
   type Torrent,
 } from '@filmes/finder/web-player'
@@ -36,7 +38,7 @@ import { RatingScale } from './rating-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, formButtonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
@@ -340,7 +342,10 @@ export function FilmPlayer({
       data-playing={source || player.pending ? true : undefined}
       className="flex flex-col items-start gap-3"
     >
-      {(source ? !player.failure?.mediaFailed : player.pending) && (
+      {/* A Fonte she tries from the list waits there, not in a player. */}
+      {(source
+        ? !player.failure?.mediaFailed
+        : player.pending && !player.torrents) && (
         <Suspense
           fallback={
             <div className="aspect-video w-full rounded-md bg-sunken" />
@@ -479,9 +484,21 @@ function SourceActions({
   player: ReturnType<typeof usePlayer>
   household: string
 }) {
-  const { source, pending, failure } = player
+  const { source, pending, failure, torrents } = player
   if (failure?.position)
     return <PositionFailure player={player} message={failure.message} />
+  const retry = () => void player.play(0)
+  if (torrents)
+    return (
+      <>
+        {!pending && <PlayRow {...play} play={retry} />}
+        <TorrentSources
+          choice={torrents}
+          busy={pending || !failure}
+          choose={(next) => void player.chooseSource(next)}
+        />
+      </>
+    )
   const notice = failure && (
     <SourceFailure
       failure={failure}
@@ -489,7 +506,6 @@ function SourceActions({
       episode={play.episode}
     />
   )
-  const retry = () => void player.play(0)
   const control = recoveryControl(player, play, retry)
   if (control !== undefined)
     return (
@@ -647,16 +663,7 @@ function SourceFailure({
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
   household: string
 }) {
-  const { links, message, details, torrents, installers, actions } = failure
-  if (torrents)
-    return (
-      <TorrentSources
-        message={message}
-        links={links ?? []}
-        torrents={torrents}
-        installers={installers ?? []}
-      />
-    )
+  const { links, message, details, installers, actions } = failure
   return (
     <>
       {links && (
@@ -764,20 +771,22 @@ function MotorInstallers({ installers }: { installers: readonly Installer[] }) {
 
 /** A Casa without Real-Debrid, and no torrent engine on this computer: the
  * page offers the Motor do filmes (#1938), hands off to the app and lists the
- * ranked torrents. */
+ * ranked torrents. A Fonte she taps plays in the Finder player (#2639): it is
+ * marked at once, loads, and plays or says under it why it did not; each says
+ * its audio and why it may not play here, and the magnet stays beside it. */
 function TorrentSources({
-  message,
-  links,
-  torrents,
-  installers,
+  choice,
+  busy,
+  choose,
 }: {
-  message?: string
-  links: ReturnType<typeof playbackLinks>
-  torrents: readonly Torrent[]
-  installers: readonly Installer[]
+  choice: TorrentChoice
+  /** The chosen Fonte is still loading. */
+  busy: boolean
+  choose: (next: number) => void
 }) {
+  const { message, links = [], torrents, installers = [] } = choice.failure
   return (
-    <div id="player" className="flex flex-col gap-2">
+    <div id="player" className="flex w-full flex-col gap-2">
       {message && <p role="alert">{message}</p>}
       <MotorInstallers installers={installers} />
       <div className="flex flex-wrap items-center gap-2">
@@ -791,23 +800,79 @@ function TorrentSources({
             {label}
           </AppLink>
         ))}
-        <details>
-          <summary className={buttonClass({ variant: 'quiet' })}>
-            Trocar fonte
-          </summary>
-          <ol className="flex flex-col gap-1 text-caption">
-            {torrents.map((t) => (
-              <li key={t.next}>
-                <AppLink href={t.magnet} rel="noreferrer">
-                  Fonte {t.next}
-                </AppLink>{' '}
-                <span className="text-fg-2">{torrentLabel(t)}</span>
-              </li>
-            ))}
-          </ol>
-        </details>
       </div>
+      <details open={choice.chosen ? true : undefined} className="w-full">
+        <summary className={buttonClass({ variant: 'quiet' })}>
+          Trocar fonte
+        </summary>
+        <ol className="flex w-full flex-col gap-2 pt-2">
+          {torrents.map((t) => (
+            <TorrentRow
+              key={t.next}
+              torrent={t}
+              chosen={choice.chosen === t.next}
+              busy={busy && !choice.error}
+              error={choice.error}
+              choose={choose}
+            />
+          ))}
+        </ol>
+      </details>
     </div>
+  )
+}
+
+function TorrentRow({
+  torrent,
+  chosen,
+  busy,
+  error,
+  choose,
+}: {
+  torrent: Torrent
+  chosen: boolean
+  busy: boolean
+  error?: string
+  choose: (next: number) => void
+}) {
+  const name = 'Fonte ' + torrent.next
+  const loading = chosen && busy
+  return (
+    <li className="flex flex-col items-start gap-1">
+      <button
+        type="button"
+        aria-pressed={chosen}
+        onClick={() => {
+          if (!loading) choose(torrent.next)
+        }}
+        className={formButtonClass({
+          variant: 'option',
+          className: 'w-full flex-col items-start py-sm text-left',
+        })}
+      >
+        <BusyLabel busy={loading} label={name} pending={'Abrindo ' + name} />
+        <span className="text-caption font-normal text-fg-2">
+          {torrentLabel(torrent)}
+        </span>
+        {torrent.reason && !(chosen && error) && (
+          <span className="text-caption font-normal text-fg-2">
+            {TORRENT_REASONS[torrent.reason]}
+          </span>
+        )}
+      </button>
+      {chosen && error && (
+        <p role="alert" className="text-body-m text-error">
+          {name} · {error}
+        </p>
+      )}
+      <AppLink
+        href={torrent.magnet}
+        rel="noreferrer"
+        className={buttonClass({ variant: 'quiet' })}
+      >
+        Abrir em app de torrent
+      </AppLink>
+    </li>
   )
 }
 
