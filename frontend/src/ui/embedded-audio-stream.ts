@@ -170,19 +170,31 @@ async function prepare(
   audio: InputAudioTrack,
   convert: boolean,
 ) {
+  const picture = await pictureCodec(video)
+  const converted = convert ? await convertedAudio(audio) : undefined
+  const sound = converted?.codec ?? (await audio.getCodecParameterString())
+  const type = `video/mp4; codecs="${picture}, ${sound}"`
+  if (!sound || !MediaSource.isTypeSupported(type))
+    throw new EmbeddedSwitchError('format')
+  return { type, pair: { video, audio, conversion: converted } }
+}
+
+/** The video's codec, when MSE takes it alone. */
+async function pictureCodec(video: InputVideoTrack) {
   const picture = await video.getCodecParameterString()
   if (
     !picture ||
     !MediaSource.isTypeSupported(`video/mp4; codecs="${picture}"`)
   )
     throw new EmbeddedSwitchError('video')
-  const converted = convert ? await conversion(audio) : undefined
-  if (convert && !converted) throw new EmbeddedSwitchError('conversion')
-  const sound = converted?.codec ?? (await audio.getCodecParameterString())
-  const type = `video/mp4; codecs="${picture}, ${sound}"`
-  if (!sound || !MediaSource.isTypeSupported(type))
-    throw new EmbeddedSwitchError('format')
-  return { type, pair: { video, audio, conversion: converted } }
+  return picture
+}
+
+/** How to convert `audio`, or the switch fails as `conversion`. */
+async function convertedAudio(audio: InputAudioTrack) {
+  const converted = await conversion(audio)
+  if (!converted) throw new EmbeddedSwitchError('conversion')
+  return converted
 }
 
 /** The element plays `media`; its URL goes once the two are bound, or the
