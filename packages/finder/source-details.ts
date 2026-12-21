@@ -26,18 +26,15 @@ export type SourceDetail = {
   audioEvidence?: 'advertised' | 'confirmed'
   ambiguousAudio?: boolean
   channels?: string
-  seeds?: number
   /** The addons that list it. */
   addons?: string[]
-  /** The site an addon found it on. */
-  site?: string
 }
 
 /** A source as Opções › Fonte lists it. */
 export type SourceRow = {
   next: number
-  /** Its number, then what it is: codec, HDR, size, audio, seeders,
-   * provider. */
+  /** Its number, then what it is: codec, HDR, size, audio, the
+   * addons that list it. */
   badges: string[]
   release?: string
   /** `recomendada` on the best ranked, `em reprodução` on the one playing. */
@@ -81,20 +78,18 @@ function audioLabel(audio: string[] = [], channels?: string) {
   return [languages, channels].filter(Boolean).join(' ') || undefined
 }
 
-function providerLabel({ addons = [], site }: SourceDetail) {
-  const names = addons.map((name) => ADDONS[name] ?? name).join(' + ')
-  return [names, site].filter(Boolean).join(' · ') || undefined
+function providerLabel({ addons = [] }: SourceDetail) {
+  return addons.map((name) => ADDONS[name] ?? name).join(' + ') || undefined
 }
 
 function badgesOf(detail: SourceDetail) {
-  const { codec, hdr, size, audio, channels, seeds } = detail
+  const { codec, hdr, size, audio, channels } = detail
   return [
     sourceNumber(detail.next),
     codec,
     hdr?.join(' · '),
     size === undefined ? undefined : sizeLabel(size),
     audioLabel(audio, channels),
-    seeds === undefined ? undefined : seeds + ' seeds',
     providerLabel(detail),
   ].filter((badge): badge is string => Boolean(badge))
 }

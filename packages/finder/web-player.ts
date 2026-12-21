@@ -735,7 +735,6 @@ export type Torrent = {
   next: number
   magnet: string
   resolution?: number
-  seeds?: number
   audio: string[]
   filename?: string
 }
@@ -3136,15 +3135,14 @@ const languageNames: Record<string, string> = {
   ru: 'russo',
   hi: 'hindi',
 }
-/** "1080p · áudio em português e inglês · 31 seeds". */
-export function torrentLabel({ resolution, audio, seeds }: Torrent) {
+/** "1080p · áudio em português e inglês". */
+export function torrentLabel({ resolution, audio }: Torrent) {
   const names = audio.flatMap((a) => languageNames[a] ?? [])
   const last = names.pop()
   return [
     resolution === 2160 ? '4K' : resolution ? resolution + 'p' : undefined,
     last &&
       'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last),
-    seeds !== undefined && seeds + (seeds === 1 ? ' seed' : ' seeds'),
   ]
     .filter(Boolean)
     .join(' · ')

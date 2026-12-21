@@ -636,7 +636,14 @@ const CREDITS_PAGE = {
   lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, não nos cards. Só a JustWatch aparece também em Onde assistir.',
   sources: 'Fontes',
   notices: 'Bibliotecas de terceiros e as licenças delas',
+  source: 'Código-fonte',
+  sourceText:
+    'O código do Finder é aberto, sob a licença AGPL-3.0. O cliente do Finder, que inclui o app para Android e TV, está sob a GPLv3, porque o app leva o decodificador FFmpeg.',
+  sourceLink: 'Código-fonte no GitHub',
 } as const
+
+/** The repository, offered to whoever uses the site (AGPL-3.0 §13, #2536). */
+const SOURCE_URL = 'https://github.com/YgorPerez/filmes'
 
 /** What Finder takes from each source of the engine's `CREDITS`. */
 const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
@@ -647,7 +654,7 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   Wikidata:
     'Quem fez cada filme, séries, prêmios, a Criterion Collection, datas de estreia, subgêneros e classificação etária.',
   Wikipedia:
-    'Os filmes da competição principal de Cannes, Berlim e Veneza, das páginas de cada edição.',
+    'Os filmes da competição principal de Cannes, Berlim e Veneza, das páginas de cada edição, e os enredos dos filmes, de onde um modelo tira tags. Essas tags também ficam sob a CC BY-SA 4.0.',
   MovieLens:
     'As notas de quem deu 4 ou mais a um filme e a outro, e as tags dos filmes que o Tag Genome 2021 não tem.',
   'Tag Genome': 'As tags dos filmes, que movem o Clima e o Parecido.',
@@ -664,6 +671,15 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   'TV Time':
     'Os filmes vistos, as notas e a lista para ver do export que cada Pessoa baixa.',
   YouTube: 'Os trailers, pelo link do card.',
+  OpenSubtitles:
+    'Legendas para o arquivo que toca, achadas pelo código do arquivo ou pelo título.',
+  Subdl: 'Legendas para o título que toca, quando o OpenSubtitles não tem.',
+  SubSource:
+    'Legendas para o título que toca, quando as outras fontes não têm.',
+  DeepL:
+    'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
+  IntroDB:
+    'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
 }
 
 // `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms
@@ -709,6 +725,9 @@ function Notice({ text }: { text: string }) {
   )
 }
 
+const CREDITS_LINK =
+  'tap-target text-ink-2 underline underline-offset-2 hover:text-ink'
+
 /** The page itself, the column under the bar. */
 export function Credits({ credits }: { credits: readonly Credit[] }) {
   return (
@@ -735,12 +754,21 @@ export function Credits({ credits }: { credits: readonly Credit[] }) {
           </li>
         ))}
       </ul>
-      <AppLink
-        href={NOTICES_PATH}
-        className="tap-target self-start text-ink-2 underline underline-offset-2 hover:text-ink"
-      >
+      <AppLink href={NOTICES_PATH} className={`self-start ${CREDITS_LINK}`}>
         {CREDITS_PAGE.notices}
       </AppLink>
+      <section
+        aria-labelledby="codigo-fonte"
+        className="flex flex-col gap-xs border-t border-rule pt-lg"
+      >
+        <h2 id="codigo-fonte" className="font-display text-row-title">
+          {CREDITS_PAGE.source}
+        </h2>
+        <p className="text-pretty text-ink-2">{CREDITS_PAGE.sourceText}</p>
+        <AppLink href={SOURCE_URL} className={`self-start ${CREDITS_LINK}`}>
+          {CREDITS_PAGE.sourceLink}
+        </AppLink>
+      </section>
     </main>
   )
 }

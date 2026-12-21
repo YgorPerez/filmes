@@ -1075,6 +1075,43 @@ test('a browser says what it converts and what it saw, and the resolver ranks by
   expect(malformed.map((d) => d.resolution)).toEqual([720, 1080])
 })
 
+test('a source reaches the player without the site it was found on or its seeds (#2612)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'no-site-no-seeds'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio\n720p',
+      title: 'Film.2021.720p.x264\n👤 31 💾 1.2 GB ⚙️ ThePirateBay',
+      infoHash: 'e'.repeat(40),
+      behaviorHints: { filename: 'Film.2021.720p.mp4' },
+    },
+  ])
+  const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const handoff = await post('resolver', request)
+  expect(handoff.status).toBe(422)
+  const listed = await post('resolver', {
+    ...request,
+    torrents: true,
+    sources: true,
+  })
+  expect(listed.status).toBe(200)
+  const { sourceDetails } = (await listed.json()) as {
+    sourceDetails: object[]
+  }
+  expect(sourceDetails).toContainEqual(
+    expect.objectContaining({ resolution: 720, addons: ['torrentio'] }),
+  )
+  const { torrents } = (await handoff.json()) as { torrents: object[] }
+  expect(torrents).toContainEqual(expect.objectContaining({ resolution: 720 }))
+  for (const sent of [...sourceDetails, ...torrents]) {
+    expect(sent).not.toHaveProperty('seeds')
+    expect(sent).not.toHaveProperty('site')
+    expect(JSON.stringify(sent)).not.toContain('ThePirateBay')
+  }
+})
+
 /** Real-Debrid holds nothing and Torrentio and Brazuca each list one 1080p
  * file of the film, alike in all but the addon. */
 function equivalentAddons(key: string) {
