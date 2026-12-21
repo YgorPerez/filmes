@@ -1,11 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
@@ -15,6 +8,7 @@ import {
   runCeiling,
   withRerun,
 } from './test-ceiling.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 describe('readDurations', () => {
   it('gives each file of a Vitest JSON report its time, relative to the root', () => {
@@ -166,16 +160,13 @@ describe('ceilingOf', () => {
 })
 
 describe('runCeiling', () => {
-  const dirs: string[] = []
   afterEach(() => {
     vi.restoreAllMocks()
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true })
   })
 
   /** A clone with the list and one report of a file that took `seconds`. */
   function clone(seconds: number) {
-    const root = mkdtempSync(join(tmpdir(), 'ceiling-'))
-    dirs.push(root)
+    const root = tempFolder('ceiling')
     mkdirSync(join(root, '.github'))
     writeFileSync(join(root, '.github/test-ceiling.json'), '{"ceiling":{}}')
     const report = join(root, 'report.json')

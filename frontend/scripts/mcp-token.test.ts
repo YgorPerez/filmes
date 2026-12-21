@@ -5,14 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { consentingAccounts } from '../test/consent'
-import {
-  mkdtempSync,
-  readFileSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { makeEngine } from '@filmes/engine'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
@@ -20,6 +13,7 @@ import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { mcpHandler, mcpRequest } from '../src/platform/mcp-endpoint'
 import { Auth } from '../src/platform/owners'
 import { headers, login, main, type TokenFile } from './mcp-token.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const ORIGIN = 'http://localhost:3000'
 
@@ -28,7 +22,7 @@ class App {
   clock = Date.now()
   readonly donos = new Set(['bruno@example.org'])
   readonly auth: Auth
-  readonly file = join(mkdtempSync(join(tmpdir(), 'mcp-token-')), 'token.json')
+  readonly file = join(tempFolder('mcp-token'), 'token.json')
   readonly out: string[] = []
   readonly err: string[] = []
   /** The token requests the app answered, by grant. */
@@ -48,7 +42,7 @@ class App {
       now: () => this.clock,
       clientId: 'client',
       clientSecret: 'secret',
-      databasePath: join(mkdtempSync(join(tmpdir(), 'mcp-auth-')), 'a.sqlite'),
+      databasePath: join(tempFolder('mcp-auth'), 'a.sqlite'),
       accounts: {
         ...accounts,
         login: async (account) => {

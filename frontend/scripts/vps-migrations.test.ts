@@ -1,15 +1,15 @@
 // Automatic schema migrations on deploy and blue-green rollback on the fake VPS
 // (`fake-vps.ts`, #1834).
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 import { databasePublishPlan } from './deploy-plan.ts'
 import { followThePlan } from './vps.ts'
 import { aVps, NO_BASH, SHA_1, SHA_2 } from './vps-test-kit.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 function aDatabase(content: string) {
-  const folder = mkdtempSync(join(tmpdir(), 'vps-mig-db-'))
+  const folder = tempFolder('vps-mig-db')
   const file = join(folder, 'filmes.sqlite')
   writeFileSync(file, `SQLite format 3\0${content}`)
   return file

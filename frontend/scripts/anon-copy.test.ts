@@ -7,17 +7,10 @@
 // copy, no original name, slug, e-mail or text is in its bytes, and the
 // engine loads it: a fake Dono logs in and gets a Recomendação.
 
-import {
-  copyFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 
 vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
@@ -49,18 +42,7 @@ import { watch } from '../../packages/engine/test/social/watch.ts'
 import { appEnv, makeCopy, runAnonCopy } from './anon-copy.ts'
 import type { Vps } from './vps.ts'
 import { Identities, parseCsv } from './anonymize.ts'
-
-const folders: string[] = []
-afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
-
-const folder = (prefix: string) => {
-  const path = mkdtempSync(join(tmpdir(), prefix))
-  folders.push(path)
-  return path
-}
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 /** What must not survive the copy: the fixture's names, slugs and
  * e-mails, the Letterboxd profile's, and the texts written below. */
@@ -210,7 +192,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   const fixture = useFixture()
   await production(fixture)
   await joinReleases(fixture)
-  const out = folder('anon-copy-')
+  const out = tempFolder('anon-copy')
   const counts = await makeCopy({
     raw: { database: fixture.database, usersDb: fixture.usersDb },
     out,
@@ -308,10 +290,10 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
 
 test('the copy comes from a folder, says only counts, and --clean deletes it', async () => {
   const fixture = useFixture()
-  const from = folder('anon-from-')
+  const from = tempFolder('anon-from')
   copyFileSync(fixture.database, join(from, 'filmes.sqlite'))
   copyFileSync(fixture.usersDb, join(from, 'users.sqlite'))
-  const out = join(folder('anon-out-'), 'copy')
+  const out = join(tempFolder('anon-out'), 'copy')
   const said: string[] = []
   const run = (argv: string[]) =>
     runAnonCopy({
@@ -396,7 +378,7 @@ test('the copy pulls the live database and a snapshot of users.sqlite, then take
         to,
       ),
   }
-  const out = join(folder('anon-pull-'), 'copy')
+  const out = join(tempFolder('anon-pull'), 'copy')
   const said: string[] = []
   const made = await runAnonCopy({
     argv: ['--dir', out, '--no-start'],

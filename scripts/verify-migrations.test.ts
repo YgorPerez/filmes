@@ -6,34 +6,24 @@ import {
   appendFileSync,
   cpSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-} from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import {
   SCHEMA_VERSION,
   compareDatabases,
 } from '../packages/engine/src/index.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { computeSchemaHash, verifyMigrations } from './verify-migrations.ts'
+import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 
 const REPO = resolve(import.meta.dirname, '..')
 const SKIPPED = new Set(['__pycache__', 'local.toml', 'model-tags.jsonl'])
 
-let templateRepo = ''
-const tempDirs: string[] = []
+const templateRepo = tempFolder('verify-migrations-template', afterAll)
 
 function git(cwd: string, ...args: string[]) {
   const env: Record<string, string | undefined> = {}
@@ -54,7 +44,6 @@ function git(cwd: string, ...args: string[]) {
 }
 
 beforeAll(() => {
-  templateRepo = mkdtempSync(join(tmpdir(), 'verify-migrations-template-'))
   mkdirSync(join(templateRepo, 'packages/engine'), { recursive: true })
   mkdirSync(join(templateRepo, 'tests/fixture'), { recursive: true })
   cpSync(join(REPO, 'package.json'), join(templateRepo, 'package.json'))
@@ -87,18 +76,8 @@ beforeAll(() => {
   )
 })
 
-afterEach(() => {
-  while (tempDirs.length > 0)
-    rmSync(tempDirs.pop() as string, { recursive: true, force: true })
-})
-
-afterAll(() => {
-  if (templateRepo) rmSync(templateRepo, { recursive: true, force: true })
-})
-
 function cloneTemplate() {
-  const root = mkdtempSync(join(tmpdir(), 'verify-migrations-repo-'))
-  tempDirs.push(root)
+  const root = tempFolder('verify-migrations-repo')
   cpSync(templateRepo, root, { recursive: true })
   symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'))
   symlinkSync(
@@ -250,8 +229,7 @@ describe('verifyMigrations (#1834)', () => {
 it.each(['titulos_busca', 'rotulos_busca'])(
   'detects stale %s trigrams even with identical content and document sizes',
   async (table) => {
-    const folder = mkdtempSync(join(tmpdir(), 'compare-fts-'))
-    tempDirs.push(folder)
+    const folder = tempFolder('compare-fts')
     const migrated = join(folder, 'migrated.sqlite')
     const fresh = join(folder, 'fresh.sqlite')
     const index = table + '_fts'

@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -19,6 +17,7 @@ import {
   tvCasa,
   tvOrigin,
 } from '../../test/finder'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 // The Sessões of a Casa on its TV and phone (#2156): the device reads the
 // Sessão's view model, the one the web's Cartaz reads, as the Casa.
@@ -36,16 +35,11 @@ async function casaSessions(fixture: Fixture) {
 function sessionAuth() {
   // Its own folder: the auth pool keeps the file open, which Windows
   // will not delete with the fixture.
-  const auth = mkdtempSync(join(tmpdir(), 'filmes-auth-'))
+  const auth = tempFolder('filmes-auth')
   vi.stubEnv('AUTH_DATABASE_PATH', join(auth, 'auth.sqlite'))
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.unstubAllEnvs()
-    try {
-      rmSync(auth, { recursive: true, force: true })
-    } catch {
-      // Still open on Windows: the system's temp cleanup takes it.
-    }
   })
 }
 

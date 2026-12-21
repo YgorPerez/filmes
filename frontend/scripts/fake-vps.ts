@@ -19,16 +19,15 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ADDONS, APP, HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
 import type { Vps } from './vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const DOCKER = String.raw`#!/usr/bin/env bash
 E="$STATE"; C="$E/c"
@@ -313,7 +312,7 @@ export const NEIGHBOUR_CONTAINERS = [
 
 /** A VPS with Nginx up, temestudo live and nothing of filmes. */
 export function fakeVps() {
-  const root = mkdtempSync(join(tmpdir(), 'fake-vps-'))
+  const root = tempFolder('fake-vps')
   const state = join(root, 'docker')
   const bin = join(root, 'bin')
   const paths = vpsPaths(root)
@@ -530,7 +529,7 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
  * the image from, and the host configuration `publish` sends. The version
  * goes inside each file. */
 export function fakeFrontend(version: string) {
-  const frontend = mkdtempSync(join(tmpdir(), 'fake-frontend-'))
+  const frontend = tempFolder('fake-frontend')
   mkdirSync(join(frontend, '.output', 'server'), { recursive: true })
   writeFileSync(join(frontend, '.output', 'server', 'index.mjs'), version)
   mkdirSync(join(frontend, '.output', 'public', 'assets'), { recursive: true })

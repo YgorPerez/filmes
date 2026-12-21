@@ -1,9 +1,8 @@
 // SSH connection retries in `overSsh` (#1835): only a connection that failed
 // before anything ran on the VPS is retried (3 times with growing waits); an
 // ambiguous failure or a step that already ran is never replayed.
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import {
@@ -14,6 +13,7 @@ import {
   type SshCommandRunner,
   type Target,
 } from './vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const TARGET: Target = {
   host: '203.0.113.7',
@@ -589,44 +589,40 @@ it('keeps transport diagnostics private while reporting remote script failures',
 })
 
 it('captures stdout and stderr from the actual transport processes', () => {
-  const bin = mkdtempSync(join(tmpdir(), 'offline-transport-'))
-  try {
-    for (const name of ['ssh', 'scp', 'rsync'])
-      writeFileSync(
-        join(bin, name),
-        `#!/bin/sh
+  const bin = tempFolder('offline-transport')
+  for (const name of ['ssh', 'scp', 'rsync'])
+    writeFileSync(
+      join(bin, name),
+      `#!/bin/sh
 while IFS= read -r line; do :; done
 echo "${TARGET.host} ${TARGET.key}"
 echo "diagnostic ${TARGET.host} ${TARGET.key}" >&2
 `,
-        { mode: 0o700 },
-      )
-    const child = spawnSync(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `
+      { mode: 0o700 },
+    )
+  const child = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
       import { overSsh } from './scripts/vps.ts'
       const vps=overSsh(${JSON.stringify(TARGET)})
       console.log(vps.run('probe'))
       vps.upload('.', ['file'])
       vps.receive('a','b')
     `,
-      ],
-      {
-        env: { PATH: bin },
-        encoding: 'utf8',
-        cwd: join(import.meta.dirname, '..'),
-      },
-    )
-    expect(child.status).toBe(0)
-    expect(child.stderr).toContain('diagnostic')
-    expect(child.stdout + child.stderr).not.toContain(TARGET.host)
-    expect(child.stdout + child.stderr).not.toContain(TARGET.key!)
-  } finally {
-    rmSync(bin, { recursive: true, force: true })
-  }
+    ],
+    {
+      env: { PATH: bin },
+      encoding: 'utf8',
+      cwd: join(import.meta.dirname, '..'),
+    },
+  )
+  expect(child.status).toBe(0)
+  expect(child.stderr).toContain('diagnostic')
+  expect(child.stdout + child.stderr).not.toContain(TARGET.host)
+  expect(child.stdout + child.stderr).not.toContain(TARGET.key!)
 })
 
 it('does not expose arguments when spawning the transport throws', () => {

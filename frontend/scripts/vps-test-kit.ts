@@ -1,8 +1,7 @@
 // What the VPS tests share: the fake VPS with the deploy's steps on it, and
 // a bare repository standing for filmes-dados' remote.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fakeFrontend, fakeVps } from './fake-vps.ts'
 import type {
@@ -13,6 +12,7 @@ import type {
   StoreStep,
 } from './deploy-plan.ts'
 import { publish, rollback, social, store } from './vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 export const SHA_1 = 'aaaaaaa'
 export const SHA_2 = 'bbbbbbb'
@@ -114,7 +114,7 @@ export function git(cwd: string, ...args: string[]) {
 /** A bare repository standing for filmes-dados' remote, with one commit of
  * two files. */
 export function aDataRemote() {
-  const root = mkdtempSync(join(tmpdir(), 'data-remote-'))
+  const root = tempFolder('data-remote')
   const remote = join(root, 'filmes-dados.git')
   git(root, 'init', '--quiet', '--bare', '-b', 'master', remote)
   const work = join(root, 'work')
@@ -130,7 +130,7 @@ export function aDataRemote() {
 
 /** A commit on the remote that the VPS's clone has not fetched. */
 export function commitElsewhere(remote: string) {
-  const work = mkdtempSync(join(tmpdir(), 'data-elsewhere-'))
+  const work = tempFolder('data-elsewhere')
   git(work, 'clone', '--quiet', remote, '.')
   writeFileSync(join(work, 'people', 'caio.md'), 'caio\n')
   git(work, 'add', '--all')

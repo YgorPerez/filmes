@@ -23,14 +23,12 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Effect } from 'effect'
@@ -44,6 +42,7 @@ import {
   type Vars,
 } from '../src/index.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY, ROOT } from './paths.ts'
+import { tempFolder } from './temp-folder.ts'
 
 export { FIXTURE_TODAY, ROOT }
 
@@ -317,8 +316,7 @@ function copyFixture(
   const built = process.env[FIXTURE_ENV]
   if (!built)
     throw new Error(`${FIXTURE_ENV} is not set: is test/global-setup.ts on?`)
-  const root = mkdtempSync(join(tmpdir(), 'filmes-engine-test-'))
-  onCleanup(() => rmSync(root, { recursive: true, force: true }))
+  const root = tempFolder('filmes-engine-test', onCleanup)
   cpSync(built, root, { recursive: true })
 
   const { data, database, config, usersDb, vars } = fixtureVars(root)

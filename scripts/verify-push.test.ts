@@ -2,18 +2,12 @@
 // clone: the hook fetches from the remote as it would here. The commands it
 // runs (the suppressions audit) go through a fake `run`, which records each one.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 import { envWithoutHookGit } from './git-env.ts'
 import { chooseTarget, corporateCommits, verifyPush } from './verify-push.ts'
-
-const temporaries: string[] = []
-afterEach(() => {
-  for (const folder of temporaries.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
+import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 
 function git(cwd: string, ...args: string[]) {
   const r = spawnSync('git', args, {
@@ -30,8 +24,7 @@ const ZERO = '0'.repeat(40)
 /** A remote with `master` and `spec/9-x`, and a clone of it on branch
  * `ticket/10-y`, taken from the spec. */
 function repositories() {
-  const folder = mkdtempSync(join(tmpdir(), 'verify-push-'))
-  temporaries.push(folder)
+  const folder = tempFolder('verify-push')
   const remote = join(folder, 'remote.git')
   const clone = join(folder, 'clone')
   git(folder, 'init', '-q', '--bare', '-b', 'master', remote)
