@@ -2883,9 +2883,11 @@ function Finder() {
                       }
                     />
                   </View>
-                  {!device.television && <SuppliedChoice key={film.id} />}
                 </View>
               )}
+              {/* A series offers it once, over its episodes: the file or the
+                  link is hers and is tied to no Episode. */}
+              {!device.television && plays && <SuppliedChoice key={film.id} />}
               {device.television &&
                 film.kind !== 'show' &&
                 plays &&
