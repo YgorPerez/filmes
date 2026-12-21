@@ -408,6 +408,13 @@ describe('auth', () => {
       expect((await login())!.headers.get('location')).toBe('/')
     })
 
+    it('refuses the MCP connector until she gives the step on the site', async () => {
+      const { connectorCode } = setup({ step: true })
+      expect(await connectorCode()).toEqual({ error: 'access_denied' })
+    })
+  })
+
+  describe('the Visibilidade of the sign-up step (#2535)', () => {
     it('asks a Conta of before the Visibilidade only it, and keeps her age and Termos', async () => {
       const usersDb = join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite')
       const { request, session, owner, auth, login, engine } = setup({
@@ -439,11 +446,6 @@ describe('auth', () => {
         public: true,
         showHistory: true,
       })
-    })
-
-    it('refuses the MCP connector until she gives the step on the site', async () => {
-      const { connectorCode } = setup({ step: true })
-      expect(await connectorCode()).toEqual({ error: 'access_denied' })
     })
   })
 
