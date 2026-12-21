@@ -30,6 +30,7 @@ export type PanelChoice = {
   label: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
+  error?: string
   /** The heading it sits under, such as a subtitle's language (#2047). */
   section?: string
   /** Its section is under "Mostrar mais", closed until opened. */
@@ -74,6 +75,11 @@ function ChoiceRow({
       />
       <span className="flex min-w-0 flex-col">
         {choice.label}
+        {choice.error && (
+          <span role="alert" className="text-caption">
+            {choice.error}
+          </span>
+        )}
         {choice.note && (
           <span className="text-caption break-words text-fg-2">
             {choice.note}

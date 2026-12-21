@@ -3930,3 +3930,71 @@ test('keyboard and mouse expand the player when native fullscreen is denied', as
   await frame.dblclick()
   await expect.poll(() => video.boundingBox()).toEqual(viewport)
 })
+
+test('portrait browser bar resize preserves explicit fullscreen @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 720 })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(
+    page.getByRole('button', { name: 'Sair da tela cheia' }),
+  ).toBeVisible()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+})
+
+test('German selection remains identified while its resolver is pending @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await describedSources(page, [
+    { next: 1, audio: ['en', 'hi'] },
+    { next: 2, resolution: 1080, codec: 'HEVC', audio: ['de'] },
+  ])
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  const audio = await audioGroup(page)
+  const german = audio.getByRole('radio', { name: /Alemão/ })
+  const request = page.waitForRequest('**/api/tv/resolver')
+  const release = Promise.withResolvers<void>()
+  await page.route(
+    '**/api/tv/resolver',
+    async (route) => {
+      await release.promise
+      await route.fulfill({ status: 404, json: { error: 'no_source' } })
+    },
+    { times: 1 },
+  )
+  await german.click()
+  expect((await request).postDataJSON()).toMatchObject({
+    manual: true,
+    from: 1,
+  })
+  await expect(page.getByText(/Tentando fonte compatível/)).toBeVisible()
+  await expect(german).toBeChecked()
+  await expect(german).toHaveAccessibleName(/Abrindo Fonte 2/)
+  release.resolve()
+  await expect(
+    page.getByRole('dialog', { name: 'Áudio e legendas' }).getByRole('alert'),
+  ).toContainText('Fonte 2')
+  await expect(
+    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+  ).toBeChecked()
+  await german.click()
+  await choosePlaying(page)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }),
+  ).toBeChecked()
+})

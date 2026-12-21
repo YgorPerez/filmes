@@ -1106,6 +1106,7 @@ function useSource(
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
+  const [selectedSource, setSelectedSource] = useState<number>()
   const [maxResolution, setMaxResolution] = useState(
     props.profile.maxResolution,
   )
@@ -1191,6 +1192,7 @@ function useSource(
     manual = false,
   ) {
     if (pending || (mediaFailed && failure?.mediaFailed)) return
+    setSelectedSource(manual ? from + 1 : undefined)
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
     if (!mediaFailed) {
@@ -1351,6 +1353,7 @@ function useSource(
   }
   return {
     diagnostics: trace.read,
+    selectedSource,
     source,
     pending,
     failure,
