@@ -226,9 +226,11 @@ test('a page slower than ten seconds still opens, never as "Sem conexão"', asyn
     await new Promise((done) => setTimeout(done, 11_000))
     await route.continue()
   })
-  await page.goto('/filme/tt9000601')
+  // The offline page reloads itself, so a retrying assertion on the page
+  // would pass after it. What this navigation got is the film.
+  const response = await page.goto('/filme/tt9000601')
+  expect(await response?.text()).toContain('Pequenos Milagres')
   await expect(page.locator('h1')).toContainText('Pequenos Milagres')
-  await expect(page.getByText('Sem conexão')).toHaveCount(0)
 })
 
 test('a controlled document can still open after the warning', async ({
