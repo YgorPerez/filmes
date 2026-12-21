@@ -502,6 +502,11 @@ function audioAlternatives(
 
 const EMBEDDED = 'embedded:'
 
+/** The file's tracks are worth listing: several, or one the browser plays
+ * only once the device converts it (#2572). */
+const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
+  tracks.length > 1 || !!tracks[0]?.converts
+
 /** The file's own tracks read from the file, when the browser lists none
  * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
 function embeddedChoices(embedded: EmbeddedAudio, section?: string) {
@@ -551,7 +556,7 @@ function fileAudio(
       choices: nativeChoices(options, listed, section),
       value: audio?.value ?? '',
     }
-  if (embedded.tracks.length > 1) return embeddedAudio(embedded, section)
+  if (listsEmbedded(embedded)) return embeddedAudio(embedded, section)
   return sourceAudio(current ?? options[0]?.label, section)
 }
 
@@ -580,7 +585,7 @@ function fileLanguages(
 ) {
   if ((audio?.options.length ?? 0) > 1)
     return listed.map((t) => t.language ?? '')
-  if (embedded.tracks.length > 1)
+  if (listsEmbedded(embedded))
     return embedded.tracks.map((t) => t.language ?? '')
   return undefined
 }

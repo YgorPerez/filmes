@@ -7,9 +7,14 @@
 // BEHIND it is evicted, and a seek out of the buffer cancels the copy and
 // starts another at the keyframe before it. The page loads this module only
 // when the viewer opens the audio list of a file the browser cannot list.
+// A Dolby track the browser cannot play is decoded and encoded again on the
+// device (embedded-audio-convert.ts, #2572); the video is still copied.
 
 import {
   AppendOnlyStreamTarget,
+  AudioSample,
+  AudioSampleSink,
+  AudioSampleSource,
   EncodedAudioPacketSource,
   EncodedPacketSink,
   EncodedVideoPacketSource,
@@ -20,11 +25,17 @@ import {
   Output,
   UrlSource,
   WEBM,
+  type AudioSource,
   type EncodedPacket,
   type InputAudioTrack,
   type InputVideoTrack,
 } from 'mediabunny'
 import { audioRole, type EmbeddedTrack } from '@filmes/finder/embedded-audio'
+import {
+  conversion,
+  playsNatively,
+  type Conversion,
+} from './embedded-audio-convert'
 
 /** Seconds of media past the playhead before the copy waits. */
 const AHEAD = 30
@@ -46,13 +57,33 @@ const CODECS: Record<string, string> = {
   vorbis: 'Vorbis',
 }
 
-/** Why a switch did not happen; the player says it in Portuguese. */
-export type SwitchFailure = 'format' | 'connection' | 'memory'
+/** Why a switch did not happen; the player says it in Portuguese. `video`
+ * is a picture the browser plays only from the file as it is; `conversion`,
+ * a Dolby track this device can neither play nor convert. */
+export type SwitchFailure =
+  | 'format'
+  | 'connection'
+  | 'memory'
+  | 'video'
+  | 'conversion'
 
 class EmbeddedSwitchError extends Error {
   constructor(readonly reason: SwitchFailure) {
     super('Embedded audio switch failed: ' + reason)
   }
+}
+
+/** A failure as the player tells it: the browser's buffer or the decoder's
+ * memory running out is `memory`; anything else unknown, `fallback`. */
+function failureOf(error: unknown, fallback: SwitchFailure) {
+  if (error instanceof EmbeddedSwitchError) return error
+  const text = error instanceof Error ? `${error.name} ${error.message}` : ''
+  if (
+    error instanceof RangeError ||
+    /QuotaExceeded|out of memory|\bOOM\b/i.test(text)
+  )
+    return new EmbeddedSwitchError('memory')
+  return new EmbeddedSwitchError(fallback)
 }
 
 export type EmbeddedFile = {
@@ -71,8 +102,9 @@ export type EmbeddedFile = {
 
 export type EmbeddedPlayback = { stop(): void }
 
-/** Reads the file's tracks; undefined when it has one audio track, no video,
- * or cannot be read from this page (CORS, no ranges, another format). */
+/** Reads the file's tracks; undefined when it has no video, one audio track
+ * the browser plays as it is, or cannot be read from this page (CORS, no
+ * ranges, another format). */
 export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
   const input = new Input({
     source: new UrlSource(url, {
@@ -85,7 +117,10 @@ export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
   try {
     const video = await input.getPrimaryVideoTrack()
     const audio = await input.getAudioTracks()
-    if (!video || audio.length < 2) {
+    const converts = await Promise.all(
+      audio.map(async (track) => !(await playsNatively(track))),
+    )
+    if (!video || !(audio.length > 1 || converts[0])) {
       input.dispose()
       return undefined
     }
@@ -103,11 +138,13 @@ export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
           name: track.name,
           disposition: track.disposition,
         }),
+        ...(converts[index] ? { converts: true as const } : {}),
       })),
       play: async (element, id, time, lost) => {
-        const chosen = audio.find((track) => track.id === id)
-        if (!chosen) throw new EmbeddedSwitchError('format')
-        return start(element, video, chosen, duration, time, lost)
+        const index = audio.findIndex((track) => track.id === id)
+        if (index < 0) throw new EmbeddedSwitchError('format')
+        const pair = { video, audio: audio[index]!, convert: converts[index]! }
+        return start(element, pair, duration, time, lost)
       },
       dispose: () => input.dispose(),
     }
@@ -117,15 +154,35 @@ export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
   }
 }
 
-async function mimeType(video: InputVideoTrack, audio: InputAudioTrack) {
-  const codecs = [
-    await video.getCodecParameterString(),
-    await audio.getCodecParameterString(),
-  ]
-  const type = `video/mp4; codecs="${codecs.join(', ')}"`
-  if (codecs.some((codec) => !codec) || !MediaSource.isTypeSupported(type))
+/** The video and the audio a stream writes; `conversion` is there when the
+ * audio is decoded and encoded again. */
+type Pair = {
+  video: InputVideoTrack
+  audio: InputAudioTrack
+  conversion?: Conversion
+}
+
+/** The pair, with how to convert its audio when the browser cannot play it.
+ * The video goes first: when MSE refuses it, no decoder is loaded and the
+ * player can look for another source. */
+async function prepare(
+  video: InputVideoTrack,
+  audio: InputAudioTrack,
+  convert: boolean,
+) {
+  const picture = await video.getCodecParameterString()
+  if (
+    !picture ||
+    !MediaSource.isTypeSupported(`video/mp4; codecs="${picture}"`)
+  )
+    throw new EmbeddedSwitchError('video')
+  const converted = convert ? await conversion(audio) : undefined
+  if (convert && !converted) throw new EmbeddedSwitchError('conversion')
+  const sound = converted?.codec ?? (await audio.getCodecParameterString())
+  const type = `video/mp4; codecs="${picture}, ${sound}"`
+  if (!sound || !MediaSource.isTypeSupported(type))
     throw new EmbeddedSwitchError('format')
-  return type
+  return { type, pair: { video, audio, conversion: converted } }
 }
 
 /** The element plays `media`; its URL goes once the two are bound, or the
@@ -151,15 +208,18 @@ async function attach(element: HTMLVideoElement, media: MediaSource) {
 
 async function start(
   element: HTMLVideoElement,
-  video: InputVideoTrack,
-  audio: InputAudioTrack,
+  tracks: { video: InputVideoTrack; audio: InputAudioTrack; convert: boolean },
   duration: number,
   time: number,
   lost?: (reason: SwitchFailure) => void,
 ): Promise<EmbeddedPlayback> {
-  const type = await mimeType(video, audio)
+  const { type, pair } = await prepare(
+    tracks.video,
+    tracks.audio,
+    tracks.convert,
+  )
   const media = new MediaSource()
-  const stream = new Stream(element, media, video, audio)
+  const stream = new Stream(element, media, pair)
   try {
     await attach(element, media)
     media.duration = duration
@@ -169,9 +229,7 @@ async function start(
     stream.lost = (error) => lost?.(error.reason)
   } catch (error) {
     stream.stop()
-    throw error instanceof EmbeddedSwitchError
-      ? error
-      : new EmbeddedSwitchError('format')
+    throw failureOf(error, 'format')
   }
   return {
     stop() {
@@ -180,34 +238,60 @@ async function start(
   }
 }
 
-type Kind = 'video' | 'audio'
+/** What goes into the audio track: the file's packets, or the samples
+ * decoded from them for the encoder. */
+type Sound = EncodedPacket | AudioSample
 
-/** Both tracks' packet runs, from the keyframe at or before `from`. */
-async function packetRuns(
-  video: InputVideoTrack,
-  audio: InputAudioTrack,
-  from: number,
-) {
-  const videoSink = new EncodedPacketSink(video)
-  const audioSink = new EncodedPacketSink(audio)
+/** The audio's packets from the one at or before `from`. */
+async function copied(audio: InputAudioTrack, from: number) {
+  const sink = new EncodedPacketSink(audio)
+  const first = (await sink.getPacket(from)) ?? (await sink.getFirstPacket())
+  return first ? sink.packets(first) : undefined
+}
+
+/** The audio decoded from `from`: a few samples ahead at most. A failure of
+ * the decoder is the conversion's; a failed read, the connection's. */
+async function* decoded(audio: InputAudioTrack, from: number) {
+  const samples = new AudioSampleSink(audio).samples(from)
+  try {
+    for (;;) {
+      let next: IteratorResult<AudioSample, void>
+      try {
+        next = await samples.next()
+      } catch (error) {
+        throw failureOf(
+          error,
+          error instanceof TypeError ? 'connection' : 'conversion',
+        )
+      }
+      if (next.done) return
+      yield next.value
+    }
+  } finally {
+    await samples.return()
+  }
+}
+
+/** Both tracks' runs, from the keyframe at or before `from`. */
+async function runs(pair: Pair, from: number) {
+  const videoSink = new EncodedPacketSink(pair.video)
   const key =
     (await videoSink.getKeyPacket(from)) ??
     (await videoSink.getFirstKeyPacket())
   if (!key) return undefined
-  const first =
-    (await audioSink.getPacket(key.timestamp)) ??
-    (await audioSink.getFirstPacket())
   return {
     pictures: videoSink.packets(key),
-    sounds: first ? audioSink.packets(first) : undefined,
+    sounds: pair.conversion
+      ? decoded(pair.audio, key.timestamp)
+      : await copied(pair.audio, key.timestamp),
   }
 }
 
-type Next = IteratorResult<EncodedPacket, unknown>
+type Next = IteratorResult<{ timestamp: number }, unknown>
 
 /** Whether the next picture goes before the next sound. */
 function pictureFirst(
-  picture: Next,
+  picture: IteratorResult<EncodedPacket, unknown>,
   sound: Next | undefined,
 ): picture is IteratorYieldResult<EncodedPacket> {
   if (picture.done) return false
@@ -216,25 +300,24 @@ function pictureFirst(
   )
 }
 
-/** Both tracks' packets in one run, by time, from the keyframe at or before
- * `from`. */
-async function* interleave(
-  video: InputVideoTrack,
-  audio: InputAudioTrack,
-  from: number,
-): AsyncGenerator<[Kind, EncodedPacket]> {
-  const runs = await packetRuns(video, audio, from)
-  if (!runs) return
-  const { pictures, sounds } = runs
+type Item =
+  | { kind: 'video'; item: EncodedPacket }
+  | { kind: 'audio'; item: Sound }
+
+/** Both tracks in one run, by time, from the keyframe at or before `from`. */
+async function* interleave(pair: Pair, from: number): AsyncGenerator<Item> {
+  const run = await runs(pair, from)
+  if (!run) return
+  const { pictures, sounds } = run
   try {
     let picture = await pictures.next()
     let sound = await sounds?.next()
     while (!picture.done || (sound && !sound.done)) {
       if (pictureFirst(picture, sound)) {
-        yield ['video', picture.value]
+        yield { kind: 'video', item: picture.value }
         picture = await pictures.next()
       } else if (sound && !sound.done) {
-        yield ['audio', sound.value]
+        yield { kind: 'audio', item: sound.value }
         sound = await sounds!.next()
       }
     }
@@ -256,6 +339,33 @@ function withFirstMeta<M>(
   }
 }
 
+/** A decoded sample nobody will encode goes back to the browser at once. */
+function release(sound: Sound) {
+  if (sound instanceof AudioSample) sound.close()
+}
+
+/** How a sound joins the track: a sample is encoded, then let go; a packet
+ * is copied, with the decoder config on the first. An encoder the browser
+ * turns down only once it starts fails the conversion. */
+function soundAdder(sounds: AudioSource, config: AudioDecoderConfig | null) {
+  if (sounds instanceof AudioSampleSource)
+    return async (sound: Sound) => {
+      try {
+        if (sound instanceof AudioSample) await sounds.add(sound)
+      } catch (error) {
+        throw failureOf(error, 'conversion')
+      } finally {
+        release(sound)
+      }
+    }
+  const packets = sounds as EncodedAudioPacketSource
+  const add = withFirstMeta(packets.add.bind(packets), {
+    decoderConfig: config!,
+  })
+  return (sound: Sound) =>
+    sound instanceof AudioSample ? Promise.resolve() : add(sound)
+}
+
 class Stream {
   private buffer?: SourceBuffer
   private run?: AbortController
@@ -263,6 +373,8 @@ class Stream {
   private from = 0
   private reached = 0
   private failure?: EmbeddedSwitchError
+  /** A write the buffer refused: the muxer passes on an error of its own. */
+  private refused?: EmbeddedSwitchError
   private failed?: (error: EmbeddedSwitchError) => void
   /** Hears a failure once the element plays. */
   lost?: (error: EmbeddedSwitchError) => void
@@ -271,8 +383,7 @@ class Stream {
   constructor(
     private readonly element: HTMLVideoElement,
     private readonly media: MediaSource,
-    private readonly video: InputVideoTrack,
-    private readonly audio: InputAudioTrack,
+    private readonly pair: Pair,
   ) {}
 
   open(buffer: SourceBuffer) {
@@ -353,10 +464,7 @@ class Stream {
     }
     void this.copy(time, run.signal).catch((error: unknown) => {
       if (run.signal.aborted) return
-      const failure =
-        error instanceof EmbeddedSwitchError
-          ? error
-          : new EmbeddedSwitchError('connection')
+      const failure = this.refused ?? failureOf(error, 'connection')
       this.failure = failure
       if (this.lost) this.lost(failure)
       else this.failed?.(failure)
@@ -365,16 +473,15 @@ class Stream {
 
   private async copy(from: number, signal: AbortSignal) {
     const remux = await this.remux(signal)
-    for await (const [kind, packet] of interleave(
-      this.video,
-      this.audio,
-      from,
-    )) {
-      if (signal.aborted) return
-      await this.room(packet.timestamp, signal)
-      if (signal.aborted) return
-      this.reached = Math.max(this.reached, packet.timestamp)
-      await remux[kind](packet)
+    for await (const { kind, item } of interleave(this.pair, from)) {
+      await this.room(item.timestamp, signal)
+      if (signal.aborted) {
+        if (kind === 'audio') release(item)
+        return
+      }
+      this.reached = Math.max(this.reached, item.timestamp)
+      if (kind === 'video') await remux.video(item)
+      else await remux.audio(item)
     }
     if (signal.aborted) return
     await remux.finalize()
@@ -395,25 +502,26 @@ class Stream {
       }),
       target,
     })
-    const pictures = new EncodedVideoPacketSource(this.video.codec!)
-    const sounds = new EncodedAudioPacketSource(this.audio.codec!)
+    const { video, audio, conversion } = this.pair
+    const pictures = new EncodedVideoPacketSource(video.codec!)
+    const sounds: AudioSource =
+      conversion?.source() ?? new EncodedAudioPacketSource(audio.codec!)
     output.addVideoTrack(pictures)
     output.addAudioTrack(sounds)
     const cancel = () => void output.cancel().catch(() => undefined)
     signal.addEventListener('abort', cancel, { once: true })
     await output.start()
     const [videoConfig, audioConfig] = await Promise.all([
-      this.video.getDecoderConfig(),
-      this.audio.getDecoderConfig(),
+      video.getDecoderConfig(),
+      conversion ? null : audio.getDecoderConfig(),
     ])
-    if (!videoConfig || !audioConfig) throw new EmbeddedSwitchError('format')
+    if (!videoConfig || (!conversion && !audioConfig))
+      throw new EmbeddedSwitchError('format')
     return {
       video: withFirstMeta(pictures.add.bind(pictures), {
         decoderConfig: videoConfig,
       }),
-      audio: withFirstMeta(sounds.add.bind(sounds), {
-        decoderConfig: audioConfig,
-      }),
+      audio: soundAdder(sounds, audioConfig),
       finalize: async () => {
         await output.finalize()
         signal.removeEventListener('abort', cancel)
@@ -496,7 +604,8 @@ class Stream {
       )
         throw error
       // The browser's buffer is full even after eviction.
-      throw new EmbeddedSwitchError('memory')
+      this.refused = new EmbeddedSwitchError('memory')
+      throw this.refused
     }
   }
 
