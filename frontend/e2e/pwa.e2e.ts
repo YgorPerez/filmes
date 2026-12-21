@@ -62,6 +62,43 @@ test('without network, a navigation shows the offline page', async ({
 })
 
 test(
+  'the offline page keeps the tabs, and Voltar goes back',
+  { tag: '@layout' },
+  async ({ page, context }, info) => {
+    await page.goto('/entrar')
+    await page.evaluate(async () => navigator.serviceWorker.ready)
+    await context.setOffline(true)
+    await page.goto('/sessoes')
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeVisible()
+    await snap(page, info, 'offline-tabs')
+    console.log('OFFLINE_HTML_BYTES', (await page.evaluate(async () => (await (await caches.match('/sem-conexao'))?.text())?.length)))
+    for (const [name, href] of [
+      ['Hoje', '/'],
+      ['Explorar', '/explorar'],
+      ['Sessões', '/sessoes'],
+      ['Amigos', '/amigos'],
+      ['Você', '/voce'],
+    ])
+      await expect(tab(page, name)).toHaveAttribute('href', href)
+    // The tabs never cover the buttons: at the foot on the phone, the
+    // page's room above them; at the top from 900px.
+    const voltar = page.getByRole('button', { name: 'Voltar' })
+    const bar = await page
+      .getByRole('navigation', { name: 'Principal' })
+      .boundingBox()
+    const button = await voltar.boundingBox()
+    if (info.project.name === 'mobile')
+      expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
+    else expect(bar!.y + bar!.height).toBeLessThanOrEqual(button!.y)
+    await context.setOffline(false)
+    await voltar.click()
+    await expect(page).toHaveURL(/\/entrar$/)
+  },
+)
+
+test(
   'offline Explore keeps saved films and opens known facts for an unseen title',
   { tag: '@layout' },
   async ({ page, context }, info) => {
