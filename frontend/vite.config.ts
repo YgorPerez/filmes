@@ -147,9 +147,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // New sessions already import the Casa UI alongside its preset form.
+                  // Keep the TV controls, Casa settings and preset form with their routes.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
                   priority: 7,
                 },
                 {

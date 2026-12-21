@@ -2315,6 +2315,11 @@ function householdTvs(household: HouseholdPage, self: string) {
                       <BrowserCasting
                         household={slug}
                         person={self}
+                        viewer={
+                          household.members.find(
+                            (member) => member.person === self,
+                          )?.name ?? self
+                        }
                         id={id}
                         field={FIELD}
                         button={remoteButton}

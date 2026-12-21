@@ -465,12 +465,15 @@ function PhoneRemote({
   film,
   household,
   person,
+  viewer,
 }: {
   onHome: () => void
   film?: Film
   household: string
   person: string
+  viewer: string
 }) {
+  const [destination, setDestination] = useState('')
   const [frame, setFrame] = useState<RemoteFrame>()
   const [remote] = useState(() =>
     liveController((message) =>
@@ -534,10 +537,16 @@ function PhoneRemote({
           style={{ maxHeight: Math.min(320, height * 0.42) }}
         >
           <View style={{ gap: 8 }}>
+            {frame.type !== 'list' && (
+              <Text className={label}>
+                Transmitir como {viewer} · TV {destination}
+              </Text>
+            )}
             {frame.type === 'list' &&
               (frame.ids.length ? (
                 frame.ids.map((id) =>
-                  action('TV ' + id.slice(-4).toUpperCase(), () =>
+                  action('TV ' + id.slice(-4).toUpperCase(), () => {
+                    setDestination(id.slice(-4).toUpperCase())
                     device.control(
                       'send',
                       JSON.stringify({
@@ -546,8 +555,8 @@ function PhoneRemote({
                         person,
                         id,
                       }),
-                    ),
-                  ),
+                    )
+                  }),
                 )
               ) : (
                 <Text className={label}>Nenhuma TV em reprodução.</Text>
@@ -3153,7 +3162,9 @@ function Finder() {
           : undefined
       }
       household={household}
-      person={shelfShell.viewers[0].person}
+      key={shelfShell.chooser.person}
+      person={shelfShell.chooser.person}
+      viewer={shelfShell.chooser.name}
     />
   )
   const standalone = catalog || tvSearch

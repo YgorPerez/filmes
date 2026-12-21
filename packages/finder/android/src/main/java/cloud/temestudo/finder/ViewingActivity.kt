@@ -32,8 +32,12 @@ import org.json.JSONObject
 open class ViewingActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     internal open val worker = Executors.newSingleThreadExecutor()
-    private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
-    private val chooser by lazy { session.optString("chooser", session.getJSONArray("attendees").getString(0)) }
+    private val original by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
+    private var handoff: CastHandoff? = null
+    private var incoming: CastHandoff? = null
+    private val session get() = castSession ?: original
+    private var castSession: JSONObject? = null
+    private val chooser get() = session.optString("chooser", session.getJSONArray("attendees").getString(0))
     private val films by lazy { session.optJSONArray("films") ?: org.json.JSONArray() }
     internal open val store by lazy { FinderStore(this) }
     internal open val downloads get() = PlaybackSettingsLink.downloads
@@ -273,7 +277,7 @@ open class ViewingActivity : Activity() {
     private var filmTitle: String? = null
     /** The film as the server tells it for the chooser (#2057): the pause screen's and Detalhes'. */
     private var filmDetails: JSONObject? = null
-    private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
+    private val plan get() = session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) }
 
     private fun chooseSource() {
         loadingChoice?.let { (first, _) ->
@@ -458,7 +462,7 @@ open class ViewingActivity : Activity() {
         super.onCreate(savedInstanceState)
         listenForBack()
         if (!offline) {
-            // Source replacements share the same viewers and grant for the entire activity.
+            // Keep the caller authorized while a temporary chooser is on screen.
             monitoring = store.monitor(token ?: return finish(), session) {
                 revoked = true
                 runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
@@ -915,6 +919,41 @@ open class ViewingActivity : Activity() {
         controllers.clear()
     }
 
+    private fun cast(frame: JSONObject) {
+        val id = frame.optString("controller")
+        val film = frame.getString("film")
+        val item = castEpisode(frame)
+        // Older hosts sent no connection identity. They cannot switch profiles.
+        if (id.isEmpty()) return play(film, item)
+        if (id !in controllers || incoming != null) return
+        if (handoff != null && handoff?.controller != id) return
+        if (frame.getString("chooser") == chooser) return play(film, item)
+        val offer = CastHandoff(this, requireNotNull(token), original, frame)
+        incoming = offer
+        val version = generation
+        if (nextEpisode.counting) nextEpisode.cancelCountdown()
+        offer.ask(chooser, decline = { incoming = null; report() }) {
+            if (generation != version || replacing) {
+                incoming = null
+                report()
+                return@ask
+            }
+            fun start() {
+                if (incoming !== offer || ended) return
+                incoming = null
+                handoff = offer
+                requests.castProof = offer.proof
+                qualityCap = -1
+                castSession = JSONObject().put("household", original.getString("household"))
+                    .put("attendees", JSONArray().put(offer.person)).put("chooser", offer.person)
+                    .put("playbackProfile", offer.profile.getJSONObject("playbackProfile"))
+                beginTitle(film, item)
+            }
+            val current = controls.player
+            if (current == null) start() else replace(current, film, item, ::start)
+        }
+    }
+
     internal fun receive(frame: JSONObject) {
         if (ended) return
         val id = frame.optString("controller")
@@ -935,7 +974,7 @@ open class ViewingActivity : Activity() {
                         decision(id, true)
                     }.setOnCancelListener { pending.remove(id); decision(id, false) }.show().cinemaDialog()
             }
-            "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { play(it, castEpisode(frame)) }
+            "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { cast(frame) }
             "source" -> {
                 val player = controls.player ?: return
                 val choice = frame.optInt("value")
@@ -950,15 +989,23 @@ open class ViewingActivity : Activity() {
                 val player = controls.prepared ?: return
                 if (replacing || !player.consume(frame)) return
                 when (frame.getString("type")) {
-                    "replace" -> play(frame.getString("film"), castEpisode(frame))
+                    "replace" -> cast(frame)
                     "cancel" -> if (nextEpisode.counting || nextEpisode.gapVisible) nextEpisode.cancelCountdown()
                     "next" -> if (nextEpisode.offered) nextEpisode.start()
                         else if (controls.player != null) requestNext()
                 }
             }
-            "left" -> { pending.remove(id)?.dismiss(); controllers.remove(id) }
+            "left" -> {
+                pending.remove(id)?.dismiss()
+                controllers.remove(id)
+                if (incoming?.controller == id) { incoming?.cancel(); incoming = null; report() }
+                if (handoff?.controller == id) finish()
+            }
             "closed" -> {
                 clearAccess()
+                incoming?.cancel()
+                incoming = null
+                if (handoff != null) return finish()
                 if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
             else -> if (!replacing) controls.receive(frame)
@@ -1122,11 +1169,16 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    private fun replace(current: LivePlayer, film: String, item: JSONObject?) {
+    private fun replace(current: LivePlayer, film: String, item: JSONObject?, start: () -> Unit = { beginTitle(film, item) }) {
+        val offer = incoming
         if (replacing) return
         // A play that saves nothing has nothing to save before the next title.
-        if (checkpoint == null && unsaved) return beginTitle(film, item)
-        if (checkpoint == null) return
+        if (checkpoint == null && unsaved) return start()
+        if (checkpoint == null) {
+            incoming = null
+            report()
+            return
+        }
         val request = ++resolution
         replacing = true
         val resume = current.isPlaying
@@ -1135,8 +1187,9 @@ open class ViewingActivity : Activity() {
         checkpointPosition(false) { saved ->
             if (request != resolution || controls.player !== current) return@checkpointPosition
             replacing = false
-            if (saved) beginTitle(film, item)
+            if (saved && (offer == null || incoming === offer)) start()
             else {
+                if (offer != null) incoming = null
                 if (resume) current.start()
                 report()
             }
@@ -1288,6 +1341,8 @@ open class ViewingActivity : Activity() {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
             .put("from", from)
+        // The youngest viewer still limits the source. Only the chooser owns the checkpoint.
+        handoff?.let { body.put("attendees", it.audience) }
         if (manual) body.put("manual", true)
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles
         body.put("failedFiles", JSONArray(excluded)).put("step", true)
@@ -1666,6 +1721,7 @@ open class ViewingActivity : Activity() {
     /** The TV names the film it plays, and tells the app shell. */
     private fun announceFilm(id: String, source: Source) {
         if (filmTitle == null) filmTitle = source.data.optString("title").takeIf { it.isNotBlank() }
+        if (handoff != null) return
         (application as? FinderApplication)?.reactNativeHost?.reactInstanceManager
             ?.currentReactContext?.emitDeviceEvent("FinderPlaying", Arguments.createMap().apply {
                 putString("id", id)
@@ -1679,6 +1735,8 @@ open class ViewingActivity : Activity() {
         val initial = operation
         operation = "selection"
         val restore = checkpoint == null && !unsaved
+        val progress = if (handoff == null) body else JSONObject(body.toString())
+            .put("attendees", session.getJSONArray("attendees"))
         worker.execute {
             if (ended || request != resolution) return@execute
             fun attempt(step: String): JSONObject {
@@ -1719,7 +1777,7 @@ open class ViewingActivity : Activity() {
             val saved = if (!found || !restore) null else runCatching {
                 retryPositions()
                 check(!revoked)
-                requests.position(requireNotNull(token), body)
+                requests.position(requireNotNull(token), progress)
             }
             main.post {
                 if (ended || request != resolution) return@post
@@ -1807,7 +1865,7 @@ open class ViewingActivity : Activity() {
      * too, so Continuar asks for the quality that played, as on the phone (#2189).
      */
     private fun resultPosition(): Int? {
-        if (revoked || offline || played == null) return null
+        if (handoff != null || revoked || offline || played == null || !session.has("film")) return null
         if (controls.prepared != null && controls.player == null) return 0
         remember()
         return media?.positionMs?.toInt()
@@ -1945,6 +2003,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        incoming?.cancel()
         playerDownload?.close()
         flushAppearance()
         nextEpisode.clear()
