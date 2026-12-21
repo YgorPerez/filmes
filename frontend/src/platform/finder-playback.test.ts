@@ -1471,8 +1471,9 @@ test('a browser that plays torrents gets only one its WebRTC peers can reach, an
   }
 })
 
-test('each torrent handed off to a browser says why it does not play there (#2639)', async () => {
-  const { post } = personalPlayback(useFixture())
+/** Two torrents whose peers reach a browser (#2639), beside the one of
+ * the fixture they do not. */
+function stubFonteReasons() {
   const webTracker = 'wss://tracker.webtorrent.dev/'
   stubRealDebrid('fonte-reasons', undefined, [
     {
@@ -1490,6 +1491,21 @@ test('each torrent handed off to a browser says why it does not play there (#263
       behaviorHints: { filename: 'Film.2021.720p.mp4' },
     },
   ])
+}
+
+/** Each listed torrent's reason, by the first letter of its hash. */
+type Listed = { torrents: { magnet: string; reason?: string }[] }
+const fonteReasons = async (answer: Response) => {
+  expect(answer.status).toBe(422)
+  const { torrents } = (await answer.json()) as Listed
+  return Object.fromEntries(
+    torrents.map((t) => [t.magnet.slice(20, 21), t.reason]),
+  )
+}
+
+test('each torrent handed off to a browser says why it does not play there (#2639)', async () => {
+  const { post } = personalPlayback(useFixture())
+  stubFonteReasons()
   const request = {
     household: playback.household,
     film: 'tt9000102',
@@ -1497,16 +1513,8 @@ test('each torrent handed off to a browser says why it does not play there (#263
     browser: true,
     independent: true,
   }
-  type Listed = { torrents: { magnet: string; reason?: string }[] }
-  const reasons = async (answer: Response) => {
-    expect(answer.status).toBe(422)
-    const { torrents } = (await answer.json()) as Listed
-    return Object.fromEntries(
-      torrents.map((t) => [t.magnet.slice(20, 21), t.reason]),
-    )
-  }
   // A browser that plays no torrent at all.
-  expect(await reasons(await post('resolver', request))).toEqual({
+  expect(await fonteReasons(await post('resolver', request))).toEqual({
     a: 'browser',
     b: 'browser',
     c: 'browser',
@@ -1525,7 +1533,7 @@ test('each torrent handed off to a browser says why it does not play there (#263
     answer = await post('resolver', { ...web, failedFiles })
   }
   expect(failedFiles).toHaveLength(2)
-  expect(await reasons(answer)).toEqual({
+  expect(await fonteReasons(answer)).toEqual({
     a: 'peers',
     b: 'format',
     c: 'failed',

@@ -1091,38 +1091,40 @@ it('without Real-Debrid, says this browser cannot reach the sources in the langu
   expect(screen.getByRole('link', { name: 'Abrir no app' })).toBeTruthy()
 })
 
+/** The torrent list (#2639), the second Fonte with `reason`. */
+const fonteListing = (reason: string) =>
+  Response.json(
+    {
+      error: 'torrent_only',
+      torrents: [
+        {
+          next: 1,
+          magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+          resolution: 1080,
+          seeds: 56,
+          audio: ['de', 'en'],
+          reason: 'peers',
+        },
+        {
+          next: 2,
+          magnet: 'magnet:?xt=urn:btih:' + 'b'.repeat(40),
+          resolution: 720,
+          audio: [],
+          reason,
+        },
+      ],
+    },
+    { status: 422 },
+  )
+
 it('tries a Fonte the viewer taps in the player, with its state and reason under it (#2639)', async () => {
-  const listing = (reason: string) =>
-    Response.json(
-      {
-        error: 'torrent_only',
-        torrents: [
-          {
-            next: 1,
-            magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
-            resolution: 1080,
-            seeds: 56,
-            audio: ['de', 'en'],
-            reason: 'peers',
-          },
-          {
-            next: 2,
-            magnet: 'magnet:?xt=urn:btih:' + 'b'.repeat(40),
-            resolution: 720,
-            audio: [],
-            reason,
-          },
-        ],
-      },
-      { status: 422 },
-    )
   let answer: (response: Response) => void = () => {}
   const asked: { from?: number; manual?: boolean }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
     if (!url.endsWith('resolver')) return Response.json({ position: 0 })
     asked.push(JSON.parse(init?.body as string) as (typeof asked)[number])
-    if (asked.length === 1) return listing('peers')
+    if (asked.length === 1) return fonteListing('peers')
     return new Promise<Response>((resolve) => (answer = resolve))
   })
   const user = userEvent.setup()
@@ -1151,7 +1153,7 @@ it('tries a Fonte the viewer taps in the player, with its state and reason under
   expect(chosen.getAttribute('aria-pressed')).toBe('true')
   expect(chosen.getAttribute('aria-busy')).toBe('true')
   expect(asked.at(-1)).toMatchObject({ from: 1, manual: true })
-  await act(async () => answer(listing('format')))
+  await act(async () => answer(fonteListing('format')))
   const failed = screen.getByRole('button', { name: /Fonte 2/ })
   expect(failed.getAttribute('aria-busy')).toBeNull()
   expect(failed.getAttribute('aria-pressed')).toBe('true')

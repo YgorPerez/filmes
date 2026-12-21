@@ -476,29 +476,43 @@ function recoveryControl(
   )
 }
 
-function SourceActions({
-  player,
-  household,
-  ...play
-}: PlayRowProps & {
+type SourceActionsProps = PlayRowProps & {
   player: ReturnType<typeof usePlayer>
   household: string
-}) {
-  const { source, pending, failure, torrents } = player
-  if (failure?.position)
-    return <PositionFailure player={player} message={failure.message} />
+}
+
+function SourceActions(props: SourceActionsProps) {
+  const { player } = props
+  if (player.failure?.position)
+    return <PositionFailure player={player} message={player.failure.message} />
+  if (player.torrents)
+    return <TorrentActions {...props} choice={player.torrents} />
+  return <StreamActions {...props} />
+}
+
+/** The torrent list (#2639): play again, and each Fonte to try. */
+function TorrentActions({
+  player,
+  choice,
+  ...play
+}: SourceActionsProps & { choice: TorrentChoice }) {
+  return (
+    <>
+      {!player.pending && (
+        <PlayRow {...play} play={() => void player.play(0)} />
+      )}
+      <TorrentSources
+        choice={choice}
+        busy={player.pending || !player.failure}
+        choose={(next) => void player.chooseSource(next)}
+      />
+    </>
+  )
+}
+
+function StreamActions({ player, household, ...play }: SourceActionsProps) {
+  const { source, pending, failure } = player
   const retry = () => void player.play(0)
-  if (torrents)
-    return (
-      <>
-        {!pending && <PlayRow {...play} play={retry} />}
-        <TorrentSources
-          choice={torrents}
-          busy={pending || !failure}
-          choose={(next) => void player.chooseSource(next)}
-        />
-      </>
-    )
   const notice = failure && (
     <SourceFailure
       failure={failure}

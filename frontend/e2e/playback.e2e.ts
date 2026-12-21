@@ -3075,38 +3075,47 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   expect(origins[0]).toBe(new URL(page.url()).origin)
 })
 
+/** Three Fontes on the torrent list (#2639): the browser reaches none, and
+ * the one she tries comes back with `chosen` as its reason. */
+const fonteTorrents = (chosen?: string) =>
+  [
+    'Maxton.Hall.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv',
+    'Maxton.Hall.S01E02.DUAL-AUDIO.GER-ENG.1080p.WEB.h264.mkv',
+    'Maxton.Hall.S01E02.720p.WEB.h264.mp4',
+  ].map((filename, i) => ({
+    next: i + 1,
+    magnet: 'magnet:?xt=urn:btih:' + String(i + 1).repeat(40),
+    resolution: i < 2 ? 1080 : 720,
+    seeds: 56 - i * 20,
+    audio: i < 2 ? ['de', 'en'] : [],
+    filename,
+    reason: chosen && i === 1 ? chosen : 'peers',
+  }))
+
+/** Answers the torrent list, holding the Fonte she taps until `release`. */
+async function holdFonteResolver(page: Page) {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as { manual?: boolean }
+    if (body.manual) await held
+    return route.fulfill({
+      status: 422,
+      json: {
+        error: 'torrent_only',
+        torrents: fonteTorrents(body.manual ? 'format' : undefined),
+      },
+    })
+  })
+  return () => release()
+}
+
 test(
   'a Fonte tapped on the torrent list tries in the player and says why it did not play (#2639)',
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAsBruno(page)
-    const torrents = (chosen?: string) =>
-      [
-        'Maxton.Hall.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv',
-        'Maxton.Hall.S01E02.DUAL-AUDIO.GER-ENG.1080p.WEB.h264.mkv',
-        'Maxton.Hall.S01E02.720p.WEB.h264.mp4',
-      ].map((filename, i) => ({
-        next: i + 1,
-        magnet: 'magnet:?xt=urn:btih:' + String(i + 1).repeat(40),
-        resolution: i < 2 ? 1080 : 720,
-        seeds: 56 - i * 20,
-        audio: i < 2 ? ['de', 'en'] : [],
-        filename,
-        reason: chosen && i === 1 ? chosen : 'peers',
-      }))
-    let release: () => void = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route('**/api/tv/resolver', async (route) => {
-      const body = route.request().postDataJSON() as { manual?: boolean }
-      if (body.manual) await held
-      return route.fulfill({
-        status: 422,
-        json: {
-          error: 'torrent_only',
-          torrents: torrents(body.manual ? 'format' : undefined),
-        },
-      })
-    })
+    const release = await holdFonteResolver(page)
     await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
       route.abort('connectionrefused'),
     )
