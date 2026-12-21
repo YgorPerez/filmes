@@ -848,6 +848,56 @@ test('an independent source keeps the requested language over quality and never 
   expect(missing.status).toBe(404)
 })
 
+test('a browser says what it converts and what it saw, and the resolver ranks by sustainable quality (#2575)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'sustainable-quality'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.DD5.1.🇩🇪.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.AAC.🇩🇪.mp4' },
+    },
+  ])
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    sources: true,
+    refresh: true,
+    requestedAudio: 'de',
+  }
+  const heights = async (extra: object) => {
+    const answer = await post('resolver', { ...request, ...extra })
+    expect(answer.status).toBe(200)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { resolution: number; fileId: string }[]
+    }
+    return sourceDetails
+  }
+  // An older browser: the MP4 plays as it is, the MKV does not.
+  expect((await heights({})).map((d) => d.resolution)).toEqual([720, 1080])
+  const capabilities = { repackage: ['mkv'], convertAudio: ['AC-3'] }
+  const converting = await heights({ capabilities })
+  expect(converting.map((d) => d.resolution)).toEqual([1080, 720])
+  // The 1080p came too slowly on this device: the 720p goes first.
+  const observed = { [converting[0].fileId]: { throughput: 100_000 } }
+  expect(
+    (await heights({ capabilities, observed })).map((d) => d.resolution),
+  ).toEqual([720, 1080])
+  // Anything malformed is ignored, as an older client.
+  const malformed = await heights({
+    capabilities: { repackage: 'mkv' },
+    observed: { 'not-a-file': { throughput: -1 } },
+  })
+  expect(malformed.map((d) => d.resolution)).toEqual([720, 1080])
+})
+
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'details-real-debrid-fixture'
