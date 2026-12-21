@@ -367,12 +367,13 @@ export const releasesTool = defineTool({
   },
   description:
     `Os Lançamentos no Brasil: o que está nos cinemas e o que estreia logo, do TMDB, de ${RELEASES_BEFORE} dias antes ` +
-    `de hoje a ${RELEASES_AFTER} dias depois. Cada item: {tmdbId, filmId (tt... quando o Catálogo tem o filme, senão null), ` +
+    `de hoje a ${RELEASES_AFTER} dias depois. Quando o TMDB informa o ID do IMDb, o filme entra no Catálogo e o ` +
+    '`filmId` pode ser usado em `similar` no `recommend`. Sem esse ID, `filmId` é null. Cada item: {tmdbId, filmId, ' +
     'title, originalTitle (o título original quando difere, senão null), popularity, date (a estreia no Brasil para os 60 mais populares, ' +
     'senão a da lista), kind, poster, predicted, confidence, safe, genres}. `predicted` é a Nota prevista (1 a 10) da Pessoa que olha, só nos ' +
     'filmes do Catálogo, `confidence` a confiança dela (0 a 1, a chance de a nota real ficar a até 1 ponto) e `safe` a nota ' +
-    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Filme fora do Catálogo vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
-    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os filmes fora do Catálogo ' +
+    'segura, a prevista descontada a dúvida; não é Evidência nem Fato. Filme sem `filmId` vem sem dado de gosto. Sem o TMDB, a lista vem vazia ' +
+    'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os filmes sem `filmId` ' +
     'saem e `outside` diz quantos. `genres` da resposta são os gêneros da janela, para o filtro.',
   input: z.object({
     viewer: personName(

@@ -166,7 +166,8 @@ export function DeviceSettings({
       </h2>
       <p className="text-body-m text-ink-2">{SETTINGS.device.lead}</p>
       <BrowserQuality />
-      <BrowserArtwork />
+      <BrowserCache kind="video" />
+      <BrowserCache kind="art" />
       <div className="flex flex-col gap-2">
         <h3 className="text-title-s">Downloads</h3>
         <p className="text-body-m text-ink-2">
@@ -228,22 +229,34 @@ function BrowserQuality() {
   )
 }
 
-function BrowserArtwork() {
+function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
+  const video = kind === 'video'
+  const title = video ? 'Cache de vídeo' : 'Cache de capas'
+
   const [notice, setNotice] = useState('')
   async function update(limit?: number) {
     try {
       if (limit !== undefined) {
-        const settings = await caches.open('finder-art-settings')
-        await settings.put('/__finder_art_limit', new Response(String(limit)))
+        const settings = await caches.open(`finder-${kind}-settings`)
+        await settings.put(
+          `/__finder_${kind}_limit`,
+          new Response(String(limit)),
+        )
       }
-      await caches.delete('finder-art-v1')
-      setNotice(
-        limit === undefined
-          ? 'Cache de capas limpo.'
-          : limit === 0
-            ? 'Cache de capas desativado.'
+      await caches.delete(`finder-${kind}-v1`)
+      if (limit === undefined)
+        setNotice(
+          video
+            ? 'Trechos removidos deste navegador.'
+            : 'Cache de capas limpo.',
+        )
+      else if (!limit) setNotice(title + ' desativado.')
+      else
+        setNotice(
+          video
+            ? 'Limite de ' + limit + ' MB salvo. Trechos anteriores removidos.'
             : 'Limite de até ' + limit + ' MB salvo. Cache anterior limpo.',
-      )
+        )
     } catch {
       setNotice(
         'Não foi possível alterar o cache. Confira as permissões e tente novamente.',
@@ -252,10 +265,11 @@ function BrowserArtwork() {
   }
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-title-s">Cache de capas</h3>
+      <h3 className="text-title-s">{title}</h3>
       <p className="text-body-m text-ink-2">
-        Até 10% do espaço livre neste navegador. Mudar o limite limpa as capas
-        salvas.
+        {video
+          ? 'Reutiliza trechos do mesmo arquivo após confirmar o acesso. Usa até 10% do espaço disponível, no máximo 4 GB. Alterar o limite limpa os trechos.'
+          : 'Até 10% do espaço livre neste navegador. Mudar o limite limpa as capas salvas.'}
       </p>
       <div className="flex flex-wrap gap-2">
         {[0, 256, 1024, 4096].map((limit) => (
@@ -269,7 +283,7 @@ function BrowserArtwork() {
           </button>
         ))}
         <button type="button" className={quiet} onClick={() => void update()}>
-          Limpar capas
+          {video ? 'Limpar vídeos' : 'Limpar capas'}
         </button>
       </div>
       <p role="status">{notice}</p>

@@ -13,6 +13,12 @@
 @source './finder-skip.tsx';
 @source './finder-player-appearance.tsx';
 @source './subtitle-cue.tsx';
+/* The design system already supplies these base utilities in styles.css.
+ * Re-emitting them here duplicates the rules and overrides app variants. */
+@source not inline("absolute relative block hidden inline flex flex-col flex-1 flex-wrap grid shrink-0 items-center justify-center justify-end justify-between place-items-center");
+@source not inline("w-full h-full size-full min-w-0 overflow-hidden overflow-auto overflow-y-auto inset-0 inset-x-0 left-0 right-0");
+@source not inline("text-body-m text-caption text-control-m text-title-m text-title-s text-fg text-fg-2 text-center text-left text-right truncate line-clamp-2");
+@source not inline("gap-{1..6} px-{2..4} py-2 mt-{1..3} mt-auto m-auto rounded-full rounded-md rounded-sm border border-line bg-canvas bg-raised");
 
 /* The panel as a sheet on a phone held upright (#2051), out of the player and
  * fixed over the page. Its own class, not utilities: a utility listed here is
@@ -110,4 +116,26 @@
 [data-player][data-dim] {
   z-index: 20;
   outline-color: #000c;
+}
+
+/* The expanded sheet has a persistent header of its own. */
+dialog[data-size='page'] [data-player]:not(:fullscreen) {
+  --player-room: 6rem;
+  scroll-margin-block: 0;
+}
+[data-player][data-expanded] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  width: 100dvw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  z-index: 100;
+}
+body:has([data-player][data-expanded]) {
+  overflow: hidden;
 }

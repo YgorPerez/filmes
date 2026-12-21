@@ -30,6 +30,8 @@ import {
   update,
   filmPage,
   filmDetails,
+  DataStore,
+  ENGINE_AUTHOR,
 } from '../src/index.ts'
 import { ROOT, useFixture, type Fixture, suiteFixture } from './fixture.ts'
 import { createHash } from 'node:crypto'
@@ -596,6 +598,87 @@ describe('catalog dumps', () => {
         '2021-12-30',
       ],
     ])
+  })
+
+  test("a Filme acrescentado under the floor takes the dump's data; one the dump lacks takes TMDB's (#2460)", async () => {
+    const appended =
+      (name: string, line: string) =>
+      (dumps: Array<readonly [string, Buffer]>) =>
+        dumps.map(([file, bytes]) =>
+          file === name
+            ? ([
+                file,
+                gzipSync(`${gunzipSync(bytes).toString()}${line}\n`),
+              ] as const)
+            : ([file, bytes] as const),
+        )
+    const pinned = usePinnedDumps((dumps) =>
+      appended(
+        'title.ratings.tsv.gz',
+        'tt9200601\t7.4\t37',
+      )(
+        appended(
+          'title.basics.tsv.gz',
+          'tt9200601\tmovie\tGuardians: Final Hour\tGuardians: Final Hour\t0\t2026\t\\N\t128\tAction,Sci-Fi',
+        )(dumps),
+      ),
+    )
+    await pinned.fixture.ok(
+      Effect.flatMap(DataStore, (store) =>
+        store.transactionFiles(
+          { author: ENGINE_AUTHOR, message: 'catalog add' },
+          () =>
+            store.addToCatalog([
+              {
+                tconst: 'tt9200601',
+                tmdbId: 64006,
+                addedOn: '2026-11-20',
+                title: 'Guardiões: Hora Final',
+                originalTitle: 'Guardians: Final Hour',
+                year: 2026,
+                poster: null,
+              },
+              {
+                tconst: 'tt9200602',
+                tmdbId: 64005,
+                addedOn: '2026-11-20',
+                title: 'Longe Demais',
+                originalTitle: 'Too Far Gone',
+                year: 2026,
+                poster: null,
+              },
+            ]),
+        ),
+      ),
+      pinned.vars,
+    )
+    const vars = { ...pinned.vars, FILMES_TMDB_CHAVE: 'chave-de-teste' }
+    await pinned.fixture.ok(rebuild, vars)
+    const query = async (sql: string) =>
+      (await pinned.fixture.ok(consult(sql), vars)).rows
+
+    expect(
+      await query(
+        `SELECT id, titulo, titulo_br, ano, duracao_min, votos, nota_imdb FROM filmes
+         WHERE id IN ('tt9200601', 'tt9200602') ORDER BY id`,
+      ),
+    ).toEqual([
+      [
+        'tt9200601',
+        'Guardians: Final Hour',
+        'Guardiões: Hora Final',
+        2026,
+        128,
+        37,
+        7.4,
+      ],
+      ['tt9200602', 'Too Far Gone', 'Longe Demais', 2027, 102, 0, null],
+    ])
+    expect(
+      await query(
+        "SELECT genero FROM generos_imdb WHERE filme_id = 'tt9200601' ORDER BY ordem",
+      ),
+    ).toEqual([['Action'], ['Sci-Fi']])
   })
 
   test('takes a manifest without the IMDb episodes (#507)', async () => {

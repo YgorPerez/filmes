@@ -570,15 +570,50 @@ export async function posterMark(
   person: string,
   id: string,
 ): Promise<PosterMark | null> {
+  const marks = await posterMarks(engine, person, [id])
+  return marks?.[id] ?? null
+}
+
+export async function posterMarks(
+  engine: Engine,
+  person: string,
+  films: string[],
+): Promise<Record<string, PosterMark> | null> {
   const owner = { owner: person }
-  const about = { person, films: [id] }
+  const about = { person, films }
   const [seen, lists] = await Promise.all([
     engine.run(personSeenOf(about), owner).then(galleryValueOf),
     engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
   ])
   if (seen === null || lists === null) return null
-  return { seen: seen[id] ?? null, watchlist: lists[id] ?? null }
+  return Object.fromEntries(
+    films.map((id) => [
+      id,
+      { seen: seen[id] ?? null, watchlist: lists[id] ?? null },
+    ]),
+  )
 }
+
+/** The Galeria's cover of a film read outside a page of `browseCatalog` (a Lançamento, #2458): its title and poster, her
+ * Nota prevista when there is one, and the mark `posterMarks` read for it. */
+export const markedCover = (
+  film: {
+    readonly id: string
+    readonly title: string
+    readonly poster: string | null
+    readonly predicted: number | null
+    readonly confidence: number | null
+  },
+  mark: PosterMark | undefined,
+): GalleryFilm => ({
+  id: film.id,
+  title: film.title,
+  poster: film.poster ?? undefined,
+  ...mark,
+  ...(film.predicted !== null && {
+    predicted: { value: film.predicted, confidence: film.confidence ?? 0 },
+  }),
+})
 
 /** The mark of a poster for the app, as the logged-in Dono sees it. */
 export const appPosterMark = (person: string, id: string) =>

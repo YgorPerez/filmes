@@ -117,7 +117,7 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The session steps and the list routes each
+                // The session steps and the two title list routes each
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
@@ -135,7 +135,7 @@ export default defineConfig({
                 },
                 {
                   name: 'title-lists',
-                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas|_owner\/listas\/(?:index|\$id))\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -158,6 +158,13 @@ export default defineConfig({
                   name: 'profile-pages',
                   test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?/,
                   minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Both list routes already import the same list UI. Keep the
+                  // two thin route modules with it instead of repeating the imports.
+                  name: 'film-list',
+                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
                   priority: 7,
                 },
                 {

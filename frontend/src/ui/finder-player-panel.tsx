@@ -566,43 +566,53 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
   )
 }
 
-/** While a source starts (#1972): the film's backdrop, dimmed, its title, a
- * spinner in the accent and the real step, "Procurando fonte", "Conectando"
+/** While a source starts (#1972): the film's backdrop, dimmed, its title, the
+ * estimate and the real step, "Procurando fonte", "Conectando"
  * or "Carregando 42%". */
 export function LoadingScreen({
   local = false,
   title,
   backdrop,
   step,
+  children,
 }: {
+  children?: ReactNode
   title?: string
   backdrop?: string | null
   step: string
   local?: boolean
 }) {
+  const [failedBackdrop, setFailedBackdrop] = useState<string>()
   const estimate = useEstimate(
     local ? 'play.motor' : 'play.direct',
-    step.includes('Procurando fonte') ? 0 : step.includes('Conectando') ? 1 : 2,
+    children || step.includes('Procurando fonte')
+      ? 0
+      : step.includes('Conectando')
+        ? 1
+        : 2,
   )
   return (
-    <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-canvas text-fg">
-      {backdrop && (
+    <div className="absolute inset-0 z-40 grid place-items-center overflow-hidden bg-canvas text-fg">
+      {backdrop && backdrop !== failedBackdrop && (
         <img
           src={backdrop}
+          onError={() => setFailedBackdrop(backdrop)}
           alt=""
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
-      <div className="relative flex w-full max-w-xl flex-col items-center gap-3 px-3 text-center">
+      <div className="relative flex max-h-full min-w-0 w-full flex-col items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3 [&>[role=progressbar]]:max-w-[24rem]">
         {title && (
-          <p className="line-clamp-4 text-title-m @lg:text-display">{title}</p>
+          <p className="w-full shrink-0 truncate text-title-s @lg:text-title-m">
+            {title}
+          </p>
         )}
         {estimate && <EstimateBar estimate={estimate} />}
         <p role="status" className="text-body-m text-fg-2 tabular-nums">
           {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
-          <br />
-          {estimate}
+          {estimate && <span className="hidden @lg:block">{estimate}</span>}
         </p>
+        {children}
       </div>
     </div>
   )

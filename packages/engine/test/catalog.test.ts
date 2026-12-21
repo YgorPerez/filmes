@@ -1192,7 +1192,7 @@ describe('film page', () => {
     const ids = (out: { items: ReadonlyArray<{ tmdbId: number }> }) =>
       out.items.map((item) => item.tmdbId)
 
-    test('Já vi, Na minha lista and Nota prevista mínima drop the films outside the Catálogo and count them', async () => {
+    test('Já vi, Na minha lista and Nota prevista mínima drop the films with no IMDb id and count them', async () => {
       const fixture = useFixture()
       const vars = { ...RECORDED, ...tasteWeights(fixture, 3, 5) }
       await fixture.ok(
@@ -1205,12 +1205,15 @@ describe('film page', () => {
         fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
 
       const seen = await asked({ seen: 'seen' })
-      // Ventania, Guardiões and Longe Demais are outside the Catálogo.
-      expect([ids(seen), seen.outside]).toEqual([[64004], 3])
-      expect(ids(await asked({ seen: 'unseen' }))).toEqual([64001])
+      // Ventania has no IMDb id on TMDB and stays outside the Catálogo;
+      // Guardiões and Longe Demais joined it when the list was read (#2459).
+      expect([ids(seen), seen.outside]).toEqual([[64004], 1])
+      expect(ids(await asked({ seen: 'unseen' }))).toEqual([
+        64006, 64001, 64005,
+      ])
       expect(ids(await asked({ onWatchlist: true }))).toEqual([64001])
       const high = await asked({ minPredicted: 8 })
-      expect([ids(high), high.outside]).toEqual([[64001], 3])
+      expect([ids(high), high.outside]).toEqual([[64001], 1])
     })
   })
 

@@ -7,7 +7,13 @@ import {
   type Weights,
 } from '../runtime/EngineError.ts'
 import { Run, cachedRead } from '../runtime/Run.ts'
-import { Tmdb, TMDB_ATTRIBUTION, type TmdbPerson } from '../sources/Tmdb.ts'
+import {
+  Tmdb,
+  TMDB_ATTRIBUTION,
+  type TmdbPerson,
+  type Card,
+  type TmdbMovie,
+} from '../sources/Tmdb.ts'
 import {
   Sqlite,
   type SqliteError,
@@ -38,8 +44,12 @@ import {
   num,
   LINK_PREDICATE,
 } from '../sqlite/row.ts'
-import { filmDetails, type FilmDetails } from './film-details.ts'
-import type { ClassIndRating } from './credits.ts'
+import {
+  detailsAndTmdbSheets,
+  filmDetails,
+  type FilmDetails,
+} from './film-details.ts'
+import { belowFilmFloor, type ClassIndRating } from './credits.ts'
 import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
 import {
   type Evidence,
@@ -69,6 +79,7 @@ import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import { DataStore } from '../data/DataStore.ts'
+import { addedPoster } from './additions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import {
   defaultValues,
@@ -287,58 +298,79 @@ export interface FilmCard extends TitleSpan {
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
 }
 
+const catalogCard = (db: Connection, film: string) =>
+  Effect.gen(function* () {
+    const row = yield* db.get(
+      'SELECT id, titulo, titulo_original, titulo_br, ano, duracao_min, votos, kind FROM filmes WHERE id = ?',
+      film,
+    )
+    if (row === undefined) return undefined
+    const directors = yield* db.all(
+      `SELECT e.rotulo FROM arestas a JOIN entidades e ON e.id = a.entidade_id
+       WHERE a.filme_id = ? AND a.predicado = 'diretor' ORDER BY e.rotulo, e.id`,
+      film,
+    )
+    return {
+      id: text(row, 'id'),
+      belowFloor: belowFilmFloor(text(row, 'kind'), num(row, 'votos')),
+      brTitle: textOrNull(row, 'titulo_br'),
+      originalTitle: textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
+      year: numOrNull(row, 'ano'),
+      runtime: numOrNull(row, 'duracao_min'),
+      directors: directors.map((d) => text(d, 'rotulo')),
+      ...(yield* titleSpan(
+        db,
+        film,
+        text(row, 'kind') === 'show' ? 'show' : 'film',
+      )),
+    }
+  })
+
+const cardFromSheet = (
+  card: Pick<FilmCard, 'runtime' | 'directors'>,
+  movie: TmdbMovie,
+) => ({
+  runtime: card.runtime ?? movie.runtime,
+  directors: card.directors.length ? card.directors : movie.directors,
+})
+
+const hasCardData = (card: Card) =>
+  card.poster !== null || card.titlePt !== null || card.overview !== null
+
+/** TMDB's poster of the card; a Filme acrescentado TMDB does not find keeps
+ * the poster it joined with. */
+const cardPoster = (card: Card, film: string, belowFloor: boolean) =>
+  card.poster !== null || !belowFloor
+    ? Effect.succeed(card.poster)
+    : addedPoster(film)
+
 /** The film's card. Fails `unknown_target` on an id out of the Catalog. */
 export const filmCard = (
   request: FilmCardRequest,
 ): Effect.Effect<
   FilmCard,
   EngineError | SqliteError,
-  Sqlite | Environment | Tmdb | Run
+  Sqlite | Environment | Tmdb | Run | DataStore
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    const found = yield* sqlite.read((db) =>
-      Effect.gen(function* () {
-        const row = yield* db.get(
-          'SELECT id, titulo, titulo_original, titulo_br, ano, duracao_min, kind FROM filmes WHERE id = ?',
-          request.film,
-        )
-        if (row === undefined) return undefined
-        const directors = yield* db.all(
-          `SELECT e.rotulo FROM arestas a JOIN entidades e ON e.id = a.entidade_id
-           WHERE a.filme_id = ? AND a.predicado = 'diretor' ORDER BY e.rotulo, e.id`,
-          request.film,
-        )
-        return {
-          id: text(row, 'id'),
-          brTitle: textOrNull(row, 'titulo_br'),
-          originalTitle:
-            textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
-          year: numOrNull(row, 'ano'),
-          runtime: numOrNull(row, 'duracao_min'),
-          directors: directors.map((d) => text(d, 'rotulo')),
-          ...(yield* titleSpan(
-            db,
-            request.film,
-            text(row, 'kind') === 'show' ? 'show' : 'film',
-          )),
-        }
-      }),
-    )
+    const found = yield* sqlite.read((db) => catalogCard(db, request.film))
     if (found === undefined)
       return yield* engineError(
         'unknown_target',
         `${request.film} não está no Catálogo`,
       )
-    const card = yield* (yield* Tmdb).card(found.id)
-    const fromTmdb =
-      card.poster !== null || card.titlePt !== null || card.overview !== null
-    const { brTitle, originalTitle, ...rest } = found
+    const tmdb = yield* Tmdb
+    const card = yield* tmdb.card(found.id)
+    const { brTitle, originalTitle, belowFloor, ...rest } = found
+    const movie = belowFloor ? yield* tmdb.detailsByImdbId(found.id) : null
+    const fromTmdb = movie !== null || hasCardData(card)
     return {
       ...rest,
+      ...(movie ? cardFromSheet(rest, movie) : {}),
       ...filmTitles({ brTitle, originalTitle }, card.titlePt),
-      poster: card.poster,
-      synopsis: card.overview,
+      poster: yield* cardPoster(card, found.id, belowFloor),
+      synopsis: card.overview ?? movie?.overviewPt ?? null,
       attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
     }
   })
@@ -1001,23 +1033,35 @@ const mergeGenres = (
   )
 }
 
+const pageFromSheet = (
+  page: Pick<FilmPage, 'runtime' | 'genres' | 'synopsisLanguage'>,
+  movie: TmdbMovie,
+) => ({
+  runtime: page.runtime ?? movie.runtime,
+  ...(movie.overviewPt && page.synopsisLanguage !== 'pt'
+    ? { synopsis: movie.overviewPt, synopsisLanguage: 'pt' as const }
+    : {}),
+  genres: page.genres.length ? page.genres : movie.genres,
+})
+
 /** The page of film `id`. Fails `unknown_target` on an id out of the
  * Catálogo. Without a TMDB key, poster, Portuguese title, synopsis and
  * trailer are null and the source warns once. */
 const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   Effect.gen(function* () {
     const page = yield* catalogPage(request)
-    const [details] = yield* filmDetails({ films: [page.id] })
+    const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
+    const { details, sheet: movie } = entry!
     const { weights } = yield* Environment
     const critics = yield* criticsLines(page.id, weights.critics.weight)
     return {
       ...page,
-      details: details!,
+      details,
+      ...(movie ? pageFromSheet(page, movie) : {}),
+      duration: details.runtime,
       critics: critics.map((line) => line.text),
       attributions:
-        page.attributions.length > 0
-          ? page.attributions
-          : details!.attributions,
+        page.attributions.length > 0 ? page.attributions : details.attributions,
     }
   })
 
