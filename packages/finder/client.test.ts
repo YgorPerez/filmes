@@ -1444,11 +1444,20 @@ await test('the TV asks for her Perfil and a Lista with her person, and refuses 
   assert.equal(list.name, 'Bruno')
   await client.socialProfile('iara', true)
   await client.socialList('iara', '0123456789', true)
+  await client.sharedList(
+    'iara',
+    'https://finder.example/u/bruno/lista/0123456789',
+  )
+  await assert.rejects(client.sharedList('iara', 'lista inválida'))
   assert.deepEqual(asked, [
     ['perfil', { person: 'bruno' }],
     ['lista', { person: 'bruno', id: '0123456789' }],
     ['perfil', { person: 'iara', personal: true }],
     ['lista', { person: 'iara', id: '0123456789', personal: true }],
+    [
+      'lista',
+      { person: 'iara', owner: 'bruno', id: '0123456789', personal: true },
+    ],
   ])
   const broken = finderClient(async () => ({ profile: null }))
   await assert.rejects(broken.socialProfile('bruno'))
@@ -1701,4 +1710,103 @@ await test('the Explore filter panel restores the other kind without carrying th
     ordem: 'ano',
     decada: '1990',
   })
+})
+
+await test('Amigos keeps the chosen actor when opening another profile and switches on re-entry', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return {
+      profile: { handle: 'iara' },
+      lists: [],
+      ok: true,
+      items: [],
+      next: null,
+    }
+  })
+  const bruno = client.friends('bruno')
+  await bruno.profile('iara')
+  await bruno.act('seguir', { handle: 'iara', on: true })
+  await client.friends('iara').feed()
+  assert.deepEqual(calls, [
+    [
+      'amigos',
+      { person: 'bruno', op: 'ler', path: 'perfil', query: { de: 'iara' } },
+    ],
+    [
+      'amigos',
+      {
+        person: 'bruno',
+        op: 'agir',
+        path: 'seguir',
+        body: { handle: 'iara', on: true },
+      },
+    ],
+    ['amigos', { person: 'iara', op: 'ler', path: 'feed' }],
+  ])
+})
+
+await test('Android sends VLC the checkpoint in milliseconds and the public Finder subtitle', () => {
+  const subtitleUrl = '/api/legendas/0123456789abcdef0123456789abcdef.vtt'
+  const [app, vlc] = playbackLinks(
+    { film: 'tt9000102' },
+    'https://media.example/movie.mkv?signature=123',
+    'Android',
+    'https://finder.example/filme/tt9000102',
+    { position: 2220000, subtitleUrl },
+  )
+  assert.match(vlc.href, /;l\.position=2220000;/)
+  assert.ok(
+    vlc.href.includes(
+      ';S.subtitles_location=' +
+        encodeURIComponent('https://finder.example' + subtitleUrl) +
+        ';',
+    ),
+  )
+  assert.doesNotMatch(app.href, /position|subtitles_location|signature/)
+})
+
+await test('VLC skips disabled or private subtitles and keeps desktop playback manual', () => {
+  const links = (agent: string, subtitleUrl: string, subtitles?: null) =>
+    playbackLinks(
+      { film: 'tt9000102' },
+      'https://media.example/movie.mkv',
+      agent,
+      'https://finder.example/filme/tt9000102',
+      { position: 2220000, subtitleUrl, subtitles },
+    )
+  const vtt = '/api/legendas/0123456789abcdef0123456789abcdef.vtt'
+  assert.doesNotMatch(links('Android', vtt, null)[1].href, /subtitles_location/)
+  assert.doesNotMatch(
+    links('Android', 'https://third.example' + vtt)[1].href,
+    /subtitles_location/,
+  )
+  assert.doesNotMatch(
+    links('Android', vtt + '?token=private')[1].href,
+    /private/,
+  )
+  assert.equal(
+    links('Linux', vtt)[0].href,
+    'vlc://https://media.example/movie.mkv',
+  )
+})
+
+await test('external playback refuses embedded credentials and intent fragments', () => {
+  for (const url of [
+    'https://user:pass@media.example/movie.mkv',
+    'https://media.example/movie.mkv#Intent;end',
+    'blob:https://media.example/id',
+  ]) {
+    for (const agent of ['Linux', 'Android']) {
+      assert.deepEqual(
+        playbackLinks(
+          { film: 'tt9000102' },
+          url,
+          agent,
+          'https://finder.example/',
+        ),
+        [],
+      )
+    }
+  }
 })

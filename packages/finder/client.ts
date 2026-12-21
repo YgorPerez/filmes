@@ -1,3 +1,4 @@
+import { personalClient } from './personal.ts'
 import {
   reviewOf,
   householdStatsOf,
@@ -156,10 +157,13 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'amigos'
     | 'estatisticas'
     | 'desmarcar-episodio'
     | 'perfil'
     | 'lista'
+    | 'lista-criar'
+    | 'lista-salvar'
     | 'codigo'
     | 'token'
     | 'downloads'
@@ -468,6 +472,9 @@ export function finderClient(request: Request) {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
     },
+    friends(person: string) {
+      return personalClient((_, body) => request('amigos', { ...body, person }))
+    },
     async socialReview(this: void, person: string, target: ReviewTarget) {
       return reviewOf(
         await request('estatisticas', {
@@ -526,6 +533,35 @@ export function finderClient(request: Request) {
       })) as TvProfile
       if (!page?.profile?.profile || !Array.isArray(page.history?.items))
         throw new Error('Invalid profile response')
+      return page
+    },
+    async createList(person: string, title: string) {
+      const result = (await request('lista-criar', { person, title })) as {
+        id: string
+      }
+      if (!result.id) throw new Error('Invalid list')
+      return result.id
+    },
+    async saveList(
+      person: string,
+      list: import('./social-views').SocialActions['lista-salvar'],
+    ) {
+      await request('lista-salvar', { person, list })
+    },
+    async sharedList(person: string, link: string) {
+      // Only extract the public path. The device always talks to its paired server.
+      const match = /\/u\/([\w.-]{1,64})\/lista\/([a-f0-9]{10})\/?$/.exec(
+        link.trim(),
+      )
+      if (!match) throw new Error('Invalid list link')
+      const page = (await request('lista', {
+        person,
+        owner: match[1],
+        id: match[2],
+        personal: true,
+      })) as ListView
+      if (!Array.isArray(page?.list?.items))
+        throw new Error('Invalid list response')
       return page
     },
     /** One of her Listas in the same view as the page that opened it. */

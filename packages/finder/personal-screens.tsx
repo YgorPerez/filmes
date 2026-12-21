@@ -156,7 +156,7 @@ function RouteScreen({
         <>
           {backChoice(back)}
           <ListRows nav={nav} lists={state.profile.lists} />
-          <NewList nav={nav} />
+          <NewList nav={nav} actor={state.profile.profile.name} />
         </>
       )
     case 'history':
@@ -473,6 +473,7 @@ function SignedIn({
   const nav: SocialNav = {
     account,
     me: state.profile.profile.handle,
+    actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
   }
   const top = stack.at(-1)

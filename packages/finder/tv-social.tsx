@@ -1,28 +1,42 @@
-import { useCallback, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { useCallback, useState, useMemo, useEffect } from 'react'
+import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { EpisodeHistory } from './episode-history'
 import type { TvProfile } from './client'
+import { CreateList, ListEditor } from './list-editor'
+import type { finderClient } from './client'
 import { listDetails, memberSince, profileCounts } from './personal'
 import {
   Busy,
   Cover,
   Failed,
+  Field,
   Heading,
   backChoice,
   card,
   titled,
   useRead,
+  type SocialNav,
+  type SocialRoute,
 } from './social-parts'
-import { Favorites, WatchCard } from './social-screens'
+import type { PersonalClient } from './personal'
+import { FriendsSection } from './friends-screens'
+import {
+  Favorites,
+  WatchCard,
+  ProfileScreen,
+  FollowsScreen,
+} from './social-screens'
 import type { ListJsonView, ListView } from './social-views'
 
 export type SocialSection = 'history' | 'lists' | 'preview'
 
 /** The TV client's reads of a Perfil and a Lista. */
-type Reads = {
-  removeEpisode: (person: string, episode: string) => Promise<void>
+type Reads = Pick<
+  ReturnType<typeof finderClient>,
+  'removeEpisode' | 'createList' | 'saveList' | 'search' | 'sharedList'
+> & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
     person: string,
@@ -126,13 +140,15 @@ function ProfilePage({
 }
 
 function OpenList({
+  editor,
   read,
   back,
 }: {
+  editor?: { origin: string; person: string; client: Reads }
   read: () => Promise<ListView>
   back: () => void
 }) {
-  const { value } = useRead(read)
+  const { value, reload } = useRead(read)
   if (value === 'busy') return <Busy />
   if (value === 'failed' || value === 'missing')
     return (
@@ -142,6 +158,25 @@ function OpenList({
       </>
     )
   const { list } = value
+  if (editor && value.viewer === 'owner' && list.owner === editor.person) {
+    const { client, person, origin } = editor
+    return (
+      <>
+        {backChoice(back)}
+        <Heading>{list.title}</Heading>
+        <ListEditor
+          tv
+          origin={origin}
+          view={value}
+          search={(query) => client.search(person, query)}
+          save={async (body) => {
+            await client.saveList(person, body)
+            reload()
+          }}
+        />
+      </>
+    )
+  }
   return (
     <>
       {backChoice(back)}
@@ -173,11 +208,13 @@ function OpenList({
 
 /** One shortcut for the active Casa profile. The preview always reads as a follower. */
 export function TvSocial({
+  origin,
   section,
   client,
   person,
   back,
 }: {
+  origin: string
   section: SocialSection
   client: Reads
   person: string
@@ -187,17 +224,33 @@ export function TvSocial({
     () => client.socialProfile(person, section !== 'preview'),
     [client, person, section],
   )
-  const { value } = useRead(readProfile)
+  const { value, reload } = useRead(readProfile)
   const [updated, setUpdated] = useState<{ person: string; page: TvProfile }>()
   const [opened, setOpened] = useState<string | null>(null)
+  const [link, setLink] = useState('')
+  const [shared, setShared] = useState<string | null>(null)
   const readList = useCallback(
     () =>
-      opened
-        ? client.socialList(person, opened, section !== 'preview')
-        : Promise.reject(new Error('none')),
-    [client, person, opened, section],
+      shared
+        ? client.sharedList(person, shared)
+        : opened
+          ? client.socialList(person, opened, section !== 'preview')
+          : Promise.reject(new Error('none')),
+    [client, person, opened, section, shared],
   )
-  if (opened) return <OpenList read={readList} back={() => setOpened(null)} />
+  if (opened || shared)
+    return (
+      <OpenList
+        key={opened ?? shared}
+        editor={section === 'lists' ? { origin, person, client } : undefined}
+        read={readList}
+        back={() => {
+          setShared(null)
+          setOpened(null)
+          reload()
+        }}
+      />
+    )
   if (value === 'busy') return <Busy />
   if (value === 'failed' || value === 'missing')
     return (
@@ -211,19 +264,120 @@ export function TvSocial({
       </>
     )
   return (
-    <ProfilePage
-      section={section}
-      page={
-        section === 'history' && updated?.person === person
-          ? updated.page
-          : value
-      }
-      remove={async (episode) => {
-        await client.removeEpisode(person, episode)
-        setUpdated({ person, page: await readProfile() })
-      }}
-      open={setOpened}
-      back={back}
-    />
+    <>
+      <ProfilePage
+        section={section}
+        page={
+          section === 'history' && updated?.person === person
+            ? updated.page
+            : value
+        }
+        remove={async (episode) => {
+          await client.removeEpisode(person, episode)
+          setUpdated({ person, page: await readProfile() })
+        }}
+        open={setOpened}
+        back={back}
+      />
+      {section === 'lists' && (
+        <>
+          <CreateList
+            actor={value.profile.profile.name}
+            create={async (title) =>
+              setOpened(await client.createList(person, title))
+            }
+          />
+          <Field
+            title="Link da Lista"
+            value={link}
+            change={setLink}
+            limit={256}
+          />
+          <Choice onPress={() => setShared(link.trim() || null)}>
+            <Text className={label}>Abrir Lista compartilhada</Text>
+          </Choice>
+        </>
+      )}
+    </>
+  )
+}
+
+/** A paired device always reads as the selected Pessoa, even while inspecting another Perfil. */
+export function PairedFriends({
+  client,
+  person,
+  back,
+}: {
+  client: { friends: (person: string) => PersonalClient }
+  person: string
+  back: () => void
+}) {
+  const account = useMemo(() => client.friends(person), [client, person])
+  const { value, reload } = useRead(account.profile)
+  const [stack, setStack] = useState<SocialRoute[]>([])
+  const top = stack.at(-1)
+  const pop = useCallback(() => setStack((routes) => routes.slice(0, -1)), [])
+  useEffect(() => {
+    if (!top) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      pop()
+      return true
+    })
+    return () => listener.remove()
+  }, [top, pop])
+  const readList = useCallback(
+    () =>
+      top?.kind === 'list'
+        ? account.list(top.id, top.owner)
+        : Promise.reject(new Error('none')),
+    [top, account],
+  )
+  if (value === 'busy') return <Busy />
+  if (typeof value !== 'object' || value.profile.handle !== person)
+    return (
+      <>
+        {backChoice(back)}
+        <Failed>
+          Para abrir Amigos, escolha um perfil com Conta e desbloqueie se
+          precisar.
+        </Failed>
+        <Choice onPress={reload}>
+          <Text className={label}>Tentar de novo</Text>
+        </Choice>
+      </>
+    )
+  const nav: SocialNav = {
+    account,
+    me: person,
+    actor: value.profile.name,
+    paired: true,
+    go: (route) => setStack((routes) => [...routes, route]),
+  }
+  if (top?.kind === 'profile')
+    return (
+      <ProfileScreen
+        key={stack.length}
+        nav={nav}
+        handle={top.handle}
+        back={pop}
+      />
+    )
+  if (top?.kind === 'follows')
+    return (
+      <FollowsScreen
+        key={stack.length}
+        nav={nav}
+        handle={top.handle}
+        name={top.name}
+        side={top.side}
+        back={pop}
+      />
+    )
+  if (top?.kind === 'list') return <OpenList read={readList} back={pop} />
+  return (
+    <>
+      {backChoice(back)}
+      <FriendsSection nav={nav} />
+    </>
   )
 }

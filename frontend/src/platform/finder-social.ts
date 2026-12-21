@@ -22,6 +22,7 @@ import {
 } from './lists'
 import {
   listClone,
+  searchCatalog,
   listDelete,
   type Engine,
   type ErrorOutput,
@@ -212,6 +213,21 @@ export const SOCIAL_READERS = {
   historico: readHistory,
   listas: readLists,
   lista: readList,
+  'lista-filmes': async (url, engine) => {
+    const query = url.searchParams.get('q')?.trim()
+    if (!query || query.length > QUERY_MAX) return invalid()
+    const results = await engine.run(
+      searchCatalog({ query, kinds: ['film'], limit: 10 }),
+    )
+    if (results.exitCode !== 0) return refused(results)
+    return reply({
+      films: results.output.films.map(({ id, title, year }) => ({
+        id,
+        title,
+        year,
+      })),
+    })
+  },
   feed: readFeed,
   resenhas: readWriteups,
   seguidores: followReader('followers'),
@@ -376,9 +392,34 @@ export async function socialAction(
   poster: Owner,
 ) {
   const raw: unknown = await request.json().catch(() => null)
+  return runSocialAction(action, raw, engine, poster)
+}
+
+export function runSocialAction(
+  action: SocialAction,
+  raw: unknown,
+  engine: Engine,
+  poster: Owner,
+) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
     return invalid()
   const body = BODIES[action](raw as Record<string, unknown>)
   if (body === null) return invalid()
   return (RUNS[action] as Run<typeof action>)(engine, poster, body as never)
+}
+
+export async function writeTvList(
+  engine: Engine,
+  person: string,
+  action: 'lista-criar' | 'lista-salvar',
+  data: Record<string, unknown>,
+) {
+  if (action === 'lista-criar') {
+    const body = BODIES[action](data)
+    if (!body) return invalid()
+    const made = await runListCreate(engine, { person }, body.title)
+    return done(made, made.exitCode === 0 ? made.output.id : undefined)
+  }
+  const list = listBody(data)
+  return list ? done(await runListSave(engine, { person }, list)) : invalid()
 }

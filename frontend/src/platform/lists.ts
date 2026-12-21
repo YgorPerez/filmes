@@ -177,7 +177,7 @@ export type PublicList = {
 }
 
 /** As the logged-in Pessoa: her Conta, or the Dono's. */
-const as = (owner: Owner) => ({ owner: owner.person })
+const as = (owner: Pick<Owner, 'person'>) => ({ owner: owner.person })
 
 /** The Listas of the Perfil at `handle` that `viewer` sees, the last edited first (the `ListsView` of the phone, #2155): all of hers,
  * the public ones of another; `'unknown'` where she has no Perfil for him, null when the engine cannot run. */
@@ -289,7 +289,7 @@ const refused = (path: string, refusal: ListRefusal, hash = '') =>
 /** A new Lista of `poster`, private until she makes it public: the site's "Nova Lista" and the phone's (#2155). */
 export const runListCreate = (
   engine: Engine,
-  poster: Owner,
+  poster: Pick<Owner, 'person'>,
   title: string,
   operationKey?: string,
 ) =>
@@ -301,7 +301,7 @@ export const runListCreate = (
 /** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
 export const runListSave = (
   engine: Engine,
-  poster: Owner,
+  poster: Pick<Owner, 'person'>,
   list: {
     id: string
     title: string

@@ -6,6 +6,7 @@ import {
   personRate,
   personStats,
   listCreate,
+  personSeen,
   signIn,
 } from '@filmes/engine'
 import {
@@ -36,8 +37,54 @@ async function pairedWithLists(fixture: Fixture) {
     items: [{ film: 'tt9000101', note: 'O melhor' }],
   })
   const hidden = await make({ title: 'Rascunho', visibility: 'private' })
-  return { ...tv, shown, hidden }
+  return { ...tv, shown, hidden, as }
 }
+
+test('the selected TV viewer creates privately, shares ordered notes and withdraws access', async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const post = (action: string, data: Record<string, unknown>) =>
+    api(action, deviceToken, { person: 'bruno', ...data })
+  const created = await post('lista-criar', { title: 'Noite' })
+  expect(created.status).toBe(200)
+  const { id } = (await created.json()) as { id: string }
+  const open = async (personal: boolean) => post('lista', { id, personal })
+  expect((await open(false)).status).toBe(404)
+  const list = {
+    id,
+    title: 'Noite de verão',
+    description: 'Mar',
+    ranked: true,
+    visibility: 'public',
+    items: [
+      { film: 'tt9000102', note: 'Primeiro' },
+      { film: 'tt9000101', note: null },
+    ],
+  }
+  expect((await post('lista-salvar', { list })).status).toBe(200)
+  for (const personal of [true, false]) {
+    expect(await (await open(personal)).json()).toMatchObject({
+      list,
+      viewer: personal ? 'owner' : 'visitor',
+    })
+  }
+  expect(
+    (await post('lista', { person: 'iara', owner: 'bruno', id })).status,
+  ).toBe(400)
+  expect(
+    (await post('lista', { owner: '../bruno', id, personal: true })).status,
+  ).toBe(400)
+  const asIara = () =>
+    post('lista', { person: 'iara', owner: 'bruno', id, personal: true })
+  expect(await (await asIara()).json()).toMatchObject({ viewer: 'other', list })
+  expect((await post('lista-salvar', { person: 'iara', list })).status).toBe(
+    404,
+  )
+  const hidden = { ...list, visibility: 'private' }
+  expect((await post('lista-salvar', { list: hidden })).status).toBe(200)
+  expect((await asIara()).status).toBe(404)
+  expect(await (await open(true)).json()).toMatchObject({ list: hidden })
+  expect((await open(false)).status).toBe(404)
+})
 
 test('TV: her Perfil and Listas as her followers see them, never what only she sees (#2155)', async () => {
   const { api, deviceToken, shown, hidden } =
@@ -257,6 +304,11 @@ test('only personal history groups episodes and accepts corrections from local s
 
 test('TV: a locked profile opens neither its Perfil nor its Listas without the PIN (#2155)', async () => {
   const { api, partial } = await protectedPair(useFixture())
+  for (const action of ['lista-criar', 'lista-salvar']) {
+    expect(
+      (await api(action, partial, { person: 'iara', title: 'Privada' })).status,
+    ).toBe(403)
+  }
   const denied = await api('estatisticas', partial, {
     person: 'bruno',
     people: ['bruno', 'iara'],
@@ -276,6 +328,16 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
   expect(await denied.text()).toBe('')
   expect(
     (await api('perfil', partial, { person: 'iara', personal: true })).status,
+  ).toBe(403)
+  expect(
+    (
+      await api('amigos', partial, {
+        person: 'iara',
+        op: 'agir',
+        path: 'seguir',
+        body: { handle: 'bruno', on: true },
+      })
+    ).status,
   ).toBe(403)
   expect((await api('perfil', partial, { person: 'iara' })).status).toBe(403)
   expect(
@@ -300,4 +362,91 @@ test('Você opens private lists for the unlocked viewer only, separately from th
   expect(
     (await api('perfil', deviceToken, { ...body, person: 'ninguém' })).status,
   ).toBe(400)
+})
+
+async function pairedFriends(fixture: Fixture) {
+  const { engine, api, deviceToken, as, hidden } =
+    await pairedWithLists(fixture)
+  const seen = await engine.run(
+    personSeen({
+      person: 'bruno',
+      film: 'tt9000101',
+      source: 'página do filme',
+      watched: '2026-11-18',
+      text: 'O farol no fim.',
+      spoiler: true,
+    }),
+    as,
+  )
+  expect(seen.exitCode).toBe(0)
+  const friends = (person: string, path: string, query = {}) =>
+    api('amigos', deviceToken, { person, op: 'ler', path, query })
+  expect((await friends('iara', 'feed')).status).toBe(403)
+  const signed = await engine.run(
+    signIn({ sub: 'iara', email: 'iara@example.org', name: 'Iara' }),
+  )
+  expect(signed.output).toMatchObject({
+    kind: 'account',
+    login: { person: 'iara' },
+  })
+  return { api, deviceToken, hidden, friends }
+}
+
+test('Amigos follows the unlocked Pessoa, including after switching profiles', async () => {
+  const { api, deviceToken, hidden, friends } =
+    await pairedFriends(useFixture())
+  const search = await friends('iara', 'pessoas', { q: 'Bruno' })
+  expect(search.status).toBe(200)
+  expect(await search.json()).toMatchObject({
+    results: [{ handle: 'bruno', following: false }],
+  })
+  expect(
+    (await friends('iara', 'lista', { de: 'bruno', id: hidden })).status,
+  ).toBe(404)
+  const spoiler = expect.objectContaining({
+    film: 'tt9000101',
+    spoiler: true,
+    text: 'O farol no fim.',
+  })
+  expect(
+    await (await friends('iara', 'historico', { de: 'bruno' })).json(),
+  ).toMatchObject({ items: expect.arrayContaining([spoiler]) })
+  const other = await friends('iara', 'perfil', { de: 'bruno' })
+  expect(await other.json()).toMatchObject({
+    lists: [{ title: 'Faróis' }],
+    follow: { following: false },
+  })
+  expect(
+    await (await friends('bruno', 'perfil', { de: 'iara' })).json(),
+  ).toMatchObject({ profile: { name: 'Iara' } })
+
+  const change = (path: string, body: object) =>
+    api('amigos', deviceToken, { person: 'iara', op: 'agir', path, body })
+  const follow = (on: boolean) => change('seguir', { handle: 'bruno', on })
+  const feed = async (person: string) => (await friends(person, 'feed')).json()
+  expect((await follow(true)).status).toBe(200)
+  expect(await feed('iara')).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({ kind: 'watch', watch: spoiler }),
+      expect.objectContaining({
+        kind: 'list',
+        list: expect.objectContaining({ title: 'Faróis' }),
+      }),
+    ]),
+  })
+  expect(await feed('bruno')).toMatchObject({ items: [] })
+  expect(await (await friends('bruno', 'seguidores')).json()).toMatchObject({
+    list: { people: [{ handle: 'iara' }] },
+  })
+  expect((await follow(false)).status).toBe(200)
+  expect(await feed('iara')).toMatchObject({ items: [] })
+  expect((await follow(true)).status).toBe(200)
+  expect((await change('bloquear', { handle: 'bruno' })).status).toBe(200)
+  expect(await feed('iara')).toMatchObject({ items: [] })
+  expect((await friends('bruno', 'perfil', { de: 'iara' })).status).toBe(404)
+  expect((await friends('iara', 'perfil', { de: 'bruno' })).status).toBe(404)
+  expect(
+    await (await friends('iara', 'pessoas', { q: 'Bruno' })).json(),
+  ).toMatchObject({ results: [] })
+  expect((await change('lista-excluir', { id: '0123456789' })).status).toBe(400)
 })
