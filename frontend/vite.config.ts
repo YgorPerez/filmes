@@ -154,9 +154,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Pairing and Casa management both render the household UI.
+                  // Keep the TV controls and Casa settings with their household routes.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household(?:-deepl|-opensubtitles|-service-status)?\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -262,7 +262,7 @@ export default defineConfig({
                 {
                   name: 'profiles',
                   priority: 1,
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],
