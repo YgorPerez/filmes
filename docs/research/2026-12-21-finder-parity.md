@@ -118,6 +118,12 @@ Expected mappings from route handlers and [shared paths](../../frontend/src/cont
 | S #2364–2367 | `diario` → history or film rating anchor with filme. `u/$handle/diario/$id` → public history item. `estatisticas` → signed-in person’s statistics. `notas` → Meu gosto ratings.  |
 | A #2369–2373 | `meu-gosto/audio` → reproducao with query and fragment. `exportar` → levar. `fila` → Meu gosto queue. `importar` → own imports. `importar/$pessoa` → specified person’s imports. |
 
+## Follow-up after the assessed revisions
+
+On [7d41317e5](https://github.com/YgorPerez/filmes/commit/7d41317e562233cfdc401d3ff6b3db8433e26895), [#2492](https://github.com/YgorPerez/filmes/pull/2492) added checks for the active author on web and TV, retry after disconnect and conflict detection when a deletion competes with a reorder. Four additional recovery tests from #2386 passed when applied temporarily. The Windows JVM run excluded the native torrent engine. Delivery without pairing again requires a valid, previously issued grant for the author.
+
+The earlier results for `3fc7472fb` remain historical observations. Recheck both authors after restart and reconnection, including grant renewal, revocation and switching profiles before displaying conflicts. No new device or combined-release result is claimed.
+
 ## Reproduction notes
 
 Use Node 24, pnpm install and a fresh built fixture per run. From frontend, set E2E_SCREENSHOTS to an existing directory outside Git. Example for the V regression suite in PowerShell, with the project’s build and fixture servers available as in CI. Use the historical test commits above for exact comparisons. B originally used a Windows server environment adapter and the earlier mobile viewport.
