@@ -10,13 +10,7 @@ import { Sheet } from './ds/sheet'
 // browser asks each profile that watches, one at a time, by name: the server
 // wants every one of them.
 
-export function PlaybackTerms({
-  open,
-  people,
-  onAccept,
-  onAccepted,
-  onDecline,
-}: {
+type Props = {
   open: boolean
   /** Who watches; with more than one, each accepts in turn. */
   people: readonly { person: string; name?: string }[]
@@ -26,7 +20,10 @@ export function PlaybackTerms({
   /** Every one of `people` accepted. */
   onAccepted: () => void
   onDecline: () => void
-}) {
+}
+
+/** Whose turn it is, and her Aceito and Agora não. */
+function useTurns({ people, onAccept, onAccepted, onDecline }: Props) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [turn, setTurn] = useState(0)
@@ -46,13 +43,18 @@ export function PlaybackTerms({
     setFailed(!done)
     setBusy(false)
     if (!done) return
-    if (turn + 1 < people.length) return setTurn(turn + 1)
+    if (turn + 1 < people.length) return setTurn((current) => current + 1)
     setTurn(0)
     onAccepted()
   }
+  return { busy, failed, asked, accept, decline }
+}
+
+export function PlaybackTerms(props: Props) {
+  const { busy, failed, asked, accept, decline } = useTurns(props)
   return (
     <Sheet
-      open={open}
+      open={props.open}
       onClose={decline}
       title={PLAYBACK_TERMS.title}
       footer={
@@ -71,7 +73,7 @@ export function PlaybackTerms({
       }
     >
       <div className="flex flex-col gap-3 text-body">
-        {people.length > 1 && asked?.name && (
+        {props.people.length > 1 && asked?.name && (
           <p className="font-semibold">{COPY.profile(asked.name)}</p>
         )}
         {PLAYBACK_TERMS.text.map((line) => (

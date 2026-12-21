@@ -72,13 +72,13 @@ export const playbackGate = Effect.fnUntraced(function* (
 })
 
 /** The refusals of a gate that is not open, by its state. */
-export const PLAYBACK_REFUSALS = {
+const PLAYBACK_REFUSALS = {
   off: 'A reprodução não está liberada nesta Casa.',
   terms: 'Aceite os Termos de reprodução antes de assistir.',
 } as const
 
 /** The refusal of a gate that is not open. */
-export const playbackRefusal = (gate: Exclude<PlaybackGate, 'open'>) =>
+const playbackRefusal = (gate: Exclude<PlaybackGate, 'open'>) =>
   engineError(
     'invalid_usage',
     PLAYBACK_REFUSALS[gate],
