@@ -548,15 +548,17 @@ const collect = (
   into: Map<string, Evidence[]>,
   evidence: ReadonlyArray<Evidence>,
 ) => {
-  for (const e of evidence)
-    into.set(e.filmId, [...(into.get(e.filmId) ?? []), e])
+  for (const e of evidence) {
+    const lines = into.get(e.filmId)
+    if (lines === undefined) into.set(e.filmId, [e])
+    else lines.push(e)
+  }
 }
 
 /** The Evidence of the Pessoa signals (`byFilm`) and the film signals (`ofFilm`), by film, the request bonuses times the
  * Pedido ↔ Gosto slider's number (#490) and the acclaim bonuses times the Aclamado ↔ Tanto faz slider's (#1007). */
 const signalEvidence = (
   round: Round,
-  parallel = false,
 ): RankEffect<{
   readonly byFilm: ByFilm
   readonly ofFilm: ByFilm
@@ -567,22 +569,17 @@ const signalEvidence = (
     const ofFilm = new Map<string, Evidence[]>()
     const request = requestMultiplier(round)
     const acclaim = acclaimMultiplier(round)
-    const results = yield* Effect.forEach(
-      SIGNALS,
-      (signal) =>
-        Effect.gen(function* () {
-          const forPerson = signal.forPerson
-          const people = forPerson
-            ? yield* Effect.forEach(round.attendees, (person) =>
-                forPerson(round, person),
-              )
-            : []
-          const lines = signal.forFilm
-            ? yield* signal.forFilm(round)
-            : undefined
-          return { people, lines, signal }
-        }),
-      { concurrency: parallel ? 'unbounded' : 1 },
+    const results = yield* Effect.forEach(SIGNALS, (signal) =>
+      Effect.gen(function* () {
+        const forPerson = signal.forPerson
+        const people = forPerson
+          ? yield* Effect.forEach(round.attendees, (person) =>
+              forPerson(round, person),
+            )
+          : []
+        const lines = signal.forFilm ? yield* signal.forFilm(round) : undefined
+        return { people, lines, signal }
+      }),
     )
     for (const { people, lines, signal } of results) {
       for (const evidence of people) collect(byFilm, evidence)
@@ -1834,18 +1831,12 @@ const shelfEvidence = Effect.fnUntraced(function* (
   for (const r of [...climates, list])
     if (r) for (const [id, film] of r.round.candidates) candidates.set(id, film)
   const round = { ...base.round, candidates }
-  const [shared, lines] = yield* Effect.all(
-    [
-      signalEvidence(round, true),
-      Effect.forEach(
-        climates,
-        (r) => Effect.forEach(r.round.moods, (m) => moodLines(r.round, m)),
-        {
-          concurrency: 'unbounded',
-        },
-      ),
-    ],
-    { concurrency: 'unbounded' },
+  // One read at a time: `batchReads` would join the reads of every signal and
+  // Clima into one statement, which took over a second with a cold disk
+  // (#2632).
+  const shared = yield* signalEvidence(round)
+  const lines = yield* Effect.forEach(climates, (r) =>
+    Effect.forEach(r.round.moods, (m) => moodLines(r.round, m)),
   )
   const state: NonNullable<Ranking['shelf']> = {
     round,

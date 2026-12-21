@@ -1,6 +1,7 @@
 import { homeRows } from './shelf-context'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  accountShelves,
   addHouseholdMember,
   browseCatalog,
   makeEngine,
@@ -107,6 +108,25 @@ test('the app keeps a visitor’s Hoje, and a Dono still gets her own Prateleira
   const own = await appHomeShelves('bruno')
   expect(own.shelves[0]?.title).toBe('Para você')
   expect(own.shelves[0]?.films.length).toBeGreaterThan(0)
+})
+
+test('the home reads the shelves as their own Dono, and draws the ones with films in order', async () => {
+  const engine = useFixtureEngine()
+  const run = vi.spyOn(engine, 'run')
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const { shelves } = await appHomeShelves('iara')
+  expect(run.mock.calls.length).toBeGreaterThan(1)
+  for (const [, options] of run.mock.calls)
+    expect(options).toMatchObject({ owner: 'iara' })
+
+  // The same shelves, in the same order, as the engine gives her.
+  const own = await engine.run(accountShelves('iara'), { owner: 'iara' })
+  if (own.exitCode !== 0) throw new Error('shelves failed')
+  const filled = own.output.filter((row) => row.films.length > 0)
+  expect(filled.length).toBeGreaterThan(0)
+  expect(
+    shelves.map((row) => [row.title, row.films.map((film) => film.id)]),
+  ).toEqual(filled.map((row) => [row.title, row.films.map((film) => film.id)]))
 })
 
 test('the same viewer can browse the home, full shelf and paired device at zero, one and twenty ratings', async () => {

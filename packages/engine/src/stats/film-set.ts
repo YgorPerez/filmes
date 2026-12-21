@@ -225,7 +225,7 @@ interface WatchlistProgress {
   readonly titles: readonly ProgressFilm[]
 }
 
-export const TOP_RATED = `
+const TOP_RATED = `
 SELECT id FROM filmes
 WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL
 ORDER BY nota_imdb DESC, votos DESC, id
@@ -242,7 +242,7 @@ const topRated = (
   db.memo(
     `stats-top-rated:${tuning.top_rated_min_votes}:${tuning.top_rated_size}`,
     Effect.map(
-      db.all(TOP_RATED, tuning.top_rated_min_votes, tuning.top_rated_size),
+      db.allAlone(TOP_RATED, tuning.top_rated_min_votes, tuning.top_rated_size),
       (rows) => rows.map((row) => text(row, 'id')),
     ),
   )
