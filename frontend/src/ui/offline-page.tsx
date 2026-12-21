@@ -10,7 +10,8 @@ import { SkipLink, SkipTarget } from './outside-shell'
 // which asks for that address again.
 
 /** The offline page: every tab as a plain link and none current, since it
- * knows neither the Dono nor the address it stands in for (#2634). */
+ * knows neither the Dono nor the address it stands in for (#2634). In a
+ * verified tab, the reader lets them open the pages saved there. */
 export function OfflinePage() {
   return (
     <div className="flex min-h-dvh flex-col pb-tab-room min-[900px]:pb-0">

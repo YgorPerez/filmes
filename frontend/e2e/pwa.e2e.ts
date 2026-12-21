@@ -165,6 +165,33 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
   await expect(page.getByText(/Cópia salva/)).toHaveCount(0)
 })
 
+test('without network, the tabs open the pages a verified tab saved', async ({
+  page,
+  context,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  await saved(page)
+  await context.setOffline(true)
+  const offline = page.getByRole('heading', { name: 'Sem conexão' })
+  // Amigos was never opened, so there is no copy of it.
+  await reactHydrated(tab(page, 'Amigos'))
+  await tab(page, 'Amigos').click()
+  await expect(offline).toBeVisible()
+  await tab(page, 'Você').click()
+  await expect(page.getByText(/Cópia salva/)).toBeVisible()
+  await expect(page.locator('h1')).toHaveText('Você')
+  await tab(page, 'Amigos').click()
+  await expect(offline).toBeVisible()
+  // A tab nobody verified gets no copy from the tabs either.
+  const cold = await context.newPage()
+  await cold.goto('/amigos')
+  await tab(cold, 'Você').click()
+  await expect(cold).toHaveURL(/\/voce$/)
+  await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
+  await expect(cold.getByText(/Cópia salva/)).toHaveCount(0)
+})
+
 test('a saved page expires after a week', async ({ page, context }) => {
   await page.goto('/explorar')
   await saved(page)
