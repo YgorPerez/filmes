@@ -230,6 +230,9 @@ test('A failing or throttled addon leaves the others; only all failing fails the
   const asked = stub()
   const rested = await torrentSources(film, pt)
   expect(rested).toEqual({ choices: [] })
+  expect(await torrentSources(film, { ...pt, refresh: true })).toEqual({
+    choices: [],
+  })
   // The throttled addon rests a minute instead of being asked again.
   expect(asked.some((a) => a.startsWith('torrentio'))).toBe(false)
   forgetAddonAnswers()

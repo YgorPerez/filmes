@@ -9,6 +9,7 @@ import {
 import { readShowProgressView } from './title-page'
 import {
   compatibleTorrent,
+  refreshAddon,
   resolveAddon,
   torrentSources,
   validateAccount,
@@ -2158,6 +2159,17 @@ async function addonPlayback(
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
   const check = addonAuthorization(authorize, key)
+  if (body.refresh === true) {
+    const found = await refreshAddon(request, key, {
+      ...sourceOptions(body),
+      ...recovery,
+    })
+    if (found.error !== undefined) return addonFailure(found.error)
+    return (
+      (await check()) ??
+      response(playbackOptions(found.choices, body, undefined))
+    )
+  }
   const resolved = await resolveAddon(
     request,
     key,
@@ -2223,6 +2235,11 @@ function sourceOptions(body: Record<string, unknown>) {
       /^[a-f0-9]{64}$/.test(body.preferredFile)
         ? body.preferredFile
         : undefined,
+    requestedAudio:
+      typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
+    expectedFile:
+      typeof body.expectedFile === 'string' ? body.expectedFile : undefined,
+    refresh: body.refresh === true,
     preparingOnly: body.preparingOnly === true,
     step:
       body.step === true && strings(body.failedFiles) && body.manual !== true,
@@ -2259,6 +2276,8 @@ async function torrentPlayback(
   const options = sourceOptions(body)
   const found = await torrentSources(request, options)
   if (found.error !== undefined) return addonFailure(found.error)
+  if (options.refresh)
+    return response(playbackOptions(found.choices, body, undefined))
   if (!found.choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents) return torrentList(found.choices)
   const eligible = found.choices.filter((c) =>
@@ -2706,6 +2725,8 @@ async function curatedPlayback(
       resolution === undefined ||
       (validResolution(resolution) && resolution <= cap),
   )
+  if (body.refresh === true)
+    return response(playbackOptions(choices, body, undefined))
   const ranked = [...choices]
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
@@ -2759,6 +2780,9 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
   ({
     next,
     resolution: validResolution(resolution) ? resolution : undefined,
+    fileId: stream.hash
+      ? playbackFile({ hash: stream.hash, index: stream.index })
+      : undefined,
     release: stream.release,
     codec: stream.codec,
     hdr: stream.hdr,
