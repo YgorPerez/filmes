@@ -21,7 +21,7 @@ const labels = {
   favorites: 'Favoritos',
 }
 type Counts = Record<keyof typeof labels, number>
-type Report = {
+export type Report = {
   from: string
   sameAccount: boolean
   added: Counts
@@ -44,7 +44,7 @@ function summary(counts: Counts) {
       .join(' · ') || 'nenhum registro'
   )
 }
-function Details({ report, done }: { report: Report; done: boolean }) {
+export function Details({ report, done }: { report: Report; done: boolean }) {
   return (
     <View style={{ gap: 8 }}>
       <Text className={label}>

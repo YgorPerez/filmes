@@ -1,3 +1,4 @@
+import { FileTransfer } from './file-transfer'
 import { AccountZip } from './account-zip'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
@@ -416,24 +417,34 @@ export function Manage({
               />
               {!data.confirmPin && (
                 <>
-                  <AccountZip
-                    key={`zip-${data.person}`}
+                  <FileTransfer
+                    key={'files-' + data.person}
                     person={data.person}
+                    television={television}
                     picker={hooks.picker}
                   />
-                  <PersonCsv
-                    key={data.person}
-                    name={data.name}
-                    person={data.person}
-                    picker={hooks.picker}
-                  />
+                  {!television && (
+                    <>
+                      <AccountZip
+                        key={`zip-${data.person}`}
+                        person={data.person}
+                        picker={hooks.picker}
+                      />
+                      <PersonCsv
+                        key={data.person}
+                        name={data.name}
+                        person={data.person}
+                        picker={hooks.picker}
+                      />
+                    </>
+                  )}
                 </>
               )}
               {data.confirmPin ? (
                 <>
                   <Text className={label}>
-                    Confirmar Conta para exportar CSV, usar o ZIP ou alterar o
-                    PIN de @{data.person}
+                    Confirmar Conta para importar, exportar CSV, usar o ZIP ou
+                    alterar o PIN de @{data.person}
                   </Text>
                   <Text className={body}>
                     Na página da Casa, em Finder TV, escolha Autorizar minha

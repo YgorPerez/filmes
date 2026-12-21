@@ -10,7 +10,7 @@ type FileInput = {
 }
 type Item = { id: string; name: string; year: number | null }
 type Film = { id: string; title: string; year: number | null }
-type Report = {
+export type Report = {
   source: string
   facts: number
   notice: string
@@ -55,7 +55,7 @@ function action(text: string, press: () => void) {
   )
 }
 
-function Mapping({
+export function Mapping({
   columns,
   preview,
 }: {
@@ -117,7 +117,7 @@ function Mapping({
   )
 }
 
-function Summary({ report: r }: { report: Report }) {
+export function Summary({ report: r }: { report: Report }) {
   return (
     <>
       <Text className={label}>

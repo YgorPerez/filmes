@@ -1,3 +1,4 @@
+import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
@@ -57,6 +58,7 @@ type Administration = {
   proof: string
   expires: number
   confirmed?: boolean
+  files?: Endpoint
   approved?: NonNullable<Awaited<ReturnType<typeof authorize>>>
 }
 const adminIdle = 5 * 60_000
@@ -467,11 +469,20 @@ async function run(
   if (entry.personal && entry.personal !== approved.owner.person)
     return keeperPin(entry, approved, entry.personal, body, includes)
   if (
-    ['exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
+    ['files', 'exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
       String(body.action),
     )
   )
-    return personalTransfer(entry, approved, body, profiles)
+    return personalTransfer(
+      entry,
+      approved,
+      body,
+      profiles,
+      state.sessions.values(),
+      (access.output.deviceName || 'Finder') +
+        ' · ' +
+        id.slice(-4).toUpperCase(),
+    )
   return execute(state, engine, entry, approved, id, body)
 }
 
@@ -480,6 +491,8 @@ async function personalTransfer(
   approved: Approved,
   body: Body,
   profiles: readonly { person: string; locked?: boolean }[],
+  sessions: Iterable<Administration>,
+  name: string,
 ) {
   if (
     !entry.confirmed ||
@@ -488,6 +501,34 @@ async function personalTransfer(
     !profiles.some((p) => p.person === entry.personal && !p.locked)
   )
     return forbidden()
+  if (body.action === 'files') {
+    const { authorized, owner, verify } = approved
+    if (
+      (await authorized.run(verify, { owner: owner.person })).exitCode !== 0 ||
+      !approved.active() ||
+      entry.proof !== body.proof
+    )
+      return forbidden()
+    // A lost response can be recovered by the native client with a status read.
+    const proof =
+      body.step === 'status'
+        ? entry.proof
+        : typeof body.next === 'string' && /^[a-f0-9]{64}$/.test(body.next)
+          ? body.next
+          : newProof()
+    entry.proof = proof
+    const answer = await fileTransfer(
+      sessions,
+      entry,
+      approved,
+      name,
+      body,
+      proof,
+    )
+    if (entry.proof !== proof) return forbidden()
+    if (!answer.ok) entry.proof = String(body.proof)
+    return answer
+  }
   const proof = newProof()
   entry.proof = proof
   const result =
