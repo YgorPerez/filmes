@@ -128,6 +128,22 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   )
   const confirmed = await read(id)
   expect(confirmed.tonight).toMatchObject({ film: first, confirmed: true })
+  expect(confirmed).not.toHaveProperty('canVote')
+  expect((await get('sessao?id=nada-assim')).status).toBe(404)
+})
+
+test('the owner can retry feedback for the confirmed film without duplicating history (#2361)', async () => {
+  const { engine, post, read } = await brunoPhone(useFixture())
+  const opened = await engine.run(
+    recommendSession({ attendees: ['bruno', 'iara'] }),
+    { owner: 'bruno' },
+  )
+  if (opened.exitCode !== 0) throw new Error('open')
+  const id = opened.output.session.id
+  const [first, second] = (await read(id)).cards.map((card) => card.id)
+  expect((await post('sessao-hoje', { session: id, film: first })).status).toBe(
+    200,
+  )
   const response = {
     session: id,
     film: first,
@@ -137,7 +153,18 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   expect(
     (await post('sessao-contar', { ...response, film: second })).status,
   ).toBe(400)
+  expect(
+    (
+      await post('sessao-contar', {
+        ...response,
+        reports: [...response.reports, ...response.reports],
+      })
+    ).status,
+  ).toBe(400)
   expect((await post('sessao-contar', response)).status).toBe(200)
+  expect((await post('sessao-contar', { ...response, rating: 8 })).status).toBe(
+    400,
+  )
   expect((await post('sessao-contar', response)).status).toBe(200)
   expect(
     await (await post('sessao-contar', { session: id })).json(),
@@ -153,8 +180,6 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   expect(
     watches.output.items.filter((i) => i.source.session === id),
   ).toMatchObject([{ film: first, rating: 9 }])
-  expect(confirmed).not.toHaveProperty('canVote')
-  expect((await get('sessao?id=nada-assim')).status).toBe(404)
 })
 
 test('Sessões no celular: Pedir filme opens a Sessão with the Presentes and her words, as the web does (#2172)', async () => {
