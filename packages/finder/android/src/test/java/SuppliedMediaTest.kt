@@ -176,6 +176,33 @@ class SuppliedMediaTest {
         assertFalse(check.getBoolean("opened"))
     }
 
+    @Test fun leavingWhileALinkStillBuffersIsACancelAndSaysNothing() {
+        serve { MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE) }
+        val link = Uri.parse(server.url("/d/SIGNED-TOKEN/a.mp4").toString())
+        val host = host()
+        val launcher = SuppliedLauncher()
+        val answers = mutableListOf<String?>()
+        launcher.open(host, link) { answers += it }
+        shadowOf(Looper.getMainLooper()).idle()
+        val (play, code) = host.started.single()
+        val controller = Robolectric.buildActivity(SuppliedActivity::class.java, play).setup()
+        opened = controller
+        assertNotNull(server.takeRequest(10, TimeUnit.SECONDS))
+        controller.get().onBackPressed()
+        assertTrue(controller.get().isFinishing)
+        val result = shadowOf(controller.get())
+        launcher.onActivityResult(host, code, result.resultCode, result.resultIntent)
+        assertEquals(listOf<String?>(null), answers)
+    }
+
+    @Test fun aFileThePhoneDoesNotOpenIsNotACancel() {
+        File(app.cacheDir, "own.mkv").writeBytes(ByteArray(64) { 7 })
+        Robolectric.setupContentProvider(Files::class.java, "fixture.supplied")
+        val check = play(Uri.parse("content://fixture.supplied/own.mkv"), "file")
+        assertFalse(check.getBoolean("opened"))
+        assertFalse(check.has("problem"))
+    }
+
     private fun fixture() = File(app.cacheDir, "own.mkv").apply {
         writeBytes(requireNotNull(SuppliedMediaTest::class.java.classLoader!!.getResourceAsStream("embedded-en.mkv")).readBytes())
     }

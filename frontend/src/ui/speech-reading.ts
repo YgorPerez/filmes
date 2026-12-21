@@ -104,7 +104,18 @@ class Spans {
   }
 }
 
-/** Mixes the channels and moves the rate to 16 kHz by linear interpolation,
+/** The channels the dialogue is on, as the app hears it (SpeechSpans.kt,
+ * #2658): with three or more, the centre, where films mix it, since the mean
+ * of a 5.1 mix leaves it 1/6 beside the music, the effects and the LFE; quad
+ * has no centre, so its front pair; mono and stereo, whole. The browser's
+ * decoders and the AC-3 one give every codec in one order, the centre third
+ * (FL FR FC LFE ...), whatever the codec's own is. */
+function dialogueChannels(channels: number) {
+  if (channels === 1) return [0]
+  return channels === 2 || channels === 4 ? [0, 1] : [2]
+}
+
+/** Mixes the dialogue's channels and moves the rate to 16 kHz by linear interpolation,
  * across the samples of one read. */
 class Resampler {
   /** The next output's place among the input samples so far. */
@@ -118,11 +129,12 @@ class Resampler {
     const frames = sample.numberOfFrames
     const mono = new Float32Array(frames)
     const plane = new Float32Array(frames)
-    for (let channel = 0; channel < sample.numberOfChannels; channel++) {
+    const channels = dialogueChannels(sample.numberOfChannels)
+    for (const channel of channels) {
       sample.copyTo(plane, { planeIndex: channel, format: 'f32-planar' })
       for (let i = 0; i < frames; i++) mono[i]! += plane[i]!
     }
-    const scale = 1 / Math.max(1, sample.numberOfChannels)
+    const scale = 1 / channels.length
     const step = sample.sampleRate / RATE
     const end = this.consumed + frames - 1
     const at = (i: number) =>

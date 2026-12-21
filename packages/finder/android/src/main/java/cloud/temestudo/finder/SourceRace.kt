@@ -181,9 +181,8 @@ internal fun raceCandidates(data: JSONObject, failed: Int, excluded: Set<String>
     }.sortedBy { it.optInt("next") }
 }
 
-/** Whether one of [audio]'s tags is in [language], by its base (`pt-BR` speaks `pt`). */
-internal fun speaksLanguage(audio: JSONArray?, language: String): Boolean {
-    fun base(tag: String) = tag.trim().lowercase().substringBefore('-').substringBefore('_')
-    val wanted = base(language)
-    return audio != null && wanted.isNotEmpty() && (0 until audio.length()).any { base(audio.optString(it)) == wanted }
+/** Whether one of [audio]'s tags is in the language of [tag] (`pt-BR` speaks `pt`, `ger` speaks `de`). */
+internal fun speaksLanguage(audio: JSONArray?, tag: String): Boolean {
+    val wanted = language(tag)
+    return audio != null && wanted.isNotEmpty() && (0 until audio.length()).any { language(audio.optString(it)) == wanted }
 }

@@ -715,3 +715,38 @@ test('a seek while the connection is down plays the chosen track at her seek onc
     await clip.close()
   }
 })
+
+test('a second seek while the file opens again keeps the chosen track, at the last seek', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const clip = await clipServer(CLIP, await clipSeconds(CLIP))
+  try {
+    await instrument(page, new URL(clip.url).origin)
+    await markSubtitles(page, COMMITTED_SECONDS)
+    await loginAsBruno(page)
+    const { video } = await playClip(page, clip)
+    await listen(video)
+    await chooseGerman(page, video)
+    // A read is refused, then the seek opens the file again and that read is
+    // held: the second seek comes before the file is open.
+    clip.cut(6000)
+    const refused = clip.state.refused
+    await expect.poll(() => clip.state.refused).toBeGreaterThan(refused)
+    clip.state.hold = true
+    for (const time of [34.5, 46.5]) {
+      const asked = clip.state.refused
+      await video.evaluate((v: HTMLVideoElement, time) => {
+        v.currentTime = time
+        void v.play().catch(() => undefined)
+      }, time)
+      if (time === 34.5)
+        await expect.poll(() => clip.state.refused).toBeGreaterThan(asked)
+    }
+    await playsPast(video, 46.5)
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expectMarks(page, 'ger')
+  } finally {
+    await clip.close()
+  }
+})

@@ -52,22 +52,18 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
         return false
     }
 
-    /** The refreshed list, read: with no new file in the language, any language plays. */
-    fun refreshed(details: JSONArray?, excluded: Set<String>) {
-        if (preferred == null) return
+    /** The refreshed list, read: whether it brought a new file in the language. With none, any language plays. */
+    fun refreshed(details: JSONArray?, excluded: Set<String>): Boolean {
         val unseen = details != null && (0 until details.length()).any { i ->
             val detail = details.optJSONObject(i) ?: return@any false
             val file = detail.optString("fileId")
             file.isNotBlank() && file !in excluded && speaks(detail.optJSONArray("audio"))
         }
         if (!unseen) step = Step.ANY
+        return unseen
     }
 
-    private fun speaks(audio: JSONArray?): Boolean {
-        val wanted = preferred?.let(::base) ?: return false
-        return audio != null && wanted.isNotEmpty() && (0 until audio.length()).any { base(audio.optString(it)) == wanted }
-    }
-    private fun base(tag: String) = tag.trim().lowercase().substringBefore('-').substringBefore('_')
+    private fun speaks(audio: JSONArray?) = preferred != null && speaksLanguage(audio, preferred)
 }
 
 /** The engine's `AUDIO_LANGUAGES`, the languages Idioma do áudio offers (`LANGUAGES` in packages/finder/settings.ts). */

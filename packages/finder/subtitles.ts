@@ -95,7 +95,8 @@ export type ExternalSubtitle = {
    * tradução volta em 18 de dez." */
   note?: string
   /** Sincronização automática (#2048): `url` serves it aligned to the
-   * file, `raw` with the timing it came with. */
+   * file, `raw` with the timing it came with. With `raw` alone, it is only
+   * aligned to one of the same release name (#2640), and the audio syncs it. */
   synced?: true
   raw?: string
 }

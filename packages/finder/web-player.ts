@@ -16,7 +16,7 @@ import {
 } from './handoff'
 import type { Profile } from './client'
 import type { playerEpisodes } from './player-options'
-import type { SourceDetail } from './source-details'
+import type { SourceDetail, TorrentReason } from './source-details'
 import {
   POSITION_FAILURE,
   httpFailure,
@@ -767,7 +767,6 @@ export type Torrent = {
   /** Why this browser does not play it, as the server judged (#2639). */
   reason?: TorrentReason
 }
-type TorrentReason = 'browser' | 'peers' | 'format' | 'failed'
 /** Under each Fonte (#2639): the outcome, never how the file travels. */
 export const TORRENT_REASONS: Record<TorrentReason, string> = {
   browser: 'Este navegador não abre esta fonte',

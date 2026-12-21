@@ -196,4 +196,18 @@ class LanguageOrderTest {
         assertFalse(again.asked.last().has("preferredFile"))
         assertEquals("de", again.asked.last().getString("requestedAudio"))
     }
+
+    @Test fun everyTagOfALanguageIsTheSameLanguage() {
+        for (tag in listOf("de", "de-AT", "deu", "ger", "GER", "de_DE")) {
+            assertTrue(tag, speaksLanguage(JSONArray().put("en").put(tag), "de"))
+            assertTrue(tag, speaksLanguage(JSONArray().put("de"), tag))
+            val order = PlaybackLanguage(JSONObject().put("preferredAudioLanguage", "de"))
+            order.offered(false, JSONArray().put(tag))
+            assertTrue(tag, order.ranOut())
+        }
+        assertTrue(speaksLanguage(JSONArray().put("por"), "pt-BR"))
+        assertFalse(speaksLanguage(JSONArray().put("en").put("").put("und"), "de"))
+        assertFalse(speaksLanguage(null, "de"))
+        assertFalse(speaksLanguage(JSONArray().put(""), ""))
+    }
 }

@@ -74,9 +74,18 @@ data class ExternalSubtitle(
     }
 }
 
+/** The ISO 639-2 codes a file may write as in a library (`ger`), and the ones Java's locales give (`deu`). */
+private val BIBLIOGRAPHIC = mapOf(
+    "alb" to "sqi", "arm" to "hye", "baq" to "eus", "bur" to "mya", "chi" to "zho", "cze" to "ces", "dut" to "nld",
+    "fre" to "fra", "geo" to "kat", "ger" to "deu", "gre" to "ell", "ice" to "isl", "mac" to "mkd", "mao" to "mri",
+    "may" to "msa", "per" to "fas", "rum" to "ron", "slo" to "slk", "tib" to "bod", "wel" to "cym",
+)
+
+/** The language of a tag, one code for all its forms: `de`, `de-AT`, `deu` and `ger` are the same. */
 internal fun language(tag: String): String {
     val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
-    return runCatching { locale.isO3Language }.getOrDefault(locale.language)
+    val code = runCatching { locale.isO3Language }.getOrDefault(locale.language)
+    return BIBLIOGRAPHIC[code] ?: code
 }
 
 /**

@@ -418,7 +418,7 @@ async function playDialogue(page: Page, path: string) {
   await page.route('**/api/tv/legendas', (route) =>
     typeof route.request().postDataJSON()?.delay === 'number'
       ? route.fulfill({ json: {} })
-      : route.continue(),
+      : route.fallback(),
   )
   await page.route('**/api/tv/resolver', async (route) => {
     const original = (await (await route.fetch()).json()) as object
@@ -510,6 +510,70 @@ test('with no Motor, the browser syncs a subtitle found by the title to the audi
     .toBeCloseTo(0.1, 1)
 })
 
+test('the browser hears the dialogue of a 5.1 track on its centre channel', async ({
+  page,
+}) => {
+  const aligned = aligning(page)
+  const video = await playDialogue(page, 'dialogue-surround.mkv')
+  const panel = await choosePortuguese(page, video)
+  const { alignment } = (await (await aligned).json()) as {
+    alignment: { ratio: number; offset: number } | null
+  }
+  expect(alignment?.ratio).toBe(1)
+  expect(Math.abs(alignment!.offset + 3000)).toBeLessThan(200)
+  await expect(
+    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
+  ).toBeVisible()
+})
+
+test('audio that fits nothing is read again only past what was read, and later each time', async ({
+  page,
+}) => {
+  let requests = 0
+  await page.route('**/api/tv/legendas', async (route) => {
+    if (!route.request().postDataJSON()?.alignment) return route.fallback()
+    return route.fulfill({ json: { alignment: null } })
+  })
+  const video = await playDialogue(page, 'dialogue.webm')
+  const unfit = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/tv/legendas') &&
+      Boolean(response.request().postDataJSON()?.alignment),
+  )
+  const panel = await choosePortuguese(page, video)
+  await unfit
+  const reading = panel.getByText('Sincronizando a legenda pelo áudio…')
+  await expect(reading).toHaveCount(0)
+  page.on('request', (request) => {
+    if (request.url().endsWith('/dialogue.webm')) requests++
+  })
+  // The film's clock goes on; the clip's end stands for a scene with no lines.
+  for (const [seconds, read] of [
+    [80, false],
+    [95, true],
+    [150, false],
+    [215, false],
+    [280, true],
+    [600, false],
+    [650, true],
+  ] as const) {
+    const before = requests
+    await video.evaluate(async (v: HTMLVideoElement, value) => {
+      Object.defineProperty(v, 'currentTime', { configurable: true, value })
+      v.dispatchEvent(new Event('timeupdate'))
+      // The player says it reads as soon as it starts.
+      for (let frame = 0; frame < 2; frame++)
+        await new Promise((drawn) => requestAnimationFrame(drawn))
+    }, seconds)
+    if (read)
+      await expect
+        .poll(() => requests, `at ${seconds} s`)
+        .toBeGreaterThan(before)
+    await expect(reading).toHaveCount(0)
+    if (!read) expect(requests, `at ${seconds} s`).toBe(before)
+  }
+})
+
 test('audio this page cannot read leaves the subtitle to the delay, and says so', async ({
   page,
 }, info) => {
@@ -538,8 +602,8 @@ test('audio this page cannot read leaves the subtitle to the delay, and says so'
   expect(asked).toBe(false)
 })
 
-// The nudge in the controls (#2642): while a subtitle shows, − and + over the
-// progress, and G and H, move the delay 0,5 s and save it for the file, as
+// The nudge in the controls (#2642): while a subtitle shows, − and + in the
+// top bar, and G and H, move the delay 0,5 s and save it for the file, as
 // the panel's Atraso da legenda does.
 test('the controls nudge the subtitle half a second, by button and by G and H', async ({
   page,

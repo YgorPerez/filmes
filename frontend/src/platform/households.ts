@@ -22,7 +22,11 @@ import { browserOpens, capabilitiesOf, observedOf } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { playerEpisodes } from '@filmes/finder/player-options'
-import { languageBase, type SourceDetail } from '@filmes/finder/source-details'
+import {
+  languageBase,
+  type SourceDetail,
+  type TorrentReason,
+} from '@filmes/finder/source-details'
 import {
   administration,
   sharedAccess,
@@ -52,7 +56,7 @@ import {
   type ForHousehold,
 } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
-import { subtitleAnswer } from '../../server/subtitles/sync'
+import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
 import {
@@ -2612,7 +2616,6 @@ function browserReason(
   if (!browserOpens(c, options.capabilities)) return 'format'
   if (options.failedFiles?.has(playbackFile(c))) return 'failed'
 }
-type TorrentReason = 'browser' | 'peers' | 'format' | 'failed'
 
 function torrentList(
   choices: (Stream & { next: number })[],
@@ -3004,7 +3007,7 @@ async function translatedSubtitles(
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined) {
-    const result = liveAlignment(body.alignment, autosync)
+    const result = liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
   // What the device's local server read from the file (#1945) comes first:

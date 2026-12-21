@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { synced } from './align'
 import {
   findSubtitles,
+  keptSubtitle,
   openBeside,
   servedAs,
   subtitleFile,
@@ -104,7 +105,10 @@ type Listed = Omit<Subtitle, 'match'> & { match: string }
 
 /** The list with each subtitle found only by the title served aligned to a
  * hash-matched one, or to one of the same release (#2640); `raw` keeps its
- * own timing, for Desfazer (#2048). */
+ * own timing, for Desfazer (#2048). `synced` says the reference is of this
+ * very file. A release name is a guess: aligned to one, a subtitle starts
+ * nearer, but the audio still syncs it, so it goes without `synced`, and
+ * without its frame rate, which the alignment may have changed. */
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
@@ -122,8 +126,18 @@ export async function syncedSubtitles<T extends Listed>(
       .slice(0, 32)
     store().offer(id, subtitle.id, reference.id)
     const url = `/api/legendas/${id}.vtt`
-    return { ...subtitle, id, url, synced: true, raw: subtitle.url }
+    const aligned = { ...subtitle, id, url, raw: subtitle.url }
+    return reference.match === 'hash'
+      ? { ...aligned, synced: true as const }
+      : { ...aligned, fps: undefined }
   })
+}
+
+/** The WebVTT served under `id`, aligned or as found, without a download: the
+ * lines a player shows, which the sync by the audio fits. */
+export function keptServed(id: string) {
+  const sync = store().sync(id)
+  return sync ? (sync.vtt ?? keptSubtitle(sync.subtitle)) : keptSubtitle(id)
 }
 
 /** A subtitle's WebVTT by the id the players got: an aligned one is
