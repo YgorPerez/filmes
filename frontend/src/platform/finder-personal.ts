@@ -41,6 +41,8 @@ import {
   sessionAction,
   SESSION_READERS,
 } from './finder-sessions'
+import { importBody } from './finder-upload'
+import { accountZip } from '../../server/account-zip'
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 
@@ -127,7 +129,12 @@ function holderOf(auth: AuthInfo | null) {
     return reply({ error: 'unauthorized' }, 401)
   if (!auth.scopes.includes(FINDER_SCOPE))
     return reply({ error: 'insufficient_scope' }, 403)
-  return { account, owner }
+  return {
+    account,
+    owner,
+    clientId: auth.clientId,
+    grantedAt: auth.extra?.grantedAt,
+  }
 }
 
 /** Her Conta and Pessoa from a `finder` token, or the refusal. */
@@ -272,6 +279,7 @@ export async function personalRequest(
     !read &&
     !isSessionAction(action) &&
     !isSocialAction(action) &&
+    action !== 'pacote' &&
     action !== 'editar' &&
     action !== 'marcar' &&
     action !== 'aparencia' &&
@@ -288,6 +296,27 @@ export async function personalRequest(
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
+    if (action === 'pacote') {
+      const confirmation = request.headers.get('X-Finder-Confirmation')
+      if (!confirmation || confirmation === bearerToken(request))
+        return reply({}, 403)
+      const second = holderOf(await verify(confirmation).catch(() => null))
+      if (
+        second instanceof Response ||
+        second.clientId === signed.clientId ||
+        typeof second.grantedAt !== 'number' ||
+        second.grantedAt <= now() - 300_000 ||
+        second.account !== signed.account ||
+        second.owner.person !== signed.owner.person
+      )
+        return reply({}, 403)
+      return accountZip(
+        as,
+        signed.account,
+        signed.owner,
+        await importBody(request),
+      )
+    }
     if (action === 'editar')
       return reply(
         await applyEdit(

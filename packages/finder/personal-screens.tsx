@@ -1,3 +1,4 @@
+import { AccountZip } from './account-zip'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -174,6 +175,7 @@ function YouTab({
           <Text className={label}>Como os outros me veem</Text>
         </Choice>
       </View>
+      <AccountZip key={nav.me} person={nav.me} />
       <SiteLinks open={nav.account.openSite} />
       <ListRows nav={nav} lists={profile.lists} />
       <NewList nav={nav} />

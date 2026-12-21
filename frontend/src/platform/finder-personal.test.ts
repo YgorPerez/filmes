@@ -53,6 +53,8 @@ async function signedIn(
   const tokens: Record<string, string[]> = {
     phone: ['finder', 'offline_access'],
     otherDevice: ['finder', 'offline_access'],
+    stale: ['finder'],
+    refreshed: ['finder'],
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
   }
@@ -61,9 +63,16 @@ async function signedIn(
     if (!scopes) throw new Error('invalid token')
     return {
       token,
-      clientId: 'client',
+      clientId: token === 'refreshed' ? 'phone' : token,
       scopes,
-      extra: token === 'orphan' ? {} : { account, owner: tvOwner },
+      extra:
+        token === 'orphan'
+          ? {}
+          : {
+              account,
+              owner: tvOwner,
+              grantedAt: token === 'stale' ? 0 : Date.now(),
+            },
     }
   }
   const cursorKey = randomBytes(32)
@@ -1269,4 +1278,81 @@ test('the author can recover a changed Lista removed on another device without r
   const list = await open(id, 'phone')
   expect(listSaveBody(list)).toEqual({ ...edit.list, id })
   expect(await open(id, 'otherDevice')).toEqual(list)
+})
+
+test('Conta ZIP requires independent confirmation, previews and restores her history once', async () => {
+  const source = await signedIn(useFixture())
+  const target = await signedIn(useFixture())
+  const film = 'tt9000104'
+  const save = await source.engine.run(
+    personSeen({
+      person: 'bruno',
+      film,
+      source: 'página do filme',
+      watched: '2026-11-18',
+      text: 'Cópia sintética.',
+    }),
+    { owner: 'bruno', account: source.account },
+  )
+  expect(save.exitCode).toBe(0)
+  const send = (
+    device: typeof source,
+    action: string,
+    extra: Record<string, string> = {},
+    confirmation = 'otherDevice',
+  ) =>
+    device.ask('pacote', {
+      method: 'POST',
+      headers: {
+        ...device.bearer('phone').headers,
+        'X-Finder-Confirmation': confirmation,
+      },
+      body: JSON.stringify({ action, person: 'bruno', ...extra }),
+    })
+  expect((await send(source, 'backup', {}, 'phone')).status).toBe(403)
+  for (const token of ['stale', 'refreshed'])
+    expect((await send(source, 'backup', {}, token)).status).toBe(403)
+  const backup = await send(source, 'backup')
+  expect(backup.status).toBe(200)
+  const { content } = (await backup.json()) as { content: string }
+  expect(Buffer.from(content, 'base64').subarray(0, 2).toString()).toBe('PK')
+  const historyPage = async () =>
+    (await target.ask('historico', target.bearer('phone'))).text()
+  const before = await historyPage()
+  expect(before).not.toContain('Cópia sintética.')
+  expect((await send(target, 'preview', { content: 'YWJj' })).status).toBe(400)
+  const upload = async (encoded: string) => {
+    const form = new FormData()
+    form.set('metadata', JSON.stringify({ action: 'preview', person: 'bruno' }))
+    form.set('file', new Blob([Buffer.from(encoded, 'base64')]), 'conta.zip')
+    return target.ask('pacote', {
+      method: 'POST',
+      headers: {
+        ...target.bearer('phone').headers,
+        'X-Finder-Confirmation': 'otherDevice',
+      },
+      body: form,
+    })
+  }
+  expect((await upload('YWJj')).status).toBe(400)
+  const preview = async () => {
+    return (await upload(content)).json() as Promise<{ token: string }>
+  }
+  const first = await preview()
+  expect(first).toMatchObject({
+    report: { dryRun: true, person: 'bruno', added: { seen: 1 } },
+  })
+  expect((await send(target, 'cancel', { token: first.token })).status).toBe(
+    200,
+  )
+  expect((await send(target, 'restore', { token: first.token })).status).toBe(
+    409,
+  )
+  expect(await historyPage()).toBe(before)
+  const { token } = await preview()
+  expect((await send(target, 'restore', { token }, 'mcp')).status).toBe(403)
+  expect(await historyPage()).toBe(before)
+  expect((await send(target, 'restore', { token })).status).toBe(200)
+  expect(await historyPage()).toContain('Cópia sintética.')
+  expect((await send(target, 'restore', { token })).status).toBe(409)
 })

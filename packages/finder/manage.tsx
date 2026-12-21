@@ -1,3 +1,4 @@
+import { AccountZip } from './account-zip'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
@@ -412,10 +413,18 @@ export function Manage({
                 playback={data.playback}
                 save={(command) => void change(command)}
               />
+              {!data.confirmPin && (
+                <AccountZip
+                  key={data.person}
+                  person={data.person}
+                  picker={hooks.picker}
+                />
+              )}
               {data.confirmPin ? (
                 <>
                   <Text className={label}>
-                    Confirmar Conta para alterar o PIN de @{data.person}
+                    Confirmar Conta para usar o ZIP ou alterar o PIN de @
+                    {data.person}
                   </Text>
                   <Text className={body}>
                     Na página da Casa, em Finder TV, escolha Autorizar minha

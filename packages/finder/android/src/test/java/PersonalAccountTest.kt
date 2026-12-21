@@ -76,6 +76,29 @@ class PersonalAccountTest {
         assertThrows(IllegalArgumentException::class.java) { restarted.edits(ask) }
     }
 
+    @Test fun accountZipNeedsSeparateApprovalAndNeverReplacesThePhoneLogin() {
+        val site = site()
+        val phone = PersonalAccount(site.client, records)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        val backup = JSONObject().put("action", "backup").put("person", "bruno")
+        assertEquals(403, phone.zip(backup, null).first)
+        site.routes.putAll(site().routes)
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(2))
+        site.routes["/api/pessoal/pacote"] = mutableListOf(200 to """{"person":"bruno","content":"UEsD"}""")
+        phone.startZip()
+        assertEquals("done", phone.pollZip())
+        val output = java.io.ByteArrayOutputStream()
+        assertEquals("saved", CsvExport("bruno", "zip").save({ phone.zip(backup, null) }, { output }, {}))
+        assertEquals(listOf<Byte>(80, 75, 3), output.toByteArray().toList())
+        assertEquals("Bearer access-1", site.seen.last().second)
+        phone.clearZip()
+        assertEquals("/oauth/revoke", site.seen.last().first)
+        assertEquals("token=access-2", site.seen.last().third)
+        assertEquals(403, phone.zip(backup, null).first)
+    }
+
     @Test fun personalProgressRequiresThePhoneGrant() {
         val site = site()
         val account = PersonalAccount(site.client, records)

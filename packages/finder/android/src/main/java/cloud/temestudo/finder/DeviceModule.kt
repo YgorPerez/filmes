@@ -63,6 +63,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     })
     private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.LinkedBlockingQueue())
+    private val importFile = ImportFile()
+    @ReactMethod fun clearImport() { worker.execute { importFile.clear() } }
+    private val picker = ImportPicker(context, worker, importFile).also { context.addActivityEventListener(it) }
+    @ReactMethod fun pickImport(promise: Promise) { picker.open(promise) }
     private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
@@ -71,7 +75,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) worker.execute { downloads.resume() }
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
-    private val requests = FinderRequests(client, store, phone = !context.isTelevision())
+    private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
     private val account = PersonalAccount(client, DeviceRecords(context))
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
@@ -111,9 +115,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 worker.execute { runCatching { downloads.resume() } }
         }
     }
+    private val csv = CsvPicker(worker)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
+        context.addActivityEventListener(csv)
         context.addActivityEventListener(playback)
         if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
@@ -122,6 +128,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     override fun invalidate() {
+        reactApplicationContext.removeActivityEventListener(picker)
+        reactApplicationContext.removeActivityEventListener(csv)
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
@@ -296,6 +304,55 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 "{}"
             }
             else -> error("Unsupported page request")
+        }
+    }
+
+    private fun transfer(input: JSONObject, paired: Boolean): Pair<Int, String> {
+        if (paired) {
+            val token = store.deviceToken() ?: return 403 to ""
+            return requests.request("administrar", token, input.toString())
+        }
+        if (reactApplicationContext.isTelevision()) return 403 to ""
+        return account.zip(input, importFile.upload(input))
+    }
+
+    @ReactMethod fun accountZip(json: String, paired: Boolean, promise: Promise) {
+        val input = JSONObject(json)
+        val action = input.getString("action")
+        if (action == "backup") {
+            reactApplicationContext.runOnUiQueueThread {
+                csv.choose(reactApplicationContext.currentActivity, CsvExport(input.getString("person"), "zip"), promise::resolve) {
+                    transfer(input, paired)
+                }
+            }
+            return
+        }
+        worker.execute {
+            try {
+                when (action) {
+                    "start" -> promise.resolve(account.startZip().toString())
+                    "poll" -> promise.resolve(account.pollZip())
+                    "clear" -> {
+                        account.clearZip()
+                        promise.resolve("cleared")
+                    }
+                    "preview", "restore", "cancel" -> {
+                        val (status, body) = transfer(input, paired)
+                        promise.resolve(when (status) {
+                            200 -> body
+                            400, 413 -> "invalid"
+                            401, 403 -> "denied"
+                            409 -> "expired"
+                            else -> "interrupted"
+                        })
+                    }
+                    else -> promise.resolve("denied")
+                }
+            } catch (_: Exception) {
+                promise.resolve("interrupted")
+            } finally {
+                if (action == "preview") importFile.clear()
+            }
         }
     }
 

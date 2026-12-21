@@ -1,3 +1,4 @@
+import { accountZip } from './account-zip'
 import { randomBytes } from 'node:crypto'
 import {
   claimLinkState,
@@ -464,6 +465,29 @@ async function run(
   if (entry.personal && entry.personal !== approved.owner.person) {
     if (!includes(entry.personal)) return forbidden()
     return keeperPin(entry, approved, entry.personal, body)
+  }
+  if (
+    ['backup', 'preview', 'restore', 'cancel'].includes(String(body.action))
+  ) {
+    if (
+      !entry.confirmed ||
+      !entry.personal ||
+      body.person !== entry.personal ||
+      !profiles.some((p) => p.person === entry.personal && !p.locked)
+    )
+      return forbidden()
+    const proof = newProof()
+    entry.proof = proof
+    const result = await accountZip(
+      approved.authorized,
+      approved.account,
+      approved.owner,
+      body,
+      proof,
+    )
+    if (!approved.active() || entry.proof !== proof) return forbidden()
+    if (!result.ok) entry.proof = String(body.proof)
+    return result
   }
   return execute(state, engine, entry, approved, id, body)
 }
