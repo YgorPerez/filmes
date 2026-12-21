@@ -375,7 +375,16 @@ export async function externalSubtitles(
       ? fileHash(url)
       : sourceHash(url, () => knownLocalService(browserStorage()))
   ).catch(() => undefined)
-  return listedSubtitles(props, file)
+  return listedSubtitles(props, file, releaseOf(source))
+}
+
+/** The release name of the file `source` plays, which ranks the subtitles
+ * found by the title alone (#2640). */
+function releaseOf(source: Source) {
+  const release = source.sourceDetails?.find(
+    (d) => d.next === source.next,
+  )?.release
+  return release ? { release } : {}
 }
 
 /** The server's subtitles for `file`, sending what the Motor read of it
@@ -2974,7 +2983,10 @@ export function usePlayer(
     if (embedded !== undefined)
       found(
         source,
-        await listedSubtitles(props, source.subtitleFile, { embedded }),
+        await listedSubtitles(props, source.subtitleFile, {
+          embedded,
+          ...releaseOf(source),
+        }),
       )
   })
   useEffect(() => {
