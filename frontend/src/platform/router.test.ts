@@ -856,6 +856,7 @@ describe('pwa', () => {
     ) => Response | Promise<Response>,
     timeout = (ms: number) => AbortSignal.timeout(ms),
     update?: string[],
+    onLine = true,
   ) {
     const script = await pwaRequest(new Request(`${ORIGIN}/sw.js`))!.text()
     const source = update
@@ -870,6 +871,7 @@ describe('pwa', () => {
     const caches = fakeCaches()
     const self = {
       navigator: {
+        onLine,
         storage: {
           estimate: async () => ({ quota: 10 * 1024 ** 2, usage: 0 }),
         },
@@ -1009,28 +1011,38 @@ describe('pwa', () => {
       }
     })
 
-    it('expires a document at ten seconds and ignores unrelated navigations', async () => {
+    it('lets a slow document keep loading past ten seconds and ignores unrelated navigations', async () => {
       vi.useFakeTimers()
       try {
-        const worker = await startWorker(
-          (_url, signal) =>
-            new Promise((_resolve, reject) =>
-              signal?.addEventListener('abort', () => reject(signal.reason)),
-            ),
-        )
+        const pending = Promise.withResolvers<Response>()
+        let aborted = false
+        const worker = await startWorker((url, signal) => {
+          signal?.addEventListener('abort', () => (aborted = true))
+          return url.endsWith('/explorar') ? pending.promise : ok(url)
+        })
         await worker.lifecycle('install')
         expect(await worker.get('/meus-dados.zip', 'navigate')).toBeNull()
         expect(await worker.get('/api/file', 'navigate')).toBeNull()
         const result = worker.get('/explorar', 'navigate')
-        await vi.advanceTimersByTimeAsync(9999)
+        await vi.advanceTimersByTimeAsync(60000)
         expect(await Promise.race([result, Promise.resolve('waiting')])).toBe(
           'waiting',
         )
-        await vi.advanceTimersByTimeAsync(1)
-        expect(await (await result)?.text()).toContain('precached')
+        expect(aborted).toBe(false)
+        pending.resolve(new Response('the slow page'))
+        expect(await (await result)?.text()).toBe('the slow page')
       } finally {
         vi.useRealTimers()
       }
+    })
+
+    it('answers the offline page at once when the browser knows it is offline', async () => {
+      const worker = await startWorker(ok, undefined, undefined, false)
+      await worker.lifecycle('install')
+
+      const fallback = await worker.get('/sessoes', 'navigate')
+      expect(await fallback!.text()).toBe(`precached ${ORIGIN}/sem-conexao`)
+      expect(worker.fetched).not.toContain('/sessoes')
     })
 
     it('bounds loader reads', async () => {

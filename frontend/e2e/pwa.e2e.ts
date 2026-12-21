@@ -250,6 +250,25 @@ test.describe('client navigation', () => {
   })
 })
 
+// The worker used to answer "Sem conexão" at ten seconds (#2633): a slow
+// server is not a lost connection, so the page keeps loading.
+test('a page slower than ten seconds still opens, never as "Sem conexão"', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/explorar')
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  await context.route('**/filme/tt9000601', async (route) => {
+    await new Promise((done) => setTimeout(done, 11_000))
+    await route.continue()
+  })
+  // The offline page reloads itself, so a retrying assertion on the page
+  // would pass after it. What this navigation got is the film.
+  const response = await page.goto('/filme/tt9000601')
+  expect(await response?.text()).toContain('Pequenos Milagres')
+  await expect(page.locator('h1')).toContainText('Pequenos Milagres')
+})
+
 test('a controlled document can still open after the warning', async ({
   page,
   context,
