@@ -145,11 +145,13 @@ private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String,
 
 /**
  * What the lookup sends beside the playback [body]: her other subtitle languages, in order (#2047),
- * and whether the server aligns the subtitles made for another release (#2048; on by default).
+ * whether the server aligns the subtitles made for another release (#2048; on by default) and the
+ * release name of the file the resolver's [source] plays, which ranks the ones found by the title (#2640).
  */
-internal fun subtitleRequest(body: JSONObject, profile: JSONObject?): JSONObject {
+internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSONObject? = null): JSONObject {
     val ask = JSONObject(body.toString())
     profile?.optJSONArray("subtitleFallbacks")?.let { ask.put("subtitleFallbacks", it) }
+    source?.let { playingRelease(it.optJSONArray("sourceDetails"), it.optInt("next")) }?.let { ask.put("release", it) }
     return ask.put("autosync", profile?.optBoolean("subtitleAutosync", true) ?: true)
 }
 

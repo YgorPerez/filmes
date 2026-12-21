@@ -15,6 +15,9 @@ export type SubtitleQuery = {
   /** The OpenSubtitles hash of the file, 16 hex digits. */
   hash?: string
   size?: number
+  /** The release name of the file that plays, when the player knows it
+   * (#2640): without the hash, it ranks the subtitles found by the title. */
+  release?: string
 }
 
 /** A subtitle the addon offers. `match` says how it found it: by the file's
