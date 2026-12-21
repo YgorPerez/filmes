@@ -4827,10 +4827,9 @@ for (const better of ['late', 'within'] as const)
     expect(prepared.toSorted()).toEqual(['b', 'c'])
   })
 
-test('Play tells the resolver only a coarse device class and network, and reports each file once: played or not (#2576)', async ({
-  page,
-}) => {
-  await loginAsBruno(page)
+/** The resolver answers Brazuca's file, then Torrentio's once the first
+ * failed; every resolver request and play report is kept (#2576). */
+async function reportedPlays(page: Page) {
   const asked: Record<string, unknown>[] = []
   const reports: Record<string, unknown>[] = []
   const details = ['a', 'b'].map((id, i) => ({
@@ -4860,6 +4859,14 @@ test('Play tells the resolver only a coarse device class and network, and report
     reports.push(route.request().postDataJSON() as Record<string, unknown>)
     return route.fulfill({ status: 204 })
   })
+  return { asked, reports }
+}
+
+test('Play tells the resolver only a coarse device class and network, and reports each file once: played or not (#2576)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const { asked, reports } = await reportedPlays(page)
   await page.goto('/filme/tt9000303')
   const start = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,

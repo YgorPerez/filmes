@@ -931,8 +931,12 @@ function equivalentAddons(key: string) {
   })
 }
 
-test('equivalent sources follow how each provider played on comparable devices, from anonymous counts only (#2576)', async () => {
-  const { post, engine } = personalPlayback(useFixture())
+const phoneOnData = { device: 'phone', network: 'cellular' }
+
+/** A browser on a Casa with Real-Debrid where Torrentio and Brazuca list
+ * equivalent files: the order of their providers, and its reports. */
+async function aggregatePlayback(fixture: ReturnType<typeof useFixture>) {
+  const { post, engine } = personalPlayback(fixture)
   const key = 'aggregates-real-debrid'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
@@ -940,13 +944,10 @@ test('equivalent sources follow how each provider played on comparable devices, 
   forgetPlaybackAggregates()
   onTestFinished(forgetPlaybackAggregates)
   await post('verificar', { household, enabled: true })
-  const film = 'tt9000102'
-  const phone = { device: 'phone', network: 'cellular' }
+  const target = { household, film: 'tt9000102', attendees: ['bruno'] }
   const providers = async (extra: object = {}) => {
     const answer = await post('resolver', {
-      household,
-      film,
-      attendees: ['bruno'],
+      ...target,
       browser: true,
       sources: true,
       refresh: true,
@@ -958,32 +959,47 @@ test('equivalent sources follow how each provider played on comparable devices, 
     }
     return sourceDetails.map((d) => d.addons[0])
   }
-  // No counts yet: the addons' order.
-  expect(await providers({ context: phone })).toEqual(['torrentio', 'brazuca'])
-  const report = (provider: string, played: boolean) =>
-    post('desfecho', {
-      household,
-      film,
-      attendees: ['bruno'],
-      provider,
-      route: 'debrid',
-      context: phone,
-      played,
-      firstFrame: played ? 1800 : undefined,
-    })
-  for (let i = 0; i < 20; i++) {
-    expect((await report('torrentio', i < 8)).status).toBe(204)
-    expect((await report('brazuca', i < 19)).status).toBe(204)
+  /** 20 attempts each on a phone on mobile data: Torrentio played 8,
+   * Brazuca 19. */
+  const reportPlays = async () => {
+    const report = (provider: string, played: boolean) =>
+      post('desfecho', {
+        ...target,
+        provider,
+        route: 'debrid',
+        context: phoneOnData,
+        played,
+        firstFrame: played ? 1800 : undefined,
+      })
+    for (let i = 0; i < 20; i++) {
+      expect((await report('torrentio', i < 8)).status).toBe(204)
+      expect((await report('brazuca', i < 19)).status).toBe(204)
+    }
   }
-  expect(await providers({ context: phone })).toEqual(['brazuca', 'torrentio'])
+  return { post, target, providers, reportPlays }
+}
+
+test('equivalent sources follow how each provider played on comparable devices (#2576)', async () => {
+  const { providers, reportPlays } = await aggregatePlayback(useFixture())
+  const phone = { context: phoneOnData }
+  // No counts yet: the addons' order.
+  expect(await providers(phone)).toEqual(['torrentio', 'brazuca'])
+  await reportPlays()
+  expect(await providers(phone)).toEqual(['brazuca', 'torrentio'])
   // Another network, or a client that says nothing: neutral.
   const wifi = { device: 'phone', network: 'wifi' }
   expect(await providers({ context: wifi })).toEqual(['torrentio', 'brazuca'])
   expect(await providers()).toEqual(['torrentio', 'brazuca'])
+})
+
+test('a play report keeps only anonymous counts, and one out of the coarse categories counts nothing (#2576)', async () => {
+  const { post, target, reportPlays } = await aggregatePlayback(useFixture())
+  await reportPlays()
   // Only counts by provider, route, device class, network and day are kept.
   const kept = JSON.stringify(aggregates.snapshot())
-  for (const secret of [household, film, 'bruno', 'c'.repeat(40), 'Film.B'])
+  for (const secret of [...Object.values(target).flat(), 'c'.repeat(40)])
     expect(kept).not.toContain(secret)
+  expect(kept).not.toContain('Film.B')
   expect(aggregates.snapshot().map((r) => Object.keys(r).sort())[0]).toEqual([
     'attempts',
     'day',
@@ -994,18 +1010,16 @@ test('equivalent sources follow how each provider played on comparable devices, 
     'provider',
     'route',
   ])
-  // A report out of the coarse categories is refused and counts nothing.
-  const before = JSON.stringify(aggregates.snapshot())
   const wrong = await post('desfecho', {
-    household,
+    ...target,
     provider: 'https://torrentio.strem.fun/key',
     route: 'debrid',
-    context: phone,
+    context: phoneOnData,
     played: true,
     firstFrame: 1,
   })
   expect(wrong.status).toBe(400)
-  expect(JSON.stringify(aggregates.snapshot())).toBe(before)
+  expect(JSON.stringify(aggregates.snapshot())).toBe(kept)
 })
 
 test('a paired device reports how a source played into the same anonymous counts (#2576)', async () => {
