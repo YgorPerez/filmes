@@ -99,6 +99,20 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
+                // The personal history and comparison pages share profile controls.
+                {
+                  name: 'people-pages',
+                  test: /\/routes\/_owner\/(?:historico\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The release calendar and named shelves share the catalog grid.
+                {
+                  name: 'shelf-pages',
+                  test: /\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // These thin routes share the same screen and client imports.
                 {
                   name: 'stats-pages',
@@ -120,13 +134,6 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Both guest routes load the same nomination controls.
-                {
-                  name: 'nomination-pages',
-                  test: /\/routes\/participar\/(?:indicar|perguntas)\/index\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 // The session steps and the two title list routes each
                 // repeat the same imports when split into tiny chunks.
                 {
@@ -139,20 +146,14 @@ export default defineConfig({
                 // Share the route imports without pulling them into Explore.
                 {
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                {
-                  name: 'title-lists',
-                  test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
                 {
                   // Keep the steps reached through a guest link together.
                   name: 'guest-pages',
-                  test: /\/routes\/(?:participar\/(?:index|votar|importar\/index)|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
+                  test: /\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -231,11 +232,11 @@ export default defineConfig({
                   test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
                   priority: 7,
                 },
-                // Explore uses the same carousel as the streamed shelves.
-                // A row must never fetch the entire Friends screen.
+                // Explorar uses drag immediately. Início can fetch it separately
+                // when the viewer interacts with a shelf.
                 {
-                  name: 'carousel',
-                  test: /\/ui\/ds\/shelf-row\.tsx$/,
+                  name: 'embla',
+                  test: /\/ui\/shadcn\/embla\.ts$/,
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },

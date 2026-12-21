@@ -5,10 +5,11 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react'
 import { ProfilePicker, type Film } from './screens'
-import { withProgress, homeRows, type HomeRow } from './home'
+import { START_TASTE, withProgress, homeRows, type HomeRow } from './home'
 import { readLastViewers, rememberedViewers } from './last-viewers'
 import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
@@ -85,26 +86,26 @@ function useLastViewers(household: string) {
     () => (stored ? readLastViewers(stored, household) : undefined),
     [stored, household],
   )
-  const remember = useCallback(
-    (people: readonly string[], chooser: string) => {
-      try {
-        localStorage.setItem(
-          LAST_VIEWERS,
-          JSON.stringify(
-            rememberedViewers(
-              household,
-              people.map((person) => ({ person })),
-              { person: chooser },
-            ),
-          ),
-        )
-      } catch {
-        // A browser that refuses storage starts on the first profile.
-      }
-    },
-    [household],
-  )
-  return { last, remember }
+  return last
+}
+
+/** Remember only a choice that the Casa accepted, after every required PIN.
+ * A cancelled challenge leaves this browser's previous suggestion intact. */
+export function useRememberViewers(
+  household: string,
+  selected: Pick<Selection, 'viewers' | 'chooser'> | null,
+) {
+  useEffect(() => {
+    if (!selected) return
+    try {
+      const choice = rememberedViewers(household, selected.viewers, {
+        person: selected.chooser,
+      })
+      localStorage.setItem(LAST_VIEWERS, JSON.stringify(choice))
+    } catch {
+      // A browser that refuses storage starts on the first profile.
+    }
+  }, [household, selected])
 }
 
 export function WebProfilePicker<
@@ -131,7 +132,7 @@ export function WebProfilePicker<
   secondary: string
   children: React.ReactNode
 }) {
-  const { last, remember } = useLastViewers(household)
+  const last = useLastViewers(household)
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (!last) return
@@ -145,18 +146,25 @@ export function WebProfilePicker<
       method="post"
       action="/api/casa/escolher"
       className="flex flex-col items-start gap-4"
-      onSubmit={(event) => {
-        const data = new FormData(event.currentTarget)
-        const text = (value: FormDataEntryValue | null) =>
-          typeof value === 'string' ? value : ''
-        remember(data.getAll('pessoa').map(text), text(data.get('escolha')))
-      }}
     >
       {children}
       <ProfilePicker
         key={last ? 'restored' : 'plain'}
         profiles={profiles}
         last={last}
+        actor={(profile, title, active, select) => (
+          <button
+            key={profile.person}
+            type="button"
+            aria-label={title}
+            aria-pressed={active}
+            onClick={select}
+            className={active ? primary : secondary}
+          >
+            {active ? '✓ ' : ''}
+            {profile.name}
+          </button>
+        )}
         choice={(profile, { selected, chooser, preferred, toggle }) => {
           const { person, name, locked } = profile
           const content = (
@@ -190,7 +198,6 @@ export function WebProfilePicker<
               data-reload
               data-last={preferred && last ? '' : undefined}
               href={address(person)}
-              onClick={() => remember([person], person)}
             >
               {content}
             </a>
@@ -257,23 +264,28 @@ type Selection = {
   viewers: readonly Pick<Profile, 'person' | 'name' | 'child'>[]
   shelves: readonly { slug: string; title: string; films: readonly Film[] }[]
   /** The home's progress and, in a group, its recommendation (#1953). */
-  home?: { unfinished?: readonly HomeFilm[]; group?: readonly HomeFilm[] }
+  home?: {
+    invite?: boolean
+    unfinished?: readonly HomeFilm[]
+    group?: readonly HomeFilm[]
+  }
   groupShelf?: boolean
   page?: Discovery | null
 }
 
 /** Where the home's bar leads: Explorar, with the viewers already in its
- * filters, and back to "Quem está assistindo?". */
+ * filters, and back to "Quem vai assistir?". */
 export function homeLinks(selected: Selection) {
   const { viewers, session } = selected
   const first = viewers[0]!.person
   return {
+    today: address(first, undefined, undefined, session),
     explore: address(first, viewerFilters(viewers), undefined, session),
-    profiles: '/perfis',
   }
 }
 
 export type HomeProps = {
+  attendees?: readonly string[]
   rows: readonly HomeRow<HomeFilm>[]
   href: (id: string) => string
   heading: string
@@ -348,6 +360,7 @@ export function createWebDiscovery({
     play,
     refresh,
   }: BrowserProps) {
+    const [skipped, skip] = useState<string>()
     const { session, viewers, shelves, page = null } = selected
     const names = viewerNames.format(viewers.map((v) => v.name))
     const first = viewers[0]!.person
@@ -415,8 +428,27 @@ export function createWebDiscovery({
             <ChildLimit viewers={viewers} />
           </div>
         )}
+        {selected.home?.invite && skipped !== selected.chooser && (
+          <section className="mx-4 flex flex-col items-start gap-2 rounded-md bg-raised p-4">
+            <h2 className="text-title-m">{START_TASTE.title}</h2>
+            <p className="text-body-m text-fg-2">{START_TASTE.text}</p>
+            <button
+              type="button"
+              className={backClass}
+              onClick={() => skip(selected.chooser)}
+            >
+              {START_TASTE.dismiss}
+            </button>
+          </section>
+        )}
         <Home
-          rows={homeRows({ shelves, unfinished, group })}
+          attendees={session ? viewers.map((v) => v.name) : undefined}
+          rows={homeRows({
+            shelves,
+            unfinished,
+            group,
+            chooser: viewers.find((v) => v.person === selected.chooser)?.name,
+          })}
           href={(id) => path + '&filme=' + id}
           heading={
             session ? 'Sugestões para ' + names : 'Prateleiras de ' + names
@@ -426,6 +458,9 @@ export function createWebDiscovery({
               {session
                 ? 'Não encontramos filmes para este grupo.'
                 : 'Ainda não há Prateleiras para este perfil.'}
+              <a data-reload href={path} className={backClass}>
+                Tentar novamente
+              </a>
             </p>
           }
         />

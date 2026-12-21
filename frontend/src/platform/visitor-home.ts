@@ -26,7 +26,6 @@ type Row = {
 
 /** Hoje's rows for a visitor, as `Shelves` draws them (`HomeShelves`). */
 type VisitorShelves = {
-  readonly hidden: false
   readonly shelves: ReadonlyArray<Row>
 }
 
@@ -153,7 +152,6 @@ export async function visitorHome(
       },
   )
   return {
-    hidden: false,
     shelves: rows.filter(
       (row): row is Row => row !== null && row.films.length > 0,
     ),

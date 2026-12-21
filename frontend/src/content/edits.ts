@@ -138,15 +138,19 @@ export const retryEdit = (edit: Edit) =>
     if (!(await authorized(edit.person))) throw Error('Author required')
     return queue.retry(edit, send)
   })
+async function authorizeDiscard(person: string, id?: string) {
+  if (navigator.onLine) {
+    if (!(await authorized(person))) throw Error('Author required')
+  } else {
+    const rows = localEdits(person)
+    if (!rows || rows.some((row) => (!id || row.id === id) && row.conflict))
+      throw Error('Author required')
+  }
+}
+
 export const discardEdit = (person: string, id?: string, conflict?: string) =>
   changeEdits(async () => {
-    if (navigator.onLine) {
-      if (!(await authorized(person))) throw Error('Author required')
-    } else {
-      const rows = localEdits(person)
-      if (!rows || rows.some((row) => (!id || row.id === id) && row.conflict))
-        throw Error('Author required')
-    }
+    await authorizeDiscard(person, id)
     if (
       id &&
       read().find((row) => row.person === person && row.id === id)?.conflict !==

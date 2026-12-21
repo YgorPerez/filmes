@@ -5,12 +5,14 @@
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
-@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tailwindcss/utilities.css' layer(utilities) source('./');
 @import './ui/tokens.css';
 @import './ui/base.css';
 @import './ui/ds/tokens.css';
 @import './ui/ds/bridge.css';
 @import './ui/intro.css';
+/* Scan src (also used by Storybook), leaving tests and build tools out. */
+@source not './**/*.test.{ts,tsx}';
 /* The lazy player brings its own (`ui/finder-player.css`). */
 @source not './ui/finder-player.tsx';
 @source not './ui/finder-player-panel.tsx';

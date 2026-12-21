@@ -482,3 +482,63 @@ for (const episode of [true, false])
       await expect(video).toHaveJSProperty('paused', true)
       await expect(video).toHaveJSProperty('currentTime', long ? 2220 : 32)
     })
+
+test('a restricted episode can discover a new file without opening the blocked one again @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const requests: string[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as {
+      refresh?: boolean
+      blocked: string[]
+      failedFiles: string[]
+    }
+    if (!requests.length) {
+      requests.push('blocked')
+      return route.fulfill({
+        status: 202,
+        json: {
+          advance: {
+            next: 1,
+            fileId: 'blocked',
+            reason: 'file_restricted',
+            remaining: 0,
+          },
+        },
+      })
+    }
+    expect(body.blocked).toEqual(['blocked'])
+    expect(body.failedFiles).toEqual(['blocked'])
+    const listing = {
+      sources: [2],
+      sourceDetails: [{ next: 2, fileId: 'new' }],
+    }
+    if (body.refresh) {
+      requests.push('refresh')
+      return route.fulfill({ json: listing })
+    }
+    requests.push('new')
+    return route.fulfill({
+      json: {
+        ...listing,
+        next: 2,
+        fileId: 'new',
+        url: 'http://localhost:' + GOOGLE_PORT + '/fixture.webm?new',
+      },
+    })
+  })
+  await page.goto('/serie/tt9050703', { waitUntil: 'domcontentloaded' })
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const find = page.getByRole('button', { name: 'Buscar novas fontes' })
+  await expect(find).toBeVisible()
+  await snap(page, info, 'episode-restricted', find.locator('..'))
+  await find.click()
+  await expect(page.getByLabel('Reprodução de T1E2')).toHaveAttribute(
+    'src',
+    /fixture.webm\?new/,
+  )
+  expect(requests).toEqual(['blocked', 'refresh', 'new'])
+})

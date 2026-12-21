@@ -1,5 +1,5 @@
 // The site's tokens (`frontend/src/ui/ds/tokens.css`) read for the app
-// (#2150, ADR 0016): the dark room, where the Finder is always used, as the
+// (#2150, ADR 0016): both palettes, as the
 // TypeScript values the native code reads (`theme.gen.ts`) and as the
 // uniwind theme that gives the phone and the TV the site's Tailwind classes
 // (`uniwind-theme.gen.css`). theme-resources.ts writes both.
@@ -13,6 +13,7 @@ type TextStyle = {
   letterSpacing: number
 }
 export type Tokens = {
+  light: Record<string, string>
   color: Record<string, string>
   text: Record<string, TextStyle>
   radius: Record<string, number>
@@ -52,7 +53,10 @@ export function readTokens(css: string): Tokens {
     if (/^radius-(xs|sm|md|lg)$/.test(name))
       radius[name.slice(7)] = parseFloat(value)
   }
-  return { color, text, radius }
+  const light: Tokens['light'] = {}
+  for (const [name, value] of base)
+    if (name.startsWith('color-')) light[name.slice(6)] = value
+  return { light, color, text, radius }
 }
 
 const GENERATED =

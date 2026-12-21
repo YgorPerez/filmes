@@ -13,6 +13,28 @@ import { buttonClass } from './ds/button-class'
 
 type Rows = Edit[] | null | undefined
 
+function guardLogout(
+  person: string,
+  signal: AbortSignal,
+  refresh: () => void,
+  setLogout: (form: HTMLFormElement) => void,
+) {
+  const leaving = (event: SubmitEvent) => {
+    const form = event.target
+    if (
+      form instanceof HTMLFormElement &&
+      new URL(form.action).pathname === '/auth/logout' &&
+      hasPendingEdits(person)
+    ) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      refresh()
+      setLogout(form)
+    }
+  }
+  window.addEventListener('submit', leaving, { capture: true, signal })
+}
+
 function watchEdits(
   person: string,
   client: ReturnType<typeof useQueryClient>,
@@ -58,20 +80,7 @@ function watchEdits(
   document.addEventListener('visibilitychange', refresh, { signal })
   window.addEventListener('online', reconnect, { signal })
   window.addEventListener('focus', reconnect, { signal })
-  const leaving = (event: SubmitEvent) => {
-    const form = event.target
-    if (
-      form instanceof HTMLFormElement &&
-      new URL(form.action).pathname === '/auth/logout' &&
-      hasPendingEdits(person)
-    ) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      refresh()
-      setLogout(form)
-    }
-  }
-  window.addEventListener('submit', leaving, { capture: true, signal })
+  guardLogout(person, signal, refresh, setLogout)
   const stop = subscribeEdits(refresh)
   return () => {
     revision++
@@ -83,6 +92,11 @@ function watchEdits(
 export function PendingEdits({ person }: { person: string }) {
   return <AuthorEdits key={person} person={person} />
 }
+async function resend(edit: Edit) {
+  const result = await retryEdit(edit)
+  if (result.to && !result.pending) location.assign(result.to)
+}
+
 function AuthorEdits({ person }: { person: string }) {
   const client = useQueryClient()
   const [rows, setRows] = useState<Rows>([])
@@ -103,8 +117,7 @@ function AuthorEdits({ person }: { person: string }) {
   async function apply(send: boolean, one?: Edit) {
     if (!send) await discardEdit(person, one?.id, one?.conflict)
     else if (one) {
-      const result = await retryEdit(one)
-      if (result.to && !result.pending) location.assign(result.to)
+      await resend(one)
     } else {
       await syncEdits(person, client).catch(() => undefined)
       if (hasPendingEdits(person))
@@ -134,6 +147,40 @@ function AuthorEdits({ person }: { person: string }) {
     />
   )
 }
+function EditRow({
+  row,
+  busy,
+  resolve,
+}: {
+  row: Edit
+  busy: boolean
+  resolve: (send: boolean, one?: Edit) => Promise<void>
+}) {
+  const button = buttonClass({ variant: 'secondary' })
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span>{editLabel(row)}</span>
+      {row.conflict && (
+        <span>No servidor · {row.current}. Substituir pela sua alteração?</span>
+      )}
+      <button
+        className={button}
+        disabled={busy}
+        onClick={() => void resolve(true, row)}
+      >
+        {row.conflict ? 'Usar minha alteração' : 'Enviar alteração'}
+      </button>
+      <button
+        className={button}
+        disabled={busy}
+        onClick={() => void resolve(false, row)}
+      >
+        {row.conflict ? 'Manter a do servidor' : 'Descartar'}
+      </button>
+    </div>
+  )
+}
+
 function EditChoices({
   rows,
   busy,
@@ -163,28 +210,7 @@ function EditChoices({
         </p>
       )}
       {rows?.map((row) => (
-        <div key={row.id} className="flex flex-wrap items-center gap-2">
-          <span>{editLabel(row)}</span>
-          {row.conflict && (
-            <span>
-              No servidor · {row.current}. Substituir pela sua alteração?
-            </span>
-          )}
-          <button
-            className={button}
-            disabled={busy}
-            onClick={() => void resolve(true, row)}
-          >
-            {row.conflict ? 'Usar minha alteração' : 'Enviar alteração'}
-          </button>
-          <button
-            className={button}
-            disabled={busy}
-            onClick={() => void resolve(false, row)}
-          >
-            {row.conflict ? 'Manter a do servidor' : 'Descartar'}
-          </button>
-        </div>
+        <EditRow key={row.id} row={row} busy={busy} resolve={resolve} />
       ))}
       {logout && (
         <div className="flex flex-wrap gap-2">

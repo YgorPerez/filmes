@@ -986,19 +986,25 @@ test('a lost create response reopens the same private list and a stale delete sh
   )
 })
 
-test('automatic delivery keeps the verified author and receipt through expiry and a lost acknowledgement', async () => {
-  const { ask, bearer } = await signedIn(useFixture())
-  const disk = new Map<string, unknown[]>()
-  const delivered: string[] = []
-  let reader = 'bruno'
-  let token = 'expired'
-  let lose = true
+function historyTotal({ ask, bearer }: Awaited<ReturnType<typeof signedIn>>) {
   const total = async () =>
     (
       (await (await ask('historico', bearer('phone'))).json()) as {
         total: number
       }
     ).total
+  return total
+}
+
+test('automatic delivery keeps the verified author and receipt through expiry and a lost acknowledgement', async () => {
+  const device = await signedIn(useFixture())
+  const { ask, bearer } = device
+  const disk = new Map<string, unknown[]>()
+  const delivered: string[] = []
+  let reader = 'bruno'
+  let token = 'expired'
+  let lose = true
+  const total = historyTotal(device)
   const before = await total()
   const connect = () =>
     personalClient(async (_, body) => {
@@ -1356,6 +1362,39 @@ test('the author can recover a changed Lista removed on another device without r
   expect(await open(id, 'otherDevice')).toEqual(list)
 })
 
+function sendPackage(
+  device: Awaited<ReturnType<typeof signedIn>>,
+  action: string,
+  extra: Record<string, string> = {},
+  confirmation = 'otherDevice',
+) {
+  return device.ask('pacote', {
+    method: 'POST',
+    headers: {
+      ...device.bearer('phone').headers,
+      'X-Finder-Confirmation': confirmation,
+    },
+    body: JSON.stringify({ action, person: 'bruno', ...extra }),
+  })
+}
+
+function packageUpload(target: Awaited<ReturnType<typeof signedIn>>) {
+  const upload = async (encoded: string) => {
+    const form = new FormData()
+    form.set('metadata', JSON.stringify({ action: 'preview', person: 'bruno' }))
+    form.set('file', new Blob([Buffer.from(encoded, 'base64')]), 'conta.zip')
+    return target.ask('pacote', {
+      method: 'POST',
+      headers: {
+        ...target.bearer('phone').headers,
+        'X-Finder-Confirmation': 'otherDevice',
+      },
+      body: form,
+    })
+  }
+  return upload
+}
+
 test('Conta ZIP requires independent confirmation, previews and restores her history once', async () => {
   const source = await signedIn(useFixture())
   const target = await signedIn(useFixture())
@@ -1371,20 +1410,7 @@ test('Conta ZIP requires independent confirmation, previews and restores her his
     { owner: 'bruno', account: source.account },
   )
   expect(save.exitCode).toBe(0)
-  const send = (
-    device: typeof source,
-    action: string,
-    extra: Record<string, string> = {},
-    confirmation = 'otherDevice',
-  ) =>
-    device.ask('pacote', {
-      method: 'POST',
-      headers: {
-        ...device.bearer('phone').headers,
-        'X-Finder-Confirmation': confirmation,
-      },
-      body: JSON.stringify({ action, person: 'bruno', ...extra }),
-    })
+  const send = sendPackage
   expect((await send(source, 'backup', {}, 'phone')).status).toBe(403)
   for (const token of ['stale', 'refreshed'])
     expect((await send(source, 'backup', {}, token)).status).toBe(403)
@@ -1397,19 +1423,7 @@ test('Conta ZIP requires independent confirmation, previews and restores her his
   const before = await historyPage()
   expect(before).not.toContain('Cópia sintética.')
   expect((await send(target, 'preview', { content: 'YWJj' })).status).toBe(400)
-  const upload = async (encoded: string) => {
-    const form = new FormData()
-    form.set('metadata', JSON.stringify({ action: 'preview', person: 'bruno' }))
-    form.set('file', new Blob([Buffer.from(encoded, 'base64')]), 'conta.zip')
-    return target.ask('pacote', {
-      method: 'POST',
-      headers: {
-        ...target.bearer('phone').headers,
-        'X-Finder-Confirmation': 'otherDevice',
-      },
-      body: form,
-    })
-  }
+  const upload = packageUpload(target)
   expect((await upload('YWJj')).status).toBe(400)
   const preview = async () => {
     return (await upload(content)).json() as Promise<{ token: string }>
@@ -1432,6 +1446,21 @@ test('Conta ZIP requires independent confirmation, previews and restores her his
   expect(await historyPage()).toContain('Cópia sintética.')
   expect((await send(target, 'restore', { token })).status).toBe(409)
 })
+
+async function rejectInvalidChanges(
+  ask: Parameters<typeof act>[0],
+  item: { person: string; id: string },
+) {
+  for (const change of [
+    { action: 'search', query: 'x'.repeat(201) },
+    { action: 'resolve', film: '9012601' },
+    { action: 'resolve', film: 'tt9012601', id: 'unknown' },
+  ]) {
+    expect((await act(ask, 'importar', { ...item, ...change })).status).toBe(
+      400,
+    )
+  }
+}
 
 test('Finder previews a Netflix file for its owner without changing history (#2372)', async () => {
   const { ask, bearer } = await signedIn(useFixture())
@@ -1464,15 +1493,7 @@ test('Finder previews a Netflix file for its owner without changing history (#23
   expect(applied.status).toBe(200)
   const { queue } = (await applied.json()) as { queue: { id: string }[] }
   const item = { person: 'bruno', id: queue[0]!.id }
-  for (const change of [
-    { action: 'search', query: 'x'.repeat(201) },
-    { action: 'resolve', film: '9012601' },
-    { action: 'resolve', film: 'tt9012601', id: 'unknown' },
-  ]) {
-    expect((await act(ask, 'importar', { ...item, ...change })).status).toBe(
-      400,
-    )
-  }
+  await rejectInvalidChanges(ask, item)
   const choices = await act(ask, 'importar', {
     ...item,
     action: 'search',

@@ -6,6 +6,7 @@ import type { personalClient, ShowProgress } from './personal'
 /** Personal history belongs to the signed-in account even when the playback group changes. */
 export function useShowProgress(
   show: string,
+  chooser: string,
   account: ReturnType<typeof personalClient> | undefined,
 ) {
   const latest = useRef(0)
@@ -19,11 +20,12 @@ export function useShowProgress(
     const refresh = async () => {
       const version = ++latest.current
       try {
-        const page = (await account.signedIn())
-          ? await account.showProgress(show)
-          : undefined
+        const page =
+          (await account.reader()) === chooser
+            ? await account.showProgress(show)
+            : undefined
         if (!lifetime.signal.aborted && version === latest.current) {
-          setProgress(page)
+          setProgress(page?.person === chooser ? page : undefined)
           setFailed(false)
         }
       } catch {
@@ -43,7 +45,7 @@ export function useShowProgress(
       lifetime.abort()
       listener.remove()
     }
-  }, [account, show])
+  }, [account, chooser, show])
   async function change(episode: string) {
     if (!account || !progress || busy) return
     setBusy(true)
@@ -71,7 +73,7 @@ export function useShowProgress(
       if (!account) return
       void account.showProgress(show).then(
         (page) => {
-          setProgress(page)
+          setProgress(page?.person === chooser ? page : undefined)
           setFailed(false)
         },
         () => setFailed(true),

@@ -1,6 +1,7 @@
 import optionsContract from './download-options.json' with { type: 'json' }
 import { EstimateBar } from './estimate-bar'
 import { useEffect, useState } from 'react'
+import { useColors } from './palette'
 import { theme } from './theme'
 import { Platform, Modal, ScrollView, Text, View, Switch } from 'react-native'
 import { libraryGroups } from './client'
@@ -105,6 +106,7 @@ export function Library({
   retry: (id: string) => Promise<void>
   play: (id: string) => void
 }) {
+  const color = useColors()
   const [error, fail] = useState('')
   function action(film: Download, text: string, run: () => Promise<unknown>) {
     return (
@@ -152,7 +154,7 @@ export function Library({
                 <Text
                   accessibilityLiveRegion="polite"
                   className={body}
-                  style={failed ? { color: theme.color.error } : undefined}
+                  style={{ color: failed ? color.error : color.markInk }}
                 >
                   {!progress
                     ? 'Baixado · Disponível sem internet'

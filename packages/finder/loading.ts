@@ -1,12 +1,19 @@
+import type { Destination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
 
 // The app's shell while a page opens (#2148): the header and the tabs of her
 // last shelves stay, and only the content area shows the page's skeleton.
 
 /** A tab of the phone's bar and the TV's rail. */
-export type Tab = 'today' | 'explore' | 'download' | 'you'
+export type Tab = Destination | 'download'
 
-type Screen = { kind: string; search?: unknown; tab?: Tab; shell?: unknown }
+type Screen = {
+  switching?: boolean
+  kind: string
+  search?: unknown
+  tab?: Tab
+  shell?: unknown
+}
 
 /** The page on its way, in place of the content. */
 export type Opening = {
@@ -14,6 +21,7 @@ export type Opening = {
   shape: PageShape
   /** Her shelves are on their way: a refused token sends her to the login. */
   shelves: boolean
+  switching?: boolean
   tab?: Tab
   /** At a cold launch, her shell once the phone knows whose Início is on
    * its way (#2170). */
@@ -21,6 +29,9 @@ export type Opening = {
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
+  sessions: 'sessions',
+  session: 'sessions',
+  friends: 'friends',
   downloads: 'download',
   library: 'download',
   unlock: 'download',
@@ -47,6 +58,7 @@ export function shellAfter<S extends Screen>(
   screen: S,
 ): S | undefined {
   if (screen.kind === 'shelf') return screen
+  if (screen.kind === 'start' && screen.switching) return undefined
   if (screen.kind === 'start' && screen.shell) return screen.shell as S
   if (['profiles', 'login', 'pair'].includes(screen.kind)) return undefined
   return shell
@@ -72,16 +84,17 @@ export function shellChrome({
 export function opening(
   current: Screen,
   {
+    switching = false,
     shelves = false,
     shape,
     tab,
-  }: { shelves?: boolean; shape?: PageShape; tab?: Tab },
+  }: { switching?: boolean; shelves?: boolean; shape?: PageShape; tab?: Tab },
 ): Opening {
   return {
     kind: 'start',
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
-    tab: tab ?? screenTab(current),
+    ...(switching ? { switching } : { tab: tab ?? screenTab(current) }),
   }
 }
 

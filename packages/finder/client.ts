@@ -112,6 +112,7 @@ export type ShelfData = {
   /** The home's rows as the server ordered them, with their slugs, and in
    * a group its recommendation (#1953). */
   home?: {
+    invite?: boolean
     shelves: readonly { slug?: string; title: string; films: readonly Film[] }[]
     group?: readonly Film[]
   }
@@ -122,6 +123,12 @@ export type ShelfData = {
   title: string
   films: readonly Film[]
   unfinished?: readonly (Film & { position: number; episode?: Episode })[]
+}
+
+/** The phone uses the chooser as the primary viewer for discovery and playback. */
+export function chooseViewer(viewers: Profile[], chooser: Profile) {
+  if (chooser.locked || !viewers.includes(chooser)) return viewers
+  return [chooser, ...viewers.filter((p) => p.person !== chooser.person)]
 }
 
 export function discoveryViewers(
@@ -545,11 +552,13 @@ export function finderClient(request: Request) {
           (page) => page.profile.handle,
           () => undefined,
         )
-        if (
-          !self ||
-          !screen.profiles.some((profile) => profile.person === self)
+        if (!self) return screen
+        const member = screen.profiles.find(
+          (profile) => profile.person === self,
         )
-          return screen
+        if (!member) return screen
+        // A live Conta identifies the viewer, but never unlocks the Casa profile.
+        if (member.locked) return { ...screen, pinProfile: member }
         const last = { people: [self], chooser: self }
         return { ...screen, last, start: launchViewers(screen.profiles, last) }
       } catch (error) {
@@ -761,10 +770,11 @@ export function finderClient(request: Request) {
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */
     async shelf(person: string, attendees?: readonly string[]) {
-      const { shelves, unfinished } = (await request('prateleiras', {
+      const { shelves, unfinished, invite } = (await request('prateleiras', {
         person,
         ...(attendees && { attendees }),
       })) as {
+        invite?: boolean
         shelves: ShelfData[]
         unfinished?: ShelfData['unfinished']
       }
@@ -773,14 +783,14 @@ export function finderClient(request: Request) {
       const rows = shelves.filter(
         (row) => row !== shelf && row !== series && row.films.length,
       )
-      if (!shelf && !unfinished?.length) return null
+      if (!shelf && !unfinished?.length && !invite) return null
       return {
         ...(rows.length && { rows }),
         title: shelf?.title ?? '',
         films: shelf?.films ?? [],
         ...(series && series !== shelf && { series: series.films }),
         ...(unfinished && { unfinished }),
-        home: { shelves },
+        home: { shelves, ...(invite && { invite }) },
       }
     },
   }

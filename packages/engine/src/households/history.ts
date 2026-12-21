@@ -40,7 +40,7 @@ import {
   replaceItem,
   type Person,
 } from '../people/Person.ts'
-import { readPeople, savePerson } from '../people/people.ts'
+import { readPeople, resolvePerson, savePerson } from '../people/people.ts'
 import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
@@ -908,18 +908,11 @@ const suggestedShows = Effect.fnUntraced(function* (
 /** Her rows, or in a group's home the chooser's (`person`) with the
  * group's `attendees`: the youngest child among them sets the limit, so a
  * row never shows what the group may not play (#1957). */
-const memberShelves = Effect.fnUntraced(function* (
-  h: Household,
-  members: readonly Person[],
-  person: string,
-  available?: Availability,
-  attendees: ReadonlyArray<string> = [person],
+const viewerSections = Effect.fnUntraced(function* (
+  viewer: Person,
+  attendees: readonly string[],
 ) {
-  const viewer = members.find((p) => p.slug === person)
-  if (!viewer) return yield* invalid()
-  const slugs = new Set(members.map((p) => p.slug))
-  if (!attendees.includes(person) || attendees.some((a) => !slugs.has(a)))
-    return yield* invalid()
+  const person = viewer.slug
   // A child's shelves keep only what her age allows (#1957).
   const limit =
     attendees.length > 1
@@ -927,9 +920,7 @@ const memberShelves = Effect.fnUntraced(function* (
       : profileLimit(viewer, yield* requestToday)
   const result = yield* timedPart(
     'finderFilms',
-    limit
-      ? allowedShelves({ person }, (ids) => allowedTitles(ids, limit.maxRating))
-      : shelves({ person }),
+    limit ? allowedShelves({ person }, limit) : shelves({ person }),
   )
   const rows = result.shelves.map(({ slug, title, films }) => ({
     slug,
@@ -944,6 +935,38 @@ const memberShelves = Effect.fnUntraced(function* (
     'finderSections',
     homeSections(rows, films, limit?.maxRating),
   )
+  return { sections, pages: result.shelves }
+})
+
+/** The same eligible rows as the Casa, plus the page totals the site needs. */
+export const accountShelves = Effect.fnUntraced(function* (person: string) {
+  const viewer = yield* resolvePerson(person)
+  const { sections, pages } = yield* viewerSections(viewer, [viewer.slug])
+  return sections.map((row) => {
+    const page = pages.find((p) => p.slug === row.slug)
+    return {
+      ...row,
+      key:
+        page?.key ??
+        (row.slug === 'series' ? ('series' as const) : ('releases' as const)),
+      total: page?.total ?? row.films.length,
+    }
+  })
+})
+
+const memberShelves = Effect.fnUntraced(function* (
+  h: Household,
+  members: readonly Person[],
+  person: string,
+  available?: Availability,
+  attendees: ReadonlyArray<string> = [person],
+) {
+  const viewer = members.find((p) => p.slug === person)
+  if (!viewer) return yield* invalid()
+  const slugs = new Set(members.map((p) => p.slug))
+  if (!attendees.includes(person) || attendees.some((a) => !slugs.has(a)))
+    return yield* invalid()
+  const { sections } = yield* viewerSections(viewer, attendees)
   const progress = yield* timedPart(
     'finderProgress',
     finderProgress(viewer, h.slug, available, attendees),

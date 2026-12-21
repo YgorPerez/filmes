@@ -92,7 +92,7 @@ export function ProfileSettings({
             <Row
               key={field}
               title={title}
-              value={optionLabel(options, playback[field])}
+              value={optionLabel(options, playback[field] ?? 'system')}
             />
           ))}
           {PLAYBACK_SWITCHES.map(([field, title]) => (
@@ -229,6 +229,14 @@ function BrowserQuality() {
   )
 }
 
+async function resetBrowserCache(kind: 'art' | 'video', limit?: number) {
+  if (limit !== undefined) {
+    const settings = await caches.open(`finder-${kind}-settings`)
+    await settings.put(`/__finder_${kind}_limit`, new Response(String(limit)))
+  }
+  await caches.delete(`finder-${kind}-v1`)
+}
+
 function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
   const video = kind === 'video'
   const title = video ? 'Cache de vídeo' : 'Cache de capas'
@@ -236,14 +244,7 @@ function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
   const [notice, setNotice] = useState('')
   async function update(limit?: number) {
     try {
-      if (limit !== undefined) {
-        const settings = await caches.open(`finder-${kind}-settings`)
-        await settings.put(
-          `/__finder_${kind}_limit`,
-          new Response(String(limit)),
-        )
-      }
-      await caches.delete(`finder-${kind}-v1`)
+      await resetBrowserCache(kind, limit)
       if (limit === undefined)
         setNotice(
           video

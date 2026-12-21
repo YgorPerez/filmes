@@ -2,9 +2,41 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
-import { seenStamp, type CardPrediction, type SeenMark } from './title-card.ts'
+import { heroAction } from './title-facts.ts'
+import { cardInfo, type CardProgress } from './title-card.ts'
+export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
 
 export { homeLink } from './home-link.ts'
+
+// Keep the detail open, but discard every row and pending response from the old group.
+// Prefetch now. Deliver failures through the usual Home error and retry path.
+export function groupShelf<P, Result>(
+  viewers: P[],
+  load: (viewers: P[], chooser: P) => Promise<Result>,
+) {
+  const chooser = viewers[0]
+  const read = () => load(viewers, chooser)
+  const ready = read().then(
+    (result) => () => result,
+    (error: unknown) => () => {
+      throw error
+    },
+  )
+  let first = true
+  return {
+    viewers,
+    chooser,
+    shelf: { title: '', films: [] },
+    search: undefined,
+    recovery: undefined,
+    failedShelves: false,
+    pending: async () => {
+      if (!first) return read()
+      first = false
+      return (await ready)()
+    },
+  }
+}
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
 export function returnToShelf<T extends { kind: 'shelf' }>(screen: T) {
@@ -42,65 +74,20 @@ function rank(slug: string | undefined) {
   return at < 0 ? ORDER.indexOf('*') : at
 }
 
-export const GROUP_TITLE = 'Para você'
+export function orderedShelves<S extends { slug?: string }>(
+  shelves: readonly S[],
+) {
+  return [...shelves].sort((a, b) => rank(a.slug) - rank(b.slug))
+}
+
+export const START_TASTE = {
+  title: 'Para começar',
+  text: 'Abra um filme que já viu e dê uma nota para ajudar o Finder a conhecer seu gosto.',
+  dismiss: 'Agora não',
+}
+
+export const GROUP_TITLE = 'Para vocês'
 export const CONTINUE_TITLE = 'Continuar assistindo'
-
-/** Where the viewing profile stopped a title (#1973): the position and the
- * length of what she played, in ms, and whether she took it out of
- * Continuar assistindo. A series carries the episode to watch. */
-export type CardProgress = {
-  position?: number
-  lengthMs?: number
-  dismissed?: boolean
-  episode?: { code: string; episode?: string } | null
-  runtimeMinutes?: number | null
-  /** The card view model's facts (`TitleCard`, #2151). */
-  predicted?: CardPrediction | null
-  imdbRating?: number | null
-  seen?: SeenMark | null
-  /** How much of it she played, 0 to 1, where no position came. */
-  progress?: number
-  year?: number | null
-}
-
-/** What a title card says: the year, the previsto and the IMDb rating
- * (#2170), how much of it she saw (0 to 100) and whether it belongs in Continuar assistindo, between 3%
- * and 95% for a film (past 95% are the credits) and any episode to watch. */
-export function cardInfo(film: CardProgress) {
-  const duration = film.lengthMs || (film.runtimeMinutes ?? 0) * 60000
-  const percent =
-    film.position === undefined || !duration
-      ? (film.progress ?? 0) * 100
-      : Math.min(100, (film.position * 100) / duration)
-  const detail = [
-    film.year,
-    film.predicted != null && 'previsto ' + decimalText(film.predicted.value),
-    film.imdbRating != null && 'IMDb ' + decimalText(film.imdbRating),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const continuing =
-    !film.dismissed && (!!film.episode || (percent >= 3 && percent <= 95))
-  return { detail, percent, continuing }
-}
-
-/** "7,4": one decimal with a comma, as pt-BR writes it (#2101). */
-export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
-
-/** What a title card says to a screen reader: "Título (ano)", as the rest
- * of the app names a film, then her Já vi, the episode to watch and how
- * much of it she saw. */
-export function cardLabel(film: CardProgress & { title: string }) {
-  const { percent } = cardInfo(film)
-  return [
-    film.year ? `${film.title} (${film.year})` : film.title,
-    film.seen != null && seenStamp(film.seen),
-    film.episode?.code,
-    percent > 0 && 'visto ' + Math.round(percent) + '%',
-  ]
-    .filter(Boolean)
-    .join(', ')
-}
 
 export function withProgress<F extends { id: string }>(
   film: F,
@@ -127,24 +114,28 @@ export function homeRows<F extends { id: string } & CardProgress>({
   shelves,
   unfinished = [],
   group,
+  chooser,
 }: {
   shelves: readonly HomeShelf<F>[]
   unfinished?: readonly F[]
+  chooser?: string
   group?: readonly F[]
 }): HomeRow<F>[] {
   // Array#sort is stable: rows of one rank keep the server's order.
-  const sorted = [...shelves].sort((a, b) => rank(a.slug) - rank(b.slug))
+  const sorted = orderedShelves(shelves)
   const own = sorted.filter((shelf) => !group || shelf.slug !== 'para-voce')
+  const personal = (title: string) =>
+    group && chooser ? title + ' · ' + chooser : title
   const rows: HomeRow<F>[] = [
     {
       key: 'continuar',
-      title: CONTINUE_TITLE,
+      title: personal(CONTINUE_TITLE),
       films: unfinished.filter((f) => cardInfo(f).continuing),
     },
     ...(group ? [{ key: 'grupo', title: GROUP_TITLE, films: group }] : []),
     ...own.map((shelf, index) => ({
       key: shelf.slug ?? 'row-' + index,
-      title: shelf.slug === 'para-voce' ? GROUP_TITLE : shelf.title,
+      title: personal(shelf.title),
       films: shelf.films,
     })),
   ]
@@ -158,12 +149,35 @@ export function homeRows<F extends { id: string } & CardProgress>({
 
 /** The hero: the first of Para você (the group's, in a group), else the
  * first title the home has, else none. */
-export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
+export function heroRow<F>(rows: readonly HomeRow<F>[]) {
   const lead = rows.find(
     (row) => row.key === 'grupo' || row.key === 'para-voce',
   )
-  return (lead ?? rows.find((row) => row.key !== 'continuar') ?? rows[0])
-    ?.films[0]
+  return lead ?? rows.find((row) => row.key !== 'continuar') ?? rows[0]
+}
+
+export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
+  return heroRow(rows)?.films[0]
+}
+
+export function homeFeature<F>(
+  rows: readonly HomeRow<F>[],
+  attendees?: readonly string[],
+) {
+  if (attendees?.length)
+    return {
+      kind: 'session' as const,
+      title: 'Sessão em andamento',
+      attendees:
+        attendees.length === 1
+          ? attendees[0]!
+          : attendees.slice(0, -1).join(', ') + ' e ' + attendees.at(-1),
+      action: 'Continuar sessão',
+    }
+  const lead = heroRow(rows)
+  const film = lead?.films[0]
+  if (lead && film)
+    return { kind: 'recommendation' as const, title: lead.title, film }
 }
 
 export type TrailerDevice = {
@@ -232,4 +246,17 @@ export function focusRow<F extends { id: string }>(
     rows.find(contains) ??
     rows[0]
   )
+}
+
+/** Progress can appear on several shelves. Only Continue makes playback primary. */
+export function cardActions(
+  film: CardProgress & { kind?: string | null },
+  row: string,
+) {
+  const action = heroAction(film)
+  return {
+    primary: row === 'continuar' && action.resume ? 'play' : 'details',
+    play: action.playsAtOnce ? action.label : null,
+    details: 'Ver detalhes',
+  } as const
 }

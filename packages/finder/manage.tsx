@@ -1,5 +1,6 @@
 import { FileTransfer } from './file-transfer'
 import { AccountZip } from './account-zip'
+import type { ThemePreference } from './viewer-theme'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
@@ -34,6 +35,7 @@ import type { PersonalClient, PersonalPairing } from './personal'
 
 type Command = Record<string, unknown>
 type Props = {
+  onTheme: (person: string, value: ThemePreference) => void
   account: PersonalClient
   television: boolean
   id: string
@@ -74,6 +76,7 @@ function site({ label: title, url }: { label: string; url: string }) {
 }
 
 export function Manage({
+  onTheme,
   account,
   id,
   code,
@@ -143,6 +146,8 @@ export function Manage({
               : 'Alteração salva.',
       )
       setDeadline(() => Date.now() + 300_000)
+      if ('playback' in next && next.saved && command.action === 'playback')
+        onTheme(next.person, next.playback.theme ?? 'system')
       setData(next)
       const page = ++pages.current
       if (!('person' in next)) void showStatus(page)

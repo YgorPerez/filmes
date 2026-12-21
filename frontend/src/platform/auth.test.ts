@@ -12,6 +12,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import {
   mkdirSync,
   renameSync,
+  symlinkSync,
   cpSync,
   existsSync,
   mkdtempSync,
@@ -45,6 +46,7 @@ import {
 } from './owners'
 import { connections, disconnect } from './connections'
 import {
+  closeAuthDatabases,
   openAuthDatabase,
   tokenHash,
   requestAccount,
@@ -264,7 +266,7 @@ describe('auth', () => {
     }
   }
 
-  describe('the Google login', () => {
+  describe('sensitive actions', () => {
     it('confirms only the original account and returns to the affected PIN without replaying a write', async () => {
       let now = 1000
       const {
@@ -315,6 +317,9 @@ describe('auth', () => {
       expect(auth.confirmed(request, 'conta:bruno')).toBe(false)
       expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
     })
+  })
+
+  describe('the Google login', () => {
     it('sends the browser to Google with PKCE, for the email and the name', async () => {
       const { request } = setup()
       const response = (await request('/auth/google'))!
@@ -802,9 +807,14 @@ describe('auth', () => {
 
   it('drops cached sessions when a new database replaces the file', async () => {
     const { databasePath, login, session, owner } = setup()
+    const directory = dirname(databasePath)
+    // Windows locks the open SQLite file. Move its junction while keeping the cached handle alive.
+    if (process.platform === 'win32') {
+      renameSync(directory, directory + '-original')
+      symlinkSync(directory + '-original', directory, 'junction')
+    }
     const cookie = session((await login())!)
     expect((await owner(cookie))?.person).toBe('bruno')
-    const directory = dirname(databasePath)
     renameSync(directory, directory + '-old')
     mkdirSync(directory)
     expect(await owner(cookie)).toBeNull()
@@ -844,6 +854,7 @@ describe('owners', () => {
   }
 
   async function claimSetup(fixture: Fixture) {
+    onTestFinished(closeAuthDatabases)
     const base = makeEngine(fixture.vars)
     onTestFinished(() => base.dispose())
     const database = join(fixture.root, 'auth.sqlite')

@@ -1,3 +1,4 @@
+import { ownerQuery } from '#/content/owner'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { YOU_BACK } from '#/ui/dates'
@@ -19,9 +20,10 @@ import { useHydrated } from '#/ui/post-form'
 import { DeviceSettings, HouseholdSettings } from '#/ui/finder-settings'
 import { SubtitleLanguages } from '#/ui/subtitle-languages'
 import {
-  SETTINGS,
   LANGUAGES,
   PREFERRED_AUDIO,
+  SETTINGS,
+  THEME_OPTIONS,
   PLAYBACK_QUALITIES,
 } from '@filmes/finder/settings'
 import { SubtitleAppearanceFields } from '#/ui/subtitle-appearance-fields'
@@ -51,6 +53,11 @@ export const Route = createFileRoute('/_owner/reproducao')({
   pendingComponent: pendingShape('person'),
 })
 
+const options = (list: typeof LANGUAGES) =>
+  list.map(([value, label]) => ({ value, label }))
+const AUDIO_OPTIONS = options(PREFERRED_AUDIO)
+const LANGUAGE_OPTIONS = options(LANGUAGES)
+
 function AudioProfileRoute() {
   const { pessoa, feito, erro } = Route.useSearch()
   return (
@@ -62,11 +69,6 @@ function AudioProfileRoute() {
     />
   )
 }
-
-const options = (list: typeof LANGUAGES) =>
-  list.map(([value, label]) => ({ value, label }))
-const AUDIO_OPTIONS = options(PREFERRED_AUDIO)
-const LANGUAGE_OPTIONS = options(LANGUAGES)
 
 /** The page when her preferences could not be read. */
 function Unreadable({ title, back }: ReturnType<typeof headOf>) {
@@ -81,6 +83,13 @@ function Unreadable({ title, back }: ReturnType<typeof headOf>) {
       </Alert>
     </Screen>
   )
+}
+
+async function submitPreference(avatar: boolean, fields: FormData) {
+  const result = avatar
+    ? await avatarSubmit(AVATAR_ACTION, fields)
+    : await audioProfileSubmit(AUDIO_PROFILE_ACTION, fields)
+  return result.to?.endsWith(avatar ? '?feito=avatar' : '?feito=salvo')
 }
 
 /** Capture after React has written the ordered languages and preset fields.
@@ -103,17 +112,18 @@ function usePreferenceSave(avatar: boolean) {
     pending.current = (pending.current ?? Promise.resolve()).then(async () => {
       if (revision !== latest.current) return
       try {
-        const result = avatar
-          ? await avatarSubmit(AVATAR_ACTION, fields)
-          : await audioProfileSubmit(AUDIO_PROFILE_ACTION, fields)
-        if (!result.to?.endsWith(avatar ? '?feito=avatar' : '?feito=salvo')) {
+        if (!(await submitPreference(avatar, fields))) {
           if (revision === latest.current) setStatus('failed')
           return
         }
         router.clearCache()
+        router.options.context.queryClient.removeQueries({
+          queryKey: ownerQuery.queryKey,
+        })
         void router.options.context.queryClient.invalidateQueries({
           refetchType: 'none',
         })
+        if (revision === latest.current) await router.invalidate({ sync: true })
         if (revision === latest.current) setStatus('saved')
       } catch {
         if (revision === latest.current) setStatus('failed')
@@ -169,6 +179,23 @@ function PreferencesForm({
   )
 }
 
+function VideoSection({ values }: { values: PlaybackProfile }) {
+  return (
+    <Section
+      id="video"
+      title="Vídeo"
+      lead="Esta preferência acompanha o perfil. Em Auto, vale a qualidade máxima de cada aparelho."
+    >
+      <SelectField
+        name="qualidade"
+        label="Qualidade"
+        options={PLAYBACK_QUALITIES}
+        defaultValue={String(values.maxResolution)}
+      />
+    </Section>
+  )
+}
+
 function PlaybackSettings({
   profile,
   other,
@@ -199,21 +226,17 @@ function PlaybackSettings({
       >
         {(changed) => (
           <>
+            <SelectField
+              name="tema"
+              label="Tema no celular e na web"
+              hint="Catálogo, títulos, player e TV ficam sempre no escuro."
+              options={options(THEME_OPTIONS)}
+              defaultValue={values.theme ?? 'system'}
+            />
             <AudioSection values={values} />
             <SubtitleSection values={values} changed={changed} />
             <AppearanceSection values={values} />
-            <Section
-              id="video"
-              title="Vídeo"
-              lead="Esta preferência acompanha o perfil. Em Auto, vale a qualidade máxima de cada aparelho."
-            >
-              <SelectField
-                name="qualidade"
-                label="Qualidade"
-                options={PLAYBACK_QUALITIES}
-                defaultValue={String(values.maxResolution)}
-              />
-            </Section>
+            <VideoSection values={values} />
             <EpisodeSection values={values} />
           </>
         )}
@@ -238,7 +261,7 @@ function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
     <Section
       id="avatar"
       title="Avatar"
-      lead="Aparece em “Quem está assistindo?” e no menu, no navegador, no celular e na TV."
+      lead="Aparece em “Quem vai assistir?” e no menu, no navegador, no celular e na TV."
     >
       {feito === 'avatar' && <PlainNotice>Avatar salvo.</PlainNotice>}
       <PreferencesForm
@@ -298,7 +321,7 @@ function AudioSection({ values }: { values: PlaybackProfile }) {
     <Section
       id="audio"
       title="Áudio"
-      lead="Com áudio original, o Finder mantém a faixa principal. Se você escolher um idioma, o Finder tenta o alternativo quando ele faltar."
+      lead="Se faltar o idioma preferido, o Finder tenta o alternativo. Áudio original mantém a faixa principal."
     >
       <SelectField
         name="audio-preferido"
@@ -327,7 +350,7 @@ function SubtitleSection({
     <Section
       id="legendas"
       title="Legendas"
-      lead="Escolha os idiomas, quando mostrá-las e como aparecem. O primeiro idioma que o filme tiver começa sozinho, e o player lista os seus idiomas primeiro."
+      lead="O primeiro idioma disponível começa sozinho. Seus idiomas aparecem primeiro no player."
     >
       <SubtitleLanguages
         onReorder={changed}
@@ -369,7 +392,7 @@ function AppearanceSection({ values }: { values: PlaybackProfile }) {
     <Section
       id="aparencia-da-legenda"
       title="Aparência da legenda"
-      lead="Vale no navegador, no celular e na TV. Também dá para mudar no player, em Opções."
+      lead="Também dá para mudar em Opções no player."
     >
       <SubtitleAppearanceFields initial={values} />
     </Section>
@@ -398,8 +421,14 @@ function PinSettings({ profile }: { profile: PlaybackProfileJson }) {
     <Section
       id="pin"
       title="PIN do perfil"
-      lead="No acesso compartilhado, o Finder pede quatro dígitos para abrir este perfil. Você pode trocar o PIN aqui."
+      lead={
+        profile.protected
+          ? 'Este perfil pede um PIN de quatro dígitos para abrir na Casa.'
+          : SETTINGS.withoutPin
+      }
     >
+      <p>{SETTINGS.pinAccess}</p>
+      {profile.protected && <p>{SETTINGS.withoutPin}</p>}
       {feito === 'pin' && <PlainNotice>PIN atualizado.</PlainNotice>}
       {feito === 'removido' && <PlainNotice>PIN removido.</PlainNotice>}
       <form

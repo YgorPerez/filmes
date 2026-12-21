@@ -769,7 +769,7 @@ export const spoken = (label: string, owner?: string): string => {
 
 export const SESSIONS = {
   /** The way back of a Hoje screen (#991). */
-  today: 'Hoje',
+  today: 'Início',
   unavailable: 'Não deu para abrir as Sessões. O erro ficou registrado.',
   films,
 

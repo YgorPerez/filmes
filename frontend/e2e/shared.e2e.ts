@@ -1,12 +1,14 @@
 import type { Page, TestInfo } from '@playwright/test'
 import {
   sessionRequestEditDraft,
+  childBirthYearSet,
   createHousehold,
   pairTv,
   setHouseholdLogin,
 } from '@filmes/engine'
 import {
   engineRun,
+  addPerson,
   expect,
   notice,
   snap,
@@ -82,7 +84,15 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
-  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(page.locator('ol').getByRole('listitem').first()).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Sessão em andamento' }),
+  ).toContainText('Bruno e Iara')
+  await expect(page.getByRole('region', { name: 'Para vocês' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveAttribute(
+    'href',
+    '/perfis',
+  )
   await snap(page, info, 'recommendations')
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
@@ -93,7 +103,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
@@ -101,7 +111,12 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
  * fixture's Casa do Bruno; any other test or project gets a Casa of its own
  * (`own` names it), since tests in this file run in parallel and each one
  * pairs a TV, changes the members and sets the login. */
-async function configureCasa(page: Page, info: TestInfo, own?: string) {
+async function configureCasa(
+  page: Page,
+  info: TestInfo,
+  own?: string,
+  companion = 'teo',
+) {
   const context = page.context()
   const key = own ? info.project.name + '-' + own : info.project.name
   const slug =
@@ -115,7 +130,7 @@ async function configureCasa(page: Page, info: TestInfo, own?: string) {
                   key === 'mobile'
                     ? 'Casa do Bruno no celular'
                     : 'Casa do Bruno, ' + key,
-                members: ['iara', 'teo'],
+                members: ['iara', companion],
               }),
               { owner: 'bruno' },
             ),
@@ -232,9 +247,6 @@ async function signInDevice(
 /** The Finder is the room with the lights down on a light device too, as
  * on the phone and the TV (#1949); the sign-in page before it is not. */
 async function expectDarkRoom(page: Page) {
-  await expect(
-    page.getByRole('heading', { name: 'Quem está assistindo?' }),
-  ).toHaveCSS('color', 'rgb(246, 239, 242)')
   await expect(page.locator('[data-theme="dark"]').first()).toHaveCSS(
     'background-color',
     'rgb(19, 12, 16)',
@@ -266,13 +278,12 @@ test(
     const enter = await openCasaLogin(page, info, identifier)
     await enter(password)
     await expect(
-      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+      page.getByRole('heading', { name: 'Quem vai assistir?' }),
     ).toBeVisible()
     await snap(page, info, 'profiles')
-    await expectDarkRoom(page)
     await checkProfileShelves(page, info)
     await expect(
-      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+      page.getByRole('heading', { name: 'Quem vai assistir?' }),
     ).toBeVisible()
     await checkGroupSelection(page, info)
     for (const selection of [
@@ -283,7 +294,7 @@ test(
     ]) {
       await page.goto('/perfis?pessoa=' + selection)
       await expect(
-        page.getByRole('heading', { name: 'Quem está assistindo?' }),
+        page.getByRole('heading', { name: 'Quem vai assistir?' }),
       ).toBeVisible()
     }
     await expectManagementDenied(page, setup)
@@ -326,6 +337,8 @@ async function openProfileMenu(page: Page) {
 /** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
 async function checkSettings(page: Page, info: TestInfo) {
   await page.goto('/perfis?pessoa=iara')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expectDarkRoom(page)
   const menu = page.getByRole('navigation', { name: 'Configurações' })
   await expect(menu).toBeHidden()
   await openProfileMenu(page)
@@ -337,6 +350,7 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(
     profile.getByRole('link', { name: 'Mudar com a minha Conta' }),
   ).toBeVisible()
+  await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-profile', profile)
   await openProfileMenu(page)
   await menu.getByRole('link', { name: 'Este aparelho' }).click()
@@ -346,6 +360,7 @@ async function checkSettings(page: Page, info: TestInfo) {
     device.getByText('Qualidade salva neste navegador.'),
   ).toBeVisible()
   await expect(device.getByText(/Administrar a Casa/)).toHaveCount(0)
+  await expect(device).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-device', device)
   await openProfileMenu(page)
   await menu.getByRole('link', { name: 'Minha Casa' }).click()
@@ -369,10 +384,24 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Prateleiras de Iara' }),
   ).toBeVisible()
-  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(page.locator('ol').getByRole('listitem').first()).toBeVisible()
   await expect(
     page.getByRole('heading', { name: 'Séries para você' }),
   ).toHaveCount(0)
+  const navigation = page.getByRole('navigation', { name: 'Principal' })
+  await expect(navigation.getByRole('link')).toHaveText([
+    'Início',
+    'Explorar',
+    'Você',
+  ])
+  await navigation.getByRole('link', { name: 'Explorar' }).click()
+  await expect(
+    navigation.getByRole('link', { name: 'Explorar' }),
+  ).toHaveAttribute('aria-current', 'page')
+  await page.goBack()
+  await expect(
+    navigation.getByRole('link', { name: 'Início' }),
+  ).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'shelves')
   await page.goto('/perfis')
   const iara = page.getByRole('link', { name: 'Iara', exact: true })
@@ -403,7 +432,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
   await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
   await snap(page, info, 'picker-restored')
   await page.getByRole('button', { name: 'Assistir sozinho' }).click()
@@ -411,14 +440,14 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
   await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar de perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
 }
 
 async function exploreTitles(page: Page, info: TestInfo) {
   const choose = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
   await page.getByRole('link', { name: 'Explorar' }).click()
-  const covers = page.getByRole('listitem').getByRole('link')
+  const covers = page.locator('ol').getByRole('link')
   await covers.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()
@@ -477,7 +506,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
 async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   const choose = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
-  const covers = page.getByRole('listitem').getByRole('link')
+  const covers = page.locator('ol').getByRole('link')
   if (info.project.name === 'mobile') {
     await page.goto('/perfis?pessoa=teo&explorar=ordem%3Dprevista')
     const pending = page.getByText(/Calculando suas Notas previstas/)
@@ -650,6 +679,103 @@ async function checkPersonalApproval(
   expect((await post('exit', refreshed.proof)).status()).toBe(200)
 }
 
+async function saveGroupProgress(
+  page: Page,
+  setup: Awaited<ReturnType<typeof configureCasa>>,
+) {
+  const login = await page.request.post('/api/tv/entrar', { data: setup })
+  const { deviceToken } = await login.json()
+  const headers = { authorization: 'Bearer ' + deviceToken }
+  for (const [person, position] of [
+    ['bruno', 1_200_000],
+    ['iara', 2_400_000],
+  ] as const) {
+    for (const film of ['tt9000101', 'tt9000401']) {
+      const saved = await page.request.post('/api/tv/posicao', {
+        headers,
+        data: {
+          person,
+          attendees: [person],
+          film,
+          position,
+          duration: 5_400_000,
+          revisions: [0],
+        },
+      })
+      expect(saved.status()).toBe(200)
+    }
+  }
+}
+
+test('changing who chooses keeps the child and edits only the active progress', async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000)
+  await addPerson('Lia')
+  const setup = await configureCasa(page, info, 'chooser', 'lia')
+  await engineRun((engine) =>
+    engine.run(childBirthYearSet({ person: 'lia', birthYear: 2013 }), {
+      owner: 'bruno',
+    }),
+  )
+  await saveGroupProgress(page, setup)
+  const enter = await openCasaLogin(page, info, setup.identifier)
+  await enter(setup.password)
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  for (const name of ['Bruno', 'Iara', /Lia.*Infantil/])
+    await page.getByRole('button', { name }).click()
+  const choose = page.getByRole('button', { name: 'Quem escolhe · Iara' })
+  await choose.click()
+  await expect(choose).toHaveAttribute('aria-pressed', 'true')
+  await snap(page, info, 'chooser')
+  await page.getByRole('button', { name: 'Continuar com 3 pessoas' }).click()
+  const row = page.getByRole('region', { name: 'Continuar assistindo · Iara' })
+  await expect(row).toBeVisible()
+  await page.reload()
+  await expect(
+    row.getByRole('link', { name: /^O Farol de Areia.*visto 44%/ }),
+  ).toBeVisible()
+  await expect(row.getByText('Fronteira')).toHaveCount(0)
+  await expect(
+    page.getByRole('region', { name: 'Sessão em andamento' }),
+  ).toContainText('Iara')
+  await snap(page, info, 'group-active')
+  const menu = row.getByRole('button', { name: 'Opções: O Farol de Areia' })
+  await reactHydrated(menu)
+  if (info.project.name === 'mobile') await menu.tap()
+  else await menu.click()
+  await expect(
+    page.getByRole('dialog', { name: 'O Farol de Areia' }),
+  ).toBeVisible()
+  await snap(page, info, 'chooser-actions')
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Ver detalhes' })
+    .click()
+  await expect(page.getByText('Quem escolhe · Iara')).toBeVisible()
+  const remove = page.getByRole('button', {
+    name: 'Remover de Continuar assistindo',
+  })
+  await reactHydrated(remove)
+  await snap(page, info, 'chooser-detail')
+  await remove.click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Sugestões para/ }),
+  ).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await page.goto('/perfis')
+  await expect(choose).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Quem escolhe · Bruno' }).click()
+  await page.getByRole('button', { name: 'Continuar com 3 pessoas' }).click()
+  const bruno = page.getByRole('region', {
+    name: 'Continuar assistindo · Bruno',
+  })
+  await expect(
+    bruno.getByRole('link', { name: /^O Farol de Areia.*visto 22%/ }),
+  ).toBeVisible()
+  await expect(bruno.getByText('Fronteira')).toHaveCount(0)
+})
+
 test('phone Conta and PIN links resume on their personal pages after login', async ({
   page,
   context,
@@ -712,12 +838,23 @@ test('Continuar assistindo is the first row of title cards: a tap resumes and Re
   })
   await expect(card).toBeVisible()
   await snap(page, info, 'continue-row')
+  const options = row.getByRole('button', { name: 'Opções: ' + first!.title })
+  await reactHydrated(options)
+  await options.focus()
+  const position = await options.boundingBox()
+  await options.press('Enter')
+  await expect(page.getByRole('dialog', { name: first!.title })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(options).toBeFocused()
+  expect(await options.boundingBox()).toEqual(position)
   const resolver = page.waitForRequest('**/api/casa/resolver')
   await card.click()
   expect((await resolver).postDataJSON()).toMatchObject({ film: first!.id })
   await page.goBack()
-  await row
-    .getByRole('link', { name: 'Detalhes e remover: ' + second!.title })
+  await row.getByRole('button', { name: 'Opções: ' + second!.title }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Ver detalhes' })
     .click()
   const remove = page.getByRole('button', {
     name: 'Remover de Continuar assistindo',

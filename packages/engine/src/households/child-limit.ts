@@ -6,7 +6,7 @@ import {
   ratingAge,
   type ClassIndRating,
 } from '../catalog/credits.ts'
-import { youngestChild } from '../people/edit.ts'
+import { youngestChild } from '../people/people.ts'
 import { childAgeOn, type Person } from '../people/Person.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
