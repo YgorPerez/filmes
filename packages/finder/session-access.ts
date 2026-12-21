@@ -1,4 +1,4 @@
-import type { finderClient } from './client.ts'
+import type { finderClient, PhonePlayback } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
 import type {
   BillboardChange,
@@ -15,12 +15,49 @@ import type {
 // Presentes); a TV, or a phone with only the Casa, acts as the Casa for the
 // profile chosen on it. Both read the same Sessão view model (ADR 0017).
 
+export function afterFilm(
+  playback: PhonePlayback | undefined,
+  person: string,
+  film: string,
+) {
+  return (
+    !!playback?.completed &&
+    !playback.episodeId &&
+    playback.person === person &&
+    playback.film === film
+  )
+}
+
 type FinderClient = ReturnType<typeof finderClient>
 
-export type SessionAccess = {
+export type Report = { person: string; level: 'liked' | 'neutral' | 'disliked' }
+type Submission = { film: string; rating: number; reports: Report[] }
+export type SessionResponse = {
+  name: string
+  film: string
+  title: string
+  rating: number | null
+  others: { person: string; name: string }[]
+  reports: Report[]
+}
+
+function responses(send: (body: object) => Promise<unknown>) {
+  return {
+    async response(session: string) {
+      const result = (await send({ session })) as SessionResponse
+      if (!result?.film) throw new Error('Missing session film')
+      return result
+    },
+    async tell(session: string, data: Submission) {
+      await send({ session, ...data })
+    },
+  }
+}
+
+export type SessionAccess = ReturnType<typeof responses> & {
   /** She acts as her own Conta. */
   personal: boolean
-  /** The open Sessões, the latest first. */
+  /** Recent Sessões, with open ones first. */
   sessions: () => Promise<SessionListed[]>
   /** The view, or null while it is still `revision`. */
   read: (
@@ -68,6 +105,7 @@ export function casaSessions(
 ): SessionAccess {
   return {
     personal: false,
+    ...responses((body) => client.tell(voter, body)),
     guide: client.guide,
     lookup: client.options,
     search: client.search,
@@ -97,6 +135,7 @@ export function personalSessions(
 ): SessionAccess {
   return {
     personal: true,
+    ...responses((body) => account.sessionAct('sessao-contar', body)),
     guide: client.guide,
     lookup: client.options,
     search: client.search,

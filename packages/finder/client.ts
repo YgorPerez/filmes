@@ -144,6 +144,7 @@ type Request = (
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
+    | 'sessao-contar'
     | 'sessao-editar'
     | 'sessao-votar'
     | 'hoje'
@@ -568,10 +569,12 @@ export function finderClient(request: Request) {
       })) as ShelfData
       return { title: 'Para você', films, ...(session && { session }) }
     },
-    /** The Casa's open Sessões, the latest first (#2156). */
+    /** Recent open and told Sessões of the Casa. */
     async sessions(this: void) {
-      const { sessions } = (await request('sessoes', {})) as {
-        sessions: { id: string; date: string }[]
+      const { sessions } = (await request('sessoes', {
+        includeTold: true,
+      })) as {
+        sessions: { id: string; date: string; told?: boolean; film?: string }[]
       }
       return sessions
     },
@@ -591,6 +594,9 @@ export function finderClient(request: Request) {
         ...(person && { person }),
       })) as SessionView | { same: true }
       return 'same' in read ? null : read
+    },
+    async tell(person: string, body: object) {
+      return request('sessao-contar', { ...body, person })
     },
     async editBillboard(
       person: string,
@@ -736,6 +742,7 @@ export function finderClient(request: Request) {
 }
 
 export type PhonePlayback = {
+  completed?: boolean
   episodeId?: string
   film: string
   person: string
