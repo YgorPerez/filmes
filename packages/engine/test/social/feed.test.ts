@@ -591,6 +591,31 @@ describe('moderation', () => {
     ).toBe('invalid_usage/not_admin')
   })
 
+  test('a copyright notice is a Denúncia reason the admins read back', async () => {
+    const fixture = useFixture()
+    await signUp(fixture, 'ana', 'Ana')
+    const beto = await signUp(fixture, 'beto', 'Beto')
+    const vera = await signUpAdmin(fixture, 'vera', 'Vera')
+
+    await fixture.ok(
+      flag({
+        target: 'profile:ana',
+        reason: 'copyright',
+        text: 'Copiou a minha resenha',
+      }),
+      {},
+      beto.as,
+    )
+
+    expect(await fixture.ok(flags({}), {}, vera.as)).toMatchObject([
+      {
+        target: 'profile:ana',
+        reason: 'copyright',
+        text: 'Copiou a minha resenha',
+      },
+    ])
+  })
+
   test('an admin sees an Oculto item, but not a private one', async () => {
     const fixture = useFixture()
     await signUp(fixture, 'ana', 'Ana')

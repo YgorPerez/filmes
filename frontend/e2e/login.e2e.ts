@@ -155,3 +155,32 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await page.goto('/sessoes')
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
 })
+
+test('a visitor opens the Termos de uso from Entrar and from its footer, with no account', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  const card = page.getByRole('region', { name: 'Entrar' })
+  await expect(card.getByText('18 anos ou mais')).toBeVisible()
+  await expect(
+    card.getByRole('link', { name: 'Política de privacidade' }),
+  ).toHaveAttribute('href', '/privacidade')
+  await card.getByRole('link', { name: 'Termos de uso' }).click()
+  await expect(page).toHaveURL(/\/termos$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Termos de uso' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Versão 1, em vigor desde /)).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'privacidade@temestudo.cloud' }).first(),
+  ).toHaveAttribute('href', 'mailto:privacidade@temestudo.cloud')
+  await expect(page.getByText('5 dias úteis')).toBeVisible()
+
+  await page.goto('/entrar')
+  const footer = page.getByRole('contentinfo')
+  await expect(
+    footer.getByRole('link', { name: 'Privacidade' }),
+  ).toHaveAttribute('href', '/privacidade')
+  await footer.getByRole('link', { name: 'Termos de uso' }).click()
+  await expect(page).toHaveURL(/\/termos$/)
+})
