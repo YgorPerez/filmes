@@ -47,28 +47,29 @@ const audio: ChunkFacts = {
   ],
 }
 
+// Mediabunny's `import('node:fs')` stub: a chunk with no code of its own
+// that re-exports from the media chunk.
+const stub: ChunkFacts = {
+  fileName: 'assets/__vite-browser-external.js',
+  isEntry: false,
+  facadeModuleId: '__vite-browser-external',
+  imports: ['assets/embedded-audio-stream.js'],
+  moduleIds: [],
+}
+const lazy: ChunkFacts = {
+  fileName: 'assets/new-codec.js',
+  isEntry: false,
+  facadeModuleId: nm('shiny-codec/index.js'),
+  imports: [],
+  moduleIds: [nm('shiny-codec/index.js'), nm('@scope/wasm-bits/a.js')],
+}
+
 describe('auditChunks', () => {
   it('passes optional media loaded on demand beside direct play', () => {
-    // Mediabunny's `import('node:fs')` stub: a chunk with no code of its own
-    // that re-exports from the media chunk.
-    const stub: ChunkFacts = {
-      fileName: 'assets/__vite-browser-external.js',
-      isEntry: false,
-      facadeModuleId: '__vite-browser-external',
-      imports: ['assets/embedded-audio-stream.js'],
-      moduleIds: [],
-    }
     expect(auditChunks([entry, route, player, audio, stub])).toEqual([])
   })
 
   it('names an on-demand package that has no notices entry', () => {
-    const lazy: ChunkFacts = {
-      fileName: 'assets/new-codec.js',
-      isEntry: false,
-      facadeModuleId: nm('shiny-codec/index.js'),
-      imports: [],
-      moduleIds: [nm('shiny-codec/index.js'), nm('@scope/wasm-bits/a.js')],
-    }
     expect(auditChunks([entry, route, player, lazy])).toEqual([
       expect.stringMatching(
         /^shiny-codec .*assets\/new-codec\.js.*no notices entry/,
@@ -109,6 +110,56 @@ describe('auditChunks', () => {
   })
 })
 
+/** A fake install: `torrent` ships a prebuilt bundle whose source map
+ * names installed packages, one only its publisher's build had (`events`)
+ * and an MIT one without a license file. */
+function prebuiltBundle() {
+  const root = mkdtempSync(join(tmpdir(), 'notices-'))
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+  const pkg = (name: string, license?: string, dependencies = {}) =>
+    JSON.stringify({ name, version: '1.0.0', license, dependencies })
+  write(
+    'node_modules/torrent/package.json',
+    pkg('torrent', 'MIT', { peer: '1', tiny: '2' }),
+  )
+  write('node_modules/torrent/LICENSE', 'MIT, Torrent authors')
+  write(
+    'node_modules/torrent/dist/b.js.map',
+    JSON.stringify({
+      sources: [
+        'webpack://torrent/./index.js',
+        'webpack://torrent/./node_modules/peer/index.js',
+        'webpack://torrent/./node_modules/peer/node_modules/@x/wire/a.js',
+        'webpack://torrent/./node_modules/tiny/index.js',
+        'webpack://torrent/./node_modules/events/events.js',
+      ],
+    }),
+  )
+  write(
+    'node_modules/peer/package.json',
+    pkg('peer', 'ISC', { '@x/wire': '1' }),
+  )
+  write('node_modules/peer/LICENSE.md', 'ISC, Peer authors')
+  write('node_modules/@x/wire/package.json', pkg('@x/wire', 'MIT'))
+  write('node_modules/@x/wire/COPYING', 'MIT, Wire authors')
+  write(
+    'node_modules/tiny/package.json',
+    JSON.stringify({
+      name: 'tiny',
+      version: '2.0.0',
+      license: 'MIT',
+      author: 'Tiny Dev <tiny@example.com> (https://example.com)',
+    }),
+  )
+  const registry = {
+    torrent: { use: 'P2P', embedded: bundledBy('dist/b.js.map') },
+  }
+  return { root, registry }
+}
+
 describe('readNotices', () => {
   const app = resolve(import.meta.dirname, '..')
 
@@ -146,51 +197,11 @@ describe('readNotices', () => {
       [],
     )
   })
+})
 
+describe('bundledBy', () => {
   it('lists what a prebuilt bundle carries, and refuses one without a license file', () => {
-    const root = mkdtempSync(join(tmpdir(), 'notices-'))
-    const write = (path: string, text: string) => {
-      mkdirSync(dirname(join(root, path)), { recursive: true })
-      writeFileSync(join(root, path), text)
-    }
-    const pkg = (name: string, license?: string, dependencies = {}) =>
-      JSON.stringify({ name, version: '1.0.0', license, dependencies })
-    write(
-      'node_modules/torrent/package.json',
-      pkg('torrent', 'MIT', { peer: '1', tiny: '2' }),
-    )
-    write('node_modules/torrent/LICENSE', 'MIT, Torrent authors')
-    write(
-      'node_modules/torrent/dist/b.js.map',
-      JSON.stringify({
-        sources: [
-          'webpack://torrent/./index.js',
-          'webpack://torrent/./node_modules/peer/index.js',
-          'webpack://torrent/./node_modules/peer/node_modules/@x/wire/a.js',
-          'webpack://torrent/./node_modules/tiny/index.js',
-          'webpack://torrent/./node_modules/events/events.js',
-        ],
-      }),
-    )
-    write(
-      'node_modules/peer/package.json',
-      pkg('peer', 'ISC', { '@x/wire': '1' }),
-    )
-    write('node_modules/peer/LICENSE.md', 'ISC, Peer authors')
-    write('node_modules/@x/wire/package.json', pkg('@x/wire', 'MIT'))
-    write('node_modules/@x/wire/COPYING', 'MIT, Wire authors')
-    write(
-      'node_modules/tiny/package.json',
-      JSON.stringify({
-        name: 'tiny',
-        version: '2.0.0',
-        license: 'MIT',
-        author: 'Tiny Dev <tiny@example.com> (https://example.com)',
-      }),
-    )
-    const registry = {
-      torrent: { use: 'P2P', embedded: bundledBy('dist/b.js.map') },
-    }
+    const { root, registry } = prebuiltBundle()
     const [torrent] = readNotices([root], registry)
     expect(
       torrent!.includes.map(({ name, license, texts }) => [

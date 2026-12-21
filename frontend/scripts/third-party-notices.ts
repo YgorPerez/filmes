@@ -291,47 +291,65 @@ SOFTWARE.
 
 const LICENSE_FILE = /^(?:licen[cs]e|copying)(?:[.-].*)?$/i
 
+type PackageJson = {
+  readonly name: string
+  readonly version: string
+  readonly license?: string | { readonly type: string }
+  readonly licenses?: readonly { readonly type: string }[]
+  readonly repository?: string | { readonly url: string }
+  readonly homepage?: string
+  readonly author?: Person | readonly Person[]
+}
+
+/** The SPDX expression a `package.json` declares, in any of its shapes. */
+function licenseOf(pkg: PackageJson): string | undefined {
+  if (typeof pkg.license === 'string') return pkg.license
+  return pkg.license?.type ?? pkg.licenses?.map(({ type }) => type).join(' OR ')
+}
+
+/** The license files a package ships. Many small MIT packages publish none:
+ * the MIT terms, with the author the package names, are then the notice. */
+function licenseTexts(
+  dir: string,
+  pkg: PackageJson,
+  license: string | undefined,
+): LicenseText[] {
+  const texts = readdirSync(dir)
+    .filter((file) => LICENSE_FILE.test(file))
+    .toSorted()
+    .map((file) => ({ title: file, text: read(join(dir, file)) }))
+  if (texts.length > 0 || license !== 'MIT' || !pkg.author) return texts
+  return [{ title: 'MIT', text: mit(authorOf(pkg.author)) }]
+}
+
+/** Where a package's source lives: its repository as a web link, else its
+ * homepage, else its npm page. */
+function sourceOf(pkg: PackageJson): string {
+  const repository =
+    typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url
+  return (
+    repository
+      ?.replace(/^git\+/, '')
+      .replace(/\.git$/, '')
+      .replace(/^git:\/\//, 'https://') ??
+    pkg.homepage ??
+    `https://www.npmjs.com/package/${pkg.name}`
+  )
+}
+
 function packageNotice(dir: string, entry?: Entry): Notice {
-  const pkg = JSON.parse(read(join(dir, 'package.json'))) as {
-    name: string
-    version: string
-    license?: string | { type: string }
-    licenses?: readonly { type: string }[]
-    repository?: string | { url: string }
-    homepage?: string
-    author?: Person | readonly Person[]
-  }
-  const license =
-    typeof pkg.license === 'string'
-      ? pkg.license
-      : (pkg.license?.type ??
-        pkg.licenses?.map(({ type }) => type).join(' OR '))
-  const files = readdirSync(dir).filter((file) => LICENSE_FILE.test(file))
-  const texts = files.toSorted().map((file) => ({
-    title: file,
-    text: read(join(dir, file)),
-  }))
-  // Many small MIT packages publish no license file: the MIT terms, with
-  // the author the package names, are the notice.
-  if (texts.length === 0 && license === 'MIT' && pkg.author)
-    texts.push({ title: 'MIT', text: mit(authorOf(pkg.author)) })
+  const pkg = JSON.parse(read(join(dir, 'package.json'))) as PackageJson
+  const license = licenseOf(pkg)
+  const texts = licenseTexts(dir, pkg, license)
   if (!license || texts.length === 0)
     throw new Error(
       `${pkg.name} ${pkg.version} has no license ${license ? 'file' : 'field'}: write its notice by hand before shipping it.`,
     )
-  const repository =
-    typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url
   return {
     name: pkg.name,
     version: pkg.version,
     license,
-    source:
-      repository
-        ?.replace(/^git\+/, '')
-        .replace(/\.git$/, '')
-        .replace(/^git:\/\//, 'https://') ??
-      pkg.homepage ??
-      `https://www.npmjs.com/package/${pkg.name}`,
+    source: sourceOf(pkg),
     use: entry?.use,
     texts,
     includes: entry?.embedded?.(dir, pkg.version) ?? [],
