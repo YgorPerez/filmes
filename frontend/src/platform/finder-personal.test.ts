@@ -1280,6 +1280,61 @@ test('a lost watch reply survives restart and another request for the same state
   expect(await restarted.total()).toBe(before + 1)
 })
 
+test('a restarted phone keeps a conflict for its author until explicit resolution', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const disk = new Map<string, unknown[]>()
+  let online = false
+  const send = async (token: string, body: unknown) => {
+    const response = await ask('editar', {
+      ...bearer(token),
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+    expect(response.status).toBe(200)
+    return response.json() as Promise<Answer>
+  }
+  const open = (reader: string) =>
+    personalClient(async (_, body) => {
+      if (body.op === 'edicoes') {
+        if (body.person !== reader) throw new Error('Wrong account storage')
+        if (Array.isArray(body.rows))
+          disk.set(reader, structuredClone(body.rows))
+        return {
+          rows: structuredClone(disk.get(reader) ?? []),
+          id: crypto.randomUUID(),
+        }
+      }
+      expect(body.path).toBe('editar')
+      if (!online) throw new Error('Offline')
+      return send('phone', body.body)
+    }).edits(reader)
+  const change = (rating: string) => ({
+    film: 'tt9000403',
+    input: { action: 'nota' as const, rating },
+    version: '[null,null,null]',
+  })
+  const other = () =>
+    send('otherDevice', {
+      ...change('7'),
+      id: crypto.randomUUID(),
+      person: 'bruno',
+    })
+  expect((await open('bruno').save(change('9'))).pending).toBe(true)
+  expect((await other()).to).toContain('feito=nota')
+  online = true
+  const phone = open('bruno')
+  const [queued] = await phone.pending()
+  expect((await phone.retry(queued!)).conflict).toBeTruthy()
+  expect(await open('vera').pending()).toEqual([])
+  const resumed = open('bruno')
+  const [choice] = await resumed.pending()
+  expect(choice?.current).toContain('7')
+  expect((await resumed.retry(queued!)).pending).toBe(true)
+  expect((await resumed.retry(choice!)).to).toContain('feito=nota')
+  expect(await open('bruno').pending()).toEqual([])
+  expect((await other()).current).toContain('9')
+})
+
 test('quick marks compare the stamp and a stale choice cannot replace a third rating', async () => {
   const { ask, bearer } = await signedIn(useFixture())
   const send = (rating: string, version: string, id = crypto.randomUUID()) =>

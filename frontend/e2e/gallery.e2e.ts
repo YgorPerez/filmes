@@ -20,6 +20,7 @@ import {
   ownName,
   reactHydrated,
   section,
+  sizeText,
   snap,
   tab,
   test,
@@ -1043,6 +1044,42 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   await pending.getByText('Manter a do servidor').click()
   await expect(pending).toHaveCount(0)
 })
+
+test(
+  'enlarged catalog keeps the full title and returns from filters',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?q=Labirinto')
+    const card = page
+      .getByRole('link', { name: /^Labirinto de Espelhos/ })
+      .first()
+    const more = page.getByRole('button', { name: /^Mais filtros/ })
+    await reactHydrated(more)
+    for (const width of isMobile ? [390, 320] : [1280]) {
+      await sizeText(page, width, 720, 150)
+      await info.attach('catalog-' + width, {
+        body: await card.ariaSnapshot(),
+        contentType: 'text/plain',
+      })
+      await expect(card).toBeVisible()
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        await snap(page, info, 'long-title-' + width + '-' + colorScheme)
+      }
+      if (isMobile) await more.tap()
+      else await more.press('Enter')
+      const panel = sheet(page, 'Mais filtros')
+      await expect(panel).toBeVisible()
+      await snap(page, info, 'filters-' + width)
+      if (isMobile) await panel.getByRole('button', { name: 'Fechar' }).tap()
+      else await page.keyboard.press('Escape')
+      await expect(panel).toBeHidden()
+      await expect(more).toBeFocused()
+      await snap(page, info, 'filters-return-' + width)
+    }
+  },
+)
 
 test(
   'catalog remembers each kind and ignores links and title searches',

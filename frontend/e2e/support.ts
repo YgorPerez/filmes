@@ -519,3 +519,21 @@ export async function newCasa(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
   )
 }
+
+export async function expectTouchTarget(control: Locator) {
+  const box = await control.boundingBox()
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(48)
+  return box
+}
+
+export async function sizeText(
+  page: Page,
+  width: number,
+  height: number,
+  scale: number,
+) {
+  await page.setViewportSize({ width, height })
+  await page.evaluate((percent) => {
+    document.documentElement.style.fontSize = percent + '%'
+  }, scale)
+}

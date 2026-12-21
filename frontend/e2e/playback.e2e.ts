@@ -27,6 +27,8 @@ import {
   loginAsBruno,
   ownOwner,
   reactHydrated,
+  expectTouchTarget,
+  sizeText,
   snap,
   test,
 } from './support'
@@ -1566,9 +1568,7 @@ async function resumeForEachViewer(page: Page, start: Locator, video: Locator) {
     const resume = page.waitForResponse('**/api/casa/posicao')
     await start.click()
     expect(await (await resume).json()).toMatchObject({ position: 17000 })
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeGreaterThanOrEqual(17)
+    await advancingVideo(video, 17)
     await video.evaluate((v: HTMLVideoElement) => v.pause())
   }
 }
@@ -3305,6 +3305,185 @@ networkTest(
     expect((await resolver).postDataJSON()).toMatchObject(target)
   },
 )
+
+async function advancingVideo(video: Locator, savedSeconds: number) {
+  const playing = () =>
+    video.evaluate((v: HTMLVideoElement) =>
+      v.paused || v.seeking ? -1 : v.currentTime,
+    )
+  await expect.poll(playing).toBeGreaterThan(savedSeconds)
+  const first = await playing()
+  expect(first).toBeGreaterThan(savedSeconds)
+  await expect.poll(playing).toBeGreaterThan(first + 0.25)
+  return first
+}
+
+// Keep the two entry paths distinct. Only the Casa login is prepared by API.
+async function findNorthernStation(
+  page: Page,
+  info: TestInfo,
+  entry: 'Casa' | 'Conta',
+) {
+  if (entry === 'Casa') {
+    await enterCasa(page)
+    await page.getByRole('link', { name: /^Bruno/ }).click()
+  } else {
+    await loginAsBruno(page)
+    await expect(page).toHaveURL(/\/$/)
+  }
+  const explore = page
+    .getByRole('link', { name: 'Explorar', exact: true })
+    .first()
+  await reactHydrated(explore)
+  await snap(page, info, entry === 'Casa' ? 'casa-home' : 'personal-home')
+  await explore.click()
+  if (entry === 'Casa') {
+    await page.getByRole('button', { name: /^Tipo/ }).first().click()
+    await page.getByRole('button', { name: 'Séries', exact: true }).click()
+    await page.getByLabel('Buscar um título').fill('Norte')
+    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  } else {
+    await page.getByRole('link', { name: 'Séries', exact: true }).click()
+    const field = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+    await field.fill('Norte')
+    await field.press('Enter')
+  }
+}
+
+async function cardAtTextSizes(
+  page: Page,
+  info: TestInfo,
+  title: Locator,
+  prefix: string,
+) {
+  const viewport = page.viewportSize()!
+  const widths = info.project.name === 'mobile' ? [320, 390] : [viewport.width]
+  for (const width of widths) {
+    for (const scale of [100, 150]) {
+      await sizeText(page, width, viewport.height, scale)
+      const name = prefix + '-' + width + '-' + scale
+      await expect(title).toHaveAccessibleName(/^Estação Norte/)
+      await expect(title).toContainText('7,6')
+      await title.scrollIntoViewIfNeeded()
+      await snap(page, info, name)
+      const box = await expectTouchTarget(title)
+      await info.attach(name, {
+        body: JSON.stringify({
+          box,
+          accessible: await title.ariaSnapshot(),
+          rendered: await title.innerText(),
+        }),
+        contentType: 'application/json',
+      })
+    }
+  }
+  await page.evaluate(() =>
+    document.documentElement.style.removeProperty('font-size'),
+  )
+}
+
+// Run serially with -g 'matched journey' on a fresh fixture. Both projects
+// write Bruno’s position, which the regular playback suite also depends on.
+if (process.env.E2E_PARITY === '1') {
+  for (const entry of ['Conta', 'Casa'] as const) {
+    test(
+      'matched journey ' + entry,
+      { tag: '@layout' },
+      async ({ page, isMobile }, info) => {
+        test.setTimeout(90000)
+        if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await findNorthernStation(page, info, entry)
+        const title = page
+          .getByRole('link', {
+            name: entry === 'Casa' ? /^Estação Norte/ : 'Estação Norte (2015)',
+            exact: entry === 'Conta',
+          })
+          .first()
+        await expect(title).toBeVisible()
+        const prefix = entry === 'Casa' ? 'casa' : 'personal'
+        await snap(page, info, prefix + '-query')
+        await cardAtTextSizes(page, info, title, prefix)
+        if (isMobile) await title.tap()
+        else await title.press('Enter')
+        const episode = page.getByRole('button', { name: 'Reproduzir T2E1' })
+        await reactHydrated(episode)
+        await snap(page, info, prefix + '-episode')
+        const episodeBox = await episode.boundingBox()
+        const network = await page.context().newCDPSession(page)
+        await network.send('Network.enable')
+        await network.send('Network.emulateNetworkConditions', {
+          offline: false,
+          latency: 150,
+          downloadThroughput: 200000,
+          uploadThroughput: 93750,
+        })
+        const beforePlay = performance.now()
+        const position = page.waitForResponse(
+          entry === 'Casa' ? '**/api/casa/posicao' : '**/api/tv/posicao',
+        )
+        if (isMobile) await episode.tap()
+        else await episode.press('Enter')
+        const response = await position
+        const positionMs = performance.now() - beforePlay
+        await network.detach()
+        expect(response.ok()).toBe(true)
+        expect(response.request().postDataJSON()).toMatchObject({
+          film: 'tt9050703',
+          episodeId: 'tt9050733',
+        })
+        const video = page.getByLabel('Reprodução de T2E1')
+        const { position: saved } = await response.json()
+        const started = await advancingVideo(video, (saved ?? 0) / 1000)
+        await video.evaluate((v: HTMLVideoElement) => v.pause())
+        const seconds = await video.evaluate(
+          (v: HTMLVideoElement) => v.currentTime,
+        )
+        await snap(page, info, prefix + '-player')
+        const back = page.getByRole('button', { name: 'Voltar', exact: true })
+        const exit = (await back.isVisible()) ? 'Voltar' : 'Escape'
+        const targets = {
+          episode: episodeBox,
+          back: exit === 'Voltar' ? await back.boundingBox() : null,
+        }
+        if (exit === 'Escape') await page.keyboard.press('Escape')
+        else if (isMobile) await back.tap()
+        else await back.press('Enter')
+        await expect(title.or(episode).first()).toBeVisible()
+        const viaDetails = await episode.isVisible()
+        if (viaDetails) await page.goBack()
+        await expect(title).toBeVisible()
+        await snap(page, info, prefix + '-return')
+        if (entry === 'Conta') await expect(title).toBeFocused()
+        const result = await title.evaluate((node) => ({
+          focused: node === document.activeElement,
+          label: node.getAttribute('aria-label'),
+          facts: node.textContent,
+        }))
+        const field =
+          entry === 'Casa'
+            ? page.getByLabel('Buscar um título')
+            : page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+        await expect(field).toHaveValue('Norte')
+        await info.attach('journey', {
+          body: JSON.stringify({
+            prefix,
+            viewport: page.viewportSize(),
+            saved,
+            started,
+            positionMs,
+            seconds,
+            viaDetails,
+            exit,
+            targets,
+            result,
+          }),
+          contentType: 'application/json',
+        })
+      },
+    )
+  }
+}
 
 async function simulateReorderedFiles(page: Page) {
   const requests: string[][] = []

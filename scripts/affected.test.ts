@@ -141,6 +141,7 @@ describe('planForDiff', () => {
       'login.e2e.ts',
       'perf-budget.e2e.ts',
       'billboard.e2e.ts',
+      'evening.e2e.ts',
     ])
   })
 
