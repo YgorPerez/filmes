@@ -1634,6 +1634,12 @@ test('a Presente votes card by card and her no swaps the film', async ({
       await expect(
         participant.getByText('Filme 3 de 3', { exact: true }),
       ).toBeVisible()
+      // The deck advances optimistically. Verify the live swap (#1586)
+      // before submitting the remaining votes, which must not redo it.
+      await expect(async () => {
+        await page.reload()
+        await expectSwapped(page, [first, second, third])
+      }).toPass({ timeout: 15_000 })
       await yes.click()
       await participant.getByRole('button', { name: 'Enviar votos' }).click()
       await expect(notice(participant)).toHaveText(
