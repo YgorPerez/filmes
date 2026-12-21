@@ -436,7 +436,9 @@ function dialogueFit(
   // A null response keeps the current fit. Explicitly restore the clock
   // when later speech strongly favors the original over the previous fit.
   if (best.score < best.before + GAIN)
-    return previous && best.before >= LIVE_FLOOR && best.before >= best.prior + GAIN
+    return previous &&
+      best.before >= LIVE_FLOOR &&
+      best.before >= best.prior + GAIN
       ? { ratio: 1, offset: 0 }
       : null
   return { ratio: best.ratio, offset: best.offset }
