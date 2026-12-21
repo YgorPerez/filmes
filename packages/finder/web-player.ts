@@ -1105,12 +1105,17 @@ type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 function useSource(
   props: FilmPlayerProps,
   checkpoint: { restore: () => Promise<void>; startOver: () => void },
-  remember: () => void,
+  remember: (language?: string) => void,
 ) {
   const { restore, startOver } = checkpoint
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
+  const [replacement, setReplacement] = useState<{
+    source: Source
+    check: (video?: HTMLVideoElement) => void
+  }>()
+  const [selectedLanguage, setSelectedLanguage] = useState<string>()
   const [selectedSource, setSelectedSource] = useState<number>()
   const [maxResolution, setMaxResolution] = useState(
     props.profile.maxResolution,
@@ -1165,8 +1170,14 @@ function useSource(
   }
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<{ chosen: Source; quality: number }>(undefined)
-  function show(chosen: Source, quality: number, fromStart = false) {
-    remember()
+  function show(
+    chosen: Source,
+    quality: number,
+    fromStart = false,
+    language?: string,
+  ) {
+    remember(language)
+    engine.activate(chosen.url)
     setMaxResolution(quality)
     // The play says what it switched on its own (#2052, #2092).
     const skipped = tried.current + (chosen.skipped ?? 0)
@@ -1209,6 +1220,7 @@ function useSource(
       (mediaFailed && failure?.mediaFailed)
     )
       return
+    setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
     if (mediaFailed) mediaFailure(trigger)
     const version = ++revision.current
@@ -1394,6 +1406,43 @@ function useSource(
     stalled.current = 0
     setRecovering('')
     for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
+    if (requestedAudio && source) {
+      // The new element is silent until it can play. Capture the viewing
+      // position only then, as the old element can still be advancing.
+      const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
+      function clear() {
+        window.clearTimeout(timeout)
+        setReplacement(undefined)
+        work.signal.removeEventListener('abort', cancel)
+      }
+      function cancel() {
+        clear()
+        engine.activate(source?.url)
+      }
+      function check(video?: HTMLVideoElement) {
+        if (version !== revision.current) return
+        revision.current++
+        const audio = (video as { audioTracks?: Tracks } | undefined)
+          ?.audioTracks
+        const message =
+          !video || video.error
+            ? 'Não foi possível abrir esta fonte.'
+            : audio?.length && !preferred(Array.from(audio), requestedAudio!)
+              ? 'Esta fonte não tem o áudio escolhido.'
+              : undefined
+        if (message) {
+          cancel()
+          setFailure({ mediaFailed: false, message })
+        } else {
+          clear()
+          show(chosen, quality, false, requestedAudio)
+        }
+        setPending(false)
+      }
+      setReplacement({ source: chosen, check })
+      work.signal.addEventListener('abort', cancel)
+      return
+    }
     await resume(chosen, quality, version)
     if (version === revision.current) setPending(false)
   }
@@ -1458,6 +1507,8 @@ function useSource(
   return {
     diagnostics: trace.read,
     selectedSource,
+    selectedLanguage,
+    replacement,
     source,
     pending,
     failure,
@@ -1482,13 +1533,12 @@ function useSource(
  * an engine installed meanwhile is found. */
 function useEngineService() {
   const service = useRef<Promise<LocalService | null>>(null)
-  const opened = useRef<{ local: LocalService; source: LocalSource }>(null)
+  const opened = useRef(new Map<string, () => void>())
   useEffect(() => {
     // Leaving the page unmounts nothing: the engine is told on the way out.
     function close() {
-      if (opened.current)
-        closeLocal(opened.current.local, opened.current.source)
-      opened.current = null
+      for (const close of opened.current.values()) close()
+      opened.current.clear()
     }
     window.addEventListener('pagehide', close)
     return () => {
@@ -1517,11 +1567,18 @@ function useEngineService() {
       closeLocal(local, source)
       signal.throwIfAborted()
     }
-    if (opened.current) closeLocal(opened.current.local, opened.current.source)
-    opened.current = { local, source }
+    // Keep the playing torrent or remux open until the replacement is usable.
+    opened.current.set(url, () => closeLocal(local, source))
     return url
   }
-  return { find, open }
+  function activate(url?: string) {
+    for (const [other, close] of opened.current)
+      if (other !== url) {
+        close()
+        opened.current.delete(other)
+      }
+  }
+  return { find, open, activate }
 }
 
 type Advance = {
@@ -1756,7 +1813,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       })
     }
   }
-  return { resolve }
+  return { resolve, activate: engine.activate }
 }
 
 /** How long the player waits before asking the Motor again for the frames
@@ -1860,12 +1917,16 @@ export function usePlayer(
   const [key] = useState(() => playbackKey(props))
   const resume = useRef(true)
   const { profile } = props
-  const controls = useSource(props, checkpoint, () => {
+  const controls = useSource(props, checkpoint, (language) => {
     const video = current.current
     if (video?.readyState && !video.error) {
       rememberPosition(video)
       resume.current = !video.paused
       rememberTracks(video, selection.current)
+      if (language) {
+        selection.current.audio = language
+        video.pause()
+      }
     }
   })
   const { found, stalledVideo, ...shared } = controls
