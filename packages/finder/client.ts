@@ -264,6 +264,8 @@ export type Home =
       profiles: Profile[]
       household: string
       last?: LastViewers
+      /** The Casa plays nothing: an admin has not let it (#2610). */
+      playback?: false
     }
 
 /** Asks whether the pairing was approved, one question at a time (#2099):
@@ -445,6 +447,7 @@ export function finderClient(request: Request) {
         deviceName,
         membershipUrl,
         last,
+        playback,
       } = (await request('perfis')) as {
         profiles: Profile[]
         household: string
@@ -453,6 +456,7 @@ export function finderClient(request: Request) {
         deviceName?: string
         id?: string
         last?: unknown
+        playback?: boolean
       }
       const remembered = readLastViewers(last, household)
       return {
@@ -464,6 +468,7 @@ export function finderClient(request: Request) {
         ...(id && { id }),
         ...(deviceName && { deviceName }),
         ...(membershipUrl && { membershipUrl }),
+        ...(playback === false && { playback }),
       }
     } catch (error) {
       if (!needsPairing(error)) throw error

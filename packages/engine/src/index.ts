@@ -628,6 +628,11 @@ export {
   removeFromCollection,
 } from './households/households.ts'
 export {
+  playbackGate,
+  playbackHouseholds,
+  setHouseholdPlayback,
+} from './households/playback-gate.ts'
+export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,
   setHouseholdDeepl,

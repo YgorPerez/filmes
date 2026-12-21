@@ -70,17 +70,17 @@ function unmigrate(path: string) {
     )
     // The migrations after it: edit_receipts, catalog_additions (#2459),
     // the minimal row of its films, the sign-up step (#2534) and its
-    // Visibilidade (#2535).
+    // Visibilidade (#2535) and the Casas let play (#2610).
     db.exec(
       'ALTER TABLE accounts DROP COLUMN adult_on; ALTER TABLE accounts DROP COLUMN terms_version; ALTER TABLE accounts DROP COLUMN terms_on; ALTER TABLE accounts DROP COLUMN visibility_on',
     )
     db.exec(
-      'DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access',
+      'DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access; DROP TABLE household_playback',
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 5,
+      version - 6,
     )
-    db.exec(`PRAGMA user_version = ${version - 6}`)
+    db.exec(`PRAGMA user_version = ${version - 7}`)
     const change = db
       .prepare(
         "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",

@@ -10,6 +10,7 @@ import {
   addonHousehold,
   episodeHouseholds,
   hasFilmSource,
+  playingHouseholds,
 } from './households'
 import {
   contentNotes,
@@ -324,6 +325,7 @@ async function filmPageFor(
         viewer: {
           ...page.viewer,
           playbackFraction: context.saved?.fraction,
+          ...context.off,
           ...playback,
         },
       }
@@ -360,8 +362,13 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   ])
   if (houses.exitCode !== 0 || saved.exitCode !== 0 || audio.exitCode !== 0)
     return
+  const { households } = houses.output
+  const members = await playingHouseholds(run, households)
+  // Her Casas exist, and none plays.
+  const closed = households.length > 0 && members.length === 0
   return {
-    members: houses.output.households,
+    members,
+    off: closed ? { playbackOff: true as const } : {},
     profile: audio.output.profile,
     saved: saved.output[id],
   }
