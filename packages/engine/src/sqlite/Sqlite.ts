@@ -628,6 +628,20 @@ export interface CacheScope {
   readonly all?: boolean
 }
 
+/** The part of a cache scope for `keys`: each one's version, in a stable
+ * order; empty without keys. */
+const scopedVersions = (
+  tag: string,
+  keys: ReadonlyArray<string> | undefined,
+  versions: ReadonlyMap<string, number>,
+): string => {
+  if (keys === undefined || keys.length === 0) return ''
+  const parts = [...new Set(keys)]
+    .sort()
+    .map((key) => `${key}=${versions.get(key) ?? 0}`)
+  return `:${tag}[${parts.join(',')}]`
+}
+
 export class Sqlite extends Context.Service<
   Sqlite,
   {
@@ -799,18 +813,10 @@ export class Sqlite extends Context.Service<
         if (scope.all) out += `:a${anyWriteVersion}`
         if (scope.social) out += `:so${socialVersion}`
         if (scope.sessions === true) out += `:ss${sessionsVersion}`
-        else if (Array.isArray(scope.sessions) && scope.sessions.length > 0) {
-          const ids = [...new Set<string>(scope.sessions)].sort()
-          out += `:s[${ids.map((id) => `${id}=${sessionVersions.get(id) ?? 0}`).join(',')}]`
-        }
-        if (scope.people && scope.people.length > 0) {
-          const slugs = [...new Set(scope.people)].sort()
-          out += `:p[${slugs.map((slug) => `${slug}=${personVersions.get(slug) ?? 0}`).join(',')}]`
-        }
-        if (scope.others && scope.others.length > 0) {
-          const slugs = [...new Set(scope.others)].sort()
-          out += `:o[${slugs.map((slug) => `${slug}=${otherVersions.get(slug) ?? 0}`).join(',')}]`
-        }
+        else if (Array.isArray(scope.sessions))
+          out += scopedVersions('s', scope.sessions, sessionVersions)
+        out += scopedVersions('p', scope.people, personVersions)
+        out += scopedVersions('o', scope.others, otherVersions)
         return out
       }
 

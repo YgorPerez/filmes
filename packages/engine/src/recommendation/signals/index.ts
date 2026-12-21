@@ -1286,53 +1286,63 @@ interface EvidenceOutput {
   readonly seeds: Map<string, Evidence>
 }
 
+/** The Evidence of each seed on the edge into `seeds`. */
+const seedEvidence = (
+  path: LinkPath,
+  edge: Edge,
+  seedTemplate: string,
+  seeds: EvidenceOutput['seeds'],
+) => {
+  const { link, person, weight } = path
+  const { weights } = path.round
+  const { candidate, linked } = edge
+  const end = `, ${fill(seedTemplate, edge.entity)}`
+  for (const { facts, genres } of linked) {
+    const { kind } = facts
+    const [direction, decay] = facts.pull
+    const base = weight * direction * decay
+    const strength = edge.adjust(
+      genreStrength(
+        linkStrength(facts.strength, link),
+        link,
+        sharesGenre(genres, edge.genres),
+      ),
+    )
+    // The same Nota can reach the Candidate through more than one
+    // node: the strongest link counts.
+    const key = `${candidate}\0${facts.factId}`
+    const before = seeds.get(key)
+    if (
+      before !== undefined &&
+      Math.abs(contribution({ base, kind, strength }, weights)) <=
+        Math.abs(contribution(before, weights))
+    )
+      continue
+    seeds.set(
+      key,
+      makeEvidence({
+        person,
+        filmId: candidate,
+        text: facts.start + end,
+        source: facts.source,
+        date: facts.date,
+        strength,
+        kind,
+        factId: facts.factId,
+        link: edge.link,
+        base,
+      }),
+    )
+  }
+}
+
 /** The seed Evidence of the edge into `seeds`, and its node Evidence into
  * `out`. */
 const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const { link, person, weight } = path
-  const { weights } = path.round
   const { candidate, linked } = edge
   const seedTemplate = path.wording.seed
-  if (seedTemplate !== null) {
-    const end = `, ${fill(seedTemplate, edge.entity)}`
-    for (const { facts, genres } of linked) {
-      const { kind } = facts
-      const [direction, decay] = facts.pull
-      const base = weight * direction * decay
-      const strength = edge.adjust(
-        genreStrength(
-          linkStrength(facts.strength, link),
-          link,
-          sharesGenre(genres, edge.genres),
-        ),
-      )
-      // The same Nota can reach the Candidate through more than one
-      // node: the strongest link counts.
-      const key = `${candidate}\0${facts.factId}`
-      const before = into.seeds.get(key)
-      if (
-        before !== undefined &&
-        Math.abs(contribution({ base, kind, strength }, weights)) <=
-          Math.abs(contribution(before, weights))
-      )
-        continue
-      into.seeds.set(
-        key,
-        makeEvidence({
-          person,
-          filmId: candidate,
-          text: facts.start + end,
-          source: facts.source,
-          date: facts.date,
-          strength,
-          kind,
-          factId: facts.factId,
-          link: edge.link,
-          base,
-        }),
-      )
-    }
-  }
+  if (seedTemplate !== null) seedEvidence(path, edge, seedTemplate, into.seeds)
 
   const high = linked.filter((s) => s.facts.high)
   const nodeStrength = pathStrength(high.length, link)
