@@ -1968,8 +1968,7 @@ test.describe('Continuar no app', () => {
     const fresh = back.waitForResponse('**/api/tv/continuar')
     const reopened = intentTried(back)
     await panel.getByRole('button', { name: 'Continuar no app' }).click()
-    const again = await fresh
-    await reopened
+    const [again] = await Promise.all([fresh, reopened])
     expect(again.request().postDataJSON()).toMatchObject({
       film: 'tt9000101',
       position: 2220000,
