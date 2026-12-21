@@ -2551,12 +2551,21 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
 }, info) => {
   await loginAsBruno(page)
   await page.clock.install()
-  // Keep this synthetic gap out of Bruno's shared history across browser projects.
-  await page.route('**/api/tv/posicao', (route) => {
-    const { position, revisions } = route.request().postDataJSON()
-    return position === undefined
-      ? route.continue()
-      : route.fulfill({ json: { position, revisions } })
+  // A keepalive can outlive Playwright's routes. Intercept the synthetic
+  // gap's writes in the document so they never reach Bruno's shared history.
+  await page.addInitScript(() => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (input === '/api/tv/posicao' && typeof init?.body === 'string') {
+        const { position, revisions } = JSON.parse(init.body) as {
+          position?: number
+          revisions: unknown
+        }
+        if (position !== undefined)
+          return Response.json({ position, revisions })
+      }
+      return request(input, init)
+    }
   })
   await page.route('**/api/tv/resolver', async (route) => {
     const response = await route.fetch()
@@ -2590,8 +2599,6 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
   }
   await skip.click()
   await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
-  // Flush the final keepalive while the position route still intercepts it.
-  await page.goto('about:blank')
 })
 
 test('episode countdown cancels, then advances once across seasons on replay', async ({
