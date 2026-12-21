@@ -1,5 +1,5 @@
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
-import { progress, tvPosition, pairTv } from '@filmes/engine'
+import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
@@ -598,7 +598,7 @@ test('offline playback requires a current device and membership and validates th
 /** Torrentio lists one torrent; the other addons are down, and the list
  * still comes. */
 const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
-function addonReply(url: URL, filename?: string) {
+function addonReply(url: URL, filename?: string, extra: object[] = []) {
   return url.host === 'torrentio.strem.fun'
     ? Response.json({
         streams: [
@@ -609,6 +609,7 @@ function addonReply(url: URL, filename?: string) {
             sources: ['tracker:' + addonTracker, 'dht:' + 'a'.repeat(40)],
             behaviorHints: filename ? { filename } : undefined,
           },
+          ...extra,
         ],
       })
     : new Response(null, { status: 503 })
@@ -634,7 +635,7 @@ function torrentInfoReply(ready: boolean) {
   })
 }
 
-function stubRealDebrid(key: string, filename?: string) {
+function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
   const calls: string[] = []
   const account = {
     valid: false,
@@ -649,7 +650,7 @@ function stubRealDebrid(key: string, filename?: string) {
     expect(url.href).not.toContain(key)
     if (url.host !== 'api.real-debrid.com') {
       addonHeaders ??= init.headers
-      return addonReply(url, filename)
+      return addonReply(url, filename, extra)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     const about = accountReply(url, account.valid)
@@ -702,6 +703,149 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   expect(warn.mock.calls).toEqual([
     ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
   ])
+})
+
+test.each([
+  ['provider_denied', () => new Response(null, { status: 403 })],
+  ['invalid_key', () => new Response(null, { status: 401 })],
+  [
+    'provider_unavailable',
+    () => Response.json({ error_code: 25 }, { status: 400 }),
+  ],
+] as const)(
+  'with Real-Debrid %s, a device that plays on its own gets the authorized torrent and legacy clients keep the refusal (#2568)',
+  async (error, reject) => {
+    const { post, engine } = personalPlayback(useFixture())
+    const key = 'independent-' + error
+    const { household } = playback
+    await saveDebrid(engine, 'real-debrid', key)
+    const { account } = stubRealDebrid(key)
+    account.valid = true
+    await post('verificar', { household, enabled: true })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    account.reject = reject
+    const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+    const legacy = await post('resolver', request)
+    expect(legacy.status).toBe(502)
+    expect(await legacy.json()).toEqual({ error })
+    const device = await post('resolver', { ...request, torrents: true })
+    expect(device.status).toBe(200)
+    const played = await device.text()
+    expect(played).not.toContain(key)
+    expect(JSON.parse(played)).toEqual({
+      torrent: {
+        infoHash: 'a'.repeat(40),
+        fileIdx: 1,
+        trackers: [addonTracker],
+      },
+      next: 1,
+      audio: ['en'],
+    })
+    // A browser that understands independent sources gets them to hand off,
+    // told the Casa's service is why.
+    const browser = await post('resolver', {
+      ...request,
+      browser: true,
+      independent: true,
+    })
+    expect(browser.status).toBe(422)
+    expect(await browser.json()).toMatchObject({
+      error: 'torrent_only',
+      debrid: error,
+      torrents: [{ next: 1 }],
+    })
+  },
+)
+
+test('a file the player blocked never returns through an independent source, with or without Real-Debrid (#2568)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'independent-blocked'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+  }
+  const first = await post('resolver', { ...request, failedFiles: [] })
+  const { fileId } = (await first.json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  // Without Real-Debrid: the torrent path honours the block.
+  const plain = await post('resolver', { ...request, blocked: [fileId] })
+  expect(plain.status).toBe(404)
+  // With Real-Debrid refusing the account, the same block holds.
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  account.reject = () => new Response(null, { status: 403 })
+  const denied = await post('resolver', { ...request, blocked: [fileId] })
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).toEqual({ error: 'no_source' })
+  // A child who may not see the title gets no independent source either.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const child = await api('resolver', deviceToken, {
+    ...request,
+    film: 'tt9000401',
+    attendees: ['bruno', 'teo'],
+  })
+  expect(child.status).toBe(403)
+  expect(await child.json()).toEqual({ error: 'age_rating' })
+})
+
+test('an independent source keeps the requested language over quality and never substitutes another (#2568)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'independent-language'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const german = 'b'.repeat(40)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: german,
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.🇩🇪.mkv' },
+    },
+  ])
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  account.reject = () => new Response(null, { status: 403 })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  }
+  const played = await post('resolver', { ...request, audio: 'de' })
+  expect(await played.json()).toMatchObject({
+    torrent: { infoHash: german },
+    audio: ['de'],
+    // What a listing says of the audio is advertised, not a verified track.
+    sourceDetails: [
+      { resolution: 720, audio: ['de'], audioEvidence: 'advertised' },
+      { resolution: 1080, audio: ['en'], audioEvidence: 'advertised' },
+    ],
+  })
+  // An explicit German pick never falls to the English file.
+  const explicit = await post('resolver', {
+    ...request,
+    audio: 'en',
+    requestedAudio: 'de',
+    failedFiles: [],
+  })
+  expect(await explicit.json()).toMatchObject({ torrent: { infoHash: german } })
+  const missing = await post('resolver', {
+    ...request,
+    requestedAudio: 'it',
+    failedFiles: [],
+  })
+  expect(missing.status).toBe(404)
 })
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {

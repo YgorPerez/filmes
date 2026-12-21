@@ -2253,6 +2253,42 @@ function sourceOptions(body: Record<string, unknown>) {
     torrents: body.torrents === true,
   }
 }
+/** Failures of the Casa's debrid account as a whole, not of one file. */
+const DEBRID_WIDE = ['invalid_key', 'provider_denied', 'provider_unavailable']
+
+/** The same title through a source independent of the Casa's debrid (#2568),
+ * once the debrid refused the account as a whole: for a client that plays on
+ * its own (`torrents`) or hands off what it cannot (`independent`). Older
+ * clients keep the refusal. A file the debrid refused stays out, and who
+ * watches is checked again before the answer. */
+async function independentPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  viaDebrid: Response,
+  {
+    authorize,
+    refused,
+  }: {
+    authorize: () => Promise<Outcome<PlaybackCredential>>
+    refused: ReadonlyMap<string, string>
+  },
+) {
+  if (body.torrents !== true && body.independent !== true) return null
+  const error = viaDebrid.headers.get('X-Finder-Error')
+  if (viaDebrid.status !== 502 || !error || !DEBRID_WIDE.includes(error))
+    return null
+  const access = await allowedPlayback(engine, request, authorize)
+  if (access instanceof Response) return access
+  const blocked = [
+    ...(strings(body.blocked) ? body.blocked : []),
+    ...[...refused].flatMap(([file, why]) =>
+      why === 'preparing' ? [] : [file],
+    ),
+  ]
+  return torrentPlayback(engine, request, { ...body, blocked }, error)
+}
+
 /** A Casa without Real-Debrid. A device with its own torrent engine (it says
  * `torrents`) gets the torrent to play, with the trackers that spare it the
  * DHT wait; any other gets the ranked torrents for "Trocar fonte" and the
@@ -2261,19 +2297,21 @@ async function torrentPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
+  debrid?: string,
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
   const options = sourceOptions(body)
   const found = await torrentSources(request, options)
   if (found.error !== undefined) return addonFailure(found.error)
+  const choices = options.blocked?.size
+    ? found.choices.filter((c) => !options.blocked?.has(playbackFile(c)))
+    : found.choices
   if (options.refresh)
-    return response(playbackOptions(found.choices, body, undefined))
-  if (!found.choices.length) return response({ error: 'no_source' }, 404)
-  if (!options.torrents) return torrentList(found.choices)
-  const eligible = found.choices.filter((c) =>
-    compatibleTorrent(c, request, options),
-  )
+    return response(playbackOptions(choices, body, undefined))
+  if (!choices.length) return response({ error: 'no_source' }, 404)
+  if (!options.torrents) return torrentList(choices, debrid)
+  const eligible = choices.filter((c) => compatibleTorrent(c, request, options))
   preferFile(eligible, options.preferredFile, playbackFile)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
@@ -2289,7 +2327,7 @@ async function torrentPlayback(
       request,
       fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
     ),
-    ...playbackOptions(found.choices, body, selected.resolution),
+    ...playbackOptions(choices, body, selected.resolution),
   })
 }
 function torrentDetails(
@@ -2313,7 +2351,7 @@ function torrentDetails(
 /** The device plays any torrent of the Casa's addons: no key, no service. */
 const torrentCredential = { service: 'torrent', key: '', torrentio: true }
 
-function torrentList(choices: (Stream & { next: number })[]) {
+function torrentList(choices: (Stream & { next: number })[], debrid?: string) {
   const torrents = choices.map((c) => ({
     next: c.next,
     magnet: magnet(c),
@@ -2322,7 +2360,7 @@ function torrentList(choices: (Stream & { next: number })[]) {
     audio: c.audio,
     filename: c.filename,
   }))
-  return response({ error: 'torrent_only', torrents }, 422)
+  return response({ error: 'torrent_only', debrid, torrents }, 422)
 }
 const magnet = ({ hash, trackers = [] }: Stream) =>
   'magnet:?xt=urn:btih:' +
@@ -2511,17 +2549,23 @@ async function sourceAnswer(
   if (access instanceof Response) return access
   if (body.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
-  if (dynamicSources())
-    return access.output?.torrentio
-      ? addonPlayback(
-          engine,
-          request,
-          body,
-          access.output.key,
-          authorizePlayback,
-          recovery,
-        )
-      : torrentPlayback(engine, request, body)
+  if (dynamicSources()) {
+    if (!access.output?.torrentio) return torrentPlayback(engine, request, body)
+    const viaDebrid = await addonPlayback(
+      engine,
+      request,
+      body,
+      access.output.key,
+      authorizePlayback,
+      recovery,
+    )
+    return (
+      (await independentPlayback(engine, request, body, viaDebrid, {
+        authorize: authorizePlayback,
+        refused: recovery.failures,
+      })) ?? viaDebrid
+    )
+  }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
@@ -2779,6 +2823,8 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     hdr: stream.hdr,
     size: stream.size,
     audio: stream.audio,
+    // A listing names audio it advertises; only the device confirms a track.
+    audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
     seeds: stream.seeds,

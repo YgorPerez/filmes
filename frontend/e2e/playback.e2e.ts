@@ -2765,6 +2765,45 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   expect(origins[0]).toBe(new URL(page.url()).origin)
 })
 
+test('when the Casa’s debrid refuses, the web asks for independent sources and does not claim the Casa has none (#2568)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const asked: { independent?: boolean }[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    asked.push(route.request().postDataJSON() as { independent?: boolean })
+    return route.fulfill({
+      status: 422,
+      json: {
+        error: 'torrent_only',
+        debrid: 'provider_denied',
+        torrents: [
+          {
+            next: 1,
+            magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+            resolution: 1080,
+            seeds: 30,
+            audio: ['pt-BR'],
+            filename: 'Mare.Baixa.2015.1080p.mkv',
+          },
+        ],
+      },
+    })
+  })
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', { name: 'Assistir filme' })
+  await reactHydrated(start)
+  await start.click()
+  await expect(
+    page.getByText(/O debrid da Casa não abriu este título agora/),
+  ).toBeVisible()
+  await expect(page.getByText(/Sem Real-Debrid na Casa/)).toHaveCount(0)
+  expect(asked[0]?.independent).toBe(true)
+})
+
 /** The Motor on this computer, as the browser sees it: it plays the torrent
  * and has two frames of whatever file it is asked about. */
 async function motorWithFrames(page: Page, hash: string) {
