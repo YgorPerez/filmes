@@ -4,8 +4,7 @@ import { AppLink } from './button'
 import { MENU_ROW } from './button-class'
 import { cx } from './cx'
 import type { HomeFilm } from './finder-home'
-import { FinderCard } from './finder-card'
-import { RowMenu } from './fold-row'
+import { FinderCard, CardMenu } from './finder-card'
 import { ShelfItem, ShelfRow } from './shelf-row'
 
 // Continuar assistindo on the signed-in home (#2027): the Finder's row (#1973) as a shelf of the home, with the
@@ -61,16 +60,27 @@ export function ContinueRow({
           <ShelfItem key={film.id}>
             <ContinueCard
               film={film}
-              href={href(film)}
+              href={
+                film.kind === 'show' ? href(film) : href(film) + '#continuar'
+              }
               priority={i < 3}
               menu={
-                remove && (
-                  <CardMenu
-                    title={film.title}
-                    labels={labels}
-                    onRemove={() => remove(film)}
-                  />
-                )
+                <CardMenu
+                  label={labels.options(film.title)}
+                  film={film}
+                  href={href(film).split('#')[0]!}
+                  row="continuar"
+                >
+                  {(close) =>
+                    remove && (
+                      <RemoveButton
+                        labels={labels}
+                        onRemove={() => remove(film)}
+                        close={close}
+                      />
+                    )
+                  }
+                </CardMenu>
               }
             />
           </ShelfItem>
@@ -111,37 +121,27 @@ function ContinueCard({
   )
 }
 
-/** The ⋯ of a card, the shared `RowMenu` on a 44px target over the poster's corner, and its one choice. Escape, or a
- * tap outside, closes it; a removal that failed closes it too. */
-function CardMenu({
-  title,
+function RemoveButton({
   labels,
   onRemove,
+  close,
 }: {
-  title: string
   labels: ContinueRowLabels
   onRemove: () => Promise<void>
+  close: () => void
 }) {
   const [busy, setBusy] = useState(false)
   return (
-    <div className="absolute top-0 right-0 rounded-round bg-canvas">
-      <RowMenu label={labels.options(title)} panelClassName="w-[6.75rem]">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={(event) => {
-            const menu = event.currentTarget.closest('details')
-            setBusy(true)
-            void onRemove().finally(() => {
-              setBusy(false)
-              if (menu) menu.open = false
-            })
-          }}
-          className={cx(MENU_ROW, 'w-full text-left')}
-        >
-          {labels.remove}
-        </button>
-      </RowMenu>
-    </div>
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true)
+        void onRemove().finally(close)
+      }}
+      className={cx(MENU_ROW, 'min-h-12 w-full text-left')}
+    >
+      {labels.remove}
+    </button>
   )
 }

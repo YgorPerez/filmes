@@ -3,6 +3,7 @@ import { useColors } from './palette'
 import { theme } from './theme'
 import {
   Image,
+  Modal,
   useWindowDimensions,
   Pressable,
   ScrollView,
@@ -18,6 +19,7 @@ import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
 import {
+  cardActions,
   cardInfo,
   cardLabel,
   homeLink,
@@ -318,8 +320,8 @@ export function Artwork({
   )
 }
 
-/** The "more" of a Continuar assistindo card: three drawn dots on a disc,
- * inside the 44pt target of the button around it. */
+/** The "more" of a title card: three drawn dots on a disc,
+ * inside the 48pt target of the button around it. */
 export function More() {
   return (
     <View
@@ -562,6 +564,85 @@ function Hero({
   )
 }
 
+export function CardMenu({
+  film,
+  row,
+  tv,
+  select,
+  resume,
+}: {
+  film: Film
+  row: string
+  tv: boolean
+  select: () => void
+  resume: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<View>(null)
+  const actions = cardActions(film, row)
+  function close() {
+    setOpen(false)
+    if (tv) trigger.current?.requestTVFocus()
+    else trigger.current?.focus()
+  }
+  function option(label: string, choose?: () => void, first = false) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        focusable
+        hasTVPreferredFocus={tv && first}
+        className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-sunken px-4 focus:border-fg active:bg-brand"
+        onPress={() => {
+          if (choose) {
+            setOpen(false)
+            choose()
+          } else close()
+        }}
+      >
+        <Text className="text-title-s text-fg">{label}</Text>
+      </Pressable>
+    )
+  }
+  return (
+    <>
+      <Pressable
+        ref={trigger}
+        focusable
+        accessibilityRole="button"
+        accessibilityLabel={'Opções: ' + film.title}
+        className={
+          tv
+            ? 'min-h-12 min-w-12 items-center justify-center rounded-md border-[3px] border-transparent focus:border-fg'
+            : 'absolute right-1 top-1 size-12 items-center justify-center rounded-full border-[3px] border-transparent focus:border-fg'
+        }
+        onPress={() => setOpen(true)}
+      >
+        <More />
+      </Pressable>
+      {open && (
+        <Modal transparent onRequestClose={close}>
+          <View className="flex-1 items-center justify-center p-4">
+            <Pressable
+              accessible={false}
+              focusable={false}
+              className="absolute inset-0 bg-canvas opacity-80"
+              onPress={close}
+            />
+            <View className="w-full max-w-sm gap-3 rounded-lg bg-raised p-4">
+              <Text accessibilityRole="header" className={heading}>
+                {film.title}
+              </Text>
+              {option(actions.details, select, true)}
+              {actions.play && option(actions.play, resume)}
+              {option('Fechar')}
+            </View>
+          </View>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 export function Catalog({
   dismissInvitation,
   recovery,
@@ -727,7 +808,6 @@ export function Catalog({
             />
           )}
           {rows.map((row, index) => {
-            const continuing = row.key === 'continuar'
             return (
               <CinemaRow
                 key={row.key}
@@ -762,6 +842,7 @@ export function Catalog({
                 )}
               >
                 {row.films.map((item) => {
+                  const actions = cardActions(item, row.key)
                   return (
                     <View key={item.id}>
                       <Pressable
@@ -781,11 +862,8 @@ export function Catalog({
                           show(item)
                           expand(false)
                         }}
-                        onLongPress={
-                          continuing ? () => select(item, row.key) : undefined
-                        }
                         onPress={() =>
-                          continuing
+                          actions.primary === 'play'
                             ? resume(item, row.key)
                             : select(item, row.key)
                         }
@@ -814,26 +892,13 @@ export function Catalog({
                       >
                         <TitleCard film={item} tv={tv} />
                       </Pressable>
-                      {continuing && !tv && (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            'Detalhes e remover: ' + item.title
-                          }
-                          onPress={() => select(item)}
-                          style={{
-                            position: 'absolute',
-                            right: 3,
-                            top: 3,
-                            width: 44,
-                            height: 44,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <More />
-                        </Pressable>
-                      )}
+                      <CardMenu
+                        film={item}
+                        row={row.key}
+                        tv={tv}
+                        select={() => select(item, row.key)}
+                        resume={() => resume(item, row.key)}
+                      />
                     </View>
                   )
                 })}
