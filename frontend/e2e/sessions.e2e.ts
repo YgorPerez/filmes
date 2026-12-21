@@ -2691,6 +2691,8 @@ test('a guest can tell only their own confirmed film, then the owner sees one at
   await page.goto('/sessoes/' + id)
   const href = await sessionLinkFor(page, person)
   await asParticipant(browser, href, async (participant) => {
+    if (info.project.name === 'mobile')
+      await participant.setViewportSize({ width: 390, height: 844 })
     const url = new URL(href)
     const path = url.pathname + url.search
     const deck = (await nativeGuest(participant, { path })).view!
@@ -2714,7 +2716,21 @@ test('a guest can tell only their own confirmed film, then the owner sees one at
     await snap(participant, info, 'guest-tell')
     expect((await submit({ person: 'bruno' })).error).toBeTruthy()
     expect((await submit({ film: 'tt0000000' })).error).toBeTruthy()
-    expect((await submit({})).view?.saved).toBe(true)
+    await participant.getByRole('button', { name: 'Contar como foi' }).click()
+    await snap(participant, info, 'guest-response')
+    await participant
+      .locator('section')
+      .filter({ hasText: 'qual é a sua nota?' })
+      .getByRole('button', { name: 'Agora não' })
+      .click()
+    expect((await nativeGuest(participant, { path })).view?.film).toBe(film)
+    await participant.getByRole('button', { name: 'Contar como foi' }).click()
+    await participant
+      .getByRole('button', { name: 'Nota 8', exact: true })
+      .click()
+    await expect(
+      participant.getByText('Resposta gravada.', { exact: true }),
+    ).toBeVisible()
     expect((await submit({})).expired).toBe(true)
     const told = await engineRun((engine) => engine.run(recordedFeedback(id)))
     expect(told?.reactions).toEqual([
