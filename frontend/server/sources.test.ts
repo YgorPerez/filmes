@@ -1081,6 +1081,52 @@ test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby 
   expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
 })
 
+test('The Android player ranks by the codecs it decodes, never by the container (#2664)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 90', file: 'hevc.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DTS 👤 50', file: 'dts.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD5.1 👤 20', file: 'ac3.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc.mkv' },
+  ]
+  const native = { ...pt, requestedAudio: 'de' }
+  // Without capabilities, every file plays as it is: the seeds decide.
+  expect(await ranking(streams, native)).toEqual([
+    'hevc.mkv',
+    'dts.mkv',
+    'ac3.mkv',
+    'avc.mkv',
+  ])
+  // A TV without HEVC and DTS decoders plays the AC-3 and AAC MKVs first.
+  const tv = { ...native, capabilities: { video: ['H.264'], audio: ['AC-3'] } }
+  expect(await ranking(streams, tv)).toEqual([
+    'ac3.mkv',
+    'avc.mkv',
+    'hevc.mkv',
+    'dts.mkv',
+  ])
+  // Its own torrent engine ranks the same way.
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: streams.map(({ name, title, file }, i) => ({
+          name,
+          title,
+          infoHash: hashOf(i),
+          behaviorHints: { filename: file },
+        })),
+      }),
+  })
+  const own = await torrentSources(film, { ...tv, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  expect(own.choices?.map((c) => c.filename)).toEqual([
+    'ac3.mkv',
+    'avc.mkv',
+    'hevc.mkv',
+    'dts.mkv',
+  ])
+})
+
 // Anonymous aggregates break the remaining ties (#2576).
 /** The order on a Casa with Real-Debrid when Torrentio and Brazuca each list
  * their own streams, by file name. */

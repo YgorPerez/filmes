@@ -934,6 +934,35 @@ test.each([
   },
 )
 
+test('a TV says the codecs it decodes, and its torrent is one it plays (#2664)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  stubRealDebrid('tv-codecs', 'Film.2021.1080p.x265.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.x264.mkv' },
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+  }
+  const hash = async (body: object) => {
+    const answer = await api('resolver', deviceToken, { ...request, ...body })
+    expect(answer.status).toBe(200)
+    return ((await answer.json()) as { torrent: { infoHash: string } }).torrent
+      .infoHash
+  }
+  // An older app says nothing: the 1080p comes first, as before.
+  expect(await hash({})).toBe('a'.repeat(40))
+  const tv = { video: ['H.264'], audio: [] }
+  expect(await hash({ capabilities: tv })).toBe('b'.repeat(40))
+})
+
 test('a file the player blocked never returns through an independent source, with or without Real-Debrid (#2568)', async () => {
   const fixture = useFixture()
   const { api, deviceToken } = await pairedDevice(fixture)

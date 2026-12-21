@@ -146,8 +146,9 @@ export type Ranking = {
   independent?: (stream: Stream) => boolean
   /** Torrents Real-Debrid already holds for the Casa's account. */
   cached?: ReadonlySet<string>
-  /** What the browser does on the device itself (#2575); an older browser
-   * says nothing, and plays MP4 and WebM as they are. */
+  /** What the device does itself (#2575): an older browser says nothing, and
+   * plays MP4 and WebM as they are; the Android app says the codecs it
+   * decodes, and an older one nothing, and plays every file (#2664). */
   capabilities?: Capabilities
   /** What the device saw of a file in this play, by its playback file id:
    * bytes a second it received and peers it reached (#2575). */
@@ -178,7 +179,8 @@ function sustainable(stream: Stream, seen?: Observation) {
   return seen.throughput >= needed
 }
 
-/** What a browser converts or decodes on the device, as it probed it. */
+/** What a browser or the Android app converts or decodes on the device, as
+ * it probed it. */
 export type Capabilities = {
   /** Containers it repackages for its player (MKV through MSE, #2570). */
   repackage?: readonly string[]
@@ -195,8 +197,8 @@ const words = (value: unknown): value is string[] =>
   value.length <= 8 &&
   value.every((v) => typeof v === 'string' && v.length <= 16)
 
-/** The capabilities a browser sent, or none when anything in them is
- * malformed: it then ranks as an older browser. */
+/** The capabilities a device sent, or none when anything in them is
+ * malformed: it then ranks as an older client. */
 export function capabilitiesOf(value: unknown): Capabilities | undefined {
   if (!object(value)) return undefined
   const { repackage, convertAudio, audio, video } = value
@@ -277,13 +279,23 @@ export function browserOpens(stream: Stream, capabilities?: Capabilities) {
     : browserPlays(stream)
 }
 
+/** How the Android player plays the stream (#2664): Media3 opens every
+ * container and converts no audio, so only the codecs it decodes count. */
+const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
+  !capabilities ||
+  (decodesVideo(stream, capabilities) &&
+    audioConversion(stream, { ...capabilities, convertAudio: [] }) === false)
+    ? 'direct'
+    : undefined
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(stream: Stream, ranking: Ranking): Delivery {
   const { debrid, browser, torrents, remux, capabilities } = ranking
   // Without Real-Debrid, only a device with its own torrent engine plays.
-  if (!debrid) return torrents === true && !browser ? 'direct' : undefined
-  if (!browser || remux === true) return 'direct'
+  if (!debrid && (torrents !== true || browser)) return undefined
+  if (!browser) return nativeDelivery(stream, capabilities)
+  if (remux === true) return 'direct'
   if (capabilities) return probedDelivery(stream, capabilities)
   return browserPlays(stream) ? 'direct' : undefined
 }
