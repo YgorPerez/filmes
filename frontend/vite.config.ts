@@ -262,7 +262,7 @@ export default defineConfig({
                 {
                   name: 'profiles',
                   priority: 1,
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],
