@@ -132,14 +132,6 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Search opens either kind of title with the same detail UI.
-                // Share the route imports without pulling them into Explore.
-                {
-                  name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 {
                   // Film, series and credit pages share the same title UI
                   // and route shell. Compress their thin wrappers together.
@@ -152,6 +144,13 @@ export default defineConfig({
                   name: 'title-lists',
                   test: /\/routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas)\.tsx\?/,
                   minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Both list routes already import the same list UI. Keep the
+                  // two thin route modules with it instead of repeating the imports.
+                  name: 'film-list',
+                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
                   priority: 7,
                 },
                 {
