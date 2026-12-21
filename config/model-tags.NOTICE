@@ -1,0 +1,22 @@
+model-tags.jsonl: the Finder's model tags (ADR 0009)
+
+Each line holds the tags a language model gave one film after reading a text
+about it. The line's "input" names that text:
+
+- "wikipedia_plot": the plot section of the film's article on the English
+  Wikipedia (https://en.wikipedia.org). Those plots are licensed under the
+  Creative Commons Attribution-ShareAlike 4.0 International License
+  (CC BY-SA 4.0), and so are the tags on these lines, as material adapted
+  from them: https://creativecommons.org/licenses/by-sa/4.0/
+  Source: the contributors to each article, listed in its history on
+  https://en.wikipedia.org.
+- "tmdb_overview": the film's overview on TMDB (https://www.themoviedb.org),
+  for a film with no plot on the English Wikipedia. These lines follow the
+  TMDB API terms of use. This product uses the TMDB API but is not endorsed
+  or certified by TMDB.
+
+Changes: the source text is not kept. The file keeps only the tags and their
+weights, which the model derived from it under the rubric named on each line
+(frontend/scripts/model-tags-rubric.md).
+
+This file is not covered by the repository's AGPL-3.0 LICENSE.
