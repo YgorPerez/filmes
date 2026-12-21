@@ -785,17 +785,26 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   const key = 'remux-real-debrid-fixture'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account } = stubRealDebrid(key, 'Film.2021.1080p.DTS.mkv')
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.🇩🇪.DTS.mkv')
   account.valid = true
   await post('verificar', { household, enabled: true })
   const request = { household, film: 'tt9000102', attendees: ['bruno'] }
   const browser = await post('resolver', { ...request, browser: true })
+  const language = await post('resolver', {
+    ...request,
+    browser: true,
+    manual: true,
+    from: 0,
+    requestedAudio: 'de',
+    failedFiles: [],
+  })
+  expect(language.status).toBe(200)
   expect(await browser.json()).toEqual({
     url: 'https://cdn.example/movie.mp4',
     manualFallback: true,
     remux: true,
     next: 1,
-    audio: ['en'],
+    audio: ['de'],
   })
   // A device that plays the file as it is is not told.
   const device = await post('resolver', request)
@@ -1592,4 +1601,34 @@ test('a throttled provider cancels its peer before grant revalidation can stall'
   })
   expect(cancelled).toBe(true)
   expect(provider).toHaveBeenCalledTimes(2)
+})
+
+test('refreshing a cached browser listing asks the addons again without opening another file', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'refresh-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account, calls } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    sources: true,
+  }
+  const initial = (await (await post('resolver', request)).json()) as {
+    sourceDetails: unknown
+  }
+  calls.length = 0
+  const listing = await (
+    await post('resolver', { ...request, refresh: true })
+  ).json()
+  expect(calls).toContain('/stream/movie/tt9000102.json')
+  expect(listing).toEqual({
+    sources: [1],
+    sourceDetails: initial.sourceDetails,
+  })
+  expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
 })

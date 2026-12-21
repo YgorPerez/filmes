@@ -4,7 +4,12 @@ import {
   type ResolverTrace,
 } from './playback-trace'
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
-import { appLink, playbackLinks, playbackTarget } from './handoff'
+import {
+  appLink,
+  playbackLinks,
+  playbackTarget,
+  type PlaybackResume,
+} from './handoff'
 import type { Profile } from './client'
 import type { playerEpisodes } from './player-options'
 import type { SourceDetail } from './source-details'
@@ -48,7 +53,7 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
-export { subtitleSections, type ListedTrack } from './subtitles'
+export { languageName, subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { subtitleFor, useSpeechSync } from './speech-sync'
 import { pause, readLocally } from './local-reading'
@@ -710,7 +715,24 @@ export type Torrent = {
   audio: string[]
   filename?: string
 }
-class PreviewFailure extends Error {}
+type AudioMode = 'only' | 'others'
+type AudioResult =
+  | 'pending'
+  | 'playable'
+  | 'restricted'
+  | 'incompatible'
+  | 'unconfirmed'
+  | 'missing'
+
+class PreviewFailure extends Error {
+  constructor(readonly result: 'incompatible' | 'unconfirmed') {
+    super(
+      result === 'incompatible'
+        ? 'Não foi possível abrir esta fonte.'
+        : 'Esta fonte não tem o áudio escolhido.',
+    )
+  }
+}
 class NoSource extends Error {
   constructor(
     readonly tried = 0,
@@ -733,6 +755,15 @@ class PlaybackProblem extends Error {
 class TorrentOnly extends Error {
   constructor(readonly torrents: Torrent[]) {
     super('torrent_only')
+  }
+}
+
+function fileFailure(error: unknown) {
+  if (error instanceof PreviewFailure) return error.result
+  if (error instanceof NoSource) return 'missing'
+  if (error instanceof PlaybackProblem) {
+    if (error.code === 'file_restricted') return 'restricted'
+    if (error.code === 'preparing') return 'missing'
   }
 }
 
@@ -838,6 +869,60 @@ async function post(
   return response
 }
 
+function previewCheck(
+  candidate: Source,
+  requestedAudio: string | undefined,
+  finish: (failure?: PreviewFailure['result']) => void,
+  mismatch: () => void,
+) {
+  let stop: (() => void) | undefined
+  let done = false
+  function complete(failure?: PreviewFailure['result']) {
+    done = true
+    stop?.()
+    finish(failure)
+  }
+  function check(video?: HTMLVideoElement) {
+    if (done) return
+    if (!video || video.error) return complete('incompatible')
+    if (stop) return
+    if (requestedAudio) {
+      const audio = (video as { audioTracks?: Tracks }).audioTracks
+      if (audio?.length) {
+        const tracks = Array.from(audio)
+        const choice = preferred(tracks, requestedAudio)
+        if (!choice) {
+          if (tracks.every((t) => t.language && t.language !== 'und'))
+            mismatch()
+          return complete('unconfirmed')
+        }
+        for (const track of tracks) track.enabled = track === choice
+      } else if (audioHint(candidate) !== requestedAudio)
+        return complete('unconfirmed')
+      // Chrome fires canplay even for an MKV with undecodable audio.
+      // Probe it muted before releasing the original video.
+      if (candidate.container === 'direct' && decodedAudio(video) === 0) {
+        const muted = video.muted
+        const progress = () => {
+          if (decodedAudio(video)) complete()
+          else if (silent(video) || video.ended) complete('incompatible')
+        }
+        stop = () => {
+          video.removeEventListener('timeupdate', progress)
+          video.pause()
+          video.muted = muted
+        }
+        video.muted = true
+        video.addEventListener('timeupdate', progress)
+        void video.play().catch(() => check())
+        return
+      }
+    }
+    complete()
+  }
+  return check
+}
+
 /** Seconds of play with no audio decoded before a file tried as it is counts
  * as one the browser cannot hear. */
 const SILENCE_SECONDS = 2
@@ -845,11 +930,13 @@ const SILENCE_SECONDS = 2
 /** Chrome plays an MKV whose AC3 or DTS it cannot decode with no sound and no
  * error (#1940). Past the first seconds, no decoded audio at all is that.
  * Browsers without the counter never say so. */
+function decodedAudio(video: HTMLVideoElement) {
+  return (video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number })
+    .webkitAudioDecodedByteCount
+}
+
 function silent(video: HTMLVideoElement) {
-  const decoded = (
-    video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }
-  ).webkitAudioDecodedByteCount
-  return decoded === 0 && video.currentTime > SILENCE_SECONDS
+  return decodedAudio(video) === 0 && video.currentTime > SILENCE_SECONDS
 }
 
 function watched(video: HTMLVideoElement) {
@@ -1029,6 +1116,7 @@ type Failure = {
   /** The source was found, but not where she stopped: "Tentar de novo" or
    * "Começar do início" (#2092). */
   position?: boolean
+  resume?: PlaybackResume
   links?: ReturnType<typeof playbackLinks>
   torrents?: Torrent[]
   /** No engine here: the Motor's installers for this computer. */
@@ -1053,8 +1141,6 @@ function failureOf(
       installers,
     }
   }
-  if (error instanceof NoSource && mediaFailed && source)
-    return handoff(props, source)
   if (error instanceof TorrentUnavailable)
     return {
       mediaFailed,
@@ -1085,19 +1171,23 @@ function failureOf(
 /** The browser cannot play the title: an external player (or the app) gets
  * the file itself, and a file it could not open as it is offers the Motor,
  * which remuxes it (#1940). */
-function handoff(props: FilmPlayerProps, source: Source): Failure {
+function handoff(
+  props: FilmPlayerProps,
+  source: Source,
+  resume: PlaybackResume,
+): Failure {
   const file = source.file ?? (source.local ? undefined : source.url)
-  const links =
-    file && /^https?:\/\/[^#]+$/i.test(file)
-      ? playbackLinks(playbackTarget(props), file)
-      : undefined
+  const links = file
+    ? playbackLinks(playbackTarget(props), file, undefined, undefined, resume)
+    : undefined
   const installers = source.container === 'direct' ? motorInstallers() : []
   const message = source.sources.length
     ? 'As tentativas automáticas terminaram. Escolha uma fonte para continuar.'
     : 'As tentativas automáticas terminaram. Tente novamente.'
   return {
     mediaFailed: true,
-    links,
+    links: links?.length ? links : undefined,
+    resume,
     installers,
     message: installers.length
       ? message +
@@ -1110,6 +1200,7 @@ type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 
 function useSource(
   props: FilmPlayerProps,
+  playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
   checkpoint: { restore: () => Promise<void>; startOver: () => void },
   remember: (language?: string, switching?: boolean) => void,
 ) {
@@ -1121,6 +1212,21 @@ function useSource(
     source: Source
     check: (video?: HTMLVideoElement) => void
   }>()
+  const [audioResults, setAudioResults] = useState<Record<number, AudioResult>>(
+    {},
+  )
+  const [vlc, setVlc] = useState<{
+    files: SourceDetail[]
+    language: string
+    resume: () => PlaybackResume
+    verify: (
+      file: SourceDetail,
+      signal: AbortSignal,
+      resume: PlaybackResume,
+    ) => Promise<{ href?: string; message?: string }>
+  }>()
+  const [endSearch, setEndSearch] = useState<() => void>()
+  const mismatches = useRef(new Set<string>())
   const [selectedLanguage, setSelectedLanguage] = useState<string>()
   const [selectedSource, setSelectedSource] = useState<number>()
   const [maxResolution, setMaxResolution] = useState(
@@ -1135,6 +1241,32 @@ function useSource(
   const controller = useRef<AbortController | null>(null)
   const links = useRef<string[]>([])
   const blocked = useRef(new Set<string>())
+  function restrictions(listing?: Source) {
+    const results: Record<number, AudioResult> = {}
+    if (!listing) return results
+    const available = new Set(listing.sources)
+    for (const file of listing.sourceDetails ?? [])
+      if (
+        file.fileId
+          ? blocked.current.has(file.fileId)
+          : !available.has(file.next)
+      )
+        results[file.next] = 'restricted'
+    return results
+  }
+  function restrict(listing: Source, next: number, id?: string) {
+    if (id) blocked.current.add(id)
+    const refused = restrictions(listing)
+    refused[next] = 'restricted'
+    setAudioResults((results) => ({ ...results, ...refused }))
+    setSource(
+      (now) =>
+        now && {
+          ...now,
+          sources: now.sources.filter((n) => !refused[n]),
+        },
+    )
+  }
   const preparing = useRef(new Set<string>())
   useEffect(
     () => () => {
@@ -1188,7 +1320,13 @@ function useSource(
     // The play says what it switched on its own (#2052, #2092).
     const skipped = tried.current + (chosen.skipped ?? 0)
     const note = fromStart ? POSITION_FAILURE.fromStart : switchedNote(skipped)
-    setSource({ ...chosen, note })
+    const refused = restrictions(chosen)
+    setAudioResults((results) => ({ ...results, ...refused }))
+    setSource({
+      ...chosen,
+      sources: chosen.sources.filter((n) => !refused[n]),
+      note,
+    })
   }
   /** Where she stopped, then the source; a failed read keeps the source
    * and waits for her choice, and nothing saved is touched. */
@@ -1220,12 +1358,16 @@ function useSource(
     trigger: 'silent' | 'stalled' | 'error' = 'error',
     manual = false,
     requestedAudio?: string,
+    mode?: AudioMode,
   ) {
     if (
       (pending && !(manual && selectedSource)) ||
       (mediaFailed && failure?.mediaFailed)
     )
       return
+    setVlc(undefined)
+    setEndSearch(undefined)
+    if (mode !== 'others') setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
     if (mediaFailed) mediaFailure(trigger)
@@ -1239,10 +1381,7 @@ function useSource(
     const work = new AbortController()
     controller.current?.abort()
     controller.current = work
-    const details = [...(source?.sourceDetails ?? [])].sort(
-      (a, b) => a.next - b.next,
-    )
-    const refused = new Set<number>()
+    const attempted = new Set<number>()
     const recovery = {
       requestedAudio,
       failedFiles: manual ? [] : [...failedFiles.current, ...preparing.current],
@@ -1255,7 +1394,7 @@ function useSource(
       links: manual ? [] : links.current,
       progress: () =>
         setRecovering(
-          refused.size > 0 && requestedAudio
+          requestedAudio
             ? 'Procurando áudio em ' + languageName(requestedAudio)
             : tried.current === 0 && !source
               ? 'Procurando fonte'
@@ -1273,20 +1412,18 @@ function useSource(
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      setFailure(handoff(props, source))
+      setFailure(handoff(props, source, playbackResume(source)))
       return
     }
     setPending(true)
     setFailure(undefined)
     held.current = undefined
     if (failure?.mediaFailed) setSource(undefined)
-    async function resolve(cursor: number) {
+    async function resolve(cursor: number, fileId?: string) {
       try {
         return await engine.resolve(cursor, quality, {
           ...recovery,
-          expectedFile: requestedAudio
-            ? details.find((d) => d.next === cursor + 1)?.fileId
-            : undefined,
+          expectedFile: requestedAudio ? fileId : undefined,
           trace: trace.begin(
             mediaFailed
               ? 'replacement'
@@ -1314,104 +1451,262 @@ function useSource(
     }
     const validate = manual && source && !failure?.mediaFailed
     async function preview(candidate: Source) {
-      const message = await new Promise<string | undefined>((finish) => {
-        const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
-        function cancel() {
-          setReplacement(undefined)
-          engine.activate(source?.url)
-          check()
-        }
-        function check(video?: HTMLVideoElement) {
-          window.clearTimeout(timeout)
-          work.signal.removeEventListener('abort', cancel)
-          const audio = (video as { audioTracks?: Tracks } | undefined)
-            ?.audioTracks
-          finish(
-            !video || video.error
-              ? 'Não foi possível abrir esta fonte.'
-              : requestedAudio &&
-                  !(audio?.length
-                    ? preferred(Array.from(audio), requestedAudio)
-                    : audioHint(candidate) === requestedAudio)
-                ? 'Esta fonte não tem o áudio escolhido.'
-                : undefined,
+      const result = await new Promise<PreviewFailure['result'] | undefined>(
+        (finish) => {
+          const timeout = window.setTimeout(() => check(), RESOLVER_TIMEOUT_MS)
+          function cancel() {
+            setReplacement(undefined)
+            engine.activate(source?.url)
+            check()
+          }
+          const check = previewCheck(
+            candidate,
+            requestedAudio,
+            (result) => {
+              window.clearTimeout(timeout)
+              work.signal.removeEventListener('abort', cancel)
+              finish(result)
+            },
+            () => {
+              if (candidate.fileId)
+                mismatches.current.add(requestedAudio + ':' + candidate.fileId)
+            },
           )
-        }
-        // The preview mounts the same player that will announce the switch.
-        setReplacement({ source: { ...candidate, chosen: true }, check })
-        work.signal.addEventListener('abort', cancel)
-      })
+          // The preview mounts the same player that will announce the switch.
+          setReplacement({ source: { ...candidate, chosen: true }, check })
+          work.signal.addEventListener('abort', cancel)
+        },
+      )
       work.signal.throwIfAborted()
-      if (message) {
+      if (result) {
         setReplacement(undefined)
         engine.activate(source?.url)
-        throw new PreviewFailure(message)
+        throw new PreviewFailure(result)
       }
     }
     async function search() {
-      let cursor = from
+      let details = [...(source?.sourceDetails ?? [])].sort(
+        (a, b) => a.next - b.next,
+      )
+
       const triedFiles = new Set<string>()
+      attempted.add(from + 1)
       const device = readMaxQuality(browserStorage())
       const cap = Math.min(device, quality || device)
+      const selected = details.find((d) => d.next === from + 1)
+      const playing =
+        source?.fileId ?? details.find((d) => d.next === source?.next)?.fileId
+      if (mode === 'others' && selected?.fileId) triedFiles.add(selected.fileId)
+      let listing = source
+      let refreshed = false
+      function eligible(d: SourceDetail, external = false) {
+        return (
+          d.next !== listing?.next &&
+          listing?.sources.includes(d.next) &&
+          (d.resolution ?? 0) <= cap &&
+          (!d.fileId ||
+            ((external || !triedFiles.has(d.fileId)) &&
+              (mode === 'only' || !failedFiles.current.has(d.fileId)) &&
+              !blocked.current.has(d.fileId) &&
+              d.fileId !== playing)) &&
+          d.audio?.some((tag) => language(tag) === requestedAudio)
+        )
+      }
+      function offer() {
+        if (!source || !requestedAudio || mode === 'only') return
+        const seen = new Set<string>()
+        const files = details.filter((d) => {
+          const id = d.fileId
+          if (
+            !id ||
+            seen.has(id) ||
+            !eligible(d, true) ||
+            mismatches.current.has(requestedAudio + ':' + id)
+          )
+            return false
+          seen.add(id)
+          return true
+        })
+        setVlc({
+          files,
+          language: requestedAudio,
+          resume: () => playbackResume(source, true),
+          async verify(file, signal, resume) {
+            const id = file.fileId
+            if (!id || blocked.current.has(id)) return {}
+            function remove() {
+              setVlc(
+                (now) =>
+                  now && {
+                    ...now,
+                    files: now.files.filter((d) => d.fileId !== id),
+                  },
+              )
+              return {}
+            }
+            let fresh: Source
+            try {
+              fresh = await engine.external(file.next - 1, cap, {
+                ...recovery,
+                signal,
+                expectedFile: id,
+                failedFiles: [],
+                trace: trace.begin('selection'),
+              })
+            } catch (error) {
+              if (signal.aborted) return {}
+              const problem =
+                error instanceof AdvanceSource
+                  ? new PlaybackProblem(error.step.reason)
+                  : error
+              if (
+                fileFailure(problem) === 'restricted' ||
+                blocked.current.has(id)
+              )
+                restrict(listing ?? source, file.next, id)
+              else if (
+                problem instanceof NoSource ||
+                (problem instanceof PlaybackProblem &&
+                  ['not_found', 'no_source'].includes(problem.code))
+              )
+                return remove()
+              else
+                return {
+                  message: failureOf(problem, props, {
+                    from: file.next - 1,
+                    mediaFailed: false,
+                    source,
+                  }).message,
+                }
+              return {}
+            }
+            const href =
+              fresh.fileId === id &&
+              fresh.next === file.next &&
+              fresh.audio?.some((tag) => language(tag) === requestedAudio)
+                ? playbackLinks(
+                    playbackTarget(props),
+                    fresh.url,
+                    undefined,
+                    undefined,
+                    resume,
+                  ).at(-1)?.href
+                : undefined
+            return href ? { href } : remove()
+          },
+        })
+      }
+      if (requestedAudio && mode !== 'only')
+        setEndSearch(() => () => {
+          if (revision.current !== version) return
+          work.abort()
+          revision.current++
+          setPending(false)
+          setSelectedSource(undefined)
+          setRecovering('')
+          offer()
+        })
+      function alternative() {
+        return details.find(
+          (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
+        )
+      }
+      const skip =
+        mode === 'others' || (requestedAudio && selected && !eligible(selected))
+      let next = skip
+        ? mode === 'only'
+          ? undefined
+          : alternative()?.next
+        : from + 1
+      let lastAttempt = from + 1
+      let exhausted: unknown = new NoSource()
       while (true) {
+        if (!next) {
+          if (refreshed) {
+            offer()
+            throw exhausted
+          }
+          if (!source || !requestedAudio || mode === 'only') throw exhausted
+          refreshed = true
+          setRecovering(
+            'Atualizando fontes para áudio em ' + languageName(requestedAudio),
+          )
+          const fresh = await engine.refresh(cap, {
+            ...recovery,
+            trace: trace.begin('selection'),
+          })
+          work.signal.throwIfAborted()
+          const previous = details
+          const files =
+            fresh.sourceDetails?.filter(
+              (d) => d.fileId && fresh.sources.includes(d.next),
+            ) ?? []
+          if (!files.length) continue
+          const blockedIds = new Set(blocked.current)
+          const available = files.filter((d) => !blockedIds.has(d.fileId!))
+          const sources = available.map((d) => d.next)
+          // Preserve results even when the provider omits a refused file.
+          // Only fresh ranks belong to the selectable source list.
+          let rank = Math.max(...fresh.sources)
+          const listed = new Set(files.map((d) => d.fileId))
+          for (const file of previous) {
+            const id = file.fileId
+            if (!id) continue
+            triedFiles.add(id)
+            if (listed.has(id)) continue
+            listed.add(id)
+            files.push({ ...file, next: ++rank })
+          }
+          const current =
+            files.find((d) => d.fileId === playing)?.next ?? rank + 1
+          setAudioResults((results) => {
+            const byFile = new Map<string, AudioResult>()
+            for (const { fileId, next } of previous) {
+              if (fileId && results[next]) byFile.set(fileId, results[next])
+            }
+            const mapped: Record<number, AudioResult> = {}
+            for (const file of files) {
+              const old = byFile.get(file.fileId!)
+              if (blockedIds.has(file.fileId!)) mapped[file.next] = 'restricted'
+              else if (old) mapped[file.next] = old
+            }
+            return mapped
+          })
+          const last = details.find((d) => d.next === lastAttempt)
+          setSelectedSource(
+            files.find((d) => d.fileId === last?.fileId)?.next ?? lastAttempt,
+          )
+          details = files
+          listing = { ...source, next: current, sources, sourceDetails: files }
+          setSource(listing)
+          next = files.find((d) => eligible(d))?.next
+          if (!next) continue
+        }
+
+        const number: number = next
+        lastAttempt = number
+        attempted.add(number)
+        if (requestedAudio) setSelectedSource(number)
+        const id = details.find((d) => d.next === number)?.fileId
+        if (id) triedFiles.add(id)
         try {
-          const candidate = await resolve(cursor)
+          const candidate = await resolve(number - 1, id)
           work.signal.throwIfAborted()
           if (validate) await preview(candidate)
+          work.signal.throwIfAborted()
+          if (requestedAudio)
+            setAudioResults((results) => ({ ...results, [number]: 'playable' }))
           return candidate
         } catch (error) {
           work.signal.throwIfAborted()
-          if (!manual || !source) throw error
-          const restricted =
-            error instanceof PlaybackProblem && error.code === 'file_restricted'
-          if (
-            !restricted &&
-            !(
-              refused.size > 0 &&
-              (error instanceof PreviewFailure ||
-                error instanceof NoSource ||
-                (error instanceof PlaybackProblem &&
-                  error.code === 'preparing'))
-            )
-          )
-            throw error
-          const next = cursor + 1
-          const id = details.find((d) => d.next === next)?.fileId
-          if (id) triedFiles.add(id)
-          if (restricted) {
-            if (id) blocked.current.add(id)
-            refused.add(next)
-            if (id)
-              for (const item of details)
-                if (item.fileId === id) refused.add(item.next)
-            setSource(
-              (now) =>
-                now && {
-                  ...now,
-                  sources: now.sources.filter((n) => !refused.has(n)),
-                  sourceDetails: now.sourceDetails?.filter(
-                    (d) => !refused.has(d.next),
-                  ),
-                },
-            )
-          }
-          if (!requestedAudio) throw error
-          const other = details.find(
-            (d) =>
-              d.next > next &&
-              d.next !== source.next &&
-              source.sources.includes(d.next) &&
-              (d.resolution ?? 0) <= cap &&
-              (!d.fileId ||
-                (!triedFiles.has(d.fileId) &&
-                  !failedFiles.current.has(d.fileId) &&
-                  !blocked.current.has(d.fileId) &&
-                  d.fileId !== source.fileId)) &&
-              d.audio?.some((tag) => language(tag) === requestedAudio),
-          )
-          if (!other) throw new PlaybackProblem('file_restricted')
-          cursor = other.next - 1
-          setSelectedSource(other.next)
+          const result = fileFailure(error)
+          if (!manual || !source || !result) throw error
+          if (result === 'restricted') restrict(listing ?? source, number, id)
+          else if (requestedAudio)
+            setAudioResults((results) => ({ ...results, [number]: result }))
+          if (!requestedAudio || mode === 'only') throw error
+          exhausted = error
+          next = alternative()?.next
         }
       }
     }
@@ -1427,19 +1722,23 @@ function useSource(
     } catch (error) {
       if (version !== revision.current) return
       setRecovering('')
-      if (failure?.mediaFailed && source && error instanceof NoSource) {
+      if (
+        (mediaFailed || failure?.mediaFailed) &&
+        source &&
+        error instanceof NoSource
+      ) {
         setSource(source)
-        setFailure(handoff(props, source))
+        setFailure(handoff(props, source, playbackResume(source)))
       } else {
         const failed =
           error instanceof PreviewFailure
             ? { mediaFailed: false, message: error.message }
             : failureOf(error, props, { from, mediaFailed, source })
         if (
-          refused.size > 0 &&
           requestedAudio &&
-          error instanceof PlaybackProblem &&
-          error.code === 'file_restricted'
+          mode !== 'only' &&
+          fileFailure(error) &&
+          (attempted.size > 1 || !(error instanceof PreviewFailure))
         )
           failed.message =
             'Áudio em ' +
@@ -1496,7 +1795,7 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return setFailure(handoff(props, source))
+      return setFailure(handoff(props, source, playbackResume(source)))
     }
     const attempt = stalled.current++
     if (attempt === 0) {
@@ -1520,16 +1819,29 @@ function useSource(
     }
   }
   return {
+    vlc: vlc && {
+      ...vlc,
+      files: vlc.files.filter(
+        (file) =>
+          !['missing', 'restricted'].includes(audioResults[file.next] ?? ''),
+      ),
+      dismiss: () => setVlc(undefined),
+    },
+    endSearch: pending ? endSearch : undefined,
     diagnostics: trace.read,
     selectedSource,
     selectedLanguage,
+    audioResults:
+      pending && selectedLanguage && selectedSource
+        ? { ...audioResults, [selectedSource]: 'pending' as const }
+        : audioResults,
     replacement,
     source,
     pending,
     failure,
     play,
-    chooseSource: (next: number, language?: string) =>
-      play(next - 1, false, maxResolution, undefined, true, language),
+    chooseSource: (next: number, language?: string, mode?: AudioMode) =>
+      play(next - 1, false, maxResolution, undefined, true, language, mode),
     settle,
     found,
     maxResolution,
@@ -1828,7 +2140,16 @@ function useLocalEngine(props: FilmPlayerProps) {
       })
     }
   }
-  return { resolve, activate: engine.activate }
+  function refresh(cap: number, recovery: RecoveryOptions) {
+    return request<Pick<Source, 'sources' | 'sourceDetails'>>(
+      { ...options(cap), refresh: true, browser: true },
+      recovery,
+    )
+  }
+  function external(from: number, cap: number, recovery: RecoveryOptions) {
+    return request<Source>({ ...options(cap), from, browser: true }, recovery)
+  }
+  return { resolve, refresh, external, activate: engine.activate }
 }
 
 /** How long the player waits before asking the Motor again for the frames
@@ -1932,16 +2253,44 @@ export function usePlayer(
   const [key] = useState(() => playbackKey(props))
   const resume = useRef(true)
   const { profile } = props
-  const controls = useSource(props, checkpoint, (language, switching) => {
+  function playbackResume(source: Source, nativeOnly = false): PlaybackResume {
     const video = current.current
-    if (video?.readyState && !video.error) {
-      rememberPosition(video)
-      resume.current = !video.paused
-      rememberTracks(video, selection.current)
-      if (language) selection.current.audio = language
-      if (switching) video.pause()
+    const live = video && !video.error && video.readyState ? video : undefined
+    const time = live?.currentTime ?? position.current
+    // ASS cues are drawn outside the native TextTrackList.
+    const styled = video?.dataset.styledLanguage
+    if (!nativeOnly && styled)
+      return {
+        position: Math.round(time * 1000),
+        subtitles: styled,
+      }
+    const lastShown = live
+      ? showing(subtitleTracks(live.textTracks))
+      : selection.current.lastShown
+    const subtitles = live ? null : selection.current.subtitles
+    const track = lastShown && subtitleFor(source, lastShown.id)
+    return {
+      position: Math.round(time * 1000),
+      subtitles: lastShown?.language ?? subtitles,
+      subtitleUrl:
+        track && track.language === lastShown?.language ? track.url : undefined,
     }
-  })
+  }
+  const controls = useSource(
+    props,
+    playbackResume,
+    checkpoint,
+    (language, switching) => {
+      const video = current.current
+      if (video?.readyState && !video.error) {
+        rememberPosition(video)
+        resume.current = !video.paused
+        rememberTracks(video, selection.current)
+        if (language) selection.current.audio = language
+        if (switching) video.pause()
+      }
+    },
+  )
   const { found, stalledVideo, ...shared } = controls
   const shown = controls.source
   const fileId = shown?.fileId

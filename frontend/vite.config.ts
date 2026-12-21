@@ -96,24 +96,17 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
-                // These thin routes share the same screen and client imports.
-                {
-                  name: 'stats-pages',
-                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {
                   name: 'account-pages',
-                  test: /\/ui\/(?:my-taste-page|link-weight-preview)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
+                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
                 {
                   name: 'transfer-pages',
-                  test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -154,9 +147,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Keep the TV controls and Casa settings with their household routes.
+                  // Keep the TV controls, Casa settings and preset form with their routes.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household(?:-deepl|-opensubtitles|-service-status)?\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -209,11 +202,6 @@ export default defineConfig({
                   test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,
                   priority: 7,
                 },
-                {
-                  name: 'imports',
-                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
-                  priority: 7,
-                },
                 // Explore uses the same carousel as the streamed shelves.
                 // A row must never fetch the entire Friends screen.
                 {
@@ -259,10 +247,17 @@ export default defineConfig({
                   priority: 5,
                   includeDependenciesRecursively: true,
                 },
+                // Lists and moderation use the profile controls alone. The
+                // profile routes and people UI already import each other.
+                {
+                  name: 'profile-controls',
+                  test: /\/ui\/profile\.tsx$/,
+                  priority: 2,
+                },
                 {
                   name: 'profiles',
                   priority: 1,
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?|\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],

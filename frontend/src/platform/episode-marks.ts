@@ -1,4 +1,3 @@
-import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
 import {
   createCipheriv,
@@ -129,5 +128,4 @@ export async function episodeReceipt(id: string, save: () => Saved) {
   }
 }
 
-export const episodeKey = () =>
-  signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
+export const episodeKey = () => signingKey(undefined, true)
