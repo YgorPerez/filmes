@@ -197,6 +197,16 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:
+Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).
+
+**Fonte independente** [independent source, `independent`]:
+Uma Fonte de reprodução que o aparelho toca sozinho, pela via dos pares dele, sem passar pelo debrid da Casa. Com o Real-Debrid ligado, ela concorre com o debrid pela melhor via, sem vantagem fixa para nenhuma; sem debrid, é a única via (#2568, #2578).
+_Evitar_: fonte P2P, torrent (na interface)
+
+**Histórico anônimo** [playback aggregates, `playbackAggregates`, `aggregates`; desfecho [`PlaybackOutcome`]; contexto [`PlaybackContext`]]:
+As contagens que o servidor guarda, em memória, de como os arquivos de cada provedor tocaram: tentativas, sucessos e tempo até o primeiro quadro, por provedor, Via, classe do aparelho, tipo de rede e dia, dos últimos 14 dias. Nunca guarda o título, o arquivo, o link, o IP, a Conta, a Casa, o perfil nem o aparelho. Desempata fontes equivalentes na ordem (#2576, mapa #2567).
+
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
 Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
 
