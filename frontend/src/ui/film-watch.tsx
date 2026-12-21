@@ -217,14 +217,32 @@ function useAppearanceSave(props: FilmPlayerProps) {
   return { save, notice }
 }
 
-export function AfterFilm({
-  responseSession,
-  shared,
-  film,
-  person,
-  details,
-  household,
-}: FilmPlayerProps) {
+async function sendSharedRating(
+  { shared, film, person, household }: FilmPlayerProps,
+  rating: number,
+) {
+  if (!shared) return false
+  try {
+    const response = await fetch('/api/casa/sessao-contar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session: shared.session,
+        film,
+        person,
+        household,
+        attendees: shared.viewers.map((v) => v.person),
+        rating,
+      }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+export function AfterFilm(props: FilmPlayerProps) {
+  const { responseSession, shared, person, details } = props
   const [closed, dismiss] = useState(false)
   const [status, show] = useState<'ready' | 'saving' | 'saved' | 'failed'>(
     'ready',
@@ -232,25 +250,8 @@ export function AfterFilm({
   if (closed || (!responseSession && !shared?.session)) return null
   const viewer = shared?.viewers.find((v) => v.person === person)
   async function tell(rating: number) {
-    if (!shared) return
     show('saving')
-    try {
-      const response = await fetch('/api/casa/sessao-contar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          session: shared.session,
-          film,
-          person,
-          household,
-          attendees: shared.viewers.map((v) => v.person),
-          rating,
-        }),
-      })
-      show(response.ok ? 'saved' : 'failed')
-    } catch {
-      show('failed')
-    }
+    show((await sendSharedRating(props, rating)) ? 'saved' : 'failed')
   }
   if (status === 'saved') return <p role="status">Resposta gravada.</p>
   return (
@@ -284,6 +285,25 @@ export function AfterFilm({
       </Button>
     </section>
   )
+}
+
+function ViewingOutcome({
+  player,
+  viewing,
+  playback,
+}: {
+  player: ReturnType<typeof usePlayer>
+  viewing: ReturnType<typeof useViewing>
+  playback: FilmPlayerProps
+}) {
+  if (
+    player.ended &&
+    !playback.episode &&
+    (playback.responseSession || playback.shared?.session)
+  )
+    return <AfterFilm {...playback} />
+  if (player.finished) return <p role="status">Episódio visto.</p>
+  return <ViewingPrompt viewing={viewing} />
 }
 
 export function FilmPlayer({
@@ -341,15 +361,7 @@ export function FilmPlayer({
         episode={props.episode?.code}
         {...removal}
       />
-      {player.ended &&
-      !props.episode &&
-      (props.responseSession || props.shared?.session) ? (
-        <AfterFilm {...props} />
-      ) : player.finished ? (
-        <p role="status">Episódio visto.</p>
-      ) : (
-        <ViewingPrompt viewing={viewing} />
-      )}
+      <ViewingOutcome player={player} viewing={viewing} playback={props} />
     </div>
   )
 }
