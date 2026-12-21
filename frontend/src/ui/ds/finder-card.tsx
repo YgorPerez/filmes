@@ -1,6 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { cardActions } from '@filmes/finder/home'
-import { Sheet } from './sheet'
 import { buttonClass } from './button-class'
 import { cardInfo, seenRating } from '@filmes/finder/title-card'
 import type { HomeFilm } from './finder-home'
@@ -135,6 +134,17 @@ function CardCaption({
   )
 }
 
+const Sheet = lazy(async () => ({ default: (await import('./sheet')).Sheet }))
+
+type CardMenuProps = {
+  label?: string
+  playHref?: string
+  children?: (close: () => void) => ReactNode
+  href: string
+  film: HomeFilm
+  row: string
+}
+
 export function CardMenu({
   href,
   film,
@@ -142,14 +152,7 @@ export function CardMenu({
   playHref,
   children,
   label,
-}: {
-  label?: string
-  playHref?: string
-  children?: (close: () => void) => ReactNode
-  href: string
-  film: HomeFilm
-  row: string
-}) {
+}: CardMenuProps) {
   const [open, setOpen] = useState(false)
   const actions = cardActions(film, row)
   return (
@@ -169,27 +172,35 @@ export function CardMenu({
         </span>
       </button>
       {open && (
-        <Sheet open dark title={film.title} onClose={() => setOpen(false)}>
-          <div className="flex flex-col gap-2">
-            <a
-              data-reload
-              className={cx(buttonClass({ variant: 'secondary' }), 'min-h-12')}
-              href={href}
-            >
-              {actions.details}
-            </a>
-            {actions.play && playHref && (
+        <Suspense fallback={null}>
+          <Sheet open dark title={film.title} onClose={() => setOpen(false)}>
+            <div className="flex flex-col gap-2">
               <a
                 data-reload
-                className={cx(buttonClass({ variant: 'primary' }), 'min-h-12')}
-                href={playHref}
+                className={cx(
+                  buttonClass({ variant: 'secondary' }),
+                  'min-h-12',
+                )}
+                href={href}
               >
-                {actions.play}
+                {actions.details}
               </a>
-            )}
-            {children?.(() => setOpen(false))}
-          </div>
-        </Sheet>
+              {actions.play && playHref && (
+                <a
+                  data-reload
+                  className={cx(
+                    buttonClass({ variant: 'primary' }),
+                    'min-h-12',
+                  )}
+                  href={playHref}
+                >
+                  {actions.play}
+                </a>
+              )}
+              {children?.(() => setOpen(false))}
+            </div>
+          </Sheet>
+        </Suspense>
       )}
     </>
   )
