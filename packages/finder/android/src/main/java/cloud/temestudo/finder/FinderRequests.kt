@@ -13,7 +13,7 @@ import org.json.JSONObject
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
-internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false) {
+internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false, private val importFile: ImportFile = ImportFile()) {
     private val browsing by lazy {
         client.newBuilder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
     }
@@ -130,10 +130,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
-        if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
+        val upload = if (action == "importar") importFile.upload(requireNotNull(input)) else null
+        if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
         val transport = when (action) {
             "resolver" -> resolver
-            "prateleiras", "sessao" -> recommendations
+            "prateleiras", "sessao", "importar" -> recommendations
             "legendas" -> subtitles
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client

@@ -24,6 +24,7 @@ export type SocialRoute =
       name: string
       side: 'followers' | 'following'
     }
+  | { kind: 'import'; name: string }
   | { kind: 'stats' }
 
 /** What a screen needs to read, act and open another. */

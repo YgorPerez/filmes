@@ -8,6 +8,7 @@ import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
 import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
+import { ImportScreen } from './import-screen'
 import { SiteLinks } from './site-links'
 import {
   appendPage,
@@ -138,6 +139,20 @@ function RouteScreen({
           back={back}
         />
       )
+    case 'import':
+      return (
+        <ImportScreen
+          name={route.name}
+          send={(input) => nav.account.importFile(nav.me, input)}
+          back={back}
+          history={back}
+          web={() =>
+            void nav.account
+              .openSite('/meu-gosto/importar')
+              .catch(() => Alert.alert('Não foi possível abrir o site.'))
+          }
+        />
+      )
     case 'stats':
       return <PersonalStatsArea account={nav.account} back={back} />
   }
@@ -174,6 +189,11 @@ function YouTab({
           <Text className={label}>Como os outros me veem</Text>
         </Choice>
       </View>
+      <Choice
+        onPress={() => nav.go({ kind: 'import', name: profile.profile.name })}
+      >
+        <Text className={label}>Importar histórico</Text>
+      </Choice>
       <SiteLinks open={nav.account.openSite} />
       <ListRows nav={nav} lists={profile.lists} />
       <NewList nav={nav} />

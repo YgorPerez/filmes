@@ -50,6 +50,32 @@ class EpisodeDownloadTest {
     private val requests = mutableListOf<JSONObject>()
     private val events = mutableListOf<JSONObject>()
     private val tasks = ArrayDeque<Runnable>()
+    @Test fun unsupportedVideoCannotBecomePlayable() {
+        pair(token)
+        val queue = PhoneDownloads(app, device, ::locallyPlayable, {}, { client }, { it.run() })
+        queue.enqueue(season, token)
+        assertNull(device.localFile("bruno", "tt9050713"))
+        assertEquals("unsupported", JSONArray(queue.list("""{"person":"bruno"}""")).getJSONObject(0).getString("progress"))
+    }
+
+    @Test fun insufficientStorageExplainsHowToRetryWithoutPublishing() {
+        pair(token)
+        val queue = phone()
+        advertised = Long.MAX_VALUE
+        queue.enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        val rows = JSONArray(queue.list("""{"person":"bruno"}"""))
+        assertTrue(rows.getJSONObject(0).getString("progress").contains("Libere espaço"))
+        assertNull(device.localFile("bruno", "tt9050713"))
+        advertised = null
+        queue.retry("bruno", "tt9050713", token)
+        tasks.removeFirst().run()
+        val restarted = FinderStore(app) { key }
+        assertEquals("clip/1", restarted.localFile("bruno", "tt9050713")!!.readText())
+        assertNull(restarted.localFile("ana", "tt9050713"))
+    }
+
+    private var advertised: Long? = null
     private var status = 200
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
@@ -64,9 +90,13 @@ class EpisodeDownloadTest {
             "clip" + request.url.encodedPath
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status)
-            .message("OK").body(content.toResponseBody()).build()
+            .message("OK").body(if (advertised != null && content.startsWith("clip")) object : okhttp3.ResponseBody() {
+                override fun contentLength() = advertised!!
+                override fun contentType() = null
+                override fun source() = okio.Buffer().writeUtf8(content)
+            } else content.toResponseBody()).build()
     }.build()
-    private fun phone() = PhoneDownloads(app, device, { events.add(it) }, { cellular ->
+    private fun phone() = PhoneDownloads(app, device, { true }, { events.add(it) }, { cellular ->
         assertFalse(cellular)
         client
     }, { tasks.add(it) })
@@ -75,7 +105,7 @@ class EpisodeDownloadTest {
         pair(token)
         val profile = """{"person":"bruno"}"""
         lateinit var first: PhoneDownloads
-        first = PhoneDownloads(app, device, { event ->
+        first = PhoneDownloads(app, device, { true }, { event ->
             if (event.optString("id") == "tt9050713" && event.optString("progress").startsWith("Etapa 2")) {
                 first.discard("bruno", "tt9050713", false)
             }
@@ -107,7 +137,7 @@ class EpisodeDownloadTest {
 
     @Test fun filmWaitsForWifiThenUsesSavedQualityAfterReopening() {
         pair(token)
-        val first = PhoneDownloads(app, device, { events.add(it) }, { if (it) client else null }, { it.run() })
+        val first = PhoneDownloads(app, device, { true }, { events.add(it) }, { if (it) client else null }, { it.run() })
         assertNull(first.preferences())
         first.configure(JSONObject("""{"quality":1080}"""))
         first.enqueue(JSONObject("""{"person":"bruno","name":"Bruno","household":"casa","id":"tt9050700","title":"Luz"}"""), token)
@@ -128,7 +158,7 @@ class EpisodeDownloadTest {
     @Test fun switchingBackToWifiStopsMobileDataAndReopeningKeepsTheSeasonWaiting() {
         pair(token)
         lateinit var downloads: PhoneDownloads
-        downloads = PhoneDownloads(app, device, { event ->
+        downloads = PhoneDownloads(app, device, { true }, { event ->
             events.add(event)
             if (event.optString("progress").startsWith("Etapa 2") && downloads.preferences()!!.getBoolean("cellular")) {
                 downloads.configure(JSONObject("""{"quality":720,"cellular":false}"""))
@@ -142,7 +172,7 @@ class EpisodeDownloadTest {
         assertEquals("wifi", rows.getJSONObject(0).getString("progress"))
         assertEquals("wifi", rows.getJSONObject(1).getString("progress"))
         downloads.close()
-        val restarted = PhoneDownloads(app, device, {}, { if (it) client else null }, { it.run() })
+        val restarted = PhoneDownloads(app, device, { true }, {}, { if (it) client else null }, { it.run() })
         restarted.resume()
         assertEquals(1, requests.size)
         restarted.configure(JSONObject("""{"quality":720,"cellular":true}"""))
@@ -186,7 +216,7 @@ class EpisodeDownloadTest {
         first.enqueue(JSONObject(season.toString()).put("person", "iara").put("name", "Iara"), token)
         first.close()
         tasks.clear()
-        val restarted = PhoneDownloads(app, device, { event ->
+        val restarted = PhoneDownloads(app, device, { true }, { event ->
             if (event.getString("person") == "bruno") {
                 device.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
             }
@@ -249,7 +279,7 @@ class EpisodeDownloadTest {
             }
         }.build()
         status = 401
-        PhoneDownloads(app, device, { events.add(it) }, { delayed }, { it.run() }).enqueue(season, token)
+        PhoneDownloads(app, device, { true }, { events.add(it) }, { delayed }, { it.run() }).enqueue(season, token)
         assertEquals("other.grant", device.deviceToken())
         assertTrue(events.isEmpty())
         assertEquals(listOf("queued", "queued"), DownloadStore(app).jobs().map { it.getString("progress") })
@@ -300,7 +330,7 @@ class EpisodeDownloadTest {
         val disconnected = client.newBuilder().apply {
             interceptors().add(0) { throw java.net.SocketException("Wi-Fi lost") }
         }.build()
-        val phone = PhoneDownloads(app, device, { events.add(it) }, { cellular ->
+        val phone = PhoneDownloads(app, device, { true }, { events.add(it) }, { cellular ->
             if (cellular) client else disconnected
         }, { it.run() })
         season.getJSONArray("episodes").remove(0)
@@ -315,7 +345,7 @@ class EpisodeDownloadTest {
     @Test fun failureDoesNotBlockTheSeasonAndRetryOnlyReplacesTheMissingEpisode() {
         pair(token)
         var wifi = false
-        val phone = PhoneDownloads(app, device, { events.add(it) }, {
+        val phone = PhoneDownloads(app, device, { true }, { events.add(it) }, {
             if (wifi) client else { wifi = true; null }
         }, { it.run() })
         phone.enqueue(season, token)
@@ -339,7 +369,7 @@ class EpisodeDownloadTest {
         val scoped = FinderStore(app, { now }) { key }
         scoped.pair(token)
         scoped.unlock(token, "bruno", (now + 1).toString() + "b".repeat(43))
-        val phone = PhoneDownloads(app, scoped, { events.add(it) }, { null }, { it.run() })
+        val phone = PhoneDownloads(app, scoped, { true }, { events.add(it) }, { null }, { it.run() })
         phone.enqueue(season, token)
         val body = """{"person":"bruno"}"""
         assertEquals(2, JSONArray(phone.list(body)).length())
@@ -521,7 +551,7 @@ class EpisodeDownloadTest {
             it.copy("clip".byteInputStream(), 4) {}
             it.publish()
         }
-        val restarted = PhoneDownloads(app, device, { events.add(it) }, { fail("Already saved"); null }, { it.run() })
+        val restarted = PhoneDownloads(app, device, { true }, { events.add(it) }, { fail("Already saved"); null }, { it.run() })
         restarted.resume()
         assertFalse(JSONArray(restarted.list("""{"person":"bruno"}""")).getJSONObject(0).has("progress"))
     }

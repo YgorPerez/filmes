@@ -11,9 +11,28 @@ import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 
+private class UnsupportedVideo : IOException()
+
+internal fun locallyPlayable(file: java.io.File): Boolean = runCatching {
+    val extractor = android.media.MediaExtractor()
+    try {
+        extractor.setDataSource(file.absolutePath)
+        val codecs = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+        val tracks = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+        fun supported(kind: String, optional: Boolean = false): Boolean {
+            val matching = tracks.filter { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith(kind) == true }
+            return (optional && matching.isEmpty()) || matching.any { codecs.findDecoderForFormat(it) != null }
+        }
+        extractor.drmInitData == null && supported("video/") && supported("audio/", optional = true)
+    } finally {
+        extractor.release()
+    }
+}.getOrDefault(false)
+
 class PhoneDownloads(
     context: Context,
     private val device: FinderStore,
+    private val playable: (java.io.File) -> Boolean,
     private val emit: (JSONObject) -> Unit,
     private val connect: (Boolean) -> OkHttpClient? = { cellular ->
         val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -197,6 +216,10 @@ class PhoneDownloads(
                             null
                         }
                     }
+                } catch (_: UnsupportedVideo) {
+                    "unsupported"
+                } catch (error: DownloadCapacity) {
+                    "space:" + error.message
                 } catch (_: Exception) { "failed" }
                 synchronized(lock) {
                     if (generation != version) return@execute
@@ -244,6 +267,7 @@ class PhoneDownloads(
     private fun save(client: OkHttpClient, token: String, data: JSONObject, film: Download) {
         device.beginDownload(token, film).use { pending ->
             transfer(client, token, data, film, pending)
+            if (!pending.playable(playable)) throw UnsupportedVideo()
             report(client, film, "Etapa 3 de 3 · Salvando · ≈99% · falta ≈1 s")
             synchronized(lock) {
                 check(active === client)
@@ -273,7 +297,7 @@ class PhoneDownloads(
             bytes = length
             estimated = (length * 1000 / rates.getLong(key, 7_813_449L)).coerceAtLeast(1000)
             started = android.os.SystemClock.elapsedRealtime()
-            report(client, film, "Etapa 2 de 3 · Baixando · ≈1% · faltam ≈${estimated / 1000 + 1} s")
+            report(client, film, "Etapa 2 de 3 · Baixando · ≈1% · ${storageSize(length)} · faltam ≈${estimated / 1000 + 1} s")
         }
         FinderRequests(client, device).transfer(token, data.getString("household"), film, pending, ::connected) { value ->
             if (value != last && value in 1..99) {
@@ -284,7 +308,7 @@ class PhoneDownloads(
                 val duration = (estimated * (10 - weight) + projected * weight) / 10
                 val seconds = duration * (100 - value) / 100_000 + 1
                 val percent = 1 + value * 98 / 100
-                report(client, film, "Etapa 2 de 3 · Baixando · ≈$percent% · faltam ≈$seconds s")
+                report(client, film, "Etapa 2 de 3 · Baixando · ≈$percent% · ${storageSize(bytes)} · faltam ≈$seconds s")
             }
         }
         val elapsed = android.os.SystemClock.elapsedRealtime() - started
@@ -298,7 +322,8 @@ class PhoneDownloads(
 
 // Bind both requests to this network so a Wi-Fi loss cannot switch to cellular.
 internal fun Network.downloadClient(caps: NetworkCapabilities?, cellular: Boolean): OkHttpClient? {
-    if (!cellular && caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return null
+    if (!cellular && caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true &&
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) != true) return null
     return OkHttpClient.Builder().followRedirects(false).socketFactory(socketFactory)
         .dns(object : okhttp3.Dns {
             override fun lookup(hostname: String) = getAllByName(hostname).toList()

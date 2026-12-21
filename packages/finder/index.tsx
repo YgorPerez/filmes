@@ -69,7 +69,7 @@ import {
 import { EXIT_HINT, exitGuard } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
-import { Library, DownloadAction } from './downloads'
+import { Library, DownloadAction, DownloadDestination } from './downloads'
 import {
   Choice,
   Credential,
@@ -136,6 +136,7 @@ import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { TvSocial } from './tv-social'
+import { ImportScreen } from './import-screen'
 import { SiteQrScreen } from './site-links'
 import type { SitePath } from './site-pages'
 import {
@@ -484,6 +485,7 @@ type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  | { kind: 'import'; menu: Menu; profile: Profile }
   | { kind: 'site'; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | { kind: 'social'; person: string; menu: Menu }
@@ -736,7 +738,7 @@ function ShowEpisodes({
   seriesImage?: string | null
   resume?: { episode?: Episode; position: number }
   paired?: (season: number, episodeId?: string) => ReactNode
-  download?: (target: Season | Episode) => ReactNode
+  download: (target: Season | Episode) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
@@ -790,7 +792,7 @@ function ShowEpisodes({
       row.episodes.some((item) => item.code === viewer?.next),
     ) ??
     seasons?.[0]
-  const seasonNumber = download ? selectedSeason?.number : undefined
+  const seasonNumber = !device.television ? selectedSeason?.number : undefined
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return
@@ -928,19 +930,19 @@ function ShowEpisodes({
         )
       )}
       <EpisodePicker
-        seasons={!choosing ? [] : download ? [chosen] : seasons}
+        seasons={!choosing ? [] : !device.television ? [chosen] : seasons}
         resume={interrupted}
         season={(number, rows) => (
           <View
             key={number}
             style={{ gap: 8 }}
             onLayout={
-              !download && chosen.number === number
+              device.television && chosen.number === number
                 ? () => setLaidOut(number)
                 : undefined
             }
           >
-            {download ? (
+            {!device.television ? (
               <SeasonSelector
                 seasons={seasons}
                 chosen={chosen}
@@ -969,6 +971,7 @@ function ShowEpisodes({
               </Choice>
             )}
             {chosen.number === number && paired?.(number)}
+            {device.television && chosen.number === number && download(chosen)}
             {chosen.number === number && rows}
           </View>
         )}
@@ -994,7 +997,7 @@ function ShowEpisodes({
               <Text className={label}>{undo ? 'Desfazer' : 'Vi até aqui'}</Text>
             </Choice>
           )
-          if (download)
+          if (!device.television)
             return (
               <PhoneEpisode
                 key={item.episode}
@@ -1056,6 +1059,7 @@ function ShowEpisodes({
               </View>
               {paired?.(item.season, item.episode)}
               {mark}
+              {download(item)}
             </View>
           )
         }}
@@ -1218,7 +1222,6 @@ function Finder() {
     return () => listener.remove()
   }, [])
   useEffect(() => {
-    if (device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
       (data: string) => {
@@ -1414,7 +1417,7 @@ function Finder() {
   useEffect(() => {
     device.updates(false)
     if (device.television) {
-      void open(home)
+      void open(() => client.startPhone())
       return
     }
     return listenHandoff(Linking, (next) => {
@@ -1633,7 +1636,7 @@ function Finder() {
     else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
     else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
     if (screen.kind === 'menu' || screen.kind === 'accounts') return true
-    if (screen.kind === 'device') {
+    if (screen.kind === 'device' || screen.kind === 'import') {
       setScreen(screen.menu)
       return true
     }
@@ -1705,7 +1708,7 @@ function Finder() {
           Alert.alert(
             'Sair deste aparelho?',
             device.television
-              ? 'Entre de novo com a Casa ou peça outro código.'
+              ? 'Os downloads de todos os perfis serão apagados desta TV.'
               : 'Os downloads de todos os perfis serão apagados deste celular.',
             [
               { text: 'Cancelar', style: 'cancel' },
@@ -1816,11 +1819,9 @@ function Finder() {
               refused={screen.refused}
               pair={() => void open(client.challenge)}
             />
-            {!device.television && (
-              <Choice onPress={downloads}>
-                <Text className={label}>Downloads neste celular</Text>
-              </Choice>
-            )}
+            <Choice onPress={downloads}>
+              <Text className={label}>Downloads neste aparelho</Text>
+            </Choice>
             {yourAccount()}
           </>
         )
@@ -1869,7 +1870,7 @@ function Finder() {
               : screen.retry &&
                 device.television &&
                 button('Voltar aos perfis', () => void open(home))}
-            {!device.television && button('Downloads', downloads)}
+            {button('Downloads', downloads)}
           </>
         )
       case 'unlock':
@@ -1877,7 +1878,7 @@ function Finder() {
           <PinPrompt
             profile={screen}
             unlock={client.unlockDownloads}
-            television={false}
+            television={device.television}
             done={() => library(screen.person, screen.name)}
             cancel={downloads}
           />
@@ -1886,8 +1887,9 @@ function Finder() {
         return (
           <>
             <Text accessibilityRole="header" className={heading}>
-              Downloads neste celular
+              Downloads
             </Text>
+            <DownloadDestination client={client} />
             <DownloadAction
               client={client}
               mode="edit"
@@ -1927,7 +1929,10 @@ function Finder() {
             )}
             {button(
               'Abrir catálogo online',
-              () => void open(launchPhone, { shelves: true }),
+              () =>
+                void open(device.television ? home : launchPhone, {
+                  shelves: true,
+                }),
             )}
             {signOut(shelfShell?.chooser.person)}
           </>
@@ -1945,6 +1950,10 @@ function Finder() {
                 films={screen.films}
               />
             )}
+            <DownloadDestination
+              client={client}
+              key={screen.films.filter((film) => !film.progress).length}
+            />
             <Library
               name={screen.name}
               films={screen.films}
@@ -2179,6 +2188,25 @@ function Finder() {
           </>
         )
       }
+      case 'import':
+        return (
+          <ImportScreen
+            key={screen.profile.person}
+            name={screen.profile.name}
+            send={(input) =>
+              network('importar', { ...input, person: screen.profile.person })
+            }
+            back={() => setScreen(screen.menu)}
+            history={() =>
+              setScreen({
+                kind: 'social',
+                person: screen.profile.person,
+                menu: screen.menu,
+              })
+            }
+            web={() => setScreen({ kind: 'site', menu: screen.menu })}
+          />
+        )
       case 'site':
         return <SiteQrScreen qr={siteQr} back={() => setScreen(screen.menu)} />
       case 'social':
@@ -2215,6 +2243,18 @@ function Finder() {
               setScreen({ kind: 'device', home: screen.home, menu: screen })
             }
           >
+            {screen.back &&
+              device.television &&
+              button(
+                'Importar histórico',
+                () =>
+                  screen.back &&
+                  setScreen({
+                    kind: 'import',
+                    menu: screen,
+                    profile: screen.back.chooser,
+                  }),
+              )}
             {screen.back &&
               device.television &&
               button('Perfil e Listas', () =>
@@ -2261,7 +2301,7 @@ function Finder() {
             )}
             <DeviceQuality />
             <StorageSettings television={device.television} />
-            {!device.television && button('Downloads', downloads)}
+            {button('Downloads', downloads)}
             {signOut(screen.menu.back?.chooser.person)}
             <Choice quiet onPress={back}>
               <Text className={label}>Voltar</Text>
@@ -2493,28 +2533,27 @@ function Finder() {
                   )}
                 </FilmIdentity>
               </View>
-              {!device.television && film.kind !== 'show' && (
+              <DownloadDestination client={client} viewer={viewers[0].name} />
+              {film.kind !== 'show' && (
                 <View className="gap-2">
                   <View className="flex-row flex-wrap gap-2">
-                    <Choice primary onPress={() => view(film.id)}>
-                      <Text className="text-title-s text-on-brand">
-                        {phoneAction(
-                          playback,
-                          chooser.person,
-                          film.id,
-                          shelf.unfinished,
-                        )}
-                      </Text>
-                    </Choice>
-                    {viewers.length > 1 && (
-                      <Text className={label}>
-                        Baixar para {viewers[0].name}
-                      </Text>
+                    {!device.television && (
+                      <Choice primary onPress={() => view(film.id)}>
+                        <Text className="text-title-s text-on-brand">
+                          {phoneAction(
+                            playback,
+                            chooser.person,
+                            film.id,
+                            shelf.unfinished,
+                          )}
+                        </Text>
+                      </Choice>
                     )}
                     <DownloadAction
                       client={client}
                       mode="single"
-                      title="Baixar"
+                      title={device.television ? 'Baixar nesta TV' : 'Baixar'}
+                      description={film.title + ' · ' + viewers[0].name}
                       key={film.id}
                       save={({ quality, cellular }) =>
                         afterDownload(
@@ -2607,49 +2646,51 @@ function Finder() {
                         show={film.id}
                         seriesImage={film.backdrop || film.poster}
                         resume={resume}
-                        download={
-                          device.television
-                            ? undefined
-                            : (target) => (
-                                <DownloadAction
-                                  key={
+                        download={(target) => (
+                          <DownloadAction
+                            key={
+                              'episodes' in target
+                                ? target.number
+                                : target.episode
+                            }
+                            client={client}
+                            description={[
+                              film.title,
+                              viewers[0].name,
+                              ...('episodes' in target
+                                ? target.episodes
+                                : [target]
+                              ).map((item) => item.code),
+                            ].join(' · ')}
+                            mode={'episodes' in target ? 'season' : 'single'}
+                            title={
+                              'episodes' in target
+                                ? 'Baixar temporada ' + target.number
+                                : 'Baixar ' + target.code
+                            }
+                            short={
+                              'episodes' in target
+                                ? 'Baixar temporada inteira'
+                                : 'Baixar episódio'
+                            }
+                            save={async ({ quality, cellular }) => {
+                              const { person, name } = viewers[0]
+                              await afterDownload(
+                                () =>
+                                  client.downloadEpisodes(
+                                    viewers,
+                                    { ...film, household },
                                     'episodes' in target
-                                      ? target.number
-                                      : target.episode
-                                  }
-                                  client={client}
-                                  mode={
-                                    'episodes' in target ? 'season' : 'single'
-                                  }
-                                  title={
-                                    'episodes' in target
-                                      ? 'Baixar temporada ' + target.number
-                                      : 'Baixar ' + target.code
-                                  }
-                                  short={
-                                    'episodes' in target
-                                      ? 'Baixar temporada inteira'
-                                      : 'Baixar episódio'
-                                  }
-                                  save={async ({ quality, cellular }) => {
-                                    const { person, name } = viewers[0]
-                                    await afterDownload(
-                                      () =>
-                                        client.downloadEpisodes(
-                                          viewers,
-                                          { ...film, household },
-                                          'episodes' in target
-                                            ? target.episodes
-                                            : [target],
-                                          quality,
-                                          cellular,
-                                        ),
-                                      () => library(person, name),
-                                    )
-                                  }}
-                                />
+                                      ? target.episodes
+                                      : [target],
+                                    quality,
+                                    cellular,
+                                  ),
+                                () => library(person, name),
                               )
-                        }
+                            }}
+                          />
+                        )}
                         profiles={profiles}
                         viewerProgress={viewerProgress}
                         chooser={chooser.person}
@@ -3383,6 +3424,7 @@ function ShellNavigation({
         { name: 'Buscar', icon: 'search', go: go.find },
         explore,
         ...actions,
+        { name: 'Downloads', icon: 'download', go: go.saved },
         you,
       ]
     : [

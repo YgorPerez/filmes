@@ -20,6 +20,13 @@ data class Download(val person: String, val name: String, val id: String, val ti
         }
 }
 
+internal fun storageSize(bytes: Long) = if (bytes < 1_000_000) "$bytes B" else
+    java.lang.String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f MB", bytes / 1_000_000.0)
+
+internal class DownloadCapacity(required: Long, available: Long) : java.io.IOException(
+    "Libere espaço e tente novamente. Vídeo de ${storageSize(required)} · ${storageSize(available)} livres."
+)
+
 class DownloadStore(context: Context) {
     // All stores in the app share one directory. Only short filesystem operations
     // and pairing changes take this lock, never network reads.
@@ -84,12 +91,19 @@ class DownloadStore(context: Context) {
 
         fun copy(input: InputStream, length: Long, progress: (Long) -> Unit) {
             check(!complete && length > 0)
+            // Leave room for metadata and the atomic queue replacement.
+            fun checkSpace(written: Long) {
+                val free = staging.usableSpace
+                if (length - written > free - 1_048_576) throw DownloadCapacity(length, free)
+            }
+            checkSpace(0)
             val buffer = ByteArray(65536)
             var size = 0L
             synchronized(lock) { File(staging, "video").outputStream() }.use { out ->
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    if (size > 0) checkSpace(size)
                     size += count
                     check(size <= length)
                     out.write(buffer, 0, count)
@@ -99,6 +113,8 @@ class DownloadStore(context: Context) {
             check(size == length)
             complete = true
         }
+
+        internal fun playable(test: (File) -> Boolean) = complete && test(File(staging, "video"))
 
         fun publish(): Unit = synchronized(lock) {
             // Pairing changes remove the staging directory. Never recreate it.

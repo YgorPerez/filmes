@@ -949,6 +949,8 @@ export type CountsByPath = Readonly<Record<ResolutionPath, number>>
 /** How many of the Pessoa's films each path resolved, which were discarded
  * and which wait in the queue (`relatorio`). */
 export interface LetterboxdReport {
+  /** Distinct films identified in this upload, including direct IDs. */
+  readonly matched?: number
   readonly person: string
   readonly films: number
   readonly resolved: CountsByPath
@@ -971,19 +973,41 @@ const item = (row: Record<string, unknown>): ImportItem => ({
   reason: asText(row.razao),
 })
 
+const matchedFilms = (
+  rows: readonly LetterboxdRow[],
+  outside: readonly { film: string }[],
+  counted: readonly Record<string, unknown>[],
+) => {
+  const matched = new Set(rows.flatMap((row) => (row.imdb ? [row.imdb] : [])))
+  for (const row of outside) matched.delete(row.film)
+  for (const row of counted) {
+    if (row.situacao === 'resolvido' && typeof row.filme_id === 'string')
+      matched.add(row.filme_id)
+  }
+  return matched.size
+}
+
 /** The report; with `ids`, of those films only (the TV Time import's,
  * #300: the items are one per film, whichever import brought it). */
 export const letterboxdReport = (
   db: Connection,
   slug: string,
   ids?: ReadonlySet<string>,
+  file?: {
+    rows: readonly LetterboxdRow[]
+    outside: readonly { film: string }[]
+  },
 ): Effect.Effect<LetterboxdReport, SqliteError> =>
   Effect.gen(function* () {
+    const titled = file && (yield* withCatalogTitles(db, file.rows))
+    const selected = titled ? new Set(byFilm(titled).keys()) : ids
     const among = (rows: readonly Record<string, unknown>[]) =>
-      ids === undefined ? rows : rows.filter((row) => ids.has(String(row.id)))
+      selected === undefined
+        ? rows
+        : rows.filter((row) => selected.has(String(row.id)))
     const counted = among(
       yield* db.all(
-        'SELECT id, situacao, caminho FROM itens_letterboxd WHERE pessoa = ? ORDER BY situacao, caminho, id',
+        'SELECT id, situacao, caminho, filme_id FROM itens_letterboxd WHERE pessoa = ? ORDER BY situacao, caminho, id',
         slug,
       ),
     )
@@ -1012,6 +1036,8 @@ export const letterboxdReport = (
     }))
     return {
       person: slug,
+      ...(file &&
+        titled && { matched: matchedFilms(titled, file.outside, counted) }),
       films: counted.length,
       resolved: count('resolvido'),
       discarded: count('descartado'),
@@ -1026,6 +1052,16 @@ export const letterboxdReport = (
 export type FactCounts = Readonly<
   Record<'ratings' | 'seen' | 'stated' | 'watchlist', number>
 >
+
+export const factDifference = (
+  after: FactCounts,
+  before: FactCounts,
+): FactCounts => ({
+  ratings: after.ratings - before.ratings,
+  seen: after.seen - before.seen,
+  stated: after.stated - before.stated,
+  watchlist: after.watchlist - before.watchlist,
+})
 
 const FACT_NAMES: Readonly<Record<FactTable, keyof FactCounts>> = {
   notas: 'ratings',
@@ -1067,6 +1103,8 @@ export interface LetterboxdImport extends LetterboxdReport {
 }
 
 export interface LetterboxdImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -1109,6 +1147,7 @@ const importRows = (
   rows: readonly LetterboxdRow[],
   original: ImportOriginal,
   author: Author,
+  reportFile = false,
 ): Effect.Effect<
   LetterboxdImport,
   EngineError | SqliteError | GitError,
@@ -1145,17 +1184,17 @@ const importRows = (
             found.slug,
           )
           return {
-            ...(yield* letterboxdReport(db, found.slug)),
+            ...(yield* letterboxdReport(
+              db,
+              found.slug,
+              undefined,
+              reportFile ? { rows, outside: [] } : undefined,
+            )),
             file: stored.file,
             newFile: stored.new,
             facts: after,
             changes: yield* tasteChange(db, found.slug, LETTERBOXD_KIND, taste),
-            newFacts: Object.fromEntries(
-              Object.entries(after).map(([k, n]) => [
-                k,
-                n - before[k as keyof FactCounts],
-              ]),
-            ) as FactCounts,
+            newFacts: factDifference(after, before),
             warnings: yield* (yield* Run).warnings,
             attributions:
               usedTmdb || tmdbItem !== undefined ? [TMDB_ATTRIBUTION] : [],
@@ -1188,6 +1227,7 @@ export const importLetterboxd = (
         extension: 'zip',
       },
       input.author,
+      input.reportFile,
     )
   })
 
@@ -1618,16 +1658,36 @@ const decisionFields = (
   })
 
 /** `decide` inside the data write. */
-const recordDecision = (db: Connection, id: string, decided: Decided) =>
+const recordDecision = (
+  db: Connection,
+  id: string,
+  decided: Decided,
+  onlyPerson?: string,
+) =>
   Effect.gen(function* () {
     yield* ensureLetterboxdTables(db)
     // An item of none of the Pessoas the Conta sees is not hers to decide
     // (#516): as if it were not queued.
     const access = yield* AccountAccess
-    const item = (yield* db.all(
-      "SELECT nome, ano, pessoa FROM itens_letterboxd WHERE id = ? AND situacao = 'fila'",
+    const rows = yield* db.all(
+      'SELECT nome, ano, pessoa, situacao FROM itens_letterboxd WHERE id = ?',
       id,
-    )).find((row) => access === null || access.people.has(String(row.pessoa)))
+    )
+    const item = rows.find(
+      (row) =>
+        row.situacao === 'fila' &&
+        (access === null || access.people.has(String(row.pessoa))),
+    )
+    // A confirmation applies globally. Check every import inside the write,
+    // including those hidden from this Conta or already matched automatically.
+    if (
+      onlyPerson !== undefined &&
+      (!item || rows.some((row) => row.pessoa !== onlyPerson))
+    )
+      return yield* engineError(
+        'item_not_queued',
+        'Este perfil não pode confirmar este filme na fila.',
+      )
     const resolutions = yield* readResolutions
     if (item === undefined)
       return yield* repeatedDecision(id, decided, resolutions)
@@ -1650,6 +1710,7 @@ const decide = (
   id: string,
   decided: Decided,
   author: Author,
+  onlyPerson?: string,
 ): Effect.Effect<
   QueueDecision,
   EngineError | SqliteError | GitError,
@@ -1660,7 +1721,7 @@ const decide = (
     const action = decided.film === undefined ? 'discard' : 'confirm'
     return yield* writer.transaction(
       { author, message: `letterboxd queue ${action} ${id}` },
-      (db) => recordDecision(db, id, decided),
+      (db) => recordDecision(db, id, decided, onlyPerson),
     )
   })
 
@@ -1670,7 +1731,9 @@ export const confirmQueueItem = (input: {
   readonly id: string
   readonly film: string
   readonly author: Author
-}) => decide(input.id, { film: input.film }, input.author)
+  /** A native profile may confirm only a film exclusive to its own imports. */
+  readonly onlyPerson?: string
+}) => decide(input.id, { film: input.film }, input.author, input.onlyPerson)
 
 /** The Dono discards a queued item (`fila descartar`), with the reason
  * ("não é filme", "ignorar"). */
