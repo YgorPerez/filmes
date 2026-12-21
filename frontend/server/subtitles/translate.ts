@@ -10,7 +10,7 @@ import {
   findSubtitles,
   keepSubtitle,
   keptSubtitle,
-  subtitleFile,
+  subtitleOrNext,
   translationId,
   type Subtitle,
   type LoginReader,
@@ -95,11 +95,12 @@ export function cueTexts(vtt: string) {
 }
 
 /** The English file a translation starts from: the first that downloads,
- * hash matches first. */
+ * hash matches first, or the one another source stood in with (#2653), whose
+ * translation is its own. */
 async function sourceOf(english: readonly Subtitle[]) {
   for (const subtitle of english) {
-    const vtt = await subtitleFile(subtitle.id)
-    if (vtt) return { subtitle, vtt }
+    const found = await subtitleOrNext(subtitle.id)
+    if (found) return { subtitle: found.standIn ?? subtitle, vtt: found.vtt }
   }
   return null
 }

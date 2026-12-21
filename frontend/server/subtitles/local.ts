@@ -17,7 +17,8 @@ import {
   keepSubtitle,
   keptSubtitle,
   madeSubtitleId,
-  subtitleFile,
+  noteStandIn,
+  subtitleOrNext,
   type Subtitle,
   type SubtitleQuery,
   openSubtitleStore,
@@ -358,11 +359,14 @@ export async function audioSyncedFile(
   const sync = store().sync(id)
   if (!sync) return null
   if (sync.vtt !== null && from === undefined) return sync.vtt
-  const incoming = await subtitleFile(sync.subtitle)
+  const found = await subtitleOrNext(sync.subtitle)
+  noteStandIn(id, Boolean(found?.standIn))
+  const incoming = found?.vtt ?? null
   const speech = speechSpans(JSON.parse(store().speech(sync.file) ?? 'null'))
   if (incoming === null || !speech) return incoming
   const vtt = alignedToSpeech(speech, incoming, from)
-  if (from === undefined) store().keep(id, vtt)
+  // Another source's stand-in (#2653) is not kept as this one's.
+  if (from === undefined && !found?.standIn) store().keep(id, vtt)
   return vtt
 }
 

@@ -1,6 +1,6 @@
 // The Casa's OpenSubtitles.com account (#1956): a Dono links it, and the
 // subtitles the Casa downloads from OpenSubtitles.com count against its
-// quota instead of the app's anonymous one. The password is write-only: the
+// quota; without it, they come from the other sources (#2653). The password is write-only: the
 // page only says which account and since when.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { householdActionSubmit } from '#/content/lists'
