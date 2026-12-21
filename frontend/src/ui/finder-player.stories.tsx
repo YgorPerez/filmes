@@ -27,6 +27,8 @@ const player = {
   selectedSource: undefined,
   selectedLanguage: undefined,
   audioResults: {},
+  vlc: undefined,
+  endSearch: undefined,
   replacement: undefined,
   recovering: '',
   recovered: idle,

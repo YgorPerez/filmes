@@ -1,3 +1,4 @@
+import { VlcGuidance } from './vlc-guidance'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
@@ -554,6 +555,7 @@ function useAudioGroup(
       const other = alternatives.find((item) => item.value === value)
       if (other?.first)
         return void player.chooseSource(other.first.next, other.language)
+      player.vlc?.dismiss()
       if (player.pending) player.stopRecovery(false)
       if (native) {
         audio?.setValue(value)
@@ -852,7 +854,95 @@ function Panel(props: PanelProps) {
       busy={player.pending && !player.selectedSource}
       onClose={onClose}
       footer={panelFooter(props, tracks)}
-    />
+    >
+      {kind === 'tracks' && player.vlc && (
+        <VlcOptions options={player.vlc} video={props.video} />
+      )}
+    </PlayerPanel>
+  )
+}
+
+function VlcOptions({
+  options,
+  video,
+}: {
+  options: NonNullable<PlayerControls['vlc']>
+  video: HTMLVideoElement | null
+}) {
+  const [selected, select] = useState(0)
+  const [status, setStatus] = useState('')
+  const request = useRef<AbortController | null>(null)
+  const picker = useRef<HTMLSelectElement>(null)
+  useEffect(() => {
+    picker.current?.focus()
+    return () => request.current?.abort()
+  }, [])
+  const file = options.files[selected]
+  const checking = 'Conferindo acesso…'
+  async function open() {
+    if (!file || !video) return
+    setStatus(checking)
+    const controller = new AbortController()
+    request.current = controller
+    const href = await options.verify(file, controller.signal)
+    if (controller.signal.aborted) return
+    if (!href) {
+      select(0)
+      return setStatus(
+        'Acesso indisponível. Escolha outra fonte ou continue aqui.',
+      )
+    }
+    video.pause()
+    setStatus('Se o VLC não abriu, você pode continuar aqui.')
+    location.assign(href)
+  }
+  return (
+    <div className="grid gap-2 rounded-sm border border-line p-3 text-body-m">
+      {file ? (
+        <>
+          <p>
+            Áudio em {spokenLabel([options.language])} não confirmado. Talvez
+            você precise escolher a faixa no VLC.
+          </p>
+          <select
+            ref={picker}
+            aria-label="Fonte para o VLC"
+            className="min-h-11 w-full min-w-0 bg-raised"
+            disabled={status === checking}
+            value={selected}
+            onChange={(e) => {
+              select(Number(e.target.value))
+              setStatus('')
+            }}
+          >
+            {options.files.map((d, i) => (
+              <option key={d.fileId} value={i}>
+                {sourceLabel(d)}
+              </option>
+            ))}
+          </select>
+          <VlcGuidance resume={options.resume} />
+          <span role="status">{status}</span>
+          <button
+            type="button"
+            disabled={status === checking}
+            className={tap + ' min-h-11 bg-lifted'}
+            onClick={() => void open()}
+          >
+            Abrir no VLC
+          </button>
+        </>
+      ) : (
+        <p role="status">Nenhuma fonte disponível para abrir no VLC.</p>
+      )}
+      <button
+        type="button"
+        className={tap + ' min-h-11'}
+        onClick={options.dismiss}
+      >
+        Continuar aqui
+      </button>
+    </div>
   )
 }
 
@@ -862,8 +952,17 @@ function panelFooter(
 ) {
   if (kind === 'tracks' && player.pending && player.selectedSource)
     return (
-      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
+      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
         <span role="status">{player.recovering}</span>
+        {player.endSearch && (
+          <button
+            type="button"
+            className={tap + ' min-h-11 px-2'}
+            onClick={player.endSearch}
+          >
+            Encerrar busca e ver opções
+          </button>
+        )}
         <button
           type="button"
           className={tap + ' min-h-11 px-4 py-2'}

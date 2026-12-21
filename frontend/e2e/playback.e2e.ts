@@ -4125,6 +4125,7 @@ for (const outcome of [
   'exhausted',
   'late',
   'stop-refresh',
+  'end-search',
   'refresh-denied',
 ])
   test(`restricted audio searches distinct German files for the same episode: ${outcome} @layout`, async ({
@@ -4218,7 +4219,7 @@ for (const outcome of [
           status: 502,
           json: { error: 'provider_denied' },
         })
-      if (outcome !== 'success' && outcome !== 'cancel' && next > 4)
+      if (!['success', 'cancel', 'end-search'].includes(outcome) && next > 4)
         return route.fulfill({ status: 404, json: { error: 'no_source' } })
       const active =
         next === 1 ? details : details.filter((d) => d.fileId !== '4')
@@ -4269,6 +4270,14 @@ for (const outcome of [
         ).toBeDisabled()
         await snap(page, info, 'audio-search', panel)
       }
+      if (outcome === 'end-search') {
+        const end = panel.getByRole('button', {
+          name: 'Encerrar busca e ver opções',
+        })
+        await expect(end).toBeInViewport({ ratio: 0.9 })
+        if (info.project.name === 'mobile') await end.tap()
+        else await end.press('Enter')
+      }
       if (outcome === 'cancel')
         await panel.getByRole('button', { name: 'Cancelar' }).click()
     } finally {
@@ -4284,7 +4293,18 @@ for (const outcome of [
       await sent.promise
     }
     if (!success) {
-      if (outcome === 'cancel' || outcome === 'stop-refresh') await sent.promise
+      if (outcome === 'end-search') {
+        await sent.promise
+        const menu = panel.getByRole('combobox', { name: 'Fonte para o VLC' })
+        await expect(menu.getByRole('option')).toHaveText([
+          /Fonte 6/,
+          /Fonte 9/,
+        ])
+        await snap(page, info, 'vlc-early', panel)
+        await panel.getByRole('button', { name: 'Continuar aqui' }).click()
+        await expect(menu).toHaveCount(0)
+      } else if (outcome === 'cancel' || outcome === 'stop-refresh')
+        await sent.promise
       else
         await expect(audio.getByRole('alert')).toContainText(
           outcome.includes('denied')
@@ -4296,6 +4316,9 @@ for (const outcome of [
       ).toBeChecked()
       expect(await shownSubtitle(video)).toBe('pt-BR')
       if (outcome === 'exhausted') {
+        await expect(
+          panel.getByText(/Nenhuma fonte disponível para abrir no VLC/),
+        ).toBeVisible()
         await audio
           .getByRole('button', { name: '4 fontes indicam alemão' })
           .click()
@@ -4311,7 +4334,10 @@ for (const outcome of [
           sources.getByRole('radio', { name: /Fonte 10/ }),
         ).toHaveCount(0)
       }
-      const stopped = outcome === 'denied' || outcome === 'cancel'
+      await expect(
+        panel.getByRole('button', { name: 'Abrir no VLC' }),
+      ).toHaveCount(0)
+      const stopped = ['denied', 'cancel', 'end-search'].includes(outcome)
       expect(refreshes).toBe(stopped ? 0 : 1)
       expect(attempts).toEqual(stopped ? [4, 6] : [4, 6, 9])
       return

@@ -868,6 +868,7 @@ function previewCheck(
   candidate: Source,
   requestedAudio: string | undefined,
   finish: (failure?: PreviewFailure['result']) => void,
+  mismatch: () => void,
 ) {
   let stop: (() => void) | undefined
   let done = false
@@ -885,7 +886,11 @@ function previewCheck(
       if (audio?.length) {
         const tracks = Array.from(audio)
         const choice = preferred(tracks, requestedAudio)
-        if (!choice) return complete('unconfirmed')
+        if (!choice) {
+          if (tracks.every((t) => t.language && t.language !== 'und'))
+            mismatch()
+          return complete('unconfirmed')
+        }
         for (const track of tracks) track.enabled = track === choice
       } else if (audioHint(candidate) !== requestedAudio)
         return complete('unconfirmed')
@@ -1205,6 +1210,17 @@ function useSource(
   const [audioResults, setAudioResults] = useState<Record<number, AudioResult>>(
     {},
   )
+  const [vlc, setVlc] = useState<{
+    files: SourceDetail[]
+    language: string
+    resume: PlaybackResume
+    verify: (
+      file: SourceDetail,
+      signal: AbortSignal,
+    ) => Promise<string | undefined>
+  }>()
+  const [endSearch, setEndSearch] = useState<() => void>()
+  const mismatches = useRef(new Set<string>())
   const [selectedLanguage, setSelectedLanguage] = useState<string>()
   const [selectedSource, setSelectedSource] = useState<number>()
   const [maxResolution, setMaxResolution] = useState(
@@ -1311,6 +1327,8 @@ function useSource(
       (mediaFailed && failure?.mediaFailed)
     )
       return
+    setVlc(undefined)
+    setEndSearch(undefined)
     if (mode !== 'others') setAudioResults({})
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
@@ -1403,11 +1421,19 @@ function useSource(
             engine.activate(source?.url)
             check()
           }
-          const check = previewCheck(candidate, requestedAudio, (result) => {
-            window.clearTimeout(timeout)
-            work.signal.removeEventListener('abort', cancel)
-            finish(result)
-          })
+          const check = previewCheck(
+            candidate,
+            requestedAudio,
+            (result) => {
+              window.clearTimeout(timeout)
+              work.signal.removeEventListener('abort', cancel)
+              finish(result)
+            },
+            () => {
+              if (candidate.fileId)
+                mismatches.current.add(requestedAudio + ':' + candidate.fileId)
+            },
+          )
           // The preview mounts the same player that will announce the switch.
           setReplacement({ source: { ...candidate, chosen: true }, check })
           work.signal.addEventListener('abort', cancel)
@@ -1435,19 +1461,94 @@ function useSource(
       if (mode === 'others' && selected?.fileId) triedFiles.add(selected.fileId)
       let listing = source
       let refreshed = false
-      function eligible(d: SourceDetail) {
+      function eligible(d: SourceDetail, external = false) {
         return (
           d.next !== listing?.next &&
           listing?.sources.includes(d.next) &&
           (d.resolution ?? 0) <= cap &&
           (!d.fileId ||
-            (!triedFiles.has(d.fileId) &&
+            ((external || !triedFiles.has(d.fileId)) &&
               (mode === 'only' || !failedFiles.current.has(d.fileId)) &&
               !blocked.current.has(d.fileId) &&
               d.fileId !== playing)) &&
           d.audio?.some((tag) => language(tag) === requestedAudio)
         )
       }
+      function offer() {
+        if (!source || !requestedAudio || mode === 'only') return
+        const seen = new Set<string>()
+        const files = details.filter((d) => {
+          const id = d.fileId
+          if (
+            !id ||
+            seen.has(id) ||
+            !eligible(d, true) ||
+            mismatches.current.has(requestedAudio + ':' + id)
+          )
+            return false
+          seen.add(id)
+          return true
+        })
+        const resume = playbackResume(source)
+        setVlc({
+          files,
+          language: requestedAudio,
+          resume,
+          async verify(file, signal) {
+            const id = file.fileId
+            if (!id || blocked.current.has(id)) return
+            const fresh = await engine
+              .external(file.next - 1, cap, {
+                ...recovery,
+                signal,
+                expectedFile: id,
+                failedFiles: [],
+                trace: trace.begin('selection'),
+              })
+              .catch((error: unknown) => {
+                if (!signal.aborted && fileFailure(error) === 'restricted') {
+                  blocked.current.add(id)
+                  setSource(
+                    (now) =>
+                      now && {
+                        ...now,
+                        sources: now.sources.filter((n) => n !== file.next),
+                      },
+                  )
+                  setAudioResults((results) => ({
+                    ...results,
+                    [file.next]: 'restricted',
+                  }))
+                }
+                return undefined
+              })
+            if (
+              !fresh ||
+              fresh.fileId !== id ||
+              fresh.next !== file.next ||
+              !fresh.audio?.some((tag) => language(tag) === requestedAudio)
+            )
+              return
+            return playbackLinks(
+              playbackTarget(props),
+              fresh.url,
+              undefined,
+              undefined,
+              playbackResume(source),
+            ).at(-1)?.href
+          },
+        })
+      }
+      if (requestedAudio && mode !== 'only')
+        setEndSearch(() => () => {
+          if (revision.current !== version) return
+          work.abort()
+          revision.current++
+          setPending(false)
+          setSelectedSource(undefined)
+          setRecovering('')
+          offer()
+        })
       function alternative() {
         return details.find(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
@@ -1464,8 +1565,11 @@ function useSource(
       let exhausted: unknown = new NoSource()
       while (true) {
         if (!next) {
-          if (!source || !requestedAudio || mode === 'only' || refreshed)
+          if (refreshed) {
+            offer()
             throw exhausted
+          }
+          if (!source || !requestedAudio || mode === 'only') throw exhausted
           refreshed = true
           setRecovering(
             'Atualizando fontes para áudio em ' + languageName(requestedAudio),
@@ -1480,7 +1584,7 @@ function useSource(
             fresh.sourceDetails?.filter(
               (d) => d.fileId && fresh.sources.includes(d.next),
             ) ?? []
-          if (!files.length) throw exhausted
+          if (!files.length) continue
           const blockedIds = new Set(blocked.current)
           const available = files.filter((d) => !blockedIds.has(d.fileId!))
           const sources = available.map((d) => d.next)
@@ -1513,8 +1617,8 @@ function useSource(
           details = files
           listing = { ...source, next: current, sources, sourceDetails: files }
           setSource(listing)
-          next = files.find(eligible)?.next
-          if (!next) throw exhausted
+          next = files.find((d) => eligible(d))?.next
+          if (!next) continue
         }
 
         const number: number = next
@@ -1670,6 +1774,15 @@ function useSource(
     }
   }
   return {
+    vlc: vlc && {
+      ...vlc,
+      files: vlc.files.filter(
+        (file) =>
+          !['missing', 'restricted'].includes(audioResults[file.next] ?? ''),
+      ),
+      dismiss: () => setVlc(undefined),
+    },
+    endSearch: pending ? endSearch : undefined,
     diagnostics: trace.read,
     selectedSource,
     selectedLanguage,
@@ -1988,7 +2101,10 @@ function useLocalEngine(props: FilmPlayerProps) {
       recovery,
     )
   }
-  return { resolve, refresh, activate: engine.activate }
+  function external(from: number, cap: number, recovery: RecoveryOptions) {
+    return request<Source>({ ...options(cap), from, browser: true }, recovery)
+  }
+  return { resolve, refresh, external, activate: engine.activate }
 }
 
 /** How long the player waits before asking the Motor again for the frames
