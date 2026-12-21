@@ -1,7 +1,8 @@
-import useEmblaCarousel from 'embla-carousel-react'
+import type { Api } from './embla'
 import {
   createContext,
-  useCallback,
+  lazy,
+  Suspense,
   useContext,
   useEffect,
   useRef,
@@ -32,13 +33,7 @@ import { cx } from '../ds/cx'
 const FINE_POINTER = '(pointer: fine)'
 const NARROW_FINE_POINTER = '(pointer: fine) and (max-width: 899.98px)'
 
-type Api = ReturnType<typeof useEmblaCarousel>[1]
-
-/** The list's left padding: the bleed a snap leaves before the card. */
-function bleedOf(list: Element | null | undefined): number {
-  if (!list) return 0
-  return Number.parseFloat(getComputedStyle(list).paddingLeft) || 0
-}
+const Embla = lazy(() => import('./embla'))
 
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
@@ -74,32 +69,21 @@ function useMedia(query: string): boolean {
   )
 }
 
-/** A sideways wheel (a trackpad, Shift and the wheel) pages the row: the
- * viewport hides its overflow, so the browser would do nothing with it,
- * or go back a page. One page per gesture. */
-function useWheel(api: Api, on: boolean) {
-  useEffect(() => {
-    if (!api || !on) return
-    const root = api.rootNode()
-    let last = 0
-    const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
-      event.preventDefault()
-      if (event.timeStamp - last < 600 || Math.abs(event.deltaX) < 4) return
-      last = event.timeStamp
-      if (event.deltaX > 0) api.scrollNext()
-      else api.scrollPrev()
-    }
-    root.addEventListener('wheel', wheel, { passive: false })
-    return () => root.removeEventListener('wheel', wheel)
-  }, [api, on])
-}
-
 /** Where the row stands: whether it can go back and forward. */
-function useEnds(api: Api, on: boolean) {
+function useEnds(api: Api, on: boolean, viewport: HTMLElement | null) {
   const [ends, setEnds] = useState({ canPrev: false, canNext: false })
   useEffect(() => {
-    if (!api || !on) return
+    if (!on || !viewport) return
+    if (!api) {
+      const update = () =>
+        setEnds({
+          canPrev: false,
+          canNext: viewport.scrollWidth > viewport.clientWidth,
+        })
+      const observer = new ResizeObserver(update)
+      observer.observe(viewport)
+      return () => observer.disconnect()
+    }
     const update = () =>
       setEnds({ canPrev: api.canScrollPrev(), canNext: api.canScrollNext() })
     update()
@@ -109,7 +93,7 @@ function useEnds(api: Api, on: boolean) {
       api.off('select', update)
       api.off('reInit', update)
     }
-  }, [api, on])
+  }, [api, on, viewport])
   return on ? ends : { canPrev: false, canNext: false }
 }
 
@@ -117,6 +101,9 @@ function useEnds(api: Api, on: boolean) {
  * to the card's page and the viewport's own scroll goes back to 0; with
  * the browser's scroll, the card's slot scrolls just enough (#1290). */
 function showFocused(api: Api, on: boolean, target: Element) {
+  // Pointer focus lands before mouseup. Moving a partially visible card
+  // then would send the click outside its link or menu.
+  if (!target.matches(':focus-visible')) return
   const slot = target.closest('[data-slot="carousel-item"]')
   if (!slot) return
   if (!api || !on) {
@@ -139,39 +126,53 @@ function showFocused(api: Api, on: boolean, target: Element) {
   if (page >= 0) api.scrollTo(page, true)
 }
 
-export function Carousel({
-  wrapsWide = false,
-  children,
-}: {
+type CarouselProps = {
+  /** Keep the catalog scrollable without loading the drag engine on entry. */
+  deferDrag?: boolean
   /** The row wraps from 900px (the Galeria's links): Embla runs only for a
    * fine pointer below that. */
   wrapsWide?: boolean
   children: ReactNode
-}) {
+}
+
+/** Replay navigation that happened before the drag engine finished loading. */
+function usePendingScroll(api: Api | undefined, on: boolean) {
+  const pending = useRef(false)
+  useEffect(() => {
+    if (!api || !on) return
+    const target = document.activeElement
+    if (pending.current) api.scrollNext()
+    else if (target && api.rootNode().contains(target))
+      showFocused(api, on, target)
+    pending.current = false
+  }, [api, on])
+  return () => {
+    pending.current = true
+  }
+}
+
+export function Carousel({
+  deferDrag = false,
+  wrapsWide = false,
+  children,
+}: CarouselProps) {
   const on = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
-  // The viewport, for the snap's offset: Embla measures it when it starts
-  // and on each resize, once the viewport is in place. Embla tells two
-  // options apart by their source, so the function stays one.
-  const root = useRef<HTMLElement | null>(null)
-  const [align] = useState(() => () => bleedOf(root.current?.firstElementChild))
-  // Embla gets the viewport only where it runs: elsewhere it never starts.
-  const [emblaViewport, api] = useEmblaCarousel({
-    align,
-    containScroll: 'trimSnaps',
-    slidesToScroll: 'auto',
-    watchFocus: false,
-  })
-  const { canPrev, canNext } = useEnds(api, on)
-  useWheel(api, on)
-  const viewport = useCallback(
-    (node: HTMLElement | null) => {
-      root.current = node
-      emblaViewport(node)
-    },
-    [emblaViewport],
-  )
-  const prev = useCallback(() => api?.scrollPrev(), [api])
-  const next = useCallback(() => api?.scrollNext(), [api])
+  const [viewport, setViewport] = useState<HTMLElement | null>(null)
+  const [active, setActive] = useState(!deferDrag)
+  const [api, setApi] = useState<Api>()
+  const queueNext = usePendingScroll(api, on)
+  const { canPrev, canNext } = useEnds(api, on, viewport)
+  const activate = () => {
+    if (on) setActive(true)
+  }
+  const prev = () => api?.scrollPrev()
+  const next = () => {
+    if (api) api.scrollNext()
+    else {
+      queueNext()
+      activate()
+    }
+  }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!on) return
     if (event.key === 'ArrowLeft') prev()
@@ -181,15 +182,22 @@ export function Carousel({
   }
   return (
     <CarouselContext.Provider
-      value={{ viewport, on, canPrev, canNext, prev, next }}
+      value={{ viewport: setViewport, on, canPrev, canNext, prev, next }}
     >
+      {on && active && (
+        <Suspense fallback={null}>
+          <Embla viewport={viewport} ref={setApi} />
+        </Suspense>
+      )}
       <div
         data-slot="carousel"
+        onPointerEnter={activate}
         data-carousel={on ? 'on' : undefined}
         onKeyDownCapture={keys}
-        onFocus={(event: FocusEvent<HTMLDivElement>) =>
+        onFocus={(event: FocusEvent<HTMLDivElement>) => {
+          activate()
           showFocused(api, on, event.target)
-        }
+        }}
         className="group/carousel"
       >
         {children}
@@ -296,7 +304,7 @@ const ARROW =
   'hidden disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:inline-flex'
 
 /** The arrow back, only for a fine pointer, off at the row's start;
- * none while the row fits, or before Embla runs. */
+ * none while the row fits. */
 export function CarouselPrevious({ label = 'Anteriores' }: { label?: string }) {
   const { canPrev, canNext, prev } = useCarousel()
   if (!canPrev && !canNext) return null

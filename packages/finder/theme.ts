@@ -1,6 +1,5 @@
 // The Finder's theme on the phone and the TV (#1949): the design system's
-// tokens (`frontend/src/ui/ds/tokens.css`, DESIGN.md) in the dark room, where
-// the Finder is always used. The values are not copied by hand:
+// tokens (`frontend/src/ui/ds/tokens.css`, DESIGN.md) in both palettes. The values are not copied by hand:
 // theme-resources.ts reads tokens.css and writes `theme.gen.ts`, which this
 // file shapes for the native code, the uniwind theme, which gives the React
 // Native screens the site's Tailwind classes (#2150, ADR 0016), and
@@ -22,6 +21,13 @@ type Tokens = typeof tokens
 type ColorName = Camel<Extract<keyof Tokens['color'], string>>
 type TextName = Camel<Extract<keyof Tokens['text'], string>>
 
+export const light = byCamelName(tokens.light) as Record<ColorName, string>
+export const lightVariables = Object.fromEntries(
+  Object.entries(tokens.light).map(([name, value]) => [
+    '--color-' + name,
+    value,
+  ]),
+)
 const color = byCamelName(tokens.color) as Record<ColorName, string>
 
 /** The native files of the one family: the web's variable Archivo, cut at

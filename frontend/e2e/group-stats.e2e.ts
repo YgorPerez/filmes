@@ -10,7 +10,7 @@ import {
   expect,
   loginAsBruno,
   openSessionMenu,
-  openVia,
+  tab,
   snap,
   test,
 } from './support'
@@ -72,7 +72,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   expect(new Set(tapes)).toEqual(new Set(['40x60']))
   await snap(page, info, 'estatisticas-grupo')
 
-  await openVia(page, 'Hoje', 'Sessões')
+  await tab(page, 'Sessões').click()
   await page.getByRole('link', { name: 'Estatísticas', exact: true }).click()
   await expect(page).toHaveURL(/\/estatisticas\/grupo\?p=bruno$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(

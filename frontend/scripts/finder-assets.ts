@@ -28,6 +28,8 @@ for (const name of [
   'download',
   'receiver',
   'people',
+  'film',
+  'friends',
 ]) {
   const paths =
     name === 'download'

@@ -110,6 +110,20 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Public profile details share their route and reaction imports.
+                {
+                  name: 'profile-details',
+                  test: /\/routes\/u\/\$handle\/(?:viu|diario|historico|lista)\/\$\w+\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The feedback form and its follow-up share the same session.
+                {
+                  name: 'feedback-pages',
+                  test: /\/routes\/como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The guest steps share session controls and route imports.
                 {
                   name: 'guest-pages',
@@ -199,8 +213,8 @@ export default defineConfig({
                 // Explore uses the same carousel as the streamed shelves.
                 // A row must never fetch the entire Friends screen.
                 {
-                  name: 'carousel',
-                  test: /\/ui\/ds\/shelf-row\.tsx$/,
+                  name: 'embla',
+                  test: /\/ui\/shadcn\/embla\.ts$/,
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },

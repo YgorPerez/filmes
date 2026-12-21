@@ -6,12 +6,14 @@ import {
   type Receipt,
 } from '@filmes/finder/episode-marks'
 import { EpisodePreview, useSeason } from '#/ui/season-previews'
+import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useShowControls } from '#/ui/show-controls'
 import {
   createWebDiscovery,
   forgetLastViewers,
   homeLinks,
   WebProfilePicker,
+  useRememberViewers,
 } from '@filmes/finder/web-discovery'
 import {
   FINDER_MENU_ITEM,
@@ -25,6 +27,8 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
+import { cx } from '#/ui/ds/cx'
+import { TabBar } from '#/ui/ds/segmented'
 import { Avatar } from '#/ui/ds/avatar'
 import { type ComponentProps, useState, useEffect } from 'react'
 import {
@@ -314,21 +318,37 @@ function useTitleOrigin(data: View | null) {
   }, [scope])
 }
 
+function activeViewer(selected?: View['selected']) {
+  return selected?.viewers.find((p) => p.person === selected.chooser)
+}
+
+function useProfileFrame(selected?: View['selected']) {
+  const { explorar, filme, ajustes } = Route.useSearch()
+  const viewing = !!selected && !ajustes
+  return {
+    home: viewing && explorar === undefined && !filme,
+    palette: viewerTheme(
+      viewing,
+      activeViewer(selected)?.playbackProfile.theme,
+    ),
+  }
+}
+
 function Profiles() {
   const { data, stale } = useVerifiedHome()
-  const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
   useTitleOrigin(data)
-  // After the picker, the home spans the screen under its hero (#1953).
-  const home = selected && explorar === undefined && !filme ? selected : null
+  const { home, palette } = useProfileFrame(selected)
   const frame = home ? FRAME.home : FRAME.page
   return (
     <OutsideShell
-      dark
-      wide={!!home}
-      aside={data && <Bar data={data} home={!!home} />}
+      palette={palette}
+      wide={home}
+      aside={data && <Bar data={data} />}
     >
-      <div className={frame.page}>
+      <div
+        className={cx(frame.page, selected && 'pb-tab-room min-[900px]:pb-0')}
+      >
         {stale && (
           <Alert>Mostrando dados salvos. Não foi possível atualizar.</Alert>
         )}
@@ -347,26 +367,32 @@ function Casa({ data, settings }: { data: View; settings: string }) {
   const router = useRouter()
   const { pessoa, explorar, filme } = Route.useSearch()
   const { selected } = data
+  useRememberViewers(data.household, selected)
   return (
     <>
       <Settings data={data} className={settings} />
       {selected ? (
-        <Browser
-          selected={selected}
-          query={explorar}
-          person={pessoa}
-          film={filme}
-          refresh={() => router.invalidate()}
-          play={(item) => (
-            <CasaPlayer
-              key={selected.session + selected.chooser + item.id}
-              title={data.title}
-              household={data.household}
-              selected={selected}
-              item={item}
-            />
-          )}
-        />
+        <div
+          data-theme="dark"
+          className="flex flex-col gap-4 bg-canvas text-fg scheme-dark"
+        >
+          <Browser
+            selected={selected}
+            query={explorar}
+            person={pessoa}
+            film={filme}
+            refresh={() => router.invalidate()}
+            play={(item) => (
+              <CasaPlayer
+                key={selected.session + selected.chooser + item.id}
+                title={data.title}
+                household={data.household}
+                selected={selected}
+                item={item}
+              />
+            )}
+          />
+        </div>
       ) : data.locked ? (
         <Unlock person={data.locked.person} name={data.locked.name} />
       ) : (
@@ -387,28 +413,41 @@ const FRAME = {
   },
 }
 
-/** The bar on every screen of the Casa (#1953): Explorar on the home, and
- * the avatars, whose menu has the Casa, Trocar de perfil and the settings. */
-function Bar({ data, home }: { data: View; home: boolean }) {
+/** A Casa session opens only the shared catalog and settings. */
+function Bar({ data }: { data: View }) {
   const search = Route.useSearch()
   const { selected } = data
   return (
-    <FinderBarActions
-      explore={home && selected ? homeLinks(selected).explore : undefined}
-      viewers={selected?.viewers ?? []}
-      label="Menu do perfil"
-    >
-      <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+    <>
       {selected && (
-        <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
-          Trocar de perfil
-        </AppLink>
+        <TabBar
+          shared
+          current={
+            search.ajustes
+              ? 'you'
+              : search.explorar !== undefined
+                ? 'explore'
+                : 'today'
+          }
+          hrefs={{
+            ...homeLinks(selected),
+            you: settingsPath(search, 'perfil'),
+          }}
+        />
       )}
-      <SettingsMenu
-        current={search.ajustes}
-        href={(area) => settingsPath(search, area)}
-      />
-    </FinderBarActions>
+      <FinderBarActions viewers={selected?.viewers ?? []}>
+        <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+        {selected && (
+          <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
+            Trocar perfil
+          </AppLink>
+        )}
+        <SettingsMenu
+          current={search.ajustes}
+          href={(area) => settingsPath(search, area)}
+        />
+      </FinderBarActions>
+    </>
   )
 }
 
@@ -418,7 +457,7 @@ type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
 function Settings({ data, className }: { data: View; className: string }) {
   const { ajustes } = Route.useSearch()
   const { selected } = data
-  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  const chooser = activeViewer(selected)
   if (!ajustes) return null
   return (
     <div className={className}>
@@ -541,19 +580,51 @@ function playsImmediately(continuar: string | undefined, item: Film) {
   )
 }
 
-function CasaPlayer({
-  title,
-  household,
-  selected,
-  item,
-}: {
-  title: TitlePage | null
+type CasaPlayerProps = {
   household: string
   selected: NonNullable<View['selected']>
   item: Film
+}
+
+function PlayerActions({
+  household,
+  selected,
+  item,
+  chooser,
+  continuing,
+}: CasaPlayerProps & {
+  chooser: CasaPlayerProps['selected']['viewers'][number]
+  continuing: boolean
 }) {
+  return (
+    <>
+      {selected.viewers.length > 1 && (
+        <p className="flex items-center gap-2 text-body-m">
+          <Avatar
+            person={{
+              ...chooser.avatar,
+              color: chooser.avatar.color ?? 0,
+              name: chooser.name,
+            }}
+          />
+          Quem escolhe · {chooser.name}
+        </p>
+      )}
+      {continuing && (
+        <RemoveFromContinue
+          household={household}
+          selected={selected}
+          item={item}
+        />
+      )}
+    </>
+  )
+}
+
+function CasaPlayer(props: CasaPlayerProps & { title: TitlePage | null }) {
+  const { title, household, selected, item } = props
   const { continuar } = Route.useSearch()
-  const chooser = selected.viewers.find((p) => p.person === selected.chooser)
+  const chooser = activeViewer(selected)
   if (!chooser) return null
   const details = title && (
     <CasaTitle initial={title} chooser={chooser.person} name={chooser.name} />
@@ -562,8 +633,8 @@ function CasaPlayer({
   // `continuar=sim` plays at once: where she stopped, or a film from the
   // start, as the hero's Assistir asks (#2103).
   const resumeNow = playsImmediately(continuar, item)
-  const remove = continuing && (
-    <RemoveFromContinue household={household} selected={selected} item={item} />
+  const personal = (
+    <PlayerActions {...props} chooser={chooser} continuing={continuing} />
   )
   const playback = {
     resumeNow,
@@ -589,7 +660,7 @@ function CasaPlayer({
         <FilmPlayer {...playback} />
       )}
       {item.kind !== 'show' && details}
-      {remove}
+      {personal}
     </>
   )
 }
@@ -628,15 +699,7 @@ function CasaShow({
 
 /** Takes the title out of Continuar assistindo and goes back to the home,
  * whose row no longer has it (#1973). */
-function RemoveFromContinue({
-  household,
-  selected,
-  item,
-}: {
-  household: string
-  selected: NonNullable<View['selected']>
-  item: Film
-}) {
+function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
   const [failed, fail] = useState(false)
   async function dismiss() {
     const response = await fetch('/api/casa/posicao', {
@@ -966,7 +1029,7 @@ function Unlock({ person, name }: { person: string; name: string }) {
         Desbloquear
       </button>
       <AppLink data-reload href="/perfis" className={quiet}>
-        Trocar perfil
+        Cancelar
       </AppLink>
     </form>
   )

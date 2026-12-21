@@ -2,6 +2,9 @@ import { Effect } from 'effect'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
+  childBirthYearSet,
+  accountShelves,
+  shelfPage,
   addToCollection,
   deleteHousehold,
   editSessionRequest,
@@ -849,3 +852,20 @@ describe('episodes', () => {
 })
 
 // Finder TV (#1810)
+test('account shelf pages count and skip only films the child can see', async () => {
+  const f = useFixture()
+  const person = 'teo'
+  await asBruno(f, childBirthYearSet({ person, birthYear: 2013 }))
+  const rows = await f.ok(accountShelves(person))
+  const row = rows.find((r) => r.key === 'for_you')!
+  const request = { person, shelf: row.slug }
+  const page = await f.ok(shelfPage(request))
+  expect(page.shelf.total).toBe(row.total)
+  expect(page.films.map((film) => film.id)).toEqual(
+    row.films.map((film) => film.id),
+  )
+  expect(page.next).toBeNull()
+  const rest = await f.ok(shelfPage({ ...request, cursor: row.total }))
+  expect(rest.films).toEqual([])
+  expect(rest.next).toBeNull()
+})

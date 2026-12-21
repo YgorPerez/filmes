@@ -28,7 +28,7 @@ export function useShowProgress(
     if (version === latest.current) setProgress({ ...page, name })
   }, [name, person, show])
   const load = useCallback(async () => {
-    if (account && (await account.signedIn())) {
+    if (account && (await account.reader()) === person) {
       const page = await account.showProgress(show)
       if (page.person === person) return { client: account, page }
     }

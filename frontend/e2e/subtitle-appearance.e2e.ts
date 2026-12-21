@@ -57,7 +57,16 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
       account: null,
     }),
   )
+  await page.emulateMedia({ colorScheme: 'light' })
   await loginAs(page, email)
+  await page.goto('/voce')
+  const canvas = () =>
+    page
+      .locator('html')
+      .evaluate((root) =>
+        getComputedStyle(root).getPropertyValue('--color-canvas').trim(),
+      )
+  const personal = await canvas()
   const { video, cue } = await playWithCue(page, 'tt9000601')
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   // Padrão: white, outlined, no box.
@@ -70,6 +79,8 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
   await expect(cue).not.toHaveCSS('-webkit-text-stroke-width', '0px')
   await snap(page, info, 'subtitle-padrao', video.locator('..'))
   const panel = await openAppearance(page)
+  await expect(panel).toHaveCSS('color-scheme', 'dark')
+  expect(await canvas()).not.toBe(personal)
   // The line centers on the picture the side panel leaves in sight (#2052).
   await expect
     .poll(
@@ -98,6 +109,9 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
       subtitleBackground: 100,
       subtitlePosition: 'top',
     })
+  await page.goBack()
+  await expect(page).toHaveURL(/\/voce$/)
+  await expect.poll(canvas).toBe(personal)
 })
 
 async function verifySignPlacement(
@@ -149,7 +163,7 @@ async function customize(page: Page, panel: Locator, cue: Locator) {
   await panel.getByRole('radio', { name: 'Com serifa' }).click()
   await expect(cue).toHaveCSS('font-family', /Georgia/)
   await panel.getByRole('radio', { name: 'No alto' }).click()
-  const frame = page.locator('[data-theme="dark"]').first()
+  const frame = page.locator('[data-player]')
   const middle = await frame.evaluate((e) => {
     const box = e.getBoundingClientRect()
     return box.top + box.height / 2

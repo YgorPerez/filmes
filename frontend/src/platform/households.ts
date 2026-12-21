@@ -209,6 +209,7 @@ import {
   type SessionRequestEditForm,
   type SessionRequestForm,
 } from '#/content/session-request'
+import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { reply as response } from './app-reply'
 import { TV_SOCIAL } from './finder-tv-social'
@@ -225,7 +226,6 @@ import {
   deviceVote,
   deviceVoteAsked,
 } from './device-sessions'
-import type { TitleCard } from '@filmes/finder/title-card'
 import { playerFilm } from '#/content/player-details'
 import {
   attemptLimit,
@@ -3222,31 +3222,12 @@ async function carded<F extends { id: string }>(
   return response({ ...found.output, films })
 }
 
-/** A row of her home, as the engine reads it. */
-type ShelfRow = { readonly films: readonly { id: string }[] }
-
-/** A row with its films' cards laid over them. */
-type CardedRow<Row extends ShelfRow> = Omit<Row, 'films'> & {
-  films: (Row['films'][number] & Partial<TitleCard>)[]
-}
-
-/** Her rows with the title cards (#2151): each film says what the web's
- * card says, beside where she stopped and its still. */
-async function cardedRows<Row extends ShelfRow>(
+function cardedRows<Row extends ShelfRow>(
   engine: Engine,
   person: string,
   rows: readonly Row[],
-): Promise<CardedRow<Row>[]> {
-  const all = await withTitleCards(
-    engine,
-    person,
-    rows.flatMap((row) => row.films),
-  )
-  let at = 0
-  return rows.map((row) => {
-    at += row.films.length
-    return { ...row, films: all.slice(at - row.films.length, at) }
-  })
+) {
+  return homeRows(engine, person, rows, (film, card) => [{ ...film, ...card }])
 }
 
 /** `cardedRows` of a device's read, or the engine's refusal. */
@@ -3256,8 +3237,8 @@ async function cardedShelves<Row extends ShelfRow>(
   read: Outcome<{ shelves: readonly Row[] }>,
 ) {
   if (read.exitCode !== 0) return result(read)
-  const shelves = await cardedRows(engine, person, read.output.shelves)
-  return response({ ...read.output, shelves })
+  const rows = await cardedRows(engine, person, read.output.shelves)
+  return response({ ...read.output, ...rows })
 }
 
 /** The Impressão do áudio of the file a device played (#1947): kept, and
@@ -4377,7 +4358,12 @@ async function homeShelves(
 ) {
   const own = await personalRows(access, person, enabled, group?.attendees)
   if (!group)
-    return own && { shelves: own.shelves, home: { unfinished: own.unfinished } }
+    return (
+      own && {
+        shelves: own.shelves,
+        home: { unfinished: own.unfinished, invite: own.invite },
+      }
+    )
   const unfinished = own?.unfinished ?? []
   return {
     shelves: own?.shelves ?? [],
@@ -4402,8 +4388,13 @@ async function personalRows(
   )
   if (result.exitCode !== 0) return null
   const { unfinished } = result.output
-  const shelves = await cardedRows(appEngine(), person, result.output.shelves)
+  const { shelves, invite } = await cardedRows(
+    appEngine(),
+    person,
+    result.output.shelves,
+  )
   return {
+    invite,
     shelves: shelves.filter((row) => enabled || row.slug !== 'series'),
     unfinished,
   }

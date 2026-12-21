@@ -44,7 +44,7 @@ import {
 import {
   checkBirthYear,
   readPeople,
-  readPersonBySlug,
+  childAgeOf,
   resolvePerson,
   ownerEmail,
   AVATAR_ID,
@@ -93,25 +93,6 @@ import {
 // birthday she is that age, after it a year more, and the Restrição never opens a rating before the day she reaches
 // it. From 18 on she is no child: the Restrição's oldest age is 17. A Dono is no child, so a Dono's file never has
 // the year.
-
-/** Her age today, as `childAgeOn`. */
-const childAgeOf = (person: Person): Effect.Effect<number | null, never, Run> =>
-  Effect.map(requestToday, (today) => childAgeOn(person.birthYear, today))
-
-/** The youngest child among `slugs` (the Presentes), with her name; null
- * with none. On a tie, the first. */
-export const youngestChild = (slugs: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    let youngest: { readonly age: number; readonly name: string } | null = null
-    for (const slug of slugs) {
-      const person = yield* readPersonBySlug(slug)
-      if (person.owner) continue
-      const age = yield* childAgeOf(person)
-      if (age !== null && (youngest === null || age < youngest.age))
-        youngest = { age, name: person.name }
-    }
-    return youngest
-  })
 
 export interface ChildBirthYearSetInput extends WrittenBy {
   /** Slug, name or alias. */

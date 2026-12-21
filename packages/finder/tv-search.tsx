@@ -119,12 +119,14 @@ export function TvSearch({
   films,
   selected,
   open,
+  menu,
   children,
 }: {
   field: TitleSearchField
   films: readonly Film[]
   selected?: string
   open: (film: Film) => void
+  menu: (film: Film) => ReactNode
   children: ReactNode
 }) {
   const [restore, setRestore] = useState(
@@ -139,33 +141,37 @@ export function TvSearch({
       <ScrollView className="flex-1" contentContainerClassName="gap-2">
         {children}
         {films.map((film, index) => (
-          <Choice
-            key={film.id}
-            testID={index === 0 ? 'search/first' : 'search/result'}
-            preferred={restore === film.id}
-            onPress={() => open(film)}
-            accessibilityLabel={cardLabel(film)}
-          >
-            <View className="flex-row items-center gap-3">
-              <View className="w-[54px]">
-                <TitleCard film={film} tv caption={false} />
-              </View>
-              <View className="flex-1 gap-1">
-                <Text numberOfLines={2} className={label}>
-                  {film.title}
-                </Text>
-                <Text className={body}>
-                  {[
-                    film.originalTitle !== film.title && film.originalTitle,
-                    film.kind === 'show' ? 'Série' : 'Filme',
-                    cardInfo(film).detail,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-              </View>
+          <View key={film.id} className="flex-row items-center">
+            <View className="flex-1">
+              <Choice
+                testID={index === 0 ? 'search/first' : 'search/result'}
+                preferred={restore === film.id}
+                onPress={() => open(film)}
+                accessibilityLabel={cardLabel(film)}
+              >
+                <View className="flex-row items-center gap-3">
+                  <View className="w-[54px]">
+                    <TitleCard film={film} tv caption={false} />
+                  </View>
+                  <View className="flex-1 gap-1">
+                    <Text numberOfLines={2} className={label}>
+                      {film.title}
+                    </Text>
+                    <Text className={body}>
+                      {[
+                        film.originalTitle !== film.title && film.originalTitle,
+                        film.kind === 'show' ? 'Série' : 'Filme',
+                        cardInfo(film).detail,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                </View>
+              </Choice>
             </View>
-          </Choice>
+            {menu(film)}
+          </View>
         ))}
       </ScrollView>
     </View>

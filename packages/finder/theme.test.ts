@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { theme, themeResources } from './theme.ts'
+import { viewerTheme, viewingPath, viewingScreen } from './viewer-theme.ts'
+import { light, theme, themeResources } from './theme.ts'
 import { readTokens, tokensModule, uniwindTheme } from './theme-tokens.ts'
 
 const here = new URL('.', import.meta.url)
@@ -23,6 +24,62 @@ const staticBlock = declarations(
 const darkBlock = declarations(
   tokens.split('@variant theme-dark {')[1]!.split('}')[0]!,
 )
+
+await test('the viewer returns from the catalog to her own palette', () => {
+  assert.equal(light.canvas, '#f6f3f4')
+  for (const system of ['light', 'dark'] as const) {
+    for (const preference of ['light', 'dark', 'system'] as const) {
+      const personal = preference === 'system' ? system : preference
+      const journey = [
+        '/voce',
+        '/',
+        '/explorar',
+        '/filme/1',
+        '/serie/2',
+        '/sessoes',
+      ]
+      assert.deepEqual(
+        journey.map(
+          (path) => viewerTheme(viewingPath(path), preference) ?? system,
+        ),
+        [personal, 'dark', 'dark', 'dark', 'dark', personal],
+      )
+    }
+  }
+})
+
+await test('phone loading, viewer changes, playback return and TV keep the active palette', () => {
+  const journey = [
+    { kind: 'start', shape: 'home' },
+    { kind: 'shelf' },
+    { kind: 'start', shape: 'list' },
+    { kind: 'menu' },
+    { kind: 'start', shape: 'film' },
+    { kind: 'shelf' },
+    { kind: 'you' },
+  ]
+  const palettes = (television: boolean, preference: 'dark' | 'light') =>
+    journey.map((screen) =>
+      viewerTheme(viewingScreen(television, screen), preference),
+    )
+  assert.deepEqual(palettes(false, 'light'), [
+    'dark',
+    'dark',
+    'light',
+    'light',
+    'dark',
+    'dark',
+    'light',
+  ])
+  assert.deepEqual(
+    palettes(false, 'dark'),
+    journey.map(() => 'dark'),
+  )
+  assert.deepEqual(
+    palettes(true, 'light'),
+    journey.map(() => 'dark'),
+  )
+})
 
 await test('the Finder palette is the web dark room, token for token', () => {
   const expected: Record<string, string> = {}

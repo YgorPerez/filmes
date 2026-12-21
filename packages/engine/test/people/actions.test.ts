@@ -1581,6 +1581,33 @@ describe('taste', () => {
     })
   })
 
+  test('theme belongs to a Pessoa, survives an older client and can follow the system again', async () => {
+    const fixture = useFixture()
+    const save = (theme?: string) =>
+      fixture.ok(
+        audioProfileSet({
+          person: 'iara',
+          profile: { ...DEFAULT_AUDIO_PROFILE, theme },
+        }),
+      )
+    const read = async () =>
+      (await fixture.ok(audioProfile({ person: 'iara' }))).profile.theme
+    await save('light')
+    await save()
+    expect(await read()).toBe('light')
+    await save('dark')
+    expect(await read()).toBe('dark')
+    await save('system')
+    expect(await read()).toBeUndefined()
+    const invalid = await fixture.run(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, theme: 'blue' },
+      }),
+    )
+    expect(invalid.exitCode).toBe(2)
+  })
+
   test('a custom subtitle height survives a profile read', async () => {
     const fixture = useFixture()
     await fixture.ok(

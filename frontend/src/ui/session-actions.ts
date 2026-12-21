@@ -158,8 +158,8 @@ export const hasNotas = (setup: Setup) =>
 export const homeSteps = <K extends string>(setup: Setup<K>): GuideStep[] =>
   guideSteps(setup).filter((s) => s.step === 'taste' || hasNotas(setup))
 
-/** Before her first Nota, with Meu gosto pending: the home is the guide
- * alone, with one call to action (#1109). */
+/** Before her first Nota, with Meu gosto pending: show the guide
+ * above the shelves (#1109). */
 export const isFirstVisit = (setup: Setup) =>
   !hasNotas(setup) &&
   homeSteps(setup).some(
@@ -228,8 +228,6 @@ const together = (names: readonly string[]) =>
 
 export const HOME = {
   request: 'Pedir filme',
-  /** With tonight's Sessão on the page (#1417). */
-  requestAnother: 'Pedir outra lista',
   ask: {
     title: 'O que vai ser hoje?',
     lead: 'Saem 5 filmes, cada um com o motivo de quem está na sala gostar dele.',
@@ -237,7 +235,7 @@ export const HOME = {
   guide: {
     title: 'Para começar',
     firstPayoff:
-      'Comece pelos filmes que você já viu: com as suas notas, cada filme que o Finder sugerir vem com o seu motivo.',
+      'Você já pode explorar o catálogo. Dê notas a filmes que viu para ajudar o Finder a conhecer seu gosto.',
     state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
     skip: 'Pular',
     skipping: 'Pulando…',
@@ -311,21 +309,11 @@ export const HOME = {
 
 export const SHELVES = {
   loading: 'Separando os filmes…',
-  /** Why the home has no shelf yet (#1042): her Notas, toward the one
-   * goal of `[rating_percentile] min_ratings` (#923). */
-  fewTitle: 'Suas Prateleiras',
-  few: (ratings: number | null, needed: number | null) =>
-    needed === null
-      ? 'As Prateleiras com filmes para você aparecem quando você der mais Notas.'
-      : ratings === null || ratings >= needed
-        ? `As Prateleiras com filmes para você aparecem com ${needed} Notas suas.`
-        : `As Prateleiras com filmes para você aparecem com ${needed} Notas suas. Faltam ${needed - ratings}.`,
-  rate: 'Dar notas',
   /** Without the script the streamed shelves never show (#1280): the
    * home again, with them drawn by the server. */
   noScript: 'Sem JavaScript, as Prateleiras chegam numa página só.',
   noScriptLink: 'Ver as Prateleiras',
-  /** No shelf came, though she has Notas enough: the engine could not
+  /** No shelf came because the engine could not
    * rank them now (the log says why). */
   none: 'As Prateleiras não vieram agora. Tente de novo daqui a pouco.',
   /** The way to a shelf's own page (#1479): beside the arrows, and the
@@ -339,7 +327,7 @@ export const SHELVES = {
 
 /** The shelf's own page (#1479). */
 export const SHELF_PAGE = {
-  back: 'Hoje',
+  back: 'Início',
   lead: (total: number) =>
     total === 1
       ? '1 filme, na ordem do seu gosto.'
@@ -353,7 +341,7 @@ export const SHELF_PAGE = {
   },
   unknown: {
     title: 'Esta Prateleira não está aqui hoje',
-    lead: 'As Prateleiras de Clima mudam com as suas Sessões. As de hoje estão em Hoje.',
+    lead: 'As Prateleiras de Clima mudam com as suas Sessões. As de hoje estão no Início.',
     home: 'Ver as Prateleiras',
   },
 }
