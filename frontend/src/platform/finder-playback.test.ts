@@ -1599,3 +1599,33 @@ test('a throttled provider cancels its peer before grant revalidation can stall'
   expect(cancelled).toBe(true)
   expect(provider).toHaveBeenCalledTimes(2)
 })
+
+test('refreshing a cached browser listing asks the addons again without opening another file', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'refresh-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account, calls } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    sources: true,
+  }
+  const initial = (await (await post('resolver', request)).json()) as {
+    sourceDetails: unknown
+  }
+  calls.length = 0
+  const listing = await (
+    await post('resolver', { ...request, refresh: true })
+  ).json()
+  expect(calls).toContain('/stream/movie/tt9000102.json')
+  expect(listing).toEqual({
+    sources: [1],
+    sourceDetails: initial.sourceDetails,
+  })
+  expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
+})

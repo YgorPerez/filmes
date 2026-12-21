@@ -4118,11 +4118,20 @@ test('a refused German source disappears from audio and source choices without r
   await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toHaveCount(0)
 })
 
-for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
+for (const outcome of [
+  'success',
+  'cancel',
+  'denied',
+  'exhausted',
+  'late',
+  'stop-refresh',
+  'refresh-denied',
+])
   test(`restricted audio searches distinct German files for the same episode: ${outcome} @layout`, async ({
     page,
   }, info) => {
-    if (outcome === 'success') await stubAudioTracks(page, true)
+    const success = outcome === 'success' || outcome === 'late'
+    if (success) await stubAudioTracks(page, true)
     await loginAsBruno(page)
     await isolateEpisodePosition(page)
     const details = [
@@ -4141,12 +4150,57 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
       resolution: i === 6 ? 8640 : 720,
       fileId: i === 4 ? '4' : String(i + 1),
     }))
+    const refreshed = [
+      ...details.slice().reverse(),
+      { fileId: 'new', resolution: 720, audio: ['de'] },
+    ].map((d, i) => ({ ...d, next: i + 1 }))
+    let refreshes = 0
+    const resume = Promise.withResolvers<void>()
     const attempts: number[] = []
     const release = Promise.withResolvers<void>()
     let first: object = {}
     const sent = Promise.withResolvers<void>()
     await page.route('**/api/tv/resolver', async (route) => {
-      const { from } = route.request().postDataJSON() as { from: number }
+      const { from, refresh, expectedFile } = route
+        .request()
+        .postDataJSON() as {
+        from: number
+        refresh?: boolean
+        expectedFile?: string
+      }
+      if (refresh) {
+        refreshes++
+        if (outcome === 'stop-refresh') await resume.promise
+        if (outcome === 'refresh-denied')
+          return route.fulfill({
+            status: 502,
+            json: { error: 'provider_denied' },
+          })
+        const listing =
+          outcome === 'exhausted'
+            ? refreshed.slice(0, -1).filter((d) => d.fileId !== '4')
+            : refreshed
+        await route.fulfill({
+          json: { sources: listing.map((d) => d.next), sourceDetails: listing },
+        })
+        sent.resolve()
+        return
+      }
+      if (refreshes) {
+        attempts.push(from + 1)
+        expect(expectedFile).toBe('new')
+        return route.fulfill({
+          json: {
+            ...first,
+            url: `http://localhost:${GOOGLE_PORT}/fixture.webm?german`,
+            next: 10,
+            fileId: 'new',
+            audio: ['de'],
+            sources: refreshed.map((d) => d.next),
+            sourceDetails: refreshed,
+          },
+        })
+      }
       const next = from + 1
       if (next === 1) first = (await (await route.fetch()).json()) as object
       else attempts.push(next)
@@ -4164,7 +4218,7 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
           status: 502,
           json: { error: 'provider_denied' },
         })
-      if (outcome === 'exhausted' && next > 4)
+      if (outcome !== 'success' && outcome !== 'cancel' && next > 4)
         return route.fulfill({ status: 404, json: { error: 'no_source' } })
       const active =
         next === 1 ? details : details.filter((d) => d.fileId !== '4')
@@ -4220,11 +4274,20 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
     } finally {
       release.resolve()
     }
-    if (outcome !== 'success') {
-      if (outcome === 'cancel') await sent.promise
+    if (outcome === 'stop-refresh') {
+      try {
+        await expect(panel.getByText(/Atualizando fontes/)).toBeVisible()
+        await panel.getByRole('button', { name: 'Cancelar' }).click()
+      } finally {
+        resume.resolve()
+      }
+      await sent.promise
+    }
+    if (!success) {
+      if (outcome === 'cancel' || outcome === 'stop-refresh') await sent.promise
       else
         await expect(audio.getByRole('alert')).toContainText(
-          outcome === 'denied'
+          outcome.includes('denied')
             ? 'recusou o acesso'
             : 'Áudio em Alemão indisponível',
         )
@@ -4232,7 +4295,25 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
         audio.getByRole('radio', { name: /Inglês e Hindi/ }),
       ).toBeChecked()
       expect(await shownSubtitle(video)).toBe('pt-BR')
-      expect(attempts).toEqual(outcome === 'exhausted' ? [4, 6, 9] : [4, 6])
+      if (outcome === 'exhausted') {
+        await audio
+          .getByRole('button', { name: '4 fontes indicam alemão' })
+          .click()
+        await expect(
+          audio.getByRole('button', { name: /Fonte 1 .*Indisponível/ }),
+        ).toBeEnabled()
+        await expect(
+          audio.getByRole('button', { name: /Bloqueada pelo provedor/ }),
+        ).toBeDisabled()
+        await page.keyboard.press('Escape')
+        const sources = await openSources(page)
+        await expect(
+          sources.getByRole('radio', { name: /Fonte 10/ }),
+        ).toHaveCount(0)
+      }
+      const stopped = outcome === 'denied' || outcome === 'cancel'
+      expect(refreshes).toBe(stopped ? 0 : 1)
+      expect(attempts).toEqual(stopped ? [4, 6] : [4, 6, 9])
       return
     }
     await expect(panel).toHaveCount(0)
@@ -4240,9 +4321,14 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
       (await audioGroup(page)).getByRole('radio', { name: /Alemão/ }),
     ).toBeChecked()
     await expect(
-      audio.getByText('Fonte 9 · Reprodução confirmada'),
+      audio.getByText(
+        outcome === 'late'
+          ? 'Fonte 10 · Reprodução confirmada'
+          : 'Fonte 9 · Reprodução confirmada',
+      ),
     ).toBeVisible()
-    expect(attempts).toEqual([4, 6, 9])
+    expect(refreshes).toBe(outcome === 'late' ? 1 : 0)
+    expect(attempts).toEqual(outcome === 'late' ? [4, 6, 9, 10] : [4, 6, 9])
   })
 
 test('manual source changes retain styled subtitles by language and explicit off @layout', async ({
