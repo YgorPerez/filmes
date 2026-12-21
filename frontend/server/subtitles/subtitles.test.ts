@@ -1,7 +1,17 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { findSubtitles, forgetSubtitles, subtitleFile } from './index'
+import {
+  findSubtitles,
+  forgetSubtitles,
+  madeSubtitleId,
+  subtitleFile,
+} from './index'
 import { resource } from './opensubtitles-v3'
+import { forgetSync, servedSubtitle } from './sync'
+import { translatedFile } from './translate'
 import { toVtt } from './vtt'
 
 const recorded = (name: string) =>
@@ -15,6 +25,8 @@ const recorded = (name: string) =>
 
 const HASH = '8e245d9679d31e12'
 const film = { imdb: 'tt0816692', hash: HASH, size: 12909756 }
+/** The Casa that asks. */
+const CASA = { household: 'casa-do-bruno' }
 
 beforeEach(() => {
   forgetSubtitles()
@@ -57,7 +69,7 @@ test('the addon is asked by the title and, when the device read it, the file', (
 
 test('the file matched by its hash comes first, then by the title, only in the language asked', async () => {
   stub()
-  const found = await findSubtitles(film, 'pt-BR')
+  const found = await findSubtitles(film, 'pt-BR', CASA)
 
   expect(found.map((s) => [s.match, s.language])).toEqual([
     ['hash', 'pt-BR'],
@@ -67,27 +79,27 @@ test('the file matched by its hash comes first, then by the title, only in the l
     ['imdb', 'pt-BR'],
   ])
   expect(found[0]!.url).toBe(`/api/legendas/${found[0]!.id}.vtt`)
-  expect(await findSubtitles(film, 'en')).toHaveLength(2)
-  expect(await findSubtitles(film, 'ko')).toEqual([])
+  expect(await findSubtitles(film, 'en', CASA)).toHaveLength(2)
+  expect(await findSubtitles(film, 'ko', CASA)).toEqual([])
 })
 
 test('without a hash, every subtitle is by the title', async () => {
   stub()
-  const found = await findSubtitles({ imdb: 'tt0816692' }, 'pt-BR')
+  const found = await findSubtitles({ imdb: 'tt0816692' }, 'pt-BR', CASA)
   expect(found.length).toBeGreaterThan(0)
   expect(found.every((s) => s.match === 'imdb')).toBe(true)
 })
 
 test('the second Casa to play the file gets the lookup and the file from the cache', async () => {
   const asked = stub()
-  const [first] = await findSubtitles(film, 'pt-BR')
+  const [first] = await findSubtitles(film, 'pt-BR', CASA)
   const vtt = await subtitleFile(first!.id)
   expect(vtt).toMatch(
     /^WEBVTT\n\n00:00:51\.151 --> 00:00:53\.140\n<i>Meu pai era fazendeiro\.<\/i>/,
   )
   const before = asked.length
 
-  const [again] = await findSubtitles(film, 'pt-BR')
+  const [again] = await findSubtitles(film, 'pt-BR', CASA)
   expect(again).toEqual(first)
   expect(await subtitleFile(again!.id)).toBe(vtt)
   expect(asked).toHaveLength(before)
@@ -98,7 +110,7 @@ test('a source that fails gives no subtitle, and an unknown file is null', async
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
-  expect(await findSubtitles(film, 'pt-BR')).toEqual([])
+  expect(await findSubtitles(film, 'pt-BR', CASA)).toEqual([])
   expect(await subtitleFile('0'.repeat(32))).toBeNull()
   expect(await subtitleFile('../etc/passwd')).toBeNull()
 })
@@ -126,7 +138,7 @@ test('ten subtitles per language across matches keep the release and accessibili
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
-  const found = await findSubtitles(film, 'pt-BR')
+  const found = await findSubtitles(film, 'pt-BR', CASA)
   expect(found).toHaveLength(10)
   expect(found[0]).toMatchObject({
     match: 'hash',
@@ -136,4 +148,44 @@ test('ten subtitles per language across matches keep the release and accessibili
     hearingImpaired: true,
   })
   expect(found[9]).toMatchObject({ match: 'imdb', release: 'Film.6' })
+})
+
+test('a store from before map #2650 drops the OpenSubtitles.com files it kept for every Casa, their translations and their alignments, and keeps the rest', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'filmes-subtitles-'))
+  const path = join(folder, 'subtitles.sqlite')
+  const opensubtitles = madeSubtitleId('opensubtitles:4600003')
+  const addon = madeSubtitleId('https://subs.test/1')
+  const translated = (id: string) => madeSubtitleId(`deepl pt-BR ${id}`)
+  const aligned = 'a'.repeat(32)
+  const before = new DatabaseSync(path)
+  before.exec(`
+    CREATE TABLE subtitle_files (id TEXT PRIMARY KEY, source TEXT NOT NULL, vtt TEXT) WITHOUT ROWID;
+    CREATE TABLE subtitle_syncs (id TEXT PRIMARY KEY, subtitle TEXT NOT NULL, reference TEXT NOT NULL, vtt TEXT) WITHOUT ROWID;
+  `)
+  const file = before.prepare('INSERT INTO subtitle_files VALUES (?, ?, ?)')
+  file.run(opensubtitles, 'opensubtitles:4600003', 'WEBVTT\n\nkept for all\n')
+  file.run(translated(opensubtitles), 'deepl', 'WEBVTT\n\ntraduzida\n')
+  file.run(addon, 'https://subs.test/1', 'WEBVTT\n\naddon\n')
+  file.run(translated(addon), 'deepl', 'WEBVTT\n\naddon traduzida\n')
+  before
+    .prepare('INSERT INTO subtitle_syncs VALUES (?, ?, ?, ?)')
+    .run(aligned, opensubtitles, addon, 'WEBVTT\n\nalinhada\n')
+  before.close()
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    forgetSubtitles()
+    forgetSync()
+    rmSync(folder, { recursive: true, force: true })
+  })
+
+  forgetSubtitles(path)
+  forgetSync(path)
+  expect(await subtitleFile(opensubtitles)).toBeNull()
+  expect(await translatedFile(translated(opensubtitles))).toBeNull()
+  expect(await servedSubtitle(aligned)).toBeNull()
+  expect(await subtitleFile(addon)).toBe('WEBVTT\n\naddon\n')
+  expect(await translatedFile(translated(addon))).toBe(
+    'WEBVTT\n\naddon traduzida\n',
+  )
 })

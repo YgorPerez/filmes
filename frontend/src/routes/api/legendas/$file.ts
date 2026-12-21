@@ -10,8 +10,10 @@ function fromOf(request: Request) {
     : null
 }
 
-/** A subtitle the server found for a file (#1942), as WebVTT. Shared by
- * every Casa and never changing, so any cache may keep it. */
+/** A subtitle the server found for a file (#1942), as WebVTT. Never
+ * changing, so any cache may keep it; an OpenSubtitles.com file and its
+ * translation have an id per Casa (map #2650), so a cache keeps one Casa's
+ * copy under that Casa's address only. */
 async function serve({
   params,
   request,

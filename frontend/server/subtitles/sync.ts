@@ -11,8 +11,10 @@ import { synced } from './align'
 import {
   findSubtitles,
   subtitleFile,
+  type ForHousehold,
   type Subtitle,
   type SubtitleQuery,
+  openSubtitleStore,
 } from './index'
 import { embeddedSubtitle } from './local'
 import { defaultPath } from './store'
@@ -61,7 +63,11 @@ function syncStore(path: string) {
 }
 
 let shared: ReturnType<typeof syncStore> | undefined
-const store = () => (shared ??= syncStore(defaultPath()))
+const store = () => {
+  if (shared) return shared
+  openSubtitleStore()
+  return (shared = syncStore(defaultPath()))
+}
 
 /** Starts from an empty store: for tests. */
 export function forgetSync(path = ':memory:') {
@@ -71,10 +77,14 @@ export function forgetSync(path = ':memory:') {
 /** The hash-matched subtitle the others align to: one in the list, else
  * one in English, which most releases carry, else the file's own embedded
  * track its device sent (#1945). None without the file's hash. */
-async function referenceOf(query: SubtitleQuery, listed: Listed[]) {
+async function referenceOf(
+  query: SubtitleQuery,
+  listed: Listed[],
+  asker: ForHousehold,
+) {
   const own = listed.find((s) => s.match === 'hash')
   if (own || !query.hash) return own
-  const english = await findSubtitles(query, 'en')
+  const english = await findSubtitles(query, 'en', asker)
   return (
     english.find((s) => s.match === 'hash') ??
     embeddedSubtitle(query) ??
@@ -90,9 +100,10 @@ type Listed = Omit<Subtitle, 'match'> & { match: string }
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
+  asker: ForHousehold,
 ): Promise<(T & { synced?: true; raw?: string })[]> {
   if (!listed.some((s) => s.match === 'imdb')) return listed
-  const reference = await referenceOf(query, listed)
+  const reference = await referenceOf(query, listed, asker)
   if (!reference) return listed
   return listed.map((subtitle) => {
     if (subtitle.match !== 'imdb') return subtitle
@@ -160,10 +171,12 @@ export function saveDelay(query: SubtitleQuery, delay: number) {
 /** The answer to a player's `legendas`: with `delay`, saves it for the file
  * (null when it cannot: no hash, or not a delay); otherwise the subtitles
  * `list` gives, aligned unless `autosync` is off (#2048), and the delay
- * saved for the file, when the player read its hash. */
+ * saved for the file, when the player read its hash. A reference the list
+ * lacks is looked up for `asker`'s Casa. */
 export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   query: SubtitleQuery,
   delay: unknown,
+  asker: ForHousehold,
   list: () => Promise<T>,
   autosync = true,
 ) {
@@ -174,7 +187,7 @@ export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   const answer = {
     ...found,
     subtitles: autosync
-      ? await syncedSubtitles(query, found.subtitles)
+      ? await syncedSubtitles(query, found.subtitles, asker)
       : found.subtitles,
   }
   return saved === null ? answer : { ...answer, delay: saved }

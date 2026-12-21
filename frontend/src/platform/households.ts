@@ -46,7 +46,7 @@ import {
   type ServiceCheck,
   type ServiceClock,
 } from './household-services'
-import { moreLanguages } from '../../server/subtitles'
+import { moreLanguages, type ForHousehold } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
@@ -2888,21 +2888,15 @@ function subtitleFallbacksOf(
 function subtitleListing(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
-  household: string,
-  withLogin: boolean,
+  asker: ForHousehold,
   fallbacks: string[] | undefined,
 ) {
+  const { household, login } = asker
   const key = async () => {
     const read = await engine.run(householdDeeplKey(household))
     return read.exitCode === 0 ? read.output : null
   }
   const own = embeddedSubtitle(wanted.query, 'en')
-  const login = withLogin
-    ? async () => {
-        const read = await engine.run(openSubtitlesLoginOf(household))
-        return read.exitCode === 0 ? read.output : null
-      }
-    : undefined
   return async () => {
     const found = await subtitlesWithTranslation(
       wanted.query,
@@ -2918,7 +2912,7 @@ function subtitleListing(
       wanted.query,
       wanted.language,
       fallbacks,
-      login,
+      asker,
     )
     const ids = new Set(found.subtitles.map((s) => s.id))
     return {
@@ -2953,10 +2947,18 @@ async function translatedSubtitles(
   if (!keepReading(wanted.query, body)) return invalid()
   const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
   if (fallbacks === null) return invalid()
+  const login = withLogin
+    ? async () => {
+        const read = await engine.run(openSubtitlesLoginOf(household))
+        return read.exitCode === 0 ? read.output : null
+      }
+    : undefined
+  const asker = { household, login }
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
-    subtitleListing(engine, wanted, household, withLogin, fallbacks),
+    asker,
+    subtitleListing(engine, wanted, asker, fallbacks),
     autosync,
   )
   if (!answer) return invalid()
