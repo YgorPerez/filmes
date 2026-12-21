@@ -1176,8 +1176,10 @@ interface SeedFacts {
   readonly source: string
   readonly factId: string
   readonly strength: Strength
-  /** The signed Decaimento, to multiply by the link's weight. */
-  readonly pull: readonly [direction: number, decay: number]
+  /** 1 in favour, -1 against. */
+  readonly direction: number
+  /** The Decaimento, to multiply by the direction and the link's weight. */
+  readonly decay: number
   /** The line up to the link: "deu 9 de 10 a X". */
   readonly start: string
   readonly high: boolean
@@ -1218,7 +1220,8 @@ const seedReader = (round: Round, scale: RatingScale): ReadSeed => {
       source: text(s, 'nota_fonte'),
       factId: text(s, 'nota_fato'),
       strength,
-      pull: [direction, seedDecay(kind, date, today, weights.rating_decay)],
+      direction,
+      decay: seedDecay(kind, date, today, weights.rating_decay),
       start:
         seedText(kind, rating, film) +
         ownScaleText(kind, rating, [strength, direction]),
@@ -1298,8 +1301,7 @@ const seedEvidence = (
   const { candidate, linked } = edge
   const end = `, ${fill(seedTemplate, edge.entity)}`
   for (const { facts, genres } of linked) {
-    const { kind } = facts
-    const [direction, decay] = facts.pull
+    const { kind, direction, decay } = facts
     const base = weight * direction * decay
     const strength = edge.adjust(
       genreStrength(
