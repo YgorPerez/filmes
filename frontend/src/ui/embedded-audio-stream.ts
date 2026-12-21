@@ -466,13 +466,18 @@ class Stream {
   /** Hears a failure once the element plays. */
   lost?: (error: EmbeddedSwitchError) => void
   private readonly stopped = new AbortController()
+  /** The pair in the file as it is open now, or while it opens again: every
+   * copy waits for the last opening, never on the tracks it dropped. */
+  private current: Pair | Promise<Pair>
 
   constructor(
     private readonly element: HTMLVideoElement,
     private readonly media: MediaSource,
     private readonly reader: Reader,
-    private pair: Pair,
-  ) {}
+    private readonly pair: Pair,
+  ) {
+    this.current = pair
+  }
 
   open(buffer: SourceBuffer) {
     this.buffer = buffer
@@ -544,7 +549,7 @@ class Stream {
   /** Cancels the copy in flight and starts one at `time`; while reads
    * fail, from a fresh reader, never behind the reads that failed. */
   seek(time: number) {
-    const renew = this.reader.failing
+    if (this.reader.failing) this.current = this.reader.renew(this.pair)
     this.run?.abort()
     const run = new AbortController()
     this.run = run
@@ -556,7 +561,7 @@ class Stream {
     } catch {
       // A removal in progress: the new copy waits for it (`update`).
     }
-    void this.copy(time, run.signal, renew).catch((error: unknown) => {
+    void this.copy(time, run.signal).catch((error: unknown) => {
       if (run.signal.aborted) return
       const failure = this.refused ?? failureOf(error, 'connection')
       this.failure = failure
@@ -565,11 +570,11 @@ class Stream {
     })
   }
 
-  private async copy(from: number, signal: AbortSignal, renew: boolean) {
-    if (renew) this.pair = await this.reader.renew(this.pair)
+  private async copy(from: number, signal: AbortSignal) {
+    const pair = await this.current
     if (signal.aborted) return
-    const remux = await this.remux(signal)
-    for await (const { kind, item } of interleave(this.pair, from)) {
+    const remux = await this.remux(pair, signal)
+    for await (const { kind, item } of interleave(pair, from)) {
       await this.room(item.timestamp, signal)
       if (signal.aborted) {
         if (kind === 'audio') release(item)
@@ -585,7 +590,7 @@ class Stream {
   }
 
   /** The fragmented MP4 the copy writes into the buffer; `signal` cancels it. */
-  private async remux(signal: AbortSignal) {
+  private async remux(pair: Pair, signal: AbortSignal) {
     const target = new AppendOnlyStreamTarget(
       new WritableStream<Uint8Array>({
         write: (chunk) => this.append(chunk, signal),
@@ -598,7 +603,7 @@ class Stream {
       }),
       target,
     })
-    const { video, audio, conversion } = this.pair
+    const { video, audio, conversion } = pair
     const pictures = new EncodedVideoPacketSource(video.codec!)
     const sounds: AudioSource =
       conversion?.source() ?? new EncodedAudioPacketSource(audio.codec!)
