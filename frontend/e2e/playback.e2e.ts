@@ -4896,7 +4896,11 @@ for (const outcome of [
     await audio.getByRole('radio', { name: /Alemão/ }).click()
     const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
     try {
-      await expect(panel.getByText(/Procurando áudio em Alemão/i)).toBeVisible()
+      // The search prepares two files at once: while Fonte 6 is held, the
+      // other may be ready before this looks, and the status says that instead.
+      await expect(
+        panel.getByText(/Procurando áudio em Alemão|Uma fonte já está pronta/i),
+      ).toBeVisible()
       await expect(
         panel.getByRole('button', { name: 'Cancelar' }),
       ).toBeInViewport({ ratio: 0.9 })
