@@ -1,0 +1,325 @@
+import { Effect } from 'effect'
+import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import {
+  CATALOG_ADDITIONS_PATH,
+  type CatalogAddition,
+} from '../data/catalog-additions.ts'
+import { AccountAccess, Run } from '../runtime/Run.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite } from '../sqlite/Sqlite.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
+import { insertAgeRating } from './credits.ts'
+import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
+
+// The Filmes acrescentados (#2459, ADR 0018): a Lançamento with a tconst that the Catálogo lacks joins it when the
+// releases list is read, under the dumps' vote floor. One transaction writes its row into the served database,
+// through the engine's one write connection, and puts it on the durable list of the DataStore with the minimal row
+// it joined with, so a rebuild keeps it and a deploy's swap loses none. The row is the minimal one: the titles TMDB's
+// list gave, the year of its Brazilian date, no votes (so it is a Candidato only once a rebuild gives it the
+// `[catalog]` votes), kind film; TMDB's details come when its page opens. It is searchable at once. Its BR
+// certification in TMDB's details goes in with it (#2496), as `rebuild` loads a Candidato's (`21_extras_tmdb`), so
+// a child profile's limit applies to it like any film; a film TMDB gives none stays out of her rows, as any film
+// with no rating.
+
+/** TMDB's BR certification of the film, null with none or with no answer
+ * (TMDB out, no key): the film then joins unrated. */
+const certificationOf = (tconst: string) =>
+  Effect.flatMap(Tmdb, (tmdb) => tmdb.extras(tconst)).pipe(
+    Effect.map((extras) => extras?.certificationBr ?? null),
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.logWarning(`TMDB: no age rating for ${tconst}`, error),
+        null,
+      ),
+    ),
+  )
+
+const certificationsOf = (tconsts: ReadonlyArray<string>) =>
+  Effect.map(
+    Effect.forEach(
+      tconsts,
+      (tconst) =>
+        Effect.map(
+          certificationOf(tconst),
+          (rating) => [tconst, rating] as const,
+        ),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    ),
+    (pairs) => new Map(pairs),
+  )
+
+/** The Fonte of the original title TMDB gives a Filme acrescentado. */
+const TMDB_ORIGINAL_TITLE = 'TMDB original'
+
+/** A film to add: a Filme acrescentado but the day it joins. */
+export type FilmToAdd = Omit<CatalogAddition, 'addedOn'>
+
+/** The Catálogo row of a Filme acrescentado: the list's minimal row, with
+ * the runtime TMDB's sheet gives a rebuild. */
+interface AddedFilmRow extends Omit<FilmToAdd, 'tmdbId' | 'poster'> {
+  readonly runtime: number | null
+}
+
+/** Writes the Catálogo row of a Filme acrescentado and its titles, at
+ * runtime and in a rebuild alike. A tconst the Catálogo already has (the
+ * IMDb dump's, in a rebuild) keeps its row and takes only TMDB's pt-BR
+ * title; false then. */
+const writeAddedFilm = (
+  db: Connection,
+  film: AddedFilmRow,
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.gen(function* () {
+    const inserted = yield* db.run(
+      `INSERT OR IGNORE INTO filmes
+         (id, titulo, titulo_original, titulo_br, ano, duracao_min, votos, kind, chave_titulo)
+       VALUES (?1, ?2, ?2, ?3, ?4, ?5, 0, 'film', search_key(?2))`,
+      film.tconst,
+      film.originalTitle,
+      film.title === film.originalTitle ? null : film.title,
+      film.year,
+      film.runtime,
+    )
+    const isNew = Number(inserted.changes) > 0
+    yield* db.runMany(
+      `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte, chave)
+       VALUES (?1, ?2, ?3, search_key(?2))`,
+      [
+        [film.tconst, film.title, TMDB_PT_BR_TITLE],
+        ...(isNew
+          ? [[film.tconst, film.originalTitle, TMDB_ORIGINAL_TITLE]]
+          : []),
+      ],
+    )
+    return isNew
+  })
+
+/** Puts the titles of a film written at runtime into the search, as
+ * `23_busca` does in a rebuild. */
+const indexTitles = (db: Connection, tconst: string, year: number | null) =>
+  Effect.gen(function* () {
+    const keys = yield* db.all(
+      `INSERT INTO titulos_busca (filme_id, chave, votos, ano)
+       SELECT DISTINCT filme_id, chave, 0, ?2 FROM titulos
+       WHERE filme_id = ?1 AND chave <> ''
+       RETURNING rowid, chave`,
+      tconst,
+      year,
+    )
+    yield* db.runMany(
+      'INSERT INTO titulos_busca_fts (rowid, chave) VALUES (?, ?)',
+      keys.map((row) => [Number(row['rowid']), String(row['chave'])]),
+    )
+  })
+
+/** Writes a Filme acrescentado into the served database: its row, its
+ * search keys and its age rating, dated `day`. False when the Catálogo
+ * already had it. */
+const serveAddedFilm = (
+  db: Connection,
+  film: FilmToAdd,
+  rating: string | null,
+  day: string,
+) =>
+  Effect.gen(function* () {
+    if (!(yield* writeAddedFilm(db, { ...film, runtime: null }))) return false
+    yield* indexTitles(db, film.tconst, film.year)
+    const fact = yield* tmdbCertification(db, film.tconst, rating, day)
+    if (fact) yield* insertAgeRating(db, fact)
+    return true
+  })
+
+const missingFrom = <F extends FilmToAdd>(
+  db: Connection,
+  films: ReadonlyArray<F>,
+) =>
+  Effect.map(
+    db.all(
+      'SELECT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM filmes)',
+      JSON.stringify(films.map((film) => film.tconst)),
+    ),
+    (rows) => {
+      const missing = new Set(rows.map((row) => String(row['value'])))
+      return films.filter((film) => missing.has(film.tconst))
+    },
+  )
+
+/** Gives back to the served database the films on the list it lacks: the
+ * ones added after the snapshot a deploy swapped in, or after the start of
+ * the rebuild that made it. Each takes the minimal row it joined with and
+ * the day it joined; the list does not change. */
+const restoreFrom = (listed: ReadonlyArray<CatalogAddition>) =>
+  Effect.gen(function* () {
+    if (listed.length === 0) return
+    const sqlite = yield* Sqlite
+    const missing = yield* sqlite.read((db) => missingFrom(db, listed))
+    if (missing.length === 0) return
+    const ratings = yield* certificationsOf(missing.map((film) => film.tconst))
+    // The list's path, so the Catálogo's memo and cached reads start over
+    // as when a film joins.
+    yield* sqlite.writeScoped(
+      () => [CATALOG_ADDITIONS_PATH],
+      (db) =>
+        Effect.gen(function* () {
+          for (const film of yield* missingFrom(db, missing))
+            yield* serveAddedFilm(
+              db,
+              film,
+              ratings.get(film.tconst) ?? null,
+              film.addedOn,
+            )
+        }),
+    )
+  })
+
+/** Gives back to the served database every film on the list it lacks.
+ * The engine runs it when it starts and before it reads the Lançamentos;
+ * a failure goes to the log and the next run tries again. */
+export const restoreAddedFilms: Effect.Effect<
+  void,
+  never,
+  Sqlite | DataStore | Tmdb | Run
+> = Effect.flatMap(DataStore, (store) => store.catalogAdditions).pipe(
+  Effect.flatMap(restoreFrom),
+  Effect.catch((error) =>
+    Effect.logWarning('Catálogo: the added films were not restored', error),
+  ),
+)
+
+/** The poster a Filme acrescentado joined with; null for a film off the
+ * list, or when the list cannot be read. */
+export const addedPoster = (
+  tconst: string,
+): Effect.Effect<string | null, never, DataStore> =>
+  Effect.flatMap(DataStore, (store) => store.catalogAdditions).pipe(
+    Effect.map(
+      (listed) => listed.find((film) => film.tconst === tconst)?.poster ?? null,
+    ),
+    Effect.orElseSucceed(() => null),
+  )
+
+/** Adds to the Catálogo the films it lacks, and puts them on the list of
+ * the Filmes acrescentados, in one transaction by the engine (no Conta's
+ * write limit: reading a list is no write of hers). The films already on
+ * the list that the served database lacks come back first. A write that
+ * fails (maintenance, a busy store) adds nothing and goes to the log: the
+ * list is read as it is, and the next reading adds them. */
+export const joinCatalog = (
+  films: ReadonlyArray<FilmToAdd>,
+): Effect.Effect<void, never, Sqlite | DataStore | Tmdb | Run> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const listed = yield* store.catalogAdditions
+    yield* restoreFrom(listed)
+    const known = new Set(listed.map((film) => film.tconst))
+    const fresh = films.filter((film) => !known.has(film.tconst))
+    if (fresh.length === 0) return
+    const missing = yield* (yield* Sqlite).read((db) => missingFrom(db, fresh))
+    if (missing.length === 0) return
+    const ratings = yield* certificationsOf(missing.map((film) => film.tconst))
+    const { today } = yield* Run
+    yield* store
+      .transaction(
+        {
+          author: ENGINE_AUTHOR,
+          message: `catalog add ${missing.map((film) => film.tconst).join(' ')}`,
+        },
+        (db) =>
+          Effect.gen(function* () {
+            const added: CatalogAddition[] = []
+            for (const film of yield* missingFrom(db, missing))
+              if (
+                yield* serveAddedFilm(
+                  db,
+                  film,
+                  ratings.get(film.tconst) ?? null,
+                  today,
+                )
+              )
+                added.push({ ...film, addedOn: today })
+            yield* store.addToCatalog(added)
+          }),
+      )
+      .pipe(Effect.provideService(AccountAccess, null))
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning('Lançamentos: no film joined the Catálogo', error),
+    ),
+  )
+
+// `21_filmes_acrescentados` (#2460): a rebuild keeps every film on the list. `11_catalogo_real` already loaded the
+// ones the pinned IMDb dump has, under its vote floor (`loadImdb`'s `kept`), with the dump's data; this step gives
+// the others their row, from TMDB's sheet of the film through the sources' cache (6 months) when TMDB answers, else
+// from the minimal row the list kept, and to every one TMDB's pt-BR title, the first source of the Brazilian title.
+// `22_titulos` and `23_busca` then give it its titles and search keys, as any film, and `60_faixas_etarias`
+// converts the BR certification of TMDB's details, dated the day it joined, so its Fato has the `fato_id` the join
+// gave it (#2496).
+
+/** TMDB's sheet of each film on the list, by tconst; null where TMDB did
+ * not answer. */
+const tmdbSheets = (additions: ReadonlyArray<CatalogAddition>) =>
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb
+    const pairs = yield* Effect.forEach(
+      additions,
+      (addition) =>
+        tmdb.details(addition.tmdbId).pipe(
+          Effect.catch((error) =>
+            Effect.as(
+              Effect.logWarning(
+                `rebuild: no TMDB answer for ${addition.tconst}; it keeps the row it joined with`,
+                error,
+              ),
+              null,
+            ),
+          ),
+          Effect.map((sheet) => [addition.tconst, sheet] as const),
+        ),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+    return new Map<string, TmdbMovie | null>(pairs)
+  })
+
+/** A sheet TMDB did not give. */
+const NO_SHEET = { title: null, originalTitle: null, year: null, runtime: null }
+
+/** The row a rebuild writes for a film on the list: TMDB's sheet where it
+ * says, else the minimal row the film joined with. */
+const keptRow = (
+  addition: CatalogAddition,
+  sheet: Pick<TmdbMovie, keyof typeof NO_SHEET> | null = NO_SHEET,
+): AddedFilmRow => {
+  const tmdb = sheet ?? NO_SHEET
+  return {
+    tconst: addition.tconst,
+    title: tmdb.title ?? addition.title,
+    originalTitle: tmdb.originalTitle ?? addition.originalTitle,
+    year: tmdb.year ?? addition.year,
+    runtime: tmdb.runtime,
+  }
+}
+
+/** Loads into a rebuild's database the Filmes acrescentados the dumps did
+ * not bring, and TMDB's pt-BR title of every one, with their BR
+ * certification dated the day each joined. */
+export const keepAddedFilms = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore | Tmdb | Run> =>
+  Effect.gen(function* () {
+    const additions = yield* (yield* DataStore).catalogAdditions
+    if (additions.length === 0) return
+    const sheets = yield* tmdbSheets(additions)
+    for (const addition of additions)
+      yield* writeAddedFilm(db, keptRow(addition, sheets.get(addition.tconst)))
+    const ratings = yield* certificationsOf(
+      additions.map((addition) => addition.tconst),
+    )
+    for (const addition of additions)
+      yield* tmdbCertification(
+        db,
+        addition.tconst,
+        ratings.get(addition.tconst) ?? null,
+        addition.addedOn,
+      )
+  })

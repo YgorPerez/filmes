@@ -19,7 +19,6 @@ import {
   Container,
   Controls,
   createPlayer,
-  FullscreenButton,
   Gesture,
   Hotkey,
   MuteButton,
@@ -31,6 +30,9 @@ import {
   Time,
   TimeSlider,
   useAudioTrackOptions,
+  useHotkey,
+  useDoubleTapGesture,
+  useContainer,
   useCaptionsOptions,
   usePlaybackRateOptions,
   VolumeSlider,
@@ -925,9 +927,9 @@ function Pause({
 }
 
 /** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
-function back() {
+function back(frame: Element | null) {
   if (document.fullscreenElement) void document.exitFullscreen()
-  else history.back()
+  else if (!collapse(frame)) history.back()
 }
 
 /** What is playing: the title and, for an episode, its code and name. */
@@ -935,8 +937,13 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
   const line = episodeLine(props)
   return (
     <>
-      {props.details?.title}
-      {line && <span className="text-fg-2">{' · ' + line}</span>}
+      {props.episode && (
+        <span className="@lg:hidden">{props.episode.code}</span>
+      )}
+      <span className={props.episode ? 'hidden @lg:inline' : undefined}>
+        {props.details?.title}
+        {line && <span className="text-fg-2">{' · ' + line}</span>}
+      </span>
     </>
   )
 }
@@ -952,7 +959,7 @@ function TopBar({ details }: { details?: () => void }) {
       <button
         type="button"
         aria-label="Voltar"
-        onClick={back}
+        onClick={(event) => back(event.currentTarget.closest('[data-player]'))}
         className={control}
       >
         <Icon name="back" />
@@ -1180,16 +1187,54 @@ function BarActions({ open, next, episodes }: BarActionsProps) {
   )
 }
 
+function collapse(frame: Element | null) {
+  if (!frame?.hasAttribute('data-expanded')) return false
+  frame.removeAttribute('data-expanded')
+  frame.removeAttribute('popover')
+  return true
+}
+
+// A manual popover escapes the sheet's clipping without moving the video.
+function expand(frame: HTMLElement) {
+  if (!frame.isConnected || document.fullscreenElement) return
+  frame.dataset.expanded = 'true'
+  if (frame.showPopover) {
+    frame.popover = 'manual'
+    try {
+      frame.showPopover()
+    } catch {
+      frame.removeAttribute('popover')
+    }
+  }
+}
+
 function Fullscreen() {
+  const frame = useContainer()
+  const store = useMediaStore()
+  const fullscreen = useMediaStore((s) => s.isFullscreen)
+  async function toggle() {
+    if (!frame) return
+    if (fullscreen) {
+      await store.exitFullscreen().catch(() => undefined)
+      return
+    }
+    // A visible popover cannot enter native fullscreen.
+    collapse(frame)
+    await store.requestFullscreen().catch(() => undefined)
+    if (!document.fullscreenElement && !store.isFullscreen) expand(frame)
+  }
+  useHotkey({ keys: 'f', onActivate: toggle })
+  useDoubleTapGesture(toggle, { pointer: 'mouse' })
   return (
-    <FullscreenButton
+    <button
+      type="button"
       className={control}
-      render={(attrs, state) => (
-        <button {...attrs} aria-label="Tela cheia" data-hint="Tela cheia (f)">
-          {state.fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
-        </button>
-      )}
-    />
+      aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+      data-hint="Tela cheia (f)"
+      onClick={() => void toggle()}
+    >
+      {fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
+    </button>
   )
 }
 
@@ -1248,7 +1293,7 @@ function dpad(event: KeyboardEvent) {
 /** On a phone, turning it sideways while the film plays puts it in
  * fullscreen, and turning it upright again leaves it, as a streaming app
  * does (#2052). */
-function useTurnToFullscreen() {
+function useTurnToFullscreen(frame: HTMLElement | null) {
   const store = useMediaStore()
   const playing = useMediaStore((s) => s.started && !s.paused)
   const latest = useRef(playing)
@@ -1259,29 +1304,50 @@ function useTurnToFullscreen() {
     const sideways = matchMedia(
       '(pointer: coarse) and (orientation: landscape)',
     )
-    const turned = () => {
-      // A browser may refuse fullscreen without a tap: the film plays on.
-      if (sideways.matches && latest.current && !document.fullscreenElement)
-        store.requestFullscreen().catch(() => undefined)
-      else if (document.fullscreenElement && matchMedia(UPRIGHT).matches)
-        document.exitFullscreen().catch(() => undefined)
+    if (!frame) return
+    const turn = new AbortController()
+    const fallback = () => {
+      if (
+        !turn.signal.aborted &&
+        sideways.matches &&
+        !document.fullscreenElement &&
+        !store.isFullscreen
+      )
+        expand(frame)
     }
+    const turned = () => {
+      if (sideways.matches && latest.current && !document.fullscreenElement)
+        void store.requestFullscreen().then(fallback, fallback)
+      else if (matchMedia(UPRIGHT).matches) {
+        collapse(frame)
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(() => undefined)
+      }
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && collapse(frame)) event.preventDefault()
+    }
+    document.addEventListener('keydown', escape)
     sideways.addEventListener('change', turned)
     // Fullscreen may resize the viewport before the media query changes.
     const resized = () => {
       if (
-        window.innerHeight >= window.innerWidth &&
-        document.fullscreenElement &&
-        matchMedia('(pointer: coarse)').matches
+        window.innerHeight < window.innerWidth ||
+        !matchMedia('(pointer: coarse)').matches
       )
-        document.exitFullscreen().catch(() => undefined)
+        return
+      if (document.fullscreenElement === frame)
+        void document.exitFullscreen().catch(() => undefined)
     }
     window.addEventListener('resize', resized)
     return () => {
+      turn.abort()
+      collapse(frame)
+      document.removeEventListener('keydown', escape)
       window.removeEventListener('resize', resized)
       sideways.removeEventListener('change', turned)
     }
-  }, [store])
+  }, [store, frame])
 }
 
 /** The controls over the picture: back and title on top, play in the middle,
@@ -1302,7 +1368,7 @@ function Chrome({
     src?: string
   }) {
   const idle = useFade(frame, panel)
-  useTurnToFullscreen()
+  useTurnToFullscreen(frame)
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   const keys = useCallback((element: HTMLElement | null) => {
@@ -1349,7 +1415,6 @@ function Shortcuts() {
       <Hotkey keys="Space" action="togglePaused" />
       <Hotkey keys="k" action="togglePaused" />
       <Hotkey keys="m" action="toggleMuted" />
-      <Hotkey keys="f" action="toggleFullscreen" />
       <Hotkey keys="c" action="toggleSubtitles" />
       <Hotkey keys="i" action="togglePictureInPicture" />
       <Hotkey keys="ArrowLeft" action="seekStep" value={-10} />
@@ -1365,7 +1430,6 @@ function Shortcuts() {
         pointer="mouse"
         region="center"
       />
-      <Gesture type="doubletap" action="toggleFullscreen" pointer="mouse" />
       <Gesture
         type="doubletap"
         action="seekStep"
@@ -1398,7 +1462,13 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : 'Reprodução do filme'
   const hls = HLS.test(source.url)
-  const committed = useCommittedSource(source.url, attach)
+  const committed = useCommittedSource(
+    source.url,
+    attach,
+    source.fileId,
+    player.cacheScope,
+    Boolean(source.local && !source.file),
+  )
   const media = {
     className: 'absolute inset-0 size-full bg-subtitle-edge ' + picture,
     'aria-label': label,
@@ -1445,15 +1515,54 @@ function Media({
 function useCommittedSource(
   url: string,
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined,
+  fileId: string | undefined,
+  scope: string,
+  torrent: boolean,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const detach = attach(video)
-      if (video && video.getAttribute('src') !== url)
-        video.setAttribute('src', url)
-      return detach
+      if (!video || video.getAttribute('src') === url) return detach
+      const start = () => video.setAttribute('src', url)
+      const worker = navigator.serviceWorker?.controller
+      const resolved = new URL(url, location.href)
+      if (
+        !worker ||
+        !fileId ||
+        (!torrent &&
+          resolved.protocol !== 'https:' &&
+          resolved.origin !== location.origin)
+      ) {
+        start()
+        return detach
+      }
+      // Do not let the first range outrun registration. An older worker
+      // may not understand the message, so never block playback on it.
+      const channel = new MessageChannel()
+      const stop = () => {
+        channel.port1.close()
+        window.clearTimeout(deadline)
+      }
+      const ready = () => {
+        stop()
+        start()
+      }
+      const deadline = window.setTimeout(ready, 250)
+      channel.port1.onmessage = ready
+      try {
+        worker.postMessage(
+          { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
+          [channel.port2],
+        )
+      } catch {
+        ready()
+      }
+      return () => {
+        stop()
+        detach?.()
+      }
     },
-    [attach, url],
+    [attach, url, fileId, scope, torrent],
   )
 }
 
@@ -1616,19 +1725,26 @@ function Loading({
   local,
   step,
   details,
+  episode,
+  player,
 }: {
+  player: PlayerControls
+  episode?: Props['episode']
   local?: boolean
   step: string | null
   details: Props['details']
 }) {
-  if (step)
+  const status = player.recovering || step
+  if (status)
     return (
       <LoadingScreen
         local={local}
-        title={details?.title}
+        title={episode?.code ?? details?.title}
         backdrop={details?.backdrop ?? details?.poster}
-        step={step}
-      />
+        step={status}
+      >
+        {player.recovering && <RecoveryActions player={player} />}
+      </LoadingScreen>
     )
   return (
     <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
@@ -1705,10 +1821,8 @@ function PlaybackControls({
 }
 
 function RecoveryActions({ player }: { player: PlayerControls }) {
-  if (!player.recovering) return null
   return (
-    <div className="absolute inset-x-0 bottom-4 z-30 flex flex-wrap items-center justify-center gap-3 bg-canvas p-3 text-fg">
-      <span role="status">{player.recovering}</span>
+    <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
       <button
         className={tap + ' px-4 py-2'}
         type="button"
@@ -1738,7 +1852,7 @@ function Skin(props: Props) {
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
-  const notice = useSwitchNotice(source, Boolean(step))
+  const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   useEffect(() => reveal(frame), [frame])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
@@ -1760,6 +1874,8 @@ function Skin(props: Props) {
           />
           <GoogleCast />
           <Loading
+            player={player}
+            episode={props.episode}
             local={Boolean(source.local)}
             // A source swapped on its own, or a start over that saves
             // nothing, is said before the step (#2092).
@@ -1776,7 +1892,6 @@ function Skin(props: Props) {
             tell={notice.tell}
           />
           <SwitchNotice text={notice.text} />
-          <RecoveryActions player={player} />
           <Shortcuts />
           <StatusAnnouncer />
         </Container>
@@ -1823,7 +1938,7 @@ function SwitchNotice({ text }: { text: string | null }) {
   return (
     <p
       role="status"
-      className="pointer-events-none absolute top-4 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-sm bg-canvas/85 px-3 py-2 text-center text-body-m text-fg"
+      className="pointer-events-none absolute top-1 right-2 left-28 z-30 line-clamp-2 rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @max-lg:group-has-[[data-skip]]/player:right-36 @lg:top-4 @lg:right-auto @lg:left-1/2 @lg:max-w-[calc(100%-14rem)] @lg:-translate-x-1/2 @lg:px-3 @lg:py-2 @lg:text-body-m"
     >
       {text}
     </p>
@@ -1945,12 +2060,12 @@ export default function FinderPlayer(props: FinderPlayerProps) {
   if (source) return <Skin {...props} source={source} />
   return (
     <div ref={reveal} data-theme="dark" className={frameClass}>
-      <LoadingScreen
-        title={details?.title}
-        backdrop={details?.backdrop ?? details?.poster}
+      <Loading
+        player={props.player}
+        episode={props.episode}
+        details={details}
         step="Procurando fonte"
       />
-      <RecoveryActions player={props.player} />
     </div>
   )
 }

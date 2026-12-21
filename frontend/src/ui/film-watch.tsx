@@ -229,7 +229,10 @@ export function FilmPlayer({
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = props
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div
+      data-playing={source || player.pending ? true : undefined}
+      className="flex flex-col items-start gap-3"
+    >
       {(source ? !player.failure?.mediaFailed : player.pending) && (
         <Suspense
           fallback={

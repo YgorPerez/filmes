@@ -1198,6 +1198,28 @@ test('Finder playback: recovery skips refreshed duplicates even when the remaini
   sources(backup, direct)
   const { fileId } = (await (await resolve([], 1)).json()) as { fileId: string }
   expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  const reopen = async (changes: Record<string, unknown> = {}) =>
+    (
+      await api('resolver', deviceToken, {
+        ...playback,
+        from: 0,
+        failedFiles: [],
+        step: true,
+        preferredFile: fileId,
+        ...changes,
+      })
+    ).json()
+  expect(await reopen()).toMatchObject({ fileId, next: 2, url: direct.url })
+  expect(await reopen({ manual: true })).toMatchObject({ url: backup.url })
+  expect(await reopen({ failedFiles: [fileId] })).toMatchObject({
+    url: backup.url,
+  })
+  sources(backup, { ...direct, resolution: 1080 })
+  expect(await reopen({ maxResolution: 720 })).toMatchObject({
+    url: backup.url,
+  })
+  sources(backup)
+  expect(await reopen()).toMatchObject({ url: backup.url })
   sources(
     { ...direct, resolution: 1080, url: 'https://media.example/high.mp4' },
     { ...direct, url: direct.url + '?renewed' },

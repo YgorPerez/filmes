@@ -420,8 +420,6 @@ export const FILM_PAGE = {
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
   whyNeutral: 'O que o Finder sabe',
-  /** No Evidência yet: no "fato", an internal word (#1043). */
-  withoutFact: 'Ainda não sabemos o suficiente do seu gosto.',
   /** The shortcuts under the title (#1175), and each section's name. */
   shortcuts: 'Nesta página',
   sections: {
@@ -535,6 +533,11 @@ export const fichaOf = (page: FilmPage): FilmDetails =>
         tags: page.details.tags.filter(({ tag }) => !DISTINCTION_TAG.test(tag)),
       }
 
+export const hasWhy = (
+  viewer: FilmPageViewer | null,
+): viewer is FilmPageViewer =>
+  viewer !== null && (viewer.lines.length > 0 || viewer.predicted !== null)
+
 /** The sections `page` has, so no shortcut leads nowhere. */
 export const sectionsOf = (page: FilmPage): FilmSection[] => {
   const has: Record<FilmSection, boolean> = {
@@ -542,7 +545,7 @@ export const sectionsOf = (page: FilmPage): FilmSection[] => {
     synopsis: Boolean(page.synopsis),
     cast: page.details.cast.length > 0,
     details: hasDetails(fichaOf(page)),
-    why: page.viewer !== null,
+    why: hasWhy(page.viewer),
   }
   return FILM_SECTIONS.filter((section) => has[section])
 }
