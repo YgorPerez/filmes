@@ -1954,6 +1954,42 @@ test.describe('Continuar no app', () => {
     await page.reload()
     await expect(panel.getByText(/expirou/)).toBeVisible()
     await expect(panel.getByRole('link')).toHaveCount(0)
+    // DIAGNOSTIC (#2577 CI only), removed once the cause is known.
+    page.on('request', (r) => console.log('DIAG request', r.method(), r.url()))
+    page.on('requestfailed', (r) =>
+      console.log('DIAG failed', r.url(), r.failure()?.errorText),
+    )
+    page.on('pageerror', (e) => console.log('DIAG pageerror', e.message))
+    page.on('console', (m) => console.log('DIAG console', m.type(), m.text()))
+    const button = panel.getByRole('button', { name: 'Continuar no app' })
+    console.log(
+      'DIAG state',
+      JSON.stringify(
+        await button.evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          const top = document.elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+          )
+          return {
+            disabled: (el as HTMLButtonElement).disabled,
+            box: [box.x, box.y, box.width, box.height],
+            viewport: [innerWidth, innerHeight, scrollY],
+            top: top?.outerHTML.slice(0, 300),
+            held: Object.entries(localStorage).filter(([k]) =>
+              k.startsWith('finder.'),
+            ),
+            panel: el.closest('section')?.outerHTML.slice(0, 1500),
+          }
+        }),
+      ),
+    )
+    try {
+      await button.click({ timeout: 5000, trial: true })
+      console.log('DIAG trial click ok')
+    } catch (error) {
+      console.log('DIAG trial click failed', String(error).slice(0, 1500))
+    }
     const fresh = page.waitForResponse('**/api/tv/continuar')
     const reopened = intentTried(page)
     await panel.getByRole('button', { name: 'Continuar no app' }).click()
