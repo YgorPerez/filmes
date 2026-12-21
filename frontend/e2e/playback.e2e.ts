@@ -2335,7 +2335,9 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   const resume = page
     .getByRole('region', { name: 'Continuar assistindo' })
     .getByRole('link', { name: /^Estação Norte \(\d{4}\), T2E1,/ })
+  await reactHydrated(resume)
   await resume.click()
+  await expect(video).toBeVisible()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThanOrEqual(23)
@@ -2564,6 +2566,7 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
     await route.fulfill({ response, json })
   })
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2587,6 +2590,8 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
   }
   await skip.click()
   await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
+  // Flush the final keepalive while the position route still intercepts it.
+  await page.goto('about:blank')
 })
 
 test('episode countdown cancels, then advances once across seasons on replay', async ({
@@ -2596,6 +2601,7 @@ test('episode countdown cancels, then advances once across seasons on replay', a
   await loginAsBruno(page)
   await page.clock.install()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2644,6 +2650,7 @@ test('IntroDB markers skip the recap and the intro and start the countdown at th
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2717,6 +2724,7 @@ test('auto-skip jumps past the recap and intro without a tap', async ({
   await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2747,6 +2755,7 @@ test('disabling autoplay leaves the next episode available manually', async ({
   await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()

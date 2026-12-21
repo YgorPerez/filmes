@@ -140,9 +140,11 @@ test('confirming across seasons and undoing preserves earlier history', async ({
   )
   await loginAs(page, email)
   await page.goto('/serie/' + ESTACAO)
-  await page
-    .getByRole('button', { name: 'Escolher temporada. Temporada 1' })
-    .click()
+  const choose = page.getByRole('button', {
+    name: 'Escolher temporada. Temporada 1',
+  })
+  await reactHydrated(choose)
+  await choose.click()
   await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
   const more = page.getByLabel('Mais sobre T2E1 de Estação Norte')
   await reactHydrated(more)
