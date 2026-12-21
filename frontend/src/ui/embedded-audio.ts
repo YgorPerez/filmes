@@ -111,7 +111,19 @@ class EmbeddedSession {
   private set(change: Partial<State>) {
     if (this.stopped) return
     this.state = { ...this.state, ...change }
+    if ('playing' in change) this.mark()
     this.changed(this, this.state)
+  }
+
+  /** Tells the subtitle sync by the audio which track plays (#2641): the
+   * element names one only while our stream plays another than its own. */
+  private mark() {
+    const { video } = this
+    if (!video) return
+    const { playing, tracks } = this.state
+    if (playing === undefined || playing === direct(tracks))
+      delete video.dataset.audioTrack
+    else video.dataset.audioTrack = String(playing)
   }
 
   request = () => {
@@ -210,6 +222,7 @@ class EmbeddedSession {
 
   stop() {
     this.stopped = true
+    if (this.video) delete this.video.dataset.audioTrack
     this.stopGuard?.()
     this.stopGuard = undefined
     this.playback?.stop()

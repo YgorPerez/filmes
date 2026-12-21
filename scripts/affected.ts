@@ -127,7 +127,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
     /film-watch|playback|film-view|film-page|household|finder-player|web-player|finder-skip/,
     ['playback.e2e.ts', 'playback-layout.e2e.ts'],
   ],
-  [/subtitle|legenda|finder-player|web-player/, ['subtitle-sync.e2e.ts']],
+  [
+    /subtitle|legenda|speech|dialogue|finder-player|web-player/,
+    ['subtitle-sync.e2e.ts'],
+  ],
   [/browser-torrent|web-player|service-worker/, ['browser-torrent.e2e.ts']],
   [
     /server\/signal|browser-torrent|torrent-addons|webrtc-signaling/,
