@@ -145,8 +145,10 @@ import { avatarImage } from './avatars'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
-import { TvSocial } from './tv-social'
+import { PersonalStatsArea } from './personal-stats-screen'
+import { PairedFriends, TvSocial, type SocialSection } from './tv-social'
 import { SiteQrScreen } from './site-links'
+import { TasteScreen } from './taste-screen'
 import type { SitePath } from './site-pages'
 import {
   opening,
@@ -163,13 +165,11 @@ import {
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
+import { TellSession } from './tell-session'
 import { SessionScreen } from './session-screen'
+import { InvitationScreen, useInvitation } from './invitation-screen'
 import { SessionsScreen } from './sessions-screen'
-import {
-  casaSessions,
-  personalSessions,
-  type SessionAccess,
-} from './session-access'
+import { afterFilm, viewerSessions, type SessionAccess } from './session-access'
 import { TitleSections } from './title-sections'
 import {
   devicePageStore,
@@ -212,7 +212,7 @@ const client = finderClient(request)
 const liveClient = finderClient((action, body) =>
   pages.request(action, body, true),
 )
-const account = personalClient(request)
+const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
 const liveAccount = personalClient(network)
 /** The TV's QR of a page of the site (#2173), drawn natively. */
@@ -374,11 +374,33 @@ type SessionsScreen = {
   back: ShelfScreen
 }
 /** The avatar menu (#1952); from the shelves it goes back to them. */
-type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
+const shortcuts = {
+  friends: 'Amigos',
+  history: 'Histórico',
+  lists: 'Listas',
+  taste: 'Meu gosto',
+  stats: 'Estatísticas',
+  review: 'Retrospectiva',
+  preview: 'Como os outros me veem',
+} as const
+type Shortcut = keyof typeof shortcuts
+type Menu = {
+  focus?: Shortcut | 'device' | 'account'
+  kind: 'menu'
+  home: ProfilesHome
+  back?: ShelfScreen
+}
 type Screen =
   | Opening
   /** Sua Conta on a phone (#2102), back to where it opened. */
-  | { kind: 'you'; back?: Screen }
+  | {
+      kind: 'you'
+      initial?: {
+        person: string
+        kind: 'stats' | 'history' | 'lists' | 'review'
+      }
+      back?: Screen
+    }
   | { kind: 'friends'; back: ShelfScreen }
   /** The open Sessões and Pedir filme (#2172), back to the home. */
   | SessionsScreen
@@ -393,9 +415,14 @@ type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
-  | { kind: 'site'; menu: Menu }
+  | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
-  | { kind: 'social'; person: string; menu: Menu }
+  | {
+      kind: 'social'
+      section: SocialSection | 'friends' | 'taste' | 'stats' | 'review'
+      person: string
+      menu: Menu
+    }
   | { kind: 'administration'; id: string; code: string; personal?: string }
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
@@ -410,6 +437,7 @@ type Screen =
       >
       failedShelves?: boolean
       film?: Film
+      fromSession?: Extract<Screen, { kind: 'session' }>
       target: boolean
       viewers: Profile[]
       chooser: Profile
@@ -1065,6 +1093,7 @@ function homeResumeState() {
 }
 
 function Finder() {
+  const invitation = useInvitation()
   const {
     screen,
     shelfShell,
@@ -1449,6 +1478,24 @@ function Finder() {
       ).code,
     }))
   }
+  function shortcut(from: Menu, kind: Shortcut) {
+    const person = from.back?.chooser.person
+    if (!person) return
+    const menu = { ...from, focus: kind }
+    if (kind === 'preview' || kind === 'friends' || kind === 'taste')
+      return setScreen({ kind: 'social', section: kind, person, menu })
+    const shared: Screen = { kind: 'social', section: kind, person, menu }
+    if (device.television) return setScreen(shared)
+    void open(
+      async () => {
+        const profile = await liveAccount.profile().catch(() => null)
+        return profile?.profile.handle === person
+          ? { kind: 'you', back: menu, initial: { person, kind } }
+          : shared
+      },
+      { shape: 'list', tab: 'you' },
+    )
+  }
   function profileSettings(menu: Menu) {
     const { id, profiles } = menu.home
     if (!id) return
@@ -1532,7 +1579,11 @@ function Finder() {
     else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
     else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
     if (screen.kind === 'menu' || screen.kind === 'accounts') return true
-    if (screen.kind === 'device') {
+    if (
+      screen.kind === 'device' ||
+      screen.kind === 'social' ||
+      screen.kind === 'site'
+    ) {
       setScreen(screen.menu)
       return true
     }
@@ -1559,7 +1610,8 @@ function Finder() {
     }
     if (screen.kind !== 'shelf') return false
     if (screen.film) {
-      if (screen.pending && !screen.search) goHome()
+      if (screen.fromSession) setScreen(screen.fromSession)
+      else if (screen.pending && !screen.search) goHome()
       else setScreen({ ...screen, film: undefined })
     } else if (screen.search?.editing) {
       setScreen({ ...screen, search: { ...screen.search, editing: false } })
@@ -1678,6 +1730,7 @@ function Finder() {
     }
     const updated = {
       ...screen,
+      fromSession: undefined,
       ...groupShelf(viewers, (group, chooser) =>
         openViewers(home, group, chooser),
       ),
@@ -1727,6 +1780,9 @@ function Finder() {
               refused={screen.refused}
               pair={() => void open(client.challenge)}
             />
+            <Choice onPress={invitation.enter}>
+              <Text className={label}>Tenho um código de Sessão</Text>
+            </Choice>
             {!device.television && (
               <Choice onPress={downloads}>
                 <Text className={label}>Downloads neste celular</Text>
@@ -1739,6 +1795,7 @@ function Finder() {
       case 'friends':
         return (
           <PersonalArea
+            initial={screen.kind === 'you' ? screen.initial : undefined}
             key={screen.kind}
             friendsOnly={screen.kind === 'friends'}
             viewer={
@@ -2072,6 +2129,9 @@ function Finder() {
                 )
               }}
             />
+            <Choice onPress={invitation.enter}>
+              <Text className={label}>Tenho um código de Sessão</Text>
+            </Choice>
             {screen.id && (
               <Choice
                 quiet
@@ -2092,10 +2152,52 @@ function Finder() {
         )
       }
       case 'site':
-        return <SiteQrScreen qr={siteQr} back={() => setScreen(screen.menu)} />
+        return (
+          <SiteQrScreen
+            target={screen.target}
+            qr={siteQr}
+            back={() => setScreen(screen.menu)}
+          />
+        )
       case 'social':
+        if (screen.section === 'taste')
+          return (
+            <TasteScreen
+              key={screen.person}
+              person={screen.person}
+              name={screen.menu.back?.chooser.name ?? screen.person}
+              client={liveClient}
+              back={() => setScreen(screen.menu)}
+            />
+          )
+        if (screen.section === 'friends')
+          return (
+            <PairedFriends
+              key={screen.person}
+              person={screen.person}
+              client={client}
+              back={() => setScreen(screen.menu)}
+            />
+          )
+        if (screen.section === 'stats' || screen.section === 'review')
+          return (
+            <PersonalStatsArea
+              key={screen.person}
+              shortcut={screen.section === 'review'}
+              tv={{
+                person: screen.person,
+                read: liveClient.socialStats,
+                review: liveClient.socialReview,
+                householdStats: liveClient.socialHouseholdStats,
+              }}
+              back={() => setScreen(screen.menu)}
+            />
+          )
         return (
           <TvSocial
+            origin={device.origin}
+            section={screen.section}
+            key={screen.person}
             client={client}
             person={screen.person}
             back={() => setScreen(screen.menu)}
@@ -2104,6 +2206,13 @@ function Finder() {
       case 'menu':
         return (
           <SettingsMenu
+            restore={
+              screen.focus === 'device' || screen.focus === 'account'
+                ? screen.focus
+                : screen.focus
+                  ? 'shortcut'
+                  : undefined
+            }
             name={screen.back?.chooser.name}
             avatar={
               screen.back && (
@@ -2119,22 +2228,31 @@ function Finder() {
               screen.back &&
               !device.television &&
               (!verifiedPerson || verifiedPerson === screen.back.chooser.person)
-                ? () => setScreen({ kind: 'you', back: screen })
+                ? () =>
+                    setScreen({
+                      kind: 'you',
+                      back: { ...screen, focus: 'account' },
+                    })
                 : undefined
             }
             device={() =>
-              setScreen({ kind: 'device', home: screen.home, menu: screen })
+              setScreen({
+                kind: 'device',
+                home: screen.home,
+                menu: { ...screen, focus: 'device' },
+              })
             }
           >
             {screen.back &&
-              device.television &&
-              button('Perfil e Listas', () =>
-                setScreen({
-                  kind: 'social',
-                  person: screen.back?.chooser.person ?? '',
-                  menu: screen,
-                }),
-              )}
+              (Object.keys(shortcuts) as Shortcut[]).map((kind) => (
+                <Choice
+                  key={kind}
+                  preferred={screen.focus === kind}
+                  onPress={() => shortcut(screen, kind)}
+                >
+                  <Text className={label}>{shortcuts[kind]}</Text>
+                </Choice>
+              ))}
             {device.television &&
               button('No celular', () =>
                 setScreen({ kind: 'site', menu: screen }),
@@ -2205,15 +2323,19 @@ function Finder() {
               screen.list ? 'Voltar às Sessões' : 'Voltar às Prateleiras'
             }
             posterWidth={cardWidth}
-            open={(card) => setScreen({ ...screen.back, film: card })}
+            open={(card) =>
+              setScreen({ ...screen.back, film: card, fromSession: screen })
+            }
           />
         )
       case 'sessions':
         return (
           <SessionsScreen
+            enter={invitation.enter}
             tv={device.television}
             access={screen.access}
-            profiles={screen.back.profiles}
+            profiles={screen.back.profiles.filter((p) => !p.locked)}
+            viewers={screen.back.viewers.map((v) => v.person)}
             chosen={screen.back.chooser.person}
             back={back}
             open={(id) =>
@@ -2391,6 +2513,13 @@ function Finder() {
                   )}
                 </FilmIdentity>
               </View>
+              {afterFilm(playback, chooser.person, film.id) && (
+                <PlaybackResponse
+                  key={film.id + chooser.person}
+                  shelf={screen}
+                  film={film.id}
+                />
+              )}
               {!device.television && film.kind !== 'show' && (
                 <View className="gap-2">
                   <View className="flex-row flex-wrap gap-2">
@@ -2597,13 +2726,15 @@ function Finder() {
               chooser={screen.chooser.name}
               attendees={screen.viewers.map((v) => v.name)}
               openSession={(id) => {
-                interrupt()
-                setScreen({
-                  kind: 'session',
-                  id,
-                  access: sessionAccess(screen.chooser.person),
-                  back: screen,
-                })
+                void open(
+                  async () => ({
+                    kind: 'session',
+                    id,
+                    access: await sessionAccess(screen),
+                    back: screen,
+                  }),
+                  { shape: 'list', tab: 'today' },
+                )
               }}
               dismissInvitation={
                 shelf.home?.invite && !skipped.includes(screen.chooser.person)
@@ -3008,12 +3139,6 @@ function Finder() {
     television: device.television,
     catalog,
   })
-  function sessionAccess(person: string) {
-    return verifiedPerson === person
-      ? personalSessions(account, client)
-      : casaSessions(client, person)
-  }
-
   function navigation(shell: ShelfScreen) {
     const { chooser } = shell
     const go = {
@@ -3027,9 +3152,14 @@ function Finder() {
         )
       },
       sessions: () => {
-        const access = sessionAccess(chooser.person)
-        interrupt()
-        setScreen({ kind: 'sessions', access, back: shell })
+        void open(
+          async () => ({
+            kind: 'sessions',
+            access: await sessionAccess(shell),
+            back: shell,
+          }),
+          { shape: 'list', tab: 'today' },
+        )
       },
       friends: () => {
         interrupt()
@@ -3170,6 +3300,21 @@ function Finder() {
           system) === 'dark'
       }
     >
+      {invitation.start !== null && (
+        <InvitationScreen
+          key={invitation.start}
+          initial={invitation.start}
+          origin={device.origin}
+          send={(data) =>
+            device
+              .call('convite', JSON.stringify(data))
+              .then((raw) => JSON.parse(raw))
+          }
+          tv={device.television}
+          posterWidth={cardWidth}
+          exit={invitation.exit}
+        />
+      )}
       {remote}
       {phone &&
         screen.kind === 'shelf' &&
@@ -3264,6 +3409,43 @@ function Finder() {
     </Palette>
   )
 }
+function PlaybackResponse({
+  shelf,
+  film,
+}: {
+  shelf: ShelfScreen
+  film: string
+}) {
+  const [match, setMatch] = useState<{ access: SessionAccess; id: string }>()
+  useEffect(() => {
+    let active = true
+    async function find() {
+      const access = shelf.fromSession?.access ?? (await sessionAccess(shelf))
+      const id =
+        shelf.fromSession?.id ??
+        (await access.sessions()).find((s) => !s.told && s.film === film)?.id
+      if (active && id) setMatch({ access, id })
+    }
+    void find().catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [shelf, film])
+  return match ? (
+    <TellSession access={match.access} session={match.id} film={film} />
+  ) : null
+}
+
+/** Use the signed-in phone account or the selected Casa profile. */
+async function sessionAccess(shelf: ShelfScreen): Promise<SessionAccess> {
+  return viewerSessions(
+    account,
+    client,
+    shelf.chooser.person,
+    device.television ? undefined : liveAccount,
+  )
+}
+
 /** When a kept page was saved, while the server does not answer; a newer
  * page reads the screen again, and a refused Casa starts over (#2152). */
 function useKeptPages(reread: () => Promise<void>, refused: () => void) {

@@ -55,7 +55,7 @@ internal fun membershipUrl(household: String, television: Boolean): String? =
 /** A QR of one of the site's admin pages (#2173): the TV holds no person's sign-in, so the phone that reads it signs in
  * there with her own Google. */
 internal fun siteQr(path: String, context: Context): JSONObject {
-    require(path in SITE_PATHS)
+    require(path in SITE_PATHS || path.matches(Regex("/(u/[a-z0-9-]+/retrospectiva/[0-9]{4}[?]tipo=tudo|casas/[a-z0-9-]+/retrospectiva/[0-9]{4})")))
     val url = "$ORIGIN$path"
     return JSONObject().put("url", url).put("qr", qrImage(url, context))
 }

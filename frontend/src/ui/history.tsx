@@ -1,4 +1,13 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  seriesLabel,
+  seasonLabel,
+  episodeLabel,
+  type HistorySeries,
+} from '@filmes/finder/social-views'
+import { removeEpisode } from '#/content/film-page'
+import { myHistoryQuery } from './social-queries'
 import { brDay } from '#/content/form-fields'
 import {
   WATCH_TEXT_MAX,
@@ -40,6 +49,7 @@ const HISTORY_ROW = 132
 
 /** The pages read so far, as one. */
 export type HistoryView = {
+  series?: readonly HistorySeries[]
   items: readonly HistoryCard[]
   total: number
   /** Whether a page comes after the last one read. */
@@ -79,12 +89,15 @@ export function HistoryScreen({
           {WATCH_HISTORY.search}
         </a>
       </p>
+      {!!history?.series?.length && <SeriesHistory series={history.series} />}
       {history === null ? (
         <Alert>{WATCH_HISTORY.refusals.indisponivel}</Alert>
       ) : history.items.length === 0 ? (
-        <EmptyState icon="film" title={WATCH_HISTORY.empty.title}>
-          {WATCH_HISTORY.empty.body}
-        </EmptyState>
+        history.series?.length ? null : (
+          <EmptyState icon="film" title={WATCH_HISTORY.empty.title}>
+            {WATCH_HISTORY.empty.body}
+          </EmptyState>
+        )
       ) : (
         <>
           <p className="text-meta text-ink-2 tabular-nums">
@@ -539,5 +552,72 @@ function RemoveFold({
         )}
       </ValidatedForm>
     </details>
+  )
+}
+
+function useEpisodeRemoval() {
+  const client = useQueryClient()
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle')
+  async function remove(episode: string) {
+    setStatus('busy')
+    try {
+      if (!(await removeEpisode({ data: episode }))) {
+        setStatus('failed')
+        return
+      }
+      await client.invalidateQueries({ queryKey: myHistoryQuery().queryKey })
+      setStatus('idle')
+    } catch {
+      setStatus('failed')
+    }
+  }
+  return { status, remove }
+}
+
+function SeriesHistory({ series }: { series: readonly HistorySeries[] }) {
+  const { status, remove } = useEpisodeRemoval()
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-body-m font-semibold">
+        Séries · Só você vê os episódios
+      </h2>
+      {status === 'failed' && (
+        <Alert>
+          Não foi possível desmarcar. Confira a fonte ou tente de novo.
+        </Alert>
+      )}
+      {series.map((item) => (
+        <details key={item.show} className="rounded-lg bg-sunken px-3">
+          <summary className="cursor-pointer py-3 font-semibold">
+            {seriesLabel(item)}
+          </summary>
+          {item.seasons.map((group) => (
+            <details key={group.season} className="pl-3">
+              <summary className="cursor-pointer py-3">
+                {seasonLabel(group)}
+              </summary>
+              {group.episodes.map((mark) => (
+                <div
+                  key={mark.episode}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                >
+                  <p className="text-meta text-ink-2">{episodeLabel(mark)}</p>
+                  {mark.editable && (
+                    <button
+                      type="button"
+                      className={buttonClass({ variant: 'secondary' })}
+                      disabled={status === 'busy'}
+                      onClick={() => void remove(mark.episode)}
+                    >
+                      Desmarcar {mark.code ?? mark.title}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </details>
+          ))}
+        </details>
+      ))}
+    </section>
   )
 }

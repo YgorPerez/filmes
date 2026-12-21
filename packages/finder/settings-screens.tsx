@@ -19,6 +19,7 @@ const hint = 'text-body-m text-fg-2'
 /** The avatar menu: Perfil and Conta e aparelho, then what the caller adds
  * (switching profile, from the shelves). */
 export function SettingsMenu({
+  restore,
   name,
   avatar,
   profile,
@@ -26,6 +27,7 @@ export function SettingsMenu({
   device,
   children,
 }: {
+  restore?: 'account' | 'device' | 'shortcut'
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
@@ -51,8 +53,18 @@ export function SettingsMenu({
         [SETTINGS.profile, profile] as const,
         ...(account ? [[SETTINGS.account, account] as const] : []),
         [SETTINGS.device, device] as const,
-      ].map(([area, go], index) => (
-        <Choice key={area.title} preferred={index === 0} onPress={go}>
+      ].map(([area, go]) => (
+        <Choice
+          key={area.title}
+          preferred={
+            restore === 'account'
+              ? area === SETTINGS.account
+              : restore === 'device'
+                ? area === SETTINGS.device
+                : !restore && area === SETTINGS.profile
+          }
+          onPress={go}
+        >
           <Text className={label}>{area.title}</Text>
           <Text className={hint}>{area.lead}</Text>
         </Choice>

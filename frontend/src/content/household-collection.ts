@@ -1,3 +1,4 @@
+import { searchYear } from './stats'
 import { within } from './form-fields'
 import { LIST_NOTICES } from './session-request'
 import { createServerFn } from '@tanstack/react-start'
@@ -68,11 +69,14 @@ export const readHouseholdShows = createServerFn({ method: 'GET' })
  * the Casa is not hers (the page is the 404 then anyway). */
 export const readHouseholdStats = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(pathSlug)
+  .validator((value: unknown) => {
+    const { household, year } = (value ?? {}) as Record<string, unknown>
+    return { household: pathSlug(household), year: searchYear(year) }
+  })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appHouseholdStats } = await import('#/platform/stats')
-    return appHouseholdStats(data, context.owner.person)
+    return appHouseholdStats(data.household, context.owner.person, data.year)
   })
 
 // The server functions of the Link de reivindicação (#521): the public page the link opens, with the link's headers

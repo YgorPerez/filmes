@@ -605,7 +605,10 @@ async function shownTitles(
 /** One Session's Votos and redo at a time, in this process. */
 const queues = new Map<string, Promise<unknown>>()
 
-function oneAtATime<A>(session: string, task: () => Promise<A>): Promise<A> {
+export function oneAtATime<A>(
+  session: string,
+  task: () => Promise<A>,
+): Promise<A> {
   const run = (queues.get(session) ?? Promise.resolve()).then(task, task)
   const settled = run.catch(() => undefined)
   queues.set(session, settled)
@@ -1104,6 +1107,58 @@ async function phoneSharedCards(
   return { shared, films, asFilm, cards }
 }
 
+async function sharedForOwner(
+  engine: Engine,
+  owner: string,
+  shared: SharedTurn,
+): Promise<SharedTurn> {
+  const film = shared.films[shared.at]
+  if (!film || shared.person !== owner || shared.handoff || shared.choosing)
+    return shared
+  const rating = await engine.run(personRatingOf({ person: owner, film }))
+  return rating.exitCode === 0 && rating.output
+    ? { ...shared, keepRating: true }
+    : shared
+}
+
+type PhoneCards = Awaited<ReturnType<typeof phoneSharedCards>>
+
+async function nextPhoneTurn(
+  engine: Engine,
+  owner: string,
+  ask: DealAsk,
+  front: Parameters<typeof nextDeck>[0],
+  {
+    link,
+    turns,
+    cards,
+    asFilm,
+  }: PhoneCards & { link: SessionLinkView; turns: PhoneDeal['turns'] },
+) {
+  const order = turnOrder(
+    turns.map((p) => p.person),
+    ask,
+  )
+  for (const person of order) {
+    const size = ask.batch ? VOTE_BATCH_SIZE : undefined
+    const deck = nextDeck(front, person, size).filter((f) => cards.has(f.id))
+    if (deck.length > 0) {
+      const ratings = await priorRatings(engine, owner, person, link.films)
+      return {
+        person,
+        films: deck.map((f) => ({
+          ...asFilm(f, f.yes),
+          ...(ratings?.exitCode === 0 &&
+            ratings.output[f.id] !== undefined && {
+              keepRating: true as const,
+            }),
+        })),
+      }
+    }
+  }
+  return null
+}
+
 /** The next turn of the open `session` on the phone of `owner`, a Dono
  * among its Presentes; null when the Session does not open for her. */
 export async function phoneDeal(
@@ -1120,13 +1175,8 @@ export async function phoneDeal(
   if (!link || read.exitCode !== 0) return null
   const front = read.output.frontmatter
   const { people, sheets, moods } = await filmSheets(engine, session, 'all')
-  const { shared, films, asFilm, cards } = await phoneSharedCards(
-    engine,
-    front,
-    link,
-    ask,
-    sheets,
-  )
+  const deck = await phoneSharedCards(engine, front, link, ask, sheets)
+  const { shared, films, asFilm } = deck
   const turns = starterFirst(link.attendees, ask.starter ?? owner)
   const base = {
     people,
@@ -1145,46 +1195,20 @@ export async function phoneDeal(
         films[0] ??
         asFilm({ id: link.tonight.film, title: link.tonight.title }),
     }
-  if (shared) {
-    const film = shared.films[shared.at]
-    const rating =
-      film && shared.person === owner && !shared.handoff && !shared.choosing
-        ? await engine.run(personRatingOf({ person: owner, film }))
-        : null
+  if (shared)
     return {
       ...base,
-      shared:
-        rating?.exitCode === 0 && rating.output
-          ? { ...shared, keepRating: true }
-          : shared,
+      shared: await sharedForOwner(engine, owner, shared),
       person: shared.person,
       films,
       tonight: null,
     }
-  }
-  const order = turnOrder(
-    turns.map((p) => p.person),
-    ask,
-  )
-  for (const person of order) {
-    const size = ask.batch ? VOTE_BATCH_SIZE : undefined
-    const deck = nextDeck(front, person, size).filter((f) => cards.has(f.id))
-    if (deck.length > 0) {
-      const ratings = await priorRatings(engine, owner, person, link.films)
-      return {
-        ...base,
-        tonight: null,
-        person,
-        films: deck.map((f) => ({
-          ...asFilm(f, f.yes),
-          ...(ratings?.exitCode === 0 &&
-            ratings.output[f.id] !== undefined && {
-              keepRating: true as const,
-            }),
-        })),
-      }
-    }
-  }
+  const next = await nextPhoneTurn(engine, owner, ask, front, {
+    ...deck,
+    link,
+    turns,
+  })
+  if (next) return { ...base, tonight: null, ...next }
   const away = new Set(ask.away)
   const here = turns.map((p) => p.person).filter((p) => !away.has(p))
   const match = matchAmong(front, here)
@@ -1724,3 +1748,48 @@ export const appNominationCheck = (
   session: string,
   films: readonly string[],
 ) => nominationCheckAsOwner(appEngine(), person, session, films)
+
+// The Finder guest never borrows the active Conta, even if an HTTP
+// client also sent its cookie. Use the same Link checks as the web.
+const linkDatabase = () => serverEnv().AUTH_DATABASE_PATH
+export const anonymousLink = {
+  accepts: (http: Request) => fromThisSite(http, serverEnv().APP_ORIGIN),
+  read: (search: SessionLinkSearch) =>
+    resolveSessionLink(search, appLinkEngine(), linkDatabase(), null),
+  deck: (search: SessionLinkSearch) =>
+    voteDeck(search, appLinkEngine(), linkDatabase(), null),
+  questions: (search: SessionLinkSearch) =>
+    pairwisePage(search, appLinkEngine(), linkDatabase()),
+  practice: (search: SessionLinkSearch) =>
+    swipeTutorialDoneByLink(search, appLinkEngine(), linkDatabase(), null),
+  find: (search: SessionLinkSearch, term: string) =>
+    nominateAnswer(
+      { ...search, buscar: term },
+      appLinkEngine(),
+      linkDatabase(),
+      null,
+    ),
+  answer: (command: PairwiseAnswerCommand) =>
+    pairwiseAnswerAction(
+      command,
+      appLinkEngine(),
+      linkDatabase(),
+      serverEnv().APP_ORIGIN,
+    ),
+  nominate: (command: NominateCommand) =>
+    nominateAction(
+      command,
+      appLinkEngine(),
+      linkDatabase(),
+      serverEnv().APP_ORIGIN,
+      null,
+    ),
+  vote: (command: VotesCommand) =>
+    voteAction(
+      command,
+      appLinkEngine(),
+      linkDatabase(),
+      serverEnv().APP_ORIGIN,
+      null,
+    ),
+}

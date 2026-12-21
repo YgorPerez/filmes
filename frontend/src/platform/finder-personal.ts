@@ -6,13 +6,9 @@
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
 
+import { asHolder, cursorsOf, sealCursor, openCursor } from './finder-cursors'
 import {
-  createCipheriv,
-  createDecipheriv,
-  createHmac,
-  randomBytes,
-} from 'node:crypto'
-import {
+  correctEpisode,
   markEpisodes,
   unmarkEpisodes,
   subtitleAppearanceSet,
@@ -29,7 +25,11 @@ import {
 import { approveOwnProfile } from './households'
 import { personalShowProgress } from './title-page'
 import { reply } from './app-reply'
-import { readPersonalStats, yearOf } from './finder-personal-stats'
+import {
+  readHouseholdPeriod,
+  readPersonalStats,
+  yearOf,
+} from './finder-personal-stats'
 import {
   isSocialAction,
   socialAction,
@@ -72,48 +72,6 @@ const WRITES = { max: 30, windowMs: 60_000, waitMs: 60_000 }
 const SITE_LINKS = { max: 10, windowMs: 10 * 60_000, waitMs: 10 * 60_000 }
 const SITE = 'site'
 
-/** A sealed `next` of Amigos: the engine's key, up to 300, encrypted, in base64url. */
-const SEALED_MAX = 512
-const NONCE_BYTES = 12
-const TAG_BYTES = 16
-
-// The engine's `next` of the Feed and of the Resenhas is its own key, which no client should forge: the phone gets it
-// encrypted with a key of this purpose, bound to the read and to her Conta, an opaque `next` that only this server
-// opens, and only for her.
-
-const cursorCipherKey = (key: Uint8Array) =>
-  createHmac('sha256', key).update('personal-cursor:v1').digest()
-
-function sealCursor(key: Uint8Array, bound: string, cursor: string | null) {
-  if (cursor === null) return null
-  const nonce = randomBytes(NONCE_BYTES)
-  const cipher = createCipheriv('aes-256-gcm', cursorCipherKey(key), nonce)
-  cipher.setAAD(Buffer.from(bound))
-  const body = Buffer.concat([cipher.update(cursor, 'utf8'), cipher.final()])
-  return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url')
-}
-
-/** The engine's key inside a sealed `next` this server gave her for this read, or null. */
-function openCursor(key: Uint8Array, bound: string, sealed: string) {
-  const bytes = Buffer.from(sealed, 'base64url')
-  if (bytes.length <= NONCE_BYTES + TAG_BYTES) return null
-  try {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      cursorCipherKey(key),
-      bytes.subarray(0, NONCE_BYTES),
-    )
-    decipher.setAAD(Buffer.from(bound))
-    decipher.setAuthTag(bytes.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES))
-    return Buffer.concat([
-      decipher.update(bytes.subarray(NONCE_BYTES + TAG_BYTES)),
-      decipher.final(),
-    ]).toString('utf8')
-  } catch {
-    return null
-  }
-}
-
 const bearerToken = (request: Request) =>
   /^Bearer ([\w.~+/-]+=*)$/i.exec(
     request.headers.get('authorization') ?? '',
@@ -137,37 +95,34 @@ async function holder(request: Request, verify: PersonalDeps['verify']) {
   return holderOf(await verify(token).catch(() => null))
 }
 
-/** The engine as her Conta: every call, the site's builders' too, runs as she does on the site. */
-const asHolder = (
-  engine: Engine,
-  { account, owner }: { account: string; owner: Owner },
-): Engine => ({
-  run: (effect, options) =>
-    engine.run(effect, { owner: owner.person, account, ...options }),
-  dispose: engine.dispose,
-})
-
-/** The sealing of the Amigos cursors, bound to her Conta. */
-function cursorsOf(key: Uint8Array, account: string) {
-  return {
-    openCursor: (read: string, sealed: string | null) => {
-      if (sealed === null) return undefined
-      if (sealed.length > SEALED_MAX) return null
-      return openCursor(key, `${read}\0${account}`, sealed)
-    },
-    sealCursor: (read: string, next: string | null) =>
-      sealCursor(key, `${read}\0${account}`, next),
-  }
-}
-
 async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
   const year = yearOf(url)
   if (year === undefined) return reply({ error: 'invalid_request' }, 400)
-  const stats = await readPersonalStats(
-    engine,
-    { account: caller.account, person: caller.owner.person },
-    year,
+  const household = url.searchParams.get('casa')
+  const review = url.searchParams.get('retrospectiva') === '1'
+  if (
+    (review && year === null) ||
+    (household !== null && url.searchParams.has('p'))
   )
+    return reply({ error: 'invalid_request' }, 400)
+  const stats =
+    household !== null
+      ? await readHouseholdPeriod(
+          engine,
+          caller.owner.person,
+          household,
+          year,
+          review,
+        )
+      : await readPersonalStats(
+          engine,
+          caller.owner.person,
+          year,
+          url.searchParams.get('p'),
+          undefined,
+          review,
+        )
+  if (stats === 'unknown') return reply({ error: 'not_found' }, 404)
   return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }
 
@@ -193,16 +148,34 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
-  const action = progressAction(body)
-  const invalid = () => reply({ error: 'invalid_request' }, 400)
-  if (!action) return invalid()
-  const { show, upTo, undo } = action
   const by = {
     person: owner.person,
     author: { name: owner.name, email: owner.email },
   }
+  if (typeof body.remove === 'string' && /^tt[0-9]+$/.test(body.remove)) {
+    const result = await engine.run(
+      correctEpisode({ ...by, episode: body.remove }),
+    )
+    return result.exitCode === 0
+      ? reply({ ok: true })
+      : reply({ error: 'forbidden' }, 403)
+  }
+  return markOrUndo(engine, body, by, account, key)
+}
+
+async function markOrUndo(
+  engine: Engine,
+  body: Record<string, unknown>,
+  by: { person: string; author: { name: string; email: string } },
+  account: string,
+  key: Uint8Array,
+) {
+  const action = progressAction(body)
+  const invalid = () => reply({ error: 'invalid_request' }, 400)
+  if (!action) return invalid()
+  const { show, upTo, undo } = action
   // Bind the exact additions to this account and show. An undo never accepts a caller's episode list.
-  const bound = 'mark:' + account + '\0' + owner.person + '\0' + show
+  const bound = 'mark:' + account + '\0' + by.person + '\0' + show
   if (undo !== undefined) {
     const ids = openCursor(key, bound, undo)
     if (!ids) return invalid()

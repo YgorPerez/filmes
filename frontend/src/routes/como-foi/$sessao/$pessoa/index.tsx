@@ -1,3 +1,5 @@
+import { guestIntent } from '@filmes/finder/handoff'
+import { useHydrated } from '#/ui/post-form'
 import { createFileRoute } from '@tanstack/react-router'
 import { NOT_SEEN, quickReactionHome, quickReactionPath } from '#/content/paths'
 import { readQuickReaction } from '#/content/session-link'
@@ -60,9 +62,24 @@ function QuickReactionRoute() {
   const search = Route.useSearch()
   const { view } = Route.useLoaderData()
   const chave = search.chave ?? ''
+  const { origin } = Route.useRouteContext()
+  const android =
+    useHydrated() &&
+    typeof navigator !== 'undefined' &&
+    /Android/i.test(navigator.userAgent)
   return (
     <div className="flex min-h-dvh flex-col bg-canvas font-ui text-fg">
       <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-8 pb-10">
+        {android && view.state === 'film' && (
+          <a
+            className="min-h-touch text-link underline"
+            href={guestIntent(
+              new URL(quickReactionHome(sessao, pessoa, chave), origin).href,
+            )}
+          >
+            Abrir no app
+          </a>
+        )}
         <QuickReaction
           view={view}
           action={`${quickReactionPath(sessao, pessoa)}/enviar`}

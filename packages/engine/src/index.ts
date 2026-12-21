@@ -1295,6 +1295,8 @@ export {
 } from './stats/sections/index.ts'
 export * from './stats/compare.ts'
 export {
+  correctEpisode,
+  episodeHistory,
   markEpisodes,
   progress,
   showEpisodes,

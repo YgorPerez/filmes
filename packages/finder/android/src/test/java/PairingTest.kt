@@ -26,6 +26,18 @@ class PairingTest {
         assertNull(membershipUrl("../tv?codigo=ABCDEFGH", false))
     }
 
+    @Test fun annualReviewQrOnlyOpensTheRecipientsOwnView() {
+        val context = RuntimeEnvironment.getApplication()
+        for (path in listOf("/u/bruno/retrospectiva/2025?tipo=tudo", "/casas/casa-do-bruno/retrospectiva/1901")) {
+            val screen = siteQr(path, context)
+            assertEquals("$ORIGIN$path", screen.getString("url"))
+            assertTrue(screen.getString("qr").startsWith("data:image/png;base64,"))
+        }
+        for (path in listOf("/pessoas/bruno/retrospectiva/2025", "/casas/sala/retrospectiva/2025?token=private")) {
+            assertThrows(IllegalArgumentException::class.java) { siteQr(path, context) }
+        }
+    }
+
     @Test fun theTvCodeScansToThePublicApprovalPageWithoutThePollToken() {
         val url = "$ORIGIN/tv?codigo=ABCDEFGH"
         val response = JSONObject().put("url", url).put("code", "ABCDEFGH").put("pollToken", "secret")

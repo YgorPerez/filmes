@@ -23,7 +23,7 @@ import {
 import { VlcGuidance } from './vlc-guidance'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
-import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
+import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -218,6 +218,95 @@ function useAppearanceSave(props: FilmPlayerProps) {
   return { save, notice }
 }
 
+async function sendSharedRating(
+  { shared, film, person, household }: FilmPlayerProps,
+  rating: number,
+) {
+  if (!shared) return false
+  try {
+    const response = await fetch('/api/casa/sessao-contar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session: shared.session,
+        film,
+        person,
+        household,
+        attendees: shared.viewers.map((v) => v.person),
+        rating,
+      }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+export function AfterFilm(props: FilmPlayerProps) {
+  const { responseSession, shared, person, details } = props
+  const [closed, dismiss] = useState(false)
+  const [status, show] = useState<'ready' | 'saving' | 'saved' | 'failed'>(
+    'ready',
+  )
+  if (closed || (!responseSession && !shared?.session)) return null
+  const viewer = shared?.viewers.find((v) => v.person === person)
+  async function tell(rating: number) {
+    show('saving')
+    show((await sendSharedRating(props, rating)) ? 'saved' : 'failed')
+  }
+  if (status === 'saved') return <p role="status">Resposta gravada.</p>
+  return (
+    <section className="grid gap-sm">
+      <p>{details?.title}</p>
+      {responseSession ? (
+        <a
+          className={buttonClass({ variant: 'secondary' })}
+          href={feedbackPath(responseSession)}
+        >
+          Contar como foi
+        </a>
+      ) : (
+        viewer && (
+          <details>
+            <summary>Contar como foi</summary>
+            <div inert={status === 'saving'}>
+              <RatingScale
+                label={'Nota de ' + viewer.name}
+                onRate={(rating) => void tell(rating)}
+              />
+            </div>
+            {status === 'failed' && (
+              <p role="alert">Não deu para gravar. Tente de novo.</p>
+            )}
+          </details>
+        )
+      )}
+      <Button variant="quiet" onClick={() => dismiss(true)}>
+        Agora não
+      </Button>
+    </section>
+  )
+}
+
+function ViewingOutcome({
+  player,
+  viewing,
+  playback,
+}: {
+  player: ReturnType<typeof usePlayer>
+  viewing: ReturnType<typeof useViewing>
+  playback: FilmPlayerProps
+}) {
+  if (
+    player.ended &&
+    !playback.episode &&
+    (playback.responseSession || playback.shared?.session)
+  )
+    return <AfterFilm {...playback} />
+  if (player.finished) return <p role="status">Episódio visto.</p>
+  return <ViewingPrompt viewing={viewing} />
+}
+
 export function FilmPlayer({
   fullWidth,
   ...props
@@ -273,11 +362,7 @@ export function FilmPlayer({
         episode={props.episode?.code}
         {...removal}
       />
-      {player.finished ? (
-        <p role="status">Episódio visto.</p>
-      ) : (
-        <ViewingPrompt viewing={viewing} />
-      )}
+      <ViewingOutcome player={player} viewing={viewing} playback={props} />
     </div>
   )
 }

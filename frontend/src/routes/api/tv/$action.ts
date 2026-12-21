@@ -7,6 +7,10 @@ async function handle({
   request: Request
   params: { action: string }
 }) {
+  if (params.action === 'convite') {
+    const { serveInvitation } = await import('#/platform/invitation')
+    return serveInvitation(request)
+  }
   const { serveTv } = await import('#/platform/households')
   return serveTv(request, params.action)
 }

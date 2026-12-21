@@ -1,15 +1,103 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { guideFields } from './request-guide.ts'
 import { votingTransition } from './session-view.ts'
-import { finderClient } from './client.ts'
+import { finderClient, pinAttempt } from './client.ts'
 import { personalClient } from './personal.ts'
 import {
+  viewerSessions,
+  afterFilm,
   readSessionScreen,
   askHint,
   casaSessions,
   personalSessions,
   sessionDay,
 } from './session-access.ts'
+
+void test('canceling a PIN or choosing again discards a late profile unlock', async () => {
+  const attempt = pinAttempt('iara')
+  const { calls, request } = recorder(() => ({ ok: true }))
+  const client = finderClient(request)
+  const pending = attempt.submit(
+    client.unlock,
+    '1234',
+    () => {
+      void casaSessions(client, 'iara').sessions()
+    },
+    () => assert.fail('canceled'),
+  )
+  attempt.cancel()
+  await pending
+  assert.equal(calls.length, 1)
+})
+
+void test('a paired phone follows the unlocked chooser on reads and writes, including a return to the account', async () => {
+  const { request, calls } = recorder(({ body }) =>
+    body?.path === 'perfil'
+      ? { profile: { handle: 'bruno' }, lists: [] }
+      : { same: true, ok: true, film: 'tt1' },
+  )
+  const account = personalClient(request)
+  const select = (person: string) =>
+    viewerSessions(account, finderClient(request), person, account)
+  const other = await select('iara')
+  await other.read('s1')
+  await other.response('s1')
+  await other.tell('s1', { film: 'tt1', rating: 8, reports: [] })
+  assert.deepEqual(
+    calls.slice(1).map(({ action, body }) => [action, body?.person]),
+    [
+      ['sessao-ler', 'iara'],
+      ['sessao-contar', 'iara'],
+      ['sessao-contar', 'iara'],
+    ],
+  )
+  assert.equal((await select('bruno')).personal, true)
+  assert.equal((await select('iara')).personal, false)
+})
+
+void test('the Casa reopens and submits Como foi as the chosen profile', async () => {
+  const { request, calls } = recorder(() => ({
+    ok: true,
+    film: 'tt1',
+    title: 'Cais',
+    rating: 8,
+    others: [],
+    reports: [],
+  }))
+  const access = casaSessions(finderClient(request), 'iara')
+  const response = await access.response('s1')
+  assert.equal(response.rating, 8)
+  await access.tell('s1', { film: 'tt1', rating: 9, reports: [] })
+  assert.deepEqual(calls, [
+    { action: 'sessao-contar', body: { person: 'iara', session: 's1' } },
+    {
+      action: 'sessao-contar',
+      body: {
+        person: 'iara',
+        session: 's1',
+        film: 'tt1',
+        rating: 9,
+        reports: [],
+      },
+    },
+  ])
+})
+
+void test('only a completed film from the same profile offers Como foi', () => {
+  const playback = { person: 'iara', film: 'tt1', position: 0, completed: true }
+  assert.equal(afterFilm(playback, 'iara', 'tt1'), true)
+  assert.equal(
+    afterFilm({ ...playback, episodeId: 'tt2' }, 'iara', 'tt1'),
+    false,
+  )
+  assert.equal(afterFilm(playback, 'bruno', 'tt1'), false)
+  assert.equal(afterFilm(playback, 'iara', 'tt2'), false)
+  assert.equal(
+    afterFilm({ ...playback, completed: false }, 'iara', 'tt1'),
+    false,
+  )
+})
 
 type Call = { action: string; body?: Record<string, unknown> }
 
@@ -232,3 +320,68 @@ for (const committed of [false, true]) {
     )
   })
 }
+
+void test('the remote keeps the displayed attendees, words and guided choices together (#2357)', async () => {
+  const { calls, request } = recorder(() => ({ session: 'nova', films: [] }))
+  const access = casaSessions(finderClient(request), 'iara')
+  const guide = guideFields({
+    regra: [{ value: 'de:iara', label: 'De Iara' }],
+    parecido: [
+      { value: 'tt1', label: 'Um' },
+      { value: 'tt2', label: 'Dois' },
+    ],
+    servico: [{ value: '9', label: 'Canal' }],
+    duracao: [{ value: '120', label: '120' }],
+    climas: [],
+  })
+  const attendees = ['bruno', 'iara']
+  await access.ask(attendees, ' algo leve ', guide)
+  assert.deepEqual(calls, [
+    {
+      action: 'sessao',
+      body: {
+        attendees,
+        request: 'algo leve',
+        guide: {
+          regra: ['de'],
+          de: ['iara'],
+          parecido: ['tt1,tt2'],
+          servico: ['9'],
+          'so-o-que-temos': ['sim'],
+          duracao: ['120'],
+        },
+      },
+    },
+  ])
+})
+
+void test('a failed Cartaz edit retries the same draft and only the Casa supplies a profile (#2359)', async () => {
+  const draft = {
+    session: 's1',
+    version: 1,
+    moods: ['leve'],
+    marks: {
+      tt1: { swap: false, ratings: { iara: 8 } },
+      tt2: { swap: true, ratings: {} },
+    },
+  }
+  const { calls, request } = recorder(() => {
+    if (calls.length === 1) throw Error('connection dropped')
+    return { ok: true }
+  })
+  const client = finderClient(request)
+  const tv = casaSessions(client, 'bruno')
+  await assert.rejects(tv.edit(draft))
+  await tv.edit(draft)
+  const phone = personalSessions(personalClient(request), client)
+  await phone.edit(draft)
+  assert.deepEqual(calls[0], {
+    action: 'sessao-editar',
+    body: { ...draft, person: 'bruno' },
+  })
+  assert.deepEqual(calls[1], calls[0])
+  assert.deepEqual(calls[2], {
+    action: 'conta',
+    body: { op: 'agir', path: 'sessao-editar', body: draft },
+  })
+})

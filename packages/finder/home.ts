@@ -39,8 +39,11 @@ export function groupShelf<P, Result>(
 }
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
-export function returnToShelf<T extends { kind: 'shelf' }>(screen: T) {
-  return { ...screen, film: undefined, search: undefined }
+export function returnToShelf<
+  T extends { kind: 'shelf'; fromSession?: unknown },
+>(screen: T) {
+  const { fromSession: _, ...home } = screen
+  return { ...home, film: undefined, search: undefined }
 }
 
 export type HomeFilm = {

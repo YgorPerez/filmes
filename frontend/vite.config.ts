@@ -120,10 +120,10 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Both guest routes load the same nomination controls.
+                // Guest step wrappers share the Link and form imports.
                 {
-                  name: 'nomination-pages',
-                  test: /\/routes\/participar\/(?:indicar|perguntas)\/index\.tsx\?/,
+                  name: 'invitation-pages',
+                  test: /\/routes\/participar(?:\/(?:index|votar|(?:perguntas|indicar|importar)\/index))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -135,11 +135,11 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Search opens either kind of title with the same detail UI.
-                // Share the route imports without pulling them into Explore.
                 {
+                  // Film, series and credit pages share the same title UI
+                  // and route shell. Compress their thin wrappers together.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id|nome\/\$id)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -150,10 +150,10 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Both list routes already import the same list UI. Keep the
-                  // two thin route modules with it instead of repeating the imports.
+                  // Owner lists, public lists and watched films all use film-list.
+                  // Keep their route wrappers with the UI to share imports.
                   name: 'film-list',
-                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
+                  test: /\/(?:routes\/(?:_owner\/listas\/(?:index|\$id)|u\/\$handle\/(?:lista\/\$id|viu\/\$film))\.tsx\?|ui\/film-list\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -272,7 +272,7 @@ export default defineConfig({
                 {
                   name: 'profiles',
                   priority: 1,
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],
