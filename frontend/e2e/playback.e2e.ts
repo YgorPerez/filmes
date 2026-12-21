@@ -4180,7 +4180,7 @@ for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
       .toBeGreaterThan(0)
     await pauseWithSubtitles(video)
     await video.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 20
+      v.currentTime = 40
     })
     const audio = await audioGroup(page)
     await audio.getByRole('radio', { name: /Alemão/ }).click()

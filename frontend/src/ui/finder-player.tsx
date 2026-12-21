@@ -715,11 +715,11 @@ function panelFooter(
 ) {
   if (kind === 'tracks' && player.pending && player.selectedSource)
     return (
-      <div className="sticky bottom-0 z-10 flex shrink-0 items-center justify-between gap-2 rounded-sm bg-raised px-2 py-1">
+      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
         <span role="status">{player.recovering}</span>
         <button
           type="button"
-          className={tap + ' px-4 py-2'}
+          className={tap + ' min-h-11 px-4 py-2'}
           onClick={() => player.stopRecovery(false)}
         >
           Cancelar
