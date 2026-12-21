@@ -123,6 +123,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
     ['playback.e2e.ts', 'playback-layout.e2e.ts'],
   ],
   [/subtitle|legenda|finder-player|web-player/, ['subtitle-sync.e2e.ts']],
+  [/browser-torrent|web-player|service-worker/, ['browser-torrent.e2e.ts']],
   [
     /embedded-audio|finder-player|web-player|fake-google/,
     ['embedded-audio.e2e.ts'],
