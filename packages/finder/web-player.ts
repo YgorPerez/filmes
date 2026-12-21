@@ -1360,9 +1360,8 @@ function useSource(
   /** Sources of this play that did not open in the browser (#2092). */
   const failedFiles = useRef(new Set<string>())
   /** In an automatic play (#2578): files in the profile's language that
-   * failed to open, those that opened and did not play in this browser (the
-   * app may play them), and whether the list was refreshed for them. */
-  const preferredMissed = useRef(0)
+   * opened and did not play in this browser (the app may play them), and
+   * whether the list was refreshed once for that language. */
   const preferredUnplayable = useRef(0)
   const preferredRefreshed = useRef(false)
   const tried = useRef(0)
@@ -1523,7 +1522,6 @@ function useSource(
       preparing.current.clear()
       stalled.current = 0
       setRecovering('')
-      preferredMissed.current = 0
       preferredUnplayable.current = 0
       preferredRefreshed.current = false
     }
@@ -1602,9 +1600,9 @@ function useSource(
       }
     }
     const validate = manual && source && !failure?.mediaFailed
-    const automatic = !manual && !mode && !requestedAudio
-    /** The language an automatic play looks for first (#2578). */
-    const preference = automatic ? automaticLanguage(props) : undefined
+    /** The profile's language, in an automatic play (#2578). */
+    const preference =
+      !manual && !mode && !requestedAudio ? automaticLanguage(props) : undefined
     async function preview(candidate: Source) {
       const result = await new Promise<PreviewFailure['result'] | undefined>(
         (finish) => {
@@ -1691,56 +1689,51 @@ function useSource(
         throw error
       }
     }
-    /** An automatic play goes through the files in the profile's language
-     * first (#2578): the alternatives side by side after a failure, then
-     * the server's step, then one refresh for new ones. Undefined once they
-     * ran out: another language plays. A play she reopens on a file that
-     * worked goes to it directly. */
-    async function preferredFirst(
+    /** An automatic play that lands on another language after a file in
+     * the profile's failed refreshes the list once for that language and
+     * tries only new files in it (#2578); none, and the other language
+     * plays. The server already ranks the profile's language first. */
+    async function preferredAgain(
+      found: Source,
       wanted: string,
       cap: number,
-      alternatives: SourceDetail[],
-    ): Promise<Source | undefined> {
-      if (!mediaFailed && previousPlay(props).fileId) return
-      const missed = () => failedFiles.current.size + preparing.current.size
-      const before = missed()
-      async function inLanguage() {
-        try {
-          return await engine.resolve(from, quality, {
-            ...recovery,
-            requestedAudio: wanted,
-            trace: trace.begin(mediaFailed ? 'replacement' : 'start'),
-          })
-        } catch (error) {
-          work.signal.throwIfAborted()
-          if (!(error instanceof NoSource || fileFailure(error))) throw error
-          return undefined
-        }
-      }
-      const found =
-        (await prepareAlternatives(
-          alternatives.filter((d) => speaks(d.audio, wanted)),
-        )) ?? (await inLanguage())
-      if (found) return found
-      if (missed() > before) preferredMissed.current++
-      const tried = preferredMissed.current + preferredUnplayable.current
-      if (!tried || preferredRefreshed.current) return
+    ): Promise<Source> {
+      if (speaks(found.audio, wanted) || preferredRefreshed.current)
+        return found
+      const missed =
+        preferredUnplayable.current > 0 ||
+        found.sourceDetails?.some(
+          (d) =>
+            d.fileId &&
+            failedFiles.current.has(d.fileId) &&
+            speaks(d.audio, wanted),
+        )
+      if (!missed) return found
       preferredRefreshed.current = true
       setRecovering('Atualizando fontes para áudio em ' + languageName(wanted))
-      const fresh = await engine.refresh(cap, {
-        ...recovery,
-        requestedAudio: wanted,
-        trace: trace.begin('retry'),
-      })
-      work.signal.throwIfAborted()
-      const unseen = fresh.sourceDetails?.some(
-        (d) =>
-          d.fileId &&
-          !failedFiles.current.has(d.fileId) &&
-          !blocked.current.has(d.fileId) &&
-          speaks(d.audio, wanted),
-      )
-      return unseen ? inLanguage() : undefined
+      const inLanguage = { ...recovery, requestedAudio: wanted }
+      try {
+        const fresh = await engine.refresh(cap, {
+          ...inLanguage,
+          trace: trace.begin('retry'),
+        })
+        const unseen = fresh.sourceDetails?.some(
+          (d) =>
+            d.fileId &&
+            !failedFiles.current.has(d.fileId) &&
+            !blocked.current.has(d.fileId) &&
+            speaks(d.audio, wanted),
+        )
+        if (!unseen) return found
+        return await engine.resolve(from, quality, {
+          ...inLanguage,
+          trace: trace.begin('replacement'),
+        })
+      } catch {
+        // The other language still plays.
+        work.signal.throwIfAborted()
+        return found
+      }
     }
     async function search() {
       let details = [...(source?.sourceDetails ?? [])].sort(
@@ -1898,20 +1891,15 @@ function useSource(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
         )
       }
-      const seen = new Set<string>()
-      const alternatives = details.filter(
-        (d) =>
-          automaticAlternative(d) &&
-          !seen.has(d.fileId!) &&
-          seen.add(d.fileId!),
-      )
-      if (preference) {
-        const preferred = await preferredFirst(preference, cap, alternatives)
-        if (preferred) return preferred
-      }
-      if (mediaFailed && automatic) {
+      if (mediaFailed && !manual && !mode && !requestedAudio) {
+        const seen = new Set<string>()
         const prepared = await prepareAlternatives(
-          alternatives.filter((d) => !failedFiles.current.has(d.fileId!)),
+          details.filter(
+            (d) =>
+              automaticAlternative(d) &&
+              !seen.has(d.fileId!) &&
+              seen.add(d.fileId!),
+          ),
         )
         if (prepared) return prepared
       }
@@ -2016,7 +2004,15 @@ function useSource(
     }
     let chosen: Source
     try {
-      const found = await search()
+      const searched = await search()
+      const device = readMaxQuality(browserStorage())
+      const found = preference
+        ? await preferredAgain(
+            searched,
+            preference,
+            Math.min(device, quality || device),
+          )
+        : searched
       chosen = {
         ...found,
         // Another language plays for the profile's, which did not play in

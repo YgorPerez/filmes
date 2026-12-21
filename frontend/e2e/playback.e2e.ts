@@ -5103,7 +5103,7 @@ async function preferAudio(language: string) {
 
 test.describe('automatic language', () => {
   test.use(ANDROID_PHONE)
-  test('the profile’s language goes first, with one refresh, then another plays and the app is offered for it (#2578)', async ({
+  test('after the profile’s language breaks, one refresh looks for it before another plays, and the app is offered for it (#2578)', async ({
     page,
   }, info) => {
     test.skip(info.project.name !== 'desktop', 'one project writes the profile')
@@ -5122,11 +5122,12 @@ test.describe('automatic language', () => {
     await start.click()
     const video = page.getByLabel('Reprodução do filme')
     await expect(video).toHaveAttribute('src', /file=2/)
-    // pt-BR files first, one refresh for new ones, then the English file.
+    // The pt-BR file first, as ranked; once it broke and only English was
+    // left, one refresh looked for new pt-BR files before English played.
     const steps = asked.map((b) =>
-      b.refresh ? 'refresh' : (b.requestedAudio ?? 'any'),
+      b.refresh ? 'refresh ' + String(b.requestedAudio) : 'step',
     )
-    expect(steps).toEqual(['pt-BR', 'pt-BR', 'refresh', 'any'])
+    expect(steps).toEqual(['step', 'step', 'refresh pt-BR'])
     const offer = page.getByRole('region', { name: 'Áudio no app' })
     await expect(offer).toContainText(/áudio em português/i)
     await snap(page, info, 'preferred-in-app', offer)
