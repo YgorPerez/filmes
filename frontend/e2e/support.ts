@@ -28,10 +28,20 @@ export { expect, test }
  * and database. */
 export const engineRoot = (): string => serverOf(test.info().file).engine
 
+/** How long a write waits for the server's lock, as the engine's own. */
+const BUSY_TIMEOUT_MS = 5000
+
+/** The server's users.sqlite, which it writes to while the test does (#2661):
+ * without the timeout, the test's write fails with `database is locked`. */
+const openUsersDb = () =>
+  new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'), {
+    timeout: BUSY_TIMEOUT_MS,
+  })
+
 /** The Casa let play (#2610), as an admin does on Operações: a new Casa
  * starts without playback. The server's users.sqlite, the git store's. */
 export function letPlay(household: string) {
-  const db = new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'))
+  const db = openUsersDb()
   try {
     db.prepare('INSERT OR IGNORE INTO household_playback VALUES (?, ?)').run(
       household,
@@ -218,7 +228,7 @@ export async function pastSignUpStep(page: Page) {
  * sign-up step accepts them for every Conta, so the fixture's play as before
  * unless a test asks for the terms. */
 export function playbackTermsOf(person: string | null, version: number | null) {
-  const db = new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'))
+  const db = openUsersDb()
   try {
     db.prepare(
       `UPDATE accounts SET playback_terms_version = ?1,
