@@ -118,6 +118,7 @@ export function Choice({
   onPress,
   children,
   accessibilityLabel,
+  expanded,
   excluded,
   selected,
   checked,
@@ -135,6 +136,7 @@ export function Choice({
   testID?: string
   children: ReactNode
   accessibilityLabel?: string
+  expanded?: boolean
   excluded?: boolean
   selected?: boolean
   checked?: boolean
@@ -151,7 +153,9 @@ export function Choice({
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
-      accessibilityState={checked === undefined ? { selected } : { checked }}
+      accessibilityState={
+        checked === undefined ? { selected, expanded } : { checked }
+      }
       ref={restore ? (node) => node?.focus() : undefined}
       hasTVPreferredFocus={preferred}
       onPress={onPress}

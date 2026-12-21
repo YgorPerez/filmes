@@ -472,13 +472,13 @@ async function audioGroup(page: Page) {
     .getByRole('group', { name: 'Áudio' })
 }
 
-async function pauseWithSubtitles(video: Locator) {
-  await video.evaluate((v: HTMLVideoElement) => {
+async function pauseWithSubtitles(video: Locator, position = 56) {
+  await video.evaluate((v: HTMLVideoElement, time) => {
     v.pause()
-    v.currentTime = 56
+    v.currentTime = time
     v.addTextTrack('subtitles', 'English', 'en')
     v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
-  })
+  }, position)
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
@@ -1444,7 +1444,20 @@ async function expectTitleBeforeEpisodes(page: Page, start: Locator) {
   ).toBe(true)
 }
 
+async function browseSeason(page: Page, number: number) {
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  if (await page.getByRole('list', { name: 'Temporada ' + number }).isVisible())
+    return
+  await choose.click()
+  await page
+    .getByRole('button', { name: 'Temporada ' + number, exact: true })
+    .click()
+  await expect(page.locator('video')).toHaveCount(0)
+}
+
 async function casaEpisodeControls(page: Page) {
+  await browseSeason(page, 2)
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
   await expect(
@@ -1925,6 +1938,7 @@ for (const [device, agent] of [
     }) => {
       await loginAsBruno(page)
       await page.goto('/serie/tt9050703')
+      await browseSeason(page, 2)
       const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
       await reactHydrated(start)
       const { attempts, resolved } = await failBothSources(page)
@@ -2007,8 +2021,10 @@ async function chooseSource(page: Page, name: string) {
   await page.keyboard.press('Escape')
 }
 
-function playbackTracks(page: Page) {
-  const video = page.getByLabel('Reprodução do filme')
+function playbackTracks(
+  page: Page,
+  video = page.getByLabel('Reprodução do filme'),
+) {
   const switchSource = (name: string) => chooseSource(page, name)
   async function addSubtitles(keepOriginal = false) {
     await expect
@@ -2191,9 +2207,10 @@ test('a search result leads to a playable episode on the series ficha', async ({
 }, info) => {
   await openSeriesResult(page)
   const html = await (await page.reload())!.text()
+  await browseSeason(page, 2)
   const season = page.getByRole('list', { name: 'Temporada 2' })
   await snap(page, info, 'seasons', season.locator('../..'))
-  expect(html.includes('Reproduzir T2E1')).toBe(true)
+  expect(html).toMatch(/Reproduzir T[12]E[12]/u)
   expect(html).not.toContain('fixture.webm')
   const start = season.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
@@ -2225,18 +2242,22 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await snap(page, info, 'episode', season)
   await completeAndRewind(page)
   await page.reload()
+  await browseSeason(page, 2)
   await expect(season.getByText('visto', { exact: true })).toBeVisible()
+  await browseSeason(page, 1)
   await expect(
     page
       .getByRole('list', { name: 'Temporada 1' })
       .getByText('visto', { exact: true }),
   ).toHaveCount(0)
   expect(completions).toEqual(['tt9050733'])
+  await browseSeason(page, 2)
   await snap(page, info, 'watched', season.locator('../..'))
 })
 
 async function playEpisode(page: Page) {
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 2)
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
   await start.click()
@@ -2316,7 +2337,9 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   const resume = page
     .getByRole('region', { name: 'Continuar assistindo' })
     .getByRole('link', { name: /^Estação Norte \(\d{4}\), T2E1,/ })
+  await reactHydrated(resume)
   await resume.click()
+  await expect(video).toBeVisible()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThanOrEqual(23)
@@ -2530,12 +2553,21 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
 }, info) => {
   await loginAsBruno(page)
   await page.clock.install()
-  // Keep this synthetic gap out of Bruno's shared history across browser projects.
-  await page.route('**/api/tv/posicao', (route) => {
-    const { position, revisions } = route.request().postDataJSON()
-    return position === undefined
-      ? route.continue()
-      : route.fulfill({ json: { position, revisions } })
+  // A keepalive can outlive Playwright's routes. Intercept the synthetic
+  // gap's writes in the document so they never reach Bruno's shared history.
+  await page.addInitScript(() => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (input === '/api/tv/posicao' && typeof init?.body === 'string') {
+        const { position, revisions } = JSON.parse(init.body) as {
+          position?: number
+          revisions: unknown
+        }
+        if (position !== undefined)
+          return Response.json({ position, revisions })
+      }
+      return request(input, init)
+    }
   })
   await page.route('**/api/tv/resolver', async (route) => {
     const response = await route.fetch()
@@ -2545,6 +2577,7 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
     await route.fulfill({ response, json })
   })
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2577,6 +2610,7 @@ test('episode countdown cancels, then advances once across seasons on replay', a
   await loginAsBruno(page)
   await page.clock.install()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2625,6 +2659,7 @@ test('IntroDB markers skip the recap and the intro and start the countdown at th
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2659,6 +2694,7 @@ test('IntroDB markers skip the recap and the intro and start the countdown at th
   await expect(countdown).toHaveCount(0)
 
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 2)
   const second = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(second)
   await second.click()
@@ -2697,6 +2733,7 @@ test('auto-skip jumps past the recap and intro without a tap', async ({
   await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -2727,6 +2764,7 @@ test('disabling autoplay leaves the next episode available manually', async ({
   await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -3336,6 +3374,7 @@ test('a paused rewatch takes priority over a caught-up show', async ({
   await expect(page.getByText('Você está em dia', { exact: true })).toHaveCount(
     0,
   )
+  await expect(page.getByRole('list', { name: 'Temporada 2' })).toBeVisible()
   await snap(page, info, 'show-interrupted')
   const resolver = page.waitForRequest('**/api/tv/resolver')
   await resume.press('Enter')
@@ -3618,7 +3657,7 @@ test('two media errors keep the position on the third file and exhaust without a
   expect(requests).toEqual([[], ['a'], ['a', 'b']])
 })
 
-test('reopening a film prefers the file that played after recovery', async ({
+test('reopening a film prefers the file that played after recovery @layout', async ({
   page,
 }) => {
   await stubAudioTracks(page)
@@ -3666,6 +3705,7 @@ test('reopening a film prefers the file that played after recovery', async ({
     ),
   ).toBe(true)
   expect(await addSubtitles()).toBe('disabled')
+  await switchAudio('pt')
   await page.evaluate(() => localStorage.setItem('finder-max-quality', '720'))
   await expect(await open()).toHaveAttribute('src', /fixture.webm/)
   await page.evaluate(() => localStorage.removeItem('finder-max-quality'))
@@ -3680,6 +3720,88 @@ test('reopening a film prefers the file that played after recovery', async ({
   await loginAs(page, email)
   await expect(await open()).toHaveAttribute('src', /fixture.webm/)
   expect(await addSubtitles(true)).toBe('showing')
+  await page.context().clearCookies()
+  await loginAsBruno(page)
+  // The resolver now refuses the remembered file.
+  await page.route(
+    '**/api/tv/resolver',
+    async (route) => {
+      const { preferredFile } = route.request().postDataJSON() as {
+        preferredFile?: string
+      }
+      expect(preferredFile).toBeTruthy()
+      await route.fulfill({
+        json: {
+          advance: {
+            next: 2,
+            fileId: preferredFile,
+            reason: 'file_restricted',
+            remaining: 1,
+          },
+        },
+      })
+    },
+    { times: 1 },
+  )
+  await expect(await open()).toHaveAttribute('src', /fixture.webm/)
+  await addSubtitles(true)
+})
+
+// Pausing in the mobile audio tests must leave Bruno's next episode
+// unchanged for the desktop project, which shares the same fixture.
+async function isolateEpisodePosition(page: Page) {
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ json: { revisions: [1], position: 0 } }),
+  )
+}
+
+test('a manual episode switch only replaces the saved audio once it plays @layout', async ({
+  page,
+}) => {
+  await stubAudioTracks(page)
+  await loginAsBruno(page)
+  await isolateEpisodePosition(page)
+  const open = async (episode: string) => {
+    await page.goto('/serie/tt9050703')
+    const start = page.getByRole('button', { name: 'Reproduzir ' + episode })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução de ' + episode)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    return video
+  }
+  const video = await open('T2E1')
+  await chooseSource(page, 'Fonte 2')
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 3),
+    )
+    .toBe(true)
+  const { switchAudio } = playbackTracks(page, video)
+  await switchAudio('pt')
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await chooseSource(page, 'Fonte 1')
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.readyState),
+    )
+    .toBeTruthy()
+  await switchAudio('en')
+  await expect(await open('T1E2')).toHaveAttribute('src', /fixture.webm/)
+  await expect(await open('T2E1')).toHaveAttribute('src', /fixture-96.webm/)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /Português/ }),
+  ).toBeChecked()
+  // The same file can pass authorization but fail to decode on the next play.
+  await page.route('**/fixture-96.webm', (route) =>
+    route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+  )
+  await expect(await open('T2E1')).toHaveAttribute('src', /fixture.webm/)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /Inglês/ }),
+  ).toBeChecked()
 })
 
 test('a local seek survives a failed checkpoint until the server revision advances', async ({
@@ -4038,4 +4160,265 @@ test('keyboard and mouse expand the player when native fullscreen is denied', as
     .toEqual(original?.height)
   await frame.dblclick()
   await expect.poll(() => video.boundingBox()).toEqual(viewport)
+})
+
+test('portrait browser bar resize preserves explicit fullscreen @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 720 })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(
+    page.getByRole('button', { name: 'Sair da tela cheia' }),
+  ).toBeVisible()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+})
+
+test('German selection remains identified while its resolver is pending @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await describedSources(page, [
+    { next: 1, audio: ['en', 'hi'] },
+    { next: 2, resolution: 1080, codec: 'HEVC', audio: ['de'] },
+  ])
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  const audio = await audioGroup(page)
+  const german = audio.getByRole('radio', { name: /Alemão/ })
+  const request = page.waitForRequest('**/api/tv/resolver')
+  const release = Promise.withResolvers<void>()
+  await page.route(
+    '**/api/tv/resolver',
+    async (route) => {
+      await release.promise
+      await route.fulfill({ status: 404, json: { error: 'no_source' } })
+    },
+    { times: 1 },
+  )
+  await german.click()
+  expect((await request).postDataJSON()).toMatchObject({
+    manual: true,
+    from: 1,
+  })
+  await expect(page.getByText(/Tentando fonte compatível/)).toBeVisible()
+  await expect(german).toBeChecked()
+  await expect(german).toHaveAccessibleName(/Abrindo Fonte 2/)
+  release.resolve()
+  await expect(
+    page.getByRole('dialog', { name: 'Áudio e legendas' }).getByRole('alert'),
+  ).toContainText('Fonte 2')
+  await expect(
+    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+  ).toBeChecked()
+  await german.click()
+  await choosePlaying(page)
+  await expect(
+    (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }),
+  ).toBeChecked()
+})
+
+test('a refused German source disappears from audio and source choices without replacing the video @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await describedSources(page, [
+    { next: 1, audio: ['en', 'hi'] },
+    { next: 2, resolution: 1080, codec: 'HEVC', audio: ['de'] },
+  ])
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  const original = await video.elementHandle()
+  const audio = await audioGroup(page)
+  await page.route('**/api/tv/resolver', (route) =>
+    route.fulfill({
+      status: 451,
+      json: { error: 'file_restricted', tried: 1 },
+    }),
+  )
+  await audio.getByRole('radio', { name: /Alemão/ }).click()
+  await expect(audio.getByRole('alert')).toContainText('Real-Debrid bloqueou')
+  await snap(page, info, 'audio-restricted')
+  await expect(audio.getByRole('radio', { name: /Alemão/ })).toHaveCount(0)
+  await expect(
+    audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+  ).toBeChecked()
+  expect(await original?.evaluate((v) => v.isConnected)).toBe(true)
+  await page.keyboard.press('Escape')
+  const panel = await openSources(page)
+  await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toHaveCount(0)
+})
+
+for (const outcome of ['success', 'cancel', 'denied', 'exhausted'])
+  test(`restricted audio searches distinct German files for the same episode: ${outcome} @layout`, async ({
+    page,
+  }, info) => {
+    if (outcome === 'success') await stubAudioTracks(page, true)
+    await loginAsBruno(page)
+    await isolateEpisodePosition(page)
+    const details = [
+      ['en', 'hi'],
+      ['fr'],
+      ['es'],
+      ['de'],
+      ['de'],
+      ['de-AT'],
+      ['de'],
+      ['es'],
+      ['de'],
+    ].map((audio, i) => ({
+      next: i + 1,
+      audio,
+      resolution: i === 6 ? 8640 : 720,
+      fileId: i === 4 ? '4' : String(i + 1),
+    }))
+    const attempts: number[] = []
+    const release = Promise.withResolvers<void>()
+    let first: object = {}
+    const sent = Promise.withResolvers<void>()
+    await page.route('**/api/tv/resolver', async (route) => {
+      const { from } = route.request().postDataJSON() as { from: number }
+      const next = from + 1
+      if (next === 1) first = (await (await route.fetch()).json()) as object
+      else attempts.push(next)
+      if (next === 4)
+        return route.fulfill({
+          status: 451,
+          json: {
+            error: 'file_restricted',
+            failures: { 4: 'file_restricted' },
+          },
+        })
+      if (next === 6) await release.promise
+      if (next === 6 && outcome === 'denied')
+        return route.fulfill({
+          status: 502,
+          json: { error: 'provider_denied' },
+        })
+      if (outcome === 'exhausted' && next > 4)
+        return route.fulfill({ status: 404, json: { error: 'no_source' } })
+      const active =
+        next === 1 ? details : details.filter((d) => d.fileId !== '4')
+      await route.fulfill({
+        json: {
+          ...first,
+          ...(next === 9 && {
+            url: `http://localhost:${GOOGLE_PORT}/fixture.webm?german`,
+          }),
+          next,
+          fileId: String(next),
+          audio: details[from]?.audio,
+          sources: active.map((d) => d.next),
+          sourceDetails: active,
+        },
+      })
+      if (next === 6) sent.resolve()
+    })
+    await page.goto('/serie/tt9050703', { waitUntil: 'domcontentloaded' })
+    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.getByLabel('Reprodução de T1E2')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    await pauseWithSubtitles(video, 10)
+    const audio = await audioGroup(page)
+    await audio.getByRole('radio', { name: /Alemão/ }).click()
+    const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+    try {
+      await expect(panel.getByText(/Procurando áudio em Alemão/i)).toBeVisible()
+      await expect(
+        panel.getByRole('button', { name: 'Cancelar' }),
+      ).toBeInViewport({ ratio: 0.9 })
+      if (outcome === 'success') await snap(page, info, 'audio-search', panel)
+      if (outcome === 'cancel')
+        await panel.getByRole('button', { name: 'Cancelar' }).click()
+    } finally {
+      release.resolve()
+    }
+    if (outcome !== 'success') {
+      if (outcome === 'cancel') await sent.promise
+      else
+        await expect(audio.getByRole('alert')).toContainText(
+          outcome === 'denied'
+            ? 'recusou o acesso'
+            : 'Áudio em Alemão indisponível',
+        )
+      await expect(
+        audio.getByRole('radio', { name: /Inglês e Hindi/ }),
+      ).toBeChecked()
+      expect(await shownSubtitle(video)).toBe('pt-BR')
+      expect(attempts).toEqual(outcome === 'exhausted' ? [4, 6, 9] : [4, 6])
+      return
+    }
+    await expect(panel).toHaveCount(0)
+    await expect(
+      (await audioGroup(page)).getByRole('radio', { name: /Alemão/ }),
+    ).toBeChecked()
+    expect(attempts).toEqual([4, 6, 9])
+  })
+
+test('manual source changes retain styled subtitles by language and explicit off @layout', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.route('**/fixture.ass', (route) => route.fulfill({ status: 404 }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { next: number }
+    const languages = json.next === 1 ? ['pt', 'en'] : ['en', 'por']
+    await route.fulfill({
+      response,
+      json: {
+        ...json,
+        audio: [json.next === 1 ? 'en' : 'pt'],
+        sourceDetails: [
+          { next: 1, audio: ['en'] },
+          { next: 2, audio: ['pt'] },
+        ],
+        styledSubtitles: languages.map((language) => ({
+          url: '/fixture.ass',
+          language,
+        })),
+      },
+    })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await startFilm(page, start)
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const portuguese = panel.getByRole('radio', { name: /Português.*com estilo/ })
+  const off = panel.getByRole('radio', { name: /Sem legendas/ })
+  await audioGroup(page)
+  await off.click()
+  await portuguese.click()
+  await page.keyboard.press('Escape')
+  await chooseSource(page, 'Fonte 2')
+  await audioGroup(page)
+  await expect(portuguese).toBeChecked()
+  await off.click()
+  await page.keyboard.press('Escape')
+  await chooseSource(page, 'Fonte 1')
+  await audioGroup(page)
+  await expect(off).toBeChecked()
 })

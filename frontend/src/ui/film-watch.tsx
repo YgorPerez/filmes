@@ -183,7 +183,14 @@ export function EpisodeAction({
       advance={advance}
     />
   ) : (
-    <Button variant="secondary" onClick={select}>
+    <Button
+      variant="secondary"
+      aria-label={episodePlayLabel({
+        code: episode.code,
+        title: playback.details?.episodeTitle,
+      })}
+      onClick={select}
+    >
       <InlineIcon name="play" className="size-[18px]" />
       {episodePlayLabel({ code: episode.code })}
     </Button>
@@ -240,7 +247,7 @@ export function FilmPlayer({
           }
         >
           <FinderPlayer
-            key={props.film + ':' + (source?.fileId ?? source?.next ?? 'busca')}
+            key={props.film}
             film={props.film}
             source={source}
             player={player}

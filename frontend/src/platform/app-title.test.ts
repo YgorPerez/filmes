@@ -1,5 +1,6 @@
 import { finderClient } from '@filmes/finder/client'
 import * as engines from './engine'
+import { appSeasonPreviews } from './film-page'
 import { householdTitle } from './households'
 import * as sessionLink from './session-link'
 import { expect, test, vi } from 'vite-plus/test'
@@ -84,6 +85,22 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   ])
 })
 
+test('visitors and an unverified Casa never request season details', async () => {
+  const request = new Request('https://example.org/')
+  const season = { show: 'tt9050701', season: 2 }
+  const casa = { person: 'bruno', session: '' }
+  const engine = vi.spyOn(engines, 'appEngine')
+  try {
+    expect(await appSeasonPreviews(request, null, season)).toEqual([])
+    expect(await appSeasonPreviews(request, null, { ...season, casa })).toEqual(
+      [],
+    )
+    expect(engine).not.toHaveBeenCalled()
+  } finally {
+    engine.mockRestore()
+  }
+})
+
 test('the title page is only for a profile of the Casa, and a child sees only what her age allows', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   const status = async (person: string, film: string) =>
@@ -100,6 +117,12 @@ test('the title page is only for a profile of the Casa, and a child sees only wh
   })
   expect(await hidden.json()).toEqual({ error: 'not_found' })
   expect(await status('teo', 'tt9000104')).toBe(200)
+  const show = 'tt9050701'
+  expect(await status('teo', show)).toBe(404)
+  const season = (person: string) =>
+    api('episodios', deviceToken, { person, show, season: 2 })
+  expect((await season('teo')).status).toBe(404)
+  expect((await season('bruno')).status).toBe(200)
 })
 
 test('a child opens an added Lançamento her age allows, once its BR rating is known (#2496)', async () => {

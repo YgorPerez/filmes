@@ -14,6 +14,7 @@ import {
   tvSync,
   pairTv,
   tvEpisodes,
+  seasonPreviews,
   revokeTv,
   nameDevice,
   tvDebrid,
@@ -593,6 +594,18 @@ test.each(['older first', 'newer first', 'TV', 'history'])(
     await check(7)
   },
 )
+
+test('the public season has the recorded synopsis and a catalog fallback', async () => {
+  const f = useFixture()
+  const result = await f.ok(seasonPreviews(VILA, 2), {
+    FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
+    FILMES_TMDB_CHAVE: 'fixture',
+  })
+  expect(result.episodes).toMatchObject([
+    { episode: 'tt9050713', synopsis: 'A vila enfrenta uma tempestade.' },
+    { episode: 'tt9050714', title: 'O Farol' },
+  ])
+})
 
 test('phone episodes match the recorded season and retain titles without translated details', async () => {
   const f = useFixture()

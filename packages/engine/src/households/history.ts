@@ -1393,8 +1393,16 @@ export const tvEpisodes = Effect.fnUntraced(function* (
 ) {
   const { members } = yield* paired(token)
   if (!includesAll(members, [person])) return yield* invalid()
+  return yield* season === undefined
+    ? showEpisodes({ show })
+    : seasonPreviews(show, season)
+})
+
+export const seasonPreviews = Effect.fnUntraced(function* (
+  show: string,
+  season: number,
+) {
   const catalog = yield* showEpisodes({ show })
-  if (season === undefined) return catalog
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
   const details = yield* (yield* Tmdb)

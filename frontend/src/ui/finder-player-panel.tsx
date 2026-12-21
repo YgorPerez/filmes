@@ -37,6 +37,7 @@ export type PanelChoice = {
 }
 
 export type PanelGroup = {
+  error?: string
   label: string
   value: string
   choices: readonly PanelChoice[]
@@ -126,6 +127,11 @@ export function Choices({
       aria-label={legend ? undefined : group.label}
     >
       {legend && <legend className="mb-2 text-title-s">{group.label}</legend>}
+      {group.error && (
+        <p role="alert" className="text-body-m">
+          {group.error}
+        </p>
+      )}
       {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
       )}

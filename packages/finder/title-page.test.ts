@@ -5,6 +5,7 @@ import {
   TITLE_PAGE,
   titleShortcuts,
   showAction,
+  seasonFor,
   breakdownLines,
   offerGroups,
   type WatchOffers,
@@ -137,4 +138,19 @@ await test('show playback identifies the available episode without assuming comp
   assert.equal(showAction(both, undefined).caughtUp, false)
   assert.equal(showAction([first], following).caughtUp, true)
   assert.equal(showAction(both, { next: null, watched: ['b'] }).caughtUp, false)
+})
+
+await test('browse a long series from the interruption, next episode or first season', () => {
+  const seasons = Array.from({ length: 80 }, (_, i) => ({
+    number: i + 1,
+    episodes: [{ episode: String(i), code: 'T' + (i + 1) + 'E1' }],
+  }))
+  const viewer = { interrupted: '72', next: 'T8E1' }
+  assert.equal(seasonFor(seasons, undefined, viewer)?.number, 73)
+  assert.equal(seasonFor(seasons, 4, viewer)?.number, 4)
+  assert.equal(
+    seasonFor(seasons, undefined, { ...viewer, interrupted: 'gone' })?.number,
+    8,
+  )
+  assert.equal(seasonFor(seasons)?.number, 1)
 })
