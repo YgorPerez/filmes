@@ -3095,9 +3095,9 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
  * the one she tries comes back with `chosen` as its reason. */
 const fonteTorrents = (chosen?: string) =>
   [
-    'Maxton.Hall.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv',
-    'Maxton.Hall.S01E02.DUAL-AUDIO.GER-ENG.1080p.WEB.h264.mkv',
-    'Maxton.Hall.S01E02.720p.WEB.h264.mp4',
+    'Estacao.Norte.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv',
+    'Estacao.Norte.S01E02.DUAL-AUDIO.GER-ENG.1080p.WEB.h264.mkv',
+    'Estacao.Norte.S01E02.720p.WEB.h264.mp4',
   ].map((filename, i) => ({
     next: i + 1,
     magnet: 'magnet:?xt=urn:btih:' + String(i + 1).repeat(40),

@@ -1610,7 +1610,7 @@ test('without Real-Debrid, the torrents handed off to a browser name the languag
   const { post } = personalPlayback(useFixture())
   const german = {
     name: 'Torrentio 1080p',
-    title: 'Film.2021.German.1080p.WEB.H264.mkv\n👤 56 ⚙️ Rutor',
+    title: 'Film.2021.German.1080p.WEB.H264.mkv\n👤 56 ⚙️ IndiceDois',
     infoHash: 'b'.repeat(40),
     fileIdx: 0,
   }
@@ -1933,17 +1933,17 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
     ]),
   })
   // Without the hash, the playing file's release ranks them (#2640): the
-  // subtitle of SiMPLE's release first, the reference the others align to.
+  // subtitle of FiCTiCiO's release first, the reference the others align to.
   const byRelease = await post('legendas', {
     ...request,
-    release: 'Interstellar.2014.TS.x264-SiMPLE.mkv',
+    release: 'Night.of.the.Living.Dead.1968.TS.x264-FiCTiCiO.mkv',
   })
   const ranked = (
     (await byRelease.json()) as {
       subtitles: { release?: string; synced?: true }[]
     }
   ).subtitles
-  expect(ranked[0]).toMatchObject({ release: 'HDCAM-CPG-TS.XViD-SiMPLE' })
+  expect(ranked[0]).toMatchObject({ release: 'HDCAM-ILHA-TS.XViD-FiCTiCiO' })
   expect(ranked[0]).not.toHaveProperty('synced')
   // A release name is a guess: the audio still syncs what aligned to it.
   expect(ranked[1]).toMatchObject({ raw: expect.any(String) })

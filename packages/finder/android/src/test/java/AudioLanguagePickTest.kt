@@ -52,7 +52,7 @@ class AudioLanguagePickTest {
 
     private fun open(tv: Boolean): Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val intent = Intent().putExtra("viewing", """{"film":"tt27792190","household":"home","attendees":["bruno"],
+        val intent = Intent().putExtra("viewing", """{"film":"tt9050703","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"pt-BR","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
         return Robolectric.buildActivity(Viewing::class.java, intent).setup().get()
@@ -64,7 +64,7 @@ class AudioLanguagePickTest {
         .put("sourceDetails", JSONArray()
             .put(JSONObject().put("next", 1).put("fileId", english).put("audio", JSONArray("[\"en\"]")))
             .put(JSONObject().put("next", 2).put("fileId", german).put("audio", JSONArray("[\"de\",\"en\"]"))
-                .put("release", "Maxton.Hall.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST")))
+                .put("release", "Estacao.Norte.S01E02.DUAL.1080p.WEBRip.x265-CLARAO")))
 
     private fun Viewing.screen() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
     private fun Viewing.player() = screen().allViews.filterIsInstance<PlayerView>().single().player!!

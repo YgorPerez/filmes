@@ -139,30 +139,31 @@ test('a single ranked language can still be ambiguous for subtitle selection', a
   ])
 })
 
-// Maxton Hall S01E02 (tt27792190) as Torrentio listed it on 2026-12-21.
-const kontrast =
-  'Maxton.Hall.The.World.Between.Us.S01.DUAL.1080p.WEBRip.x265-KONTRAST\nMaxton.Hall.The.World.Between.Us.S01E02.DUAL.1080p.WEBRip.x265-KONTRAST.mkv\n👤 56 💾 896.55 MB ⚙️ TorrentGalaxy\nDual Audio / 🇩🇪'
+// An episode the way Torrentio lists one with many dubs, under invented names (#2689).
+const clarao =
+  'Estacao.Norte.The.Last.Train.Home.S01.DUAL.1080p.WEBRip.x265-CLARAO\nEstacao.Norte.The.Last.Train.Home.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv\n👤 56 💾 896.55 MB ⚙️ IndiceUm\nDual Audio / 🇩🇪'
 const gerEng =
-  'Maxton.Hall.The.World.Between.Us.A.K.A.Die.Welt.zwischen.uns.S01E02.DUAL-AUDIO.GER-ENG.1080p.10bit.WEBRip.6CH.x265.HEVC-PSA.mkv\n👤 12 💾 567.15 MB ⚙️ MagnetDL'
-const rutracker = (original: string) =>
-  `Макстон-холл / Макстон-холл - мир между нами / Maxton Hall - The World Between Us / Maxton Hall - Die Welt zwischen uns / Сезон: 1 / Серии: 1-6 из 6 [2024 WEB-DL 1080p] 3 x MVO (Red Head Sound RuDub CUPyVoice) + Original (${original}) + Sub (Rus Ukr Deu)\nMaxton.Hall.The.World.Between.Us.S01E02.1080p.WEB-DL.3xRus.Eng.Subs-alekartem.mkv\n👤 12 💾 2.48 GB ⚙️ Rutracker\n🇬🇧 / 🇷🇺 / 🇩🇪 / 🇺🇦`
-const moviesMod =
-  'Maxton.Hall.The.World.Between.Us.S01.720P.DUAL.AMZN.MoviesMod\nMaxton.Hall.The.World.Between.Us.S01E02.Noblesse.Oblige.720P.English.German.Msubs.MoviesMod.mkv\n👤 26 💾 405.76 MB ⚙️ ThePirateBay\nMulti Subs / Dual Audio / 🇬🇧 / 🇩🇪'
+  'Estacao.Norte.The.Last.Train.Home.A.K.A.Der.Zug.zwischen.uns.S01E02.DUAL-AUDIO.GER-ENG.1080p.10bit.WEBRip.6CH.x265.HEVC-SAL.mkv\n👤 12 💾 567.15 MB ⚙️ IndiceDois'
+const russian = (original: string) =>
+  `Северная станция / Северная станция - поезд между нами / Estacao Norte - The Last Train Home / Estacao Norte - Der Zug zwischen uns / Сезон: 1 / Серии: 1-6 из 6 [2024 WEB-DL 1080p] 3 x MVO (Blue Lamp Sound DunaDub AreiaVoice) + Original (${original}) + Sub (Rus Ukr Deu)\nEstacao.Norte.The.Last.Train.Home.S01E02.1080p.WEB-DL.3xRus.Eng.Subs-ilhamar.mkv\n👤 12 💾 2.48 GB ⚙️ IndiceTres\n🇬🇧 / 🇷🇺 / 🇩🇪 / 🇺🇦`
+const filmesDuna =
+  'Estacao.Norte.The.Last.Train.Home.S01.720P.DUAL.AMZN.FilmesDuna\nEstacao.Norte.The.Last.Train.Home.S01E02.Trilhos.Velhos.720P.English.German.Msubs.FilmesDuna.mkv\n👤 26 💾 405.76 MB ⚙️ IndiceTres\nMulti Subs / Dual Audio / 🇬🇧 / 🇩🇪'
 const hindi =
-  'Maxton Hall - The World Between Us S01 COMPLETE 1080p 10bit WEBRip [Hindi DDP.5.1 German AAC 5.1 Dual Audio HEVC x265 Esub~ R∆G∆ ~ PSA [ProtonMovies]\nMaxton Hall - The World Between Us S01E02 1080p 10bit WEBRip HEVC x265 ESub ~ R∆G∆ ~ PSA.mkv\n👤 2 💾 705.9 MB ⚙️ 1337x\nDual Audio / 🇩🇪 / 🇮🇳'
+  'Estacao Norte - The Last Train Home S01 COMPLETE 1080p 10bit WEBRip [Hindi DDP.5.1 German AAC 5.1 Dual Audio HEVC x265 Esub~ D∆N∆ ~ SAL [FarolFilmes]\nEstacao Norte - The Last Train Home S01E02 1080p 10bit WEBRip HEVC x265 ESub ~ D∆N∆ ~ SAL.mkv\n👤 2 💾 705.9 MB ⚙️ IndiceUm\nDual Audio / 🇩🇪 / 🇮🇳'
 const italian =
-  'Maxton Hall - Stagioni 01-02 (2024-2025) [COMPLETA] SD x264 AAC ITA SUB ITA - mkeagle3\nMaxton.Hall.1x02.Noblesse.Oblige.ITA.WEBRIP.x264-mkeagle3.mkv\n👤 2 💾 404.75 MB ⚙️ ilCorSaRoNeRo\n🇮🇹 / 🇩🇪'
+  'Estacao Norte - Stagioni 01-02 (2024-2025) [COMPLETA] SD x264 AAC ITA SUB ITA - farol3\nEstacao.Norte.1x02.Trilhos.Velhos.ITA.WEBRIP.x264-farol3.mkv\n👤 2 💾 404.75 MB ⚙️ IndiceUm\n🇮🇹 / 🇩🇪'
 const germanNames = ['German', 'Deutsch', 'GER'].map(
-  (word) => `Maxton.Hall.S01E02.${word}.1080p.WEB.H264.mkv\n👤 9 ⚙️ Rutor`,
+  (word) =>
+    `Estacao.Norte.S01E02.${word}.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois`,
 )
 
 test('A language listed only as a subtitle is not audio, and German release names are', async () => {
   const titles = [
-    kontrast,
+    clarao,
     gerEng,
-    rutracker('Deu'),
-    rutracker('Eng'),
-    moviesMod,
+    russian('Deu'),
+    russian('Eng'),
+    filmesDuna,
     hindi,
     italian,
     ...germanNames,
@@ -174,7 +175,7 @@ test('A language listed only as a subtitle is not audio, and German release name
   }))
   stub({ torrentio: () => Response.json({ streams }) })
   const result = await torrentSources(
-    { film: 'tt27792190', season: 1, episode: 2, from: 0 },
+    { film: 'tt9050703', season: 1, episode: 2, from: 0 },
     { language: 'de' },
     [stremioAddon('torrentio', 'https://torrentio.test/')],
   )
@@ -199,15 +200,15 @@ test('A language listed only as a subtitle is not audio, and German release name
 })
 
 test('a browser on Real-Debrid plays a German release the account holds before uncached ones over HTTP (#2638)', async () => {
-  const titles = [kontrast, gerEng, rutracker('Eng'), moviesMod]
+  const titles = [clarao, gerEng, russian('Eng'), filmesDuna]
   const streams = titles.map((title, i) => ({
-    name: 'Torrentio\n' + (title === moviesMod ? '720p' : '1080p'),
+    name: 'Torrentio\n' + (title === filmesDuna ? '720p' : '1080p'),
     title,
     infoHash: (i + 1).toString(16).repeat(40),
     fileIdx: 1,
   }))
   const [german, , english, heldGerman] = streams.map((s) => s.infoHash)
-  const media = { film: 'tt27792190', season: 1, episode: 2, from: 0 }
+  const media = { film: 'tt9050703', season: 1, episode: 2, from: 0 }
   const browser = {
     language: 'de',
     browser: true,

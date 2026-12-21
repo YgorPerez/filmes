@@ -361,13 +361,17 @@ type Marks = {
 
 /** Reads the marks away from a mark's edge (the picture, the analyser and
  * the cue each lag a little there) and expects the three to agree with the
- * clock on `track`. */
+ * clock on `track`. A failure lists every reading and the ms it took, since
+ * the last one alone hides one that hung (#2695). */
 async function expectMarks(page: Page, track: Track) {
   const read = () =>
     page.evaluate(() => (window as unknown as { marks(): Marks }).marks())
   let marks = await read()
-  await expect(async () => {
+  const readings: string[] = []
+  const agree = expect(async () => {
+    const began = Date.now()
     marks = await read()
+    readings.push(`${Date.now() - began} ms ${JSON.stringify(marks)}`)
     const away = marks.edge > 1 && marks.edge < MARK_SECONDS - 1
     const { clock } = marks
     expect({ away, ...marks }).toMatchObject({
@@ -377,6 +381,10 @@ async function expectMarks(page: Page, track: Track) {
       subtitle: clock,
     })
   }).toPass({ timeout: 10_000, intervals: [100] })
+  await agree.catch((error: unknown) => {
+    console.log(`marks on ${track}:\n${readings.join('\n')}`)
+    throw error
+  })
   return marks
 }
 
