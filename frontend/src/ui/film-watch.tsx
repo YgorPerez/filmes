@@ -14,6 +14,7 @@ import {
   type RecoveryAction,
 } from '@filmes/finder/playback-recovery'
 import {
+  acceptPlaybackTerms,
   useAudioMarkers,
   usePlayer,
   saveSubtitleAppearance,
@@ -25,6 +26,7 @@ import {
   type Torrent,
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
+import { PlaybackTerms } from './playback-terms'
 import { SuppliedMedia } from './supplied-media'
 import {
   HeldContinuation,
@@ -391,6 +393,18 @@ export function FilmPlayer({
       />
       <PhoneDownload {...props} />
       <ViewingOutcome player={player} viewing={viewing} playback={props} />
+      <PlaybackTerms
+        open={player.failure?.terms === true}
+        people={props.shared?.viewers ?? [{ person: props.person }]}
+        onAccept={(version, person) =>
+          acceptPlaybackTerms(props, version, person)
+        }
+        onAccepted={() => {
+          player.dismissFailure()
+          void player.play(0)
+        }}
+        onDecline={player.dismissFailure}
+      />
     </div>
   )
 }
@@ -471,6 +485,11 @@ function recoveryControl(
   )
 }
 
+/** The failure the play tells: the terms (#2611) are asked in their own
+ * dialog instead. */
+const toldFailure = ({ failure }: ReturnType<typeof usePlayer>) =>
+  failure?.terms ? undefined : failure
+
 function SourceActions({
   player,
   household,
@@ -479,7 +498,8 @@ function SourceActions({
   player: ReturnType<typeof usePlayer>
   household: string
 }) {
-  const { source, pending, failure } = player
+  const { source, pending } = player
+  const failure = toldFailure(player)
   if (failure?.position)
     return <PositionFailure player={player} message={failure.message} />
   const notice = failure && (

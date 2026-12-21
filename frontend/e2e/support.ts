@@ -7,7 +7,9 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import {
+  PLAYBACK_TERMS,
   history,
   makeEngine,
   personCreate,
@@ -25,6 +27,20 @@ export { expect, test }
 /** The fixture copy of the running test's file: its `config/`, `data/`
  * and database. */
 export const engineRoot = (): string => serverOf(test.info().file).engine
+
+/** The Casa let play (#2610), as an admin does on Operações: a new Casa
+ * starts without playback. The server's users.sqlite, the git store's. */
+export function letPlay(household: string) {
+  const db = new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'))
+  try {
+    db.prepare('INSERT OR IGNORE INTO household_playback VALUES (?, ?)').run(
+      household,
+      '2026-11-20',
+    )
+  } finally {
+    db.close()
+  }
+}
 
 /** Runs `task` on an engine over the file's fixture copy and gives its output; an
  * engine error fails the test. `vars` add to the engine's variables. */
@@ -167,10 +183,51 @@ export async function addOwner(name: string, email: string) {
  * makes admin on its own copy, and Vera (`vera@example.org`), who is not. */
 export async function loginAs(page: Page, email: string) {
   await page.goto('/entrar')
+  await googleLogin(page, email)
+  await expect(page).toHaveURL(/\/$/)
+}
+
+/** From `/entrar`, the stand-in Google as `email`, past the sign-up step. */
+export async function googleLogin(page: Page, email: string) {
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await pastSignUpStep(page)
+}
+
+/** Past the sign-up step (#2534) after the stand-in Google: on her first
+ * login on this copy the app asks it, every box is ticked and the Perfil
+ * is public (#2535), as the Perfis of the fixture are; after it, the login
+ * goes on to the page it was going to. */
+export async function pastSignUpStep(page: Page) {
+  const { origin } = serverOf(test.info().file)
+  await page.waitForURL(
+    (url) => url.origin === origin && !url.pathname.startsWith('/auth/'),
+  )
+  if (new URL(page.url()).pathname !== '/aceite') return
+  await page.getByLabel('Tenho 18 anos ou mais.').check()
+  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await page.getByRole('radio', { name: /^Perfil público/u }).check()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.waitForURL((url) => url.pathname !== '/aceite')
+  playbackTermsOf(null, PLAYBACK_TERMS.version)
+}
+
+/** The Conta of `person` (every Conta of the file's copy, with null) has
+ * accepted the Termos de reprodução of `version`, or none (#2611): the
+ * sign-up step accepts them for every Conta, so the fixture's play as before
+ * unless a test asks for the terms. */
+export function playbackTermsOf(person: string | null, version: number | null) {
+  const db = new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'))
+  try {
+    db.prepare(
+      `UPDATE accounts SET playback_terms_version = ?1,
+         playback_terms_on = CASE WHEN ?1 IS NULL THEN NULL ELSE '2026-11-20' END
+       WHERE ?2 IS NULL OR person = ?2`,
+    ).run(version, person)
+  } finally {
+    db.close()
+  }
 }
 
 /** A tab of the app shell (#987): Hoje, Explorar, Amigos or Você, at the

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CREDITS_PATH } from './feed'
+import { CREDITS_PATH } from '#/content/paths'
 import { OutsideShell } from './outside-shell'
 import { AppShell, type ShellOwner } from './shell'
 

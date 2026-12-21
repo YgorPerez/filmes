@@ -28,6 +28,8 @@ function setup() {
     login: async (account) => donos.get(account) ?? null,
     idBySubject: async () => null,
     idByEmail: async () => null,
+    consent: async () => null,
+    giveConsent: async () => false,
   }
   const auth = new Auth({
     origin: ORIGIN,

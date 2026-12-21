@@ -33,6 +33,10 @@ _Evitar_: usuário, admin
 Quem entra no site e no conector com o Google, identificada pelo `sub` do Google, não pelo e-mail. O cadastro é aberto: criar a Conta cria também a Pessoa dela, de quem ela é Dono (`self`). A Conta fica em `users.sqlite` ([ADR 0010](docs/adr/0010-user-data-in-sqlite-on-the-vps.md)).
 _Evitar_: usuário, login, perfil
 
+**Aceite** [consent, `giveConsent`; passo [step, `ConsentStep`]]:
+O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais, aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS`) e escolhe Perfil público ou privado (#2535). A Conta guarda o dia da declaração, a versão aceita, com o dia, e o dia da escolha. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
+_Evitar_: consentimento, termo de adesão
+
 **Acesso** [access, `PersonAccess`; papel [role: `self`, `keeper`]]:
 Quais Contas veem e editam uma Pessoa: `self` é a Conta que é ela, `keeper` uma Conta que cuida dela (quem a criou, como o Dono da Sessão de um convidado, ou um Dono de antes do cadastro aberto). Uma Sessão fica visível para quem tem Acesso ao Dono dela e para a Conta `self` de cada Presente (#516). Antes do cadastro aberto, o Acesso era o e-mail que um admin dava a uma Pessoa para ela ser Dono (`grantAccess`, `revokeAccess`, #166).
 _Evitar_: permissão, compartilhamento
@@ -125,7 +129,7 @@ Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Hist�
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:
-O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras. Nomeia o alvo [target] (`profile:beto`) e um motivo de uma lista fixa (spam, assédio, ódio, conteúdo sexual, spoiler, outro), com texto. Fica aberta até um admin a dispensar ou ocultar o alvo (#603).
+O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras. Nomeia o alvo [target] (`profile:beto`) e um motivo de uma lista fixa (spam, assédio, ódio, conteúdo sexual, spoiler, direito autoral, outro), com texto. Fica aberta até um admin a dispensar ou ocultar o alvo (#603).
 _Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
 
 **Bloqueio** [block, `block`]:
@@ -135,6 +139,16 @@ _Evitar_: silenciar, veto (é sobre filmes)
 **Oculto** [hidden, `hidden`]:
 O que um admin tirou de vista depois de uma Denúncia ou por conta própria, um item ou o Perfil inteiro, com quem, quando e por quê. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins. O Perfil Oculto leva junto todos os itens dela (#603).
 _Evitar_: apagado, removido
+
+**Termos de uso** [terms, `TERMS`]:
+As regras de quem usa o Finder, na página `/termos`, aberta sem login. Cada versão tem um número e a data em que passa a valer (`TERMS` em `packages/engine/src/people/terms.ts`, que `frontend/src/content/terms.ts` reexporta), para o aceite guardar qual versão a Pessoa aceitou (#2533).
+
+**Reprodução liberada** [playback enabled, `household_playback`; a regra, `playbackGate`]:
+A marca que um admin põe numa Casa, em Operações, para ela receber fontes de reprodução. Fica em `users.sqlite`, fora do documento da Casa, e só um admin a liga ou desliga. Casa sem ela não assiste, não baixa e não manda para a TV (#2610).
+_Evitar_: Casa ativa, reprodução habilitada
+
+**Termos de reprodução** [playback terms, `PLAYBACK_TERMS`]:
+O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa liberada: responde pelo que assiste e só reproduz o que tem direito de assistir. Cada perfil que assiste precisa do aceite, na Conta que responde por ele. A Conta guarda a versão aceita e o dia; uma versão nova pede outro aceite (#2611).
 
 ## Sessão
 

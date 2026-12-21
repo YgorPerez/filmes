@@ -158,6 +158,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // The Termos de uso and the privacy policy (#2532, #2533) share their layout: one chunk, off every
+                // other page, instead of a route chunk each and one for the layout.
+                {
+                  name: 'legal-pages',
+                  test: /\/(?:routes\/(?:termos|privacidade)\.tsx\?|ui\/(?:legal-page|terms|privacy-policy)\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 {
                   // Keep the steps reached through a guest link together.
                   name: 'guest-pages',
@@ -326,6 +334,13 @@ export default defineConfig({
       happyDOM: { settings: { device: { prefersReducedMotion: 'reduce' } } },
     },
     setupFiles: ['./vitest.setup.ts'],
+    // The public addons' addresses, which the deploy writes from its secrets
+    // (#2613): hosts that never resolve, so every test stubs the fetch.
+    env: {
+      FILMES_TORRENTIO_URL: 'https://torrentio.test/',
+      FILMES_BRAZUCA_URL: 'https://brazuca.test/',
+      FILMES_MEDIAFUSION_PUBLIC_URL: 'https://mediafusion.test/public/',
+    },
     // The manifest reads its colors from the tokens (`platform/pwa.ts`);
     // Vitest blanks every other stylesheet.
     css: { include: [/tokens\.css/u] },

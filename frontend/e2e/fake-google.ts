@@ -252,7 +252,9 @@ function serveClip(
  * 880 Hz and a German commentary at 1320 Hz; the reversed file has German at
  * 880 Hz first and English at 440 Hz second. dolby-tracks.mkv runs 45 s:
  * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
- * commentary at 1320 Hz, which this Chrome cannot play as they are. */
+ * commentary at 1320 Hz, which this Chrome cannot play as they are.
+ * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
+ * German AAC. */
 const CLIPS = new Set([
   '/fixture.webm',
   '/fixture-96.webm',
@@ -261,6 +263,7 @@ const CLIPS = new Set([
   '/audio-tracks.mkv',
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',
+  '/sustained.mkv',
 ])
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
