@@ -382,7 +382,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
                     "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "amigos", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
-                    "sessoes", "sessao-ler", "sessao-votar", "sessao-editar", "hoje" ->
+                    "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }

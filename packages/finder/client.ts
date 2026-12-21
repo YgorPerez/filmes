@@ -1,5 +1,10 @@
 import { personalClient } from './personal.ts'
-import { statsOf } from './personal-stats.ts'
+import {
+  reviewOf,
+  householdStatsOf,
+  type ReviewTarget,
+  statsOf,
+} from './personal-stats.ts'
 import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
@@ -140,6 +145,7 @@ type Request = (
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
+    | 'sessao-contar'
     | 'sessao-editar'
     | 'sessao-votar'
     | 'hoje'
@@ -466,6 +472,35 @@ export function finderClient(request: Request) {
     friends(person: string) {
       return personalClient((_, body) => request('amigos', { ...body, person }))
     },
+    async socialReview(this: void, person: string, target: ReviewTarget) {
+      return reviewOf(
+        await request('estatisticas', {
+          person,
+          people: ['person' in target ? target.person : person],
+          year: target.year,
+          review: true,
+          ...('household' in target && { household: target.household }),
+        }),
+        target,
+      )
+    },
+    async socialHouseholdStats(
+      this: void,
+      person: string,
+      household: string,
+      year: number | null,
+    ) {
+      return householdStatsOf(
+        await request('estatisticas', {
+          person,
+          people: [person],
+          household,
+          year,
+        }),
+        household,
+        year,
+      )
+    },
     async socialStats(
       this: void,
       person: string,
@@ -539,10 +574,12 @@ export function finderClient(request: Request) {
       })) as ShelfData
       return { title: 'Para você', films, ...(session && { session }) }
     },
-    /** The Casa's open Sessões, the latest first (#2156). */
+    /** Recent open and told Sessões of the Casa. */
     async sessions(this: void) {
-      const { sessions } = (await request('sessoes', {})) as {
-        sessions: { id: string; date: string }[]
+      const { sessions } = (await request('sessoes', {
+        includeTold: true,
+      })) as {
+        sessions: { id: string; date: string; told?: boolean; film?: string }[]
       }
       return sessions
     },
@@ -562,6 +599,9 @@ export function finderClient(request: Request) {
         ...(person && { person }),
       })) as SessionView | { same: true }
       return 'same' in read ? null : read
+    },
+    async tell(person: string, body: object) {
+      return request('sessao-contar', { ...body, person })
     },
     async editBillboard(
       person: string,
@@ -707,6 +747,7 @@ export function finderClient(request: Request) {
 }
 
 export type PhonePlayback = {
+  completed?: boolean
   episodeId?: string
   film: string
   person: string

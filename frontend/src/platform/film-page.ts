@@ -32,6 +32,7 @@ import {
   billboard,
   readRequest,
   type Billboard,
+  listSessions,
   sessionDeletion,
   readSession,
   sharedTurnOf,
@@ -385,29 +386,50 @@ async function showPlayback(
   return { episodePlayback }
 }
 
-async function filmPlayback(
+async function responseSession(run: Engine['run'], id: string, viewer: string) {
+  const sessions = await run(listSessions, { owner: viewer })
+  if (sessions.exitCode !== 0) return
+  return sessions.output.sessions.find(
+    (s) =>
+      s.open &&
+      s.tonight === id &&
+      Array.isArray(s.attendees) &&
+      s.attendees.includes(viewer),
+  )
+}
+
+async function filmHousehold(
   run: Engine['run'],
   id: string,
   viewer: string,
-  { members, saved, profile }: PlaybackContext,
+  { members, saved }: PlaybackContext,
 ) {
   const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
-  const household = house?.household ?? addon
+  return house?.household ?? addon
+}
+
+async function filmPlayback(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+  context: PlaybackContext,
+) {
+  const household = await filmHousehold(run, id, viewer, context)
+  if (!household) return { playbackPosition: undefined }
+  const { saved, profile } = context
+  const active = await responseSession(run, id, viewer)
   return {
-    playbackPosition: household
-      ? {
-          household,
-          // Removed from Continuar assistindo, it plays from the start.
-          position:
-            saved?.household === household && !saved.dismissed
-              ? saved.position
-              : 0,
-          profile,
-        }
-      : undefined,
+    playbackPosition: {
+      household,
+      ...(active && { responseSession: active.id }),
+      // Removed from Continuar assistindo, it plays from the start.
+      position:
+        saved?.household === household && !saved.dismissed ? saved.position : 0,
+      profile,
+    },
   }
 }
 

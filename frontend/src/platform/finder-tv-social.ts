@@ -1,5 +1,10 @@
-import { readPersonalStats, personalStatsOf } from './finder-personal-stats'
 import { randomBytes } from 'node:crypto'
+import {
+  readHouseholdPeriod,
+  readReview,
+  readPersonalStats,
+  personalStatsOf,
+} from './finder-personal-stats'
 import {
   resolvePerson,
   personStats,
@@ -52,7 +57,9 @@ async function unlockedProfiles(
   token: string,
   person: unknown,
   people: string[],
-): Promise<{ person: string; unlocked: Set<string> } | Response> {
+): Promise<
+  { person: string; unlocked: Set<string>; household: string } | Response
+> {
   const access = await engine.run(tvProfiles(token))
   if (access.exitCode !== 0) return json({ error: 'unauthorized' }, 401)
   const unlocked = new Set(
@@ -65,7 +72,7 @@ async function unlockedProfiles(
   )
     return new Response(null, { status: 403 })
 
-  return { person, unlocked }
+  return { person, unlocked, household: access.output.household }
 }
 
 async function profileEngine(
@@ -86,22 +93,31 @@ async function profileEngine(
   }
 }
 
+const onlySelf = (selected: string[], person: string) =>
+  selected.length === 1 && selected[0] === person
+
 async function ownStats(
   engine: Engine,
   person: string,
   name: string,
   selected: string[],
   year: number | null,
+  review: boolean,
 ) {
   // A profile without a Conta can read only its own history.
-  if (selected.length !== 1 || selected[0] !== person)
-    return new Response(null, { status: 403 })
+  if (!onlySelf(selected, person)) return new Response(null, { status: 403 })
+  if (review && year !== null)
+    return periodReply(await readReview(engine, null, person, year, name))
   const result = await engine.run(
     personStats({ person, period: year === null ? 'all' : { year } }),
     { owner: person },
   )
   return result.exitCode === 0
-    ? json({ ...personalStatsOf(result.output, year), name })
+    ? json({
+        ...personalStatsOf(result.output, year),
+        name,
+        selected: [person],
+      })
     : json({ error: 'unavailable' }, 503)
 }
 
@@ -119,6 +135,36 @@ function validYear(year: unknown): year is number | null {
   )
 }
 
+function validPeriod(year: unknown, review: unknown): year is number | null {
+  return (
+    validYear(year) && typeof review === 'boolean' && (!review || year !== null)
+  )
+}
+
+async function pairedPeriod(
+  scoped: Engine | null,
+  access: { person: string; household: string },
+  selected: string[],
+  household: unknown,
+  year: number | null,
+  review: boolean,
+) {
+  if (
+    !scoped ||
+    household !== access.household ||
+    !onlySelf(selected, access.person)
+  )
+    return new Response(null, { status: 403 })
+  return periodReply(
+    await readHouseholdPeriod(scoped, access.person, household, year, review),
+  )
+}
+
+function periodReply(stats: object | 'unknown' | null) {
+  if (stats === 'unknown') return new Response(null, { status: 403 })
+  return stats ? json(stats) : json({ error: 'unavailable' }, 503)
+}
+
 const answer = viewRefusal
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
@@ -129,9 +175,10 @@ export const TV_SOCIAL: Readonly<
   estatisticas: async (
     engine,
     token,
-    { person: active, people, year = null },
+    { person: active, people, year = null, review: annual = false, household },
   ) => {
-    if (!validSelection(people) || !validYear(year))
+    const review = annual === true
+    if (!validSelection(people) || !validPeriod(year, annual))
       return json({ error: 'invalid_request' }, 400)
     const access = await unlockedProfiles(engine, token, active, people)
     if (access instanceof Response) return access
@@ -141,6 +188,8 @@ export const TV_SOCIAL: Readonly<
     if (viewer.exitCode !== 0 || viewer.output.slug !== person)
       return new Response(null, { status: 403 })
     const scoped = await profileEngine(engine, person, viewer.output.email)
+    if (household !== undefined)
+      return pairedPeriod(scoped, access, selected, household, year, review)
     if (scoped) {
       const stats = await readPersonalStats(
         scoped,
@@ -148,11 +197,12 @@ export const TV_SOCIAL: Readonly<
         year,
         selected.join(','),
         unlocked,
+        review,
+        access.household,
       )
-      if (stats === 'unknown') return new Response(null, { status: 403 })
-      return stats ? json(stats) : json({ error: 'unavailable' }, 503)
+      return periodReply(stats)
     }
-    return ownStats(engine, person, viewer.output.name, selected, year)
+    return ownStats(engine, person, viewer.output.name, selected, year, review)
   },
 
   perfil: async (engine, token, { person, personal }) => {
@@ -191,6 +241,23 @@ async function friends(
 ) {
   const shown = await shownProfile(engine, token, person)
   if (typeof shown !== 'string') return shown
+  const caller = await friendsCaller(engine, shown)
+  if (caller instanceof Response) return caller
+  const as = asHolder(engine, caller)
+  if (op === 'agir' && (path === 'seguir' || path === 'bloquear'))
+    return runSocialAction(path, body, as, caller.owner)
+  if (
+    op !== 'ler' ||
+    typeof path !== 'string' ||
+    !Object.hasOwn(SOCIAL_READERS, path)
+  )
+    return invalid()
+  const url = friendsUrl(query)
+  if (!url) return invalid()
+  return SOCIAL_READERS[path as keyof typeof SOCIAL_READERS](url, as, caller)
+}
+
+async function friendsCaller(engine: Engine, shown: string) {
   // Never borrow the pairing owner or a keeper for an accountless profile.
   const login = await engine.run(personByLoginSlug(shown))
   if (login.exitCode !== 0) return unavailable()
@@ -203,28 +270,21 @@ async function friends(
   if (self.exitCode !== 0) return unavailable()
   if (self.output?.person !== shown) return denied()
   cursorKey ??= randomBytes(32)
-  const caller = {
+  return {
     account,
     owner: self.output,
     ...cursorsOf(cursorKey, account),
   }
-  const as = asHolder(engine, caller)
-  if (op === 'agir' && (path === 'seguir' || path === 'bloquear'))
-    return runSocialAction(path, body, as, caller.owner)
-  if (
-    op !== 'ler' ||
-    typeof path !== 'string' ||
-    !Object.hasOwn(SOCIAL_READERS, path)
-  )
-    return invalid()
+}
+
+function friendsUrl(query: unknown) {
   const url = new URL('https://finder.invalid/')
   if (query !== undefined) {
-    if (!query || typeof query !== 'object' || Array.isArray(query))
-      return invalid()
+    if (!query || typeof query !== 'object' || Array.isArray(query)) return null
     for (const [key, value] of Object.entries(query)) {
-      if (typeof value !== 'string') return invalid()
+      if (typeof value !== 'string') return null
       url.searchParams.set(key, value)
     }
   }
-  return SOCIAL_READERS[path as keyof typeof SOCIAL_READERS](url, as, caller)
+  return url
 }
