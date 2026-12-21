@@ -4501,3 +4501,171 @@ test('inspect advertised audio files and try just one before searching the other
   await expect(audio.getByRole('button', { name: /Bloqueada/ })).toHaveCount(6)
   expect(attempts).toEqual([7, 2, 3, 4, 5, 6])
 })
+
+/** Links of her own (#2569), served by the clip server under an https name
+ * the page cannot tell apart: `cors` says whether the page may read them,
+ * `ranges` whether they answer a byte range. */
+async function suppliedLinks(page: Page) {
+  const served: string[] = []
+  await page.route('https://media.example/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    served.push(url.pathname)
+    const cors = !url.pathname.startsWith('/sem-cors')
+    const corsHeaders: Record<string, string> = cors
+      ? {
+          'access-control-allow-origin': '*',
+          'access-control-allow-headers': 'range',
+          'access-control-expose-headers': 'content-range',
+        }
+      : // Playwright allows a fulfilled response without the header.
+        { 'access-control-allow-origin': 'https://outro.example' }
+    if (request.method() === 'OPTIONS')
+      return route.fulfill({ status: 204, headers: corsHeaders })
+    if (url.pathname === '/expirado.webm')
+      return route.fulfill({ status: 404, headers: corsHeaders })
+    if (url.pathname === '/negado.webm')
+      return route.fulfill({ status: 403, headers: corsHeaders })
+    if (url.pathname === '/lento.webm') return
+    const clip = url.pathname.includes('96')
+      ? '/fixture-96.webm'
+      : '/fixture.webm'
+    const ranges = !url.pathname.startsWith('/inteiro')
+    const response = await route.fetch({
+      url: `http://localhost:${GOOGLE_PORT}${clip}`,
+      headers: ranges ? request.headers() : {},
+    })
+    await route.fulfill({
+      status: ranges ? response.status() : 200,
+      body: await response.body(),
+      headers: {
+        'content-type': 'video/webm',
+        ...(ranges
+          ? {
+              'accept-ranges': 'bytes',
+              'content-range': response.headers()['content-range'] ?? '',
+            }
+          : {}),
+        ...corsHeaders,
+      },
+    })
+  })
+  return served
+}
+
+test('a file of this device or an authorized link replaces the video only once it opens, and is never kept @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await isolateEpisodePosition(page)
+  const served = await suppliedLinks(page)
+  const leaked: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (
+      url.host !== 'media.example' &&
+      (request.url() + (request.postData() ?? '')).includes('media.example')
+    )
+      leaked.push(url.pathname)
+  })
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
+  if (!(await own.getByLabel('Link HTTPS do vídeo').isVisible()))
+    await page.getByText('Usar arquivo ou link próprio').click()
+  const link = own.getByLabel('Link HTTPS do vídeo')
+  const open = own.getByRole('button', { name: 'Abrir link' })
+  const attempt = async (path: string) => {
+    await link.fill('https://media.example' + path + '?token=SEGREDO')
+    await open.click()
+  }
+
+  // A link that is not https never leaves the page.
+  await link.fill('http://media.example/fixture-96.webm')
+  await open.click()
+  await expect(own.getByRole('alert')).toHaveText(/https/)
+
+  // Expired, denied and unreadable links say why, and the film keeps playing.
+  await attempt('/expirado.webm')
+  await expect(own.getByRole('alert')).toHaveText(/expirou/)
+  await snap(page, info, 'supplied-media-expired')
+  await expect(own.getByRole('alert')).not.toHaveText(/media\.example|SEGREDO/)
+  await attempt('/negado.webm')
+  await expect(own.getByRole('alert')).toHaveText(/recusou/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await expect(video).toHaveJSProperty('paused', false)
+
+  // Cancelling a slow link keeps the film.
+  await attempt('/lento.webm')
+  await own.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(own.getByRole('status')).toHaveText(/cancelada/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+
+  // A link that plays without letting the page read it says so (CORS).
+  await attempt('/sem-cors-96.webm')
+  await expect(own.getByRole('status')).toHaveText(/toca direto.*CORS/)
+  await snap(page, info, 'supplied-media-cors')
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+
+  // A server without ranges plays, but seeking may not work.
+  await attempt('/inteiro.webm')
+  await expect(own.getByRole('status')).toHaveText(/não aceita pedir um trecho/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+
+  // A link with ranges seeks.
+  await attempt('/fixture-96.webm')
+  await expect(own.getByRole('status')).toHaveText(/dá para avançar e voltar/)
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 30
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(30)
+
+  // A file the browser cannot open keeps the video, and canceling the picker
+  // changes nothing.
+  const file = own.getByLabel('Arquivo deste aparelho')
+  await file.setInputFiles({
+    name: 'quebrado.mkv',
+    mimeType: 'video/x-matroska',
+    buffer: Buffer.from('não é vídeo'),
+  })
+  await expect(own.getByRole('alert')).toHaveText(/não abre o formato/)
+  await file.setInputFiles([])
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+
+  // A file of this device plays.
+  await file.setInputFiles(new URL('./fixture.webm', import.meta.url).pathname)
+  await expect(own.getByRole('status')).toHaveText(/arquivo deste aparelho/)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+
+  // Nothing of her link reached the server or stayed in the browser.
+  expect(served.length).toBeGreaterThan(0)
+  expect(leaked).toEqual([])
+  const stored = await page.evaluate(() =>
+    JSON.stringify([
+      Object.entries(localStorage),
+      Object.entries(sessionStorage),
+    ]),
+  )
+  expect(stored).not.toContain('media.example')
+  expect(stored).not.toContain('blob:')
+
+  // Reopening plays the Finder's source again: neither the link nor the file
+  // survives the page.
+  await page.goto('/filme/tt9000102')
+  await reactHydrated(start)
+  const again = await startFilm(page, start)
+  await expect(again).toHaveAttribute('src', /fixture/)
+  await expect(again).not.toHaveAttribute('src', /^blob:|media\.example/)
+})

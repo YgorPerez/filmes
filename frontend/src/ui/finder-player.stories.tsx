@@ -28,6 +28,7 @@ const player = {
   selectedLanguage: undefined,
   audioResults: {},
   vlc: undefined,
+  supply: idle,
   endSearch: undefined,
   replacement: undefined,
   recovering: '',
