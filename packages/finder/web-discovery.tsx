@@ -285,6 +285,7 @@ export function homeLinks(selected: Selection) {
 }
 
 export type HomeProps = {
+  attendees?: readonly string[]
   rows: readonly HomeRow<HomeFilm>[]
   href: (id: string) => string
   heading: string
@@ -441,7 +442,13 @@ export function createWebDiscovery({
           </section>
         )}
         <Home
-          rows={homeRows({ shelves, unfinished, group })}
+          attendees={session ? viewers.map((v) => v.name) : undefined}
+          rows={homeRows({
+            shelves,
+            unfinished,
+            group,
+            chooser: viewers.find((v) => v.person === selected.chooser)?.name,
+          })}
           href={(id) => path + '&filme=' + id}
           heading={
             session ? 'Sugestões para ' + names : 'Prateleiras de ' + names

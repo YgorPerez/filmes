@@ -1,12 +1,14 @@
 import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
-  heroRow,
+  cardActions,
+  cardLabel,
+  homeFeature,
   trailerAutoplay,
   trailerEmbed,
+  type CardProgress,
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { cardActions, cardLabel, type CardProgress } from '@filmes/finder/home'
 import {
   useEffect,
   useRef,
@@ -82,11 +84,13 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
     '[data-home-row]',
   )
   if (!move || !from) return
-  const row = Number(from.dataset.homeRow) + move[0]
-  const column = Number(from.dataset.homeCol) + move[1]
-  const cells = [
+  const cellsOf = (row: number) => [
     ...home.querySelectorAll<HTMLElement>(`[data-home-row="${row}"]`),
   ]
+  const row = Number(from.dataset.homeRow)
+  const current = cellsOf(row)
+  const column = current.indexOf(from) + move[1]
+  const cells = move[0] ? cellsOf(row + move[0]) : current
   const target = move[0]
     ? cells[Math.min(column, cells.length - 1)]
     : cells[column]
@@ -167,7 +171,7 @@ function HeroActions({
   film: HomeFilm
   href: string
   trailer: boolean
-  ask: (asked: boolean) => void
+  ask?: (asked: boolean) => void
 }) {
   const action = heroAction(film)
   return (
@@ -176,17 +180,15 @@ function HeroActions({
         data-reload
         href={action.playsAtOnce ? href + '&continuar=sim' : href}
         data-home-row={-1}
-        data-home-col={0}
         className={buttonClass({ variant: 'primary', className: FOCUS })}
       >
         <InlineIcon name="play" />
         {action.label}
       </a>
-      {trailer && (
+      {trailer && ask && (
         <button
           type="button"
           data-home-row={-1}
-          data-home-col={1}
           onClick={() => ask(true)}
           className={buttonClass({ variant: 'secondary', className: FOCUS })}
         >
@@ -276,7 +278,6 @@ function FinderRow({
                 data-reload
                 href={play ? playback : details}
                 data-home-row={index}
-                data-home-col={column}
                 aria-label={
                   cardLabel(film) + (play ? ', continuar assistindo' : '')
                 }
@@ -390,13 +391,8 @@ export function FinderBarActions({
   )
 }
 
-export function FinderHome({
-  rows,
-  href,
-  heading,
-  empty,
-  trailerDevice,
-}: {
+type FinderHomeProps = {
+  attendees?: readonly string[]
   rows: readonly HomeRow<HomeFilm>[]
   href: (id: string) => string
   /** The page's name for a screen reader: whose home it is. */
@@ -404,9 +400,55 @@ export function FinderHome({
   /** What an empty home says. */
   empty: ReactNode
   trailerDevice?: TrailerDevice
-}) {
-  const lead = heroRow(rows)
-  const hero = lead?.films[0]
+}
+
+function HomeLead({
+  attendees,
+  rows,
+  href,
+  empty,
+  trailerDevice,
+}: Omit<FinderHomeProps, 'heading'>) {
+  const feature = homeFeature(rows, attendees)
+  const first = rows.find((row) => row.key === 'grupo')?.films[0]
+  return feature?.kind === 'session' ? (
+    <section
+      aria-labelledby="active-session"
+      className="mx-4 mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 sm:mx-8 lg:mx-12"
+    >
+      <h2 id="active-session" className="text-title-l">
+        {feature.title}
+      </h2>
+      <p className="text-body-m text-fg-2">{feature.attendees}</p>
+      {first ? (
+        <>
+          <p className="text-title-m">{first.title}</p>
+          <HeroActions film={first} href={href(first.id)} trailer={false} />
+        </>
+      ) : (
+        empty
+      )}
+    </section>
+  ) : feature ? (
+    <FinderHero
+      title={feature.title}
+      film={feature.film}
+      href={href(feature.film.id)}
+      trailerDevice={trailerDevice}
+    />
+  ) : (
+    <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
+  )
+}
+
+export function FinderHome({
+  attendees,
+  rows,
+  href,
+  heading,
+  empty,
+  trailerDevice,
+}: FinderHomeProps) {
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = home.current
@@ -420,16 +462,23 @@ export function FinderHome({
   return (
     <div ref={home} className="flex flex-col gap-6 pb-12">
       <h1 className="sr-only">{heading}</h1>
-      {lead && hero ? (
-        <FinderHero
-          title={lead.title}
-          film={hero}
-          href={href(hero.id)}
-          trailerDevice={trailerDevice}
-        />
-      ) : (
-        <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
-      )}
+      <HomeLead
+        attendees={attendees}
+        rows={rows}
+        href={href}
+        empty={empty}
+        trailerDevice={trailerDevice}
+      />
+      <div className="px-4 sm:px-8 lg:px-12">
+        <a
+          data-reload
+          href="/perfis"
+          data-home-row={-1}
+          className={buttonClass({ variant: 'secondary', className: FOCUS })}
+        >
+          Pedir filme
+        </a>
+      </div>
       <div className="flex flex-col gap-6">
         {rows.map((row, index) => (
           <FinderRow key={row.key} row={row} index={index} href={href} />

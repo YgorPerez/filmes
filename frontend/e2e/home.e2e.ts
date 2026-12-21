@@ -50,7 +50,7 @@ test('Para você on the home, and a tap opens the film', async ({
 }, info) => {
   await homeWithShelves(page)
 
-  const forYou = page.getByRole('region', { name: 'Para você' })
+  const forYou = page.getByRole('region', { name: 'Para você', exact: true })
   await expect(forYou).toBeVisible()
   await snap(page, info, 'home-shelves')
   // The shelves scroll inside their row; the page never pans sideways
@@ -65,6 +65,12 @@ test('Para você on the home, and a tap opens the film', async ({
   await expect(first.getByRole('heading', { level: 3 })).toBeVisible()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
+  await expect(
+    page.getByRole('link', { name: 'Ver recomendação' }),
+  ).toHaveAttribute('href', href!)
+  await expect(
+    page.getByRole('link', { name: 'Pedir filme', exact: true }),
+  ).toBeVisible()
   await first.click()
   await expect(page).toHaveURL(new RegExp(`${href}$`))
 })
@@ -145,7 +151,7 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   // arrows opens every film of it, in her taste order.
   await homeWithShelves(page)
 
-  const forYou = page.getByRole('region', { name: 'Para você' })
+  const forYou = page.getByRole('region', { name: 'Para você', exact: true })
   await forYou
     .getByRole('link', { name: 'Ver todos de Para você' })
     .first()
@@ -185,7 +191,7 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
   test.skip(info.project.name === 'mobile', 'a finger drags the row')
   await homeWithShelves(page)
 
-  const forYou = page.getByRole('region', { name: 'Para você' })
+  const forYou = page.getByRole('region', { name: 'Para você', exact: true })
   const next = forYou.getByRole('button', { name: 'Próximos' })
   await expect(next).toBeEnabled()
   const cards = forYou.locator('a[href^="/filme/"]')
@@ -213,7 +219,7 @@ test('the first keyboard action pages the home shelf without a mouse', async ({
 }, info) => {
   test.skip(info.project.name === 'mobile', 'a finger scrolls the native list')
   await homeWithShelves(page)
-  const shelf = page.getByRole('region', { name: 'Para você' })
+  const shelf = page.getByRole('region', { name: 'Para você', exact: true })
   const previous = shelf.getByRole('button', { name: 'Anteriores' })
   await expect(previous).toBeDisabled()
   const first = shelf.locator('a[href^="/filme/"]').first()

@@ -27,7 +27,13 @@ import {
   yamlToJson,
 } from '../data/yaml.ts'
 import { connectionCache } from '../sqlite/pool.ts'
-import { AccountAccess, type Access, Owner } from '../runtime/Run.ts'
+import {
+  AccountAccess,
+  type Access,
+  Owner,
+  requestToday,
+  type Run,
+} from '../runtime/Run.ts'
 import {
   Environment,
   type EngineError,
@@ -52,6 +58,7 @@ import {
   type SetupStep,
   SKIPS_TO_DROP,
   CHILD_AGE_MAX,
+  childAgeOn,
   type Adjustment,
   type OpenQuestion,
   type Profile,
@@ -786,6 +793,27 @@ export const readPersonBySlug = (
   Effect.flatMap(DataStore, (store) =>
     Effect.andThen(store.ready, readPerson(personFile(slug))),
   )
+
+/** Her age today, as `childAgeOn`. */
+export const childAgeOf = (
+  person: Person,
+): Effect.Effect<number | null, never, Run> =>
+  Effect.map(requestToday, (today) => childAgeOn(person.birthYear, today))
+
+/** The youngest child among `slugs` (the Presentes), with her name; null
+ * with none. On a tie, the first. */
+export const youngestChild = (slugs: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    let youngest: { readonly age: number; readonly name: string } | null = null
+    for (const slug of slugs) {
+      const person = yield* readPersonBySlug(slug)
+      if (person.owner) continue
+      const age = yield* childAgeOf(person)
+      if (age !== null && (youngest === null || age < youngest.age))
+        youngest = { age, name: person.name }
+    }
+    return youngest
+  })
 
 function encodeQuestion(q: Person['openQuestions'][number]) {
   const { text, subject, label, date, skips } = q

@@ -144,6 +144,11 @@ test('the same viewer can browse the home, full shelf and paired device at zero,
       invite: boolean
       shelves: { title: string; films: { id: string }[] }[]
     }
+    expect(
+      home.shelves.map((row) => [row.title, row.films.map((f) => f.id)]),
+    ).toEqual(
+      device.shelves.map((row) => [row.title, row.films.map((f) => f.id)]),
+    )
     expect(device.invite).toBe(!count)
     expect(device.shelves[0]?.title).toBe(title)
     expect(device.shelves[0]?.films.map((f) => f.id)).toEqual(ids)

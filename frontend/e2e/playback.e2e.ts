@@ -1111,7 +1111,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
     ),
   )
   await loginAsBruno(page)
-  const shelf = page.getByRole('region', { name: 'Para você' })
+  const shelf = page.getByRole('region', { name: 'Para você', exact: true })
   const link = shelf.locator('a[href^="/filme/"]').first()
   await expect(link).toHaveAttribute('href', /^\/filme\/tt\d+$/)
   const href = await link.getAttribute('href')

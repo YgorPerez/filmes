@@ -44,13 +44,19 @@ function rank(slug: string | undefined) {
   return at < 0 ? ORDER.indexOf('*') : at
 }
 
+export function orderedShelves<S extends { slug?: string }>(
+  shelves: readonly S[],
+) {
+  return [...shelves].sort((a, b) => rank(a.slug) - rank(b.slug))
+}
+
 export const START_TASTE = {
   title: 'Para começar',
   text: 'Abra um filme que já viu e dê uma nota para ajudar o Finder a conhecer seu gosto.',
   dismiss: 'Agora não',
 }
 
-export const GROUP_TITLE = 'Para você'
+export const GROUP_TITLE = 'Para vocês'
 export const CONTINUE_TITLE = 'Continuar assistindo'
 
 export function withProgress<F extends { id: string }>(
@@ -78,24 +84,28 @@ export function homeRows<F extends { id: string } & CardProgress>({
   shelves,
   unfinished = [],
   group,
+  chooser,
 }: {
   shelves: readonly HomeShelf<F>[]
   unfinished?: readonly F[]
+  chooser?: string
   group?: readonly F[]
 }): HomeRow<F>[] {
   // Array#sort is stable: rows of one rank keep the server's order.
-  const sorted = [...shelves].sort((a, b) => rank(a.slug) - rank(b.slug))
+  const sorted = orderedShelves(shelves)
   const own = sorted.filter((shelf) => !group || shelf.slug !== 'para-voce')
+  const personal = (title: string) =>
+    group && chooser ? title + ' · ' + chooser : title
   const rows: HomeRow<F>[] = [
     {
       key: 'continuar',
-      title: CONTINUE_TITLE,
+      title: personal(CONTINUE_TITLE),
       films: unfinished.filter((f) => cardInfo(f).continuing),
     },
     ...(group ? [{ key: 'grupo', title: GROUP_TITLE, films: group }] : []),
     ...own.map((shelf, index) => ({
       key: shelf.slug ?? 'row-' + index,
-      title: shelf.title,
+      title: personal(shelf.title),
       films: shelf.films,
     })),
   ]
@@ -118,6 +128,26 @@ export function heroRow<F>(rows: readonly HomeRow<F>[]) {
 
 export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
   return heroRow(rows)?.films[0]
+}
+
+export function homeFeature<F>(
+  rows: readonly HomeRow<F>[],
+  attendees?: readonly string[],
+) {
+  if (attendees?.length)
+    return {
+      kind: 'session' as const,
+      title: 'Sessão em andamento',
+      attendees:
+        attendees.length === 1
+          ? attendees[0]!
+          : attendees.slice(0, -1).join(', ') + ' e ' + attendees.at(-1),
+      action: 'Continuar sessão',
+    }
+  const lead = heroRow(rows)
+  const film = lead?.films[0]
+  if (lead && film)
+    return { kind: 'recommendation' as const, title: lead.title, film }
 }
 
 export type TrailerDevice = {

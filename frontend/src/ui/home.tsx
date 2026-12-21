@@ -25,6 +25,7 @@ import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { HOME, SHELVES, hasNotas, isFirstVisit } from './session-actions'
 
 import { Icon as DsIcon } from './ds/icons'
+import { RowCover } from './row-cover'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
@@ -34,7 +35,12 @@ import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
 import type { HomeFilm } from './ds/finder-home'
-import { cardLabel, homeRows } from '@filmes/finder/home'
+import {
+  cardLabel,
+  homeFeature,
+  homeRows,
+  orderedShelves,
+} from '@filmes/finder/home'
 
 import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from './social-labels'
@@ -80,7 +86,7 @@ const Guide = import.meta.env.SSR
 /** The page's title, what a request gives back, and "Pedir filme", the
  * one velvet button, full width under the thumb, the one way in: the
  * Dica's link went with the step-by-step flow (#1480). With tonight's Sessão above (#1417), the velvet is its way
- * back, and this one is an outline "Pedir outra lista". */
+ * back, and this one is an outline. */
 function Ask({ another = false }: { another?: boolean }) {
   const { ask } = HOME
   return (
@@ -101,7 +107,7 @@ function Ask({ another = false }: { another?: boolean }) {
         })}
       >
         <DsIcon name="plus" size={20} />
-        {another ? HOME.requestAnother : HOME.request}
+        {HOME.request}
       </AppLink>
     </section>
   )
@@ -188,9 +194,8 @@ function TonightSession({
 // The Prateleiras (#654): one titled row of poster cards per shelf of the engine (#653), each card a link to the
 // film's page (#472). A row scrolls sideways (a swipe, the wheel, or Tab through its links); it holds the 12 films
 // the engine gives, never more. Redrawn on the design system's shelf row in #992. Each card says her Nota prevista,
-// when there is one, and a row opens on films no row above it showed (#1228): the engine ranks each shelf on its own,
-// so "Da sua lista" could open on the films "Para você" opens on, and the page moves those to the end of the later
-// row. Every viewer gets the same loading, empty and retry states.
+// when there is one. Only the visitor catalog staggers repeated titles (#1228). Signed-in rows follow the Finder,
+// preserving each shelf's order. Every viewer gets the same loading, empty and retry states.
 //
 // Each shelf keeps up to 100 films (#1479): a row whose shelf has more than its first page has "Ver todos" beside its
 // arrows, to the shelf's own page. Near its end the row brings 12 more by itself (`load`), up to `ROW_MAX`, and then
@@ -246,7 +251,10 @@ export function Shelves({
         </AppLink>
       </div>
     )
-  const rows = staggerOpenings(populated)
+  const visitor = populated.some(
+    (row) => row.key === 'cinema' || row.key === 'genre',
+  )
+  const rows = visitor ? staggerOpenings(populated) : orderedShelves(populated)
   return (
     <div className="flex flex-col gap-8 font-ui text-fg">
       {rows.map((shelf, n) => (
@@ -526,7 +534,6 @@ function FirstVisit({
 }) {
   return (
     <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-      <HomeStaleSessions home={home} />
       <Suspense fallback={null}>
         <Guide
           setup={setup}
@@ -536,6 +543,7 @@ function FirstVisit({
         />
       </Suspense>
       {children}
+      <HomeStaleSessions home={home} />
     </main>
   )
 }
@@ -655,57 +663,97 @@ const PENDING_FEEDBACK = {
   hint: 'Sessões que esperam o Como foi',
 }
 
-/** The home page, for the Dono who is logged in. `shelves` come later
- * than the rest, or with it when the server waited for them; without
- * them, no row. */
-export function Home({
+function Recommendation({
+  shelves,
+}: {
+  shelves: NonNullable<HomeProps['shelves']>
+}) {
+  const resolved = shelves instanceof Promise ? use(shelves) : shelves
+  const feature = homeFeature(homeRows(resolved))
+  if (feature?.kind !== 'recommendation') return null
+  const { film, title } = feature
+  return (
+    <section
+      aria-labelledby="recommended-title"
+      className="flex items-center gap-4 rounded-md bg-raised p-4"
+    >
+      <RowCover src={film.poster ?? null} large />
+      <div className="flex min-w-0 flex-col items-start gap-2">
+        <p className="text-overline text-brand-ink">{title}</p>
+        <h2 className="text-title-l" id="recommended-title">
+          {film.title}
+        </h2>
+        <AppLink
+          href={titlePath(film.id, film.kind ?? 'film')}
+          className={buttonClass({ variant: 'primary' })}
+        >
+          Ver recomendação
+        </AppLink>
+      </div>
+    </section>
+  )
+}
+
+function HomeCatalog({
   fractions = {},
-  home,
   shelves,
   loadShelf,
   shows = null,
   unfinished,
   showDone,
-  name,
-  toTell,
 }: HomeProps) {
+  return (
+    <>
+      <ContinueWatching unfinished={unfinished} />
+      <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
+      {shelves && (
+        <PlaybackFractions value={fractions}>
+          <HomeShelvesRows shelves={shelves} load={loadShelf} />
+        </PlaybackFractions>
+      )}
+    </>
+  )
+}
+
+/** The home page, for the Dono who is logged in. `shelves` come later
+ * than the rest, or with it when the server waited for them; without
+ * them, no row. */
+export function Home(props: HomeProps) {
+  const { home, shelves, name, toTell } = props
   const setup = home.setup
-  const continuing = <ContinueWatching unfinished={unfinished} />
-  const showRow = (
-    <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
+  const recommendation = shelves && (
+    <Suspense fallback={null}>
+      <Recommendation shelves={shelves} />
+    </Suspense>
   )
-  const catalog = shelves && (
-    <PlaybackFractions value={fractions}>
-      <HomeShelvesRows shelves={shelves} load={loadShelf} />
-    </PlaybackFractions>
-  )
+  const catalog = <HomeCatalog {...props} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
     return (
       <FirstVisit home={home} setup={setup} name={name}>
-        {continuing}
+        {recommendation}
+        <Ask />
         {catalog}
-        {showRow}
       </FirstVisit>
     )
   const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
     <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-      <HomeStaleSessions home={home} />
-      {tonight && (
+      {tonight ? (
         <TonightSession
           session={tonight.session}
           person={home.person}
           today={tonight.today}
         />
+      ) : (
+        recommendation
       )}
       <Ask another={tonight !== null} />
-      {continuing}
       {catalog}
+      <HomeStaleSessions home={home} />
       {/* Tonight's card above already shows it (#1417). */}
       {!tonight && <LatestOrNone home={home} />}
-      {showRow}
       <News />
       <HomeInstallInvite />
       {toTell && told && (

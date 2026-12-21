@@ -17,13 +17,14 @@ import { useViewport } from './viewport-root'
 
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
+import type { SessionListed } from './personal'
 import type { ShelfData } from './client'
 import {
   cardActions,
   cardInfo,
   cardLabel,
   homeLink,
-  heroRow,
+  homeFeature,
   homeRows,
   focusRow,
   START_TASTE,
@@ -644,6 +645,10 @@ export function CardMenu({
 }
 
 export function Catalog({
+  personalSessions,
+  chooser,
+  attendees,
+  openSession,
   dismissInvitation,
   recovery,
   retry,
@@ -655,6 +660,10 @@ export function Catalog({
   resume,
   menu,
 }: {
+  personalSessions?: () => Promise<SessionListed[]>
+  attendees: string[]
+  openSession: (id: string) => void
+  chooser: string
   dismissInvitation?: () => void
   recovery?: 'pending' | 'failed'
   retry?: () => void
@@ -685,6 +694,7 @@ export function Catalog({
           shelves: shelf.home.shelves,
           unfinished: continuing,
           group: shelf.home.group,
+          chooser,
         })
       : homeRows({
           shelves: [
@@ -698,9 +708,26 @@ export function Catalog({
           ],
           unfinished: continuing,
         })
-  }, [shelf])
-  const lead = heroRow(rows)
-  const hero = lead?.films[0]
+  }, [shelf, chooser])
+  const [personal, setPersonal] = useState<SessionListed>()
+  useEffect(() => {
+    let current = true
+    if (personalSessions)
+      void personalSessions()
+        .then((sessions) => {
+          if (current) setPersonal(sessions.find((s) => s.active))
+        })
+        .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [personalSessions])
+  const own = personalSessions ? personal : undefined
+  const session = shelf.session ?? own?.id
+  const feature = homeFeature(rows, shelf.session ? attendees : own?.active)
+  const active = feature?.kind === 'session' ? feature : undefined
+  const request = menu.find((item) => item.id === 'sessions')
+  const hero = feature?.kind === 'recommendation' ? feature.film : undefined
   const initial = focusRow(rows, selected, selectedRow)
   const start =
     initial?.films.find((f) => f.id === selected) ?? initial?.films[0]
@@ -720,7 +747,7 @@ export function Catalog({
     })
     return () => sub.remove()
   }, [tv, rows])
-  const current = preview ?? start
+  const current = preview ?? hero ?? start
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: canvas }}>
       {tv && (
@@ -756,8 +783,10 @@ export function Catalog({
           paddingTop: tv ? 22 : 0,
         }}
       >
-        {tv && current && <Preview key={current.id} film={current} />}
-        {!current && (
+        {tv && (!active || preview) && current && (
+          <Preview key={current.id} film={current} />
+        )}
+        {!current && !active && (
           <View style={{ padding: 20, gap: 10 }}>
             <Text accessibilityRole="header" className={heading}>
               {recovery === 'pending'
@@ -784,6 +813,23 @@ export function Catalog({
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
         >
+          {active && session && (
+            <View className="mx-4 gap-2 rounded-md bg-raised p-4">
+              <Text accessibilityRole="header" className={heading}>
+                {active.title}
+              </Text>
+              <Text className={body}>{active.attendees}</Text>
+              <Pressable
+                accessibilityRole="button"
+                hasTVPreferredFocus={tv && !selected}
+                onFocus={() => show(undefined)}
+                onPress={() => openSession(session)}
+                className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-brand px-4 focus:border-fg"
+              >
+                <Text className={ink}>{active.action}</Text>
+              </Pressable>
+            </View>
+          )}
           {dismissInvitation && (
             <View className="gap-2 rounded-md bg-raised p-4">
               <Text accessibilityRole="header" className={heading}>
@@ -799,13 +845,22 @@ export function Catalog({
               </Pressable>
             </View>
           )}
-          {!tv && lead && hero && (
+          {!tv && feature && hero && (
             <Hero
-              title={lead.title}
+              title={feature.title}
               film={hero}
               open={() => select(hero)}
               resume={() => resume(hero)}
             />
+          )}
+          {request && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={request.go}
+              className="mx-4 min-h-12 justify-center rounded-md border-[3px] border-transparent bg-raised px-4 focus:border-fg"
+            >
+              <Text className={ink}>Pedir filme</Text>
+            </Pressable>
           )}
           {rows.map((row, index) => {
             return (
@@ -855,7 +910,11 @@ export function Catalog({
                         accessibilityLabel={cardLabel(item)}
                         focusable
                         hasTVPreferredFocus={
-                          tv && row === initial && item === start && !preview
+                          tv &&
+                          (!active || !!selected) &&
+                          row === initial &&
+                          item === start &&
+                          !preview
                         }
                         onFocus={(event) => {
                           last.current = event.currentTarget

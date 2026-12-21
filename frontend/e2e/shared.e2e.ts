@@ -85,6 +85,14 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
   await expect(page.locator('ol').getByRole('listitem').first()).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Sessão em andamento' }),
+  ).toContainText('Bruno e Iara')
+  await expect(page.getByRole('region', { name: 'Para vocês' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveAttribute(
+    'href',
+    '/perfis',
+  )
   await snap(page, info, 'recommendations')
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
@@ -712,13 +720,17 @@ test('changing who chooses keeps the child and edits only the active progress', 
   await expect(choose).toHaveAttribute('aria-pressed', 'true')
   await snap(page, info, 'chooser')
   await page.getByRole('button', { name: 'Continuar com 3 pessoas' }).click()
-  const row = page.getByRole('region', { name: 'Continuar assistindo' })
+  const row = page.getByRole('region', { name: 'Continuar assistindo · Iara' })
   await expect(row).toBeVisible()
   await page.reload()
   await expect(
     row.getByRole('link', { name: /^O Farol de Areia.*visto 44%/ }),
   ).toBeVisible()
   await expect(row.getByText('Fronteira')).toHaveCount(0)
+  await expect(
+    page.getByRole('region', { name: 'Sessão em andamento' }),
+  ).toContainText('Iara')
+  await snap(page, info, 'group-active')
   const menu = row.getByRole('button', { name: 'Opções: O Farol de Areia' })
   await reactHydrated(menu)
   if (info.project.name === 'mobile') await menu.tap()
@@ -746,10 +758,13 @@ test('changing who chooses keeps the child and edits only the active progress', 
   await expect(choose).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Quem escolhe · Bruno' }).click()
   await page.getByRole('button', { name: 'Continuar com 3 pessoas' }).click()
+  const bruno = page.getByRole('region', {
+    name: 'Continuar assistindo · Bruno',
+  })
   await expect(
-    row.getByRole('link', { name: /^O Farol de Areia.*visto 22%/ }),
+    bruno.getByRole('link', { name: /^O Farol de Areia.*visto 22%/ }),
   ).toBeVisible()
-  await expect(row.getByText('Fronteira')).toHaveCount(0)
+  await expect(bruno.getByText('Fronteira')).toHaveCount(0)
 })
 
 test('phone Conta and PIN links resume on their personal pages after login', async ({

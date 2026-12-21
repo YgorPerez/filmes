@@ -15,6 +15,7 @@ import {
   cardInfo,
   cardLabel,
   homeHero,
+  homeFeature,
   heroRow,
   focusRow,
   returnToShelf,
@@ -112,14 +113,30 @@ void test('the home follows the map: continue, Para você, moods, lists, release
   assert.equal(homeHero(rows)?.id, 'a')
 })
 
-void test('in a group, the group recommendation is Para você and leads the hero', () => {
-  const rows = homeRows({ shelves, group: [film('g1'), film('g2')] })
+void test('in a group, the group leads and personal rows name the chooser', () => {
+  const rows = homeRows({
+    shelves,
+    chooser: 'Iara',
+    group: [film('g1'), film('g2')],
+  })
   assert.deepEqual(rows.slice(0, 2), [
-    { key: 'grupo', title: 'Para você', films: [film('g1'), film('g2')] },
-    { key: 'leve', title: 'Leve', films: [film('c')] },
+    { key: 'grupo', title: 'Para vocês', films: [film('g1'), film('g2')] },
+    { key: 'leve', title: 'Leve · Iara', films: [film('c')] },
   ])
   assert.ok(!rows.some((row) => row.key === 'para-voce'))
   assert.equal(homeHero(rows)?.id, 'g1')
+})
+
+void test('a session without artwork leads with the attendees and an immediate action', () => {
+  const rows = homeRows({ shelves, unfinished: [film('z')] })
+  assert.deepEqual(homeFeature(rows, ['Iara', 'Teo']), {
+    kind: 'session',
+    title: 'Sessão em andamento',
+    attendees: 'Iara e Teo',
+    action: 'Continuar sessão',
+  })
+  assert.equal(homeFeature(rows)?.kind, 'recommendation')
+  assert.equal(homeFeature([]), undefined)
 })
 
 void test('an empty home has no hero, and one with only progress leads with it', () => {
