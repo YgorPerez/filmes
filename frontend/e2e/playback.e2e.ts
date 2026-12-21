@@ -2794,7 +2794,10 @@ test('when the Casa’s debrid refuses, the web asks for independent sources and
     route.abort('connectionrefused'),
   )
   await page.goto('/filme/tt9000102')
-  const start = page.getByRole('button', { name: 'Assistir filme' })
+  // Earlier tests may leave Bruno a resume point on this film.
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
   await reactHydrated(start)
   await start.click()
   await expect(
