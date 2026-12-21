@@ -34,6 +34,18 @@ describe('installHooks', () => {
     })
   })
 
+  it('says how to set the refused domains and roots, the second time too', () => {
+    const root = repository()
+    for (const { text } of [installHooks(root), installHooks(root)]) {
+      expect(text).toContain(
+        'git config --local --add filmes.refusedEmailDomain <domain>',
+      )
+      expect(text).toContain(
+        'git config --local --add filmes.refusedRoot <hash>',
+      )
+    }
+  })
+
   it("this checkout's absolute .githooks path counts as installed", () => {
     const root = repository()
     git(root, 'config', '--local', 'core.hooksPath', join(root, '.githooks'))

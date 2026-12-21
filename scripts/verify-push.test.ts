@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { envWithoutHookGit } from './git-env.ts'
-import { chooseTarget, corporateCommits, verifyPush } from './verify-push.ts'
+import { chooseTarget, verifyPush } from './verify-push.ts'
 import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 
 function git(cwd: string, ...args: string[]) {
@@ -71,16 +71,6 @@ describe('chooseTarget', () => {
       ]),
     ).toBe('origin/spec/23-mvp')
     expect(chooseTarget([])).toBeNull()
-  })
-})
-
-describe('corporateCommits', () => {
-  it('names the commits whose author or committer e-mail is at infotera.com.br', () => {
-    expect(
-      corporateCommits(
-        'a1 me@users.noreply.github.com me@users.noreply.github.com\nb2 ygor@infotera.com.br noreply@github.com\nc3 x@y.z Servidor.Azul@Infotera.com.br\n',
-      ),
-    ).toEqual(['b2', 'c3'])
   })
 })
 
@@ -168,34 +158,130 @@ describe('verifyPush', () => {
     expect(said.join('\n')).toMatch(/is not an ancestor/)
   })
 
-  it('a new commit with an @infotera.com.br e-mail refuses the push; one the remote already has does not', () => {
-    const { clone, commit } = repositories()
-    git(clone, 'config', 'user.email', 'someone@infotera.com.br')
-    const sha = commit('docs/note.md')
-    const { run } = fakeRun()
+  /** Pushes `sha` to `ref` through the check, and what it said. */
+  const push = (
+    clone: string,
+    sha: string,
+    { ref = 'refs/heads/ticket/10-y', remote = 'origin' } = {},
+  ) => {
     const said: string[] = []
-    expect(
-      verifyPush({
-        root: clone,
-        remote: 'origin',
-        input: line('refs/heads/ticket/10-y', sha),
-        run,
-        say: (t) => said.push(t),
-      }).refused,
-    ).toBe(true)
-    expect(said.join('\n')).toMatch(/infotera\.com\.br e-mail/)
+    const { refused } = verifyPush({
+      root: clone,
+      remote,
+      input: line(ref, sha),
+      run: fakeRun().run,
+      say: (t) => said.push(t),
+    })
+    return { refused, said: said.join('\n') }
+  }
+
+  it('refuses a new commit with an e-mail at a refused domain; one the remote already has passes', () => {
+    const { clone, commit } = repositories()
+    const refuse = (domain: string) =>
+      git(clone, 'config', '--add', 'filmes.refusedEmailDomain', domain)
+    refuse('one.example')
+    refuse('two.example')
+    git(clone, 'config', 'user.email', 'someone@Two.Example')
+    const sha = commit('docs/note.md')
+    const { refused, said } = push(clone, sha)
+    expect(refused).toBe(true)
+    expect(said).toContain(git(clone, 'rev-parse', '--short', sha))
+    expect(said).toMatch(/filmes\.refusedEmailDomain/)
 
     git(clone, 'push', '-q', '--no-verify', 'origin', 'HEAD:ticket/10-y')
-    git(clone, 'config', 'user.email', 'test@local')
-    const next = commit('docs/other.md')
-    expect(
-      verifyPush({
-        root: clone,
-        remote: 'origin',
-        input: line('refs/heads/ticket/10-y', next, sha),
-        run,
-        say: () => {},
-      }).refused,
-    ).toBe(false)
+    git(clone, 'config', 'user.email', 'someone@not-two.example')
+    expect(push(clone, commit('docs/other.md')).refused).toBe(false)
+  })
+
+  it('refuses a commit whose committer alone is at a refused domain', () => {
+    const { clone, commit } = repositories()
+    git(clone, 'config', 'filmes.refusedEmailDomain', 'one.example')
+    git(clone, 'config', 'committer.email', 'someone@one.example')
+    expect(push(clone, commit('docs/note.md')).refused).toBe(true)
+  })
+
+  it('refuses no e-mail with no refused domain set', () => {
+    const { clone, commit } = repositories()
+    git(clone, 'config', 'user.email', 'someone@one.example')
+    expect(push(clone, commit('docs/note.md')).refused).toBe(false)
+  })
+
+  /** A commit with no history in common with `master`, and the refused root. */
+  const refusedRoot = (
+    clone: string,
+    commit: (file: string, text?: string) => string,
+  ) => {
+    git(clone, 'checkout', '-q', '--orphan', 'loose')
+    const root = commit('loose.md')
+    git(clone, 'config', '--add', 'filmes.refusedRoot', root)
+    return root
+  }
+
+  it('refuses a push of a refused root, or of a commit that descends from it', () => {
+    const { clone, commit } = repositories()
+    // A second root, one this clone does not have.
+    git(clone, 'config', 'filmes.refusedRoot', 'a'.repeat(40))
+    const root = refusedRoot(clone, commit)
+    const next = commit('later.md')
+    git(clone, 'switch', '-q', 'ticket/10-y')
+    for (const sha of [root, next]) {
+      const { refused, said } = push(clone, sha)
+      expect(refused).toBe(true)
+      expect(said).toContain(root.slice(0, 7))
+      expect(said).toMatch(/filmes\.refusedRoot/)
+    }
+  })
+
+  it('refuses a branch that merges a refused root in, and a tag on it', () => {
+    const { clone, commit } = repositories()
+    const root = refusedRoot(clone, commit)
+    git(clone, 'tag', 'light', root)
+    git(clone, 'switch', '-q', 'ticket/10-y')
+    git(clone, 'tag', '-am', 'v1', 'annotated', root)
+    git(clone, 'merge', '-q', '--allow-unrelated-histories', '-m', 'm', root)
+    const merged = git(clone, 'rev-parse', 'HEAD')
+    git(clone, 'reset', '-q', '--hard', 'HEAD~1')
+    expect(push(clone, merged).said).toMatch(/filmes\.refusedRoot/)
+    for (const tag of ['light', 'annotated']) {
+      const { refused, said } = push(clone, git(clone, 'rev-parse', tag), {
+        ref: `refs/tags/${tag}`,
+      })
+      expect(refused).toBe(true)
+      expect(said).toMatch(/filmes\.refusedRoot/)
+    }
+  })
+
+  it('lets through a commit that does not descend from a refused root, and any with none set', () => {
+    const { clone, commit } = repositories()
+    const root = refusedRoot(clone, commit)
+    git(clone, 'switch', '-q', 'ticket/10-y')
+    expect(push(clone, commit('a.md')).refused).toBe(false)
+
+    git(clone, 'merge', '-q', '--allow-unrelated-histories', '-m', 'm', root)
+    git(clone, 'config', '--unset-all', 'filmes.refusedRoot')
+    expect(push(clone, git(clone, 'rev-parse', 'HEAD')).refused).toBe(false)
+  })
+
+  it('checks refused roots only on a push to origin', () => {
+    const { clone, commit } = repositories()
+    const root = refusedRoot(clone, commit)
+    git(
+      clone,
+      'remote',
+      'add',
+      'other',
+      git(clone, 'remote', 'get-url', 'origin'),
+    )
+    expect(push(clone, root, { remote: 'other' }).said).not.toMatch(
+      /filmes\.refusedRoot/,
+    )
+  })
+
+  it('refuses the push when a refused root is not a full commit hash', () => {
+    const { clone, commit } = repositories()
+    git(clone, 'config', 'filmes.refusedRoot', 'abc123')
+    const { refused, said } = push(clone, commit('a.md'))
+    expect(refused).toBe(true)
+    expect(said).toMatch(/abc123.*full commit hash/)
   })
 })
