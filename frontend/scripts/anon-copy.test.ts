@@ -37,13 +37,13 @@ import {
   reloadData,
   SCHEMA_VERSION,
   type RunOptions,
-  signIn,
 } from '@filmes/engine'
 import {
   ROOT,
   useFixture,
   type Fixture,
 } from '../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../packages/engine/test/consent.ts'
 import { zipOf } from '../../packages/engine/test/imports/zip.ts'
 import { watch } from '../../packages/engine/test/social/watch.ts'
 import { appEnv, makeCopy, runAnonCopy } from './anon-copy.ts'
@@ -112,7 +112,7 @@ async function signUp(
   name: string,
 ): Promise<RunOptions> {
   const result = await fixture.ok(
-    signIn({ sub: `g-${slug}`, email: `${slug}@example.org`, name }),
+    signedUp({ sub: `g-${slug}`, email: `${slug}@example.org`, name }),
   )
   if (result.kind !== 'account') throw new Error('no account')
   return { account: result.account, owner: result.login.person }
@@ -285,7 +285,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
     expect(reloaded.exitCode).toBe(0)
     const email = String(accounts[0]?.['email'])
     const login = await engine.run(
-      signIn({ sub: email, email, name: 'Persona' }),
+      signedUp({ sub: email, email, name: 'Persona' }),
     )
     if (login.exitCode !== 0 || login.output.kind !== 'account')
       throw new Error('no login')

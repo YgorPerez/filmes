@@ -4,6 +4,7 @@
 // poll's wait and the clock are the test's, so nothing sleeps.
 
 import assert from 'node:assert/strict'
+import { consentingAccounts } from '../test/consent'
 import {
   mkdtempSync,
   readFileSync,
@@ -17,7 +18,7 @@ import { makeEngine } from '@filmes/engine'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { mcpHandler, mcpRequest } from '../src/platform/mcp-endpoint'
-import { accountsFromEngine, Auth } from '../src/platform/owners'
+import { Auth } from '../src/platform/owners'
 import { headers, login, main, type TokenFile } from './mcp-token.ts'
 
 const ORIGIN = 'http://localhost:3000'
@@ -41,7 +42,7 @@ class App {
       await this.handler.close()
       await engine.dispose()
     })
-    const accounts = accountsFromEngine(engine)
+    const accounts = consentingAccounts(engine)
     this.auth = new Auth({
       origin: ORIGIN,
       now: () => this.clock,

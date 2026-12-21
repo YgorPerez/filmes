@@ -5,6 +5,7 @@
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=<the key, or its path>] \
 //     [FILMES_DATA_REMOTE=<git URL> FILMES_DATA_DEPLOY_KEY=<the key's text>] \
 //     [FILMES_MEDIAFUSION_POSTGRES_URL=<URL> FILMES_MEDIAFUSION_REDIS_URL=<URL>] \
+//     [FILMES_TORRENTIO_URL=… FILMES_PROWLARR_INDEXERS=… (ADDON_SETTINGS)] \
 //     node scripts/vps.ts --publish <sha>
 //   … node scripts/vps.ts --rollback [<sha>]
 //   … node scripts/vps.ts --store <step>
@@ -17,7 +18,9 @@
 // `FILMES_DATA_REMOTE` and `FILMES_DATA_DEPLOY_KEY`, it also sets up the
 // push of filmes-dados (ADR 0005): the key goes to the VPS inside the step's
 // script, through ssh's stdin. With the two `FILMES_MEDIAFUSION_*` URLs,
-// it runs our MediaFusion on those databases (#1934), the same way.
+// it runs our MediaFusion on those databases (#1934), the same way. Each
+// of the addon settings (`ADDON_SETTINGS` in the plan, #2613) replaces the
+// VPS's; the ones left out stay as they are.
 // `--rollback` swaps to an image the VPS
 // already has: the previous deploy's, without the SHA, or the requested
 // SHA's.
@@ -45,6 +48,9 @@ import {
   type SocialPart,
   type StoreStep,
   mediafusionStoresProblem,
+  addonSettingProblem,
+  ADDON_SETTINGS,
+  type AddonSettings,
   socialPlan,
   publishPlan,
   rollbackPlan,
@@ -608,6 +614,28 @@ export function mediafusionFrom(env: Record<string, string | undefined>): {
   return { stores }
 }
 
+/** The addon settings from the environment (`ADDON_SETTINGS`): each one
+ * set and right goes to the VPS. One that is wrong is a warning, never a
+ * stop, and the VPS keeps its own; the warning names the variable, never
+ * its value. */
+export function addonSettingsFrom(env: Record<string, string | undefined>): {
+  settings: AddonSettings
+  warnings: string[]
+} {
+  const settings: AddonSettings = {}
+  const warnings: string[] = []
+  for (const name of Object.keys(ADDON_SETTINGS) as (keyof AddonSettings)[]) {
+    // An unset GitHub secret arrives empty, not missing.
+    const value = env[name]?.replaceAll('\r\n', '\n').trim()
+    if (!value) continue
+    const problem = addonSettingProblem(name, value)
+    if (problem)
+      warnings.push(`${problem.replace(/\.$/, '')}: the VPS keeps its own.`)
+    else settings[name] = value
+  }
+  return { settings, warnings }
+}
+
 /** The VPS from the `VPS_*` environment variables. Each is checked before
  * the first step; the message names the variable, never its value. */
 export function targetFrom(
@@ -631,6 +659,7 @@ if (import.meta.main) {
   const target = targetFrom(process.env)
   const dataRepo = dataRepoFrom(process.env)
   const { stores: mediafusion, warning } = mediafusionFrom(process.env)
+  const { settings: addons, warnings } = addonSettingsFrom(process.env)
   const say = (line: string) => console.log(`[vps] ${line}`)
   const stop = (message: string) => {
     console.error(`[vps] ${message}`)
@@ -642,12 +671,12 @@ if (import.meta.main) {
     const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
     if (mode === '--publish' && a) {
       // On GitHub Actions, `::warning::` makes it an annotation of the run.
-      if (warning)
+      for (const line of [warning, ...warnings].filter(Boolean))
         console.log(
-          `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}[vps] ${warning}`,
+          `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}[vps] ${line}`,
         )
       try {
-        publish({ sha: a, dataRepo, mediafusion, vps, say })
+        publish({ sha: a, dataRepo, mediafusion, addons, vps, say })
       } catch (error) {
         if (!(error instanceof InitialSshTimeout)) throw error
         console.error(error.message)

@@ -50,6 +50,7 @@ const player = {
   track: idle,
   save: idle,
   attach: () => undefined,
+  dismissFailure: () => undefined,
   continueAgain: () => undefined,
   preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },

@@ -14,6 +14,7 @@ import {
   type RecoveryAction,
 } from '@filmes/finder/playback-recovery'
 import {
+  acceptPlaybackTerms,
   useAudioMarkers,
   usePlayer,
   saveSubtitleAppearance,
@@ -27,6 +28,7 @@ import {
   type Torrent,
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
+import { PlaybackTerms } from './playback-terms'
 import { SuppliedMedia } from './supplied-media'
 import {
   HeldContinuation,
@@ -396,6 +398,18 @@ export function FilmPlayer({
       />
       <PhoneDownload {...props} />
       <ViewingOutcome player={player} viewing={viewing} playback={props} />
+      <PlaybackTerms
+        open={player.failure?.terms === true}
+        people={props.shared?.viewers ?? [{ person: props.person }]}
+        onAccept={(version, person) =>
+          acceptPlaybackTerms(props, version, person)
+        }
+        onAccepted={() => {
+          player.dismissFailure()
+          void player.play(0)
+        }}
+        onDecline={player.dismissFailure}
+      />
     </div>
   )
 }
@@ -476,6 +490,11 @@ function recoveryControl(
   )
 }
 
+/** The failure the play tells: the terms (#2611) are asked in their own
+ * dialog instead. */
+const toldFailure = ({ failure }: ReturnType<typeof usePlayer>) =>
+  failure?.terms ? undefined : failure
+
 type SourceActionsProps = PlayRowProps & {
   player: ReturnType<typeof usePlayer>
   household: string
@@ -483,8 +502,9 @@ type SourceActionsProps = PlayRowProps & {
 
 function SourceActions(props: SourceActionsProps) {
   const { player } = props
-  if (player.failure?.position)
-    return <PositionFailure player={player} message={player.failure.message} />
+  const failure = toldFailure(player)
+  if (failure?.position)
+    return <PositionFailure player={player} message={failure.message} />
   if (player.torrents)
     return <TorrentActions {...props} choice={player.torrents} />
   return <StreamActions {...props} />
@@ -511,7 +531,8 @@ function TorrentActions({
 }
 
 function StreamActions({ player, household, ...play }: SourceActionsProps) {
-  const { source, pending, failure } = player
+  const { source, pending } = player
+  const failure = toldFailure(player)
   const retry = () => void player.play(0)
   const notice = failure && (
     <SourceFailure
