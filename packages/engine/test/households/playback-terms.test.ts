@@ -1,8 +1,8 @@
-import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
 import {
   PLAYBACK_TERMS,
   acceptPlaybackTerms,
+  addHouseholdMember,
   createHousehold,
   pairTv,
   playbackCredential,
@@ -11,7 +11,7 @@ import {
   signIn,
   tvProfiles,
 } from '../../src/index.ts'
-import { asAdmin, signUp } from '../data/accounts.ts'
+import { accountRow, asAdmin, setAccountRow, signUp } from '../data/accounts.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 
 // Termos de reprodução (#2611): in a Casa that plays, who plays accepts them
@@ -37,18 +37,12 @@ async function playingConta(f: Fixture) {
   return { ...ana, household, deviceToken }
 }
 
-const accepted = (f: Fixture, account: string) => {
-  const db = new DatabaseSync(f.usersDb)
-  try {
-    return db
-      .prepare(
-        'SELECT playback_terms_version AS version, playback_terms_on AS day FROM accounts WHERE id = ?',
-      )
-      .get(account)
-  } finally {
-    db.close()
-  }
-}
+const accepted = (f: Fixture, account: string) =>
+  accountRow(
+    f,
+    'SELECT playback_terms_version AS version, playback_terms_on AS day FROM accounts WHERE id = ?',
+    account,
+  )
 
 test('a Conta resolves no source until she accepts the terms in force, and the acceptance keeps its day and version', async () => {
   const f = useFixture()
@@ -86,7 +80,7 @@ test('a Conta resolves no source until she accepts the terms in force, and the a
       as,
     ),
   ).toEqual({ person, version: PLAYBACK_TERMS.version, on: '2026-11-20' })
-  expect(accepted(f, account)).toEqual({
+  expect(await accepted(f, account)).toEqual({
     version: PLAYBACK_TERMS.version,
     day: '2026-11-20',
   })
@@ -106,12 +100,12 @@ test('an older version asks again', async () => {
     {},
     as,
   )
-  const db = new DatabaseSync(f.usersDb)
-  db.prepare('UPDATE accounts SET playback_terms_version = ? WHERE id = ?').run(
+  await setAccountRow(
+    f,
+    'UPDATE accounts SET playback_terms_version = ? WHERE id = ?',
     PLAYBACK_TERMS.version - 1,
     account,
   )
-  db.close()
   expect(
     await errorOf(f.run(playCredential(household, [person], null), {}, as)),
   ).toMatchObject({ reason: 'playback_terms' })
@@ -204,10 +198,76 @@ test('a profile with no Conta of its own plays on the acceptance of the Conta th
       token: deviceToken,
     }),
   )
-  expect(accepted(f, vera.account)).toMatchObject({
+  expect(await accepted(f, vera.account)).toMatchObject({
     version: PLAYBACK_TERMS.version,
   })
   expect(
     (await f.run(playCredential(CASA, ['teo'], deviceToken))).exitCode,
+  ).toBe(0)
+})
+
+test('on a TV, every profile that watches has accepted: one who did does not play for one who did not', async () => {
+  const f = useFixture()
+  // Vera keeps the fixture's Pessoas; Bia, with a Conta of her own, joins.
+  await f.ok(signIn({ sub: 'g-vera', email: 'vera@example.org', name: 'Vera' }))
+  const bia = await signUp(f, 'bia-sub', 'Bia')
+  await f.ok(
+    addHouseholdMember({ household: CASA, person: bia.person }),
+    {},
+    { owner: 'bruno' },
+  )
+  const { deviceToken } = await f.ok(pairTv(CASA), {}, { owner: 'bruno' })
+  await f.ok(
+    acceptPlaybackTerms({
+      household: CASA,
+      person: 'teo',
+      version: PLAYBACK_TERMS.version,
+      token: deviceToken,
+    }),
+  )
+  const play = (attendees: string[]) =>
+    f.run(playCredential(CASA, attendees, deviceToken))
+
+  expect((await play(['teo'])).exitCode).toBe(0)
+  // Whichever profile the TV names first, Bia has not accepted.
+  expect(await errorOf(play(['teo', bia.person]))).toMatchObject({
+    reason: 'playback_terms',
+  })
+  expect(await errorOf(play([bia.person, 'teo']))).toMatchObject({
+    reason: 'playback_terms',
+  })
+  expect(await f.ok(tvProfiles(deviceToken))).toMatchObject({
+    playbackTerms: { pending: [bia.person] },
+  })
+})
+
+test('a Pessoa no Conta answers for plays on the acceptance of the Conta that asks', async () => {
+  const f = useFixture()
+  const { person, as, household, account } = await playingConta(f)
+  await setAccountRow(
+    f,
+    'UPDATE accounts SET person = ? WHERE id = ?',
+    'no-one',
+    account,
+  )
+  // Her own Pessoa has no Conta now: the Conta that asks answers for her.
+  expect(
+    await errorOf(f.run(playCredential(household, [person], null), {}, as)),
+  ).toMatchObject({ reason: 'playback_terms' })
+  await f.ok(
+    acceptPlaybackTerms({
+      household,
+      person,
+      version: PLAYBACK_TERMS.version,
+      token: null,
+    }),
+    {},
+    as,
+  )
+  expect(await accepted(f, account)).toMatchObject({
+    version: PLAYBACK_TERMS.version,
+  })
+  expect(
+    (await f.run(playCredential(household, [person], null), {}, as)).exitCode,
   ).toBe(0)
 })

@@ -3,6 +3,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readAccounts, writeAccounts } from '../../src/data/DataStore.ts'
 import { signIn, type RunOptions } from '../../src/index.ts'
 import type { Fixture } from '../fixture.ts'
 
@@ -52,3 +53,18 @@ export const asAdmin = async (fixture: Fixture, sub = 'admin-sub') => {
   makeAdmin(fixture, person)
   return as
 }
+
+/** A row of users.sqlite set as no operation sets it (an acceptance of an
+ * older version, a Conta of before a step), through the DataStore. */
+export const setAccountRow = (
+  fixture: Fixture,
+  sql: string,
+  ...params: (string | number | null)[]
+) => fixture.ok(writeAccounts((db) => void db.prepare(sql).run(...params)))
+
+/** A read of users.sqlite, through the DataStore. */
+export const accountRow = (
+  fixture: Fixture,
+  sql: string,
+  ...params: (string | number)[]
+) => fixture.ok(readAccounts((db) => db.prepare(sql).get(...params)))

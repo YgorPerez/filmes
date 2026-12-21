@@ -235,16 +235,19 @@ const USERS_MIGRATIONS: readonly string[] = [
   // that played before it stay on: one with a debrid key, or one a
   // Pessoa's document records a playback position in (`household: <slug>`
   // is only written there, in a flow mapping or a block). In the git store
-  // the documents are not here, so only the debrid key counts.
+  // the documents are not here, so only the debrid key counts. Their day is
+  // the day of the decision (2026-12-21), a constant: a migration's text is
+  // checksummed on every open, so it cannot take Today, and the day they
+  // first played is not recorded anywhere.
   `
   CREATE TABLE household_playback (
     household TEXT PRIMARY KEY,
     enabled_on TEXT NOT NULL
   ) STRICT;
   INSERT INTO household_playback (household, enabled_on)
-  SELECT household, date('now') FROM household_debrid;
+  SELECT household, '2026-12-21' FROM household_debrid;
   INSERT OR IGNORE INTO household_playback (household, enabled_on)
-  SELECT slug, date('now') FROM (
+  SELECT slug, '2026-12-21' FROM (
     SELECT substr(path, 12, length(path) - 14) AS slug
     FROM documents WHERE path LIKE 'households/%.md'
   )

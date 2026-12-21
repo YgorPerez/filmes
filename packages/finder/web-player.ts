@@ -788,11 +788,12 @@ class TermsRequired extends Error {
   }
 }
 
-/** She accepts the Termos de reprodução of `version` (#2611), for the
- * profile that plays: her own, or the first of the Casa browser's. */
+/** She accepts the Termos de reprodução of `version` (#2611), for
+ * `person`: her own profile, or one of the Casa browser's. */
 export async function acceptPlaybackTerms(
-  { household, person, shared }: FilmPlayerProps,
+  { household, shared }: FilmPlayerProps,
   version: number,
+  person: string,
 ) {
   const response = await fetch(
     (shared ? '/api/casa/' : '/api/tv/') + 'termos-reproducao',
@@ -801,7 +802,7 @@ export async function acceptPlaybackTerms(
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         household,
-        person: shared?.viewers[0]?.person ?? person,
+        person,
         version,
       }),
     },
