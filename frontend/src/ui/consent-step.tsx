@@ -5,6 +5,7 @@ import { Option, OptionHint } from './ds/option'
 import { buttonClass } from './ds/button-class'
 import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
+import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 
 // `/aceite` (#2534): one card, as `/entrar`'s, with a required box per
 // choice of the sign-up step and the one button. A plain form: the server
@@ -14,9 +15,6 @@ import { SiteFooter } from './feed'
 // her Perfil is public or private, with nothing marked for her.
 // Her rights over her data (LGPD art. 18) need no step: under the form, she
 // downloads her data or deletes her Conta without accepting, or leaves.
-
-const TERMS_PATH = '/termos'
-const PRIVACY_PATH = '/privacidade'
 
 const CHOICES = {
   adult: {

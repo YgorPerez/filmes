@@ -1,36 +1,17 @@
-import type { ReactNode } from 'react'
-import { PRIVACY_EMAIL, PRIVACY_PATH, TERMS } from '#/content/terms'
+import { PRIVACY_PATH, TERMS } from '#/content/terms'
 import { AppLink } from './ds/button'
-import { PageHead } from './ds/page-head'
-import { longDate } from './dates'
+import {
+  LEGAL_LINK as LINK,
+  LegalList as List,
+  LegalPage,
+  LegalSection as Section,
+  PrivacyMail as Mail,
+} from './legal-page'
 
 // `/termos` (#2533, map #2531): the Termos de uso, open to anyone, in the
 // light `OutsideShell`. The version and the day it took effect come from
 // `TERMS`, the one place the acceptance (#2534) reads them from too. No
 // clause waives our liability: CDC art. 51 I voids that.
-
-const LINK = 'text-ink underline underline-offset-3 hover:text-ink-2 tap-target'
-
-function Mail() {
-  return (
-    <a href={`mailto:${PRIVACY_EMAIL}`} className={LINK}>
-      {PRIVACY_EMAIL}
-    </a>
-  )
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-md border-t border-rule pt-lg">
-      <h2 className="font-display text-row-title text-balance">{title}</h2>
-      {children}
-    </section>
-  )
-}
-
-function List({ children }: { children: ReactNode }) {
-  return <ul className="flex list-disc flex-col gap-xs pl-xl">{children}</ul>
-}
 
 function WhoWeAre() {
   return (
@@ -227,15 +208,11 @@ function Contact() {
 /** The page: the title, the version and the sections. */
 export function Terms() {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl text-pretty">
-      <PageHead
-        title="Termos de uso"
-        lead="As regras para usar o Finder. Leia com calma: são curtas."
-      />
-      <p className="text-meta text-ink-2">
-        Versão {TERMS.version}, em vigor desde {longDate(TERMS.effective)}.
-      </p>
-
+    <LegalPage
+      title="Termos de uso"
+      lead="As regras para usar o Finder. Leia com calma: são curtas."
+      version={TERMS}
+    >
       <WhoWeAre />
       <AccountAndAge />
       <WhatYouPublish />
@@ -245,6 +222,6 @@ export function Terms() {
       <AsIs />
       <Changes />
       <Contact />
-    </main>
+    </LegalPage>
   )
 }

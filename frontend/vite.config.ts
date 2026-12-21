@@ -148,6 +148,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // The Termos de uso and the privacy policy (#2532, #2533) share their layout: one chunk, off every
+                // other page, instead of a route chunk each and one for the layout.
+                {
+                  name: 'legal-pages',
+                  test: /\/(?:routes\/(?:termos|privacidade)\.tsx\?|ui\/(?:legal-page|terms|privacy-policy)\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 {
                   // Keep the steps reached through a guest link together.
                   name: 'guest-pages',

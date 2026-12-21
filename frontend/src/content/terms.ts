@@ -1,8 +1,8 @@
-// The Termos de uso (#2533, map #2531): their addresses, and the version in
-// force from the engine (`@filmes/engine/terms`), the one source the page
-// prints and the sign-up step (#2534) records.
+// The Termos de uso (#2533, map #2531) and the privacy policy (#2532): their
+// addresses, and the versions in force from the engine (`@filmes/engine/terms`),
+// the one source the pages print and the sign-up step (#2534) records.
 
-export { TERMS } from '@filmes/engine/terms'
+export { PRIVACY_POLICY, TERMS } from '@filmes/engine/terms'
 
 /** The page's address, open to anyone. */
 export const TERMS_PATH = '/termos'

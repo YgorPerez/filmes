@@ -20,6 +20,7 @@ import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as PerfisRouteImport } from './routes/perfis'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TermosRouteImport } from './routes/termos'
@@ -178,6 +179,11 @@ const ParticiparRoute = ParticiparRouteImport.update({
 const PerfisRoute = PerfisRouteImport.update({
   id: '/perfis',
   path: '/perfis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReivindicarRoute = ReivindicarRouteImport.update({
@@ -741,6 +747,7 @@ export interface FileRoutesByFullPath {
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
@@ -857,6 +864,7 @@ export interface FileRoutesByTo {
   '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
@@ -976,6 +984,7 @@ export interface FileRoutesById {
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
@@ -1095,6 +1104,7 @@ export interface FileRouteTypes {
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
     | '/termos'
@@ -1211,6 +1221,7 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/meus-dados.zip'
     | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
     | '/termos'
@@ -1329,6 +1340,7 @@ export interface FileRouteTypes {
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
     | '/termos'
@@ -1448,6 +1460,7 @@ export interface RootRouteChildren {
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   PerfisRoute: typeof PerfisRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   ReivindicarRoute: typeof ReivindicarRoute
   SaudeRoute: typeof SaudeRoute
   TermosRoute: typeof TermosRoute
@@ -1581,6 +1594,13 @@ declare module '@tanstack/react-router' {
       path: '/perfis'
       fullPath: '/perfis'
       preLoaderRoute: typeof PerfisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reivindicar': {
@@ -2455,6 +2475,7 @@ const rootRouteChildren: RootRouteChildren = {
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   PerfisRoute: PerfisRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   ReivindicarRoute: ReivindicarRoute,
   SaudeRoute: SaudeRoute,
   TermosRoute: TermosRoute,

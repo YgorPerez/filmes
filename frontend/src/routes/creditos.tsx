@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readCredits } from '#/content/film-page'
 import { Credits } from '#/ui/login'
-import { CREDITS_PATH } from '#/ui/feed'
+import { CREDITS_PATH } from '#/content/paths'
 import { OutsideShell } from '#/ui/outside-shell'
 import { AppShell } from '#/ui/shell'
 

@@ -111,6 +111,12 @@ export const TAB_LANDINGS = {
     notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
     account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
     operations: { label: 'Operações', hint: 'Só para admin' },
+    /** The privacy policy and the terms (#2532, #2533). */
+    privacy: {
+      label: 'Política de privacidade',
+      hint: 'O que guardamos e como pedir a exclusão',
+    },
+    terms: { label: 'Termos de uso', hint: 'As regras do Finder' },
     /** The sources' credits, here and not under every page (#1537). */
     credits: {
       label: 'Créditos das fontes',

@@ -435,6 +435,9 @@ const query = (year: number | null, kind: StatsKind) => {
 /** The example `/entrar` links to (#1178): a made-up night's Cartaz, open to anyone (`routes/exemplo.tsx`). */
 export const EXAMPLE_PATH = '/exemplo'
 
+/** The sources' credits (#292, `routes/creditos.tsx`), open to anyone. */
+export const CREDITS_PATH = '/creditos'
+
 export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`

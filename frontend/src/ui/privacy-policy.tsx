@@ -1,0 +1,349 @@
+import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
+import { PRIVACY_POLICY, TERMS_PATH } from '#/content/terms'
+import { AppLink } from './ds/button'
+import {
+  LEGAL_LINK as LINK,
+  LegalList as List,
+  LegalPage,
+  LegalSection as Section,
+  PrivacyMail as Mail,
+} from './legal-page'
+
+// `/privacidade` (#2532): the privacy policy, open to anyone, in the Festival dos Macacos' shape (a numbered
+// version and the day it took effect, `festival-macacos/packages/termos`) and the Termos de uso's layout. Every fact
+// here is the code's: the log rotation (`frontend/nginx/logrotate-filmes`), the night's backups
+// (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
+// `households.ts`) and the push subscription (`push.ts`). A change to what is kept, for how long or with whom is a
+// new version: bump `PRIVACY_POLICY`.
+
+function Controller() {
+  return (
+    <Section title="1. Quem cuida dos seus dados">
+      <p>
+        O controlador, quem decide o que é feito com os dados, é a Escala as
+        Dores, CNPJ 60.431.991/0001-99, microempresa de São Paulo/SP. Nesta
+        Política, &quot;nós&quot; é essa empresa, e &quot;você&quot; é quem usa
+        o Finder. O Finder é um projeto pessoal, gratuito e sem anúncios. Junto
+        com esta Política valem os{' '}
+        <AppLink href={TERMS_PATH} className={LINK}>
+          Termos de uso
+        </AppLink>
+        .
+      </p>
+      <p>
+        Para qualquer assunto de dados pessoais, escreva para <Mail />. É o
+        nosso canal com o titular dos dados (LGPD, arts. 18 e 41).
+      </p>
+    </Section>
+  )
+}
+
+function DataWeKeep() {
+  return (
+    <Section title="2. Que dados guardamos">
+      <p>
+        <strong>Da sua conta Google.</strong> Você entra só com o Google, e só
+        com um e-mail que o Google confirmou. Guardamos o e-mail, o
+        identificador da conta Google e o nome. A sua senha do Google nunca
+        passa por nós.
+      </p>
+      <p>
+        <strong>O seu gosto.</strong> As notas que você dá, os filmes e
+        episódios que você viu e quando, a lista para ver, os Vetos, o que você
+        declara gostar ou não, as Listas e as Sessões de que você participa.
+        Quando você importa de outro serviço (Letterboxd, Trakt, IMDb, Netflix,
+        TV Time, Simkl ou uma planilha), guardamos o arquivo enviado como ele
+        chegou, para refazer a importação, e o que ele trouxe.
+      </p>
+      <p>
+        <strong>O que você publica.</strong> O Perfil, as Resenhas, os
+        comentários, as curtidas, quem você segue, e as Denúncias e os Bloqueios
+        que você faz.
+      </p>
+      <p>
+        <strong>Da Casa.</strong> Quem está na Casa, os serviços de streaming
+        que ela assina, a Coleção e a Lista da Casa. Se a Casa cadastra uma
+        chave ou um login de outro serviço (um serviço de debrid, o DeepL, o
+        OpenSubtitles) ou o acesso compartilhado da TV, guardamos a credencial
+        cifrada, fora dos seus outros dados. Ela não sai em &quot;Baixar meus
+        dados&quot;.
+      </p>
+      <p>
+        <strong>Do aparelho.</strong> O ponto em que você parou cada filme ou
+        episódio. Se você permitir os avisos, a inscrição de push do navegador
+        (o endereço do serviço de push, as chaves dele e um nome do aparelho
+        tirado do navegador). Se um perfil tem PIN, guardamos só um verificador
+        derivado dele, do qual não dá para voltar ao PIN.
+      </p>
+      <p>
+        <strong>Da rede.</strong> O servidor anota cada acesso com o endereço
+        IP, a data e a hora, o endereço da página sem os parâmetros, a resposta
+        e o tempo dela. Quando algo falha, o registro de erros anota também o
+        endereço completo. Para limitar quantas contas novas um mesmo IP cria,
+        guardamos por uma hora um resumo (hash) do IP de quem se cadastrou.
+      </p>
+    </Section>
+  )
+}
+
+function OthersData() {
+  return (
+    <Section title="3. Dados de outras pessoas que você nos passa">
+      <p>
+        O Finder escolhe filmes para um grupo, e por isso guarda o gosto de quem
+        assiste com você, mesmo sem conta. Ao cadastrar alguém, você responde
+        por ter o direito de informar esses dados.
+      </p>
+      <List>
+        <li>
+          <strong>Pessoa sem conta:</strong> o nome, o e-mail se você der acesso
+          a ela, as notas e o histórico que você der ou importar por ela, e os
+          Relatos, o que você diz do gosto dela (&quot;o Leo odeia filme
+          lento&quot;). Relatos não aparecem no Perfil de ninguém.
+        </li>
+        <li>
+          <strong>Criança:</strong> só o pai, a mãe ou o responsável legal
+          cadastra uma criança, e ela nunca tem conta. O ano de nascimento é
+          opcional e serve só para limitar os filmes à classificação da idade
+          dela. Ao informá-lo, o responsável dá o consentimento específico que a
+          LGPD pede (art. 14, § 1º).
+        </li>
+        <li>
+          <strong>Convidado de uma Sessão:</strong> quem entra pelo link da
+          Sessão dá só o nome. Se quiser, ele mesmo traz o Letterboxd ou o Trakt
+          dele.
+        </li>
+        <li>
+          <strong>Importar o diário de outra Pessoa:</strong> ler o RSS do
+          Letterboxd ou o Trakt de outra pessoa pede que você confirme que ela
+          concordou.
+        </li>
+      </List>
+    </Section>
+  )
+}
+
+function Purposes() {
+  return (
+    <Section title="4. Para que usamos, e com que base na lei">
+      <List>
+        <li>
+          <strong>Para o Finder funcionar</strong> (entrar, recomendar, montar a
+          Sessão, mostrar o que você viu e onde assistir): execução do contrato
+          que são os Termos de uso (LGPD, art. 7º, V).
+        </li>
+        <li>
+          <strong>Com o seu consentimento</strong> (art. 7º, I): o Perfil
+          público, que você escolhe ao criar a conta e pode fechar quando
+          quiser; a conexão com o Trakt; a importação do diário de outra Pessoa;
+          e o ano de nascimento de uma criança.
+        </li>
+        <li>
+          <strong>Por interesse legítimo</strong> (art. 7º, IX): os registros de
+          acesso e de erros, o limite de cadastros por IP e as cópias de
+          segurança, para manter o Finder seguro e recuperá-lo de uma falha.
+        </li>
+      </List>
+      <p>Não vendemos dados e não mostramos anúncios.</p>
+    </Section>
+  )
+}
+
+function Sharing() {
+  return (
+    <Section title="5. Com quem compartilhamos">
+      <p>
+        Estes serviços recebem só o necessário para o trabalho deles. Os
+        marcados como fora do Brasil recebem os dados lá; essa transferência é
+        necessária para o Finder funcionar ou foi consentida por você (LGPD,
+        art. 33, VIII e IX).
+      </p>
+      <List>
+        <li>
+          <strong>Hostinger</strong> (São Paulo, no Brasil): o servidor em que o
+          Finder e os bancos de dados rodam.
+        </li>
+        <li>
+          <strong>Cloudflare</strong> (Estados Unidos): todo acesso ao site
+          passa por ela antes de chegar ao servidor, e por isso ela vê o seu IP.
+          Também encaminha os e-mails enviados a <Mail />.
+        </li>
+        <li>
+          <strong>Google</strong> (Estados Unidos): o login.
+        </li>
+        <li>
+          <strong>GitHub</strong> (Estados Unidos): guarda, num repositório
+          privado, a cópia de segurança da noite dos dados de usuário.
+        </li>
+        <li>
+          <strong>Trakt</strong> (Estados Unidos): se você conectar a sua conta,
+          lemos o seu histórico e as suas notas e enviamos o filme da Sessão e
+          as notas que você der no Cartaz.
+        </li>
+        <li>
+          <strong>O serviço de push do seu navegador</strong> (do Google, da
+          Apple, da Mozilla ou da Microsoft, nos Estados Unidos): entrega os
+          avisos, se você permitir. O aviso vai cifrado.
+        </li>
+        <li>
+          <strong>Os serviços que a Casa cadastrar</strong> (debrid, DeepL,
+          OpenSubtitles): recebem a credencial da Casa quando o Finder fala com
+          eles em nome dela.
+        </li>
+        <li>
+          <strong>Assistentes de inteligência artificial</strong> (o Claude, da
+          Anthropic, e o ChatGPT, da OpenAI, ambos nos Estados Unidos): os dois
+          se conectam ao Finder pelo conector MCP. O administrador consulta o
+          banco de dados por um deles, para manter e corrigir o serviço, e o
+          resultado da consulta, que pode ter nomes e notas, passa pelo
+          assistente. Se você conectar o seu próprio assistente à sua conta, ele
+          recebe os seus dados que você pedir a ele.
+        </li>
+      </List>
+      <p>
+        Também entregamos dados a uma autoridade quando a lei obriga, como numa
+        ordem judicial.
+      </p>
+    </Section>
+  )
+}
+
+function Retention() {
+  return (
+    <Section title="6. Por quanto tempo guardamos">
+      <List>
+        <li>
+          <strong>A conta e o seu gosto:</strong> enquanto a conta existir.
+          &quot;Excluir minha conta&quot; os apaga na hora.
+        </li>
+        <li>
+          <strong>As cópias de segurança:</strong> uma cópia por noite, e a mais
+          velha tem menos de 30 dias. Uma conta excluída pode ficar nelas até 30
+          dias. A cópia no GitHub é trocada a cada noite.
+        </li>
+        <li>
+          <strong>O registro das exclusões:</strong> para que uma cópia
+          restaurada não traga de volta uma conta excluída, guardamos um resumo
+          (hash) da conta e de cada arquivo apagado, sem prazo. Não dá para
+          voltar do resumo ao dado.
+        </li>
+        <li>
+          <strong>O registro de acessos:</strong> 14 dias.
+        </li>
+        <li>
+          <strong>O registro de erros:</strong> 3 dias.
+        </li>
+        <li>
+          <strong>O resumo do IP de um cadastro:</strong> 1 hora.
+        </li>
+        <li>
+          <strong>A inscrição de push:</strong> até você desligar os avisos ou
+          excluir a conta.
+        </li>
+        <li>
+          <strong>A Pessoa sem conta:</strong> enquanto quem a cuida a mantiver.
+        </li>
+      </List>
+    </Section>
+  )
+}
+
+function Cookies() {
+  return (
+    <Section title="7. Cookies">
+      <p>
+        O Finder usa só cookies necessários, e por isso não pede permissão para
+        eles:
+      </p>
+      <List>
+        <li>o da sessão, que mantém você na conta por até 30 dias;</li>
+        <li>o do login com o Google, que dura 10 minutos;</li>
+        <li>o do acesso compartilhado de uma Casa, na TV, que dura 1 dia.</li>
+      </List>
+      <p>
+        O navegador também guarda no aparelho as suas preferências e as páginas
+        para abrir sem internet. Não usamos cookies de anúncio nem de
+        estatística.
+      </p>
+    </Section>
+  )
+}
+
+function Rights() {
+  return (
+    <Section title="8. Os seus direitos">
+      <p>A LGPD (art. 18) garante, sem custo, que você pode:</p>
+      <List>
+        <li>saber se tratamos dados seus e ter acesso a eles;</li>
+        <li>corrigir um dado errado;</li>
+        <li>
+          pedir que um dado desnecessário seja apagado ou tornado anônimo;
+        </li>
+        <li>levar os seus dados para outro serviço;</li>
+        <li>saber com quem os compartilhamos;</li>
+        <li>retirar um consentimento, como fechar o Perfil;</li>
+        <li>reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</li>
+      </List>
+      <p>
+        Muita coisa você faz sozinho:{' '}
+        <AppLink href={MY_DATA_PAGE} className={LINK}>
+          Baixar meus dados
+        </AppLink>{' '}
+        entrega tudo num arquivo ZIP, e{' '}
+        <AppLink href={ACCOUNT_PAGE} className={LINK}>
+          Excluir minha conta
+        </AppLink>{' '}
+        apaga a conta e o seu gosto. Para o resto, ou para os dados de uma
+        Pessoa sem conta, escreva para <Mail /> do e-mail da sua conta.
+        Respondemos em até 15 dias; como agente de tratamento de pequeno porte,
+        a lei nos permite contar esse prazo em dobro.
+      </p>
+    </Section>
+  )
+}
+
+function Security() {
+  return (
+    <Section title="9. Segurança e incidentes">
+      <p>
+        Todo acesso é por HTTPS. As credenciais de outros serviços e as do Trakt
+        ficam cifradas, e dos links e tokens de acesso guardamos só um resumo.
+        Se acontecer um incidente de segurança que possa causar risco ou dano
+        relevante a você, avisamos você e a ANPD (LGPD, art. 48).
+      </p>
+    </Section>
+  )
+}
+
+function Changes() {
+  return (
+    <Section title="10. Mudanças nesta Política">
+      <p>
+        Uma mudança no que guardamos, para quê ou com quem compartilhamos vira
+        uma versão nova, com número e data no alto desta página.
+      </p>
+    </Section>
+  )
+}
+
+/** The page: the title, the version and the sections. */
+export function PrivacyPolicy() {
+  return (
+    <LegalPage
+      title="Política de privacidade"
+      lead="O que o Finder guarda sobre você e sobre as pessoas com quem você assiste, por quanto tempo, com quem compartilha e como pedir uma cópia ou a exclusão."
+      version={PRIVACY_POLICY}
+    >
+      <Controller />
+      <DataWeKeep />
+      <OthersData />
+      <Purposes />
+      <Sharing />
+      <Retention />
+      <Cookies />
+      <Rights />
+      <Security />
+      <Changes />
+    </LegalPage>
+  )
+}

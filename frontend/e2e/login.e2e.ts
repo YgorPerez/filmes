@@ -35,6 +35,12 @@ test(
       you.getByRole('heading', { level: 1, name: 'Bruno' }),
     ).toBeVisible()
     await expect(you.getByText('bruno@example.org')).toBeVisible()
+    await expect(
+      you.getByRole('link', { name: /^Política de privacidade/ }),
+    ).toHaveAttribute('href', '/privacidade')
+    await expect(
+      you.getByRole('link', { name: /^Termos de uso/ }),
+    ).toHaveAttribute('href', '/termos')
     await you.getByRole('button', { name: 'Sair' }).click()
     await expect(page).toHaveURL(/\/entrar$/)
     await page.goto('/')
@@ -74,6 +80,31 @@ test('a visitor reads the example Cartaz from Entrar, with no account', async ({
   await page.getByRole('link', { name: 'Entrar', exact: true }).click()
   await expect(page).toHaveURL(/\/entrar$/)
   await expect(robots).toHaveCount(0)
+})
+
+test('a visitor reads the privacy policy from Entrar, with no account', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  const card = page.getByRole('region', { name: 'Entrar' })
+  await expect(
+    card.getByRole('link', { name: 'Termos de uso' }),
+  ).toHaveAttribute('href', '/termos')
+  const footer = page.getByRole('contentinfo')
+  await expect(
+    footer.getByRole('link', { name: 'privacidade@temestudo.cloud' }),
+  ).toHaveAttribute('href', 'mailto:privacidade@temestudo.cloud')
+  await expect(
+    footer.getByRole('link', { name: 'Termos de uso' }),
+  ).toHaveAttribute('href', '/termos')
+  await card.getByRole('link', { name: 'Política de privacidade' }).click()
+  await expect(page).toHaveURL(/\/privacidade$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Versão 1, em vigor desde /)).toBeVisible()
+  await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
+  await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
 
 test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
@@ -180,7 +211,7 @@ test('a visitor opens the Termos de uso from Entrar and from its footer, with no
   await page.goto('/entrar')
   const footer = page.getByRole('contentinfo')
   await expect(
-    footer.getByRole('link', { name: 'Privacidade' }),
+    footer.getByRole('link', { name: 'Política de privacidade' }),
   ).toHaveAttribute('href', '/privacidade')
   await footer.getByRole('link', { name: 'Termos de uso' }).click()
   await expect(page).toHaveURL(/\/termos$/)

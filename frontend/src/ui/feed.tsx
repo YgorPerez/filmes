@@ -7,7 +7,8 @@ import {
   useState,
   type ComponentType,
 } from 'react'
-import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
+import { PRIVACY_EMAIL, PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
+import { CREDITS_PATH } from '#/content/paths'
 import { publicListPath } from '#/content/session-request'
 import { historyWatchPath, watchPagePath } from '#/content/person-action'
 import type {
@@ -929,21 +930,20 @@ export function WriteupsList({
   )
 }
 
-const SITE_FOOTER = {
-  credits: 'Créditos das fontes',
-  terms: 'Termos de uso',
-  privacy: 'Privacidade',
-} as const
+// The footer with the privacy policy, the terms of use (#2532, #2533), the sources' credits (#292) and the privacy
+// address, only where someone without the app's tabs lands: `/entrar`, the sign-up step (`/aceite`), the Session
+// link's pages (`/participar`, Como foi). In the app the three are rows of Você (#1537); the attributions the sources
+// ask for next to the data ("dados: JustWatch", "Fonte: Wikidata") stay where they are. Amigos' chunk carries it
+// (#2532): kept small, one class and one list.
+
+const FOOTER_LINKS = [
+  [PRIVACY_PATH, 'Política de privacidade'],
+  [TERMS_PATH, 'Termos de uso'],
+  [CREDITS_PATH, 'Créditos das fontes'],
+] as const
 
 const FOOTER_LINK =
   'inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink'
-
-// The footer with the links to the sources' credits (#292), the Termos de uso and the privacy policy (#2533), only where someone without the app's tabs lands: `/entrar`
-// and the Session link's pages (`/participar`, Como foi). In the app the link is a row of Você (#1537); the
-// attributions the sources ask for next to the data ("dados: JustWatch", "Fonte: Wikidata") stay where they are.
-
-/** The credits page's route (`routes/creditos.tsx`). */
-export const CREDITS_PATH = '/creditos'
 
 /** The page's column, so the footer shares its left edge: `page` the
  * 720px of the Session link's pages (#1037), `card` the 464px of
@@ -961,17 +961,21 @@ export function SiteFooter({
   return (
     <footer className="mt-auto border-t border-rule">
       <div
-        className={`mx-auto flex flex-wrap gap-x-xl px-2xl py-md text-meta ${WIDTHS[width]}`}
+        className={`mx-auto flex flex-col px-2xl py-md text-meta ${WIDTHS[width]}`}
       >
-        <AppLink href={CREDITS_PATH} className={FOOTER_LINK}>
-          {SITE_FOOTER.credits}
-        </AppLink>
-        <AppLink href={TERMS_PATH} className={FOOTER_LINK}>
-          {SITE_FOOTER.terms}
-        </AppLink>
-        <AppLink href={PRIVACY_PATH} className={FOOTER_LINK}>
-          {SITE_FOOTER.privacy}
-        </AppLink>
+        <p className="flex flex-wrap gap-x-lg">
+          {FOOTER_LINKS.map(([href, label]) => (
+            <AppLink key={href} href={href} className={FOOTER_LINK}>
+              {label}
+            </AppLink>
+          ))}
+        </p>
+        <p className="flex flex-wrap items-center gap-x-xs text-ink-2">
+          Privacidade:
+          <a href={`mailto:${PRIVACY_EMAIL}`} className={FOOTER_LINK}>
+            {PRIVACY_EMAIL}
+          </a>
+        </p>
       </div>
     </footer>
   )
