@@ -250,23 +250,93 @@ test.describe('client navigation', () => {
   })
 })
 
-// The worker used to answer "Sem conexão" at ten seconds (#2633): a slow
-// server is not a lost connection, so the page keeps loading.
-test('a page slower than ten seconds still opens, never as "Sem conexão"', async ({
-  page,
-  context,
-}) => {
-  await page.goto('/explorar')
+// A cold open (#2685): the worker is installed, no page of ours is open, and
+// the server holds the document until the test lets it go. The hold stands
+// for the slow server, which the fixture's own never is.
+async function coldOpen(page: Page, path: string) {
+  const context = page.context()
+  await page.goto('/entrar')
   await page.evaluate(async () => navigator.serviceWorker.ready)
-  await context.route('**/filme/tt9000601', async (route) => {
-    await new Promise((done) => setTimeout(done, 11_000))
-    await route.continue()
+  const origin = new URL(page.url()).origin
+  const held = Promise.withResolvers<'answer' | 'fail'>()
+  let asked = 0
+  await context.route(origin + path, async (route) => {
+    asked += 1
+    await ((await held.promise) === 'fail' ? route.abort() : route.continue())
   })
-  // The offline page reloads itself, so a retrying assertion on the page
-  // would pass after it. What this navigation got is the film.
-  const response = await page.goto('/filme/tt9000601')
-  expect(await response?.text()).toContain('Pequenos Milagres')
-  await expect(page.locator('h1')).toContainText('Pequenos Milagres')
+  const cold = await context.newPage()
+  await page.close()
+  const titles: string[] = []
+  cold.on('domcontentloaded', () => {
+    void cold.title().then(
+      (title) => titles.push(title),
+      () => undefined,
+    )
+  })
+  await cold.goto(origin + path, { waitUntil: 'commit' })
+  await expect(
+    cold.getByRole('heading', { level: 1, name: 'A página está demorando.' }),
+  ).toBeVisible()
+  return { cold, held, titles, requests: () => asked }
+}
+
+test(
+  'a slow cold open says so, then the page opens by itself from the one request',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const { cold, held, titles, requests } = await coldOpen(
+      page,
+      '/filme/tt9000601',
+    )
+    await snap(cold, info, 'slow-cold-open')
+    // Kept since the first install: a stalled server cannot hold its paint.
+    const styled = await cold.evaluate(async () => {
+      const link = document.querySelector<HTMLLinkElement>(
+        'link[rel=stylesheet]',
+      )
+      return (await caches.match(link!.href))?.ok
+    })
+    expect(styled).toBe(true)
+    const retry = cold.getByRole('button', { name: 'Tentar de novo' })
+    const bar = await cold
+      .getByRole('navigation', { name: 'Principal' })
+      .boundingBox()
+    const button = await retry.boundingBox()
+    if (info.project.name === 'mobile')
+      expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
+    else expect(bar!.y + bar!.height).toBeLessThanOrEqual(button!.y)
+    await retry.click()
+    await expect(cold.getByRole('status')).toContainText('Ainda sem resposta.')
+    await snap(cold, info, 'slow-cold-open-retry')
+
+    held.resolve('answer')
+    await expect(cold.locator('h1')).toContainText('Pequenos Milagres')
+    await expect(cold).toHaveURL(/\/filme\/tt9000601$/)
+    expect(requests()).toBe(1)
+    expect(titles.join()).not.toContain('Sem conexão')
+    // The page took the message's place in the history.
+    await cold.goBack()
+    expect(cold.url()).toBe('about:blank')
+  },
+)
+
+test('a slow cold open follows the redirect it was waiting for', async ({
+  page,
+}) => {
+  const { cold, held, requests } = await coldOpen(page, '/voce')
+  held.resolve('answer')
+  await expect(cold).toHaveURL(/\/entrar/)
+  await expect(cold.locator('h1')).not.toContainText('demorando')
+  expect(requests()).toBe(1)
+})
+
+test('a slow cold open whose network then fails says "Sem conexão"', async ({
+  page,
+}) => {
+  const { cold, held, requests } = await coldOpen(page, '/filme/tt9000601')
+  held.resolve('fail')
+  await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
+  expect(requests()).toBe(1)
 })
 
 test('a controlled document can still open after the warning', async ({
@@ -279,6 +349,10 @@ test('a controlled document can still open after the warning', async ({
   await context.route('**/filme/tt9000601', async (route) => {
     await release.promise
     await route.continue()
+  })
+  const opened: string[] = []
+  page.on('response', (response) => {
+    if (response.request().isNavigationRequest()) opened.push(response.url())
   })
   try {
     // Playwright locators wait for the new document to commit. Observe
@@ -294,7 +368,9 @@ test('a controlled document can still open after the warning', async ({
               warning.includes('Voltar')
             ) {
               observer.disconnect()
-              resolve()
+              // The worker asks about the same 3 s: give it the time to
+              // put its own message here, which it must not (#2685).
+              setTimeout(resolve, 1000)
             }
           })
           observer.observe(document.body, { childList: true, subtree: true })
@@ -305,6 +381,7 @@ test('a controlled document can still open after the warning', async ({
     release.resolve()
   }
   await expect(page.locator('h1')).toContainText('Pequenos Milagres')
+  expect(opened).toHaveLength(1)
 })
 
 test.describe('Android installation', () => {

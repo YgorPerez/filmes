@@ -4,7 +4,7 @@ import { openStorage } from '#/ui/billboard-marks'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { OfflinePage } from '#/ui/offline-page'
-import { OFFLINE } from '#/ui/account-labels'
+import { OFFLINE, SLOW } from '#/ui/account-labels'
 
 // The app serves both faces and their licenses under /fonts/.
 import archivoLicense from '../fonts/archivo-OFL.txt?raw'
@@ -85,11 +85,14 @@ import appleTouchIcon from '../../public/brand/apple-touch-icon.png?inline'
 import favicon from '../../public/favicon.svg?inline'
 import tokens from '#/ui/tokens.css?raw'
 import reader from './offline-reader.js?raw'
+import slowReader from './slow-reader.js?raw'
 import workerPush from './service-worker-push.js?raw'
 import worker from './service-worker.js?raw'
 
 /** Where the offline page is served and cached. */
 const OFFLINE_PATH = '/sem-conexao'
+/** The page of a cold open the server is slow to answer (#2685). */
+const SLOW_PATH = '/demorando'
 
 /** A light color of the design tokens (`ui/tokens.css`): its first
  * declaration, before the dark ones. */
@@ -131,15 +134,18 @@ const MANIFEST = {
   })),
 }
 
-const offlineHtml = () =>
+const standaloneHtml = (
+  copy: typeof OFFLINE | typeof SLOW,
+  fonts: string,
+  script: string,
+) =>
   `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">` +
   `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-  `<title>${OFFLINE.title} · Finder</title>` +
-  `<link rel="stylesheet" href="/fonts/fonts.css">` +
+  `<title>${copy.title.replace(/\.$/u, '')} · Finder</title>` +
+  fonts +
   `<link rel="stylesheet" href="${css}">` +
   `<link rel="icon" type="image/svg+xml" href="${favicon}">` +
-  `</head><body>${renderToStaticMarkup(createElement(OfflinePage))}<script type="module">const openStorage = ${openStorage.toString()};
-${reader}</script></body></html>`
+  `</head><body>${renderToStaticMarkup(createElement(OfflinePage, { copy }))}<script type="module">${script}</script></body></html>`
 
 import { APP_PAGE } from '#/content/offline-path'
 // Nitro's server and public directories are siblings in the image and in e2e.
@@ -151,7 +157,7 @@ function publicAssets() {
     .sort()
     .map((name) => '/assets/' + name)
 }
-const SERVICE_WORKER = `const BUILD = ${JSON.stringify(import.meta.env.FINDER_BUILD)};\nconst ASSETS = ${JSON.stringify(publicAssets())};\nconst APP_PAGE = ${APP_PAGE.toString()};\n${workerPush}\n${worker}`
+const SERVICE_WORKER = `const BUILD = ${JSON.stringify(import.meta.env.FINDER_BUILD)};\nconst ASSETS = ${JSON.stringify(publicAssets())};\nconst APP_PAGE = ${APP_PAGE.toString()};\nconst STYLE = ${JSON.stringify(css)};\n${workerPush}\n${worker}`
 
 /** A data URL's bytes (what `?inline` gives). */
 const pwaBytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> =>
@@ -166,7 +172,20 @@ interface PwaFile {
 }
 
 const MONTH = 'public, max-age=2592000'
-const OFFLINE_PAGE = offlineHtml()
+const OFFLINE_PAGE = standaloneHtml(
+  OFFLINE,
+  `<link rel="stylesheet" href="/fonts/fonts.css">`,
+  `const openStorage = ${openStorage.toString()};\n${reader}`,
+)
+// The server is answering late: the faces are declared in the page, so no
+// stylesheet of fonts holds its first paint. The referrer carries the tab's
+// id to the worker, whatever policy the document's address asks for.
+const SLOW_PAGE = standaloneHtml(
+  SLOW,
+  `<meta name="referrer" content="same-origin">` +
+    `<style>${stylesheet.replaceAll("'./", `'${PREFIX}`)}</style>`,
+  slowReader,
+)
 
 const PWA_FILES: ReadonlyMap<string, PwaFile> = new Map<string, PwaFile>([
   [
@@ -188,6 +207,10 @@ const PWA_FILES: ReadonlyMap<string, PwaFile> = new Map<string, PwaFile>([
   [
     OFFLINE_PATH,
     { body: OFFLINE_PAGE, type: 'text/html; charset=utf-8', cache: 'no-cache' },
+  ],
+  [
+    SLOW_PATH,
+    { body: SLOW_PAGE, type: 'text/html; charset=utf-8', cache: 'no-cache' },
   ],
   [
     '/apple-touch-icon.png',

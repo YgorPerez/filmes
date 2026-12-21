@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { getRouter } from '../router'
 import { ownerQuery, followNotice } from '#/content/owner'
 import { isRedirect } from '@tanstack/react-router'
@@ -738,6 +738,18 @@ describe('pwa', () => {
     })
   })
 
+  describe('the slow page (#2685)', () => {
+    it('says the page is slow, never offline, and waits for no stylesheet of fonts', async () => {
+      const html = await get('/demorando')!.text()
+
+      expect(html).toContain('A página está demorando.')
+      expect(html).toContain('Tentar de novo')
+      expect(html).not.toContain('Sem conexão')
+      expect(html).not.toContain('href="/fonts/fonts.css"')
+      expect(html).toContain('<meta name="referrer" content="same-origin">')
+    })
+  })
+
   describe('the service worker', () => {
     it('is served at the root, never cached by the browser', async () => {
       const response = get('/sw.js')
@@ -868,6 +880,8 @@ describe('pwa', () => {
     const handlers = new Map<string, Handler>()
     let skipped = false
     const fetched: string[] = []
+    /** The open pages, each answering what the worker asks it. */
+    const tabs: { answer: (data: { url: string }) => unknown }[] = []
     const caches = fakeCaches()
     const self = {
       navigator: {
@@ -883,7 +897,16 @@ describe('pwa', () => {
       skipWaiting: async () => {
         skipped = true
       },
-      clients: { claim: async () => undefined },
+      clients: {
+        claim: async () => undefined,
+        matchAll: async () =>
+          tabs.map(({ answer }) => ({
+            postMessage: (data: { url: string }, [port]: [MessagePort]) => {
+              const said = answer(data)
+              if (said !== undefined) port.postMessage(said)
+            },
+          })),
+      },
     }
     const fetch = async (request: Request, init?: RequestInit) => {
       fetched.push(new URL(request.url).pathname)
@@ -908,6 +931,14 @@ describe('pwa', () => {
         }
       },
       Response,
+      // Delivers at once: a real port waits for the event loop, which the
+      // fake timers do not turn.
+      MessageChannel: class {
+        port1: { onmessage?: (event: { data: unknown }) => void } = {}
+        port2 = {
+          postMessage: (data: unknown) => this.port1.onmessage?.({ data }),
+        }
+      },
     })
 
     const lifecycle = async (type: 'install' | 'activate') => {
@@ -926,8 +957,53 @@ describe('pwa', () => {
       })
       return answer === null ? null : await (answer as Promise<Response>)
     }
+    /** A tab opens `path` as the document `client`. */
+    const open = (path: string, client: string, referrer = '') => {
+      const request = new Request(`${ORIGIN}${path}`)
+      for (const [name, value] of Object.entries({
+        mode: 'navigate',
+        destination: 'document',
+        referrer,
+      }))
+        Object.defineProperty(request, name, { value })
+      let answer: Promise<Response> | undefined
+      handlers.get('fetch')!({
+        request,
+        resultingClientId: client,
+        waitUntil: () => undefined,
+        respondWith: (p: Promise<Response>) => (answer = p),
+      })
+      return answer!.then((response) => response.text())
+    }
+    /** The slow page `client` asks for its answer; what it was told. */
+    const ask = (client: string) => {
+      const told: unknown[] = []
+      handlers.get('message')!({
+        data: 'finder-slow',
+        source: { id: client },
+        ports: [{ postMessage: (data: unknown) => told.push(data) }],
+        waitUntil: () => undefined,
+      })
+      return told
+    }
+    /** A form leaves some tab. */
+    const post = (path: string) =>
+      handlers.get('fetch')!({
+        request: new Request(`${ORIGIN}${path}`, { method: 'POST' }),
+      })
     const image = (url: string) => requestImage(handlers.get('fetch')!, url)
-    return { lifecycle, get, fetched, caches, image, skipped: () => skipped }
+    return {
+      lifecycle,
+      get,
+      open,
+      ask,
+      post,
+      tabs,
+      fetched,
+      caches,
+      image,
+      skipped: () => skipped,
+    }
   }
 
   const ok = (url: string) => new Response(`from the network ${url}`)
@@ -966,7 +1042,7 @@ describe('pwa', () => {
       expect(worker.caches.stores.has('filmes-old')).toBe(false)
     })
 
-    it('precaches only the offline fallback on install, without forcing cache reload', async () => {
+    it('precaches only the two fallbacks on install, without forcing cache reload', async () => {
       const worker = await startWorker(ok)
       await worker.lifecycle('install')
       expect(worker.skipped()).toBe(false)
@@ -976,6 +1052,7 @@ describe('pwa', () => {
       ])
       expect([...[...worker.caches.stores.values()][0]!.keys()]).toEqual([
         `${ORIGIN}/sem-conexao`,
+        `${ORIGIN}/demorando`,
       ])
       expect(
         worker.caches.added.map((entry) =>
@@ -1100,6 +1177,151 @@ describe('pwa', () => {
       expect([...worker.caches.stores.keys()]).toEqual([
         expect.stringMatching(/^filmes-offline-/),
       ])
+    })
+  })
+
+  // A cold open on a slow server (#2685): no page of ours is there to say it.
+  describe('a slow cold open', () => {
+    const SLOW = `precached ${ORIGIN}/demorando`
+    const OFFLINE = `precached ${ORIGIN}/sem-conexao`
+    /** The address the slow page leaves from, with the id it was told. */
+    const claim = (path: string, id: unknown) =>
+      `${ORIGIN}${path}?finder-slow=${String(id)}`
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    /** A worker whose `/explorar` answers when the test says. */
+    async function slowServer() {
+      const pending: PromiseWithResolvers<Response>[] = []
+      const worker = await startWorker((url) => {
+        if (!url.endsWith('/explorar')) return ok(url)
+        const next = Promise.withResolvers<Response>()
+        pending.push(next)
+        return next.promise
+      })
+      await worker.lifecycle('install')
+      return { ...worker, pending }
+    }
+    /** The same, with the slow page already in the tab `cold`. */
+    async function waiting() {
+      const worker = await slowServer()
+      const opened = worker.open('/explorar', 'cold')
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(await opened).toBe(SLOW)
+      return worker
+    }
+
+    it('shows the slow page after 3 s, then the one response, with no second request', async () => {
+      const worker = await waiting()
+      const told = worker.ask('cold')
+      // "Tentar de novo" and the page's own checks join the same request.
+      const again = worker.ask('cold')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(told).toEqual([])
+      worker.pending[0]!.resolve(new Response('the page'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(told).toEqual(['cold'])
+      expect(again).toEqual(['cold'])
+      expect(
+        await worker.open('/explorar', 'next', claim('/explorar', told[0])),
+      ).toBe('the page')
+      expect(worker.fetched).toEqual(['/explorar'])
+    })
+
+    it('never shows it for a page that answers in time', async () => {
+      const worker = await slowServer()
+      const opened = worker.open('/explorar', 'cold')
+      await vi.advanceTimersByTimeAsync(2900)
+      worker.pending[0]!.resolve(new Response('the page'))
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await opened).toBe('the page')
+    })
+
+    it('leaves the message to the open page that is leaving for that address', async () => {
+      const worker = await slowServer()
+      worker.tabs.push(
+        { answer: () => false },
+        { answer: ({ url }) => url === `${ORIGIN}/explorar` },
+      )
+      const opened = worker.open('/explorar', 'left')
+      await vi.advanceTimersByTimeAsync(20_000)
+      worker.pending[0]!.resolve(new Response('the page'))
+      expect(await opened).toBe('the page')
+    })
+
+    it('does not wait for an open page that never answers', async () => {
+      const worker = await slowServer()
+      worker.tabs.push({ answer: () => undefined })
+      const opened = worker.open('/explorar', 'cold')
+      await vi.advanceTimersByTimeAsync(3500)
+      expect(await opened).toBe(SLOW)
+    })
+
+    it('gives the kept page only to its tab, and once', async () => {
+      const worker = await waiting()
+      worker.pending[0]!.resolve(new Response('private'))
+      const read = async (client: string, referrer: string) => {
+        const opened = worker.open('/explorar', client, referrer)
+        await vi.advanceTimersByTimeAsync(0)
+        worker.pending.at(-1)!.resolve(new Response('fresh'))
+        return opened
+      }
+      expect(await read('other', `${ORIGIN}/explorar`)).toBe('fresh')
+      expect(
+        await worker.open('/sessoes', 'other', claim('/explorar', 'cold')),
+      ).toContain('from the network')
+      expect(await read('next', claim('/explorar', 'cold'))).toBe('private')
+      expect(await read('next', claim('/explorar', 'cold'))).toBe('fresh')
+    })
+
+    it('opens "Sem conexão" when the network fails behind the slow page', async () => {
+      const worker = await waiting()
+      const told = worker.ask('cold')
+      worker.pending[0]!.reject(new TypeError('network'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(told).toEqual(['cold'])
+      expect(
+        await worker.open('/explorar', 'next', claim('/explorar', 'cold')),
+      ).toBe(OFFLINE)
+      expect(worker.fetched).toEqual(['/explorar'])
+    })
+
+    it.each(['/auth/logout', '/api/casa/sair'])(
+      'drops the kept page when %s changes who is here',
+      async (path) => {
+        const worker = await waiting()
+        worker.post(path)
+        worker.pending[0]!.resolve(new Response('private'))
+        const opened = worker.open(
+          '/explorar',
+          'next',
+          claim('/explorar', 'cold'),
+        )
+        await vi.advanceTimersByTimeAsync(0)
+        worker.pending[1]!.resolve(new Response('fresh'))
+        expect(await opened).toBe('fresh')
+      },
+    )
+
+    it('tells a page whose request died with the worker, and forgets one nobody took', async () => {
+      const worker = await waiting()
+      expect(worker.ask('unknown')).toEqual(['gone'])
+      worker.pending[0]!.resolve(new Response('private'))
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(worker.ask('cold')).toEqual(['gone'])
+    })
+
+    it('keeps loading where the browser names no resulting client', async () => {
+      const worker = await slowServer()
+      const opened = worker.open('/explorar', '')
+      await vi.advanceTimersByTimeAsync(20_000)
+      worker.pending[0]!.resolve(new Response('the page'))
+      expect(await opened).toBe('the page')
     })
   })
 })
