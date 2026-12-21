@@ -1,5 +1,6 @@
 import { listVersion, newList, type Answer } from '@filmes/finder/edits'
 import { listSaveBody, personalClient } from '@filmes/finder/personal'
+import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
 import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
@@ -1353,6 +1354,7 @@ test('TV imports a mapped CSV only after the intended profile unlocks (#2372)', 
   }
   expect(await (await api('importar', token, mapped)).json()).toMatchObject({
     source: 'csv',
+    matched: 1,
     facts: 1,
     queue: [{ name: 'Reprise' }],
   })
@@ -1382,5 +1384,63 @@ test('IMDb preview names titles outside the catalog and separates them from matc
     facts: 1,
     outside: 1,
     unmatched: ['Cais'],
+  })
+})
+
+test('a new IMDb preview leaves out earlier files (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const upload = (action: string, row: string) =>
+    act(ask, 'importar', {
+      person: 'bruno',
+      original: 'ratings.csv',
+      action,
+      content: Buffer.from(
+        'Const,Your Rating,Date Rated,Title\n' + row,
+      ).toString('base64'),
+    })
+  expect((await upload('apply', 'tt9028501,8,2025-01-04,Cais\n')).status).toBe(
+    200,
+  )
+  const preview = await upload('preview', 'tt9000303,7,2024-11-30,Rio Abaixo\n')
+  expect(await preview.json()).toMatchObject({
+    matched: 1,
+    outside: 0,
+    unmatched: [],
+  })
+})
+
+test('Trakt reports shows and episodes it could not identify (#2372)', async () => {
+  const { ask } = await signedIn(useFixture())
+  const show = {
+    title: 'Vila Perdida',
+    year: 2010,
+    ids: { imdb: 'tt9999901' },
+  }
+  const rating = { rated_at: '2025-03-01T23:00:00.000Z', rating: 7, show }
+  const content = zipOf([
+    ['ratings-movies.json', '[]'],
+    ['ratings-shows.json', JSON.stringify([{ ...rating, type: 'show' }])],
+    [
+      'ratings-episodes.json',
+      JSON.stringify([
+        {
+          ...rating,
+          type: 'episode',
+          episode: { season: 1, number: 2, ids: { imdb: 'tt9999912' } },
+        },
+      ]),
+    ],
+  ])
+  const result = await act(ask, 'importar', {
+    person: 'bruno',
+    action: 'preview',
+    original: 'trakt.zip',
+    content: Buffer.from(content).toString('base64'),
+  })
+  expect(await result.json()).toMatchObject({
+    source: 'trakt',
+    outside: 0,
+    unresolvedShows: 1,
+    unresolvedEpisodes: 1,
   })
 })
