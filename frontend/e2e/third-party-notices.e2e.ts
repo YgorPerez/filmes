@@ -38,6 +38,13 @@ test('a visitor reads the media libraries’ licenses from the credits', async (
     /packages\/ac3\/README\.md#building-and-development$/,
   )
 
+  // WebTorrent's prebuilt bundle carries its dependencies: each is listed.
+  await expect(
+    page
+      .getByRole('list', { name: 'Inclui: webtorrent' })
+      .getByRole('heading', { level: 3, name: /^bittorrent-protocol / }),
+  ).toBeVisible()
+
   await ac3.getByText('Licença: COPYING.LGPLv2.1').click()
   await expect(
     ac3.getByText(/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/),
