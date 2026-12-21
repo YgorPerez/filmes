@@ -143,6 +143,9 @@ _Evitar_: apagado, removido
 **Termos de uso** [terms, `TERMS`]:
 As regras de quem usa o Finder, na página `/termos`, aberta sem login. Cada versão tem um número e a data em que passa a valer (`TERMS` em `frontend/src/content/terms.ts`), para o aceite guardar qual versão a Pessoa aceitou (#2533).
 
+**Termos de reprodução** [playback terms, `PLAYBACK_TERMS`]:
+O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa liberada: responde pelo que assiste e só reproduz o que tem direito de assistir. A Conta guarda a versão aceita e o dia; uma versão nova pede outro aceite (#2611).
+
 ## Sessão
 
 **Sessão** [session, `Session`]:

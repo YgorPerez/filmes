@@ -120,6 +120,9 @@ const ERROR_REASONS = [
   'seen_elsewhere',
   // A Casa the admins did not let play (#2610, `invalid_usage`).
   'playback_off',
+  // Who plays has not accepted the Termos de reprodução in force (#2611,
+  // `invalid_usage`).
+  'playback_terms',
   // Its "Desfazer" (`invalid_usage`): nothing of the film is held, or its due
   // time passed.
   'undo_expired',

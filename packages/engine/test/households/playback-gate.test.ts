@@ -72,7 +72,7 @@ test('a new Casa does not play until an admin lets it, and plays no more once sh
   expect((await f.ok(tvProfiles(deviceToken))).playback).toBe(true)
 
   await f.ok(setHouseholdPlayback({ household: slug, enabled: false }), {}, as)
-  expect(await f.ok(playbackGate(slug))).toBe(false)
+  expect(await f.ok(playbackGate(slug))).toBe('off')
 })
 
 test('the admins list every Casa with the day it was let play; nobody else lists or changes it', async () => {
@@ -125,7 +125,7 @@ test('a deleted Casa takes its mark with it', async () => {
   await f.ok(setHouseholdPlayback({ household: slug, enabled: true }), {}, as)
   await asBruno(f, deleteHousehold({ household: slug }))
   await asBruno(f, createHousehold({ name: 'Passageira' }))
-  expect(await f.ok(playbackGate(slug))).toBe(false)
+  expect(await f.ok(playbackGate(slug))).toBe('off')
 })
 
 test('the migration lets play the Casas that played before it: a debrid key or a recorded position', async () => {
@@ -144,16 +144,17 @@ test('the migration lets play the Casas that played before it: a debrid key or a
 
   unmigrate(f.usersDb)
 
-  expect(await f.ok(playbackGate(withKey))).toBe(true)
-  expect(await f.ok(playbackGate(withPosition))).toBe(true)
-  expect(await f.ok(playbackGate(neither))).toBe(false)
+  expect(await f.ok(playbackGate(withKey))).toBe('open')
+  expect(await f.ok(playbackGate(withPosition))).toBe('open')
+  expect(await f.ok(playbackGate(neither))).toBe('off')
   // Bruno's position is in the new Casa, so the fixture's Casa, which the
   // fixture alone let play, has neither.
-  expect(await f.ok(playbackGate(CASA))).toBe(false)
+  expect(await f.ok(playbackGate(CASA))).toBe('off')
 })
 
 /** users.sqlite as it was before #2610: no `household_playback`, its
- * migration not applied. The next engine applies it again. */
+ * migration and the Termos de reprodução's after it (#2611) not applied.
+ * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
   try {
@@ -161,8 +162,12 @@ function unmigrate(path: string) {
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
     db.exec('DROP TABLE household_playback')
-    db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
-    db.exec(`PRAGMA user_version = ${version - 1}`)
+    db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_version')
+    db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_on')
+    db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
+      version - 1,
+    )
+    db.exec(`PRAGMA user_version = ${version - 2}`)
   } finally {
     db.close()
   }

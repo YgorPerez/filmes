@@ -557,7 +557,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "lista-criar", "lista-salvar",
                     "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
-                    "desmarcar-episodio" ->
+                    "desmarcar-episodio", "termos-reproducao" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }

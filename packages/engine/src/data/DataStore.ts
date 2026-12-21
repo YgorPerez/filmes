@@ -255,6 +255,12 @@ const USERS_MIGRATIONS: readonly string[] = [
       AND instr(CAST(body AS TEXT), 'household: ' || slug || ending) > 0
   );
   `,
+  // The Termos de reprodução (#2611): the version the Conta accepted last,
+  // and the day. A Conta of before them is asked at her next play.
+  `
+  ALTER TABLE accounts ADD COLUMN playback_terms_version INTEGER;
+  ALTER TABLE accounts ADD COLUMN playback_terms_on TEXT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

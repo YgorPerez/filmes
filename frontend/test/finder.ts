@@ -6,6 +6,8 @@ import { expect, onTestFinished, vi } from 'vite-plus/test'
 import {
   type TraktConnection,
   type Engine,
+  acceptPlaybackTerms,
+  PLAYBACK_TERMS,
   setHouseholdPlayback,
   tvPosition,
   progress,
@@ -496,6 +498,15 @@ export async function setFinderPin(
   pin: string | null,
 ) {
   await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
+  // Bruno's Conta now answers for the Casa's profiles: it accepted the
+  // Termos de reprodução (#2611), as the Casa played before it.
+  const terms = acceptPlaybackTerms({
+    household: tvCasa,
+    person: 'bruno',
+    version: PLAYBACK_TERMS.version,
+    token: null,
+  })
+  expect((await engine.run(terms, { owner: 'bruno' })).exitCode).toBe(0)
   const result = await engine.run(setProfilePin(person, pin), {
     owner: 'bruno',
   })

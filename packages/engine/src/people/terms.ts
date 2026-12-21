@@ -12,3 +12,17 @@ export const TERMS = { version: 1, effective: '2026-12-21' } as const
  * same way: a change to what is kept, for how long or with whom is a new
  * version. */
 export const PRIVACY_POLICY = { version: 1, effective: '2026-12-21' } as const
+
+/** The Termos de reprodução (#2611): before the first play in a Casa that
+ * plays, her Conta accepts them. A new text is a new version, and every
+ * Conta is asked again. The web dialog and the devices' screen show `text`. */
+export const PLAYBACK_TERMS = {
+  version: 1,
+  effective: '2026-12-21',
+  title: 'Antes de assistir',
+  text: [
+    'As fontes que o Finder encontra vêm de terceiros, e o Finder não confere quem tem direito sobre cada uma.',
+    'Você responde pelo que assiste: reproduza só o que você tem direito de assistir.',
+    'Ao aceitar, você declara isso para esta e as próximas reproduções.',
+  ],
+} as const
