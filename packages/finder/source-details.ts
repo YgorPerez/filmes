@@ -7,6 +7,10 @@
 
 import { languageName, languageBase } from './subtitles.ts'
 
+/** Why a browser does not play a torrent of the list (#2639): it plays none,
+ * no peer reaches it, it does not open the format, or it failed there. */
+export type TorrentReason = 'browser' | 'peers' | 'format' | 'failed'
+
 export type SourceDetail = {
   /** The source's number, as `Source.sources` lists it: its rank. */
   next: number
