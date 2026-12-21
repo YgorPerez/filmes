@@ -52,43 +52,48 @@ test('nothing opens until she declares her age, accepts the Termos and chooses h
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('the Perfil is hers to choose, and "Perfil privado" closes the Perfil and the Histórico', async ({
-  page,
-}, info) => {
-  const email = `${ownName('Escolha').toLowerCase().replace(' ', '.')}@example.org`
+// On the phone too (`@layout`): the two options and their lines at 390.
+test(
+  'the Perfil is hers to choose, and "Perfil privado" closes the Perfil and the Histórico',
+  {
+    tag: '@layout',
+  },
+  async ({ page }, info) => {
+    const email = `${ownName('Escolha').toLowerCase().replace(' ', '.')}@example.org`
 
-  await page.goto('/entrar')
-  await page.getByRole('link', { name: 'Entrar com Google' }).click()
-  await page.getByLabel('E-mail').fill(email)
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page).toHaveURL(/\/aceite/)
-  await page.getByLabel('Tenho 18 anos ou mais.').check()
-  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+    await page.goto('/entrar')
+    await page.getByRole('link', { name: 'Entrar com Google' }).click()
+    await page.getByLabel('E-mail').fill(email)
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await expect(page).toHaveURL(/\/aceite/)
+    await page.getByLabel('Tenho 18 anos ou mais.').check()
+    await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
 
-  // Nothing is marked for her, and each option says what the others see.
-  const open = page.getByRole('radio', { name: /^Perfil público/u })
-  const closed = page.getByRole('radio', { name: /^Perfil privado/u })
-  await expect(open).not.toBeChecked()
-  await expect(closed).not.toBeChecked()
-  await expect(
-    page.getByText(/^Qualquer pessoa abre o seu Perfil/u),
-  ).toBeVisible()
-  await expect(page.getByText(/^Só você abre o seu Perfil\./u)).toBeVisible()
-  // Without a choice the browser asks for one.
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page).toHaveURL(/\/aceite/)
+    // Nothing is marked for her, and each option says what the others see.
+    const open = page.getByRole('radio', { name: /^Perfil público/u })
+    const closed = page.getByRole('radio', { name: /^Perfil privado/u })
+    await expect(open).not.toBeChecked()
+    await expect(closed).not.toBeChecked()
+    await expect(
+      page.getByText(/^Qualquer pessoa abre o seu Perfil/u),
+    ).toBeVisible()
+    await expect(page.getByText(/^Só você abre o seu Perfil\./u)).toBeVisible()
+    // Without a choice the browser asks for one.
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await expect(page).toHaveURL(/\/aceite/)
 
-  await closed.check()
-  await snap(page, info, 'sign-up-step-visibility')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page).toHaveURL(/\/$/)
+    await closed.check()
+    await snap(page, info, 'sign-up-step-visibility')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await expect(page).toHaveURL(/\/$/)
 
-  // One choice closed both; the switches stay in Meu gosto.
-  await page.goto('/meu-gosto/conta')
-  await expect(
-    page.getByRole('switch', { name: 'Perfil público' }),
-  ).not.toBeChecked()
-  await expect(
-    page.getByRole('switch', { name: 'Mostrar meu Histórico no Perfil' }),
-  ).not.toBeChecked()
-})
+    // One choice closed both; the switches stay in Meu gosto.
+    await page.goto('/meu-gosto/conta')
+    await expect(
+      page.getByRole('switch', { name: 'Perfil público' }),
+    ).not.toBeChecked()
+    await expect(
+      page.getByRole('switch', { name: 'Mostrar meu Histórico no Perfil' }),
+    ).not.toBeChecked()
+  },
+)
