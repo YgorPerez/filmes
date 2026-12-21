@@ -8,10 +8,48 @@ import {
   showsLine,
   statsOf,
   statsTiles,
+  totalHours,
   withoutDuration,
   type PersonalStats,
 } from './personal-stats.ts'
+import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
+
+await test('phone and TV keep the year, scope and actor when opening a review (#2368)', async () => {
+  const seen: unknown[] = []
+  const reply = async (_: string, body?: unknown) => {
+    seen.push(body)
+    return { name: 'Bruno', year: 2026, soon: true }
+  }
+  const phone = personalClient(reply)
+  const tv = finderClient(reply)
+  const target = { person: 'bruno', year: 2026 }
+  await phone.review(target)
+  await tv.socialReview('bruno', target)
+  await phone.review({ household: 'sala', year: 2026 })
+  await tv.socialReview('bruno', { household: 'sala', year: 2026 })
+  assert.deepEqual(seen, [
+    {
+      op: 'ler',
+      path: 'estatisticas',
+      query: { ano: '2026', p: 'bruno', retrospectiva: '1' },
+    },
+    { person: 'bruno', people: ['bruno'], year: 2026, review: true },
+    {
+      op: 'ler',
+      path: 'estatisticas',
+      query: { ano: '2026', casa: 'sala', retrospectiva: '1' },
+    },
+    {
+      person: 'bruno',
+      people: ['bruno'],
+      household: 'sala',
+      year: 2026,
+      review: true,
+    },
+  ])
+  await assert.rejects(phone.review({ person: 'bruno', year: 1901 }))
+})
 
 const stats: PersonalStats = {
   year: 2025,
@@ -98,23 +136,36 @@ await test('rankings, decades and Séries de TV in one line each', () => {
     showsLine(stats),
     '1 série · 8 episódios · 7 horas · 1 terminada',
   )
-  assert.equal(showsLine({ shows: { ...stats.shows, episodes: 0 } }), '')
+  assert.equal(
+    showsLine({ shows: { ...stats.shows, episodes: 0 } }),
+    '1 série · 0 episódios · 7 horas · 1 terminada',
+  )
+  assert.equal(totalHours(stats), '32 horas no total')
 })
 
 await test("the client asks for a year's stats, or all time, and refuses a broken answer", async () => {
   const asked: unknown[] = []
-  const answers: unknown[] = [stats, stats, { totals: {} }]
+  const answers: unknown[] = [stats, stats, stats, { totals: {} }]
   const account = personalClient(async (action, body) => {
     asked.push([action, body])
     return answers.shift()
   })
   assert.equal((await account.stats(2025)).totals.films, 12)
   assert.equal((await account.stats()).year, 2025)
+  assert.equal((await account.stats(2025, ['bruno', 'iara'])).year, 2025)
   await assert.rejects(account.stats(null))
   assert.throws(() => statsOf(null))
   assert.deepEqual(asked, [
     ['conta', { op: 'ler', path: 'estatisticas', query: { ano: '2025' } }],
     ['conta', { op: 'ler', path: 'estatisticas' }],
+    [
+      'conta',
+      {
+        op: 'ler',
+        path: 'estatisticas',
+        query: { ano: '2025', p: 'bruno,iara' },
+      },
+    ],
     ['conta', { op: 'ler', path: 'estatisticas' }],
   ])
 })

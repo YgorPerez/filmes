@@ -14,11 +14,14 @@ import {
   type Outcome,
   type PersonLogin as Owner,
 } from '@filmes/engine'
+import { deviceRequestFields } from '#/content/session-request'
 import { sessionPeople } from './households'
 import { invalid, reply } from './app-reply'
 import { personSessionView, voteAsked, voted } from './device-sessions'
+import { editBillboard } from './billboard-actions'
 import { openAsked } from './film-page'
 import type { SocialCaller } from './finder-social'
+import { sessionResponse } from './session-response'
 import { voteNow } from './session-votes'
 
 /** The engine's refusal as the phone reads it: the code, with its status. */
@@ -36,7 +39,7 @@ function refused({ output }: { output: ErrorOutput }) {
 const answer = <A>(outcome: Outcome<A>) =>
   outcome.exitCode === 0 ? reply(outcome.output) : refused(outcome)
 
-/** How many open Sessões the phone lists: the latest she sees. */
+/** How many recent Sessões the phone lists: the latest she sees. */
 const LISTED = 10
 
 /** `GET sessoes`: the open Sessões she sees, the latest first. */
@@ -49,17 +52,22 @@ async function readSessions(_url: URL, engine: Engine, caller: SocialCaller) {
   const names = new Map(
     people?.exitCode === 0 ? people.output.map((p) => [p.person, p.name]) : [],
   )
-  const sessions = listed.output.sessions
-    .filter((s) => s.open)
-    .filter((s, index) => index < LISTED || s.id === today?.id)
-    .map(({ id, date }) => ({
-      id,
-      date,
-      ...(today?.id === id && {
-        active: today.attendees.map((p) => names.get(p) ?? p),
-      }),
-    }))
-  return reply({ sessions })
+  const sessions = listed.output.sessions.filter((s) => s.open || s.chosen)
+  const recent = [
+    ...sessions
+      .filter((s) => s.open)
+      .filter((s, index) => index < LISTED || s.id === today?.id),
+    ...sessions.filter((s) => !s.open).slice(0, LISTED),
+  ].map(({ id, date, open, chosen, tonight }) => ({
+    id,
+    date,
+    ...(today?.id === id && {
+      active: today.attendees.map((p) => names.get(p) ?? p),
+    }),
+    ...(!open && { told: true }),
+    ...((chosen || tonight) && { film: chosen ?? tonight }),
+  }))
+  return reply({ sessions: recent })
 }
 
 const SESSION = /^[\w.-]{1,80}$/
@@ -117,45 +125,22 @@ const tonight: SessionAct = async ({ session, film }, engine) => {
   return answer(await engine.run(confirmTonight({ session, film })))
 }
 
-/** The Presentes of Pedir filme, from 1 to 20 slugs, or null. */
-function peopleOf(attendees: unknown) {
-  if (!Array.isArray(attendees) || attendees.length > 20) return null
-  const people = attendees.filter((p): p is string => isText(p, 64))
-  return people.length > 0 && people.length === attendees.length ? people : null
-}
-
-/** Her words, trimmed, '' without any; null when too long. */
-const wordsOf = (request: unknown) =>
-  request === undefined
-    ? ''
-    : typeof request === 'string' && request.length <= 400
-      ? request.trim()
-      : null
-
-/** Pedir filme's body: the Presentes and her words, or null. */
-function askedOf({ attendees, request }: Record<string, unknown>) {
-  const people = peopleOf(attendees)
-  const words = wordsOf(request)
-  if (people === null || words === null) return null
-  return { attendees: people, ...(words && { request: words }) }
-}
-
 /** `sessao-pedir`: Pedir filme, the Presentes and her words. */
 const ask: SessionAct = async (body, engine, poster) => {
-  const asked = askedOf(body)
+  const asked = deviceRequestFields(body)
   if (!asked) return invalid()
-  const opened = await openAsked(engine, poster.person, {
-    ...asked,
-    moods: [],
-    filters: {},
-  })
+  const opened = await openAsked(engine, poster.person, asked)
   return 'id' in opened
     ? reply({ ok: true, id: opened.id })
     : reply({ error: opened.refused }, 400)
 }
 
 const SESSION_ACTS: Readonly<Record<string, SessionAct>> = {
+  'sessao-contar': (body, engine, poster) =>
+    sessionResponse(engine, body, poster.person),
   'sessao-votar': vote,
+  'sessao-editar': (body, engine, poster) =>
+    editBillboard(engine, body, poster.person),
   'sessao-hoje': tonight,
   'sessao-pedir': ask,
 }

@@ -2425,18 +2425,20 @@ export function FilmSheetHost({
 }) {
   const actions = usePosterActions(sendSeen, sendWatchlist, sendNominate)
   const [local, setFilm] = useState<string | null>(null)
-  const film = sheet?.film ?? local
+  const controlled = sheet !== undefined
+  const film = controlled ? (sheet.film ?? null) : local
   // Back from a name in the sheet (#1534) opens it again on the film.
   // Search already restores the sheet from history. Consume the saved
   // copy without reopening it when Back clears the search entry.
-  const historySheet = sheet !== undefined
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const kept = takeSheet(sheet?.film)
-      if (kept && !historySheet) setFilm(kept.film)
+      // Search uses history even for the closed sheet. After a cancelled
+      // name link, consume its saved film without reopening it on Back.
+      if (kept && !controlled) setFilm(kept.film)
     })
     return () => cancelAnimationFrame(frame)
-  }, [historySheet, sheet?.film])
+  }, [controlled, sheet?.film])
   return (
     <PosterActions.Provider
       value={{ ...actions, sessions, openFilm: sheet?.onOpen ?? setFilm }}
@@ -2451,7 +2453,7 @@ export function FilmSheetHost({
             key={film}
             id={film}
             kind={kind}
-            onClose={sheet?.film ? sheet.onClose : () => setFilm(null)}
+            onClose={sheet?.onClose ?? (() => setFilm(null))}
           />
         </Suspense>
       )}

@@ -18,6 +18,7 @@ const hint = 'text-body-m text-fg-2'
 
 /** The same scopes as the web, with a separate personal sign-in on phones. */
 export function SettingsMenu({
+  restore,
   name,
   avatar,
   profile,
@@ -26,6 +27,7 @@ export function SettingsMenu({
   household,
   children,
 }: {
+  restore?: 'account' | 'device' | 'shortcut'
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
@@ -53,8 +55,18 @@ export function SettingsMenu({
         [SETTINGS.device, device] as const,
         ...(household ? [[SETTINGS.household, household] as const] : []),
         ...(account ? [[SETTINGS.account, account] as const] : []),
-      ].map(([area, go], index) => (
-        <Choice key={area.title} preferred={index === 0} onPress={go}>
+      ].map(([area, go]) => (
+        <Choice
+          key={area.title}
+          preferred={
+            restore === 'account'
+              ? area === SETTINGS.account
+              : restore === 'device'
+                ? area === SETTINGS.device
+                : !restore && area === SETTINGS.profile
+          }
+          onPress={go}
+        >
           <Text className={label}>{area.title}</Text>
           <Text className={hint}>{area.lead}</Text>
         </Choice>

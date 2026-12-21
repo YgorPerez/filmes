@@ -1511,9 +1511,22 @@ await test('the TV asks for her Perfil and a Lista with her person, and refuses 
   assert.equal(perfil.profile.profile.name, 'Bruno')
   const list = await client.socialList('bruno', '0123456789')
   assert.equal(list.name, 'Bruno')
+  await client.socialProfile('iara', true)
+  await client.socialList('iara', '0123456789', true)
+  await client.sharedList(
+    'iara',
+    'https://finder.example/u/bruno/lista/0123456789',
+  )
+  await assert.rejects(client.sharedList('iara', 'lista inválida'))
   assert.deepEqual(asked, [
     ['perfil', { person: 'bruno' }],
     ['lista', { person: 'bruno', id: '0123456789' }],
+    ['perfil', { person: 'iara', personal: true }],
+    ['lista', { person: 'iara', id: '0123456789', personal: true }],
+    [
+      'lista',
+      { person: 'iara', owner: 'bruno', id: '0123456789', personal: true },
+    ],
   ])
   const broken = finderClient(async () => ({ profile: null }))
   await assert.rejects(broken.socialProfile('bruno'))
@@ -1781,6 +1794,40 @@ await test('CSV destination picker permits one background trip without extending
   expired.picker(true)
   expired.timeout()
   assert.equal(expired.active(), false)
+})
+
+await test('Amigos keeps the chosen actor when opening another profile and switches on re-entry', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    return {
+      profile: { handle: 'iara' },
+      lists: [],
+      ok: true,
+      items: [],
+      next: null,
+    }
+  })
+  const bruno = client.friends('bruno')
+  await bruno.profile('iara')
+  await bruno.act('seguir', { handle: 'iara', on: true })
+  await client.friends('iara').feed()
+  assert.deepEqual(calls, [
+    [
+      'amigos',
+      { person: 'bruno', op: 'ler', path: 'perfil', query: { de: 'iara' } },
+    ],
+    [
+      'amigos',
+      {
+        person: 'bruno',
+        op: 'agir',
+        path: 'seguir',
+        body: { handle: 'iara', on: true },
+      },
+    ],
+    ['amigos', { person: 'iara', op: 'ler', path: 'feed' }],
+  ])
 })
 
 await test('changing chooser keeps every attendee and never promotes a locked profile', () => {

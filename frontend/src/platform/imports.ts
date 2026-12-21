@@ -47,11 +47,6 @@ import {
   recordedFeedback,
   requestToday,
   sessionGuests,
-  sessionVersions,
-  shownFilms,
-  tonightOf,
-  yamlToJson,
-  type YamlMapping,
 } from '@filmes/engine'
 import {
   exportPath,
@@ -126,12 +121,12 @@ import { fromThisSite, serverEnv, requestAccount } from './server-env'
 import {
   resolveSessionLink,
   type LinkPerson,
-  attendeeSlugs,
   cardsById,
   quickReactionKey,
   quickReactionSigned,
   signedSessionLinkPath,
 } from './session-link'
+import { attendeesOf, filmOf } from './session-subject'
 import { CALLBACK, Trakt, traktOptions } from './trakt'
 import type { QuickReactionCommand } from '#/content/session-mutations'
 
@@ -1451,20 +1446,6 @@ export async function quickReactionLink(
     : new URL(quickReactionHome(session, person, chave), origin).href
 }
 
-/** The film the Session is about, as the Lembrete has it: the Feedback's
- * (null for "não vimos nada"), or tonight's once confirmed. */
-function filmOf(front: YamlMapping): { id: string; title: string } | null {
-  const tonight = tonightOf(front)
-  if (tonight !== null)
-    return tonight.confirmed ? { id: tonight.film, title: tonight.title } : null
-  const chosen = yamlToJson(front.get('chosen') ?? null)
-  if (typeof chosen !== 'string' || chosen === '') return null
-  const shown = sessionVersions(front)
-    .flatMap(shownFilms)
-    .find((film) => film.id === chosen)
-  return { id: chosen, title: shown?.title ?? chosen }
-}
-
 /** The link, checked: the Session, her place among its Presentes, whether
  * she is a Dono and the film; null for a refused key or a Session the
  * link no longer opens. */
@@ -1485,7 +1466,7 @@ async function resolve(
   ])
   if (read.exitCode !== 0 || people.exitCode !== 0) return null
   const front = read.output.frontmatter
-  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  const attendees = attendeesOf(front)
   const her = people.output.find((p) => p.slug === person)
   if (!attendees.includes(person) || her === undefined) return null
   return {

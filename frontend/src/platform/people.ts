@@ -1,3 +1,4 @@
+import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import {
@@ -1127,6 +1128,7 @@ export type TagGroupChoice = { key: string; label: string }
 /** What a Pessoa's page shows: `pessoa ver`, the tag groups for the Veto form, and who is looking (her own page has no
  * Relatos: what a Dono says of herself is a Declarado). */
 export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
+  items?: import('@filmes/finder/client').TasteItem[]
   tagGroups: TagGroupChoice[]
   /** The logged-in Dono, as a page may show her: no email. */
   viewer: Pick<Owner, 'person' | 'name' | 'admin'>
@@ -1548,6 +1550,7 @@ export async function personPage(
   const read = {
     ...page,
     ...(keepers && { keepers }),
+    ...tasteView(view.output, groups.output).permitted(),
     tagGroups: groups.output,
     viewer,
     sessions: sessions.output,

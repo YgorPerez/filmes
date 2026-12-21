@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useMemo, useEffect, useState, type ReactNode, type Ref } from 'react'
 import { useColors } from './palette'
 import { theme } from './theme'
 import { ink, body, heading, alert } from './cinema'
@@ -16,6 +16,7 @@ import {
 import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import {
+  pinAttempt,
   chooseViewer,
   CHILD_BADGE,
   childDescription,
@@ -122,6 +123,7 @@ function choiceClass(kind: {
 }
 
 export function Choice({
+  ref,
   onPress,
   children,
   accessibilityLabel,
@@ -137,6 +139,7 @@ export function Choice({
   testID,
 }: {
   onPress: () => void
+  ref?: Ref<View>
   // The tag Android TV focus reports in FinderFocus (MainActivity).
   testID?: string
   children: ReactNode
@@ -153,6 +156,7 @@ export function Choice({
 }) {
   return (
     <Pressable
+      ref={ref}
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
@@ -315,6 +319,8 @@ export function PinPrompt({
   cancel: () => void
   television: boolean
 }) {
+  const attempt = useMemo(() => pinAttempt(profile.person), [profile.person])
+  useEffect(() => attempt.cancel, [attempt])
   const [pin, setPin] = useState('')
   const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
   useEffect(() => {
@@ -350,9 +356,7 @@ export function PinPrompt({
             onPress={() => {
               setPin('')
               setStatus('busy')
-              void unlock(profile.person, pin).then(done, () =>
-                setStatus('failed'),
-              )
+              void attempt.submit(unlock, pin, done, () => setStatus('failed'))
             }}
           >
             <Text className={label}>Desbloquear</Text>

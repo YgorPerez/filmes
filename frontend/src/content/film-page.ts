@@ -272,7 +272,7 @@ export const readMyHistory = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appHistoryPage } = await import('#/platform/lists')
     const person = context.owner.person
-    const page = await appHistoryPage(person, person, data.before)
+    const page = await appHistoryPage(person, person, data.before, 'self', true)
     return page === 'unknown' ? null : page
   })
 
@@ -318,4 +318,17 @@ export const readWriteupsPage = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appWriteupsPage } = await import('#/platform/lists')
     return appWriteupsPage(context.owner.person, data.cursor)
+  })
+
+export const removeEpisode = createServerFn({ method: 'POST' })
+  .middleware([ownerMiddleware])
+  .validator((episode: string) => {
+    if (typeof episode !== 'string' || !/^tt[0-9]+$/.test(episode))
+      throw new Error('Invalid episode')
+    return episode
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appRemoveEpisode } = await import('#/platform/lists')
+    return appRemoveEpisode(context.owner, data)
   })

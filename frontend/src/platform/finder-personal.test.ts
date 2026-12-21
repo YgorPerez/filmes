@@ -6,6 +6,8 @@ import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
   exportRatings,
   block,
+  setShowHistory,
+  setProfilePublic,
   filmPage,
   personRate,
   tvPosition,
@@ -17,6 +19,7 @@ import {
   listsOf,
   makeEngine,
   personSeen,
+  markEpisodes,
   personStats,
   signIn,
   type Engine,
@@ -60,7 +63,11 @@ async function signedIn(
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
   }
+  const readers = new Map<string, { account: string; owner: typeof tvOwner }>()
   const verify = async (token: string) => {
+    const reader = readers.get(token)
+    if (reader)
+      return { token, clientId: 'client', scopes: ['finder'], extra: reader }
     const scopes = tokens[token]
     if (!scopes) throw new Error('invalid token')
     return {
@@ -93,7 +100,7 @@ async function signedIn(
   const bearer = (token: string) => ({
     headers: { authorization: 'Bearer ' + token },
   })
-  return { engine, account, ask, bearer }
+  return { engine, account, ask, bearer, readers }
 }
 
 test('CSV lets Ana export IMDb ratings for herself only', async () => {
@@ -189,6 +196,40 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   expect((await ask('nada', bearer('phone'))).status).toBe(404)
 })
 
+test('follower preview hides the phone viewer’s private history', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const saved = await engine.run(
+    setShowHistory({ person: 'bruno', show: false }),
+    { owner: 'bruno', account },
+  )
+  expect(saved.exitCode).toBe(0)
+  const read = async (path: string) => (await ask(path, bearer('phone'))).json()
+  expect(await read('historico?de=bruno&como=seguidor')).toMatchObject({
+    items: [],
+    total: 0,
+  })
+  expect(await read('historico')).not.toMatchObject({ total: 0 })
+  expect(await read('perfil?como=seguidor')).toMatchObject({
+    asFollower: 'open',
+  })
+  const closed = await engine.run(
+    setProfilePublic({
+      person: 'bruno',
+      public: false,
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+    }),
+    { owner: 'bruno', account },
+  )
+  expect(closed.exitCode).toBe(0)
+  expect(await read('perfil?como=seguidor')).toMatchObject({
+    asFollower: 'closed',
+    lists: [],
+  })
+  expect(await read('perfil')).toMatchObject({
+    profile: { handle: 'bruno', public: false },
+  })
+})
+
 test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never cached', async () => {
   const { engine, ask, bearer } = await signedIn(useFixture())
   const profile = await ask('perfil', bearer('phone'))
@@ -239,6 +280,19 @@ test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never ca
 
 test('Entrada pessoal: her Estatísticas of all time and of a year, as her own page counts them (#2113)', async () => {
   const { engine, ask, bearer } = await signedIn(useFixture())
+  expect(
+    (
+      await engine.run(
+        markEpisodes({
+          person: 'bruno',
+          show: 'tt9050701',
+          episodes: ['tt9050711'],
+          date: '2025-01-05',
+        }),
+        { owner: 'bruno' },
+      )
+    ).exitCode,
+  ).toBe(0)
   const mine = await engine.run(
     personStats({ person: 'bruno', period: 'all' }),
     {
@@ -253,6 +307,17 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   expect(all.year).toBeNull()
   expect(all.totals.films).toBeGreaterThan(0)
   expect(all.totals).toEqual(mine.output.totals)
+  expect(all.shows).toMatchObject({
+    shows: mine.output.shows.shows,
+    episodes: mine.output.shows.episodes,
+    minutes: mine.output.shows.minutes,
+    started: mine.output.shows.started,
+    withoutDuration: mine.output.shows.withoutDuration,
+    mostWatched: mine.output.shows.mostWatched.map(({ title, episodes }) => ({
+      title,
+      episodes,
+    })),
+  })
   expect(all.years).toEqual(mine.output.tabs.years)
   expect(all.ratings.count).toBe(mine.output.ratings.count)
   expect(all.rankings.genres.map((item) => item.label)).toEqual(
@@ -278,6 +343,83 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   )
   expect((await ask('estatisticas?ano=dois', bearer('phone'))).status).toBe(400)
   expect((await ask('estatisticas', bearer('mcp'))).status).toBe(403)
+})
+
+test('the phone opens the selected year and shares only the Perfil address (#2368)', async () => {
+  const { ask, bearer, engine } = await signedIn(useFixture())
+  const read = (year: number, p = 'bruno') =>
+    ask(
+      'estatisticas?ano=' + year + '&p=' + p + '&retrospectiva=1',
+      bearer('phone'),
+    )
+  const watch = await engine.run(
+    personSeen({
+      person: 'bruno',
+      film: 'tt9000101',
+      watched: '2025-01-01',
+      source: 'página do filme',
+      private: true,
+    }),
+    { owner: 'bruno' },
+  )
+  expect(watch.exitCode).toBe(0)
+  for (const year of [2025, 1901]) {
+    const stats = await engine.run(
+      personStats({ person: 'bruno', period: { year } }),
+      { owner: 'bruno' },
+    )
+    if (stats.exitCode !== 0) throw new Error('no stats')
+    const { films, minutes } = stats.output.totals
+    expect(await (await read(year)).json()).toMatchObject({
+      year,
+      name: 'Bruno',
+      totals: { films, minutes },
+      shows: { episodes: stats.output.shows.episodes },
+      sharePath: '/u/bruno/retrospectiva/' + year + '?tipo=tudo',
+      sessions: expect.any(Number),
+    })
+  }
+  expect(await (await read(2026)).json()).toMatchObject({
+    year: 2026,
+    soon: true,
+  })
+  expect((await read(1901, 'ninguem')).status).toBe(404)
+  expect(await (await read(1901, 'iara')).json()).not.toHaveProperty(
+    'sharePath',
+  )
+})
+
+test('the phone keeps Casa statistics separate from personal history (#2368)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const read = (query: string) =>
+    ask('estatisticas?casa=' + query, bearer('phone'))
+  expect(await (await read(tvCasa + '&ano=1901')).json()).toMatchObject({
+    year: 1901,
+    sessions: 0,
+  })
+  const result = await (await read(tvCasa + '&ano=1901&retrospectiva=1')).json()
+  expect(result).toMatchObject({
+    year: 1901,
+    sessions: 0,
+    sharePath: '/casas/casa-do-bruno/retrospectiva/1901',
+  })
+  expect(result).not.toHaveProperty('totals')
+  expect((await read('outra&ano=2025&retrospectiva=1')).status).toBe(404)
+})
+
+test('a comparison uses the same period for both people and refuses unknown viewers (#2367)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const compare = (person: string) =>
+    ask('estatisticas?ano=1901&p=bruno,' + person, bearer('phone'))
+  expect(await (await compare('iara')).json()).toMatchObject({
+    year: 1901,
+    totals: { films: 0 },
+    group: { sessions: 0 },
+    others: [{ name: 'Iara', totals: { films: 0 }, shows: { episodes: 0 } }],
+  })
+  const denied = await compare('ninguem')
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).toEqual({ error: 'not_found' })
 })
 
 test('Entrada pessoal: a Conta that reads too fast waits', async () => {
@@ -324,6 +466,21 @@ async function withLists(fixture: ReturnType<typeof useFixture>) {
   })
   return { engine, ask, bearer, asAna, asBruno, ranked, secret }
 }
+
+test('a comparison cannot read a different account by its known slug (#2367)', async () => {
+  const { ask, bearer, asAna } = await withLists(useFixture())
+  const denied = await ask(
+    'estatisticas?p=bruno,' + asAna.owner,
+    bearer('phone'),
+  )
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).toEqual({ error: 'not_found' })
+  const annual = await ask(
+    'estatisticas?ano=1901&retrospectiva=1&p=' + asAna.owner,
+    bearer('phone'),
+  )
+  expect(annual.status).toBe(404)
+})
 
 test('Entrada pessoal: her Listas and the public ones of another Perfil (#2110)', async () => {
   const { engine, ask, bearer, asAna, asBruno } = await withLists(useFixture())
@@ -585,11 +742,27 @@ test('Entrada pessoal: from the phone she finds, reports and blocks another Perf
 })
 
 test('Entrada pessoal: she makes, edits, copies and deletes Listas from the phone (#2155)', async () => {
-  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const { engine, account, ask, bearer, readers } = await signedIn(useFixture())
   const ana = await anaFollowed(engine, account)
+  readers.set('ana', {
+    account: ana.account,
+    owner: {
+      person: ana.owner,
+      name: 'Ana',
+      email: 'ana@example.org',
+      admin: false,
+    },
+  })
   const theirs = await made(engine, ana, {
     title: 'Da Ana',
     items: [{ film: 'tt9000101', note: 'Lindo' }],
+  })
+  const matches = await ask('lista-filmes?q=Farol', bearer('phone'))
+  expect(matches.status).toBe(200)
+  expect(await matches.json()).toMatchObject({
+    films: expect.arrayContaining([
+      expect.objectContaining({ id: 'tt9000101' }),
+    ]),
   })
   const created = (await (
     await act(ask, 'lista-criar', { title: 'Faróis' })
@@ -617,6 +790,15 @@ test('Entrada pessoal: she makes, edits, copies and deletes Listas from the phon
     visibility: 'public',
     items: [{ film: 'tt9000102' }, { film: 'tt9000101', note: 'O melhor' }],
   })
+  const reopen = () => ask('lista?de=bruno&id=' + created.id, bearer('ana'))
+  expect(await (await reopen()).json()).toMatchObject({
+    viewer: 'other',
+    list: save,
+  })
+  const hidden = { ...save, visibility: 'private' }
+  expect((await act(ask, 'lista-salvar', hidden)).status).toBe(200)
+  expect((await open(created.id)).list).toMatchObject(hidden)
+  expect((await reopen()).status).toBe(404)
   const unknown = { ...save, items: [{ film: 'tt0000000', note: null }] }
   expect((await act(ask, 'lista-salvar', unknown)).status).toBe(400)
   // Another's Lista she may only copy.
@@ -800,6 +982,32 @@ async function showWithPositionAndRating(fixture: Fixture) {
   return { ask, bearer, show, viewer, target, checkIndependentActivity }
 }
 
+function openPhone(
+  ask: Awaited<ReturnType<typeof signedIn>>['ask'],
+  bearer: Awaited<ReturnType<typeof signedIn>>['bearer'],
+) {
+  return personalClient(async (_, input) => {
+    const path = String(input.path)
+    const response =
+      input.op === 'ler'
+        ? await ask(
+            path +
+              '?' +
+              new URLSearchParams(
+                input.query as Record<string, string>,
+              ).toString(),
+            bearer('phone'),
+          )
+        : await ask(path, {
+            ...bearer('phone'),
+            method: 'POST',
+            body: JSON.stringify(input.body),
+          })
+    expect(response.status).toBe(200)
+    return response.json()
+  })
+}
+
 test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (#2249)', async () => {
   const { ask, bearer, show, viewer, target, checkIndependentActivity } =
     await showWithPositionAndRating(useFixture())
@@ -815,27 +1023,7 @@ test('Vi até aqui crosses seasons and undo keeps earlier history on reopening (
   expect(
     (await post({ show, person: viewer, upTo: target.episode }, 'mcp')).status,
   ).toBe(403)
-  const open = () =>
-    personalClient(async (_, input) => {
-      const path = String(input.path)
-      const response =
-        input.op === 'ler'
-          ? await ask(
-              path +
-                '?' +
-                new URLSearchParams(
-                  input.query as Record<string, string>,
-                ).toString(),
-              bearer('phone'),
-            )
-          : await ask(path, {
-              ...bearer('phone'),
-              method: 'POST',
-              body: JSON.stringify(input.body),
-            })
-      expect(response.status).toBe(200)
-      return response.json()
-    })
+  const open = () => openPhone(ask, bearer)
   const phone = open()
   const initial = await phone.showProgress(show)
   expect(initial).toMatchObject({ person: 'bruno', watched: [], next: 'T1E1' })
@@ -1694,4 +1882,50 @@ test('Trakt reports shows and episodes it could not identify (#2372)', async () 
     unresolvedShows: 1,
     unresolvedEpisodes: 1,
   })
+})
+
+test('private phone history reopens after correction without sharing a mark', async () => {
+  const { ask, bearer, engine, account } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const person = 'bruno'
+  const show = 'tt9050701'
+  const episode = 'tt9050711'
+  const read = async (path: string) => (await ask(path, bearer('phone'))).json()
+  const before = await read('feed')
+  await engine.run(
+    markEpisodes({
+      person: ana.owner,
+      show,
+      episodes: [episode],
+      source: 'Trakt',
+    }),
+    ana,
+  )
+  const other = () => read('historico?de=' + ana.owner)
+  expect(await other()).not.toHaveProperty('series')
+  expect(await read('feed')).toEqual(before)
+  await engine.run(markEpisodes({ person, show, episodes: [episode] }), {
+    owner: person,
+  })
+  expect(await openPhone(ask, bearer).history()).toMatchObject({
+    series: [{ show, seasons: [{ episodes: [{ episode, date: null }] }] }],
+  })
+  expect(await read('historico?de=bruno&como=seguidor')).not.toHaveProperty(
+    'series',
+  )
+  const post = (who: string) =>
+    ask('marcar', {
+      ...bearer('phone'),
+      method: 'POST',
+      body: JSON.stringify({ person: who, remove: episode }),
+    })
+  expect((await post('iara')).status).toBe(403)
+  await openPhone(ask, bearer).removeEpisode(person, episode)
+  expect(await openPhone(ask, bearer).history()).toMatchObject({ series: [] })
+  expect(await openPhone(ask, bearer).showProgress(show)).toMatchObject({
+    watched: [],
+    next: 'T1E1',
+  })
+  expect(await other()).not.toHaveProperty('series')
+  expect(await read('feed')).toEqual(before)
 })

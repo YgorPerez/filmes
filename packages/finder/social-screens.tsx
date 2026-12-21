@@ -172,6 +172,7 @@ function ProfileActions({
   }
   return (
     <View className="gap-2">
+      <Text className={body}>Agindo como {nav.actor}</Text>
       {words.state && <Text className={body}>{words.state}</Text>}
       {view.follow && (
         <Choice primary={!view.follow.following} onPress={() => void toggle()}>
@@ -179,9 +180,11 @@ function ProfileActions({
         </Choice>
       )}
       <View className="flex-row flex-wrap gap-2">
-        <Choice quiet onPress={() => setFlagging(!flagging)}>
-          <Text className={label}>Denunciar</Text>
-        </Choice>
+        {!nav.paired && (
+          <Choice quiet onPress={() => setFlagging(!flagging)}>
+            <Text className={label}>Denunciar</Text>
+          </Choice>
+        )}
         <Choice quiet onPress={block}>
           <Text className={label}>Bloquear</Text>
         </Choice>
@@ -214,7 +217,7 @@ export function ProfileScreen({
     () =>
       Promise.all([
         nav.account.profile(handle, asFollower),
-        nav.account.history(null, handle).catch(() => null),
+        nav.account.history(null, handle, asFollower).catch(() => null),
       ]),
     [nav.account, handle, asFollower],
   )
@@ -238,6 +241,13 @@ export function ProfileScreen({
       </>
     )
   const [view, history] = value
+  if (asFollower && view.asFollower !== 'open')
+    return (
+      <>
+        {backChoice(back)}
+        <Text className={body}>Seu Perfil não está público.</Text>
+      </>
+    )
   return (
     <>
       {backChoice(back)}

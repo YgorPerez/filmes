@@ -257,6 +257,7 @@ open class ViewingActivity : Activity() {
     private var chosenSource = false
     /** The source on its way replaces one that did not open. */
     private var fellBack = false
+    private var completedFilm = false
     /** The resolution of the last source that played, for the phone's result. */
     private var played: Int? = null
     private var titleId = ""
@@ -1129,6 +1130,7 @@ open class ViewingActivity : Activity() {
 
     private fun play(id: String, item: JSONObject? = session.optJSONObject("episode")?.takeIf { id == session.optString("film") }) {
         if (ended || replacing) return
+        completedFilm = false
         val current = controls.player
         if (current != null) return replace(current, id, item)
         beginTitle(id, item)
@@ -1499,6 +1501,7 @@ open class ViewingActivity : Activity() {
 
     private fun completePlayback() {
         if (replacing) return
+        completedFilm = episode == null && titleId == session.optString("film")
         // A pending source choice belongs to this run, not to a later replay.
         ++resolution
         media?.restore(0, true)
@@ -1759,6 +1762,7 @@ open class ViewingActivity : Activity() {
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", chooser)
                 .put("position", position)
+                .put("completed", completedFilm)
             episode?.report(state)
             played?.takeIf { it > 0 }?.let { state.put("resolution", it) }
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
@@ -1782,6 +1786,7 @@ open class ViewingActivity : Activity() {
      */
     private fun resultPosition(): Int? {
         if (revoked || offline || played == null) return null
+        if (completedFilm) return 0
         if (controls.prepared != null && controls.player == null) return 0
         remember()
         return media?.positionMs?.toInt()

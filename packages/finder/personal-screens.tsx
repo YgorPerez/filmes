@@ -1,8 +1,9 @@
 import { AccountZip } from './account-zip'
+import { EpisodeHistory } from './episode-history'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, Text, View } from 'react-native'
+import { Alert, AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { body, codeStyle, heading, alert } from './cinema'
 import { PersonCsv } from './person-csv'
@@ -20,6 +21,7 @@ import {
 } from './personal'
 import type { HistoryView, ProfileView } from './social-views'
 import {
+  backChoice,
   Failed,
   Heading,
   type SocialNav,
@@ -52,11 +54,13 @@ const NOTICES = {
 /** Her Histórico, the pages read so far, with "Mais do Histórico". */
 function HistorySection({
   history,
+  remove,
   more,
   nextPage,
   nav,
 }: {
   history: HistoryView
+  remove: (episode: string) => Promise<void>
   more: 'idle' | 'busy' | 'failed'
   nextPage: () => void
   nav: SocialNav
@@ -64,7 +68,8 @@ function HistorySection({
   return (
     <>
       <Heading>Histórico</Heading>
-      {history.items.length === 0 && (
+      <EpisodeHistory series={history.series ?? []} remove={remove} />
+      {!history.series?.length && history.items.length === 0 && (
         <Text className={body}>
           O que você vir aparece aqui, do mais novo para o mais antigo.
         </Text>
@@ -86,13 +91,23 @@ function HistorySection({
 
 /** The screen a route opens over the tabs. */
 function RouteScreen({
+  importedHistory,
+  remove,
+  state,
+  more,
+  nextPage,
   route,
   nav,
   back,
 }: {
+  remove: (episode: string) => Promise<void>
+  state: Extract<State, { kind: 'in' }>
+  more: 'idle' | 'busy' | 'failed'
+  nextPage: () => void
   route: SocialRoute
   nav: SocialNav
   back: () => void
+  importedHistory: () => void
 }) {
   switch (route.kind) {
     case 'profile':
@@ -133,7 +148,7 @@ function RouteScreen({
           name={route.name}
           send={(input) => nav.account.importFile(nav.me, input)}
           back={back}
-          history={back}
+          history={importedHistory}
           web={() =>
             void nav.account
               .openSite('/meu-gosto/importar')
@@ -141,58 +156,91 @@ function RouteScreen({
           }
         />
       )
+    case 'lists':
+      return (
+        <>
+          {backChoice(back)}
+          <ListRows nav={nav} lists={state.profile.lists} />
+          <NewList nav={nav} actor={state.profile.profile.name} />
+        </>
+      )
+    case 'history':
+      return (
+        <>
+          {backChoice(back)}
+          <HistorySection
+            history={state.history}
+            remove={remove}
+            more={more}
+            nextPage={nextPage}
+            nav={nav}
+          />
+        </>
+      )
+    case 'review':
     case 'stats':
-      return <PersonalStatsArea account={nav.account} back={back} />
+      return (
+        <PersonalStatsArea
+          account={nav.account}
+          shortcut={route.kind === 'review'}
+          back={back}
+        />
+      )
   }
 }
 
-/** Você: her Perfil, as the others see it too, her Estatísticas, the site's admin pages (#2173), her Listas (Nova Lista) and her Histórico. */
 function YouTab({
   state,
   nav,
-  more,
-  nextPage,
+  focus,
 }: {
   state: Extract<State, { kind: 'in' }>
   nav: SocialNav
-  more: 'idle' | 'busy' | 'failed'
-  nextPage: () => void
+  focus?: SocialRoute['kind']
 }) {
   const { profile } = state
   return (
     <>
-      <ProfileHeader view={profile} nav={nav} />
-      <PersonCsv key={nav.me} person={nav.me} name={profile.profile.name} />
-      {profile.profile.public && profile.profile.showHistory === false && (
-        <Text className={body}>Só você vê o seu Histórico.</Text>
-      )}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Choice onPress={() => nav.go({ kind: 'stats' })}>
-          <Text className={label}>Estatísticas</Text>
-        </Choice>
+      <Heading>Seus atalhos</Heading>
+      {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
         <Choice
+          key={kind}
+          preferred={focus === kind}
+          onPress={() => nav.go({ kind })}
+        >
+          <Text className={label}>
+            {
+              {
+                history: 'Histórico',
+                lists: 'Listas',
+                stats: 'Estatísticas',
+                review: 'Retrospectiva',
+              }[kind]
+            }
+          </Text>
+        </Choice>
+      ))}
+      <SiteLinks open={nav.account.openSite} />
+      <ProfileHeader view={profile} nav={nav} />
+      {profile.profile.public ? (
+        <Choice
+          preferred={focus === 'profile'}
           onPress={() =>
             nav.go({ kind: 'profile', handle: nav.me, asFollower: true })
           }
         >
           <Text className={label}>Como os outros me veem</Text>
         </Choice>
-      </View>
+      ) : (
+        <Text className={body}>Você não tem um Perfil público.</Text>
+      )}
+      <PersonCsv key={nav.me} person={nav.me} name={profile.profile.name} />
       <AccountZip key={`zip-${nav.me}`} person={nav.me} />
       <Choice
         onPress={() => nav.go({ kind: 'import', name: profile.profile.name })}
       >
         <Text className={label}>Importar histórico</Text>
       </Choice>
-      <SiteLinks open={nav.account.openSite} />
-      <ListRows nav={nav} lists={profile.lists} />
-      <NewList nav={nav} />
-      <HistorySection
-        history={state.history}
-        more={more}
-        nextPage={nextPage}
-        nav={nav}
-      />
     </>
   )
 }
@@ -200,6 +248,7 @@ function YouTab({
 /** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
  * Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
+  initial,
   viewer,
   friendsOnly,
   account,
@@ -208,6 +257,7 @@ export function PersonalArea({
   listen,
   accountChanged,
 }: {
+  initial?: { person: string; kind: 'history' | 'lists' | 'stats' | 'review' }
   viewer?: string
   friendsOnly: boolean
   accountChanged: () => void
@@ -397,8 +447,18 @@ export function PersonalArea({
         </>
       )
     case 'in':
+      if (initial && initial.person !== state.profile.profile.handle)
+        return (
+          <>
+            {backButton}
+            <Failed>A Conta mudou. Volte e escolha o perfil de novo.</Failed>
+          </>
+        )
       return (
         <SignedIn
+          key={state.profile.profile.handle}
+          initial={initial?.kind}
+          leave={back}
           friendsOnly={friendsOnly}
           account={account}
           state={state}
@@ -413,6 +473,8 @@ export function PersonalArea({
 /** Signed in: Você and Amigos as tabs, and the screens a tap opens over them (a Perfil, a Lista, the comments), each
  * closed by Voltar back to where she was. Coming back to the tabs reads Você again, so a Lista she changed shows. */
 function SignedIn({
+  initial,
+  leave,
   friendsOnly,
   account,
   state,
@@ -422,37 +484,77 @@ function SignedIn({
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
+  initial?: 'history' | 'lists' | 'stats' | 'review'
+  leave: () => void
   change: (state: State) => void
   signOut: () => void
   friendsOnly: boolean
   backButton: ReactNode
 }) {
-  const [stack, setStack] = useState<SocialRoute[]>([])
+  const [stack, setStack] = useState<SocialRoute[]>(
+    initial ? [{ kind: initial }] : [],
+  )
+  const [focus, setFocus] = useState<SocialRoute['kind']>()
   const [tab, setTab] = useState<'you' | 'friends'>('you')
   const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
   const nav: SocialNav = {
     account,
     me: state.profile.profile.handle,
+    actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
   }
   const top = stack.at(-1)
   function back() {
+    if (stack.length === 1 && initial) return leave()
+    if (stack.length === 1) setFocus(top?.kind)
     setStack((open) => open.slice(0, -1))
-    if (stack.length === 1)
+    if (stack.length === 1 || top?.kind === 'list')
       void signedInState(account, state.profile.profile.handle).then(change)
   }
+  useEffect(() => {
+    if (!top) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      back()
+      return true
+    })
+    return () => listener.remove()
+  })
   async function nextPage() {
     setMore('busy')
     try {
       const page = await account.history(state.history.next)
-      change({ ...state, history: appendPage(state.history, page) })
+      change({
+        ...state,
+        history: {
+          ...appendPage(state.history, page),
+          series: state.history.series,
+        },
+      })
       setMore('idle')
     } catch {
       setMore('failed')
     }
   }
   if (top)
-    return <RouteScreen key={stack.length} route={top} nav={nav} back={back} />
+    return (
+      <RouteScreen
+        importedHistory={() => {
+          setStack([{ kind: 'history' }])
+          void signedInState(account, nav.me).then(change)
+        }}
+        remove={async (episode) => {
+          await account.removeEpisode(nav.me, episode)
+          change({ ...state, history: await account.history() })
+        }}
+        state={state}
+        more={more}
+        nextPage={() => void nextPage()}
+        key={stack.length}
+        route={top}
+        nav={nav}
+        back={back}
+      />
+    )
   if (friendsOnly)
     return (
       <>
@@ -479,12 +581,7 @@ function SignedIn({
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (
-        <YouTab
-          state={state}
-          nav={nav}
-          more={more}
-          nextPage={() => void nextPage()}
-        />
+        <YouTab state={state} nav={nav} focus={focus} />
       )}
       <Choice quiet onPress={signOut}>
         <Text className={link}>Sair da sua Conta</Text>

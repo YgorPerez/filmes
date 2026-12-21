@@ -207,6 +207,8 @@ import {
   type HouseholdRefusal,
   type NewHouseholdForm,
   parseRestrictions,
+  deviceRequestFields,
+  parseSessionRequest,
   type SessionRequestEditForm,
   type SessionRequestForm,
 } from '#/content/session-request'
@@ -214,9 +216,12 @@ import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { sessionResponse } from './session-response'
 import { TV_SOCIAL } from './finder-tv-social'
+import { appTaste } from './app-taste'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
+import { editBillboard, deviceCriteria } from './billboard-actions'
 import {
   deviceSessionRead,
   deviceSessions,
@@ -1767,6 +1772,71 @@ export async function serveTvAction(request: TvCommand) {
   return tvAction(request, owner, origin, appEngine(), pairing)
 }
 
+async function deviceGuide(engine: Engine) {
+  const [panel, moods] = await Promise.all([
+    panelChoices(engine),
+    engine.run(readMoods),
+  ])
+  if (panel.exitCode !== 0) return result(panel)
+  if (moods.exitCode !== 0) return result(moods)
+  const { browse, sliders, popularTags } = panel.output
+  if (!browse) return response({ error: 'unavailable' }, 503)
+  const choices = moodChoices(moods.output)
+  return response({
+    lists: listOptionsOf(browse, choices, popularTags),
+    moods: choices.moods,
+    sliders,
+  })
+}
+
+async function deviceFilmRequest(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  if (
+    body.guide === undefined &&
+    body.request === undefined &&
+    strings(body.attendees)
+  )
+    return result(await engine.run(tvSession(token, body.attendees)))
+  const profiles = await engine.run(tvProfiles(token))
+  if (profiles.exitCode !== 0) return result(profiles)
+  if (body.guide === true) return deviceGuide(engine)
+  return submitDeviceRequest(engine, token, body)
+}
+
+async function submitDeviceRequest(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const form = deviceRequestFields(body)
+  if (!form) return invalid()
+  const parsed = parseSessionRequest(form)
+  if ('refused' in parsed) return invalid()
+  const { attendees, ...options } = parsed.ok
+  if (!options.request)
+    return result(await engine.run(tvSession(token, attendees, options)))
+  // A Casa can only read the film criteria. Its roster and PIN checks stay with tvSession.
+  const read = await engine.run(
+    readRequest({
+      text: options.request,
+      fields: deviceCriteria,
+    }),
+  )
+  if (read.exitCode !== 0) return result(read)
+  return result(
+    await engine.run(
+      tvSession(
+        token,
+        attendees,
+        mergeReadFields(read.output.request, options),
+      ),
+    ),
+  )
+}
+
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
   if (done.output.error.reason === 'profile_locked')
@@ -3156,6 +3226,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     return discoveryResponse(page)
   },
   // The title page (#2153): the view model the web's `/filme` reads.
+  gosto: (engine, token, body) => appTaste(engine, token, body, result),
   titulo: async (engine, token, body) => {
     const asked = askedOf(body)
     return asked
@@ -3195,13 +3266,11 @@ const PLAY: Readonly<Record<string, Play>> = {
           ),
         )
       : invalid(),
-  sessao: async (engine, token, { attendees }) =>
-    strings(attendees)
-      ? result(await engine.run(tvSession(token, attendees)))
-      : invalid(),
+  sessao: deviceFilmRequest,
   // The Sessões of the Casa on its screen (#2156): the list, and one as
   // the Sessão's view model, `{same: true}` while its revision holds.
-  sessoes: async (engine, token) => result(await deviceSessions(engine, token)),
+  sessoes: async (engine, token, body) =>
+    result(await deviceSessions(engine, token, body.includeTold === true)),
   'sessao-ler': async (engine, token, { session, revision, person, shared }) =>
     typeof session === 'string' &&
     (revision === undefined || typeof revision === 'string') &&
@@ -3216,6 +3285,14 @@ const PLAY: Readonly<Record<string, Play>> = {
             shared === true,
           ),
         )
+      : invalid(),
+  'sessao-contar': async (engine, token, body) =>
+    typeof body.person === 'string'
+      ? sessionResponse(engine, body, body.person, token)
+      : invalid(),
+  'sessao-editar': async (engine, token, body) =>
+    typeof body.person === 'string'
+      ? editBillboard(engine, body, body.person, token)
       : invalid(),
   // A Voto for the profile chosen on the device (#2172).
   'sessao-votar': async (engine, token, body) => {
@@ -3968,7 +4045,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     if (previous) sessions.delete(previous)
     return sharedRedirect('/entrar', '', secure)
   }
-  if (!owner && personalAction(action)) return sharedPlayback(request, action)
+  if (!owner && (action === 'sessao-contar' || personalAction(action)))
+    return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
   if (action === 'pin' || action === 'desbloquear')
     return profileAction(request, action, owner, previous)
@@ -4549,14 +4627,27 @@ function playSelection(
 ) {
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
-  const { key, binding } = selection
   if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
-  if (entry.playing.get(key) !== binding) return invalid()
+  if (entry.playing.get(selection.key) !== selection.binding) return invalid()
+  return sharedPlayingAction(action, entry, selection, body)
+}
+
+function sharedPlayingAction(
+  action: string,
+  entry: SharedSession,
+  selection: NonNullable<ReturnType<typeof sharedSelection>>,
+  body: Record<string, unknown>,
+) {
   if (action === 'legendas')
     return sharedSubtitles(body, selection.film, entry.access.household)
   if (typeof selection.episode === 'object') return invalid()
+  if (action === 'sessao-contar') {
+    const chooser = entry.groups.get(selection.session)?.chooser
+    if (!chooser || chooser !== body.person) return invalid()
+    return sessionResponse(appEngine(), body, chooser, entry.access)
+  }
   return sharedWatch(entry.access, selection, body)
 }
 
