@@ -1002,7 +1002,10 @@ const viewerSections = Effect.fnUntraced(function* (
 const tasteOf = (viewer: Person) => {
   const { playbackPositions: _, playbackEvents: __, ...taste } = viewer
   return digest(
-    JSON.stringify({ ...taste, playbackRatings: [...(taste.playbackRatings ?? [])] }),
+    JSON.stringify({
+      ...taste,
+      playbackRatings: [...(taste.playbackRatings ?? [])],
+    }),
   )
 }
 
