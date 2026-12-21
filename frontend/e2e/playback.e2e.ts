@@ -3031,6 +3031,42 @@ async function findNorthernStation(
   }
 }
 
+async function cardAtTextSizes(
+  page: Page,
+  info: TestInfo,
+  title: Locator,
+  prefix: string,
+) {
+  const viewport = page.viewportSize()!
+  const widths = info.project.name === 'mobile' ? [320, 390] : [viewport.width]
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: viewport.height })
+    for (const scale of [100, 150]) {
+      await page.evaluate((percent) => {
+        document.documentElement.style.fontSize = percent + '%'
+      }, scale)
+      const name = prefix + '-' + width + '-' + scale
+      await expect(title).toHaveAccessibleName(/^Estação Norte/)
+      await expect(title).toContainText('7,6')
+      await title.scrollIntoViewIfNeeded()
+      await snap(page, info, name)
+      const box = await title.boundingBox()
+      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(48)
+      await info.attach(name, {
+        body: JSON.stringify({
+          box,
+          accessible: await title.ariaSnapshot(),
+          rendered: await title.innerText(),
+        }),
+        contentType: 'application/json',
+      })
+    }
+  }
+  await page.evaluate(() =>
+    document.documentElement.style.removeProperty('font-size'),
+  )
+}
+
 // Run serially with -g 'matched journey' on a fresh fixture. Both projects
 // write Bruno’s position, which the regular playback suite also depends on.
 if (process.env.E2E_PARITY === '1') {
@@ -3038,21 +3074,27 @@ if (process.env.E2E_PARITY === '1') {
     test(
       'matched journey ' + (shared ? 'Casa' : 'Conta'),
       { tag: '@layout' },
-      async ({ page }, info) => {
+      async ({ page, isMobile }, info) => {
         test.setTimeout(90000)
+        if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+        await page.emulateMedia({ reducedMotion: 'reduce' })
         await findNorthernStation(page, info, shared)
         const title = page.getByRole('link', { name: /^Estação Norte/ }).first()
         await expect(title).toBeVisible()
         const prefix = shared ? 'casa' : 'personal'
         await snap(page, info, prefix + '-query')
-        await title.click()
+        await cardAtTextSizes(page, info, title, prefix)
+        if (isMobile) await title.tap()
+        else await title.press('Enter')
         const episode = page.getByRole('button', { name: 'Reproduzir T2E1' })
         await reactHydrated(episode)
         await snap(page, info, prefix + '-episode')
+        const episodeBox = await episode.boundingBox()
         const position = page.waitForResponse(
           shared ? '**/api/casa/posicao' : '**/api/tv/posicao',
         )
-        await episode.click()
+        if (isMobile) await episode.tap()
+        else await episode.press('Enter')
         const response = await position
         expect(response.ok()).toBe(true)
         expect(response.request().postDataJSON()).toMatchObject({
@@ -3069,13 +3111,20 @@ if (process.env.E2E_PARITY === '1') {
         )
         await snap(page, info, prefix + '-player')
         const back = page.getByRole('button', { name: 'Voltar', exact: true })
-        if (await back.isVisible()) await back.click()
-        else await page.keyboard.press('Escape')
+        const exit = (await back.isVisible()) ? 'Voltar' : 'Escape'
+        const targets = {
+          episode: episodeBox,
+          back: exit === 'Voltar' ? await back.boundingBox() : null,
+        }
+        if (exit === 'Escape') await page.keyboard.press('Escape')
+        else if (isMobile) await back.tap()
+        else await back.press('Enter')
         await expect(title.or(episode).first()).toBeVisible()
         const viaDetails = await episode.isVisible()
         if (viaDetails) await page.goBack()
         await expect(title).toBeVisible()
         await snap(page, info, prefix + '-return')
+        if (!shared) await expect(title).toBeFocused()
         const result = await title.evaluate((node) => ({
           focused: node === document.activeElement,
           label: node.getAttribute('aria-label'),
@@ -3091,6 +3140,8 @@ if (process.env.E2E_PARITY === '1') {
             viewport: page.viewportSize(),
             seconds,
             viaDetails,
+            exit,
+            targets,
             result,
           }),
           contentType: 'application/json',
