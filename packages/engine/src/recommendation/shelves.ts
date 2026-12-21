@@ -11,6 +11,11 @@ import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolveMoods } from './preferences.ts'
 import { shelfRanker, type RecommendedFilm, rank } from './ranking.ts'
 import { createHash } from 'node:crypto'
+import {
+  allowedTitles,
+  type ChildLimit,
+  profileLimit,
+} from '../households/child-limit.ts'
 import { visible } from '../households/households.ts'
 import type { TitleKind } from './candidates.ts'
 import { readConstraints, type ConstraintRequest } from './constraints/index.ts'
@@ -299,6 +304,14 @@ const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
 /** Each cached day's first pages, made once: the same shelves twice. */
 const firstPages = new WeakMap<FullShelves, Shelves>()
 
+const firstShelfPages = (out: FullShelves): Shelves => ({
+  ...out,
+  shelves: out.shelves.map((shelf) => ({
+    ...shelf,
+    films: shelf.films.slice(0, firstPage(shelf.key)),
+  })),
+})
+
 /** Her shelves, each with its first page. */
 export const shelves = (
   request: ShelvesRequest,
@@ -306,43 +319,35 @@ export const shelves = (
   Effect.map(fullShelves(request), (out) => {
     const kept = firstPages.get(out)
     if (kept !== undefined) return kept
-    const first = {
-      ...out,
-      shelves: out.shelves.map((shelf) => ({
-        ...shelf,
-        films: shelf.films.slice(0, firstPage(shelf.key)),
-      })),
-    }
+    const first = firstShelfPages(out)
     firstPages.set(out, first)
     return first
   })
 
-/** Her shelves with only the films `allowed` keeps, each first page
- * filled from the rest of the shelf; a shelf left empty goes (#1957). */
-export const allowedShelves = <E, R>(
+/** Apply the profile or group's limit before counting or slicing any page. */
+const eligibleShelves = (
   request: ShelvesRequest,
-  allowed: (
-    ids: ReadonlyArray<string>,
-  ) => Effect.Effect<ReadonlySet<string>, E, R>,
-): Effect.Effect<
-  Shelves,
-  EngineError | SqliteError | E,
-  EngineServices | Run | R
-> =>
+  limit: ChildLimit,
+): ShelvesEffect<FullShelves> =>
   Effect.gen(function* () {
     const out = yield* fullShelves(request)
     const ids = out.shelves.flatMap((shelf) => shelf.films.map((f) => f.id))
-    const kept = yield* allowed([...new Set(ids)])
+    const kept = yield* allowedTitles([...new Set(ids)], limit.maxRating)
     return {
       ...out,
       shelves: out.shelves.flatMap((shelf) => {
         const films = shelf.films.filter((film) => kept.has(film.id))
-        if (!films.length) return []
-        const page = films.slice(0, firstPage(shelf.key))
-        return [{ ...shelf, films: page, total: films.length }]
+        return films.length ? [{ ...shelf, films, total: films.length }] : []
       }),
     }
   })
+
+/** Fill the first page from the rest of each eligible shelf (#1957). */
+export const allowedShelves = (
+  request: ShelvesRequest,
+  limit: ChildLimit,
+): ShelvesEffect<Shelves> =>
+  Effect.map(eligibleShelves(request, limit), firstShelfPages)
 
 /** A page of one of her shelves (#1479), from `cursor` on, in the order
  * of `shelves`: its first page with `cursor` 0 and `size` 12 is the row
@@ -363,7 +368,11 @@ export const shelfPage = (
         'invalid_usage',
         `O cursor vai de 0 a ${SHELF_MAX}.`,
       )
-    const out = yield* fullShelves(request)
+    const viewer = yield* resolvePerson(request.person)
+    const limit = profileLimit(viewer, (yield* Run).today)
+    const out = limit
+      ? yield* eligibleShelves(request, limit)
+      : yield* fullShelves(request)
     const found = out.shelves.find((s) => s.slug === request.shelf)
     if (found === undefined)
       return yield* engineError('not_found', 'Esta Prateleira não existe hoje.')

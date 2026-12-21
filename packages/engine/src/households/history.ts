@@ -915,9 +915,7 @@ const viewerSections = Effect.fnUntraced(function* (
       : profileLimit(viewer, yield* requestToday)
   const result = yield* timedPart(
     'finderFilms',
-    limit
-      ? allowedShelves({ person }, (ids) => allowedTitles(ids, limit.maxRating))
-      : shelves({ person }),
+    limit ? allowedShelves({ person }, limit) : shelves({ person }),
   )
   const rows = result.shelves.map(({ slug, title, films }) => ({
     slug,
