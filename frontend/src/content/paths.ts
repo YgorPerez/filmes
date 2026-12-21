@@ -532,8 +532,11 @@ export const letterboxdListCsvPath = (list: string) =>
   `/exportar/letterboxd-lista.csv?lista=${encodeURIComponent(list)}`
 
 /** The Estatísticas of a group of Pessoas (#623): the Sessions they were all in. */
-export const groupStatsPath = (people: ReadonlyArray<string>) =>
-  `/estatisticas/grupo?p=${people.map(slug).join(',')}`
+export const groupStatsPath = (
+  people: ReadonlyArray<string>,
+  year: number | null = null,
+) =>
+  `/estatisticas/grupo?p=${people.map(slug).join(',')}${year === null ? '' : '&ano=' + year}`
 
 /** The Retrospectiva of a group's year (#625): the Sessions they were all in. */
 export const groupYearInReviewPath = (

@@ -1322,6 +1322,9 @@ describe('profile', () => {
     it('writes the slugs back as the page reads them', () => {
       const path = groupStatsPath(['bruno', 'iara'])
       expect(path).toBe('/estatisticas/grupo?p=bruno,iara')
+      expect(groupStatsPath(['bruno', 'iara'], 1901)).toBe(
+        '/estatisticas/grupo?p=bruno,iara&ano=1901',
+      )
       expect(
         groupSlugs(new URL(path, 'https://x').searchParams.get('p')),
       ).toEqual(['bruno', 'iara'])

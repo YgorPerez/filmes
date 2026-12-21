@@ -8,6 +8,7 @@ import {
   showsLine,
   statsOf,
   statsTiles,
+  totalHours,
   withoutDuration,
   type PersonalStats,
 } from './personal-stats.ts'
@@ -98,23 +99,36 @@ await test('rankings, decades and Séries de TV in one line each', () => {
     showsLine(stats),
     '1 série · 8 episódios · 7 horas · 1 terminada',
   )
-  assert.equal(showsLine({ shows: { ...stats.shows, episodes: 0 } }), '')
+  assert.equal(
+    showsLine({ shows: { ...stats.shows, episodes: 0 } }),
+    '1 série · 0 episódios · 7 horas · 1 terminada',
+  )
+  assert.equal(totalHours(stats), '32 horas no total')
 })
 
 await test("the client asks for a year's stats, or all time, and refuses a broken answer", async () => {
   const asked: unknown[] = []
-  const answers: unknown[] = [stats, stats, { totals: {} }]
+  const answers: unknown[] = [stats, stats, stats, { totals: {} }]
   const account = personalClient(async (action, body) => {
     asked.push([action, body])
     return answers.shift()
   })
   assert.equal((await account.stats(2025)).totals.films, 12)
   assert.equal((await account.stats()).year, 2025)
+  assert.equal((await account.stats(2025, ['bruno', 'iara'])).year, 2025)
   await assert.rejects(account.stats(null))
   assert.throws(() => statsOf(null))
   assert.deepEqual(asked, [
     ['conta', { op: 'ler', path: 'estatisticas', query: { ano: '2025' } }],
     ['conta', { op: 'ler', path: 'estatisticas' }],
+    [
+      'conta',
+      {
+        op: 'ler',
+        path: 'estatisticas',
+        query: { ano: '2025', p: 'bruno,iara' },
+      },
+    ],
     ['conta', { op: 'ler', path: 'estatisticas' }],
   ])
 })

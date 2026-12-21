@@ -1,3 +1,4 @@
+import { statsOf } from './personal-stats.ts'
 import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
@@ -149,6 +150,7 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'estatisticas'
     | 'perfil'
     | 'lista'
     | 'codigo'
@@ -458,6 +460,20 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    async socialStats(
+      this: void,
+      person: string,
+      year: number | null,
+      people?: string[],
+    ) {
+      return statsOf(
+        await request('estatisticas', {
+          person,
+          people: people ?? [person],
+          year,
+        }),
+      )
     },
     /** Her Perfil and Histórico on the Casa's TV, in the public preview or her own view. */
     async socialProfile(person: string, personal = false) {
