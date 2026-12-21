@@ -26,11 +26,26 @@ function authorized() {
   )
   return { pages, person }
 }
+/** Lets each link open her saved copy once, as a link of the app does. Only
+ * for the `person` this navigation verified; a public shelf needs none. */
+function grantOnClick(links, person) {
+  if (!person) return
+  for (const link of links)
+    link.onclick = () => {
+      const path = link.pathname + link.search
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ person, path, at: Date.now() }),
+      )
+    }
+}
 function restore() {
   const path = location.pathname + location.search
   const shelf = authorized()
   if (!shelf) return
   const { pages, person } = shelf
+  // The tabs, whether or not this address has a copy.
+  grantOnClick(document.querySelectorAll('nav a[href]'), person)
   const page = pages.find((item) => item.path === path)
   const source =
     page ??
@@ -67,13 +82,7 @@ function renderContent(page, person, card) {
     link.textContent = label
     link.style.cssText =
       'display:block;padding:12px 0;text-decoration:underline'
-    link.onclick = () => {
-      if (person)
-        sessionStorage.setItem(
-          key,
-          JSON.stringify({ person, path: href, at: Date.now() }),
-        )
-    }
+    grantOnClick([link], person)
     content.append(link)
   }
   main.append(content)
