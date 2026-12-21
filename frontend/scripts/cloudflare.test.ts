@@ -149,12 +149,19 @@ function fakeZone(
   ]
   let rules = 'rules' in overrides ? overrides.rules : undefined
   const calls: string[] = []
-  const reply = (status: number, result: unknown) =>
+  const reply = (
+    status: number,
+    result: unknown,
+    error: { code: number; message: string } = {
+      code: status,
+      message: 'nope',
+    },
+  ) =>
     new Response(
       JSON.stringify(
         status < 400
           ? { success: true, errors: [], result }
-          : { success: false, errors: [{ code: status, message: 'nope' }] },
+          : { success: false, errors: [error] },
       ),
       { status },
     )
@@ -179,9 +186,15 @@ function fakeZone(
     return reply(200, found)
   }
   /** Enabling adds Cloudflare's MX and SPF at the root, and refuses while
-   * another MX or SPF is there, as Cloudflare does. */
-  const routing: Route = (method) => {
+   * another MX or SPF is there, as Cloudflare does. A `name` is only for a
+   * subdomain: the root's own name is refused, as the live API did (#2592). */
+  const routing: Route = (method, _, body) => {
     if (method === 'GET') return reply(200, { ...emailRouting })
+    if (body.name !== undefined)
+      return reply(400, null, {
+        code: 2007,
+        message: `Invalid Input: must be a subdomains of ${ZONE}`,
+      })
     const root = records.filter((r) => r.name === ZONE)
     if (
       root.some(
@@ -222,9 +235,19 @@ function fakeZone(
     addresses.push(added)
     return reply(200, added)
   }
+  /** A rule may only forward to a confirmed destination, as Cloudflare
+   * answers (#2592). */
   const emailRule: Route = (method, [, id], body) => {
     if (method === 'GET') return reply(200, emailRules)
     const { matchers, actions, enabled, name } = body
+    const unconfirmed = (actions ?? [])
+      .flatMap((a) => a.value ?? [])
+      .some((to) => !addresses.find((a) => a.email === to)?.verified)
+    if (unconfirmed)
+      return reply(400, null, {
+        code: 2054,
+        message: 'Destination address is not verified',
+      })
     const rule = { matchers, actions, enabled, name }
     if (method === 'POST')
       emailRules.push({ id: `e${emailRules.length}`, ...rule })
@@ -358,7 +381,7 @@ describe('Email Routing for the privacy address', () => {
       `would   email destination ${FORWARD_VARIABLE}: add, Cloudflare e-mails it a link to confirm`,
     )
     expect(out).toContain(
-      `would   email rule ${PRIVACY} → ${FORWARD_VARIABLE}: add`,
+      `skip    email rule ${PRIVACY} → ${FORWARD_VARIABLE}: waiting for the destination to be confirmed`,
     )
     expect(out).not.toContain(`rsend.${ZONE}: remove`)
     expect(out).not.toContain(OWNER_MAILBOX)
@@ -381,6 +404,26 @@ describe('Email Routing for the privacy address', () => {
       zone.records.some((r) => r.content === 'google-site-verification=abc'),
     ).toBe(true)
     expect(zone.addresses.map((a) => a.email)).toEqual([OWNER_MAILBOX])
+    expect(zone.emailRules.map((r) => r.name)).toEqual(['catch-all'])
+
+    zone.calls.length = 0
+    const again = await run(zone, ['--apply'])
+    expect(again).toContain(`${ZONE}: nothing to change.`)
+    expect(again).toContain(
+      `ok      email destination ${FORWARD_VARIABLE}: waiting for the Owner to confirm`,
+    )
+    expect(again).toContain(
+      `skip    email rule ${PRIVACY} → ${FORWARD_VARIABLE}: waiting for the destination to be confirmed`,
+    )
+    expect(writes(zone.calls)).toEqual([])
+
+    const [destination] = zone.addresses
+    if (destination) destination.verified = '2026-12-21T10:00:00Z'
+    const confirmed = await run(zone, ['--apply'])
+    expect(confirmed).not.toContain(OWNER_MAILBOX)
+    expect(confirmed).toContain(
+      `change  email rule ${PRIVACY} → ${FORWARD_VARIABLE}: add`,
+    )
     expect(zone.emailRules).toContainEqual(
       expect.objectContaining({
         matchers: [{ type: 'literal', field: 'to', value: PRIVACY }],
@@ -389,14 +432,9 @@ describe('Email Routing for the privacy address', () => {
       }),
     )
     expect(zone.emailRules[0]?.name).toBe('catch-all')
-
-    zone.calls.length = 0
-    const again = await run(zone, ['--apply'])
-    expect(again).toContain(`${ZONE}: nothing to change.`)
-    expect(again).toContain(
-      `ok      email destination ${FORWARD_VARIABLE}: waiting for the Owner to confirm`,
+    expect(await run(zone, ['--apply'])).toContain(
+      `${ZONE}: nothing to change.`,
     )
-    expect(writes(zone.calls)).toEqual([])
   })
 
   test('a rule that forwards elsewhere is pointed at the mailbox again', async () => {
