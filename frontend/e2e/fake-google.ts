@@ -253,7 +253,12 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     url.pathname === '/fixture.webm' ||
     url.pathname === '/fixture-96.webm' ||
     url.pathname === '/long.webm' ||
-    url.pathname === '/720.mkv'
+    url.pathname === '/720.mkv' ||
+    // H.264 with three AAC tracks (embedded-audio.e2e.ts): English at 440 Hz,
+    // German at 880 Hz and a German commentary at 1320 Hz; the reversed file
+    // has German at 880 Hz first and English at 440 Hz second.
+    url.pathname === '/audio-tracks.mkv' ||
+    url.pathname === '/audio-tracks-reversed.mkv'
   )
     return serveClip(url.pathname, request.headers.range, response)
   const reply = await route(request, url)
