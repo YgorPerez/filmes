@@ -14,6 +14,7 @@ import {
   snap,
   tab,
   test,
+  googleLogin,
 } from './support'
 
 test('Lançamentos: from Explorar to a release’s film page', async ({
@@ -141,9 +142,7 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   await expect(page).toHaveURL(
     /\/entrar\?voltar=%2Flancamentos%3Fordem%3Ddata$/,
   )
-  await page.getByRole('link', { name: 'Entrar com Google' }).click()
-  await page.getByLabel('E-mail').fill('bruno@example.org')
-  await page.getByRole('button', { name: 'Continuar' }).click()
+  await googleLogin(page, 'bruno@example.org')
   await expect(page).toHaveURL(/\/lancamentos\?ordem=data$/)
   await expect(tab(page, 'Explorar')).toBeVisible()
 

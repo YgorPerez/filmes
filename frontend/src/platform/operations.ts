@@ -12,6 +12,8 @@ import {
 } from 'node:crypto'
 import { serverEnv } from './server-env'
 import {
+  playbackHouseholds,
+  setHouseholdPlayback,
   notificationSchedule,
   sendSessionInvites,
   type Engine,
@@ -1086,6 +1088,67 @@ export const serveReportDownload = async (request: Request) =>
 export const serveOperationsAction = async (request: OperationRequest) => {
   const { owner, origin } = await identity(request.http)
   return operationsAction(request, owner, appOperations(), appRuns(), origin)
+}
+
+// --- Reprodução liberada --------------------------------------------------------
+
+// Reprodução liberada (#2610): every Casa, whether it plays, and the admin's switch. The engine refuses
+// anyone but an admin on its own; the page gate only hides the section.
+
+/** A Casa as the Operações list shows it. */
+export type PlaybackHousehold = {
+  household: string
+  name: string
+  members: number
+  /** The day an admin let it play; null while it plays nothing. */
+  enabledOn: string | null
+}
+
+/** Every Casa, by name; null for anyone but an admin, or when the engine
+ * cannot answer. */
+export async function playbackHouseholdsPage(
+  engine: Pick<Engine, 'run'>,
+): Promise<readonly PlaybackHousehold[] | null> {
+  const outcome = await engine.run(playbackHouseholds)
+  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.output.error.reason !== 'not_admin') logEngineError(outcome)
+  return null
+}
+
+export type PlaybackToggle = { household: string; enabled: boolean } | null
+
+const playbackBack = (query: string) =>
+  destination(`/operacoes?${query}#reproducao`)
+
+/** An admin turns a Casa's playback on or off, from this site only. */
+export async function playbackToggle(
+  request: Pick<Mutation, 'headers'> & { toggle: PlaybackToggle },
+  owner: { admin: boolean } | null,
+  engine: Pick<Engine, 'run'>,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  if (!poster.admin) return rejected('Só para admin', 403)
+  if (!request.toggle) return playbackBack('erro=pedido')
+  const outcome = await engine.run(setHouseholdPlayback(request.toggle))
+  if (outcome.exitCode === 0)
+    return playbackBack(
+      `feito=${request.toggle.enabled ? 'liberada' : 'bloqueada'}`,
+    )
+  logEngineError(outcome)
+  return playbackBack('erro=falha')
+}
+
+/** The list for the app. */
+export const appPlaybackHouseholds = () => playbackHouseholdsPage(appEngine())
+
+/** The form's route for the app: the logged-in Dono, the process's engine. */
+export async function servePlaybackToggle(
+  request: Pick<Mutation, 'http' | 'headers'> & { toggle: PlaybackToggle },
+) {
+  const { owner, origin } = await identity(request.http)
+  return playbackToggle(request, owner, appEngine(), origin)
 }
 
 // --- `/saude` -----------------------------------------------------------------

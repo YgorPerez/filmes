@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { history, makeEngine, recommendSession, signIn } from '@filmes/engine'
+import { history, makeEngine, recommendSession } from '@filmes/engine'
 import type { SessionView } from '@filmes/finder/session-view'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
@@ -30,7 +31,7 @@ async function brunoPhone(fixture: Fixture) {
   })
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
-  const done = await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const done = await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   if (done.exitCode !== 0 || done.output?.kind !== 'account')
     throw new Error('no account')
   const account = done.output.account

@@ -7,12 +7,12 @@ import {
   personStats,
   listCreate,
   personSeen,
-  signIn,
 } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { tvCasa, pairedDevice, protectedPair, tvOwner } from '../../test/finder'
 import type {
   HistoryView,
@@ -23,7 +23,7 @@ import type {
 /** The Casa's TV with Bruno's Conta: a public Lista and a private one. */
 async function pairedWithLists(fixture: Fixture) {
   const tv = await pairedDevice(fixture)
-  const done = await tv.engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const done = await tv.engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
   if (done.exitCode !== 0 || done.output?.kind !== 'account')
     throw new Error('no account')
   const as = { owner: 'bruno', account: done.output.account }
@@ -383,7 +383,7 @@ async function pairedFriends(fixture: Fixture) {
     api('amigos', deviceToken, { person, op: 'ler', path, query })
   expect((await friends('iara', 'feed')).status).toBe(403)
   const signed = await engine.run(
-    signIn({ sub: 'iara', email: 'iara@example.org', name: 'Iara' }),
+    signedUp({ sub: 'iara', email: 'iara@example.org', name: 'Iara' }),
   )
   expect(signed.output).toMatchObject({
     kind: 'account',

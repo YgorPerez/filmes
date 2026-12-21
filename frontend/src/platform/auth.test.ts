@@ -7,6 +7,7 @@ import {
   afterAll,
   vi,
 } from 'vite-plus/test'
+import { consentingAccounts } from '../../test/consent'
 import { withObserver } from '@filmes/engine/sqlite-observer'
 import { createHash, randomBytes } from 'node:crypto'
 import {
@@ -23,19 +24,20 @@ import { dirname, join } from 'node:path'
 import {
   makeEngine,
   revokeAccess,
-  signIn,
   type Engine,
   personStats,
   readPeople,
+  TERMS,
 } from '@filmes/engine'
 import {
   useFixture,
   type Fixture as McpEndpointFixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   Auth,
-  authFromEnvironment,
   accountsFromEngine,
+  authFromEnvironment,
   claimPage,
   claimsFromEngine,
   attemptLimit,
@@ -43,6 +45,7 @@ import {
   accountOf,
   allowedRedirect,
   OAuthServer,
+  type AccountDirectory,
 } from './owners'
 import { connections, disconnect } from './connections'
 import {
@@ -99,11 +102,14 @@ describe('auth', () => {
   }
 
   /** An engine with `data` as filmes-dados and its own users.sqlite. */
-  function engineOver(data: string) {
+  function engineOver(
+    data: string,
+    usersDb = join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite'),
+  ) {
     const engine = makeEngine({
       FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
       FILMES_DADOS: data,
-      FILMES_USERS_DB: join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite'),
+      FILMES_USERS_DB: usersDb,
       FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
     })
     onTestFinished(() => engine.dispose())
@@ -147,6 +153,10 @@ describe('auth', () => {
       identity?: () => Identity | 'down'
       configured?: boolean
       now?: () => number
+      /** The sign-up step left to her, as the app does (#2534). */
+      step?: boolean
+      /** Where the engine keeps users.sqlite. */
+      usersDb?: string
     } = {},
   ) {
     let identity: Identity | 'down' = {
@@ -155,7 +165,7 @@ describe('auth', () => {
     }
     const google = fakeGoogle(options.identity ?? (() => identity))
     const data = options.data ?? dataCopy()
-    const engine = engineOver(data)
+    const engine = engineOver(data, options.usersDb)
     const databasePath = join(
       mkdtempSync(join(tmpdir(), 'auth-')),
       'auth.sqlite',
@@ -165,7 +175,9 @@ describe('auth', () => {
       clientId: options.configured === false ? undefined : 'client',
       clientSecret: 'secret',
       databasePath,
-      accounts: accountsFromEngine(engine),
+      accounts: options.step
+        ? accountsFromEngine(engine)
+        : consentingAccounts(engine),
       endpoints: {
         authorize: 'https://google.test/authorize',
         token: 'https://google.test/token',
@@ -263,6 +275,7 @@ describe('auth', () => {
       session,
       owner,
       setIdentity: (next: Identity | 'down') => (identity = next),
+      engine,
     }
   }
 
@@ -316,6 +329,145 @@ describe('auth', () => {
       now += 300_000
       expect(auth.confirmed(request, 'conta:bruno')).toBe(false)
       expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
+    })
+  })
+
+  /** Her Perfil's switches, as her file keeps them. */
+  const profileOf = async (engine: Engine, person: string) => {
+    const people = await engine.run(readPeople)
+    if (people.exitCode !== 0) throw new Error('no people')
+    return people.output.find((each) => each.slug === person)?.profile
+  }
+
+  /** `/aceite`'s form, posted with `body` from `origin` (#2534). */
+  const accept = (
+    request: ReturnType<typeof setup>['request'],
+    cookie: string,
+    body: string,
+    origin = ORIGIN,
+  ) =>
+    request('/auth/aceite', {
+      method: 'POST',
+      headers: {
+        cookie,
+        origin,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    })
+
+  describe('the sign-up step (#2534)', () => {
+    it('sends a new login to the step, and lets her in once she gives it', async () => {
+      const { request, googleReturn, session, owner, auth, login, engine } =
+        setup({ step: true })
+      const start = (await request('/auth/google?voltar=/filme/tt0000001'))!
+      const back = (await googleReturn(start))!
+      expect(back.headers.get('location')).toBe(
+        '/aceite?voltar=%2Ffilme%2Ftt0000001',
+      )
+      const cookie = session(back)!
+      expect(await owner(cookie)).toBeNull()
+      const asHer = new Request(ORIGIN, { headers: { cookie } })
+      expect(await auth.pendingConsent(asHer)).toMatchObject({
+        person: 'bruno',
+        missing: ['adult', 'terms', 'visibility'],
+      })
+
+      const all = `adulto=sim&aceito=sim&termos=${TERMS.version}&perfil=privado&voltar=%2Ffilme%2Ftt0000001`
+      expect(
+        (await accept(request, cookie, all, 'https://evil.test'))!.status,
+      ).toBe(403)
+      expect(
+        (await accept(
+          request,
+          cookie,
+          `adulto=sim&termos=${TERMS.version}&perfil=publico&voltar=%2Ffilme%2Ftt0000001`,
+        ))!.headers.get('location'),
+      ).toBe('/aceite?voltar=%2Ffilme%2Ftt0000001&recusa=faltou')
+      // Nothing chosen for her: no Visibilidade, no step.
+      expect(
+        (await accept(
+          request,
+          cookie,
+          `adulto=sim&aceito=sim&termos=${TERMS.version}&voltar=%2Ffilme%2Ftt0000001`,
+        ))!.headers.get('location'),
+      ).toBe('/aceite?voltar=%2Ffilme%2Ftt0000001&recusa=faltou')
+      expect(await owner(cookie)).toBeNull()
+
+      expect(
+        (await accept(request, cookie, all))!.headers.get('location'),
+      ).toBe('/filme/tt0000001')
+      expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
+      expect(await auth.pendingConsent(asHer)).toBeNull()
+      // "Perfil privado" closed the Perfil and the Histórico.
+      expect(await profileOf(engine, 'bruno')).toEqual({
+        public: false,
+        showHistory: false,
+      })
+      // Her next login goes straight in.
+      expect((await login())!.headers.get('location')).toBe('/')
+    })
+
+    it('refuses the MCP connector until she gives the step on the site', async () => {
+      const { connectorCode } = setup({ step: true })
+      expect(await connectorCode()).toEqual({ error: 'access_denied' })
+    })
+  })
+
+  describe('the Visibilidade of the sign-up step (#2535)', () => {
+    it('asks a Conta of before the Visibilidade only it, and keeps her age and Termos', async () => {
+      const usersDb = join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite')
+      const { request, session, owner, auth, login, engine } = setup({
+        step: true,
+        usersDb,
+      })
+      const cookie = session((await login())!)!
+      const all = `adulto=sim&aceito=sim&termos=${TERMS.version}&perfil=privado`
+      expect(
+        (await accept(request, cookie, all))!.headers.get('location'),
+      ).toBe('/')
+      // As a Conta that gave the step before #2535.
+      const db = new DatabaseSync(usersDb)
+      db.prepare('UPDATE accounts SET visibility_on = NULL').run()
+      db.close()
+      const asHer = new Request(ORIGIN, { headers: { cookie } })
+      expect(await auth.pendingConsent(asHer)).toMatchObject({
+        missing: ['visibility'],
+      })
+
+      // The page asks only the choice: nothing else is posted.
+      expect(
+        (await accept(request, cookie, 'perfil=publico'))!.headers.get(
+          'location',
+        ),
+      ).toBe('/')
+      expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
+      expect(await profileOf(engine, 'bruno')).toEqual({
+        public: true,
+        showHistory: true,
+      })
+    })
+  })
+
+  describe('the sign-up step and her data rights (LGPD art. 18)', () => {
+    it('confirms the deletion of her Conta before she gives the step, and nothing else', async () => {
+      const { request, login, session, auth } = setup({ step: true })
+      const cookie = session((await login())!)!
+      const headers = { cookie }
+      const asHer = new Request(ORIGIN, { headers })
+      expect(await auth.current(asHer)).toBeNull()
+      expect(await auth.rightsHolder(asHer)).toMatchObject({ person: 'bruno' })
+
+      const deletion = (await request(
+        '/auth/google?confirmar=conta&alvo=bruno',
+        { headers },
+      ))!
+      expect(deletion.status).toBe(200)
+      expect(await deletion.text()).toContain('excluir sua Conta')
+      const pin = (await request('/auth/google?confirmar=pin&alvo=bruno', {
+        headers,
+      }))!
+      expect(pin.headers.get('location')).toMatch(/^\/entrar\?recusa=expirou/)
     })
   })
 
@@ -476,6 +628,47 @@ describe('auth', () => {
       expect(await from('198.51.100.9', 'p21')).toBe('/')
       now += 60 * 60 * 1000
       expect(await from('203.0.113.7', 'p22')).toBe('/')
+    })
+  })
+
+  describe('the sign-ups’ IP summaries, swept (#2531)', () => {
+    it('sweeps nothing, and makes no database, before the first login (#2531)', () => {
+      const missing = join(
+        mkdtempSync(join(tmpdir(), 'auth-')),
+        'not-yet',
+        'auth.sqlite',
+      )
+      const { engine } = setup()
+      const fresh = new Auth({
+        databasePath: missing,
+        accounts: consentingAccounts(engine),
+      })
+      expect(() => fresh.sweepSignUps()).not.toThrow()
+      expect(existsSync(missing)).toBe(false)
+    })
+
+    it('keeps no IP summary past its hour, with no sign-up to clear it (#2531)', async () => {
+      let now = Date.UTC(2026, 10, 20, 12)
+      const { auth, googleReturn, request, databasePath, setIdentity } = setup({
+        now: () => now,
+      })
+      setIdentity({ email: 'nova@example.org', email_verified: true })
+      await googleReturn((await request('/auth/google'))!, '', '203.0.113.7')
+      const summaries = () => {
+        const db = openAuthDatabase(databasePath)
+        try {
+          return db.prepare('SELECT COUNT(*) AS n FROM sign_ups').get()?.n
+        } finally {
+          db.close()
+        }
+      }
+      expect(summaries()).toBe(1)
+      now += 59 * 60 * 1000
+      auth.sweepSignUps()
+      expect(summaries()).toBe(1)
+      now += 60 * 1000
+      auth.sweepSignUps()
+      expect(summaries()).toBe(0)
     })
   })
 
@@ -694,7 +887,7 @@ describe('auth', () => {
         clientId: 'client',
         clientSecret: 'secret',
         databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-        accounts: accountsFromEngine(engineOver(FIXTURE)),
+        accounts: consentingAccounts(engineOver(FIXTURE)),
       })
       const response = await auth.handle(
         new Request('https://cinema.example/auth/google'),
@@ -713,7 +906,7 @@ describe('auth', () => {
         clientId: 'client',
         clientSecret: 'secret',
         databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-        accounts: accountsFromEngine(engineOver(FIXTURE)),
+        accounts: consentingAccounts(engineOver(FIXTURE)),
       })
       const response = await auth.handle(
         new Request('http://cinema.example/auth/google'),
@@ -859,7 +1052,7 @@ describe('owners', () => {
     onTestFinished(() => base.dispose())
     const database = join(fixture.root, 'auth.sqlite')
     const vera = await fixture.ok(
-      signIn({ sub: 'g-vera', email: 'vera@example.org', name: null }),
+      signedUp({ sub: 'g-vera', email: 'vera@example.org', name: null }),
     )
     if (vera.kind !== 'account') throw new Error('no account')
     // Vera's requests run as her Conta, as the app's engine does.
@@ -874,7 +1067,7 @@ describe('owners', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: database,
-      accounts: accountsFromEngine(base),
+      accounts: consentingAccounts(base),
       claims: claimsFromEngine(base, database),
       endpoints: {
         authorize: 'https://google.test/authorize',
@@ -938,9 +1131,24 @@ describe('owners', () => {
     const back = await claim(chave)
     expect(back.headers.get('location')).toBe('/meu-gosto?reivindicada=1')
     const session = back.headers.get('set-cookie')!.split(';')[0]!
-    const owner = await auth.current(
-      new Request(`${ORIGIN}/`, { headers: { cookie: session } }),
+    const asTeo = () =>
+      new Request(`${ORIGIN}/`, { headers: { cookie: session } })
+    // Her new Conta gives the sign-up step first (#2534).
+    expect(await auth.current(asTeo())).toBeNull()
+    expect(await auth.pendingConsent(asTeo())).toMatchObject({ person: 'teo' })
+    const accepted = await auth.handle(
+      new Request(`${ORIGIN}/auth/aceite`, {
+        method: 'POST',
+        headers: {
+          cookie: session,
+          origin: ORIGIN,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: `adulto=sim&aceito=sim&termos=${TERMS.version}&perfil=publico`,
+      }),
     )
+    expect(accepted!.headers.get('location')).toBe('/')
+    const owner = await auth.current(asTeo())
     expect(owner).toMatchObject({ person: 'teo', email: 'teo@example.org' })
 
     // Used: the link's page says so.
@@ -954,7 +1162,7 @@ describe('owners', () => {
     const { fixture, google, keeper, claim } =
       await claimSetup(OwnersuseFixture())
     await fixture.ok(
-      signIn({ sub: 'g-bruno', email: 'bruno@example.org', name: null }),
+      signedUp({ sub: 'g-bruno', email: 'bruno@example.org', name: null }),
     )
     const chave = (await keeper('criar')).searchParams.get('chave')!
 
@@ -1086,7 +1294,7 @@ describe('owners', () => {
         FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
       })
       engines.push(engine)
-      const accounts = accountsFromEngine(engine)
+      const accounts = consentingAccounts(engine)
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
         expect(
@@ -1481,31 +1689,39 @@ describe('oauth-server', () => {
         origin: ORIGIN,
         google: this.google,
         database,
-        accounts: {
-          signIn: async ({ email }) => {
-            if (this.down) return null
-            if (this.claims.has(email)) return { kind: 'claim' }
-            if (this.limited.has(email)) return { kind: 'limited' }
-            const account = this.accounts.get(email) ?? `account-${email}`
-            this.accounts.set(email, account)
-            return {
-              kind: 'account',
-              account,
-              login: this.login(email),
-              created: true,
-            }
-          },
-          login: async (id) => {
-            this.meanwhile()
-            const email = [...this.accounts].find(([, a]) => a === id)?.[0]
-            return email && !this.gone.has(id) ? this.login(email) : null
-          },
-          idBySubject: async () => null,
-          idByEmail: async (email) => this.accounts.get(email) ?? null,
-          signUpsPerHour: async () => null,
-        },
+        accounts: this.directory(),
         now,
       })
+    }
+
+    /** The accounts, as the fake Google's e-mails make them. */
+    private directory(): AccountDirectory {
+      return {
+        signIn: async ({ email }) => {
+          if (this.down) return null
+          if (this.claims.has(email)) return { kind: 'claim' }
+          if (this.limited.has(email)) return { kind: 'limited' }
+          const account = this.accounts.get(email) ?? `account-${email}`
+          this.accounts.set(email, account)
+          return {
+            kind: 'account',
+            account,
+            login: this.login(email),
+            created: true,
+            consentPending: false,
+          }
+        },
+        login: async (id) => {
+          this.meanwhile()
+          const email = [...this.accounts].find(([, a]) => a === id)?.[0]
+          return email && !this.gone.has(id) ? this.login(email) : null
+        },
+        idBySubject: async () => null,
+        idByEmail: async (email) => this.accounts.get(email) ?? null,
+        signUpsPerHour: async () => null,
+        consent: async () => null,
+        giveConsent: async () => false,
+      }
     }
 
     /** Her own Pessoa: the e-mail's local part. */
@@ -2537,6 +2753,8 @@ describe('mcp-endpoint', () => {
     login: async () => null,
     idBySubject: async () => null,
     idByEmail: async () => null,
+    consent: async () => null,
+    giveConsent: async () => false,
   }
 
   const ORIGIN = 'http://localhost:3000'
@@ -2585,7 +2803,7 @@ describe('mcp-endpoint', () => {
         await this.handler.close()
         await engine.dispose()
       })
-      const accounts = accountsFromEngine(engine)
+      const accounts = consentingAccounts(engine)
       this.auth = new Auth({
         origin: ORIGIN,
         now: () => this.clock,

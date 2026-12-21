@@ -32,7 +32,9 @@ data class ExternalSubtitle(
             SubtitleOrigin.TRANSLATED -> "traduzida"
             else -> "do título"
         }
-        return listOfNotNull(match, provider, release, "para surdos".takeIf { hearingImpaired }, note?.takeIf { it != match })
+        // A translation always names DeepL, as the Créditos say it does (#2531).
+        val by = provider ?: "DeepL".takeIf { origin == SubtitleOrigin.TRANSLATED }
+        return listOfNotNull(match, by, release, "para surdos".takeIf { hearingImpaired }, note?.takeIf { it != match })
             .joinToString(" · ")
     }
 

@@ -391,6 +391,9 @@ export const guestImportSearch = (search: Record<string, unknown>) => ({
 
 /** "Excluir minha conta" (#606): the confirmation page. */
 export const ACCOUNT_DELETION_PAGE = '/meu-gosto/excluir-conta'
+/** The same page for a Conta that has not given the sign-up step (#2534):
+ * deleting is her right without accepting the Termos (LGPD art. 18). */
+export const CONSENT_DELETION_PAGE = '/aceite/excluir-conta'
 
 /** The login page's query after a deletion: it says the Conta is gone. */
 export const ACCOUNT_DELETED = 'conta=excluida'
@@ -431,6 +434,13 @@ const query = (year: number | null, kind: StatsKind) => {
 
 /** The example `/entrar` links to (#1178): a made-up night's Cartaz, open to anyone (`routes/exemplo.tsx`). */
 export const EXAMPLE_PATH = '/exemplo'
+
+/** The sources' credits (#292, `routes/creditos.tsx`), open to anyone. */
+export const CREDITS_PATH = '/creditos'
+
+/** The third-party notices (`routes/creditos_.bibliotecas.tsx`, #2591),
+ * linked from the credits page. */
+export const NOTICES_PATH = '/creditos/bibliotecas'
 
 export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
@@ -644,15 +654,25 @@ export const isClaimKey = (value: unknown): value is string =>
 // Where a login goes back to (#1175): a title's page, which anyone opens, sends a visitor to `/entrar?voltar=<its
 // path>`, and the login lands her there again. A title, a name (#1633), a membership link (#1847) or a TV
 // pairing code (#1810) or Explorar or the Lançamentos with its query (#2061, #2062), or a page the TV's QR opens on
-// the phone (Importar, Dados e apps, the Casas, #2173) is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
+// the phone (Importar, Dados e apps, the Casas, #2173), or Meu gosto right after a claim, past the sign-up step (#2534), is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+#membros|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto\/(?:conta|audio#pin|importar|dados)|casas|(?:explorar|lancamentos)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+#membros|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|(?:explorar|lancamentos)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
   typeof value === 'string' && LOGIN_DESTINATION.test(value) ? value : undefined
+
+/** The sign-up step (#2534), coming back to `back` after it; `recusa`:
+ * a box was left out. */
+export const consentPath = (back?: string, refusal?: 'faltou') => {
+  const query = new URLSearchParams()
+  if (back && back !== '/') query.set('voltar', back)
+  if (refusal) query.set('recusa', refusal)
+  const text = query.toString()
+  return text ? `/aceite?${text}` : '/aceite'
+}
 
 /** `/entrar`, coming back to `back` after the login. */
 export const signInPath = (back: string) =>

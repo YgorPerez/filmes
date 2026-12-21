@@ -18,6 +18,7 @@ import android.view.View
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -652,6 +653,7 @@ open class ViewingActivity : Activity() {
             buildList {
                 add(MenuRow(if (audio) "Faixa" else "Idioma e faixa", icon,
                     tracks.chosen() ?: tracks.note, list = tracks))
+                if (audio) sections.firstOrNull { it.key == "language" }?.let { add(MenuRow("Idioma", icon, it.chosen(), list = it)) }
                 if (!audio) {
                     appearanceMenu()?.let { add(it) }
                     for (section in sections) when (section.key) {
@@ -680,7 +682,44 @@ open class ViewingActivity : Activity() {
             report()
         }
         if (shown == null) sections += PanelSection("audio", "Áudio e legendas", note = "O vídeo ainda está abrindo.")
+        if (download == null && !offline) sections += audioLanguages(shown)
         return sections
+    }
+
+    /** Idioma do áudio (#2636): what this play asks for, what the file and the other sources speak. */
+    private fun audioLanguages(shown: Player?): PanelSection {
+        val heard = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO).orEmpty().map { language(it.language) }.toMutableSet()
+        val data = prepared?.data
+        val details = SourceDetail.list(data?.optJSONArray("sourceDetails"))
+        if (heard.isEmpty()) details.find { it.next == active }?.audio?.forEach { heard += language(it) }
+        val offered = details.filter { it.next != active }.flatMap { it.audio }.map(::language).toSet()
+        return languageSection(language.picked ?: language.profile?.takeIf { it != "original" }, heard, offered, ::pickAudio)
+    }
+
+    /**
+     * She picked an audio language (#2636): the file's track in it, when it has one; else the
+     * resolver is asked for a source in it, from where the play is, as Qualidade asks again.
+     */
+    private fun pickAudio(code: String) {
+        if (ended || replacing || offline) return
+        overlay.panel.close()
+        beforePick = pickedAudio to language
+        pickedAudio = code
+        language = playLanguage()
+        val playback = media
+        playback?.speak(code)
+        val shown = controls.player?.media3
+        val track = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO)?.firstOrNull { language(it.language) == language(code) }
+        if (shown != null && playback != null && track != null) {
+            playback.selectTracks(shown, shown.currentTracks, prepared?.audioHint)
+            tell(switchNotice(Switch.Audio(languageName(code))))
+            return
+        }
+        if (controls.prepared != null) savePosition()
+        operation = "language"
+        resetAttempts()
+        if (controls.prepared != null) chosenSource = true
+        resolve(titleId, 0)
     }
 
     /** The cues of [view] in the Aparência da legenda, clear of the controls while they show. */
@@ -1046,6 +1085,11 @@ open class ViewingActivity : Activity() {
     private var terminalReason = "no_source"
     /** The audio language this play asks the resolver for (#2607). */
     private var language = PlaybackLanguage(null)
+    /** The audio language she picked in the player (#2636), kept for the rest of the viewing. */
+    private var pickedAudio: String? = null
+    /** What the play asked for before her last pick, back in place when no source has the picked language. */
+    private var beforePick: Pair<String?, PlaybackLanguage>? = null
+    private fun playLanguage() = PlaybackLanguage(session.optJSONObject("playbackProfile"), pickedAudio)
 
     private fun resetAttempts() {
         deviceTried = 0
@@ -1263,7 +1307,7 @@ open class ViewingActivity : Activity() {
         attemptedLinks = JSONArray()
         external = null
         resetAttempts()
-        language = PlaybackLanguage(session.optJSONObject("playbackProfile"))
+        language = playLanguage()
         stalls = 0
         recovering = false
         sourceNote = null
@@ -1278,6 +1322,7 @@ open class ViewingActivity : Activity() {
         }
         media = TitlePlayback(plan).also { playback ->
             store.appearance(chooser)?.let { playback.appearance = it }
+            pickedAudio?.let(playback::speak)
         }
         describeTitle()
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
@@ -1322,20 +1367,24 @@ open class ViewingActivity : Activity() {
         if (isTelevision()) loading.action.requestFocus()
     }
 
-    /** A next step the app carries out: the profile's playback settings, the Casa or the login. */
+    /** A next step the app carries out: the profile's playback settings, the Casa, the login or the Termos de
+     * reprodução of who played (#2611), which the app asks with the play's Casa and attendees. */
     private fun leaving(step: String): (() -> Unit)? =
         if (step == "settings") playbackSettings()
         else PlaybackSettingsLink.recover?.let { recover -> {
-            recover(step)
+            recover(if (step == "terms") "terms " + playedBy() else step)
             finish()
         } }
+
+    private fun playedBy() = JSONObject().put("household", session.getString("household"))
+        .put("attendees", session.getJSONArray("attendees")).toString()
 
     private fun retrySource() = retrySource(0, null)
 
     private fun retrySource(from: Int, choice: Int?) {
         operation = "retry"
         resetAttempts()
-        language = PlaybackLanguage(session.optJSONObject("playbackProfile"))
+        language = playLanguage()
         stalls = 0
         resolve(titleId, from, choice)
     }
@@ -1370,7 +1419,21 @@ open class ViewingActivity : Activity() {
         fun ranOut(): Boolean {
             if (manual || !body.has("requestedAudio")) return false
             remaining = Int.MAX_VALUE
-            if (language.ranOut()) refreshLanguage(id, from, choice) else resolve(id, from, choice)
+            if (language.ranOut()) return true.also { refreshLanguage(id, from, choice) }
+            val picked = language.picked?.let(::languageName)
+            // A language she picked while a source plays: that source keeps playing (#2636).
+            if (picked != null && controls.prepared != null) {
+                beforePick?.let { (audio, order) ->
+                    pickedAudio = audio
+                    language = order
+                    media?.speak(audio)
+                }
+                tell("Nenhuma fonte com áudio em $picked.")
+                sourceAction(failed = false)
+                return true
+            }
+            if (picked != null) tell("Nenhuma fonte com áudio em $picked. Tocando outro idioma.")
+            resolve(id, from, choice)
             return true
         }
         fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
@@ -1495,7 +1558,7 @@ open class ViewingActivity : Activity() {
         body.put("blocked", JSONArray(blockedFiles))
         if (!manual) body.put("links", attemptedLinks)
         // A reopened play goes straight to the file that played last, whatever its language (#2607).
-        if (!manual && failedFiles.isEmpty() && blockedFiles.isEmpty())
+        if (!manual && language.picked == null && failedFiles.isEmpty() && blockedFiles.isEmpty())
             store.lastFile(chooser, playedTitle(body))?.let { body.put("preferredFile", it) }
         language.write(body, asking = !manual && !body.has("preferredFile"))
         body.put("chooser", chooser).put("sources", true)
@@ -2114,4 +2177,4 @@ open class ViewingActivity : Activity() {
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
 
 /** The next steps of a failed play that leave the player for the app (#2171). */
-private val LEAVING = setOf("settings", "casa", "signin")
+private val LEAVING = setOf("settings", "casa", "signin", "terms")

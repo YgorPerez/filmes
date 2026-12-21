@@ -79,7 +79,7 @@ export const HOUSEHOLDS = {
       `${service} configurado em ${date}`,
     deepl: 'Tradução de legendas',
     deeplLead:
-      'Sem legenda no idioma do perfil, o filmes traduz a melhor em inglês com o DeepL Free desta Casa. Só o texto vai ao DeepL; a tradução fica guardada para todos e aparece como “traduzida”.',
+      'Sem legenda no idioma do perfil, o filmes traduz a melhor em inglês com o DeepL Free desta Casa. Só o texto vai ao DeepL; a tradução fica guardada para todos e aparece como “traduzida · DeepL”.',
     deeplKey: 'Chave do DeepL (API Free)',
     deeplSave: 'Salvar chave do DeepL',
     deeplRemove: 'Remover chave do DeepL',
