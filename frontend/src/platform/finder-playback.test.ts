@@ -1535,6 +1535,57 @@ test('each torrent handed off to a browser says why it does not play there (#263
   expect(JSON.stringify(await plain.json())).not.toContain('reason')
 })
 
+test('without Real-Debrid, the torrents handed off to a browser name the language it asked for when none in it reaches the browser (#2638)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const german = {
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.German.1080p.WEB.H264.mkv\n👤 56 ⚙️ Rutor',
+    infoHash: 'b'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('web-language', undefined, [german])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    webTorrents: true,
+  }
+  const language = async (body: object) => {
+    const answer = await post('resolver', { ...request, ...body })
+    expect(answer.status).toBe(422)
+    return ((await answer.json()) as { language?: string }).language
+  }
+  expect(await language({ audio: 'de' })).toBe('de')
+  expect(await language({ audio: 'en', requestedAudio: 'de' })).toBe('de')
+  // None of them in Italian, or the original asked: nothing to name.
+  expect(await language({ audio: 'it' })).toBeUndefined()
+  expect(await language({ audio: 'original' })).toBeUndefined()
+  // An older client gets the list as it was.
+  const plain = await post('resolver', {
+    ...request,
+    audio: 'de',
+    browser: undefined,
+  })
+  expect(await plain.json()).not.toHaveProperty('language')
+  // The German one reached the browser and did not open in it: no language
+  // to blame the browser's reach for.
+  stubRealDebrid('web-language', undefined, [
+    { ...german, sources: ['tracker:wss://tracker.webtorrent.dev/'] },
+  ])
+  const played = await post('resolver', {
+    ...request,
+    audio: 'de',
+    step: true,
+    failedFiles: [],
+  })
+  const { fileId } = (await played.json()) as { fileId?: string }
+  expect(
+    await language({ audio: 'de', step: true, failedFiles: [fileId] }),
+  ).toBeUndefined()
+})
+
 test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'finder-tracker'

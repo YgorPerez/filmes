@@ -299,6 +299,21 @@ const speaks = (s: Stream, language: string) =>
   s.audio.some((tag) => languageBase(tag) === languageBase(language)) ||
   (language === 'en' && s.assumedEnglish === true)
 
+/** A browser reaches the BitTorrent peers of few releases (#2638): in the
+ * requested language, one that arrives at once leads the rest, a file
+ * Real-Debrid already holds over HTTP, or one the device already received.
+ * Between those, what the device saw still decides. */
+const readyInBrowser = (
+  s: Stream,
+  route: PlaybackRoute,
+  language: string,
+  ranking: Ranking,
+  seen?: Observation,
+) =>
+  ranking.browser === true &&
+  speaks(s, language) &&
+  ((route === 'debrid' && held(s, ranking)) || (seen?.throughput ?? 0) > 0)
+
 /** More throughput, then more peers, the device saw first. */
 const seenOrder = (seen?: Observation) => [
   -(seen?.throughput ?? 0),
@@ -333,7 +348,8 @@ const before = (a: readonly number[], b: readonly number[]) => {
 
 /** The order source choice follows (#2575): plays on this device > audio in
  * the requested language, else the profile's > sustainable by what the device
- * saw > quality > nothing to convert > the throughput and peers the device
+ * saw > for a browser, held by Real-Debrid or already received (#2638) >
+ * quality > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, a tie-break only (#2567) >
  * more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
@@ -354,6 +370,7 @@ export function rank(
       last(way === undefined),
       last(!speaks(s, language)),
       last(!sustainable(s, seen)),
+      last(!readyInBrowser(s, route, language, ranking, seen)),
       -(s.resolution ?? 0),
       last(way === 'converted'),
       ...seenOrder(seen),

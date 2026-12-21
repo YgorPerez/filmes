@@ -795,7 +795,11 @@ class PlaybackProblem extends Error {
   }
 }
 class TorrentOnly extends Error {
-  constructor(readonly torrents: Torrent[]) {
+  constructor(
+    readonly torrents: Torrent[],
+    /** The language asked for, when some of them speak it (#2638). */
+    readonly language?: string,
+  ) {
     super('torrent_only')
   }
 }
@@ -888,6 +892,7 @@ async function post(
       failures?: Record<string, string>
       torrents?: Torrent[]
       debrid?: string
+      language?: string
     } | null
     if (!signal?.aborted) remember?.(data?.failures)
     const tried = typeof data?.tried === 'number' ? data.tried : 0
@@ -906,7 +911,10 @@ async function post(
         : fallback
     trace?.(response, code, data !== null)
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
-      throw new TorrentOnly(data.torrents)
+      throw new TorrentOnly(
+        data.torrents,
+        typeof data.language === 'string' ? data.language : undefined,
+      )
     if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }
@@ -1180,14 +1188,24 @@ function failureOf(
 ): Failure {
   if (error instanceof TorrentOnly) {
     const installers = motorInstallers()
-    // The outcome, never the way the file would travel (#2567).
-    const why = 'Este título não abre direto neste navegador agora'
+    // The outcome, never the way the file would travel (#2567); with the
+    // language asked for, that this browser reaches none in it (#2638).
+    const why = error.language
+      ? 'Este navegador não alcança as fontes com áudio em ' +
+        languageName(error.language).toLocaleLowerCase('pt-BR') +
+        ' deste título'
+      : 'Este título não abre direto neste navegador agora'
     return {
       mediaFailed,
       message: installers.length
         ? why +
           '. Instale o programa do filmes neste computador e toque em Assistir de novo, ou abra no app.'
-        : why + '. No app ele toca.',
+        : // The app reaches the peers; whether it hears the language, it
+          // checks there.
+          why +
+          (error.language
+            ? '. O app alcança essas fontes.'
+            : '. No app ele toca.'),
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,
