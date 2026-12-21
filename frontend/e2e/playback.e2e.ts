@@ -14,6 +14,8 @@ import type {
 } from '@playwright/test'
 import {
   addHouseholdMember,
+  audioProfile,
+  audioProfileSet,
   createHousehold,
   listCreate,
   markEpisodes,
@@ -5037,4 +5039,101 @@ test('Play tells the resolver only a coarse device class and network, and report
   await page.evaluate(() => fetch('/api/tv/desfecho', { method: 'POST' }))
   // Only the probe above came after the two reports.
   expect(reports).toHaveLength(3)
+})
+
+/** The resolver lists a pt-BR file the browser cannot play and an English
+ * one that plays; a refresh finds nothing new (#2578). Every request is
+ * kept, and the place the app is asked to continue. */
+async function preferredThenFallback(page: Page) {
+  const asked: Record<string, unknown>[] = []
+  const continued: Record<string, unknown>[] = []
+  const details = [
+    { next: 1, fileId: 'a'.repeat(64), resolution: 1080, audio: ['pt-BR'] },
+    { next: 2, fileId: 'b'.repeat(64), resolution: 1080, audio: ['en'] },
+  ]
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    asked.push(body)
+    const listing = { sources: [1, 2], sourceDetails: details }
+    if (body.refresh) return route.fulfill({ json: listing })
+    const failed = (body.failedFiles as string[] | undefined) ?? []
+    const file = details.find(
+      (d) =>
+        !failed.includes(d.fileId) &&
+        (!body.requestedAudio ||
+          d.audio.includes(body.requestedAudio as string)),
+    )
+    if (!file)
+      return route.fulfill({ status: 404, json: { error: 'no_source' } })
+    const url = `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${file.next}`
+    return route.fulfill({ json: { ...listing, ...file, url } })
+  })
+  await page.route(
+    (url) =>
+      url.pathname === '/fixture.webm' && url.searchParams.get('file') === '1',
+    (route) =>
+      route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+  )
+  await page.route('**/api/tv/continuar', async (route) => {
+    continued.push(route.request().postDataJSON() as Record<string, unknown>)
+    return route.fulfill({
+      json: {
+        handoff: 'c'.repeat(32),
+        expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
+      },
+    })
+  })
+  return { asked, continued }
+}
+
+/** Bruno's Reprodução with `language` as the preferred audio: `restore`
+ * puts his own back. Only the page load reads it. */
+async function preferAudio(language: string) {
+  const owner = { owner: 'bruno' }
+  const { profile } = await engineRun((engine) =>
+    engine.run(audioProfile({ person: 'bruno' }), owner),
+  )
+  const save = (next: object) =>
+    engineRun((engine) =>
+      engine.run(audioProfileSet({ person: 'bruno', profile: next }), owner),
+    )
+  await save({ ...profile, preferredAudioLanguage: language })
+  return () => save(profile)
+}
+
+test.describe('automatic language', () => {
+  test.use(ANDROID_PHONE)
+  test('after the profile’s language breaks, one refresh looks for it before another plays, and the app is offered for it (#2578)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project writes the profile')
+    await loginAsBruno(page)
+    const { asked, continued } = await preferredThenFallback(page)
+    const restore = await preferAudio('pt-BR')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    try {
+      await page.goto('/filme/tt9000303')
+      await reactHydrated(start)
+    } finally {
+      await restore()
+    }
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=2/)
+    // The pt-BR file first, as ranked; once it broke and only English was
+    // left, one refresh looked for new pt-BR files before English played.
+    const steps = asked.map((b) =>
+      b.refresh ? 'refresh ' + String(b.requestedAudio) : 'step',
+    )
+    expect(steps).toEqual(['step', 'step', 'refresh pt-BR'])
+    const offer = page.getByRole('region', { name: 'Áudio no app' })
+    await expect(offer).toContainText(/áudio em português/i)
+    await snap(page, info, 'preferred-in-app', offer)
+    await offer.getByRole('link', { name: 'Abrir no Finder' }).click()
+    // The app is asked for pt-BR, never the English playing here.
+    await expect.poll(() => continued).toHaveLength(1)
+    expect(continued[0]).toMatchObject({ audio: 'pt-BR' })
+  })
 })

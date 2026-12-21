@@ -50,6 +50,7 @@ const player = {
   save: idle,
   attach: () => undefined,
   continueAgain: () => undefined,
+  preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },
   subtitleSync: { state: () => undefined, undo: idle, again: idle },
 } satisfies ReturnType<typeof usePlayer>

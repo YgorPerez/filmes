@@ -12,6 +12,7 @@ import {
   type PlaybackResume,
 } from '@filmes/finder/handoff'
 import { browserStorage } from '@filmes/finder/settings'
+import { languageName } from '@filmes/finder/web-player'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { STABLE_APK, useStableApk } from './finder-apk'
@@ -72,6 +73,38 @@ export function OpenInFinder({
       </AppLink>
       <InstallFinder />
     </>
+  )
+}
+
+/** Another language plays because the files in the profile's did not play
+ * in this browser (#2578): the app may play them, at this place, in that
+ * language. Nothing opens by itself. */
+export function PreferredInApp({
+  offer,
+}: {
+  offer?: {
+    language: string
+    href: string
+    label: string
+    continueInApp: (plain: string) => Promise<string>
+  }
+}) {
+  if (!offer) return null
+  return (
+    <section
+      aria-label="Áudio no app"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <p className="w-full text-body-m text-fg-2">
+        Os arquivos com áudio em {languageName(offer.language)} não tocaram
+        neste navegador. No app do Finder eles podem tocar.
+      </p>
+      <OpenInFinder
+        href={offer.href}
+        label={offer.label}
+        continueInApp={offer.continueInApp}
+      />
+    </section>
   )
 }
 
