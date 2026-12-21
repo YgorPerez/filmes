@@ -130,12 +130,22 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         applied = settings
     }
 
+    /** The audio language she picked in the player (#2636): it comes before the plan's, until she picks a track. */
+    private var wanted: String? = null
+
+    internal fun speak(language: String?) {
+        wanted = language
+        spoken = null
+    }
+
     fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) {
         if (player === appliedPlayer) rememberChoices(player)
         appliedPlayer = player
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
-        val preferred = audio.match(spoken) ?: plan?.audioIndex(audio.map { it.language })?.let { audio[it] }
+        val preferred = audio.match(spoken)
+            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } }
+            ?: plan?.audioIndex(audio.map { it.language })?.let { audio[it] }
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
         val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
             if (audio.size <= 1) audioHint.orEmpty() else ""
