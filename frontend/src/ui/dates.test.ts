@@ -187,8 +187,8 @@ it('says the decades as the summary does', () => {
 describe('the tab of an address', () => {
   it.each([
     ['/', 'today'],
-    ['/sessoes', 'today'],
-    ['/sessoes/2026-11-20-1/contar', 'today'],
+    ['/sessoes', 'sessions'],
+    ['/sessoes/2026-11-20-1/contar', 'sessions'],
     ['/prateleiras/pra-rir', 'today'],
     ['/explorar', 'explore'],
     ['/galeria/avaliar', 'explore'],

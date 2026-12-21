@@ -210,7 +210,7 @@ class SourceTest {
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun onlineReplayPrefersTheUnlockedDownloadAndKeepsTheSavedPosition() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"resolution":720}""")
         intent.putExtra("post", true)
@@ -229,7 +229,8 @@ class SourceTest {
         assertEquals(17000L, player.currentPosition)
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    // Stay before the credits. This fixture rejects completion saves, which would block replacement.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun downloadedEpisodeHasTheSeasonPickerAndCanStartTheNextEpisode() {
         val first = """{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true}"""
         val next = """{"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}"""
@@ -246,11 +247,15 @@ class SourceTest {
         ready()
         assertEquals(phone.store.localFile("bruno", item.id)!!.absolutePath, player.url)
         assertTrue(phone.posts.single { it.first == "resolver" }.second.getBoolean("navigationOnly"))
+        phone.intent.putExtra("source", source(2).toString())
         bar("Episódios").performClick()
         shownButton("T2E2 · Verão").performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("tt9050714", phone.request.getString("episodeId"))
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://fixture.test/2", player.url)
     }
 
     private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
@@ -315,7 +320,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aFilmResumesOnMedia3WithTheChoosersLanguages() {
         intent.putExtra("post", true)
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
@@ -327,7 +332,7 @@ class SourceTest {
         assertTrue(screen.allViews.none { it is android.widget.VideoView || it is android.widget.MediaController })
         assertEquals("https://fixture.test/1", player.url)
         assertEquals(42000L, player.currentPosition)
-        assertTrue(player.playWhenReady)
+        assertTrue(openedPlayback!!.playWhenReady)
         fun tracks(mime: String, vararg languages: String): Tracks.Group {
             val group = TrackGroup(*languages.map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }.toTypedArray())
             return Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
@@ -573,7 +578,7 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aPositionThatCannotBeReadIsAskedAgainAndThenResumes() {
         val button = positionFails()
         phone.positionDown = false
@@ -582,6 +587,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("https://fixture.test/1", player.url)
         assertEquals(42000L, player.currentPosition)
+        assertTrue(openedPlayback!!.playWhenReady)
         phone.finish()
     }
 

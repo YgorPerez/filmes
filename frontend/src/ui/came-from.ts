@@ -1,3 +1,4 @@
+import { DESTINATIONS } from '@filmes/finder/navigation'
 import { homeLink } from '@filmes/finder/home-link'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
@@ -170,15 +171,14 @@ export const SHELL = {
   pushBannerLink: 'Ver Operações',
 } as const
 
-// Which of the four tabs (#987, map #985) each address belongs to: the tab the bar marks while the page is open.
+// Which of the tabs (#987, map #985) each address belongs to: the tab the bar marks while the page is open.
 // Every screen of the app is under one of them, at most two taps from its landing; the PR of #987 lists them all.
 // Client-safe: the shell reads it on every page.
 
-/** Where each tab leads: Hoje is the home; the other three are the
- * landings that list what lives under them. */
 export const TAB_HREFS: Readonly<Record<Tab, string>> = {
   today: '/',
   explore: '/explorar',
+  sessions: '/sessoes',
   friends: '/amigos',
   you: '/voce',
 }
@@ -190,7 +190,8 @@ const under = (path: string, root: string) =>
  * Pessoas the Dono watches with), but her own (`/pessoas/<ela>`, her
  * Perfil at `/u/<ela>`) are Você's. */
 const ROOTS: readonly [Tab, readonly string[]][] = [
-  ['today', ['/sessoes', '/como-foi', '/feedback', '/prateleiras']],
+  ['today', ['/prateleiras']],
+  ['sessions', ['/sessoes', '/como-foi', '/feedback']],
   [
     'explore',
     [
@@ -307,14 +308,12 @@ function save() {
   }
 }
 
-const TABS: readonly Tab[] = ['today', 'explore', 'friends', 'you']
-
 /** The tab the bar marks now (`data-tab` on its links). */
 function markedTab(): Tab | null {
   const tab = document.querySelector<HTMLElement>(
     '[data-tab][aria-current="page"]',
   )?.dataset.tab
-  return TABS.find((t) => t === tab) ?? null
+  return DESTINATIONS.find((t) => t.id === tab)?.id ?? null
 }
 
 /** The page's name from its `<title>` ("Galeria · Finder"). */

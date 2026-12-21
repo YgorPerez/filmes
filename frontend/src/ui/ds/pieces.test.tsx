@@ -31,12 +31,13 @@ describe('pieces', () => {
   const HREFS = {
     today: '/',
     explore: '/explorar',
+    sessions: '/sessoes',
     friends: '/amigos',
     you: '/voce',
   }
 
-  describe('design system pieces', () => {
-    it('marks the current tab, and none outside the four', () => {
+  describe('tab navigation', () => {
+    it('marks the current tab, and none outside the five', () => {
       render(<TabBar current="friends" hrefs={HREFS} />)
       expect(
         screen
@@ -44,13 +45,39 @@ describe('pieces', () => {
           .getAttribute('aria-current'),
       ).toBe('page')
       expect(
-        screen.getByRole('link', { name: 'Hoje' }).getAttribute('aria-current'),
+        screen
+          .getByRole('link', { name: 'Início' })
+          .getAttribute('aria-current'),
       ).toBeNull()
       cleanup()
       render(<TabBar hrefs={HREFS} />)
       expect(document.querySelector('[aria-current]')).toBeNull()
     })
 
+    it('a Casa only links to the available destinations, in the same order', () => {
+      render(
+        <TabBar
+          shared
+          current="explore"
+          hrefs={{
+            you: '/perfis?ajustes=perfil',
+            today: '/perfis',
+            explore: '/perfis?explorar=todos',
+          }}
+        />,
+      )
+      expect(
+        screen.getAllByRole('link').map((link) => link.textContent),
+      ).toEqual(['Início', 'Explorar', 'Você'])
+      expect(
+        screen
+          .getByRole('link', { name: 'Explorar' })
+          .getAttribute('aria-current'),
+      ).toBe('page')
+    })
+  })
+
+  describe('design system pieces', () => {
     it('opens a row as a link, or ends it with an action', () => {
       render(
         <FilmRow

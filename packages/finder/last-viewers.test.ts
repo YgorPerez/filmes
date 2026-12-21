@@ -180,8 +180,12 @@ await test('a phone asks for a choice without a confirmed member and keeps her P
     const screen = await client.startPhone(account)
     assert.equal(screen.kind, 'profiles')
     assert.ok(!('start' in screen) || !screen.start)
-    if (handle === 'teo')
-      assert.equal(pickerStart(screen.profiles, screen.last).focus, 'teo')
+    if (handle === 'teo') {
+      assert.ok('pinProfile' in screen)
+      assert.equal(screen.pinProfile.person, 'teo')
+    } else assert.ok(!('pinProfile' in screen))
+    // Cancelling a PIN returns to the last accepted Casa choice.
+    assert.equal(pickerStart(screen.profiles, screen.last).focus, 'bruno')
   }
 })
 

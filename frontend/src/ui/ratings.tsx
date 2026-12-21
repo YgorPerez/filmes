@@ -104,14 +104,14 @@ import {
   ModeSwitch,
   FOOT,
   GALLERY_SIZES,
-  SeenSeal,
 } from './gallery'
 import { RatingStrip } from './rating-strip'
 import { cx } from './ds/cx'
 import { Select } from './ds/field'
 import { EmptyState, Notice } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
-import { Poster as PosterImage } from './ds/poster'
+import { FinderCard } from './ds/finder-card'
+import { cardLabel } from '@filmes/finder/home'
 import type { MorePages } from './feed'
 import { useBack } from './came-from'
 import { PERSON_CHILD_AGE } from './account-labels'
@@ -1267,7 +1267,7 @@ type Film = GalleryView['films'][number]
 
 /** The grid's columns, as its classes lay them out (the Galeria's). */
 const RATING_COLUMNS = [
-  { from: 0, count: 3 },
+  { from: 0, count: 2 },
   { from: 560, count: 4 },
   { from: 1040, count: 5 },
 ]
@@ -1313,43 +1313,6 @@ function useHidden(person: string) {
   return [new Set(parseHidden(text)), hide] as const
 }
 
-/** What a cover shows: the poster, her mark on it, title and year. */
-function PosterFace({
-  film,
-  mark,
-  open,
-}: {
-  film: Film
-  mark?: number | 'seen'
-  open: boolean
-}) {
-  return (
-    <>
-      <span className="relative block">
-        <PosterImage
-          fraction={film.progress}
-          src={film.poster}
-          title={film.title}
-          sizes={GALLERY_SIZES}
-          className={cx(
-            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
-            open && 'outline-2 outline-offset-2 outline-brand-ink',
-          )}
-        />
-        {mark !== undefined && (
-          <SeenSeal mark={mark}>{GALLERY_RATING.marked(mark)}</SeenSeal>
-        )}
-      </span>
-      <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
-        {film.title}
-      </span>
-      <span className="mt-0.5 text-caption text-fg-2 tabular-nums">
-        {film.year}
-      </span>
-    </>
-  )
-}
-
 const POSTER_TAP =
   'group flex cursor-pointer flex-col rounded-md text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink'
 
@@ -1383,7 +1346,7 @@ function PlainRate({
           'list-none [&::-webkit-details-marker]:hidden',
         )}
       >
-        <PosterFace film={film} open={false} />
+        <FinderCard film={film} sizes={GALLERY_SIZES} />
       </summary>
       <GalleryRatingMutationForm
         submit={rateModeSubmit}
@@ -1425,21 +1388,18 @@ function Poster({
   rateFor: string | null
 }) {
   const live = useRouterHydrated()
-  const name = GALLERY.poster(film.title, film.year ?? null)
+  const card = { ...film, seen: mark }
+  const name = cardLabel(card)
   if (!live && rateFor !== null)
     return <PlainRate film={film} action={rateFor} name={name} />
-  const face = <PosterFace film={film} mark={mark} open={open} />
+  const face = <FinderCard film={card} sizes={GALLERY_SIZES} open={open} />
   return (
     <div className="flex min-w-0 flex-col">
       {live ? (
         <button
           type="button"
           aria-expanded={open}
-          aria-label={
-            mark === undefined
-              ? name
-              : `${name}, ${GALLERY_RATING.marked(mark)}`
-          }
+          aria-label={name}
           onClick={onOpen}
           className={POSTER_TAP}
         >
@@ -1597,7 +1557,7 @@ function Grid({
       estimateRow={RATING_ROW}
       onEnd={onEnd}
       label={GALLERY.films}
-      className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film) => (
         <Poster
           film={film}

@@ -6,11 +6,7 @@ import type {
 } from '@playwright/test'
 import { finderClient } from '@filmes/finder/client'
 import { writeFileSync, rmSync } from 'node:fs'
-import {
-  clockText,
-  liveController,
-  type RemoteFrame,
-} from '@filmes/finder/live'
+import { liveController, type RemoteFrame } from '@filmes/finder/live'
 import {
   pairTv,
   revokeTv,
@@ -617,16 +613,19 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     const link = page
       .getByRole('region', { name: 'Continuar assistindo' })
       .getByRole('link', { name: selected.title })
+    // The card resumes directly at the checkpoint saved on leaving the player.
+    await expect(link).toHaveAttribute('href', '/filme/' + film + '#continuar')
     await link.click()
-    await page
-      .getByRole('button', { name: 'Continuar de ' + clockText(last) })
-      .click()
     await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime * 1000))
+      .poll(() =>
+        video.evaluate((v: HTMLVideoElement) =>
+          v.paused ? 0 : v.currentTime * 1000,
+        ),
+      )
       .toBeGreaterThan(last)
     await page
       .getByRole('navigation', { name: 'Principal' })
-      .getByRole('link', { name: 'Hoje', exact: true })
+      .getByRole('link', { name: 'Início', exact: true })
       .click()
     await expect.poll(persisted).toBeGreaterThan(last)
   } finally {

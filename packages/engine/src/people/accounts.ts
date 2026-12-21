@@ -1,3 +1,4 @@
+import type { ThemePreference } from './audio-profile.ts'
 import {
   favoritesPath,
   personFile,
@@ -344,6 +345,7 @@ export const personDelete = (
 /** A Pessoa found by her e-mail. Server only: the e-mail never goes to the
  * browser. */
 export interface PersonLogin {
+  readonly theme?: ThemePreference
   /** Her slug, the file name without `.md`. */
   readonly person: string
   readonly name: string
@@ -403,6 +405,7 @@ const loginOf = ({
   name: person.name,
   email,
   admin: person.admin,
+  ...(person.audioProfile?.theme && { theme: person.audioProfile.theme }),
 })
 
 /** The one Pessoa among `people` with this e-mail, or null. */
@@ -1057,9 +1060,7 @@ export interface SignInOptions {
 
 /** The login of a Pessoa read from her file, if she is Dono. */
 const accountsLoginOf = (person: Person, email: string): PersonLogin | null =>
-  person.owner
-    ? { person: person.slug, name: person.name, email, admin: person.admin }
-    : null
+  person.owner ? loginOf({ person, email }) : null
 
 /** The e-mail's local part as a name (#1109): its dots and underscores
  * are spaces, and each word starts in capital ("nova.pessoa" is "Nova

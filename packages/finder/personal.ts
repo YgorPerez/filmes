@@ -29,7 +29,7 @@ import type {
 } from './social-views.ts'
 
 /** A Sessão in a list (#2172). */
-export type SessionListed = { id: string; date: string }
+export type SessionListed = { id: string; date: string; active?: string[] }
 
 type SessionAction = 'sessao-votar' | 'sessao-hoje' | 'sessao-pedir'
 
@@ -557,4 +557,22 @@ export function writeupDetails(writeup: WriteupView) {
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+/** Where she stands: out, or in with her Perfil (Favoritos and Listas) and the first page of her Histórico. A refused
+ * sign-in (`pair`) is out. */
+export async function signedInState(account: PersonalClient, viewer?: string) {
+  try {
+    if (!(await account.signedIn())) return { kind: 'out' } as const
+    if (!viewer) return { kind: 'locked' } as const
+    // Only the verified profile unlocks this reader's saved history.
+    const profile = await account.profile()
+    if (profile.profile.handle !== viewer) return { kind: 'locked' } as const
+    const history = await account.history()
+    return { kind: 'in', profile, history } as const
+  } catch (error) {
+    const code =
+      error instanceof Object && 'code' in error ? error.code : undefined
+    return { kind: code === 'pair' ? ('out' as const) : ('error' as const) }
+  }
 }

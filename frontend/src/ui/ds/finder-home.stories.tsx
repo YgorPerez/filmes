@@ -4,7 +4,6 @@ import { homeRows } from '@filmes/finder/home'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
-  FinderCard,
   FinderHome,
   type HomeFilm,
 } from './finder-home'
@@ -74,7 +73,7 @@ export const Home: Story = {
     await userEvent.keyboard('{ArrowRight}')
     await expect(
       page.getAllByRole('link', {
-        name: /^Central do Brasil \(1998\), visto 38%$/,
+        name: /^Central do Brasil \(1998\), 2h, visto 38%$/,
       })[0],
     ).toHaveFocus()
   },
@@ -102,17 +101,52 @@ export const TrailerOnRequest: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.queryByTitle(/Trailer de/)).toBeNull()
-    await expect(
-      page.getByRole('button', { name: 'Ver trailer' }),
-    ).toBeVisible()
+    const trailer = page.getByRole('button', { name: 'Ver trailer' })
+    const request = page.getByRole('link', { name: 'Pedir filme' })
+    await expect(trailer).toBeVisible()
+    trailer.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(request).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(trailer).toHaveFocus()
   },
 }
 
-/** A group: the group's recommendation is Para você. */
+export const Active: Story = {
+  args: {
+    attendees: ['Iara', 'Teo'],
+    rows: homeRows({
+      shelves,
+      unfinished,
+      chooser: 'Iara',
+      group: films.slice(2),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: 'Sessão em andamento' }),
+    ).toBeVisible()
+    await expect(page.getByText('Iara e Teo')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+    await expect(
+      page
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.textContent)
+        .slice(0, 3),
+    ).toEqual([
+      'Sessão em andamento',
+      'Continuar assistindo · Iara',
+      'Para vocês',
+    ])
+  },
+}
+
+/** The group's recommendation without an active session. */
 export const Group: Story = {
   args: {
     heading: 'Sugestões para Iara e Teo',
-    rows: homeRows({ shelves, group: films.slice(2) }),
+    rows: homeRows({ shelves, chooser: 'Iara', group: films.slice(2) }),
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -124,13 +158,20 @@ export const Group: Story = {
 
 /** Continuar assistindo (#1973): a film at 37% with its bar, a series with
  * the episode tag, and a film past the credits that left the row but keeps
- * its bar on the others. Each card has the details and Remover button. */
+ * its bar on the others. Each card offers details in its menu. */
 export const ContinueWatching: Story = {
   args: {
     rows: homeRows({
       shelves,
       unfinished: [
-        { ...films[1]!, position: 45 * 60_000 },
+        {
+          ...films[1]!,
+          title: 'Uma noite muito longa na cidade das janelas sem luz',
+          position: 45 * 60_000,
+          seen: 8,
+          predicted: { value: 8.4, confidence: 0.7 },
+          imdbRating: 7.9,
+        },
         {
           ...films[2]!,
           kind: 'show',
@@ -148,41 +189,34 @@ export const ContinueWatching: Story = {
       page.getByRole('heading', { name: 'Continuar assistindo' })
         .parentElement!,
     )
+    const watched = row.getByRole('link', {
+      name: /2h, previsto 8,4, confiança 70%, IMDb 7,9, Já vi · 8 de 10/,
+    })
+    const menu = row.getByRole('button', {
+      name: /Opções: Uma noite/,
+    })
+    await expect(watched).toHaveTextContent('IMDb 7,9')
+    const fallback = within(watched).getAllByText(/Uma noite muito longa/)[0]!
+    await expect(fallback.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      menu.getBoundingClientRect().bottom,
+    )
+    const stamp = within(watched).getByText('8')
+    await expect(stamp.getBoundingClientRect().right).toBeLessThanOrEqual(
+      menu.getBoundingClientRect().left,
+    )
     await expect(
       row.getByRole('link', { name: /visto 38%, continuar assistindo$/ }),
     ).toBeVisible()
     await expect(
       row.getByRole('link', { name: /T2E5, visto 30%/ }),
     ).toBeVisible()
-    await expect(
-      row.getAllByRole('link', { name: /^Detalhes e remover/ }),
-    ).toHaveLength(2)
+    await expect(row.getAllByRole('button', { name: /^Opções:/ })).toHaveLength(
+      2,
+    )
     await expect(
       row.queryByRole('link', { name: new RegExp('^' + films[0]!.title) }),
     ).toBeNull()
   },
-}
-
-/** The card alone, as Explorar, search and the film page use it. */
-export const Card: StoryObj<typeof FinderCard> = {
-  render: () => (
-    <ul className="grid w-80 grid-cols-2 gap-3 p-4">
-      <li>
-        <FinderCard
-          film={{ ...films[0]!, predicted: { value: 8.4, confidence: 0.7 } }}
-        />
-      </li>
-      <li>
-        <FinderCard
-          film={{
-            ...films[1]!,
-            position: 30 * 60_000,
-            predicted: { value: 7, confidence: 0.5 },
-          }}
-        />
-      </li>
-    </ul>
-  ),
 }
 
 /** Nothing yet. */
@@ -190,14 +224,12 @@ export const Empty: Story = {
   args: { rows: [] },
 }
 
-/** The bar's search and the avatars, whose menu holds Trocar de perfil and the
+/** The viewers' avatars, whose menu holds Trocar de perfil and the
  * settings: they show only once the avatars are tapped. */
 export const BarActions: StoryObj<typeof FinderBarActions> = {
   render: () => (
     <div className="flex justify-end pb-48">
       <FinderBarActions
-        explore="#explorar"
-        label="Menu do perfil"
         viewers={[
           { name: 'Iara', avatar: { initial: 'I', color: 2 } },
           { name: 'Teo', avatar: { initial: 'T', color: 4 } },
@@ -215,12 +247,46 @@ export const BarActions: StoryObj<typeof FinderBarActions> = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('link', { name: 'Explorar' })).toBeVisible()
     const perfil = page.getByRole('link', { name: 'Perfil', hidden: true })
     await expect(perfil).not.toBeVisible()
     await userEvent.click(page.getByLabelText('Menu do perfil'))
     await expect(perfil).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect(perfil).not.toBeVisible()
+  },
+}
+
+export const CardActions: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    for (const [name, title, resumes] of [
+      ['Continuar assistindo', 'Central do Brasil', true],
+      ['Para você', 'Cidade de Deus', false],
+    ] as const) {
+      const row = within(page.getByRole('region', { name }))
+      const card = row.getByRole('link', { name: new RegExp('^' + title) })
+      const more = row.getByRole('button', { name: 'Opções: ' + title })
+      await expect(
+        (card as HTMLAnchorElement).href.endsWith('&continuar=sim'),
+      ).toBe(resumes)
+      more.focus()
+      const top = more.getBoundingClientRect().top
+      await userEvent.keyboard('{Enter}')
+      const actions = within(await page.findByRole('dialog', { name: title }))
+      const details = actions.getByRole('link', { name: 'Ver detalhes' })
+      await expect((details as HTMLAnchorElement).href).not.toContain(
+        'continuar=sim',
+      )
+      await expect(
+        (
+          actions.getByRole('link', {
+            name: /Assistir|Continuar/,
+          }) as HTMLAnchorElement
+        ).href,
+      ).toBe((details as HTMLAnchorElement).href + '&continuar=sim')
+      await userEvent.click(actions.getByRole('button', { name: 'Fechar' }))
+      await expect(more).toHaveFocus()
+      await expect(more.getBoundingClientRect().top).toBe(top)
+    }
   },
 }

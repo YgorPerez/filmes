@@ -65,11 +65,6 @@ export function longDate(iso: string): string {
 }
 
 export const TAB_LANDINGS = {
-  today: {
-    title: 'Mais em Hoje',
-    sessions: { label: 'Sessões', hint: 'Todas, abertas e contadas' },
-    toTell: { label: 'Para contar', hint: 'Sessões que esperam o Como foi' },
-  },
   explore: {
     title: 'Explorar',
   },

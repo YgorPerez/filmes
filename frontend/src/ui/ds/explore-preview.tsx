@@ -14,12 +14,13 @@ import { Toast, ToastRegion } from './toast'
 
 // The design system at work (#986): a sketch of Explorar at 390px, for the owner's approval before any screen ticket
 // starts. The search, Filmes · Séries, the band of active filters, the grid of poster cards (or their skeletons, or
-// the empty state), the full-screen filter sheet with its live count, a toast with Desfazer, and the four tabs. Its
+// the empty state), the full-screen filter sheet with its live count, a toast with Desfazer, and the five tabs. Its
 // data is the sample films; it is not a screen of the app.
 
 const HREFS: Record<Tab, string> = {
   today: '#hoje',
   explore: '#explorar',
+  sessions: '#sessoes',
   friends: '#amigos',
   you: '#voce',
 }
