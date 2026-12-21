@@ -569,14 +569,25 @@ class Stream {
       this.media.endOfStream()
   }
 
+  /** Where the element plays. A fresh one says 0 until the first fragment
+   * gives it metadata and `ready` moves it: the copy's start stands in, or
+   * a copy far into the film waits for a playhead its own packets would
+   * move, and the switch times out (#2617). */
+  private playhead() {
+    const { element } = this
+    return element.readyState === HTMLMediaElement.HAVE_NOTHING
+      ? Math.max(element.currentTime, this.from)
+      : element.currentTime
+  }
+
   /** Waits while the buffer holds AHEAD seconds past the playhead. */
   private room(timestamp: number, signal: AbortSignal) {
     const { element } = this
-    if (timestamp <= element.currentTime + AHEAD) return
+    if (timestamp <= this.playhead() + AHEAD) return
     return new Promise<void>((resolve) => {
       const stop = new AbortController()
       const check = () => {
-        if (signal.aborted || timestamp <= element.currentTime + AHEAD) {
+        if (signal.aborted || timestamp <= this.playhead() + AHEAD) {
           stop.abort()
           resolve()
         }
