@@ -11,6 +11,7 @@ import {
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import { seenStamp } from './title-card.ts'
 import {
+  cardActions,
   cardInfo,
   cardLabel,
   homeHero,
@@ -421,4 +422,14 @@ void test('TV keyboard in Explore uses its authorized leader and keeps the galle
   assert.deepEqual(destination.back?.back, back)
   assert.equal(keyboardGallery({ ...search, query: 'e' }), undefined)
   assert.equal(keyboardGallery({ ...search, films: [] }), undefined)
+})
+
+void test('only the Continue row resumes on activation, with details always available', () => {
+  const partial = { position: 240000, runtimeMinutes: 10 }
+  assert.equal(cardActions(partial, 'continuar').primary, 'play')
+  assert.equal(cardActions(partial, 'para-voce').primary, 'details')
+  assert.equal(cardActions({}, 'grupo').primary, 'details')
+  assert.equal(cardActions({}, 'grupo').play, 'Assistir')
+  assert.equal(cardActions({ kind: 'show' }, 'grupo').play, null)
+  assert.equal(cardActions(partial, 'continuar').details, 'Ver detalhes')
 })

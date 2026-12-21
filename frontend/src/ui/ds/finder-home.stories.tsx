@@ -158,7 +158,7 @@ export const Group: Story = {
 
 /** Continuar assistindo (#1973): a film at 37% with its bar, a series with
  * the episode tag, and a film past the credits that left the row but keeps
- * its bar on the others. Each card has the details and Remover button. */
+ * its bar on the others. Each card offers details in its menu. */
 export const ContinueWatching: Story = {
   args: {
     rows: homeRows({
@@ -192,8 +192,8 @@ export const ContinueWatching: Story = {
     const watched = row.getByRole('link', {
       name: /2h, previsto 8,4, confiança 70%, IMDb 7,9, Já vi · 8 de 10/,
     })
-    const menu = row.getByRole('link', {
-      name: /Detalhes e remover: Uma noite/,
+    const menu = row.getByRole('button', {
+      name: /Opções: Uma noite/,
     })
     await expect(watched).toHaveTextContent('IMDb 7,9')
     const fallback = within(watched).getAllByText(/Uma noite muito longa/)[0]!
@@ -210,9 +210,9 @@ export const ContinueWatching: Story = {
     await expect(
       row.getByRole('link', { name: /T2E5, visto 30%/ }),
     ).toBeVisible()
-    await expect(
-      row.getAllByRole('link', { name: /^Detalhes e remover/ }),
-    ).toHaveLength(2)
+    await expect(row.getAllByRole('button', { name: /^Opções:/ })).toHaveLength(
+      2,
+    )
     await expect(
       row.queryByRole('link', { name: new RegExp('^' + films[0]!.title) }),
     ).toBeNull()
@@ -253,5 +253,40 @@ export const BarActions: StoryObj<typeof FinderBarActions> = {
     await expect(perfil).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect(perfil).not.toBeVisible()
+  },
+}
+
+export const CardActions: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    for (const [name, title, resumes] of [
+      ['Continuar assistindo', 'Central do Brasil', true],
+      ['Para você', 'Cidade de Deus', false],
+    ] as const) {
+      const row = within(page.getByRole('region', { name }))
+      const card = row.getByRole('link', { name: new RegExp('^' + title) })
+      const more = row.getByRole('button', { name: 'Opções: ' + title })
+      await expect(
+        (card as HTMLAnchorElement).href.endsWith('&continuar=sim'),
+      ).toBe(resumes)
+      more.focus()
+      const top = more.getBoundingClientRect().top
+      await userEvent.keyboard('{Enter}')
+      const actions = within(await page.findByRole('dialog', { name: title }))
+      const details = actions.getByRole('link', { name: 'Ver detalhes' })
+      await expect((details as HTMLAnchorElement).href).not.toContain(
+        'continuar=sim',
+      )
+      await expect(
+        (
+          actions.getByRole('link', {
+            name: /Assistir|Continuar/,
+          }) as HTMLAnchorElement
+        ).href,
+      ).toBe((details as HTMLAnchorElement).href + '&continuar=sim')
+      await userEvent.click(actions.getByRole('button', { name: 'Fechar' }))
+      await expect(more).toHaveFocus()
+      await expect(more.getBoundingClientRect().top).toBe(top)
+    }
   },
 }

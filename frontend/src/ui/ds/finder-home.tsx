@@ -1,12 +1,14 @@
 import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
+  cardActions,
+  cardLabel,
   homeFeature,
   trailerAutoplay,
   trailerEmbed,
+  type CardProgress,
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { cardLabel, type CardProgress } from '@filmes/finder/home'
 import {
   useEffect,
   useRef,
@@ -14,7 +16,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { FinderCard } from './finder-card'
+import { FinderCard, CardMenu } from './finder-card'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
@@ -246,27 +248,6 @@ function FinderHero({
   )
 }
 
-/** The ⋯ of a Continuar assistindo card, on a 44px target: the title's
- * page, where Remover lives. */
-function MoreButton({ href, title }: { href: string; title: string }) {
-  return (
-    <a
-      data-reload
-      className={cx(
-        'absolute top-0 right-0 grid place-items-center rounded-round text-fg no-underline',
-        FOCUS,
-      )}
-      href={href}
-      style={{ width: 44, height: 44 }}
-      aria-label={'Detalhes e remover: ' + title}
-    >
-      <span className="grid size-8 max-h-full max-w-full place-items-center rounded-round bg-canvas hover:bg-sunken">
-        <Icon name="more" size={20} />
-      </span>
-    </a>
-  )
-}
-
 function FinderRow({
   row,
   index,
@@ -283,35 +264,39 @@ function FinderRow({
         {row.title}
       </h2>
       <ol className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:scroll-px-8 sm:px-8 lg:scroll-px-12 lg:px-12">
-        {row.films.map((film, column) => (
-          <li
-            key={film.id}
-            className="relative shrink-0 snap-start"
-            style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
-          >
-            <a
-              data-reload
-              href={
-                href(film.id) +
-                (row.key === 'continuar' ? '&continuar=sim' : '')
-              }
-              data-home-row={index}
-              aria-label={
-                cardLabel(film) +
-                (row.key === 'continuar' ? ', continuar assistindo' : '')
-              }
-              className={cx(
-                'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
-                FOCUS,
-              )}
+        {row.films.map((film, column) => {
+          const play = cardActions(film, row.key).primary === 'play'
+          const details = href(film.id)
+          const playback = details + '&continuar=sim'
+          return (
+            <li
+              key={film.id}
+              className="relative shrink-0 snap-start"
+              style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
             >
-              <FinderCard film={film} priority={index < 2 && column < 6} />
-            </a>
-            {row.key === 'continuar' && (
-              <MoreButton href={href(film.id)} title={film.title} />
-            )}
-          </li>
-        ))}
+              <a
+                data-reload
+                href={play ? playback : details}
+                data-home-row={index}
+                aria-label={
+                  cardLabel(film) + (play ? ', continuar assistindo' : '')
+                }
+                className={cx(
+                  'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
+                  FOCUS,
+                )}
+              >
+                <FinderCard film={film} priority={index < 2 && column < 6} />
+              </a>
+              <CardMenu
+                href={details}
+                playHref={playback}
+                film={film}
+                row={row.key}
+              />
+            </li>
+          )
+        })}
       </ol>
     </section>
   )

@@ -29,7 +29,7 @@ import { RowCover } from './row-cover'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import { FinderCard } from './ds/finder-card'
+import { FinderCard, CardMenu } from './ds/finder-card'
 import { PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
@@ -408,13 +408,21 @@ export function FilmCard({
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
   }
   return (
-    <a
-      href={filmPath(film.id)}
-      aria-label={cardLabel(card)}
-      className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-    >
-      <FinderCard film={card} priority={priority} heading={heading} />
-    </a>
+    <div className="relative">
+      <a
+        href={filmPath(film.id)}
+        aria-label={cardLabel(card)}
+        className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+      >
+        <FinderCard film={card} priority={priority} heading={heading} />
+      </a>
+      <CardMenu
+        film={card}
+        row="shelf"
+        href={filmPath(film.id)}
+        playHref={filmPath(film.id) + '#continuar'}
+      />
+    </div>
   )
 }
 

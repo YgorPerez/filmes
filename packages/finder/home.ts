@@ -2,6 +2,7 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
+import { heroAction } from './title-facts.ts'
 import { cardInfo, type CardProgress } from './title-card.ts'
 export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
 
@@ -215,4 +216,17 @@ export function focusRow<F extends { id: string }>(
     rows.find(contains) ??
     rows[0]
   )
+}
+
+/** Progress can appear on several shelves. Only Continue makes playback primary. */
+export function cardActions(
+  film: CardProgress & { kind?: string | null },
+  row: string,
+) {
+  const action = heroAction(film)
+  return {
+    primary: row === 'continuar' && action.resume ? 'play' : 'details',
+    play: action.playsAtOnce ? action.label : null,
+    details: 'Ver detalhes',
+  } as const
 }

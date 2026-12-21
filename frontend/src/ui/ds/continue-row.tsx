@@ -1,11 +1,10 @@
 import { CONTINUE_TITLE, cardLabel, homeRows } from '@filmes/finder/home'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AppLink } from './button'
 import { MENU_ROW } from './button-class'
 import { cx } from './cx'
 import type { HomeFilm } from './finder-home'
-import { FinderCard } from './finder-card'
-import { RowMenu } from './fold-row'
+import { FinderCard, CardMenu } from './finder-card'
 import { ShelfItem, ShelfRow } from './shelf-row'
 
 // Continuar assistindo on the signed-in home (#2027): the Finder's row (#1973) as a shelf of the home, with the
@@ -63,15 +62,8 @@ export function ContinueRow({
               film={film}
               href={href(film)}
               priority={i < 3}
-              menu={
-                remove && (
-                  <CardMenu
-                    title={film.title}
-                    labels={labels}
-                    onRemove={() => remove(film)}
-                  />
-                )
-              }
+              labels={labels}
+              remove={remove}
             />
           </ShelfItem>
         ))}
@@ -90,58 +82,65 @@ function ContinueCard({
   film,
   href,
   priority,
-  menu,
+  labels,
+  remove,
 }: {
   film: HomeFilm
   href: string
   priority: boolean
-  menu: ReactNode
+  labels: ContinueRowLabels
+  remove?: (film: HomeFilm) => Promise<void>
 }) {
   return (
     <div className="relative">
       <AppLink
-        href={href}
+        href={film.kind === 'show' ? href : href + '#continuar'}
         aria-label={cardLabel(film) + ', continuar assistindo'}
         className="block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
         <FinderCard film={film} priority={priority} />
       </AppLink>
-      {menu}
+      <CardMenu
+        label={labels.options(film.title)}
+        film={film}
+        href={href.split('#')[0]!}
+        row="continuar"
+      >
+        {(close) =>
+          remove && (
+            <RemoveButton
+              labels={labels}
+              onRemove={() => remove(film)}
+              close={close}
+            />
+          )
+        }
+      </CardMenu>
     </div>
   )
 }
 
-/** The ⋯ of a card, the shared `RowMenu` on a 44px target over the poster's corner, and its one choice. Escape, or a
- * tap outside, closes it; a removal that failed closes it too. */
-function CardMenu({
-  title,
+function RemoveButton({
   labels,
   onRemove,
+  close,
 }: {
-  title: string
   labels: ContinueRowLabels
   onRemove: () => Promise<void>
+  close: () => void
 }) {
   const [busy, setBusy] = useState(false)
   return (
-    <div className="absolute top-0 right-0 rounded-round bg-canvas">
-      <RowMenu label={labels.options(title)} panelClassName="w-[6.75rem]">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={(event) => {
-            const menu = event.currentTarget.closest('details')
-            setBusy(true)
-            void onRemove().finally(() => {
-              setBusy(false)
-              if (menu) menu.open = false
-            })
-          }}
-          className={cx(MENU_ROW, 'w-full text-left')}
-        >
-          {labels.remove}
-        </button>
-      </RowMenu>
-    </div>
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true)
+        void onRemove().finally(close)
+      }}
+      className={cx(MENU_ROW, 'min-h-12 w-full text-left')}
+    >
+      {labels.remove}
+    </button>
   )
 }

@@ -3145,6 +3145,9 @@ networkTest(
     await pause(600_000)
     await page.reload()
     await expect(card).toBeVisible()
+    const resolver = page.waitForRequest('**/api/tv/resolver')
+    await card.click()
+    expect((await resolver).postDataJSON()).toMatchObject(target)
   },
 )
 

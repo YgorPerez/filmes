@@ -80,7 +80,7 @@ export const InProgress: Story = {
       'Cidade de Deus (2002), visto 40%, continuar assistindo',
       'Vila Serena (2019), T2E5, continuar assistindo',
     ])
-    await expect(links[0]).toHaveAttribute('href', '/filme/tt0317248')
+    await expect(links[0]).toHaveAttribute('href', '/filme/tt0317248#continuar')
     await expect(links[1]).toHaveAttribute('href', '/serie/tt9050701#tt9050725')
   },
 }
@@ -124,20 +124,18 @@ export const Nothing: Story = {
 /** The ⋯ of `title`'s card and its choice, which lives in the ⋯'s own menu. */
 const menuOf = (row: HTMLElement, title: string) => {
   const more = within(row).getByLabelText('Opções: ' + title)
-  const menu = more.closest('details')
-  if (!menu) throw new Error('no menu')
+  const menu = () => within(row).getByRole('dialog')
   return {
     more,
     menu,
     remove: () =>
-      within(menu).getByRole('button', {
+      within(menu()).getByRole('button', {
         name: 'Remover de Continuar assistindo',
       }),
   }
 }
 
-/** Remover de Continuar assistindo (#2030): the ⋯ of a card opens its one
- * choice, which takes the card out of the row in place. */
+/** Remover de Continuar assistindo (#2030): the ⋯ offers removal in place. */
 export const Remove: Story = {
   play: async ({ args, canvasElement }) => {
     const row = within(canvasElement).getByRole('region', {
@@ -159,8 +157,7 @@ export const Remove: Story = {
   },
 }
 
-/** By keyboard: the ⋯ is a `<details>`, which Enter opens natively (Testing Library's keys are not trusted, so the
- * play opens it with a click); Escape closes it on its summary. */
+/** Details opens the series without selecting an episode. */
 export const KeyboardMenu: Story = {
   play: async ({ canvasElement }) => {
     const row = within(canvasElement).getByRole('region', {
@@ -169,10 +166,15 @@ export const KeyboardMenu: Story = {
     const { more, menu, remove } = menuOf(row, 'Vila Serena')
     await userEvent.click(more)
     await waitFor(() => expect(remove()).toBeVisible())
+    await expect(
+      within(menu()).getByRole('link', { name: 'Ver detalhes' }),
+    ).toHaveAttribute('href', '/serie/tt9050701')
     remove().focus()
-    await userEvent.keyboard('{Escape}')
+    await userEvent.click(
+      within(menu()).getByRole('button', { name: 'Fechar' }),
+    )
     await expect(more).toHaveFocus()
-    await expect(menu).not.toHaveAttribute('open')
+    await expect(within(row).queryByRole('dialog')).toBeNull()
   },
 }
 

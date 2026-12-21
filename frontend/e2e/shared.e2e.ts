@@ -731,8 +731,17 @@ test('changing who chooses keeps the child and edits only the active progress', 
     page.getByRole('region', { name: 'Sessão em andamento' }),
   ).toContainText('Iara')
   await snap(page, info, 'group-active')
-  await row
-    .getByRole('link', { name: 'Detalhes e remover: O Farol de Areia' })
+  const menu = row.getByRole('button', { name: 'Opções: O Farol de Areia' })
+  await reactHydrated(menu)
+  if (info.project.name === 'mobile') await menu.tap()
+  else await menu.click()
+  await expect(
+    page.getByRole('dialog', { name: 'O Farol de Areia' }),
+  ).toBeVisible()
+  await snap(page, info, 'chooser-actions')
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Ver detalhes' })
     .click()
   await expect(page.getByText('Quem escolhe · Iara')).toBeVisible()
   const remove = page.getByRole('button', {
@@ -820,12 +829,23 @@ test('Continuar assistindo is the first row of title cards: a tap resumes and Re
   })
   await expect(card).toBeVisible()
   await snap(page, info, 'continue-row')
+  const options = row.getByRole('button', { name: 'Opções: ' + first!.title })
+  await reactHydrated(options)
+  await options.focus()
+  const position = await options.boundingBox()
+  await options.press('Enter')
+  await expect(page.getByRole('dialog', { name: first!.title })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(options).toBeFocused()
+  expect(await options.boundingBox()).toEqual(position)
   const resolver = page.waitForRequest('**/api/casa/resolver')
   await card.click()
   expect((await resolver).postDataJSON()).toMatchObject({ film: first!.id })
   await page.goBack()
-  await row
-    .getByRole('link', { name: 'Detalhes e remover: ' + second!.title })
+  await row.getByRole('button', { name: 'Opções: ' + second!.title }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Ver detalhes' })
     .click()
   const remove = page.getByRole('button', {
     name: 'Remover de Continuar assistindo',
