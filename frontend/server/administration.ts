@@ -438,6 +438,7 @@ function memberApproval(
   entry: Administration,
   includes: (person: string) => boolean,
 ) {
+  if (entry.personal && !includes(entry.personal)) return null
   const approved = entry.approved
   return approved && includes(approved.owner.person) ? approved : null
 }
@@ -462,34 +463,43 @@ async function run(
   }
   const approved = memberApproval(entry, includes)
   if (!approved) return forbidden()
-  if (entry.personal && entry.personal !== approved.owner.person) {
-    if (!includes(entry.personal)) return forbidden()
+  if (entry.personal && entry.personal !== approved.owner.person)
     return keeperPin(entry, approved, entry.personal, body)
-  }
   if (
     ['backup', 'preview', 'restore', 'cancel'].includes(String(body.action))
   ) {
-    if (
-      !entry.confirmed ||
-      !entry.personal ||
-      body.person !== entry.personal ||
-      !profiles.some((p) => p.person === entry.personal && !p.locked)
+    return deviceZip(entry, approved, body, (person) =>
+      profiles.some((p) => p.person === person && !p.locked),
     )
-      return forbidden()
-    const proof = newProof()
-    entry.proof = proof
-    const result = await accountZip(
-      approved.authorized,
-      approved.account,
-      approved.owner,
-      body,
-      proof,
-    )
-    if (!approved.active() || entry.proof !== proof) return forbidden()
-    if (!result.ok) entry.proof = String(body.proof)
-    return result
   }
   return execute(state, engine, entry, approved, id, body)
+}
+
+async function deviceZip(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  unlocked: (person: string) => boolean,
+) {
+  if (
+    !entry.confirmed ||
+    !entry.personal ||
+    body.person !== entry.personal ||
+    !unlocked(entry.personal)
+  )
+    return forbidden()
+  const proof = newProof()
+  entry.proof = proof
+  const result = await accountZip(
+    approved.authorized,
+    approved.account,
+    approved.owner,
+    body,
+    proof,
+  )
+  if (!approved.active() || entry.proof !== proof) return forbidden()
+  if (!result.ok) entry.proof = String(body.proof)
+  return result
 }
 
 async function execute(

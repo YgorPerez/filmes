@@ -42,7 +42,7 @@ export async function accountZip(
     })
   }
   const dryRun = input.action === 'preview'
-  const zip = archive(input, dryRun, account)
+  const zip = archive(input, account)
   if (!zip) return reply({}, dryRun ? 400 : 409)
   if (input.action === 'cancel') return reply({ person, proof })
   const result = await engine.run(
@@ -59,17 +59,17 @@ export async function accountZip(
   })
 }
 
-function archive(
-  input: object & { action: unknown },
-  dryRun: boolean,
-  account: string,
-) {
-  if (!dryRun)
-    return (input.action === 'restore' || input.action === 'cancel') &&
-      'token' in input &&
-      typeof input.token === 'string'
-      ? pending.take(account, input.token)
-      : null
+function archive(input: object & { action: unknown }, account: string) {
+  if (input.action === 'preview') return uploadedArchive(input)
+
+  return (input.action === 'restore' || input.action === 'cancel') &&
+    'token' in input &&
+    typeof input.token === 'string'
+    ? pending.take(account, input.token)
+    : null
+}
+
+function uploadedArchive(input: object) {
   if (!('content' in input)) return null
   return Buffer.isBuffer(input.content) &&
     input.content.length > 0 &&
