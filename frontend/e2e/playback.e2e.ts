@@ -1984,12 +1984,35 @@ test.describe('Continuar no app', () => {
         }),
       ),
     )
-    try {
-      await button.click({ timeout: 5000, trial: true })
-      console.log('DIAG trial click ok')
-    } catch (error) {
-      console.log('DIAG trial click failed', String(error).slice(0, 1500))
-    }
+    await page.evaluate(() => {
+      const log = (...args: unknown[]) => console.log('IN', ...args)
+      const fetch0 = window.fetch
+      window.fetch = (input, init) => {
+        log('fetch', String(input instanceof Request ? input.url : input))
+        return fetch0(input, init).then(
+          (r) => (log('fetched', r.status, r.url), r),
+          (e: unknown) => (log('fetch error', String(e)), Promise.reject(e)),
+        )
+      }
+      for (const type of ['pointerdown', 'pointerup', 'click', 'focus'])
+        document.addEventListener(
+          type,
+          (e) => log(type, (e.target as Element)?.outerHTML?.slice(0, 120)),
+          true,
+        )
+      window.addEventListener('error', (e) => log('error', e.message))
+      window.addEventListener('unhandledrejection', (e) =>
+        log('rejection', String(e.reason)),
+      )
+      log('body', document.body.innerText.slice(0, 600))
+      log('sw', String(navigator.serviceWorker?.controller?.scriptURL))
+    })
+    await button.click()
+    await page.waitForTimeout(3000)
+    console.log(
+      'DIAG after',
+      await panel.evaluate((el) => el.outerHTML.slice(0, 1500)).catch(String),
+    )
     const fresh = page.waitForResponse('**/api/tv/continuar')
     const reopened = intentTried(page)
     await panel.getByRole('button', { name: 'Continuar no app' }).click()
