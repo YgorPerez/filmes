@@ -1071,3 +1071,118 @@ test('Without aggregates, or when reading them fails, ties keep the addons order
     }),
   ).toEqual(['t.mp4', 'b.mp4'])
 })
+
+// Independent sources beside the Casa's debrid (#2578).
+/** Torrentio and Brazuca on each route: on `better`, Brazuca's and
+ * Torrentio's files played 19 times in 20; on the other, 8. */
+function routeHistory(better: 'debrid' | 'torrent', only?: 'debrid') {
+  const aggregates = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const route of ['debrid', 'torrent'] as const) {
+    if (only && route !== only) continue
+    const played = route === better ? 19 : 8
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context,
+          played: i < played,
+          firstFrame: i < played ? 2000 : undefined,
+        })
+  }
+  return (route: 'debrid' | 'torrent') => aggregates.standing(context, route)
+}
+/** Each listed file and the route it ranks by. */
+async function routes(options: Parameters<typeof refreshAddon>[2]) {
+  forgetAddonAnswers()
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [twin('t.mp4')].map(({ name, title, file }) => ({
+          name,
+          title,
+          infoHash: hashOf(0),
+          behaviorHints: { filename: file },
+        })),
+      }),
+    mediafusion: () => Response.json({ streams: [] }),
+  })
+  const listed = await refreshAddon(film, 'route-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => [c.filename, c.route ?? 'debrid'])
+}
+
+test('A file the device also plays itself goes by the route that played better on comparable devices, and only when both routes have plays (#2578)', async () => {
+  const itself = { ...german, independent: () => true }
+  // Its own peers played better: the device gets them.
+  expect(await routes({ ...itself, history: routeHistory('torrent') })).toEqual(
+    [['t.mp4', 'torrent']],
+  )
+  // The debrid played better, or the device cannot play it itself.
+  expect(await routes({ ...itself, history: routeHistory('debrid') })).toEqual([
+    ['t.mp4', 'debrid'],
+  ])
+  expect(await routes({ ...german, history: routeHistory('torrent') })).toEqual(
+    [['t.mp4', 'debrid']],
+  )
+  // A route nobody played is not worse than one with plays: the debrid stays.
+  const debridOnly = routeHistory('debrid', 'debrid')
+  expect(await routes({ ...itself, history: debridOnly })).toEqual([
+    ['t.mp4', 'debrid'],
+  ])
+  expect(await routes(itself)).toEqual([['t.mp4', 'debrid']])
+})
+
+/** Real-Debrid lists one file of `hash` and never finishes fetching it. */
+function stillFetching(hash: string) {
+  const addon = stremioAddon('torrentio', 'https://torrentio.example/', {})
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.example')
+      return Response.json({
+        streams: [{ name: '1080p', infoHash: hash, title: 'Film 🇧🇷' }],
+      })
+    if (url.pathname.endsWith('/torrents')) return Response.json([])
+    if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'P1' })
+    return Response.json({
+      status: 'downloading',
+      files: [{ id: 1, path: '/film.mp4', selected: 1 }],
+      links: [],
+    })
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  return addon
+}
+
+test('While Real-Debrid still fetches a file, a device that plays it itself gets it from its peers; another waits (#2578)', async () => {
+  const hash = 'e'.repeat(40)
+  const step = { ...pt, step: true, failedFiles: new Set<string>() }
+  const play = async (options: Parameters<typeof resolveAddon>[2]) => {
+    let settled = false
+    const resolved = resolveAddon(film, 'fetching', options, allow, [
+      stillFetching(hash),
+    ]).finally(() => {
+      settled = true
+    })
+    // Each check of the job waits half a second; real work in between gets
+    // its turn before the clock moves again.
+    for (let i = 0; i < 200 && !settled; i++) {
+      await new Promise((done) => setImmediate(done))
+      await vi.advanceTimersByTimeAsync(500)
+    }
+    return resolved
+  }
+  expect(await play({ ...step, independent: () => true })).toMatchObject({
+    independent: { hash, next: 1 },
+    next: 1,
+    remaining: 0,
+  })
+  expect(await play(step)).toMatchObject({
+    advance: { next: 1, reason: 'preparing' },
+  })
+})

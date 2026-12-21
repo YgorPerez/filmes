@@ -1148,6 +1148,83 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   expect(await device.json()).not.toHaveProperty('remux')
 })
 
+/** 20 plays per provider and route on phones on mobile data: files played
+ * through the device's own peers 19 times, through the debrid 8. */
+function peersPlayBetter() {
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  for (const [route, played] of [
+    ['debrid', 8],
+    ['torrent', 19],
+  ] as const)
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context: { device: 'phone', network: 'cellular' },
+          played: i < played,
+          firstFrame: i < played ? 1800 : undefined,
+        })
+}
+
+test('with Real-Debrid on, a device that plays the torrent itself gets it when its peers played better on comparable devices; others keep Real-Debrid (#2578)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'independent-beside-debrid'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.mp4')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  peersPlayBetter()
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    context: phoneOnData,
+    failedFiles: [],
+    step: true,
+  }
+  const native = await post('resolver', { ...request, torrents: true })
+  const played = await native.text()
+  expect(played).not.toContain(key)
+  expect(JSON.parse(played)).toMatchObject({
+    torrent: { infoHash: 'a'.repeat(40), trackers: [addonTracker] },
+    next: 1,
+    remaining: 0,
+  })
+  expect(JSON.parse(played)).not.toHaveProperty('url')
+  // A client that plays no torrent, or says nothing of its device, keeps
+  // the Casa's debrid.
+  for (const other of [{}, { torrents: true, context: undefined }])
+    expect(
+      await (await post('resolver', { ...request, ...other })).json(),
+    ).toMatchObject({ url: 'https://cdn.example/movie.mp4', next: 1 })
+  // A browser whose WebRTC peers cannot reach the torrent keeps it too.
+  const browser = await post('resolver', {
+    ...request,
+    browser: true,
+    independent: true,
+    webTorrents: true,
+  })
+  expect(await browser.json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+  })
+  // Who watches is checked on this route as well.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const child = await api('resolver', deviceToken, {
+    ...request,
+    torrents: true,
+    film: 'tt9000401',
+    attendees: ['bruno', 'teo'],
+  })
+  expect(child.status).toBe(403)
+  expect(await child.json()).toEqual({ error: 'age_rating' })
+})
+
 test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'web-torrents'
