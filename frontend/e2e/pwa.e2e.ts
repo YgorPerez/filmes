@@ -73,9 +73,8 @@ test(
       page.getByRole('heading', { level: 1, name: 'Sem conexão' }),
     ).toBeVisible()
     await snap(page, info, 'offline-tabs')
-    console.log('OFFLINE_HTML_BYTES', (await page.evaluate(async () => (await (await caches.match('/sem-conexao'))?.text())?.length)))
     for (const [name, href] of [
-      ['Hoje', '/'],
+      ['Início', '/'],
       ['Explorar', '/explorar'],
       ['Sessões', '/sessoes'],
       ['Amigos', '/amigos'],
