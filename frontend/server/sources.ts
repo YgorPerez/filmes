@@ -24,13 +24,18 @@ export function forgetAddonAnswers() {
   resting.clear()
 }
 
-async function ask(addon: Addon, media: Media, signal: AbortSignal) {
+async function ask(
+  addon: Addon,
+  media: Media,
+  signal: AbortSignal,
+  refresh: boolean,
+) {
   const now = Date.now()
   if ((resting.get(addon.name) ?? 0) > now)
     throw new AddonFailure('addon_throttled')
   const ref = addon.name + ' ' + resource(media)
   const cached = answers.get(ref)
-  if (cached && cached.expires > now) return cached.streams
+  if (!refresh && cached && cached.expires > now) return cached.streams
   // Only the public listing is shared. Ranking, authorization and the
   // provider URL still belong to each playback request.
   const opening = pending.get(ref)
@@ -90,9 +95,10 @@ export async function discover(
   media: Media,
   signal: AbortSignal,
   from: readonly Addon[] = listed,
+  refresh = false,
 ) {
   const replies = await Promise.allSettled(
-    from.map((addon) => ask(addon, media, signal)),
+    from.map((addon) => ask(addon, media, signal, refresh)),
   )
   const found = new Map<string, Stream>()
   for (const reply of replies) {

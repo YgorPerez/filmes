@@ -1325,9 +1325,6 @@ function useSource(
     const work = new AbortController()
     controller.current?.abort()
     controller.current = work
-    const details = [...(source?.sourceDetails ?? [])].sort(
-      (a, b) => a.next - b.next,
-    )
     const attempted = new Set<number>()
     const recovery = {
       requestedAudio,
@@ -1366,13 +1363,11 @@ function useSource(
     setFailure(undefined)
     held.current = undefined
     if (failure?.mediaFailed) setSource(undefined)
-    async function resolve(cursor: number) {
+    async function resolve(cursor: number, fileId?: string) {
       try {
         return await engine.resolve(cursor, quality, {
           ...recovery,
-          expectedFile: requestedAudio
-            ? details.find((d) => d.next === cursor + 1)?.fileId
-            : undefined,
+          expectedFile: requestedAudio ? fileId : undefined,
           trace: trace.begin(
             mediaFailed
               ? 'replacement'
@@ -1426,6 +1421,10 @@ function useSource(
       }
     }
     async function search() {
+      let details = [...(source?.sourceDetails ?? [])].sort(
+        (a, b) => a.next - b.next,
+      )
+
       const triedFiles = new Set<string>()
       attempted.add(from + 1)
       const device = readMaxQuality(browserStorage())
@@ -1434,10 +1433,12 @@ function useSource(
       const playing =
         source?.fileId ?? details.find((d) => d.next === source?.next)?.fileId
       if (mode === 'others' && selected?.fileId) triedFiles.add(selected.fileId)
+      let listing = source
+      let refreshed = false
       function eligible(d: SourceDetail) {
         return (
-          d.next !== source?.next &&
-          source?.sources.includes(d.next) &&
+          d.next !== listing?.next &&
+          listing?.sources.includes(d.next) &&
           (d.resolution ?? 0) <= cap &&
           (!d.fileId ||
             (!triedFiles.has(d.fileId) &&
@@ -1448,7 +1449,9 @@ function useSource(
         )
       }
       function alternative() {
-        return details.find((d) => !attempted.has(d.next) && eligible(d))
+        return details.find(
+          (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
+        )
       }
       const skip =
         mode === 'others' || (requestedAudio && selected && !eligible(selected))
@@ -1457,15 +1460,71 @@ function useSource(
           ? undefined
           : alternative()?.next
         : from + 1
-      if (!next) throw new NoSource()
+      let lastAttempt = from + 1
+      let exhausted: unknown = new NoSource()
       while (true) {
-        const number = next
+        if (!next) {
+          if (!source || !requestedAudio || mode === 'only' || refreshed)
+            throw exhausted
+          refreshed = true
+          setRecovering(
+            'Atualizando fontes para áudio em ' + languageName(requestedAudio),
+          )
+          const fresh = await engine.refresh(cap, {
+            ...recovery,
+            trace: trace.begin('selection'),
+          })
+          work.signal.throwIfAborted()
+          const previous = new Map<string, number>()
+          const files =
+            fresh.sourceDetails?.filter(
+              (d) => d.fileId && fresh.sources.includes(d.next),
+            ) ?? []
+          if (!files.length) throw exhausted
+          const blockedIds = new Set(blocked.current)
+          const available = files.filter((d) => !blockedIds.has(d.fileId!))
+          const sources = available.map((d) => d.next)
+          // Preserve results even when the provider omits a refused file.
+          // Only fresh ranks belong to the selectable source list.
+          let rank = Math.max(...fresh.sources)
+          const listed = new Set(files.map((d) => d.fileId))
+          for (const file of details) {
+            const id = file.fileId
+            if (!id || previous.has(id)) continue
+            previous.set(id, file.next)
+            triedFiles.add(id)
+            if (!listed.has(id)) files.push({ ...file, next: ++rank })
+          }
+          const current =
+            files.find((d) => d.fileId === playing)?.next ?? rank + 1
+          setAudioResults((results) => {
+            const mapped: Record<number, AudioResult> = {}
+            for (const file of files) {
+              const old = previous.get(file.fileId!)
+              if (blockedIds.has(file.fileId!)) mapped[file.next] = 'restricted'
+              else if (old && results[old]) mapped[file.next] = results[old]
+            }
+            return mapped
+          })
+          const last = details.find((d) => d.next === lastAttempt)
+          setSelectedSource(
+            files.find((d) => d.fileId === last?.fileId)?.next ?? lastAttempt,
+          )
+          details = files
+          listing = { ...source, next: current, sources, sourceDetails: files }
+          setSource(listing)
+          next = files.find(eligible)?.next
+          if (!next) throw exhausted
+        }
+
+        const number: number = next
+        lastAttempt = number
         attempted.add(number)
         if (requestedAudio) setSelectedSource(number)
         const id = details.find((d) => d.next === number)?.fileId
         if (id) triedFiles.add(id)
         try {
-          const candidate = await resolve(number - 1)
+          const candidate = await resolve(number - 1, id)
           work.signal.throwIfAborted()
           if (validate) await preview(candidate)
           work.signal.throwIfAborted()
@@ -1490,16 +1549,15 @@ function useSource(
                 now && {
                   ...now,
                   sources: now.sources.filter((n) => !refused.has(n)),
-                  sourceDetails: now.sourceDetails?.filter(
-                    (d) => !refused.has(d.next),
-                  ),
+                  sourceDetails: id
+                    ? now.sourceDetails
+                    : now.sourceDetails?.filter((d) => !refused.has(d.next)),
                 },
             )
           }
           if (!requestedAudio || mode === 'only') throw error
-          const other = alternative()
-          if (!other) throw error
-          next = other.next
+          exhausted = error
+          next = alternative()?.next
         }
       }
     }
@@ -1924,7 +1982,13 @@ function useLocalEngine(props: FilmPlayerProps) {
       })
     }
   }
-  return { resolve, activate: engine.activate }
+  function refresh(cap: number, recovery: RecoveryOptions) {
+    return request<Pick<Source, 'sources' | 'sourceDetails'>>(
+      { ...options(cap), refresh: true, browser: true },
+      recovery,
+    )
+  }
+  return { resolve, refresh, activate: engine.activate }
 }
 
 /** How long the player waits before asking the Motor again for the frames

@@ -294,6 +294,7 @@ function downloadedTorrents(rows: unknown) {
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   signal?: AbortSignal
   failures?: Map<string, string>
+  refresh?: boolean
   preparingOnly?: boolean
   step?: boolean
   links?: string[]
@@ -339,7 +340,12 @@ export async function torrentSources(
   from: readonly Addon[] = listed,
 ) {
   try {
-    const streams = await discover(media, AbortSignal.timeout(15000), from)
+    const streams = await discover(
+      media,
+      AbortSignal.timeout(15000),
+      from,
+      options.refresh,
+    )
     return { choices: numbered(rank(streams, { ...options, debrid: false })) }
   } catch (error) {
     return { error: reason(error) }
@@ -556,7 +562,7 @@ async function rankedCandidates(
     : deadline
   const [streams, cached] = await Promise.all([
     // The public listing can have other waiters. Only cancel this play’s private work.
-    discover(media, deadline, from),
+    discover(media, deadline, from, options.refresh),
     held(key, signal),
   ])
   const choices = numbered(
@@ -568,6 +574,19 @@ async function rankedCandidates(
   const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
   preferFile(compatible, options.preferredFile, playbackFile)
   return { allowed, compatible, signal, cached }
+}
+
+export async function refreshAddon(
+  media: Media,
+  key: string,
+  options: SourceOptions,
+) {
+  try {
+    const { allowed } = await rankedCandidates(media, key, options, listed)
+    return { choices: allowed }
+  } catch (error) {
+    return { error: reason(error) }
+  }
 }
 
 export async function resolveAddon(
