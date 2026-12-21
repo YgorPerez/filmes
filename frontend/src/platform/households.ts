@@ -3587,6 +3587,20 @@ async function takeHandoff(
   })
 }
 
+/** The personal actions that answer without a playback source: her account, and her place. */
+const PERSONAL_OWN = new Map<
+  string,
+  (
+    engine: Engine,
+    body: Record<string, unknown>,
+    owner: Owner,
+    handoffs: Handoffs,
+  ) => Promise<Response>
+>([
+  ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
+  ['continuar', ownHandoff],
+])
+
 async function personalPlayback(
   engine: Engine,
   action: string,
@@ -3595,8 +3609,8 @@ async function personalPlayback(
   handoffs: Handoffs,
   signal?: AbortSignal,
 ) {
-  if (action === 'verificar') return accountStatus(engine, owner, body)
-  if (action === 'continuar') return ownHandoff(engine, body, owner, handoffs)
+  const own = PERSONAL_OWN.get(action)
+  if (own) return own(engine, body, owner, handoffs)
   const play = Object.hasOwn(PERSONAL_PLAY, action)
     ? PERSONAL_PLAY[action]
     : undefined
@@ -3710,6 +3724,29 @@ function deviceBearer(action: string, token: string) {
   return /^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token)
 }
 
+/** The device actions that need nothing but the bearer, the Casa's profiles or its place. */
+const DEVICE_ANSWERS = new Map<
+  string,
+  (
+    request: Request,
+    engine: Engine,
+    exchange: ReturnType<typeof tvPairing>,
+    token: string,
+  ) => Promise<Response>
+>([
+  [
+    'sair',
+    async (_, engine, __, token) =>
+      result(await engine.run(signOutDevice(token))),
+  ],
+  [
+    'perfis',
+    async (_, engine, __, token) => result(await engine.run(tvProfiles(token))),
+  ],
+  ['debrid', (_, engine, __, token) => debrid(engine, token)],
+  ['retomar', takeHandoff],
+])
+
 async function deviceRequest(
   request: Request,
   action: string,
@@ -3723,10 +3760,8 @@ async function deviceRequest(
   if (action === 'token') return exchange.poll(token)
   if (!deviceBearer(action, token))
     return response({ error: 'unauthorized' }, 401)
-  if (action === 'sair') return result(await engine.run(signOutDevice(token)))
-  if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
-  if (action === 'debrid') return debrid(engine, token)
-  if (action === 'retomar') return takeHandoff(request, engine, exchange, token)
+  const answer = DEVICE_ANSWERS.get(action)
+  if (answer) return answer(request, engine, exchange, token)
   return deviceCommand(request, action, engine, exchange.admin, token)
 }
 
@@ -4510,6 +4545,23 @@ async function dismissShared(
 
 // Bind reports to the film or episode resolved by this browser for this selection.
 // The Casa cookie never authenticates the personal or device endpoints.
+/** The Casa browser's actions on the title it is playing that answer before the watch. */
+const SHARED_BOUND = new Map<
+  string,
+  (
+    entry: SharedSession,
+    body: Record<string, unknown>,
+    selection: NonNullable<ReturnType<typeof sharedSelection>>,
+  ) => Response | Promise<Response>
+>([
+  ['continuar', sharedHandoff],
+  [
+    'legendas',
+    (entry, body, { film }) =>
+      sharedSubtitles(body, film, entry.access.household),
+  ],
+])
+
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
@@ -4522,9 +4574,8 @@ async function sharedPlayback(request: Request, action: string) {
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
   if (entry.playing.get(key) !== binding) return invalid()
-  if (action === 'continuar') return sharedHandoff(entry, body, selection)
-  if (action === 'legendas')
-    return sharedSubtitles(body, selection.film, entry.access.household)
+  const bound = SHARED_BOUND.get(action)
+  if (bound) return bound(entry, body, selection)
   if (typeof selection.episode === 'object') return invalid()
   return sharedWatch(entry.access, selection, body)
 }

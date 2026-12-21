@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import { reply } from './app-reply'
 
-export const HANDOFF_LIFETIME_MS = 30 * 60_000
+const HANDOFF_LIFETIME_MS = 30 * 60_000
 /** Unused continuations past this many make room by dropping the oldest. */
 const HELD_LIMIT = 1000
 const HANDOFF_ID = /^[\w-]{32}$/
@@ -60,6 +60,15 @@ export function readPlace(body: Record<string, unknown>): HandoffPlace | null {
   }
 }
 
+/** Why this device and profile may not take the continuation now, or null. */
+function refusal(entry: Held, binding: Binding) {
+  if (entry.household !== binding.household)
+    return reply({ error: 'other_household' }, 403)
+  if (entry.person !== binding.person)
+    return reply({ error: 'other_profile', person: entry.person }, 403)
+  return entry.taking ? reply({ error: 'busy' }, 409) : null
+}
+
 export function continuations(now: () => number) {
   const held = new Map<string, Held>()
   function prune() {
@@ -90,11 +99,8 @@ export function continuations(now: () => number) {
       prune()
       const entry = held.get(id)
       if (!entry) return reply({ error: 'expired' }, 404)
-      if (entry.household !== binding.household)
-        return reply({ error: 'other_household' }, 403)
-      if (entry.person !== binding.person)
-        return reply({ error: 'other_profile', person: entry.person }, 403)
-      if (entry.taking) return reply({ error: 'busy' }, 409)
+      const turnedAway = refusal(entry, binding)
+      if (turnedAway) return turnedAway
       entry.taking = true
       const refused = await recheck(entry.place).catch(() =>
         reply({ error: 'unavailable' }, 503),

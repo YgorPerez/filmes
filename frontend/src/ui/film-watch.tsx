@@ -21,6 +21,7 @@ import {
   type Torrent,
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
+import { SuppliedMedia } from './supplied-media'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
@@ -273,6 +274,7 @@ export function FilmPlayer({
         episode={props.episode?.code}
         {...removal}
       />
+      <SuppliedMedia playing={source?.url} supply={player.supply} />
       {player.finished ? (
         <p role="status">Episódio visto.</p>
       ) : (
