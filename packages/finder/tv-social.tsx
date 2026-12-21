@@ -3,12 +3,7 @@ import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import type { TvProfile } from './client'
-import {
-  listDetails,
-  memberSince,
-  profileCounts,
-  type PersonalClient,
-} from './personal'
+import { listDetails, memberSince, profileCounts } from './personal'
 import {
   Busy,
   Cover,
@@ -21,6 +16,7 @@ import {
   type SocialNav,
   type SocialRoute,
 } from './social-parts'
+import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
 import {
   Favorites,

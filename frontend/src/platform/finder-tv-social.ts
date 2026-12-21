@@ -6,12 +6,12 @@ import {
   personalStatsOf,
 } from './finder-personal-stats'
 import {
+  accountIdByEmail,
+  accountLogin,
   resolvePerson,
   personStats,
   tvProfiles,
   type Engine,
-  accountIdByEmail,
-  accountLogin,
   personByLoginSlug,
 } from '@filmes/engine'
 import { SOCIAL_READERS, runSocialAction } from './finder-social'
@@ -167,11 +167,66 @@ function periodReply(stats: object | 'unknown' | null) {
 
 const answer = viewRefusal
 
+// Cursors belong to this server process and are bound to the selected account.
+let cursorKey: Uint8Array | undefined
+const denied = () => json({ error: 'forbidden' }, 403)
+
+async function friends(
+  engine: Engine,
+  token: string,
+  { person, op, path, query, body }: Record<string, unknown>,
+) {
+  const shown = await shownProfile(engine, token, person)
+  if (typeof shown !== 'string') return shown
+  const caller = await friendsCaller(engine, shown)
+  if (caller instanceof Response) return caller
+  const as = asHolder(engine, caller)
+  if (op === 'agir' && (path === 'seguir' || path === 'bloquear'))
+    return runSocialAction(path, body, as, caller.owner)
+  if (op !== 'ler' || !isSocialReader(path)) return invalid()
+  const url = friendsUrl(query)
+  if (!url) return invalid()
+  return SOCIAL_READERS[path](url, as, caller)
+}
+
+async function friendsCaller(engine: Engine, shown: string) {
+  // Never borrow the pairing owner or a keeper for an accountless profile.
+  const login = await engine.run(personByLoginSlug(shown))
+  if (login.exitCode !== 0) return unavailable()
+  if (!login.output) return denied()
+  const found = await engine.run(accountIdByEmail(login.output.email))
+  if (found.exitCode !== 0) return unavailable()
+  const account = found.output
+  if (!account) return denied()
+  const self = await engine.run(accountLogin(account))
+  if (self.exitCode !== 0) return unavailable()
+  if (self.output?.person !== shown) return denied()
+  cursorKey ??= randomBytes(32)
+  return {
+    account,
+    owner: self.output,
+    ...cursorsOf(cursorKey, account),
+  }
+}
+
+function isSocialReader(path: unknown): path is keyof typeof SOCIAL_READERS {
+  return typeof path === 'string' && Object.hasOwn(SOCIAL_READERS, path)
+}
+
+function friendsUrl(query: unknown) {
+  const url = new URL('https://finder.invalid/')
+  if (query !== undefined) {
+    if (!query || typeof query !== 'object' || Array.isArray(query)) return null
+    for (const [key, value] of Object.entries(query)) {
+      if (typeof value !== 'string') return null
+      url.searchParams.set(key, value)
+    }
+  }
+  return url
+}
+
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
-export const TV_SOCIAL: Readonly<
-  Record<'perfil' | 'lista' | 'estatisticas' | 'amigos', Play>
-> = {
-  amigos: friends,
+export const TV_SOCIAL = {
   estatisticas: async (
     engine,
     token,
@@ -215,6 +270,7 @@ export const TV_SOCIAL: Readonly<
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },
+  amigos: friends,
   lista: async (engine, token, { person, id, personal }) => {
     if (typeof id !== 'string' || !LIST_ID.test(id))
       return json({ error: 'invalid_request' }, 400)
@@ -228,63 +284,4 @@ export const TV_SOCIAL: Readonly<
     )
     return answer(list) ?? json(list)
   },
-}
-
-// Cursors belong to this server process and are bound to the selected account.
-let cursorKey: Uint8Array | undefined
-const denied = () => json({ error: 'forbidden' }, 403)
-
-async function friends(
-  engine: Engine,
-  token: string,
-  { person, op, path, query, body }: Record<string, unknown>,
-) {
-  const shown = await shownProfile(engine, token, person)
-  if (typeof shown !== 'string') return shown
-  const caller = await friendsCaller(engine, shown)
-  if (caller instanceof Response) return caller
-  const as = asHolder(engine, caller)
-  if (op === 'agir' && (path === 'seguir' || path === 'bloquear'))
-    return runSocialAction(path, body, as, caller.owner)
-  if (
-    op !== 'ler' ||
-    typeof path !== 'string' ||
-    !Object.hasOwn(SOCIAL_READERS, path)
-  )
-    return invalid()
-  const url = friendsUrl(query)
-  if (!url) return invalid()
-  return SOCIAL_READERS[path as keyof typeof SOCIAL_READERS](url, as, caller)
-}
-
-async function friendsCaller(engine: Engine, shown: string) {
-  // Never borrow the pairing owner or a keeper for an accountless profile.
-  const login = await engine.run(personByLoginSlug(shown))
-  if (login.exitCode !== 0) return unavailable()
-  if (!login.output) return denied()
-  const found = await engine.run(accountIdByEmail(login.output.email))
-  if (found.exitCode !== 0) return unavailable()
-  const account = found.output
-  if (!account) return denied()
-  const self = await engine.run(accountLogin(account))
-  if (self.exitCode !== 0) return unavailable()
-  if (self.output?.person !== shown) return denied()
-  cursorKey ??= randomBytes(32)
-  return {
-    account,
-    owner: self.output,
-    ...cursorsOf(cursorKey, account),
-  }
-}
-
-function friendsUrl(query: unknown) {
-  const url = new URL('https://finder.invalid/')
-  if (query !== undefined) {
-    if (!query || typeof query !== 'object' || Array.isArray(query)) return null
-    for (const [key, value] of Object.entries(query)) {
-      if (typeof value !== 'string') return null
-      url.searchParams.set(key, value)
-    }
-  }
-  return url
-}
+} satisfies Record<string, Play>

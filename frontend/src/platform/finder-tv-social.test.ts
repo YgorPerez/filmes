@@ -228,7 +228,7 @@ test('Você opens private lists for the unlocked viewer only, separately from th
   ).toBe(400)
 })
 
-async function pairedFriends(fixture: ReturnType<typeof useFixture>) {
+async function pairedFriends(fixture: Fixture) {
   const { engine, api, deviceToken, as, hidden } =
     await pairedWithLists(fixture)
   const seen = await engine.run(
