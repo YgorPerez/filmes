@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import {
   createHmac,
   timingSafeEqual,
@@ -2210,6 +2211,9 @@ export class Auth {
    * each count, and on `startSignUpSweep`'s schedule, so none outlives the
    * hour the privacy policy gives it by more than the sweep's interval. */
   sweepSignUps() {
+    // Before the first login there is no auth database, and so nothing to
+    // sweep: opening it here would make it, or fail on a missing folder.
+    if (!existsSync(this.options.databasePath)) return
     const db = this.database()
     try {
       db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)

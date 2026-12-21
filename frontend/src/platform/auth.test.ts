@@ -630,6 +630,21 @@ describe('auth', () => {
       expect(await from('203.0.113.7', 'p22')).toBe('/')
     })
 
+    it('sweeps nothing, and makes no database, before the first login (#2531)', () => {
+      const missing = join(
+        mkdtempSync(join(tmpdir(), 'auth-')),
+        'not-yet',
+        'auth.sqlite',
+      )
+      const { engine } = setup()
+      const fresh = new Auth({
+        databasePath: missing,
+        accounts: consentingAccounts(engine),
+      })
+      expect(() => fresh.sweepSignUps()).not.toThrow()
+      expect(existsSync(missing)).toBe(false)
+    })
+
     it('keeps no IP summary past its hour, with no sign-up to clear it (#2531)', async () => {
       let now = Date.UTC(2026, 10, 20, 12)
       const { auth, googleReturn, request, databasePath, setIdentity } = setup({
