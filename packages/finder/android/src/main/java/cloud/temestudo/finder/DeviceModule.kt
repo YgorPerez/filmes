@@ -58,7 +58,14 @@ internal object PlaybackSettingsLink {
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
     private val last = LastViewers(context)
-    private val downloads = PhoneDownloads(context, store, { event ->
+    private val supportsLocalVideo by lazy {
+        runCatching {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+                !codec.isEncoder && codec.supportedTypes.any { it.startsWith("video/") }
+            }
+        }.getOrDefault(false)
+    }
+    private val downloads = PhoneDownloads(context, store, ::locallyPlayable, { event ->
         context.emitDeviceEvent("FinderDownload", event.toString())
     })
     private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
@@ -72,7 +79,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val shelfWorker = Executors.newSingleThreadExecutor()
     private val pageWorker = Executors.newSingleThreadExecutor()
     init {
-        if (!context.isTelevision()) worker.execute { downloads.resume() }
+        worker.execute { downloads.resume() }
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
@@ -111,7 +118,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             reconnect()
-            if (!reactApplicationContext.isTelevision() && !worker.isShutdown)
+            if (!worker.isShutdown)
                 worker.execute { runCatching { downloads.resume() } }
         }
     }
@@ -394,12 +401,18 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve("{}")
                     return@execute
                 }
-                if (action == "download-options" && !reactApplicationContext.isTelevision()) {
+                if (action == "download-space") {
+                    val files = reactApplicationContext.filesDir
+                    val available = if (files.canWrite() && supportsLocalVideo) files.usableSpace else -1L
+                    promise.resolve(JSONObject().put("available", available).toString())
+                    return@execute
+                }
+                if (action == "download-options") {
                     if (body != null) downloads.configure(JSONObject(body))
                     promise.resolve(downloads.preferences().toString())
                     return@execute
                 }
-                if (action == "downloads" && !reactApplicationContext.isTelevision()) {
+                if (action == "downloads") {
                     if (body == null) store.lockProfiles()
                     if (body != null && JSONObject(body).has("pin")) {
                         val input = JSONObject(body)
@@ -447,7 +460,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(JSONObject().put("pending", !synced).toString())
                     return@execute
                 }
-                if (action == "download" && !reactApplicationContext.isTelevision()) {
+                if (action == "download") {
                     val data = JSONObject(requireNotNull(body))
                     if (data.has("discard")) {
                         downloads.discard(data.getString("person"), data.getString("discard"), data.getBoolean("saved"))
