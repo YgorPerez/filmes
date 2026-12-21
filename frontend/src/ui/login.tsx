@@ -11,8 +11,6 @@ import {
   claimKeeperPath,
   claimLoginPath,
   personPath,
-  PRIVACY_PATH,
-  TERMS_PATH,
 } from '#/content/paths'
 import {
   TRAKT_CONNECT,
@@ -21,9 +19,9 @@ import {
 } from '#/content/gallery-search'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
 import { Alert, PlainNotice } from './ds/notice'
-import { SiteFooter } from './site-footer'
 import { Slip, PageHead } from './ds/page-head'
 import { BrandBar } from './outside-shell'
+import { SiteFooter } from './feed'
 import { Logo } from './ds/logo'
 import { ShadcnButton as Button } from './shadcn/button'
 import { HouseholdSignIn } from '@filmes/finder/screens'
@@ -37,6 +35,7 @@ import type {
 } from '@filmes/engine'
 import { shortDate } from './dates'
 import { AppLink } from './ds/button'
+import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
 import { ImportsFrame } from './imports'
@@ -176,26 +175,6 @@ function LoginIntro() {
   )
 }
 
-/** Before the first login, which also makes the Conta: the terms and the
- * privacy policy (#2532, #2533). */
-function LegalLinks() {
-  const link =
-    'text-brand-ink underline underline-offset-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
-  return (
-    <p className="text-caption text-pretty text-fg-2">
-      {LOGIN.legal.before}
-      <AppLink href={TERMS_PATH} className={link}>
-        {LOGIN.legal.terms}
-      </AppLink>
-      {LOGIN.legal.and}
-      <AppLink href={PRIVACY_PATH} className={link}>
-        {LOGIN.legal.privacy}
-      </AppLink>
-      .
-    </p>
-  )
-}
-
 type LoginProps = {
   refusal?: LoginRefusal
   deleted?: boolean
@@ -205,6 +184,27 @@ type LoginProps = {
 function googleButtonLabel(refusal: LoginProps['refusal']) {
   if (refusal === 'reivindicar') return LOGIN.otherAccount
   return refusal === 'indisponivel' ? LOGIN.retry : LOGIN.google
+}
+
+const NOTE_LINK = 'text-fg underline underline-offset-3 hover:text-fg-2'
+
+/** The minimum age and the links to the Termos de uso and the privacy
+ * policy, at the card's foot (#2533). */
+function TermsNote() {
+  const note = LOGIN.terms
+  return (
+    <p className="text-caption text-pretty text-fg-2">
+      {note.lead}{' '}
+      <AppLink href={TERMS_PATH} className={NOTE_LINK}>
+        {note.terms}
+      </AppLink>{' '}
+      {note.and}{' '}
+      <AppLink href={PRIVACY_PATH} className={NOTE_LINK}>
+        {note.privacy}
+      </AppLink>
+      .
+    </p>
+  )
 }
 
 /** `deleted`: she just deleted her Conta (#606), and the page says so.
@@ -258,7 +258,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
                 {LOGIN.access}
               </p>
             )}
-            <LegalLinks />
+            <TermsNote />
           </div>
         </section>
       </main>

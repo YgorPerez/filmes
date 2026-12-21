@@ -434,13 +434,6 @@ export const EXAMPLE_PATH = '/exemplo'
 
 /** The sources' credits (#292, `routes/creditos.tsx`), open to anyone. */
 export const CREDITS_PATH = '/creditos'
-/** The privacy policy (#2532, `routes/privacidade.tsx`), open to anyone. */
-export const PRIVACY_PATH = '/privacidade'
-/** The terms of use (#2533), open to anyone. */
-export const TERMS_PATH = '/termos'
-/** The data subject's channel (LGPD arts. 18 and 41), which also takes
- * takedown notices (map #2531). */
-export const PRIVACY_EMAIL = 'privacidade@temestudo.cloud'
 
 export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`

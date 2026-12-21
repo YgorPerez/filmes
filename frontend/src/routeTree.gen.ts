@@ -23,6 +23,7 @@ import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
@@ -191,6 +192,11 @@ const ReivindicarRoute = ReivindicarRouteImport.update({
 const SaudeRoute = SaudeRouteImport.update({
   id: '/saude',
   path: '/saude',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TraktRoute = TraktRouteImport.update({
@@ -732,6 +738,7 @@ export interface FileRoutesByFullPath {
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
@@ -846,6 +853,7 @@ export interface FileRoutesByTo {
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
@@ -963,6 +971,7 @@ export interface FileRoutesById {
   '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
@@ -1080,6 +1089,7 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
     | '/chegou'
     | '/dica'
@@ -1194,6 +1204,7 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
     | '/chegou'
     | '/dica'
@@ -1310,6 +1321,7 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
     | '/_owner/chegou'
     | '/_owner/dica'
@@ -1427,6 +1439,7 @@ export interface RootRouteChildren {
   PrivacidadeRoute: typeof PrivacidadeRoute
   ReivindicarRoute: typeof ReivindicarRoute
   SaudeRoute: typeof SaudeRoute
+  TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
   AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
@@ -1576,6 +1589,13 @@ declare module '@tanstack/react-router' {
       path: '/saude'
       fullPath: '/saude'
       preLoaderRoute: typeof SaudeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/trakt': {
@@ -2418,6 +2438,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacidadeRoute: PrivacidadeRoute,
   ReivindicarRoute: ReivindicarRoute,
   SaudeRoute: SaudeRoute,
+  TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
   AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,

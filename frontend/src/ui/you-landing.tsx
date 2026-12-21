@@ -10,9 +10,8 @@ import {
   ACCOUNT_PAGE,
   MY_DATA_PAGE,
   CREDITS_PATH,
-  PRIVACY_PATH,
-  TERMS_PATH,
 } from '#/content/paths'
+import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { TAB_LANDINGS } from './dates'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'

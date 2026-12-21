@@ -1469,6 +1469,7 @@ export const FLAG_REASONS = [
   'hate',
   'sexual',
   'spoiler',
+  'copyright',
   'other',
 ] as const satisfies readonly FlagReason[]
 

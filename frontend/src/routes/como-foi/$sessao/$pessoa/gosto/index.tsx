@@ -4,8 +4,8 @@ import { quickReactionHome, quickReactionTastePostPath } from '#/content/paths'
 import { readQuickReactionTaste } from '#/content/session-link'
 import { GuestImport } from '#/ui/guest-link'
 import { GUEST_IMPORT } from '#/ui/import-status'
-import { SiteFooter } from '#/ui/site-footer'
 import { QuickReactionExpired } from '#/ui/operations'
+import { SiteFooter } from '#/ui/feed'
 
 // Como foi's Trazer gosto (#1356): the guest who gave her Nota brings her
 // Letterboxd or Trakt, after the night too, on the same key. No login.

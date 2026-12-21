@@ -4,11 +4,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { NOT_SEEN, quickReactionHome, quickReactionPath } from '#/content/paths'
 import { readQuickReaction } from '#/content/session-link'
 import { sessionLinkHeaders } from '#/content/paths'
-import { SiteFooter } from '#/ui/site-footer'
 import { QuickReaction } from '#/ui/operations'
 import { QUICK_REACTION } from '#/ui/social-labels'
 import { quickReactionMeta } from '#/ui/quick-reaction-preview'
 import { previewHead } from '#/ui/route-head'
+import { SiteFooter } from '#/ui/feed'
 
 // The Como foi page (#581): one Presente's Nota in one tap, from the
 // Lembrete or a link the Dono copied. No login: the key is the link's.
