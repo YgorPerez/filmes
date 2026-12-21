@@ -39,7 +39,10 @@ internal class PlayerDownload(
 
     init {
         button.setOnClickListener {
-            if (queue.preferences() == null) options() else start(null)
+            if (queue.preferences() == null) options() else {
+                android.widget.Toast.makeText(button.context, destination(), android.widget.Toast.LENGTH_LONG).show()
+                start(null)
+            }
         }
         render(null)
         worker.execute { runCatching { queue.current(person, ::update) } }
@@ -63,18 +66,24 @@ internal class PlayerDownload(
             "offline" -> BuildConfig.DOWNLOAD_OFFLINE
             "queued" -> BuildConfig.DOWNLOAD_QUEUED
             "failed" -> "Tentar novamente"
+            "unsupported" -> "Vídeo incompatível · Tente outra qualidade"
             "" -> "Baixado"
-            else -> progress
+            else -> progress.removePrefix("space:")
         }
         button.text = if ('%' in label) label.split(" · ").first { '%' in it } else label
         button.contentDescription = label
-        button.isEnabled = progress == null || progress == "failed"
+        button.isEnabled = progress == null || progress in listOf("failed", "unsupported") || progress.startsWith("space:")
+    }
+
+    private fun destination(): String {
+        val title = request.optJSONArray("episodes")?.getJSONObject(0)?.getString("title") ?: request.getString("title")
+        return "$title · ${request.getString("name")} · Neste celular · ${storageSize(button.context.filesDir.usableSpace)} livres"
     }
 
     private fun options() {
         var quality = 0
         var cellular = false
-        controls.openMenu("Baixar", rows = {
+        controls.openMenu(destination(), rows = {
             val qualities = PanelSection("quality", "Qualidade", BuildConfig.DOWNLOAD_QUALITIES.map { value ->
                 PanelChoice(if (value == 0) "Padrão" else "${value}p", quality == value) {
                     quality = value

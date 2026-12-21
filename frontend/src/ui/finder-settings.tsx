@@ -268,7 +268,7 @@ function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
       <h3 className="text-title-s">{title}</h3>
       <p className="text-body-m text-ink-2">
         {video
-          ? 'Reutiliza trechos do mesmo arquivo após confirmar o acesso. Usa até 10% do espaço disponível, no máximo 4 GB. Alterar o limite limpa os trechos.'
+          ? 'Este navegador guarda só trechos temporários e precisa de internet para confirmar o acesso. Para assistir sem internet, baixe no app Finder em um celular ou TV Android compatível. Usa até 10% do espaço disponível, no máximo 4 GB. Alterar o limite limpa os trechos.'
           : 'Até 10% do espaço livre neste navegador. Mudar o limite limpa as capas salvas.'}
       </p>
       <div className="flex flex-wrap gap-2">

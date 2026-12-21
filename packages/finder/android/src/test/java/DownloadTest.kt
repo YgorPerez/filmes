@@ -156,6 +156,21 @@ class DownloadTest {
     }
 
     @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun aTelevisionReopensAnEpisodeWithoutResolvingItOnline() {
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val episode = film.copy(id = "tt9050713", title = "Vila Serena · T2E1 · Inverno", show = "tt9050701", season = 2, number = 1)
+        DownloadStore(app).save(episode, "clip".byteInputStream(), 4) {}
+        val intent = android.content.Intent(app, OfflinePhone::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
+        val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
+        assertFalse(activity.isFinishing)
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val player = content.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+        assertEquals(DownloadStore(app).file("bruno", episode.id)!!.absolutePath, player.url)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
     @Test fun aYearLaterThePhoneStartsOnlyTheLocalFileWithNoGrant() {
         val store = DownloadStore(app)
         store.save(film, "clip".byteInputStream(), 4) {}

@@ -340,6 +340,17 @@ await test('an online phone with downloads starts at its Casa, not at the downlo
   assert.equal((await client.startPhone()).kind, 'profiles')
 })
 
+await test('download availability distinguishes inaccessible storage from insufficient space', async () => {
+  const client = (available: number) =>
+    finderClient(async (action) => {
+      assert.equal(action, 'download-space')
+      return { available }
+    })
+  assert.equal(await client(-1).downloadSpace(), 'unsupported')
+  assert.equal(await client(1024).downloadSpace(), 'full')
+  assert.equal(await client(500000000).downloadSpace(), 500000000)
+})
+
 await test('an offline phone with downloads starts at local profiles', async () => {
   const profiles = [{ person: 'bruno', name: 'Bruno' }]
   const client = finderClient(async (action) => {
