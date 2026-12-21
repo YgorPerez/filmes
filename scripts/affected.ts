@@ -118,6 +118,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
     ['evening.e2e.ts'],
   ],
   [/claim|reivindic/, ['claim.e2e.ts']],
+  [/consent|aceite|sign-up-step|owners\.ts/, ['sign-up-step.e2e.ts']],
   [/history|historico|diary|diario|film-watch/, ['history.e2e.ts']],
   [/edit-attendees|session-edit|attendee/, ['edit-attendees.e2e.ts']],
   [/export/, ['export.e2e.ts']],

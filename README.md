@@ -4,6 +4,10 @@ Recomendação de filmes para você e seus amigos, sozinho ou em grupo. Cada mot
 
 O planejamento está no mapa do wayfinder (issue com label `wayfinder:map`). As decisões de partida estão em [docs/grilling-2026-11-20.md](docs/grilling-2026-11-20.md).
 
+## Licença
+
+O código está sob a GNU Affero General Public License 3.0 ([LICENSE](LICENSE)). O cliente em `packages/finder` (o da web, o app Android e a TV) é a exceção: está sob a GPLv3, em [packages/finder/LICENSE](packages/finder/LICENSE), porque o APK leva o decodificador FFmpeg da GPLv3. As Tags do modelo em `config/model-tags.jsonl` que saem dos enredos da Wikipedia seguem a CC BY-SA 4.0, como diz o [config/model-tags.NOTICE](config/model-tags.NOTICE).
+
 ## Usar
 
 O filmes roda em [finder.temestudo.cloud](https://finder.temestudo.cloud) (o endereço antigo, cinema.temestudo.cloud, leva para lá): o app web, com login pelo Google, e o servidor MCP, que se conecta ao Claude como conector remoto. A Recomendação aparece no Claude como Cartaz (MCP Apps) e no app web.

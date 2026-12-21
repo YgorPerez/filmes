@@ -1,32 +1,33 @@
 {
   "readme": "Per-route E2E network ceilings measured by frontend/e2e/perf-budget.e2e.ts against the built fixture app. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
+  "reason": "Measured on spec/2531 merged with master after spec #2567 (2026-12-21): the home's cold load and the Amigos chunk (which carries the site footer, #2532) grew with the two specs together.",
   "ceiling": {
     "cold:/entrar": {
       "requests": 4,
       "jsBytes": 0,
-      "cssBytes": 112747,
+      "cssBytes": 113589,
       "apiBytes": 0,
       "serverFns": 0
     },
     "cold:/": {
       "requests": 10,
-      "jsBytes": 667695,
-      "cssBytes": 112747,
+      "jsBytes": 689083,
+      "cssBytes": 113589,
       "apiBytes": 0,
       "serverFns": 0
     },
     "nav:/amigos": {
       "requests": 3,
-      "jsBytes": 148487,
+      "jsBytes": 152939,
       "cssBytes": 0,
       "apiBytes": 399,
       "serverFns": 1
     },
     "nav:/explorar": {
       "requests": 3,
-      "jsBytes": 70026,
+      "jsBytes": 70662,
       "cssBytes": 0,
-      "apiBytes": 13300,
+      "apiBytes": 13478,
       "serverFns": 1
     }
   }

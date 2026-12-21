@@ -1,7 +1,9 @@
-// Brazuca Torrents: dubbed films and series from Brazilian torrent sites.
-import { stremioAddon } from './stremio'
+// Brazuca Torrents, dubbed films and series, at `FILMES_BRAZUCA_URL`.
+// Without it, it is off.
+import { configuredAddon } from './stremio'
 
-export default stremioAddon(
+export default configuredAddon(
   'brazuca',
-  'https://94c8cb9f702d-brazuca-torrents.baby-beamup.club/',
+  'FILMES_BRAZUCA_URL',
+  process.env.FILMES_BRAZUCA_URL,
 )

@@ -256,6 +256,7 @@ export const FLAG_REASON_LABELS = {
   hate: 'Discurso de ódio',
   sexual: 'Conteúdo sexual',
   spoiler: 'Spoiler sem aviso',
+  copyright: 'Direito autoral',
   other: 'Outro',
 } as const
 

@@ -13,7 +13,7 @@ globalThis.fetch = async (input, init) => {
   const stream = /\/stream\/movie\/(tt\d+)\.json$/u.exec(url.pathname)
   if (!stream || url.hostname === 'localhost') return real(input, init)
   const file = `${process.env.DATA_REPO_PATH}/../torrent-${stream[1]}`
-  if (url.hostname !== 'torrentio.strem.fun' || !existsSync(file))
+  if (url.hostname !== 'torrentio.test' || !existsSync(file))
     return Response.json({ streams: [] })
   const [infoHash, tracker] = readFileSync(file, 'utf8').trim().split(' ')
   return Response.json({

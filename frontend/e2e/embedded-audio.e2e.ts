@@ -201,6 +201,35 @@ test(
   },
 )
 
+/** The marked clip plays a tone per 5-second mark: English from 400 Hz to
+ * 1100 Hz, German from 1300 Hz to 2000 Hz (sustained-clip.ts). */
+async function expectGermanMark(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Tone).tone()), {
+      timeout: 10_000,
+    })
+    .toBeGreaterThan(1250)
+}
+
+test('a switch well into the film, past the stretch the page buffers ahead, plays the German track there (#2617)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const video = await playFile(page, 'sustained.mkv')
+  await listen(video)
+  await pauseAt(video, 41, true)
+  const audio = await audioGroup(page)
+  const german = audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ })
+  await german.click()
+  await expect(german).toBeChecked()
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => position(video)).toEqual({ paused: true, time: 41 })
+  await page.keyboard.press('Escape')
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await expectGermanMark(page)
+  await expectMoving(video)
+})
+
 test('in the reversed file the second track is English, and a switch the browser cannot play keeps the video as it was', async ({
   page,
 }) => {

@@ -1376,13 +1376,17 @@ open class ViewingActivity : Activity() {
         if (isTelevision()) loading.action.requestFocus()
     }
 
-    /** A next step the app carries out: the profile's playback settings, the Casa or the login. */
+    /** A next step the app carries out: the profile's playback settings, the Casa, the login or the Termos de
+     * reprodução of who played (#2611), which the app asks with the play's Casa and attendees. */
     private fun leaving(step: String): (() -> Unit)? =
         if (step == "settings") playbackSettings()
         else PlaybackSettingsLink.recover?.let { recover -> {
-            recover(step)
+            recover(if (step == "terms") "terms " + playedBy() else step)
             finish()
         } }
+
+    private fun playedBy() = JSONObject().put("household", session.getString("household"))
+        .put("attendees", session.getJSONArray("attendees")).toString()
 
     private fun retrySource() = retrySource(0, null)
 
@@ -2329,7 +2333,7 @@ open class ViewingActivity : Activity() {
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
 
 /** The next steps of a failed play that leave the player for the app (#2171). */
-private val LEAVING = setOf("settings", "casa", "signin")
+private val LEAVING = setOf("settings", "casa", "signin", "terms")
 
 /** Seconds between two looks at the torrent in play (#2588). */
 private const val OBSERVE_EVERY = 5

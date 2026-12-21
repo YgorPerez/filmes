@@ -69,6 +69,7 @@ export function Option({
   defaultChecked,
   checked,
   onChange,
+  required,
   shape = 'pill',
   children,
 }: {
@@ -78,6 +79,8 @@ export function Option({
   defaultChecked?: boolean
   checked?: boolean
   onChange?: (checked: boolean) => void
+  /** The form does not post until one of the group is marked. */
+  required?: boolean
   shape?: keyof typeof SHAPES
   children: ReactNode
 }) {
@@ -87,6 +90,7 @@ export function Option({
   const input = {
     name,
     value,
+    required,
     ...(checked === undefined
       ? { defaultChecked }
       : {

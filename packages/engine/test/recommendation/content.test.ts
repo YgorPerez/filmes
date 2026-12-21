@@ -258,6 +258,21 @@ describe('content', () => {
       expect(named('Wikidata').notice).toContain('CC0')
       expect(named('Letterboxd').notice).toBeNull()
     })
+
+    // #2537: the playback sources. IMDb's line is the statement its
+    // non-commercial licence asks for, word for word; DeepL's terms ask
+    // the translation to name it and not to make it answer for the text.
+    test('IMDb, DeepL and the subtitle sources get what their terms ask', () => {
+      expect(named('IMDb').notice).toBe(
+        'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
+      )
+      expect(named('DeepL').notice).toContain('traduzida · DeepL')
+      expect(named('DeepL').notice).toContain('não responde')
+      expect(named('OpenSubtitles').url).toBe('https://www.opensubtitles.com')
+      expect(named('Subdl').url).toBe('https://subdl.com')
+      expect(named('SubSource').url).toBe('https://subsource.net')
+      expect(named('IntroDB').notice).toContain('introdb.app')
+    })
   })
 
   // Edges

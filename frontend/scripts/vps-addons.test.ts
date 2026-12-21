@@ -5,8 +5,101 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { ADDONS } from './deploy-plan.ts'
-import { mediafusionFrom } from './vps.ts'
-import { aVps, NO_BASH, SHA_1, SHA_2 } from './vps-test-kit.ts'
+import { addonSettingsFrom, mediafusionFrom } from './vps.ts'
+import { ADDON_FIXTURE, aVps, NO_BASH, SHA_1, SHA_2 } from './vps-test-kit.ts'
+
+describe.skipIf(NO_BASH)('the addon settings on the VPS (#2613)', () => {
+  it('without them, the app asks no public addon, and Comet, Prowlarr and our MediaFusion are off, said in the log', () => {
+    const vps = aVps()
+
+    vps.publish(SHA_1, undefined, { mediafusion: STORES, addons: {} })
+
+    const env = vps.envFile('filmes-app') ?? ''
+    for (const name of [
+      'FILMES_TORRENTIO_URL',
+      'FILMES_BRAZUCA_URL',
+      'FILMES_MEDIAFUSION_PUBLIC_URL',
+      'FILMES_COMET_URL',
+      'FILMES_MEDIAFUSION_URL',
+    ])
+      expect(env).not.toContain(name)
+    for (const name of [
+      'filmes-comet',
+      'filmes-prowlarr',
+      'filmes-mediafusion',
+    ])
+      expect(vps.containers()).not.toContain(name)
+    const log = vps.log.join('\n')
+    expect(log).toContain('Warning: Comet and Prowlarr are off')
+    expect(log).toContain('Warning: MediaFusion is off')
+    expect(vps.live().app).toMatchObject({ running: true })
+  })
+
+  it('the next deploy without them keeps the ones the VPS has, and they stay out of every command line and the log', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    const lines = () => (vps.envFile('filmes-app') ?? '').split('\n').sort()
+    const before = lines()
+
+    vps.publish(SHA_2, undefined, { addons: {} })
+
+    expect(lines()).toEqual(before)
+    expect(vps.containers()).toContain('filmes-comet')
+    const said = [...vps.calls(), ...vps.log].join('\n')
+    for (const value of ['torrentio.test', 'SCRAPE_FIXTURE', 'SEARCH_FIXTURE'])
+      expect(said).not.toContain(value)
+  })
+
+  it('a deploy that turns the addons off stops Comet and Prowlarr', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    vps.vps.run(`rm ${vps.paths.folder}/addons/comet.settings\n`)
+
+    vps.publish(SHA_2, undefined, { addons: {} })
+
+    expect(vps.containers()).not.toContain('filmes-comet')
+    expect(vps.containers()).not.toContain('filmes-prowlarr')
+    expect(vps.envFile('filmes-app')).not.toContain('FILMES_COMET_URL')
+  })
+})
+
+describe('the addon settings from the environment', () => {
+  it('each one set goes to the VPS; an empty one is left out', () => {
+    const env = Object.fromEntries(
+      Object.entries(ADDON_FIXTURE).map(([name, value]) => [
+        name,
+        value.replaceAll('\n', '\r\n'),
+      ]),
+    )
+
+    expect(addonSettingsFrom(env)).toEqual({
+      settings: ADDON_FIXTURE,
+      warnings: [],
+    })
+    expect(addonSettingsFrom({ FILMES_TORRENTIO_URL: '' })).toEqual({
+      settings: {},
+      warnings: [],
+    })
+  })
+
+  it('one of the wrong shape is a warning that names the variable and not its value', () => {
+    const { settings, warnings } = addonSettingsFrom({
+      FILMES_TORRENTIO_URL: 'https://secret.example/no-slash',
+      FILMES_BRAZUCA_URL: "https://secret.example/'x/",
+      FILMES_PROWLARR_INDEXERS: 'secret; rm -rf /',
+      FILMES_COMET_SETTINGS: 'secret value',
+    })
+
+    expect(settings).toEqual({})
+    expect(warnings).toEqual([
+      'FILMES_TORRENTIO_URL is not an http(s) address ending in /: the VPS keeps its own.',
+      'FILMES_BRAZUCA_URL is not an http(s) address ending in /: the VPS keeps its own.',
+      'FILMES_PROWLARR_INDEXERS is not indexer names separated by spaces: the VPS keeps its own.',
+      'FILMES_COMET_SETTINGS is not NAME=value lines: the VPS keeps its own.',
+    ])
+    expect(warnings.join('\n')).not.toContain('secret')
+  })
+})
 
 describe.skipIf(NO_BASH)('Comet and Prowlarr on the VPS (#1933)', () => {
   it('run with memory and CPU caps, on networks of their own, with no port but Prowlarr on loopback', () => {
@@ -45,7 +138,7 @@ describe.skipIf(NO_BASH)('Comet and Prowlarr on the VPS (#1933)', () => {
 
     const calls = vps.calls()
     const seed = calls.findIndex((call) =>
-      call.startsWith('python - yts thepiratebay Knaben limetorrents'),
+      call.startsWith('python - indexer-one indexer-two'),
     )
     const comet = calls.findIndex((call) =>
       call.startsWith('docker run -d --name filmes-comet '),
@@ -152,7 +245,7 @@ describe.skipIf(NO_BASH)('our MediaFusion on the VPS (#1934)', () => {
     expect(env).toContain(`POSTGRES_URI=${STORES.postgres}\n`)
     expect(env).toContain(`REDIS_URL=${STORES.redis}\n`)
     expect(env).toContain(`SECRET_KEY=${key}\n`)
-    expect(env).toContain('IS_SCRAP_FROM_TORRENTIO=false\n')
+    expect(env).toContain('SEARCH_FIXTURE=false\nOTHER_FIXTURE=true\n')
     for (const secret of [key, STORES.postgres, STORES.redis, 'not-a-'])
       for (const text of [calls.join('\n'), vps.log.join('\n')])
         expect(text).not.toContain(secret)
