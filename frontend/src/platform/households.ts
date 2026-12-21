@@ -17,6 +17,12 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { capabilitiesOf, observedOf } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
+import {
+  aggregates,
+  playbackContextOf,
+  playbackOutcomeOf,
+  type PlaybackRoute,
+} from '../../server/playback-aggregates'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -2258,7 +2264,26 @@ function sourceOptions(body: Record<string, unknown>) {
     webTorrents: body.webTorrents === true,
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
+    history: playbackHistory(body.context),
   }
+}
+
+/** How each provider played on devices and networks like the one asking
+ * (#2576); a client that does not say its own is neutral. */
+function playbackHistory(value: unknown) {
+  const context = playbackContextOf(value)
+  return (
+    context && ((route: PlaybackRoute) => aggregates.standing(context, route))
+  )
+}
+
+/** A client's report of how a source played: only the coarse counts are
+ * kept (#2576). */
+function recordOutcome(body: unknown) {
+  const outcome = playbackOutcomeOf(body)
+  if (!outcome) return invalid()
+  aggregates.record(outcome)
+  return new Response(null, { status: 204 })
 }
 /** Failures of the Casa's debrid account as a whole, not of one file. */
 const DEBRID_WIDE = ['invalid_key', 'provider_denied', 'provider_unavailable']
@@ -3588,6 +3613,7 @@ const PERSONAL_PLAY: Readonly<
 const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
   'verificar',
   'continuar',
+  'desfecho',
   'posicao',
   'assistida',
   ...Object.keys(PERSONAL_PLAY).filter((action) => action !== 'transmitir'),
@@ -3691,6 +3717,7 @@ const PERSONAL_OWN = new Map<
 >([
   ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
   ['continuar', ownHandoff],
+  ['desfecho', async (_, body) => recordOutcome(body)],
 ])
 
 async function personalPlayback(
@@ -3837,6 +3864,14 @@ const DEVICE_ANSWERS = new Map<
   ],
   ['debrid', (_, engine, __, token) => debrid(engine, token)],
   ['retomar', takeHandoff],
+  [
+    'desfecho',
+    async (request, engine, __, token) => {
+      const paired = await engine.run(tvProfiles(token))
+      if (paired.exitCode !== 0) return result(paired)
+      return recordOutcome(await request.json().catch(() => null))
+    },
+  ],
 ])
 
 async function deviceRequest(
@@ -4647,6 +4682,7 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
+  ['desfecho', (_, body) => recordOutcome(body)],
   [
     'legendas',
     (entry, body, { film }) =>
