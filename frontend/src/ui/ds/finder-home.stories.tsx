@@ -101,9 +101,14 @@ export const TrailerOnRequest: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.queryByTitle(/Trailer de/)).toBeNull()
-    await expect(
-      page.getByRole('button', { name: 'Ver trailer' }),
-    ).toBeVisible()
+    const trailer = page.getByRole('button', { name: 'Ver trailer' })
+    const request = page.getByRole('link', { name: 'Pedir filme' })
+    await expect(trailer).toBeVisible()
+    trailer.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(request).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(trailer).toHaveFocus()
   },
 }
 

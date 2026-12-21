@@ -82,11 +82,13 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
     '[data-home-row]',
   )
   if (!move || !from) return
-  const row = Number(from.dataset.homeRow) + move[0]
-  const column = Number(from.dataset.homeCol) + move[1]
-  const cells = [
+  const cellsOf = (row: number) => [
     ...home.querySelectorAll<HTMLElement>(`[data-home-row="${row}"]`),
   ]
+  const row = Number(from.dataset.homeRow)
+  const current = cellsOf(row)
+  const column = current.indexOf(from) + move[1]
+  const cells = move[0] ? cellsOf(row + move[0]) : current
   const target = move[0]
     ? cells[Math.min(column, cells.length - 1)]
     : cells[column]
@@ -176,7 +178,6 @@ function HeroActions({
         data-reload
         href={action.playsAtOnce ? href + '&continuar=sim' : href}
         data-home-row={-1}
-        data-home-col={0}
         className={buttonClass({ variant: 'primary', className: FOCUS })}
       >
         <InlineIcon name="play" />
@@ -186,7 +187,6 @@ function HeroActions({
         <button
           type="button"
           data-home-row={-1}
-          data-home-col={1}
           onClick={() => ask(true)}
           className={buttonClass({ variant: 'secondary', className: FOCUS })}
         >
@@ -296,7 +296,6 @@ function FinderRow({
                 (row.key === 'continuar' ? '&continuar=sim' : '')
               }
               data-home-row={index}
-              data-home-col={column}
               aria-label={
                 cardLabel(film) +
                 (row.key === 'continuar' ? ', continuar assistindo' : '')
@@ -472,7 +471,6 @@ export function FinderHome({
           data-reload
           href="/perfis"
           data-home-row={-1}
-          data-home-col={feature?.kind === 'recommendation' || first ? 1 : 0}
           className={buttonClass({ variant: 'secondary', className: FOCUS })}
         >
           Pedir filme
