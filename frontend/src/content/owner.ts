@@ -272,6 +272,14 @@ export const readHistoryWatchPage = createServerFn({ method: 'GET' })
     return historyWatchWithPreview(data.handle, data.id, viewer)
   })
 
+export const readYou = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appYou } = await import('#/platform/lists')
+    return appYou(context.owner)
+  })
+
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */
 export const readProfileSwitch = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])

@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
+  groupReasons,
   inviteWords,
   sharedAnswer,
   currentReaction,
@@ -150,6 +151,40 @@ void test('the phone and remote preview the proposed rating in each direction', 
     ['Gostei muito · 9', 'Gostei · 7', 'Não gostei · 4', 'Odiei · 2'],
   )
   assert.equal(voteLabel('love', 'reaction'), 'Gostei muito')
+})
+
+void test('Por que para nós includes only catalog facts and the shared exception (#2358)', () => {
+  const film = {
+    id: 'tt1',
+    chips: ['2020', '1h45', 'Drama'],
+    imdbRatingText: '8,2',
+    votesText: '2 mil',
+    awards: ['Palma de Ouro'],
+    critics: ['92% no Rotten Tomatoes'],
+    curatedLists: ['na Criterion Collection'],
+    outsideRequest: 'de 2020',
+    lines: [{ text: 'Segredo', people: ['iara', 'bruno'] }],
+    speech: 'Evitar assunto pessoal',
+    notes: ['Outro segredo'],
+    seen: ['bruno'],
+    predictedRatings: [{ person: 'iara', value: 9 }],
+    householdList: 'Iara pôs',
+    reactions: [{ comment: 'Privado' }],
+  }
+  const session = {
+    request: { parts: ['leve', 'nota 7'], floor: 'nota 7', speech: 'privado' },
+    tonight: { allYes: ['tt1'] },
+  }
+  assert.deepEqual(groupReasons(film, session), [
+    'Todos toparam este filme.',
+    'Pedido do grupo · leve',
+    'Fora do pedido: de 2020',
+    '2020 · 1h45 · Drama',
+    'Nota 8,2 no IMDb · 2 mil votos',
+    'Palma de Ouro',
+    'na Criterion Collection',
+    '92% no Rotten Tomatoes',
+  ])
 })
 
 void test('direct answers run from hate to love, with a separate rewatch decision', () => {

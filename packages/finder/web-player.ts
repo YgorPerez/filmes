@@ -602,6 +602,7 @@ export function styledDefault(
 }
 
 export type FilmPlayerProps = {
+  responseSession?: string
   resumeNow?: boolean
   details?: {
     title: string

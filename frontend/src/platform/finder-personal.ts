@@ -6,13 +6,13 @@
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
 
+import { asHolder, cursorsOf } from './finder-cursors'
+import { episodeKey, changeEpisodes } from './episode-marks'
 import {
-  episodeKey,
-  changeEpisodes,
-  openCursor,
-  sealCursor,
-} from './episode-marks'
-import { subtitleAppearanceSet, type Engine } from '@filmes/engine'
+  correctEpisode,
+  subtitleAppearanceSet,
+  type Engine,
+} from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
   authFromEnvironment,
@@ -24,7 +24,11 @@ import {
 import { approveOwnProfile } from './households'
 import { personalShowProgress } from './title-page'
 import { reply } from './app-reply'
-import { readPersonalStats, yearOf } from './finder-personal-stats'
+import {
+  readHouseholdPeriod,
+  readPersonalStats,
+  yearOf,
+} from './finder-personal-stats'
 import {
   isSocialAction,
   socialAction,
@@ -66,8 +70,6 @@ const WRITES = { max: 30, windowMs: 60_000, waitMs: 60_000 }
 const SITE_LINKS = { max: 10, windowMs: 10 * 60_000, waitMs: 10 * 60_000 }
 const SITE = 'site'
 
-/** A sealed `next` of Amigos: the engine's key, up to 300, encrypted, in base64url. */
-const SEALED_MAX = 512
 const bearerToken = (request: Request) =>
   /^Bearer ([\w.~+/-]+=*)$/i.exec(
     request.headers.get('authorization') ?? '',
@@ -91,37 +93,34 @@ async function holder(request: Request, verify: PersonalDeps['verify']) {
   return holderOf(await verify(token).catch(() => null))
 }
 
-/** The engine as her Conta: every call, the site's builders' too, runs as she does on the site. */
-const asHolder = (
-  engine: Engine,
-  { account, owner }: { account: string; owner: Owner },
-): Engine => ({
-  run: (effect, options) =>
-    engine.run(effect, { owner: owner.person, account, ...options }),
-  dispose: engine.dispose,
-})
-
-/** The sealing of the Amigos cursors, bound to her Conta. */
-function cursorsOf(key: Uint8Array, account: string) {
-  return {
-    openCursor: (read: string, sealed: string | null) => {
-      if (sealed === null) return undefined
-      if (sealed.length > SEALED_MAX) return null
-      return openCursor(key, `${read}\0${account}`, sealed)
-    },
-    sealCursor: (read: string, next: string | null) =>
-      sealCursor(key, `${read}\0${account}`, next),
-  }
-}
-
 async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
   const year = yearOf(url)
   if (year === undefined) return reply({ error: 'invalid_request' }, 400)
-  const stats = await readPersonalStats(
-    engine,
-    { account: caller.account, person: caller.owner.person },
-    year,
+  const household = url.searchParams.get('casa')
+  const review = url.searchParams.get('retrospectiva') === '1'
+  if (
+    (review && year === null) ||
+    (household !== null && url.searchParams.has('p'))
   )
+    return reply({ error: 'invalid_request' }, 400)
+  const stats =
+    household !== null
+      ? await readHouseholdPeriod(
+          engine,
+          caller.owner.person,
+          household,
+          year,
+          review,
+        )
+      : await readPersonalStats(
+          engine,
+          caller.owner.person,
+          year,
+          url.searchParams.get('p'),
+          undefined,
+          review,
+        )
+  if (stats === 'unknown') return reply({ error: 'not_found' }, 404)
   return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }
 
@@ -141,6 +140,18 @@ async function changeProgress(
   const body: unknown = await request.json().catch(() => null)
   if (!record(body) || body.person !== owner.person)
     return reply({ error: 'forbidden' }, 403)
+  const by = {
+    person: owner.person,
+    author: { name: owner.name, email: owner.email },
+  }
+  if (typeof body.remove === 'string' && /^tt[0-9]+$/.test(body.remove)) {
+    const result = await engine.run(
+      correctEpisode({ ...by, episode: body.remove }),
+    )
+    return result.exitCode === 0
+      ? reply({ ok: true })
+      : reply({ error: 'forbidden' }, 403)
+  }
   return changeEpisodes(body, engine, owner, account, key)
 }
 

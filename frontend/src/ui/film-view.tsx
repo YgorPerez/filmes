@@ -1212,7 +1212,9 @@ function RatingForm({
           <RatingScale
             label={
               rating
-                ? FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
+                ? rating.id.startsWith('notas_de_episodios:')
+                  ? 'Nota calculada pelos episódios: ' + rating.text
+                  : FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
                 : FILM_ACTIONS.yourRating
             }
             submit="nota"

@@ -4,7 +4,7 @@ import { appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
 import * as sessionLink from './session-link'
 import { expect, test, vi } from 'vite-plus/test'
-import { childBirthYearSet } from '@filmes/engine'
+import { childBirthYearSet, markEpisodes } from '@filmes/engine'
 import {
   breakdownLines,
   type TitleActionDone,
@@ -368,4 +368,66 @@ test('the paired title follows the chosen profile’s watched episodes', async (
   expect(await read()).toMatchObject({
     viewerProgress: { next: 'T2E2', watched: ['tt9050713'] },
   })
+})
+
+test('Meu gosto reopens changes for the selected profile and restores the episode median', async () => {
+  const { engine, api, deviceToken, show } = await pairedEpisodes(useFixture())
+  const person = 'iara'
+  for (const [episode, rating] of [
+    ['tt9050711', 6],
+    ['tt9050712', 8],
+    ['tt9050713', 9],
+  ] as const) {
+    expect(
+      (
+        await engine.run(
+          markEpisodes({ person, show, episodes: [episode], rating }),
+        )
+      ).exitCode,
+    ).toBe(0)
+  }
+  const phone = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    expect(response.status).toBe(200)
+    return response.json()
+  })
+  const read = async (who = person) =>
+    (await phone.taste(who)).find((i) => i.target === show)
+  expect(await read()).toMatchObject({
+    derived: true,
+    rating: 8,
+    editable: false,
+  })
+  const other = await read('bruno')
+  for (const [action, expected] of [
+    ['favorite', { favorite: true }],
+    ['veto', { veto: 'nunca mais' }],
+    [8, { rating: 8, derived: false, editable: true }],
+    [9, { rating: 9 }],
+    ['clear', { rating: 8, derived: true }],
+    ['unfavorite', { favorite: false }],
+    ['unveto', { derived: true }],
+  ] as const) {
+    for (let attempt = 0; attempt < 2; attempt++)
+      await phone.taste(person, { target: show, action })
+    expect(await read()).toMatchObject(expected)
+  }
+  expect((await read())?.veto).toBeUndefined()
+  expect(await read('bruno')).toEqual(other)
+  const target = 'silly_comedy'
+  await phone.taste(person, { target, action: 'veto' })
+  const group = async () =>
+    (await phone.taste(person)).find((i) => i.target === target)
+  expect(await group()).toMatchObject({ vetoOnly: true, veto: 'comédia boba' })
+  await phone.taste(person, { target, action: 'unveto' })
+  expect((await group())?.veto).toBeUndefined()
+})
+test('Meu gosto requires the selected profile PIN for reads and writes', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const person = 'iara'
+  const change = { person, target: FICHA_COMPLETA, action: 'favorite' }
+  expect((await api('gosto', partial, { person })).status).toBe(400)
+  expect((await api('gosto', partial, change)).status).toBe(400)
+  const token = await complete('0456')
+  expect((await api('gosto', token, change)).status).toBe(200)
 })

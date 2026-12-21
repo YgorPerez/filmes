@@ -1,5 +1,30 @@
-import { tvProfiles, type Engine } from '@filmes/engine'
-import { LIST_ID, reply as json, viewRefusal } from './app-reply'
+import { randomBytes } from 'node:crypto'
+import {
+  readHouseholdPeriod,
+  readReview,
+  readPersonalStats,
+  personalStatsOf,
+} from './finder-personal-stats'
+import { writeTvList } from './finder-social'
+import {
+  correctEpisode,
+  accountIdByEmail,
+  accountLogin,
+  resolvePerson,
+  personStats,
+  tvProfiles,
+  type Engine,
+  personByLoginSlug,
+} from '@filmes/engine'
+import { SOCIAL_READERS, runSocialAction } from './finder-social'
+import { asHolder, cursorsOf } from './finder-cursors'
+import {
+  invalid,
+  unavailable,
+  LIST_ID,
+  reply as json,
+  viewRefusal,
+} from './app-reply'
 import { historyPage, profilePage, publicList } from './lists'
 
 /** A paired TV's operation: its Casa token and the body it posted. */
@@ -29,27 +54,277 @@ async function shownProfile(
   return person
 }
 
+async function unlockedProfiles(
+  engine: Engine,
+  token: string,
+  person: unknown,
+  people: string[],
+): Promise<
+  { person: string; unlocked: Set<string>; household: string } | Response
+> {
+  const access = await engine.run(tvProfiles(token))
+  if (access.exitCode !== 0) return json({ error: 'unauthorized' }, 401)
+  const unlocked = new Set(
+    access.output.profiles.filter((p) => !p.locked).map((p) => p.person),
+  )
+  if (
+    typeof person !== 'string' ||
+    !unlocked.has(person) ||
+    people.some((p) => !unlocked.has(p))
+  )
+    return new Response(null, { status: 403 })
+
+  return { person, unlocked, household: access.output.household }
+}
+
+async function profileEngine(
+  engine: Engine,
+  person: string,
+  email: string | null | undefined,
+): Promise<Engine | null> {
+  if (!email) return null
+  const found = await engine.run(accountIdByEmail(email))
+  if (found.exitCode !== 0 || !found.output) return null
+  const account = found.output
+  const login = await engine.run(accountLogin(account))
+  if (login.exitCode !== 0 || login.output?.person !== person) return null
+  return {
+    run: (effect, options) =>
+      engine.run(effect, { ...options, account, owner: person }),
+    dispose: engine.dispose,
+  }
+}
+
+const onlySelf = (selected: string[], person: string) =>
+  selected.length === 1 && selected[0] === person
+
+async function ownStats(
+  engine: Engine,
+  person: string,
+  name: string,
+  selected: string[],
+  year: number | null,
+  review: boolean,
+) {
+  // A profile without a Conta can read only its own history.
+  if (!onlySelf(selected, person)) return new Response(null, { status: 403 })
+  if (review && year !== null)
+    return periodReply(await readReview(engine, null, person, year, name))
+  const result = await engine.run(
+    personStats({ person, period: year === null ? 'all' : { year } }),
+    { owner: person },
+  )
+  return result.exitCode === 0
+    ? json({
+        ...personalStatsOf(result.output, year),
+        name,
+        selected: [person],
+      })
+    : json({ error: 'unavailable' }, 503)
+}
+
+function validSelection(people: unknown): people is string[] {
+  return (
+    Array.isArray(people) &&
+    people.length > 0 &&
+    people.every((p) => typeof p === 'string')
+  )
+}
+
+function validYear(year: unknown): year is number | null {
+  return (
+    year === null || (typeof year === 'number' && /^\d{4}$/.test(String(year)))
+  )
+}
+
+function validPeriod(year: unknown, review: unknown): year is number | null {
+  return (
+    validYear(year) && typeof review === 'boolean' && (!review || year !== null)
+  )
+}
+
+async function pairedPeriod(
+  scoped: Engine | null,
+  access: { person: string; household: string },
+  selected: string[],
+  household: unknown,
+  year: number | null,
+  review: boolean,
+) {
+  if (
+    !scoped ||
+    household !== access.household ||
+    !onlySelf(selected, access.person)
+  )
+    return new Response(null, { status: 403 })
+  return periodReply(
+    await readHouseholdPeriod(scoped, access.person, household, year, review),
+  )
+}
+
+function periodReply(stats: object | 'unknown' | null) {
+  if (stats === 'unknown') return new Response(null, { status: 403 })
+  return stats ? json(stats) : json({ error: 'unavailable' }, 503)
+}
+
+function validListOwner(
+  owner: unknown,
+  shown: string,
+  viewer: string | null,
+): owner is string {
+  return (
+    (viewer !== null || owner === shown) &&
+    typeof owner === 'string' &&
+    /^[\w.-]{1,64}$/.test(owner)
+  )
+}
+
 const answer = viewRefusal
 
-/** Her Perfil, Listas and Histórico on the Casa's TV (#2155): only what her
- * followers see, from the site's own builders (ADR 0017). The TV is the
- * Casa's, not hers, so nothing she alone sees reaches the living room. */
-export const TV_SOCIAL: Readonly<Record<'perfil' | 'lista', Play>> = {
-  perfil: async (engine, token, { person }) => {
+// Cursors belong to this server process and are bound to the selected account.
+let cursorKey: Uint8Array | undefined
+const denied = () => json({ error: 'forbidden' }, 403)
+
+async function friends(
+  engine: Engine,
+  token: string,
+  { person, op, path, query, body }: Record<string, unknown>,
+) {
+  const shown = await shownProfile(engine, token, person)
+  if (typeof shown !== 'string') return shown
+  const caller = await friendsCaller(engine, shown)
+  if (caller instanceof Response) return caller
+  const as = asHolder(engine, caller)
+  if (op === 'agir' && (path === 'seguir' || path === 'bloquear'))
+    return runSocialAction(path, body, as, caller.owner)
+  if (op !== 'ler' || !isSocialReader(path)) return invalid()
+  const url = friendsUrl(query)
+  if (!url) return invalid()
+  return SOCIAL_READERS[path](url, as, caller)
+}
+
+async function friendsCaller(engine: Engine, shown: string) {
+  // Never borrow the pairing owner or a keeper for an accountless profile.
+  const login = await engine.run(personByLoginSlug(shown))
+  if (login.exitCode !== 0) return unavailable()
+  if (!login.output) return denied()
+  const found = await engine.run(accountIdByEmail(login.output.email))
+  if (found.exitCode !== 0) return unavailable()
+  const account = found.output
+  if (!account) return denied()
+  const self = await engine.run(accountLogin(account))
+  if (self.exitCode !== 0) return unavailable()
+  if (self.output?.person !== shown) return denied()
+  cursorKey ??= randomBytes(32)
+  return {
+    account,
+    owner: self.output,
+    ...cursorsOf(cursorKey, account),
+  }
+}
+
+function isSocialReader(path: unknown): path is keyof typeof SOCIAL_READERS {
+  return typeof path === 'string' && Object.hasOwn(SOCIAL_READERS, path)
+}
+
+function friendsUrl(query: unknown) {
+  const url = new URL('https://finder.invalid/')
+  if (query !== undefined) {
+    if (!query || typeof query !== 'object' || Array.isArray(query)) return null
+    for (const [key, value] of Object.entries(query)) {
+      if (typeof value !== 'string') return null
+      url.searchParams.set(key, value)
+    }
+  }
+  return url
+}
+
+/** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
+export const TV_SOCIAL = {
+  estatisticas: async (
+    engine,
+    token,
+    { person: active, people, year = null, review: annual = false, household },
+  ) => {
+    const review = annual === true
+    if (!validSelection(people) || !validPeriod(year, annual))
+      return json({ error: 'invalid_request' }, 400)
+    const access = await unlockedProfiles(engine, token, active, people)
+    if (access instanceof Response) return access
+    const { person, unlocked } = access
+    const selected = [...new Set(people)]
+    const viewer = await engine.run(resolvePerson(person))
+    if (viewer.exitCode !== 0 || viewer.output.slug !== person)
+      return new Response(null, { status: 403 })
+    const scoped = await profileEngine(engine, person, viewer.output.email)
+    if (household !== undefined)
+      return pairedPeriod(scoped, access, selected, household, year, review)
+    if (scoped) {
+      const stats = await readPersonalStats(
+        scoped,
+        person,
+        year,
+        selected.join(','),
+        unlocked,
+        review,
+        access.household,
+      )
+      return periodReply(stats)
+    }
+    return ownStats(engine, person, viewer.output.name, selected, year, review)
+  },
+  'lista-criar': async (engine, token, body) => {
+    const person = await shownProfile(engine, token, body.person)
+    return typeof person === 'string'
+      ? writeTvList(engine, person, 'lista-criar', body)
+      : person
+  },
+  'lista-salvar': async (engine, token, { person, list }) => {
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
+    if (!list || typeof list !== 'object')
+      return json({ error: 'invalid_request' }, 400)
+    return writeTvList(
+      engine,
+      shown,
+      'lista-salvar',
+      list as Record<string, unknown>,
+    )
+  },
+
+  'desmarcar-episodio': async (engine, token, { person, episode }) => {
+    const shown = await shownProfile(engine, token, person)
+    if (typeof shown !== 'string') return shown
+    if (typeof episode !== 'string' || !/^tt[0-9]+$/.test(episode))
+      return json({ error: 'invalid_request' }, 400)
+    const result = await engine.run(
+      correctEpisode({ person: shown, episode }),
+      { owner: shown },
+    )
+    return result.exitCode === 0
+      ? json({ ok: true })
+      : new Response(null, { status: 403 })
+  },
+  perfil: async (engine, token, { person, personal }) => {
+    const shown = await shownProfile(engine, token, person)
+    if (typeof shown !== 'string') return shown
+    const as = personal === true ? 'self' : 'follower'
     const [profile, history] = await Promise.all([
-      profilePage(engine, shown, shown, 'follower'),
-      historyPage(engine, shown, shown, undefined, 'follower'),
+      profilePage(engine, shown, shown, as),
+      historyPage(engine, shown, shown, undefined, as, true),
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
   },
-  lista: async (engine, token, { person, id }) => {
+  amigos: friends,
+  lista: async (engine, token, { person, id, personal, owner = person }) => {
     if (typeof id !== 'string' || !LIST_ID.test(id))
       return json({ error: 'invalid_request' }, 400)
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
-    const list = await publicList(engine, shown, id, null)
+    const viewer = personal === true ? shown : null
+    if (!validListOwner(owner, shown, viewer))
+      return json({ error: 'invalid_request' }, 400)
+    const list = await publicList(engine, owner, id, viewer)
     return answer(list) ?? json(list)
   },
-}
+} satisfies Record<string, Play>

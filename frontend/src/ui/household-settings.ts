@@ -1,3 +1,4 @@
+import { capitalized } from '@filmes/finder/stats-words'
 import type {
   HouseholdDefaultsRefusal,
   HouseholdListNotice,
@@ -75,9 +76,7 @@ export { HOUSEHOLDS } from '@filmes/finder/administration'
 /** The Dono who looks, first among the names (#1096). */
 export const YOU = 'você'
 
-/** A name at the start of a label: "Você", not "você". */
-export const capitalized = (text: string) =>
-  text.charAt(0).toUpperCase() + text.slice(1)
+export { capitalized }
 
 export const PUBLIC_STATS = {
   back: (name: string) => name,

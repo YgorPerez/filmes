@@ -220,6 +220,7 @@ const buttonId = (film: string, what: 'up' | 'down' | 'remove') =>
   `lista-${what}-${film}`
 
 type EditorProps = {
+  actor: string
   fractions?: Record<string, number>
   list: FilmListJson
   /** Each film's poster, or null (#1044); a film put in by the search has
@@ -245,6 +246,7 @@ export function FilmListEditor({ list, ...props }: EditorProps) {
 const SEARCH_FIELD = 'buscar'
 
 function Editor({
+  actor,
   initial,
   covers = {},
   fractions = {},
@@ -353,6 +355,7 @@ function Editor({
   return (
     <Screen
       title={text.title}
+      lead={`Editando como ${actor}`}
       back={{ href: MY_LISTS, label: text.back }}
       actions={
         <AppLink
@@ -948,11 +951,13 @@ export function FilmListSkeleton() {
 // the new one, private, in the editor. `lists` is null when the engine cannot run here.
 
 export function MyListsScreen({
+  actor,
   person,
   lists,
   done,
   refusal,
 }: {
+  actor: string
   person: string
   lists: readonly FilmListJson[] | null
   done?: ListDone
@@ -961,6 +966,7 @@ export function MyListsScreen({
   const text = MY_LISTS_COPY
   return (
     <Screen title={text.title} lead={text.lead} back={YOU_BACK}>
+      <p>Criando como {actor}</p>
       {refusal ? (
         <Notice tone="alert">{text.refusals[refusal]}</Notice>
       ) : (

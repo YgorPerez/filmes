@@ -30,6 +30,7 @@ import {
   nameIn,
   type Member,
 } from './household-settings'
+import { ShareButton } from './film-view'
 import { AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import {
@@ -43,6 +44,7 @@ import {
   publicStatsPath,
   publicYearInReviewPath,
   publicYearInReviewImagePath,
+  householdYearInReviewPath,
   groupYearInReviewPath,
   groupStatsPath,
   sessionPath,
@@ -85,13 +87,13 @@ import type {
 import { useBack } from './came-from'
 import { YOU_BACK, shortDate } from './dates'
 import {
+  COMPARE,
+  count as statsCount,
   oneDecimal,
   monthName,
   STATS,
-  hasShows,
-  YEAR_IN_REVIEW,
-  YEAR_IN_REVIEW_CARD,
-} from './film-declared'
+} from '@filmes/finder/stats-words'
+import { hasShows, YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './film-declared'
 import { ImportsFrame } from './imports'
 import { FilmCover } from './ds/film-cover'
 import { Alert as GroupStatsAlert } from './ds/notice'
@@ -114,89 +116,6 @@ const languageName = (label: string) => {
  * Every count at 1 says nothing about her (#1289). */
 const telling = (ranking: StatsRanking) =>
   ranking.mostWatched.some((item) => item.films > 1)
-
-const statsCount = (n: number) => n.toLocaleString('pt-BR')
-
-const decimal = (value: number) => oneDecimal(value).toLocaleString('pt-BR')
-
-const COMPARE = {
-  /** "Bruno e Quim"; the Dono who looks first, as "Você" (#1096). */
-  title: (a: string, b: string, viewer: 'a' | 'b' | null = null) =>
-    viewer === 'a'
-      ? `Você e ${b}`
-      : viewer === 'b'
-        ? `Você e ${a}`
-        : `${a} e ${b}`,
-  lead: (a: string, b: string, viewer: 'a' | 'b' | null = null) =>
-    viewer === null
-      ? `O gosto de ${a} ao lado do de ${b}, de todos os tempos: onde concordam, onde discordam e o que cada Pessoa mais vê.`
-      : `O seu gosto ao lado do de ${viewer === 'a' ? b : a}, de todos os tempos: onde concordam, onde discordam e o que cada uma mais vê.`,
-  /** Back to her page; to Meu gosto, by its name, for her own (#1233). */
-  back: (name: string, own = false) => (own ? 'Meu gosto' : name),
-  unavailable:
-    'Não deu para ler a comparação agora. Tente de novo daqui a pouco.',
-  tiles: {
-    agreement: 'de acordo',
-    /** Below the minimum of films both rated. */
-    bothSeen: (n: number) =>
-      n === 1 ? 'filme visto em comum' : 'filmes vistos em comum',
-    shared: (n: number) =>
-      n === 1 ? 'filme com nota em comum' : 'filmes com nota em comum',
-    films: (n: number) => (n === 1 ? 'filme visto' : 'filmes vistos'),
-    mean: 'média das Notas',
-  },
-  /** The agreement, 0 to 1, as a whole percentage. */
-  percent: (value: number) => `${Math.round(value * 100)}%`,
-  /** A mean on 1 to 10, "7,4". */
-  mean: (value: number) => decimal(value),
-  eachOne: 'Cada Pessoa',
-  ratings: {
-    title: 'Notas',
-    /** "Você e Quim: …"; either may be "você" (#1233). */
-    caption: (a: string, b: string) =>
-      `${capitalized(a)} e ${b}: a parte das Notas de cada um em cada valor, de 1 a 10`,
-    lead: 'A parte das Notas de cada Pessoa em cada valor, de 1 a 10.',
-    none: 'Ninguém aqui deu Nota ainda.',
-  },
-  bothLoved: {
-    title: 'Adorados em comum',
-    lead: 'Filmes a que cada Pessoa deu uma das notas mais altas que costuma dar.',
-    none: 'Ainda nenhum filme com nota alta em comum.',
-  },
-  disagreements: {
-    title: 'Onde mais discordam',
-    lead: 'Cada nota lida na escala de quem a deu.',
-    none: (minShared: number) =>
-      `Aparece a partir de ${statsCount(minShared)} filmes com nota em comum.`,
-  },
-  film: (title: string, year: number | null) =>
-    year === null ? title : `${title} (${year})`,
-  /** Each one's Nota, 1 to 10: "Bruno 9 · Quim 10", "Você 9 · Quim 10". */
-  ratingsOf: (a: string, mine: number, b: string, theirs: number) =>
-    `${capitalized(a)} ${mine} · ${capitalized(b)} ${theirs}`,
-  sections: [
-    { id: 'generos', part: 'genres', title: 'Gêneros' },
-    { id: 'decadas', part: 'decades', title: 'Décadas' },
-    { id: 'diretores', part: 'directors', title: 'Diretores' },
-  ],
-  /** The paired sections share one scale (#1233). */
-  shareLead: 'A parte dos filmes vistos de cada um, na mesma escala.',
-  /** A section's list of both, for a screen reader. */
-  caption: (title: string) => `${title} dos dois`,
-  /** Her share of her films: "42%", "menos de 1%". */
-  share: (value: number) =>
-    value > 0 && value < 0.005 ? '<1%' : `${Math.round(value * 100)}%`,
-  /** A genre or director outside her most watched, for a screen reader. */
-  outside: 'fora dos mais vistos',
-  /** A decade without her films, for a screen reader. */
-  noFilm: 'nenhum filme',
-  /** The one mark of an empty cell, wherever the page has one (#1455). */
-  emptyMark: '–',
-  /** An empty list as one line (#1455): "Onde mais discordam: aparece a
-   * partir de 10 filmes com nota em comum." */
-  emptyLine: (title: string, none: string) =>
-    `${title}: ${none.charAt(0).toLowerCase()}${none.slice(1)}`,
-} as const
 
 // One ranking of the Estatísticas (#620): genres, countries, a part of the crew... as bars, the most watched by films
 // or the highest rated by her mean Nota. One switch for the whole page picks which (#1289), the DS segmented control
@@ -1681,6 +1600,10 @@ const reviewOf = (
       ? current
       : null
 
+function focusReview(link: HTMLAnchorElement | null) {
+  if (link && window.location.hash === '#' + link.id) link.focus()
+}
+
 function StatsYearTabs({
   slug,
   years,
@@ -1701,26 +1624,25 @@ function StatsYearTabs({
   /** The app's pages unless said. */
   links?: StatsLinks
 }) {
-  if (years.length === 0) return null
-  const tabs = [null, ...years.toReversed()]
+  if (years.length === 0 && current === null) return null
+  const tabs = [
+    null,
+    ...new Set(
+      [...(current === null ? [] : [current]), ...years].sort((a, b) => b - a),
+    ),
+  ]
   const review = reviewOf(current, reviewYears, links)
   return (
     <div className="flex flex-col items-start gap-md">
-      <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
-        {tabs.map((year) => (
-          <AppLink
-            key={year ?? 'all'}
-            href={links.stats(slug, year, kind)}
-            data-route
-            aria-current={year === current ? 'page' : undefined}
-            className={TAB}
-          >
-            {year ?? STATS.tabs.all}
-          </AppLink>
-        ))}
-      </nav>
+      <YearTabs
+        tabs={tabs}
+        current={current}
+        pathOf={(year) => links.stats(slug, year, kind)}
+      />
       {review !== null && (
         <AppLink
+          id={'retrospectiva-' + review}
+          ref={focusReview}
           href={links.review(slug, review, kind)}
           className={formButtonClass({ variant: 'link' })}
         >
@@ -1728,6 +1650,32 @@ function StatsYearTabs({
         </AppLink>
       )}
     </div>
+  )
+}
+
+export function YearTabs({
+  tabs,
+  current,
+  pathOf,
+}: {
+  tabs: readonly (number | null)[]
+  current: number | null
+  pathOf: (year: number | null) => string
+}) {
+  return (
+    <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
+      {tabs.map((year) => (
+        <AppLink
+          key={year ?? 'all'}
+          href={pathOf(year)}
+          data-route
+          aria-current={year === current ? 'page' : undefined}
+          className={TAB}
+        >
+          {year ?? STATS.tabs.all}
+        </AppLink>
+      ))}
+    </nav>
   )
 }
 
@@ -1953,7 +1901,11 @@ function AllTiles({ stats }: { stats: ShownStats }) {
   const hours = Math.round((stats.totals.minutes + stats.shows.minutes) / 60)
   const { tiles } = STATS
   return (
-    <div className="grid grid-cols-3 gap-sm">
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-sm">
+      <StatTile
+        value={stats.shows.shows}
+        label={STATS.shows.tiles.shows(stats.shows.shows)}
+      />
       <StatTile value={hours} label={STATS.all.hours(hours)} />
       <StatTile
         value={stats.totals.films}
@@ -2268,6 +2220,34 @@ type Covers = YearInReviewPage['covers']
 type ShownReview = YearStory &
   Partial<Pick<YearInReview, 'sessions' | 'favouriteChoice'>>
 
+function PersonalShare({
+  slug,
+  name,
+  year,
+  kind,
+}: {
+  slug: string
+  name: string
+  year: number
+  kind: StatsKind
+}) {
+  return (
+    <>
+      <AppLink
+        className={formButtonClass({ variant: 'link' })}
+        href={publicYearInReviewPath(slug, year, kind)}
+      >
+        Ver como aparece no Perfil
+      </AppLink>
+      <YearInReviewShare
+        href={publicYearInReviewImagePath(slug, year, 'story')}
+        fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
+        title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
+      />
+    </>
+  )
+}
+
 export function YearInReviewScreen({
   slug,
   own,
@@ -2290,14 +2270,17 @@ export function YearInReviewScreen({
     <Screen
       title={YEAR_IN_REVIEW.title(own, name, year)}
       lead={YEAR_IN_REVIEW.lead(own, name, year)}
-      back={{ href: statsPath(slug, null, kind), label: YEAR_IN_REVIEW.back }}
+      back={{
+        href: statsPath(slug, year, kind) + '#retrospectiva-' + year,
+        label: YEAR_IN_REVIEW.back,
+      }}
     >
       {page === null ? (
         <Alert>{YEAR_IN_REVIEW.unavailable}</Alert>
       ) : 'soon' in page ? (
         <ReviewSoon
           text={YEAR_IN_REVIEW.soon(own, name, year)}
-          statsHref={statsPath(slug, year, kind)}
+          statsHref={statsPath(slug, year, kind) + '#retrospectiva-' + year}
         />
       ) : (
         <ReviewBody
@@ -2314,11 +2297,7 @@ export function YearInReviewScreen({
           {/* Her own story's image to share, as on her Perfil (#1044):
               the Perfil's image, which she always sees. */}
           {own && (
-            <YearInReviewShare
-              href={publicYearInReviewImagePath(slug, year, 'story')}
-              fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
-              title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
-            />
+            <PersonalShare slug={slug} name={name} year={year} kind={kind} />
           )}
         </ReviewBody>
       )}
@@ -2764,30 +2743,35 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
           </ol>
         </div>
       )}
-      {shows.finished.length > 0 && (
-        <div className="flex flex-col gap-xs">
-          <p className="font-display text-meta-strong text-ink">
-            {copy.finished}
-          </p>
-          <ul className="flex flex-col gap-2xs text-body text-ink">
-            {shows.finished.map((show) => (
-              <li key={show.showId}>
-                <AppLink
-                  href={titlePath(show.showId, 'show')}
-                  className="wrap-anywhere underline"
-                >
-                  {show.title ?? STATS.shows.outsideCatalog}
-                </AppLink>
-                <span className="text-meta text-ink-2 tabular-nums">
-                  {' · '}
-                  {shortDate(show.date, Number(show.date.slice(0, 4)))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <FinishedChapter shows={shows} />
     </Chapter>
+  )
+}
+
+function FinishedChapter({ shows }: { shows: YearStory['shows'] }) {
+  if (!shows.finished.length) return null
+  return (
+    <div className="flex flex-col gap-xs">
+      <p className="font-display text-meta-strong text-ink">
+        {YEAR_IN_REVIEW.shows.finished}
+      </p>
+      <ul className="flex flex-col gap-2xs text-body text-ink">
+        {shows.finished.map((show) => (
+          <li key={show.showId}>
+            <AppLink
+              href={titlePath(show.showId, 'show')}
+              className="wrap-anywhere underline"
+            >
+              {show.title ?? STATS.shows.outsideCatalog}
+            </AppLink>
+            <span className="text-meta text-ink-2 tabular-nums">
+              {' · '}
+              {shortDate(show.date, Number(show.date.slice(0, 4)))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -2878,7 +2862,7 @@ export function PublicYearInReviewScreen({
   return (
     <ImportsFrame
       back={YEAR_IN_REVIEW.back}
-      backTo={publicStatsPath(handle, year, kind)}
+      backTo={publicStatsPath(handle, year, kind) + '#retrospectiva-' + year}
     >
       <PageHead
         title={YEAR_IN_REVIEW.title(false, name, year)}
@@ -3083,10 +3067,12 @@ const GROUP_YEAR_IN_REVIEW = {
 // address.
 
 export function GroupStatsScreen({
+  year,
   slugs,
   page,
   viewer,
 }: {
+  year: number | null
   /** The slugs asked, for the title when the engine cannot run. */
   slugs: readonly string[]
   /** Null when the engine cannot run here. */
@@ -3105,13 +3091,20 @@ export function GroupStatsScreen({
   return (
     <Screen
       title={GROUP_STATS.title(names)}
-      lead={GROUP_STATS.lead(names)}
+      lead={GROUP_STATS.lead(names) + (year === null ? '' : ' Ano: ' + year)}
       back={back}
       wide
     >
+      {page && <GroupYearTabs page={page} year={year} slugs={slugs} />}
       {page && (
         <ReviewYears
-          years={page.reviewYears}
+          years={
+            year === null
+              ? page.reviewYears
+              : slugs.includes(viewer ?? '')
+                ? [year]
+                : []
+          }
           pathOf={(year) => groupYearInReviewPath(slugs, year)}
         />
       )}
@@ -3131,6 +3124,29 @@ export function GroupStatsScreen({
         />
       )}
     </Screen>
+  )
+}
+
+function GroupYearTabs({
+  page,
+  year,
+  slugs,
+}: {
+  page: GroupStatsPage
+  year: number | null
+  slugs: readonly string[]
+}) {
+  const years = new Set([
+    ...page.reviewYears,
+    ...page.stats.chosen.map((item) => Number(item.date.slice(0, 4))),
+  ])
+  if (year !== null) years.add(year)
+  return (
+    <YearTabs
+      tabs={[null, ...[...years].sort((a, b) => b - a)]}
+      current={year}
+      pathOf={(period) => groupStatsPath(slugs, period)}
+    />
   )
 }
 
@@ -3193,25 +3209,25 @@ export function GroupStatsSections({
 /** The 10 most swapped films, each with who swapped it (#1428). */
 function MostSwapped({
   stats,
+  yearly = false,
   covers,
   name,
 }: {
-  stats: GroupStats
+  stats: Pick<GroupStats, 'mostSwapped'>
+  yearly?: boolean
   covers: GroupStatsPage['covers']
   name: (n: string) => string
 }) {
   if (stats.mostSwapped.length === 0) return null
+  const copy = yearly ? GROUP_YEAR_IN_REVIEW.swapped : GROUP_STATS.swapped
+  const films = yearly ? stats.mostSwapped : stats.mostSwapped.slice(0, 10)
   return (
-    <Panel
-      id="trocados"
-      title={GROUP_STATS.swapped.title}
-      lead={GROUP_STATS.swapped.lead}
-    >
+    <Panel id="trocados" title={copy.title} lead={copy.lead}>
       <BarList
-        caption={GROUP_STATS.swapped.caption}
-        items={stats.mostSwapped.slice(0, 10).map((s) => ({
+        caption={copy.caption}
+        items={films.map((s) => ({
           label: s.title ?? GROUP_STATS.chosen.untitled,
-          detail: GROUP_STATS.swapped.by(s.by.map((b) => name(b.name))),
+          detail: copy.by(s.by.map((b) => name(b.name))),
           value: s.count,
           poster: covers[s.film] ?? null,
         }))}
@@ -3456,6 +3472,8 @@ export function ReviewYears({
         {years.map((year) => (
           <li key={year}>
             <AppLink
+              id={'retrospectiva-' + year}
+              ref={focusReview}
               href={pathOf(year)}
               className="inline-flex min-h-11 items-center gap-1 text-control-s text-brand-ink underline-offset-4 hover:underline"
             >
@@ -3494,8 +3512,25 @@ function householdNameOf(
   return name ?? target.household
 }
 
-/** What the page holds under its head: why there is no review yet, or
- * the review. */
+/** Share just the address. Membership is checked again when it opens. */
+function HouseholdShare({ slug, year }: { slug: string; year: number }) {
+  const hydrated = useHydrated()
+  if (!hydrated) return null
+  return (
+    <div className="flex flex-col items-start gap-xs">
+      <ShareButton
+        url={window.location.origin + householdYearInReviewPath(slug, year)}
+        title={'Retrospectiva de ' + year}
+        text={'Retrospectiva de ' + year}
+        className={buttonClass({ variant: 'secondary' })}
+      />
+      <p className="text-meta text-ink-2">
+        Só quem tem acesso à Casa pode abrir o link.
+      </p>
+    </div>
+  )
+}
+
 function GroupReviewBody({
   page,
   members,
@@ -3547,14 +3582,21 @@ export function GroupYearInReviewScreen({
       back={{
         href:
           'household' in target
-            ? householdPath(target.household)
-            : groupStatsPath(slugs),
+            ? householdPath(target.household) +
+              '?ano=' +
+              year +
+              '#retrospectiva-' +
+              year
+            : groupStatsPath(slugs, year) + '#retrospectiva-' + year,
         label:
           household === null
             ? GROUP_YEAR_IN_REVIEW.backToGroup
             : GROUP_YEAR_IN_REVIEW.backToHousehold,
       }}
     >
+      {'household' in target && page && 'review' in page && (
+        <HouseholdShare slug={target.household} year={year} />
+      )}
       <GroupReviewBody
         page={page}
         members={members}
@@ -3618,25 +3660,7 @@ function Story({ review, covers, members }: StoryProps) {
         />
       )}
       <Bets bets={review.bets} members={members} />
-      {review.mostSwapped.length > 0 && (
-        <Panel
-          id="trocados"
-          title={GROUP_YEAR_IN_REVIEW.swapped.title}
-          lead={GROUP_YEAR_IN_REVIEW.swapped.lead}
-        >
-          <BarList
-            caption={GROUP_YEAR_IN_REVIEW.swapped.caption}
-            items={review.mostSwapped.map((s) => ({
-              label: s.title ?? GROUP_YEAR_IN_REVIEW.chosen.untitled,
-              detail: GROUP_YEAR_IN_REVIEW.swapped.by(
-                s.by.map((b) => name(b.name)),
-              ),
-              value: s.count,
-              poster: covers[s.film] ?? null,
-            }))}
-          />
-        </Panel>
-      )}
+      <MostSwapped stats={review} covers={covers} name={name} yearly />
     </div>
   )
 }

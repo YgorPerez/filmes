@@ -16,7 +16,7 @@ internal const val EDIT_SLOT = 8
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
-    "progresso", "perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas",
+    "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "resenhas", "estatisticas",
     "seguidores", "seguindo", "pessoas", "reacoes", "sessoes", "sessao",
 )
 
@@ -24,16 +24,16 @@ private val PERSONAL_READS = setOf(
  * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
     "editar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
-    "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-hoje", "sessao-pedir",
+    "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
 )
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
  * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas and the revision of a
  * Sessão she already shows (#2172). */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "como", "pag", "q", "alvo", "revisao")
+private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "retrospectiva", "como", "pag", "q", "alvo", "revisao")
 
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
-internal val SITE_PATHS = setOf("/meu-gosto/importar", "/casas", "/meu-gosto/dados")
+internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/casas", "/meu-gosto/dados")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device

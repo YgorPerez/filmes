@@ -1,3 +1,11 @@
+import { personalClient } from './personal.ts'
+import {
+  reviewOf,
+  householdStatsOf,
+  type ReviewTarget,
+  statsOf,
+} from './personal-stats.ts'
+import type { RequestGuide } from './request-guide'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, ServiceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
@@ -7,6 +15,8 @@ import type { PlaybackPreferences } from './settings'
 import {
   keepsFollowing,
   type SessionView,
+  type BillboardChange,
+  type RequestChange,
   type SharedVote,
   type SharedAction,
 } from './session-view.ts'
@@ -136,6 +146,23 @@ export function afterViewing<
   return { ...screen, film }
 }
 
+export type TasteChange =
+  | 'favorite'
+  | 'unfavorite'
+  | 'veto'
+  | 'unveto'
+  | 'clear'
+  | number
+export type TasteItem = {
+  target: string
+  vetoOnly?: boolean
+  title: string
+  favorite: boolean
+  veto?: string
+  rating?: number
+  derived?: boolean
+  editable?: boolean
+}
 type Request = (
   action:
     | 'administrar'
@@ -143,6 +170,8 @@ type Request = (
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
+    | 'sessao-contar'
+    | 'sessao-editar'
     | 'sessao-votar'
     | 'hoje'
     | 'assistida'
@@ -153,13 +182,19 @@ type Request = (
     | 'perfis'
     | 'ultimo'
     | 'prateleiras'
+    | 'amigos'
+    | 'estatisticas'
+    | 'desmarcar-episodio'
     | 'perfil'
     | 'lista'
+    | 'lista-criar'
+    | 'lista-salvar'
     | 'codigo'
     | 'token'
     | 'downloads'
     | 'download'
     | 'download-options'
+    | 'gosto'
     | 'titulo'
     | 'acao',
   body?: Record<string, unknown>,
@@ -468,16 +503,105 @@ export function finderClient(request: Request) {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
     },
-    /** Her Perfil and Histórico on the Casa's TV, as her followers see them (#2155). */
-    async socialProfile(person: string) {
-      const page = (await request('perfil', { person })) as TvProfile
+    friends(person: string) {
+      return personalClient((_, body) => request('amigos', { ...body, person }))
+    },
+    async socialReview(this: void, person: string, target: ReviewTarget) {
+      return reviewOf(
+        await request('estatisticas', {
+          person,
+          people: ['person' in target ? target.person : person],
+          year: target.year,
+          review: true,
+          ...('household' in target && { household: target.household }),
+        }),
+        target,
+      )
+    },
+    async socialHouseholdStats(
+      this: void,
+      person: string,
+      household: string,
+      year: number | null,
+    ) {
+      return householdStatsOf(
+        await request('estatisticas', {
+          person,
+          people: [person],
+          household,
+          year,
+        }),
+        household,
+        year,
+      )
+    },
+    async socialStats(
+      this: void,
+      person: string,
+      year: number | null,
+      people?: string[],
+    ) {
+      return statsOf(
+        await request('estatisticas', {
+          person,
+          people: people ?? [person],
+          year,
+        }),
+      )
+    },
+    /** Her Perfil and Histórico on the Casa's TV, in the public preview or her own view. */
+    async removeEpisode(person: string, episode: string) {
+      const result = (await request('desmarcar-episodio', {
+        person,
+        episode,
+      })) as { ok: boolean }
+      if (!result?.ok) throw new Error('Episode correction failed')
+    },
+    async socialProfile(person: string, personal = false) {
+      const page = (await request('perfil', {
+        person,
+        ...(personal && { personal }),
+      })) as TvProfile
       if (!page?.profile?.profile || !Array.isArray(page.history?.items))
         throw new Error('Invalid profile response')
       return page
     },
-    /** One of her public Listas on the Casa's TV (#2155). */
-    async socialList(person: string, id: string) {
-      const page = (await request('lista', { person, id })) as ListView
+    async createList(person: string, title: string) {
+      const result = (await request('lista-criar', { person, title })) as {
+        id: string
+      }
+      if (!result.id) throw new Error('Invalid list')
+      return result.id
+    },
+    async saveList(
+      person: string,
+      list: import('./social-views').SocialActions['lista-salvar'],
+    ) {
+      await request('lista-salvar', { person, list })
+    },
+    async sharedList(person: string, link: string) {
+      // Only extract the public path. The device always talks to its paired server.
+      const match = /\/u\/([\w.-]{1,64})\/lista\/([a-f0-9]{10})\/?$/.exec(
+        link.trim(),
+      )
+      if (!match) throw new Error('Invalid list link')
+      const page = (await request('lista', {
+        person,
+        owner: match[1],
+        id: match[2],
+        personal: true,
+      })) as ListView
+      if (!Array.isArray(page?.list?.items))
+        throw new Error('Invalid list response')
+      return page
+    },
+    /** One of her Listas in the same view as the page that opened it. */
+    async socialList(person: string, id: string, personal = false) {
+      const page = (await request('lista', {
+        person,
+        id,
+        ...(personal && { personal }),
+      })) as ListView
       if (!Array.isArray(page?.list?.items))
         throw new Error('Invalid list response')
       return page
@@ -488,7 +612,7 @@ export function finderClient(request: Request) {
         throw new Error('Invalid discovery response')
       return page
     },
-    async options(person: string, field: string, query: string) {
+    async options(this: void, person: string, field: string, query: string) {
       const { options } = (await request('explorar', {
         person,
         field,
@@ -496,7 +620,12 @@ export function finderClient(request: Request) {
       })) as { options: Option[] }
       return options
     },
-    async search(person: string, query: string, attendees?: string[]) {
+    async search(
+      this: void,
+      person: string,
+      query: string,
+      attendees?: string[],
+    ) {
       const { films } = (await request('buscar', {
         ...(attendees && { attendees }),
         person,
@@ -505,16 +634,22 @@ export function finderClient(request: Request) {
       if (!Array.isArray(films)) throw new Error('Invalid search response')
       return films
     },
-    async group(attendees: string[]): Promise<ShelfData> {
+    async guide(this: void) {
+      return (await request('sessao', { guide: true })) as RequestGuide
+    },
+    async group(attendees: string[], fields?: object): Promise<ShelfData> {
       const { films, session } = (await request('sessao', {
+        ...fields,
         attendees,
       })) as ShelfData
       return { title: 'Para você', films, ...(session && { session }) }
     },
-    /** The Casa's open Sessões, the latest first (#2156). */
+    /** Recent open and told Sessões of the Casa. */
     async sessions(this: void) {
-      const { sessions } = (await request('sessoes', {})) as {
-        sessions: { id: string; date: string }[]
+      const { sessions } = (await request('sessoes', {
+        includeTold: true,
+      })) as {
+        sessions: { id: string; date: string; told?: boolean; film?: string }[]
       }
       return sessions
     },
@@ -534,6 +669,15 @@ export function finderClient(request: Request) {
         ...(person && { person }),
       })) as SessionView | { same: true }
       return 'same' in read ? null : read
+    },
+    async tell(person: string, body: object) {
+      return request('sessao-contar', { ...body, person })
+    },
+    async editBillboard(
+      person: string,
+      change: BillboardChange | RequestChange,
+    ) {
+      await request('sessao-editar', { ...change, person })
     },
     /** A Voto for `person`, a Presente, the moment she taps it (#2172). */
     async vote(
@@ -566,6 +710,18 @@ export function finderClient(request: Request) {
         ratings[person] ? { person, rating: ratings[person] } : { person },
       )
       await request('assistida', { film, viewers })
+    },
+    async taste(
+      person: string,
+      change?: { target: string; action: TasteChange },
+    ) {
+      const view = (await request('gosto', { person, ...change })) as {
+        person: string
+        items: TasteItem[]
+      }
+      if (view.person !== person || !Array.isArray(view.items))
+        throw new Error('Invalid taste response')
+      return view.items
     },
     /** Her title page (#2153), the view model the web's `/filme` reads. */
     async title(person: string, film: string) {
@@ -677,6 +833,7 @@ export function finderClient(request: Request) {
 }
 
 export type PhonePlayback = {
+  completed?: boolean
   episodeId?: string
   film: string
   person: string
@@ -715,6 +872,31 @@ export function screenNavigation() {
     if (current === generation) await show()
   }
   return { begin, afterDownload }
+}
+
+// An unlock may finish after Back closed the prompt or the chooser changed.
+export function pinAttempt(person: string) {
+  const navigation = screenNavigation()
+  return {
+    cancel(this: void) {
+      navigation.begin()
+    },
+    async submit(
+      unlock: (person: string, pin: string) => Promise<void>,
+      pin: string,
+      done: () => void,
+      failed: () => void,
+    ) {
+      const current = navigation.begin()
+      try {
+        await unlock(person, pin)
+      } catch {
+        if (current()) failed()
+        return
+      }
+      if (current()) done()
+    },
+  }
 }
 
 // Android can report Back, a state change and the deadline together.

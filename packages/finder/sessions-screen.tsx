@@ -1,5 +1,12 @@
 import { useCallback, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import type { Option } from './discovery'
+import {
+  requestGroups,
+  guideFields,
+  type Picks,
+  type RequestGroup,
+} from './request-guide'
+import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { askHint, sessionDay, type SessionAccess } from './session-access'
@@ -14,18 +21,18 @@ import {
 
 // The Sessões on the phone and the TV (#2172, map #2146): the open ones,
 // any of which opens, and Pedir filme, as the web's Sessões and its
-// Recomendar já: who is watching and, on a phone with her Conta, her words.
-// The steps of the web's Pedir filme stay on the site.
+// Recomendar já or Ajustar pedido with the same draft.
 
 /** A profile she may pick as a Presente. */
 type Pick = { person: string; name: string }
 
 export type SessionsScreenProps = {
+  enter: () => void
   tv: boolean
   access: SessionAccess
   /** The Casa's profiles, for Pedir filme. */
   profiles: Pick[]
-  /** Checked at first: the profile chosen here. */
+  viewers: string[]
   chosen: string
   back: () => void
   open: (id: string) => void
@@ -35,9 +42,12 @@ export function SessionsScreen(props: SessionsScreenProps) {
   const { tv, access, back, open } = props
   const list = useRead(useCallback(() => access.sessions(), [access]))
   return (
-    <ScrollView contentContainerStyle={{ padding: tv ? 28 : 18, gap: 16 }}>
+    <ScrollView contentContainerClassName={tv ? 'p-7 gap-4' : 'p-[18px] gap-4'}>
       {backChoice(back, 'Voltar às Prateleiras')}
       <Heading>Sessões</Heading>
+      <Choice onPress={props.enter}>
+        <Text className={label}>Entrar com código de Sessão</Text>
+      </Choice>
       {list.value === 'busy' ? (
         <Busy />
       ) : list.value === 'failed' || list.value === 'missing' ? (
@@ -51,7 +61,10 @@ export function SessionsScreen(props: SessionsScreenProps) {
             preferred={index === 0}
             onPress={() => open(session.id)}
           >
-            <Text className={label}>{sessionDay(session)}</Text>
+            <Text className={label}>
+              {sessionDay(session)}
+              {session.told ? ' • Contada' : ''}
+            </Text>
           </Choice>
         ))
       )}
@@ -60,34 +73,48 @@ export function SessionsScreen(props: SessionsScreenProps) {
   )
 }
 
-/** Pedir filme: who is watching and, with her Conta on a phone, what they
- * want; Recomendar opens the Sessão. */
-function AskFilm({ tv, access, profiles, chosen, open }: SessionsScreenProps) {
-  const [attendees, setAttendees] = useState([chosen])
+function AskFilm({
+  viewers,
+  access,
+  profiles,
+  chosen,
+  open,
+}: SessionsScreenProps) {
+  const [attendees, setAttendees] = useState(() =>
+    viewers.filter((id) => profiles.some((p) => p.person === id)),
+  )
+  const [editing, edit] = useState(false)
+  const [picks, setPicks] = useState<Picks>({})
+  const people = profiles
+    .filter((p) => attendees.includes(p.person))
+    .map((p) => ({ value: p.person, label: p.name }))
   const [words, setWords] = useState('')
   const [asking, setAsking] = useState(false)
   const [failed, fail] = useState(false)
   const hint = askHint(attendees, access.personal)
-  const toggle = (person: string) =>
+  const toggle = (person: string) => {
+    if (picks.regra?.[0]?.value === 'de:' + person)
+      setPicks({ ...picks, regra: [] })
     setAttendees(
       attendees.includes(person)
         ? attendees.filter((p) => p !== person)
         : [...attendees, person],
     )
+  }
   const ask = () => {
     if (asking || hint) return
     setAsking(true)
     fail(false)
-    access.ask(attendees, words).then(open, () => {
+    access.ask(attendees, words, guideFields(picks)).then(open, () => {
       fail(true)
       setAsking(false)
     })
   }
   return (
-    <View style={{ gap: 10 }}>
+    <View className="gap-2.5">
       <Heading>Pedir filme</Heading>
       <Text className={label}>Quem vai ver?</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         {profiles.map((profile) => {
           const selected = attendees.includes(profile.person)
           return (
@@ -104,19 +131,210 @@ function AskFilm({ tv, access, profiles, chosen, open }: SessionsScreenProps) {
           )
         })}
       </View>
-      {access.personal && !tv && (
-        <Field
-          title="O que vocês querem ver? (opcional)"
-          value={words}
-          change={setWords}
-          limit={400}
+
+      <Field
+        title="O que vocês querem ver? (opcional)"
+        value={words}
+        change={setWords}
+        limit={400}
+      />
+      <Text className={body}>
+        {[
+          ...people.map((p) => p.label),
+          words,
+          ...Object.entries(picks).flatMap(([key, items]) =>
+            items.map((item) => item.summary ?? key + ' · ' + item.label),
+          ),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </Text>
+      <Choice onPress={() => edit(true)}>
+        <Text className={label}>Ajustar pedido</Text>
+      </Choice>
+      {editing && (
+        <Guide
+          access={access}
+          chosen={chosen}
+          people={people}
+          picks={picks}
+          change={setPicks}
+          close={() => edit(false)}
         />
       )}
       {hint && <Text className={body}>{hint}</Text>}
       <Choice primary onPress={ask}>
-        <Text className={label}>{asking ? 'Recomendando…' : 'Recomendar'}</Text>
+        <Text className={label}>
+          {asking ? 'Recomendando…' : 'Recomendar já'}
+        </Text>
       </Choice>
       {failed && <Failed>Não deu para pedir o filme. Tente de novo.</Failed>}
     </View>
+  )
+}
+
+type GuideProps = {
+  editing?: boolean
+  access: SessionAccess
+  chosen: string
+  people: Option[]
+  picks: Picks
+  change: (next: Picks) => void
+  close: () => void
+}
+export function Guide(props: GuideProps) {
+  const { access, people, picks, close } = props
+  const menu = useRead(access.guide)
+  const [selected, select] = useState<RequestGroup | null>(null)
+  const back = () => (selected ? select(null) : close())
+  return (
+    <Modal onRequestClose={back}>
+      <ScrollView
+        key={selected?.key ?? 'menu'}
+        className="bg-sunken"
+        contentContainerClassName="p-6 gap-3"
+      >
+        <Choice preferred onPress={back}>
+          <Text className={label}>
+            {selected ? 'Voltar ao pedido' : 'Ver resumo'}
+          </Text>
+        </Choice>
+        <Heading>{selected?.title ?? 'Ajustar pedido'}</Heading>
+        {selected ? (
+          <GuideChoices {...props} group={selected} />
+        ) : menu.value === 'busy' ? (
+          <Busy />
+        ) : typeof menu.value === 'string' ? (
+          <Choice onPress={menu.reload}>
+            <Text className={label}>
+              Não deu para ler as opções. Tentar de novo
+            </Text>
+          </Choice>
+        ) : (
+          requestGroups(menu.value, people)
+            .filter((g) => !props.editing || !['regra', 'tipo'].includes(g.key))
+            .map((g) => {
+              const values = [
+                ...(picks[g.key] ?? []),
+                ...(picks[g.exclude ?? ''] ?? []).map((item) => ({
+                  ...item,
+                  label: 'Sem ' + item.label,
+                })),
+              ]
+              return (
+                <Choice
+                  key={g.key}
+                  selected={values.length > 0}
+                  onPress={() => select(g)}
+                >
+                  <Text className={label}>
+                    {[g.title, ...values.map((v) => v.label)].join(' · ')}
+                  </Text>
+                </Choice>
+              )
+            })
+        )}
+        {backChoice(back)}
+      </ScrollView>
+    </Modal>
+  )
+}
+
+function GuideChoices({
+  access,
+  chosen,
+  picks,
+  change,
+  group: g,
+}: GuideProps & { group: RequestGroup }) {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<Option[]>([])
+  const [failed, fail] = useState(false)
+  const selected = picks[g.key] ?? []
+  const excluded = picks[g.exclude ?? ''] ?? []
+  const search = async () => {
+    fail(false)
+    try {
+      const found =
+        g.lookup === 'parecido'
+          ? (await access.search(chosen, query)).map((film) => ({
+              value: film.id,
+              label: film.title,
+            }))
+          : await access.lookup(chosen, g.lookup!, query)
+      setResults(found)
+      fail(!found.length)
+    } catch {
+      fail(true)
+    }
+  }
+  const items = new Map(
+    [...g.options, ...selected, ...excluded, ...results].map((item) => [
+      item.value,
+      item,
+    ]),
+  )
+  return (
+    <>
+      {g.exclude && (
+        <Text className={body}>
+          Selecione uma vez para incluir, duas para excluir e três para limpar.
+        </Text>
+      )}
+      {g.input && (
+        <Field
+          title={g.title}
+          limit={200}
+          value={selected[0]?.value ?? ''}
+          change={(value) =>
+            change({
+              ...picks,
+              [g.key]: value
+                ? [{ value, label: value, summary: g.title + ' · ' + value }]
+                : [],
+            })
+          }
+        />
+      )}
+      {g.lookup && (
+        <>
+          <Field title="Buscar" value={query} change={setQuery} limit={80} />
+          <Choice onPress={() => void search()}>
+            <Text className={label}>Buscar</Text>
+          </Choice>
+          {failed && <Failed>Sem resultados. Tente de novo.</Failed>}
+        </>
+      )}
+      {Array.from(items.values()).map((item) => {
+        const matches = (o: Option) => o.value === item.value
+        const on = selected.some(matches)
+        const off = excluded.some(matches)
+        const flip = () => {
+          const next = {
+            ...picks,
+            [g.key]:
+              on || off
+                ? selected.filter((o) => !matches(o))
+                : [
+                    ...(g.multiple ? selected : []),
+                    { ...item, summary: g.title + ' · ' + item.label },
+                  ],
+          }
+          if (g.exclude)
+            next[g.exclude] = on
+              ? [...excluded, { ...item, summary: 'Sem ' + item.label }]
+              : excluded.filter((o) => !matches(o))
+          change(next)
+        }
+        return (
+          <Choice key={item.value} selected={on} excluded={off} onPress={flip}>
+            <Text className={label}>
+              {on ? '✓ ' : off ? 'Sem ' : ''}
+              {item.label}
+            </Text>
+          </Choice>
+        )
+      })}
+    </>
   )
 }

@@ -101,6 +101,10 @@ void test('Home from a search result keeps the group and chooser but leaves both
   const detail = { ...session, film: 'y', search: { query: 'yy' } }
   const home = returnToShelf(detail)
   assert.deepEqual(home, { ...session, film: undefined, search: undefined })
+  assert.deepEqual(
+    returnToShelf({ ...detail, fromSession: { id: 'old' } }),
+    home,
+  )
   assert.deepEqual(returnToShelf(home), home)
   assert.equal(detail.film, 'y')
 })

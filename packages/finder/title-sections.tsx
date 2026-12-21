@@ -192,6 +192,11 @@ export function TitleSections({
         )}
       {page && (
         <>
+          {page.you?.derived && (
+            <Text className={quiet}>
+              Nota calculada pelos episódios · {page.you.rating}/10
+            </Text>
+          )}
           <About page={page} />
           {page.you?.predicted && (
             <Text className={quiet}>{page.you.predicted.caption}</Text>
@@ -224,16 +229,7 @@ export function TitleSections({
             <Why you={page.you} television={television} />
           )}
           {section === 'cast' && <Cast page={page} television={television} />}
-          {section === 'ficha' && page.about.ficha && (
-            <Section title={TITLE_PAGE.ficha}>
-              {page.about.ficha.map((row) => (
-                <Text key={row.label} className={text}>
-                  <Text className="font-strong text-fg-2">{row.label}: </Text>
-                  {row.value}
-                </Text>
-              ))}
-            </Section>
-          )}
+          {section === 'ficha' && <Ficha page={page} />}
         </>
       )}
     </>
@@ -610,6 +606,38 @@ function About({ page }: { page: TitlePage }) {
   )
   if (!facts.length) return null
   return <Text className={quiet}>{facts.join(' · ')}</Text>
+}
+
+function Ficha({ page }: { page: TitlePage }) {
+  return page.about.ficha ? (
+    <Section title={TITLE_PAGE.ficha}>
+      {page.about.ficha.map((row) => (
+        <Text key={row.label} className={text}>
+          <Text className="font-strong text-fg-2">{row.label}: </Text>
+          {row.value}
+        </Text>
+      ))}
+    </Section>
+  ) : null
+}
+
+/** The catalog sections only, without a profile lookup or personal actions. */
+export function GroupDetails({
+  page,
+  television,
+}: {
+  page: Pick<TitlePage, 'id' | 'about' | 'watch'>
+  television: boolean
+}) {
+  return (
+    <>
+      <About page={page} />
+      {page.watch && <Watch page={page} television={television} />}
+      <Cast page={page} television={television} />
+      <Ficha page={page} />
+      {!television && <Links page={page} />}
+    </>
+  )
 }
 
 export function RatingScale({

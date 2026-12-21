@@ -1,0 +1,428 @@
+import { useState, useEffect, useRef } from 'react'
+import {
+  Alert,
+  Linking,
+  Modal,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native'
+import { theme } from './theme'
+import { PageSkeleton } from './page-skeleton'
+import { Choice, label } from './access'
+import { body, heading, alert } from './cinema'
+import {
+  personalLinkHint,
+  guestSession,
+  readInvitation,
+  invitationStep,
+  type InvitationStep,
+  type Invitation,
+  type GuestAnswer,
+  type GuestResponse,
+} from './invitation'
+import { CardVote, Practice } from './session-screen'
+import { sharedQuestion } from './session-view'
+
+export function useInvitation() {
+  const [start, set] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    const launch = ({ url }: { url: string }) => {
+      const path = readInvitation(url)
+      if (active && path) set(path)
+    }
+    const subscription = Linking.addEventListener('url', launch)
+    void Linking.getInitialURL().then((url) => {
+      if (url) launch({ url })
+    })
+    return () => {
+      active = false
+      subscription.remove()
+    }
+  }, [])
+  return { start, enter: () => set(''), exit: () => set(null) }
+}
+type Props = {
+  initial: string
+  origin: string
+  send: (data: object) => Promise<GuestResponse>
+  tv: boolean
+  posterWidth: number
+  exit: () => void
+}
+function useGuest({ send, initial, exit }: Props) {
+  const [view, show] = useState<Invitation>()
+  const [error, warn] = useState('')
+  const [expired, end] = useState(false)
+  const [busy, wait] = useState(!!initial)
+  const [session] = useState(() =>
+    guestSession(send, (response) => {
+      wait(false)
+      if ('view' in response) {
+        show(response.view)
+        warn('')
+        return
+      }
+      warn(response.error)
+      if (response.expired) {
+        end(true)
+        show(undefined)
+      }
+    }),
+  )
+  useEffect(() => {
+    if (initial) void session.post({ path: initial })
+    return () => session.exit()
+  }, [initial, session])
+  const post = (data: object) => {
+    if (!busy) {
+      wait(true)
+      void session.post(data)
+    }
+  }
+  return {
+    view,
+    busy,
+    error,
+    expired,
+    post,
+    close: () => {
+      session.exit()
+      exit()
+    },
+  }
+}
+type Page = Pick<Props, 'posterWidth' | 'tv'> & {
+  view: Invitation
+  post: (data: object) => void
+  go: (step: InvitationStep) => void
+}
+const button = (name: string, press: () => void, key = name) => (
+  <Choice key={key} onPress={press}>
+    <Text className={label}>{name}</Text>
+  </Choice>
+)
+
+export function InvitationScreen(props: Props) {
+  const { view, post, busy, expired, error, close } = useGuest(props)
+  const scroll = useRef<ScrollView>(null)
+  const go = (step: InvitationStep) => {
+    if (view) post({ path: invitationStep(view.path, step) })
+  }
+  const back = () => (view?.step ? go('') : close())
+  const browser = () =>
+    void Linking.openURL(props.origin + (view?.path || props.initial)).then(
+      close,
+      () => Alert.alert('Não foi possível abrir o navegador.'),
+    )
+  useEffect(() => {
+    if (view) scroll.current?.scrollTo({ y: 0, animated: false })
+  }, [view])
+  return (
+    <Modal visible onRequestClose={back}>
+      <ScrollView
+        ref={scroll}
+        className="bg-sunken"
+        contentContainerClassName="p-7 gap-3.5"
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text className={heading}>
+          {view?.selected || 'Entrar pelo convite'}
+        </Text>
+        {error && (
+          <Text className={alert} accessibilityRole="alert">
+            {error}
+          </Text>
+        )}
+        {busy && !view && (
+          <PageSkeleton shape="list" poster={props.posterWidth} />
+        )}
+        {busy && !!view && <Text className={body}>Aguarde…</Text>}
+        {view ? (
+          <Step
+            key={view.step + view.selected + view.version}
+            view={view}
+            go={go}
+            post={post}
+            tv={props.tv}
+            posterWidth={props.posterWidth}
+          />
+        ) : (
+          !busy && !expired && <Entry initial={props.initial} post={post} />
+        )}
+        {!!view?.step && button('Voltar aos meus filmes', () => go(''))}
+        {!expired &&
+          (view || props.initial) &&
+          button('Continuar no navegador', browser)}
+        {button('Sair do convite', close)}
+      </ScrollView>
+    </Modal>
+  )
+}
+
+function Field({
+  placeholder,
+  action,
+  submit,
+}: {
+  placeholder: string
+  action: string
+  submit: (text: string) => void
+}) {
+  const [value, set] = useState('')
+  return (
+    <View className="gap-2">
+      <TextInput
+        accessibilityLabel={placeholder}
+        placeholder={placeholder}
+        value={value}
+        onChangeText={set}
+        className={body + ' p-3 border border-line-strong'}
+        placeholderTextColor={theme.color.fg2}
+        onSubmitEditing={() => submit(value.trim())}
+      />
+      {button(action, () => submit(value.trim()))}
+    </View>
+  )
+}
+function Entry({ initial, post }: Pick<Props, 'initial'> & Pick<Page, 'post'>) {
+  if (initial) return button('Tentar de novo', () => post({ path: initial }))
+  return (
+    <>
+      <Text className={body}>
+        Use o código do Cartaz para entrar só nesta Sessão, sem Conta.
+      </Text>
+      <Field
+        placeholder="Código de seis caracteres"
+        action="Entrar"
+        submit={(code) => post({ code })}
+      />
+    </>
+  )
+}
+
+function Step(page: Page) {
+  const { view, post } = page
+  if (view.rating != null)
+    return <Text className={heading}>Anotado: {view.rating} de 10</Text>
+  if (!view.selected)
+    return (
+      <>
+        <Text className={body}>Quem é você?</Text>
+        {view.names.map(({ person, name }) =>
+          button(
+            name,
+            () => post({ path: invitationStep(view.path, view.step, person) }),
+            person,
+          ),
+        )}
+        <Field
+          placeholder="Seu nome"
+          action="Não estou na lista • entrar"
+          submit={(name) => post({ action: 'join', name })}
+        />
+      </>
+    )
+  if (view.step === '/votar' && !view.confirmed) return <Round {...page} />
+  if (view.questions) return <Questions {...page} />
+  if (view.step === '/indicar') return <Nominate {...page} />
+  if (view.step === '/importar' && view.guest)
+    return <ImportTaste post={post} go={page.go} />
+  return <Films {...page} />
+}
+function Films({ view, go, post }: Page) {
+  const [telling, tell] = useState(false)
+  const voted = view.films.some((f) => f.mine)
+  return (
+    <>
+      {view.confirmed ? (
+        <>
+          <Text className={heading}>Hoje é este • {view.confirmed}</Text>
+          {view.rating === undefined ? (
+            <Text className={body}>{personalLinkHint}</Text>
+          ) : !telling ? (
+            button('Contar como foi', () => tell(true))
+          ) : (
+            <>
+              <Text className={body}>{view.selected}, qual é a sua nota?</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((rating) =>
+                  button(String(rating), () =>
+                    post({ action: 'tell', film: view.film, rating }),
+                  ),
+                )}
+              </View>
+              {button('Agora não', () => tell(false))}
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {button('Votar', () => go('/votar'))}
+          {voted &&
+            button('Mudar meus votos', () =>
+              post({ path: invitationStep(view.path, '/votar') + '&mudar=1' }),
+            )}
+          {button('Indicar um filme', () => go('/indicar'))}
+        </>
+      )}
+      {view.rating === undefined &&
+        button('Responder perguntas', () => go('/perguntas'))}
+      {view.guest && button('Trazer minhas notas', () => go('/importar'))}
+      {view.films.map((f) => (
+        <Text className={body} key={f.id}>
+          {f.position}. {f.title}
+          {f.mine === 'yes' ? ' • Sim' : f.mine === 'no' ? ' • Não' : ''}
+        </Text>
+      ))}
+    </>
+  )
+}
+function ImportTaste({ post, go }: Pick<Page, 'post' | 'go'>) {
+  return (
+    <>
+      <Text className={body}>Importar minhas notas para esta Sessão</Text>
+      <Field
+        placeholder="Usuário do Letterboxd"
+        action="Trazer do Letterboxd"
+        submit={(user) => post({ action: 'taste', source: 'rss', user })}
+      />
+      <Field
+        placeholder="Usuário do Trakt"
+        action="Trazer do Trakt"
+        submit={(user) => post({ action: 'taste', source: 'trakt', user })}
+      />
+      <Text className={body}>
+        Para enviar um arquivo ou marcar sagas, continue no navegador.
+      </Text>
+      {button('Pular e ir às perguntas', () => go('/perguntas'))}
+    </>
+  )
+}
+function Nominate({ view, post }: Page) {
+  return (
+    <>
+      <Field
+        placeholder="Título do filme"
+        action="Buscar"
+        submit={(title) =>
+          post({
+            path:
+              invitationStep(view.path, '/indicar') +
+              '&buscar=' +
+              encodeURIComponent(title),
+          })
+        }
+      />
+      {view.results?.length === 0 && (
+        <Text className={body}>Nenhum filme encontrado.</Text>
+      )}
+      {view.results?.map((f) =>
+        button(
+          'Indicar ' + f.title,
+          () => post({ action: 'nominate', film: f.id }),
+          f.id,
+        ),
+      )}
+    </>
+  )
+}
+function Questions({ view, post, go }: Page) {
+  const [groups, set] = useState<string[]>([])
+  const { pair, answered, total, groups: picks } = view.questions!
+  if (picks)
+    return (
+      <>
+        <Text className={body}>
+          Quais grupos combinam com você? Escolha até {picks.max}.
+        </Text>
+        {picks.choices.map(({ id, name, labels }) => {
+          const checked = groups.includes(id)
+          return button(
+            (checked ? '✓ ' : '') + name + ' • ' + labels.join(', '),
+            () => {
+              if (checked) set(groups.filter((g) => g !== id))
+              else if (groups.length < picks.max) set([...groups, id])
+            },
+            id,
+          )
+        })}
+        {button(groups.length ? 'Enviar escolhas' : 'Nenhum', () =>
+          post({ action: 'groups', groups }),
+        )}
+      </>
+    )
+  if (!pair) return button('Concluído • ver meus filmes', () => go(''))
+  const choose = (choice: string) =>
+    post({ action: 'answer', first: pair[0]!.id, second: pair[1]!.id, choice })
+  return (
+    <>
+      <Text className={body}>
+        {answered + 1} de {total} • Qual você prefere?
+      </Text>
+      {pair.map((f) => button(f.title, () => choose(f.id), f.id))}
+      {button('Pular', () => choose(''))}
+    </>
+  )
+}
+
+function Round({ view, post, tv, posterWidth, go }: Page) {
+  const [answers, set] = useState<GuestAnswer[]>([])
+  const [stage, ask] = useState<'vote' | 'reaction' | 'rewatch'>('vote')
+  const card = view.films[answers.length]
+  if (!view.films.length)
+    return button('Votos enviados • ver meus filmes', () => go(''))
+  if (view.tutorial)
+    return (
+      <Practice
+        tv={tv}
+        posterWidth={posterWidth}
+        close={() => post({ action: 'practice' })}
+      />
+    )
+  if (!card)
+    return (
+      <>
+        {button('Enviar meus votos', () =>
+          post({ action: 'vote', answers, version: view.version }),
+        )}
+        {button('Revisar desde o início', () => set([]))}
+      </>
+    )
+  return (
+    <>
+      <Text className={body}>
+        {answers.length + 1} de {view.films.length} •{' '}
+        {stage === 'vote' ? 'Quer ver hoje?' : sharedQuestion(stage)}
+      </Text>
+      <CardVote
+        key={card.id}
+        card={{
+          id: card.id,
+          title: card.title,
+          number: card.position,
+          poster: card.card?.poster ?? undefined,
+          year: card.card?.year ?? undefined,
+        }}
+        shared={{
+          tv,
+          posterWidth,
+          stage: stage === 'reaction' ? 'proposal' : stage,
+          ask,
+        }}
+        vote={async (film, vote) => {
+          set([...answers, { film, vote }])
+          ask('vote')
+        }}
+      />
+      {stage !== 'vote' && button('Cancelar reação', () => ask('vote'))}
+      {answers.length > 0 &&
+        button('Voltar um filme', () => {
+          ask('vote')
+          set(answers.slice(0, -1))
+        })}
+    </>
+  )
+}

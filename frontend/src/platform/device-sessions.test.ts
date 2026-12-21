@@ -13,13 +13,27 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { pairedDevice, tvCasa, tvOrigin } from '../../test/finder'
+import {
+  protectedPair,
+  pairedDevice,
+  tvCasa,
+  tvOrigin,
+} from '../../test/finder'
 
 // The Sessões of a Casa on its TV and phone (#2156): the device reads the
 // Sessão's view model, the one the web's Cartaz reads, as the Casa.
 
 async function casaSessions(fixture: Fixture) {
   const device = await pairedDevice(fixture)
+  sessionAuth()
+  const call = async (action: string, body: object) =>
+    device.api(action, device.deviceToken, body)
+  const read = async (body: object) =>
+    (await (await call('sessao-ler', body)).json()) as SessionView
+  return { ...device, call, read }
+}
+
+function sessionAuth() {
   // Its own folder: the auth pool keeps the file open, which Windows
   // will not delete with the fixture.
   const auth = mkdtempSync(join(tmpdir(), 'filmes-auth-'))
@@ -33,12 +47,38 @@ async function casaSessions(fixture: Fixture) {
       // Still open on Windows: the system's temp cleanup takes it.
     }
   })
-  const call = async (action: string, body: object) =>
-    device.api(action, device.deviceToken, body)
-  const read = async (body: object) =>
-    (await (await call('sessao-ler', body)).json()) as SessionView
-  return { ...device, call, read }
 }
+
+test('the paired phone needs the second profile PIN for session reads and feedback (#2335)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  sessionAuth()
+  const unlocked = await complete('0456')
+  const opened = await api('sessao', unlocked, { attendees: ['bruno', 'iara'] })
+  expect(opened.status).toBe(200)
+  const { session, films } = (await opened.json()) as {
+    session: string
+    films: { id: string }[]
+  }
+  const film = films[0]!.id
+  expect((await api('hoje', unlocked, { session, film })).status).toBe(200)
+  const body = { session, person: 'iara' }
+  expect((await api('sessao-ler', partial, body)).ok).toBe(false)
+  expect((await api('sessao-contar', partial, body)).ok).toBe(false)
+  const answer = { ...body, film, rating: 9 }
+  expect((await api('sessao-contar', partial, answer)).ok).toBe(false)
+  expect(
+    await (await api('sessao-contar', unlocked, body)).json(),
+  ).toMatchObject({ rating: null })
+  expect((await api('sessao-contar', unlocked, answer)).status).toBe(200)
+  expect(
+    await (await api('sessao-contar', unlocked, body)).json(),
+  ).toMatchObject({ rating: 9 })
+  expect(
+    await (
+      await api('sessao-contar', unlocked, { session, person: 'bruno' })
+    ).json(),
+  ).toMatchObject({ rating: null })
+})
 
 test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, with no Evidence', async () => {
   const { call, read } = await casaSessions(useFixture())
@@ -62,6 +102,15 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card).not.toHaveProperty('predicted')
     expect(card).not.toHaveProperty('seen')
     expect(card).not.toHaveProperty('lines')
+    expect(card.groupTitle?.reasons).toContain(
+      'Passou pelas restrições da Sessão.',
+    )
+    expect(card.groupTitle?.reasons).toContainEqual(
+      expect.stringMatching(/\d{4} · /u),
+    )
+    expect(card.groupTitle?.about.imdbUrl).toContain(card.id)
+    expect(card.groupTitle).not.toHaveProperty('you')
+    expect(card.groupTitle).not.toHaveProperty('lines')
   }
   expect(view.invite?.code).toMatch(/^[A-Z2-9]{6}$/)
   expect(view.invite?.url).toContain('/participar?')
@@ -85,6 +134,32 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
   expect(after).not.toHaveProperty('invite')
   expect(after).not.toHaveProperty('canConfirm')
   expect(after).not.toHaveProperty('canShareVoting')
+  const tell = (person: string, extra: object = {}) =>
+    call('sessao-contar', { session, person, ...extra })
+  expect((await tell('teo', { film, rating: 8 })).status).toBe(400)
+  expect(
+    (
+      await tell('bruno', {
+        film,
+        rating: 8,
+        reports: [{ person: 'iara', level: 'liked' }],
+      })
+    ).status,
+  ).toBe(400)
+  expect((await read({ session })).open).toBe(true)
+  expect((await tell('iara', { film, rating: 8 })).status).toBe(200)
+  expect(
+    await (await call('sessoes', { includeTold: true })).json(),
+  ).toMatchObject({ sessions: [{ id: session, told: true }] })
+  expect(await (await tell('iara')).json()).toMatchObject({ film, rating: 8 })
+  expect(await (await tell('bruno')).json()).toMatchObject({
+    film,
+    rating: null,
+    reports: [],
+  })
+  expect((await tell('bruno', { film, rating: 6 })).status).toBe(200)
+  expect(await (await tell('iara')).json()).toMatchObject({ film, rating: 8 })
+  expect(await (await tell('bruno')).json()).toMatchObject({ film, rating: 6 })
 })
 
 test('Finder TV: a Sessão the web opened for the Casa is read, but not its to confirm; one outside the Casa is refused without unpairing', async () => {
@@ -100,6 +175,18 @@ test('Finder TV: a Sessão the web opened for the Casa is read, but not its to c
   )
   if (web.exitCode !== 0 || elsewhere.exitCode !== 0) throw new Error('open')
   const view = await read({ session: web.output.session.id, person: 'bruno' })
+  expect(view.editor).toBeUndefined()
+  expect(
+    (
+      await call('sessao-editar', {
+        session: view.id,
+        person: 'bruno',
+        version: 1,
+        moods: ['leve'],
+        marks: {},
+      })
+    ).status,
+  ).toBe(400)
   expect(view.canShareVoting).toBe(true)
   expect(
     (
@@ -225,6 +312,17 @@ test('Finder TV resumes a shared turn without repeating the handoff', async () =
     ).toBe(200)
   await act('iara', 'start')
   const before = await read({ ...profile, shared: true })
+  expect(before.editor).toBeUndefined()
+  expect(
+    (
+      await call('sessao-editar', {
+        ...profile,
+        version: 1,
+        moods: ['leve'],
+        marks: {},
+      })
+    ).status,
+  ).toBe(400)
   await fixture.ok(
     personRate({ person: 'iara', ratings: [{ film: first!, rating: 8 }] }),
   )
@@ -396,4 +494,96 @@ test('six voters resume two extras and confirm the lower-ranked match', async ()
     film: first,
     confirmed: true,
   })
+})
+
+test('Pedir filme reopens with the same visible request from words or the guide (#2357)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  expect(await (await call('sessao', { guide: true })).json()).toMatchObject({
+    moods: expect.arrayContaining(['leve']),
+    lists: { genres: expect.any(Array) },
+  })
+  const attendees = ['bruno', 'iara']
+  const ask = async (fields: object) => {
+    const response = await call('sessao', { attendees, ...fields })
+    expect(response.status).toBe(200)
+    const { session } = (await response.json()) as { session: string }
+    return read({ session })
+  }
+  const quick = await ask({ request: 'algo leve' })
+  const guided = await ask({ guide: { climas: ['leve'] } })
+  expect(guided.request).toContain('leve')
+  expect(quick.request).toBe(guided.request)
+  const refined = await ask({
+    request: 'algo leve',
+    guide: { quantos: ['1'], duracao: ['120'] },
+  })
+  expect(refined.cards).toHaveLength(1)
+  expect(refined.request).toContain('leve')
+  expect(
+    (await call('sessao', { attendees, guide: { duracao: ['-1'] } })).status,
+  ).toBe(400)
+  expect(
+    (await call('sessao', { attendees, guide: { casa: ['outra'] } })).status,
+  ).toBe(400)
+})
+
+test('Cartaz checks the opening TV and active Dono, without exposing private ratings (#2359)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const { session } = (await (
+    await call('sessao', { attendees: ['bruno', 'iara'] })
+  ).json()) as { session: string }
+  const before = await read({ session, person: 'bruno' })
+  expect(before.editor?.person).toBe('bruno')
+  expect((await read({ session, person: 'iara' })).editor).toBeUndefined()
+  const film = before.cards[0]!.id
+  const change = {
+    session,
+    version: before.editor!.version,
+    moods: ['leve'],
+    marks: { [film]: { swap: false, ratings: { iara: 7 } } },
+  }
+  const edit = (person: string, fields: object) =>
+    call('sessao-editar', { person, ...fields })
+  expect((await edit('iara', change)).status).toBe(400)
+  expect(
+    (
+      await edit('bruno', {
+        ...change,
+        marks: { [film]: { swap: true, ratings: { teo: 7 } } },
+      })
+    ).status,
+  ).toBe(400)
+  expect(await (await edit('bruno', change)).json()).toEqual({ ok: true })
+  const reopened = await read({ session })
+  expect(reopened.request).toContain('leve')
+  expect(reopened.cards.map((c) => c.id)).not.toContain(film)
+  expect(reopened.editor).toBeUndefined()
+  expect(reopened.cards.every((c) => !c.seen && !c.predicted)).toBe(true)
+})
+
+test('Editar pedido keeps the Casa roster and existing criteria while applying the guide and words (#2359)', async () => {
+  const { call, read } = await casaSessions(useFixture())
+  const attendees = ['bruno', 'iara']
+  const { session } = (await (
+    await call('sessao', { attendees, guide: { duracao: ['150'] } })
+  ).json()) as { session: string }
+  const profile = { session, person: 'bruno' }
+  const before = await read(profile)
+  const change = {
+    ...profile,
+    version: before.editor!.version,
+    request: 'algo leve',
+    guide: { quantos: ['1'] },
+  }
+  expect(
+    (await call('sessao-editar', { ...change, guide: { presentes: ['teo'] } }))
+      .status,
+  ).toBe(400)
+  expect((await call('sessao-editar', change)).status).toBe(200)
+  const after = await read(profile)
+  expect(after.members.map((m) => m.person)).toEqual(attendees)
+  expect(after.request).toContain('leve')
+  expect(after.request).toContain('2h30')
+  expect(after.cards).toHaveLength(1)
+  expect((await call('sessao-editar', change)).status).toBe(400)
 })

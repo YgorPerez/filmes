@@ -47,7 +47,27 @@ export type HistoryWatchView = WatchView & {
 }
 
 /** A page of a Histórico. */
+export type HistorySeries = {
+  show: string
+  title: string
+  rating: number | null
+  derived: boolean
+  seasons: readonly {
+    season: number | null
+    episodes: readonly {
+      episode: string
+      code: string | null
+      title: string
+      source: string
+      editable: boolean
+      date: string | null
+      rating: number | null
+    }[]
+  }[]
+}
+
 export type HistoryView = {
+  readonly series?: readonly HistorySeries[]
   readonly items: readonly HistoryWatchView[]
   /** How many watches the viewer sees in all. */
   readonly total: number
@@ -267,3 +287,38 @@ export type SocialAction = keyof SocialActions
 
 /** What an action answers: done (a new Lista's id when it made one), or the engine's refusal code. */
 export type SocialActionResult = { ok: true; id?: string } | { error: string }
+
+export function seriesLabel(item: HistorySeries) {
+  if (item.rating === null) return item.title
+  return (
+    item.title +
+    ' · ' +
+    (item.derived ? 'Nota derivada dos episódios' : 'Nota da série') +
+    ' ' +
+    String(item.rating).replace('.', ',') +
+    ' de 10'
+  )
+}
+export function seasonLabel(group: HistorySeries['seasons'][number]) {
+  const count = group.episodes.length
+  return (
+    (group.season === null ? 'Sem temporada' : 'Temporada ' + group.season) +
+    ' · ' +
+    count +
+    (count === 1 ? ' episódio visto' : ' episódios vistos')
+  )
+}
+export function episodeLabel(
+  item: HistorySeries['seasons'][number]['episodes'][number],
+) {
+  return [
+    item.code,
+    item.title,
+    item.date?.split('-').reverse().join('/') ?? 'Sem data',
+    item.rating !== null && 'Nota ' + item.rating + ' de 10',
+    item.source,
+    !item.editable && 'Somente leitura',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}

@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
-import { FilmPlayer } from './film-watch'
+import { FilmPlayer, AfterFilm } from './film-watch'
 
 afterEach(() => {
   cleanup()
@@ -61,6 +61,18 @@ it('names the failed episode and links to playback settings when no source match
     .setup()
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
   expect(resolve).toHaveBeenCalledTimes(2)
+})
+
+it('offers the chosen film without submitting and lets the viewer dismiss it', async () => {
+  const send = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', send)
+  const user = userEvent.setup()
+  render(<AfterFilm {...film} responseSession="evening" />)
+  const link = screen.getByRole('link', { name: 'Contar como foi' })
+  expect(link.getAttribute('href')).toBe('/sessoes/evening/contar')
+  await user.click(screen.getByRole('button', { name: 'Agora não' }))
+  expect(screen.queryByRole('link', { name: 'Contar como foi' })).toBeNull()
+  expect(send).not.toHaveBeenCalled()
 })
 
 const film = {

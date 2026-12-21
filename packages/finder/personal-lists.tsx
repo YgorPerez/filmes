@@ -1,15 +1,15 @@
 import { editResult, storageFailed } from './edit-feedback'
 import { listVersion, newList } from './edits'
-import { useCallback, useState } from 'react'
+import { CreateList, ListEditor } from './list-editor'
+import { useCallback } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
-import { listDetails, listSaveBody, listsWords, moveItem } from './personal'
+import { listDetails, listSaveBody, listsWords } from './personal'
 import {
   Busy,
   Cover,
   Failed,
-  Field,
   Heading,
   ReactLine,
   backChoice,
@@ -57,61 +57,31 @@ export function ListRows({
   )
 }
 
-/** "Nova Lista": the title, then the new Lista opens, private until she makes it public. */
-export function NewList({ nav }: { nav: SocialNav }) {
-  const [title, setTitle] = useState<string | null>(null)
-  async function create() {
-    try {
-      const made = await nav.account.edits(nav.me).save(newList(title ?? ''))
-      if (editResult(made) && made.listId) {
-        setTitle(null)
-        nav.go({ kind: 'list', id: made.listId, owner: nav.me })
-      }
-    } catch {
-      storageFailed()
-    }
-  }
-  if (title === null)
-    return (
-      <Choice onPress={() => setTitle('')}>
-        <Text className={label}>Nova Lista</Text>
-      </Choice>
-    )
+export function NewList({ nav, actor }: { nav: SocialNav; actor: string }) {
   return (
-    <View className="gap-2">
-      <Field title="Título" value={title} change={setTitle} limit={100} />
-      <Choice primary onPress={() => void create()}>
-        <Text className={label}>Criar Lista</Text>
-      </Choice>
-    </View>
+    <CreateList
+      actor={actor}
+      create={async (title) => {
+        const made = await nav.account.edits(nav.me).save(newList(title))
+        if (editResult(made) && made.listId)
+          nav.go({ kind: 'list', id: made.listId, owner: nav.me })
+      }}
+    />
   )
 }
 
-/** Her Lista's controls: who sees it, numbered, each film moved or taken out, and Excluir. Each change saves the
- * whole Lista, as the site's editor does. */
-function useListControls({
+function OwnerList({
   view,
   nav,
-  saved,
-  gone,
+  reload,
+  back,
 }: {
   view: ListView
   nav: SocialNav
-  saved: () => void
-  gone: () => void
+  reload: () => void
+  back: () => void
 }) {
-  const act = useAct(nav.account)
   const { list } = view
-  const save = async (change: Parameters<typeof listSaveBody>[1]) => {
-    try {
-      const result = await nav.account
-        .edits(nav.me)
-        .save({ version: listVersion(list), list: listSaveBody(list, change) })
-      if (editResult(result)) saved()
-    } catch {
-      storageFailed()
-    }
-  }
   const remove = () =>
     Alert.alert(`Excluir "${list.title}"?`, 'A Lista sai para sempre.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -127,65 +97,31 @@ function useListControls({
               version: listVersion(list),
             })
             .then((done) => {
-              if (editResult(done)) gone()
+              if (editResult(done)) back()
             }, storageFailed),
       },
     ])
-  const items = list.items.map(({ film, note }) => ({ film, note }))
-  return {
-    act,
-    bar: (
-      <View className="flex-row flex-wrap gap-2">
-        <Choice
-          selected={list.visibility === 'public'}
-          onPress={() =>
-            void save({
-              visibility: list.visibility === 'public' ? 'private' : 'public',
-            })
-          }
-        >
-          <Text className={label}>
-            {list.visibility === 'public' ? 'Pública' : 'Só eu (privada)'}
-          </Text>
-        </Choice>
-        <Choice
-          selected={list.ranked}
-          onPress={() => void save({ ranked: !list.ranked })}
-        >
-          <Text className={label}>Numerada</Text>
-        </Choice>
-        <Choice quiet onPress={remove}>
-          <Text className={label}>Excluir esta Lista</Text>
-        </Choice>
-      </View>
-    ),
-    item: (index: number) => (
-      <View className="flex-row flex-wrap gap-2">
-        <Choice
-          quiet
-          onPress={() => void save({ items: moveItem(items, index, -1) })}
-        >
-          <Text className={label}>Subir</Text>
-        </Choice>
-        <Choice
-          quiet
-          onPress={() => void save({ items: moveItem(items, index, 1) })}
-        >
-          <Text className={label}>Descer</Text>
-        </Choice>
-        <Choice
-          quiet
-          onPress={() =>
-            void save({ items: items.filter((_, at) => at !== index) })
-          }
-        >
-          <Text className={label}>Tirar</Text>
-        </Choice>
-      </View>
-    ),
-  }
-}
 
+  return (
+    <>
+      <ListEditor
+        origin={nav.account.origin}
+        view={view}
+        search={nav.account.listFilms}
+        save={async (body) => {
+          const result = await nav.account
+            .edits(nav.me)
+            .save({ version: listVersion(list), list: body })
+          if (!editResult(result)) throw new Error('Unconfirmed edit')
+          reload()
+        }}
+      />
+      <Choice quiet onPress={remove}>
+        <Text className={label}>Excluir esta Lista</Text>
+      </Choice>
+    </>
+  )
+}
 /** Another's Lista: "Copiar para mim", which opens her copy. */
 function CopyChoice({ view, nav }: { view: ListView; nav: SocialNav }) {
   const act = useAct(nav.account)
@@ -215,9 +151,7 @@ function OpenList({
   back: () => void
 }) {
   const { list } = view
-  const owner = view.viewer === 'owner'
-  const all = useListControls({ view, nav, saved: reload, gone: back })
-  const controls = owner ? all : null
+  const owner = view.viewer === 'owner' && list.owner === nav.me
   return (
     <>
       {backChoice(back)}
@@ -225,9 +159,10 @@ function OpenList({
       <Text className={body}>
         {owner ? listDetails(list) : `${view.name} · ${listDetails(list)}`}
       </Text>
-      {list.description && <Text className={body}>{list.description}</Text>}
-      {controls?.bar}
-      {controls?.act.failed && <Failed>{controls.act.failed}</Failed>}
+      {!owner && list.description && (
+        <Text className={body}>{list.description}</Text>
+      )}
+      {owner && <OwnerList view={view} nav={nav} back={back} reload={reload} />}
       {!owner && <CopyChoice view={view} nav={nav} />}
       {list.visibility === 'public' && (
         <ReactLine
@@ -238,26 +173,26 @@ function OpenList({
           comments={0}
         />
       )}
-      {list.items.length === 0 && (
+      {!owner && list.items.length === 0 && (
         <Text className={body}>Esta Lista ainda não tem filmes.</Text>
       )}
-      {list.items.map((item, index) => (
-        <View key={item.film} className={card}>
-          <Cover
-            film={item.film}
-            title={item.title}
-            poster={view.covers[item.film]}
-          />
-          <View className="flex-1 gap-1">
-            <Text className={label}>
-              {list.ranked ? `${index + 1}. ` : ''}
-              {titled(item)}
-            </Text>
-            {item.note && <Text className={body}>{item.note}</Text>}
-            {controls?.item(index)}
+      {!owner &&
+        list.items.map((item, index) => (
+          <View key={item.film} className={card}>
+            <Cover
+              film={item.film}
+              title={item.title}
+              poster={view.covers[item.film]}
+            />
+            <View className="flex-1 gap-1">
+              <Text className={label}>
+                {list.ranked ? `${index + 1}. ` : ''}
+                {titled(item)}
+              </Text>
+              {item.note && <Text className={body}>{item.note}</Text>}
+            </View>
           </View>
-        </View>
-      ))}
+        ))}
     </>
   )
 }

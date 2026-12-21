@@ -66,11 +66,12 @@ const appPlugins = (): PluginOption[] => [
     handlers: [{ route: '/api/tv/ao-vivo', handler: './server/live.ts' }],
   }),
   viteReact(),
-  // The React Compiler memoizes every component and hook in the build.
-  // React's plugin 6 no longer brings Babel, and the compiler is still a
-  // Babel plugin: it runs through `@rolldown/plugin-babel`, only in the
-  // browser bundle (the preset skips SSR).
-  babel({ presets: [reactCompilerPreset()] }),
+  // The statistics report mostly renders a fixed snapshot. Its generated
+  // memo caches cost more client code than the few interactive controls warrant.
+  babel({
+    presets: [reactCompilerPreset()],
+    exclude: [/[/\\]node_modules[/\\]/, /[/\\]ui[/\\]stats\.tsx$/],
+  }),
 ]
 
 /** The case's colour (`--color-case` of `ui/tokens.css`, the manifest's
@@ -110,6 +111,13 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Guest step wrappers share the Link and form imports.
+                {
+                  name: 'invitation-pages',
+                  test: /\/routes\/participar(?:\/(?:index|votar|(?:perguntas|indicar|importar)\/index))?\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Public profile details share their route and reaction imports.
                 {
                   name: 'profile-details',
@@ -124,13 +132,6 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The guest steps share session controls and route imports.
-                {
-                  name: 'guest-pages',
-                  test: /\/routes\/participar\/(?:(?:indicar|perguntas)\/index|votar|index)\.tsx\?/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 // The session steps and title routes each
                 // repeat the same imports when split into tiny chunks.
                 {
@@ -139,19 +140,19 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Search opens either kind of title with the same detail UI.
-                // Share the route imports without pulling them into Explore.
                 {
+                  // Film, series and credit pages share the same title UI
+                  // and route shell. Compress their thin wrappers together.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|nome\/\$id|serie\/\$id(?:_\.listas)?)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
                 {
-                  // Both list routes already import the same list UI. Keep the
-                  // two thin route modules with it instead of repeating the imports.
+                  // Owner lists, public lists and watched films all use film-list.
+                  // Keep their route wrappers with the UI to share imports.
                   name: 'film-list',
-                  test: /\/(?:routes\/_owner\/listas\/(?:index|\$id)\.tsx\?|ui\/film-list\.tsx$)/,
+                  test: /\/(?:routes\/(?:_owner\/listas\/(?:index|\$id)|u\/\$handle\/(?:lista\/\$id|viu\/\$film))\.tsx\?|ui\/film-list\.tsx$)/,
                   priority: 7,
                 },
                 {

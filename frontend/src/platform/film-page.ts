@@ -1,3 +1,4 @@
+import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
 import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
@@ -33,10 +34,8 @@ import {
   answerBillboard,
   billboard,
   readRequest,
-  recommendSession,
-  sessionRedoRequest,
-  withAddition,
   type Billboard,
+  listSessions,
   sessionDeletion,
   readSession,
   sharedTurnOf,
@@ -392,29 +391,50 @@ async function showPlayback(
   return { episodePlayback }
 }
 
-async function filmPlayback(
+async function responseSession(run: Engine['run'], id: string, viewer: string) {
+  const sessions = await run(listSessions, { owner: viewer })
+  if (sessions.exitCode !== 0) return
+  return sessions.output.sessions.find(
+    (s) =>
+      s.open &&
+      s.tonight === id &&
+      Array.isArray(s.attendees) &&
+      s.attendees.includes(viewer),
+  )
+}
+
+async function filmHousehold(
   run: Engine['run'],
   id: string,
   viewer: string,
-  { members, saved, profile }: PlaybackContext,
+  { members, saved }: PlaybackContext,
 ) {
   const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
-  const household = house?.household ?? addon
+  return house?.household ?? addon
+}
+
+async function filmPlayback(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+  context: PlaybackContext,
+) {
+  const household = await filmHousehold(run, id, viewer, context)
+  if (!household) return { playbackPosition: undefined }
+  const { saved, profile } = context
+  const active = await responseSession(run, id, viewer)
   return {
-    playbackPosition: household
-      ? {
-          household,
-          // Removed from Continuar assistindo, it plays from the start.
-          position:
-            saved?.household === household && !saved.dismissed
-              ? saved.position
-              : 0,
-          profile,
-        }
-      : undefined,
+    playbackPosition: {
+      household,
+      ...(active && { responseSession: active.id }),
+      // Removed from Continuar assistindo, it plays from the start.
+      position:
+        saved?.household === household && !saved.dismissed ? saved.position : 0,
+      profile,
+    },
   }
 }
 
@@ -671,8 +691,7 @@ function billboardsFromEngine(
         run(answerBillboard({ session: id, text }), { owner })
       const reply = await replyMarks()
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, panel, dropped, warnings, addition, comments } =
-        reply.output
+      const { moods, panel, dropped, warnings, addition } = reply.output
       const { bringBack } = reply.output
       // "Tirar animação e refazer" applies the list filters too (#1411).
       const fields = options.filters ? UNREAD_FIELDS : ADDITION_FIELDS
@@ -698,23 +717,7 @@ function billboardsFromEngine(
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
-      const redoRequest = () => run(sessionRedoRequest(id))
-      const asked = await redoRequest()
-      if (asked.exitCode !== 0) return { ...asked, stage: 'redo' }
-      const chosen = {
-        ...asked.output,
-        ...(moods !== null && { moods: [...moods] }),
-        ...(panel !== null && { panel }),
-      }
-      const redoList = (request: Parameters<typeof recommendSession>[0]) =>
-        run(recommendSession(request), { owner })
-      const redone = await redoList({
-        ...(reading ? withAddition(chosen, reading.request) : chosen),
-        keep: [keep.join(',')],
-        // Trazer de volta (#538): the films come in at the end.
-        ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
-        refillComments: comments.flatMap(({ comment }) => comment ?? []),
-      })
+      const redone = await redoBillboard(engine, owner, reply.output, reading)
       if (redone.exitCode !== 0) return { ...redone, stage: 'redo' }
       return {
         exitCode: 0,

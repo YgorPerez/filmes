@@ -40,10 +40,10 @@ export function groupShelf<P, Result>(
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
 export function returnToShelf<
-  T extends { kind: 'shelf'; originSession?: unknown },
+  T extends { kind: 'shelf'; fromSession?: unknown },
 >(screen: T) {
-  const { originSession: _, ...rest } = screen
-  return { ...rest, film: undefined, search: undefined }
+  const { fromSession: _, ...home } = screen
+  return { ...home, film: undefined, search: undefined }
 }
 
 export type HomeFilm = {

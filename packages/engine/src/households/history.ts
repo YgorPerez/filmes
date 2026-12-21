@@ -1010,9 +1010,14 @@ export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
 export const tvSession = Effect.fnUntraced(function* (
   token: GroupAccess,
   attendees: readonly string[],
-  options: Pick<
+  options: Omit<
     RecommendSessionRequest,
-    'filters' | 'minRating' | 'minVotes' | 'unseen'
+    | 'attendees'
+    | 'household'
+    | 'householdFilled'
+    | 'nominate'
+    | 'bringBack'
+    | 'refillComments'
   > = {},
 ) {
   const { h, all: members, locked, id } = yield* groupMembers(token)

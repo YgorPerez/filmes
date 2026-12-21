@@ -295,6 +295,17 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         val executor = if (action == "prateleiras" || action == "sessao") shelfWorker else worker
         executor.execute {
             try {
+                // A Link da Sessão travels without account, profile or pairing credentials.
+                if (action == "convite") {
+                    val request = Request.Builder().url("$ORIGIN/api/tv/convite")
+                        .header("Origin", ORIGIN)
+                        .post(requireNotNull(body).toRequestBody("application/json".toMediaType())).build()
+                    client.newCall(request).execute().use {
+                        if (it.isSuccessful) promise.resolve(it.body!!.string())
+                        else promise.reject("offline", "Guest request failed")
+                    }
+                    return@execute
+                }
                 if (action == "conta") {
                     // A TV is shared: it stays paired with its Casa and never holds a person's own sign-in.
                     if (reactApplicationContext.isTelevision()) promise.reject("pair", "Personal sign-in is phone only")
@@ -379,8 +390,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
-                    "sessoes", "sessao-ler", "sessao-votar", "hoje" ->
+                    "amigos", "gosto",
+                    "lista-criar", "lista-salvar",
+                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje",
+                    "desmarcar-episodio" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -394,6 +408,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     promise.reject(when {
                         rejected -> "pair"
+                        action == "amigos" && status == 404 -> "missing"
+                        action == "amigos" && status in 400..499 -> "refused"
                         !reactApplicationContext.isTelevision() && status in setOf(403, 404) -> "refused"
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
                         else -> "offline"
