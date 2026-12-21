@@ -74,6 +74,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/conta': 'Conta',
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
+  '/privacidade': 'Política de privacidade',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
   '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
   '/_owner/listas/': 'Suas Listas',

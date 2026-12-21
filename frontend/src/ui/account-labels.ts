@@ -53,6 +53,13 @@ export const LOGIN = {
   access:
     'Qualquer conta Google entra. Se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
   google: 'Entrar com Google',
+  /** In the card, before the first login makes the Conta (#2532). */
+  legal: {
+    before: 'Ao entrar, você concorda com os ',
+    terms: 'Termos de uso',
+    and: '. Como cuidamos dos seus dados está na ',
+    privacy: 'Política de privacidade',
+  },
   /** A guest told "entra no Finder e põe o código" lands here (#1037):
    * the quiet way to `/participar`, no account needed. */
   joinCode: 'Tenho um código de Sessão',

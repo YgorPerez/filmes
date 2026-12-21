@@ -9,12 +9,14 @@ import {
   followerViewPath,
   ACCOUNT_PAGE,
   MY_DATA_PAGE,
+  CREDITS_PATH,
+  PRIVACY_PATH,
+  TERMS_PATH,
 } from '#/content/paths'
 import { TAB_LANDINGS } from './dates'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { LinkList, LinkRow } from './ds/fold-row'
-import { CREDITS_PATH } from './feed'
 import { Landing } from './landing'
 
 // Você's landing (#1419), apart from `feed.tsx` so Amigos' Feed does not
@@ -220,8 +222,8 @@ export function YouLanding({
   )
 }
 
-/** Her account and devices, Operações for an admin, and the sources'
- * credits, last (#1537). */
+/** Her account and devices, Operações for an admin, and last the privacy
+ * policy, the terms (#2532) and the sources' credits (#1537). */
 const settingsLinks = (admin: boolean, pushFailing: boolean) => [
   { href: AUDIO_PROFILE_PATH, ...you.playback },
   { href: MY_DATA_PAGE, ...you.data },
@@ -236,6 +238,8 @@ const settingsLinks = (admin: boolean, pushFailing: boolean) => [
         },
       ]
     : []),
+  { href: PRIVACY_PATH, ...you.privacy },
+  { href: TERMS_PATH, ...you.terms },
   { href: CREDITS_PATH, ...you.credits },
 ]
 

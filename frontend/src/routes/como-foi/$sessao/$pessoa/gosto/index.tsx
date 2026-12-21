@@ -4,7 +4,7 @@ import { quickReactionHome, quickReactionTastePostPath } from '#/content/paths'
 import { readQuickReactionTaste } from '#/content/session-link'
 import { GuestImport } from '#/ui/guest-link'
 import { GUEST_IMPORT } from '#/ui/import-status'
-import { SiteFooter } from '#/ui/feed'
+import { SiteFooter } from '#/ui/site-footer'
 import { QuickReactionExpired } from '#/ui/operations'
 
 // Como foi's Trazer gosto (#1356): the guest who gave her Nota brings her

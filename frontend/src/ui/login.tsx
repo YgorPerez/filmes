@@ -11,6 +11,8 @@ import {
   claimKeeperPath,
   claimLoginPath,
   personPath,
+  PRIVACY_PATH,
+  TERMS_PATH,
 } from '#/content/paths'
 import {
   TRAKT_CONNECT,
@@ -19,7 +21,7 @@ import {
 } from '#/content/gallery-search'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
 import { Alert, PlainNotice } from './ds/notice'
-import { SiteFooter } from './feed'
+import { SiteFooter } from './site-footer'
 import { Slip, PageHead } from './ds/page-head'
 import { BrandBar } from './outside-shell'
 import { Logo } from './ds/logo'
@@ -174,6 +176,26 @@ function LoginIntro() {
   )
 }
 
+/** Before the first login, which also makes the Conta: the terms and the
+ * privacy policy (#2532, #2533). */
+function LegalLinks() {
+  const link =
+    'text-brand-ink underline underline-offset-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+  return (
+    <p className="text-caption text-pretty text-fg-2">
+      {LOGIN.legal.before}
+      <AppLink href={TERMS_PATH} className={link}>
+        {LOGIN.legal.terms}
+      </AppLink>
+      {LOGIN.legal.and}
+      <AppLink href={PRIVACY_PATH} className={link}>
+        {LOGIN.legal.privacy}
+      </AppLink>
+      .
+    </p>
+  )
+}
+
 type LoginProps = {
   refusal?: LoginRefusal
   deleted?: boolean
@@ -236,6 +258,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
                 {LOGIN.access}
               </p>
             )}
+            <LegalLinks />
           </div>
         </section>
       </main>
