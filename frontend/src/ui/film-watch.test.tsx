@@ -383,9 +383,21 @@ it('excludes only links that failed and keeps a manual switch deliberate', async
   await act(() => result.current.play(0))
   await act(() => result.current.play(1, true))
   await act(() => result.current.play(0))
-  await act(() => result.current.chooseSource(2))
+  await act(async () => {
+    void result.current.chooseSource(2)
+  })
+  expect(result.current.source?.next).toBe(1)
+  await act(async () => result.current.replacement?.check())
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.failure?.message).toContain('abrir esta fonte')
+  await act(async () => {
+    void result.current.chooseSource(2)
+  })
+  await act(async () =>
+    result.current.replacement?.check(document.createElement('video')),
+  )
   await act(() => result.current.play(2, true))
-  expect(history).toEqual([[], ['opaque0'], ['opaque0'], []])
+  expect(history).toEqual([[], ['opaque0'], ['opaque0'], [], []])
   expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
 })
 
@@ -434,4 +446,83 @@ it('keeps file failures from parallel reads through an outage and an explicit re
   expect(history).toHaveLength(2)
   await act(() => result.current.play(0))
   expect(history[2]).toEqual(['bad', 'dead'])
+})
+
+it('keeps searching after an unreadable file, ambiguous audio and a missing German track', async () => {
+  const sourceDetails = ['en', 'de', 'de', 'de', 'de', 'deu'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+    ambiguousAudio: i === 3,
+  }))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    if (from === 1)
+      return Response.json({ error: 'file_restricted' }, { status: 451 })
+    return Response.json({
+      url: 'https://fixture.test/' + from,
+      next: from + 1,
+      fileId: String(from + 1),
+      sources: [1, 2, 3, 4, 5, 6],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  for (const next of [3, 4, 5, 6]) {
+    expect(result.current.source?.next).toBe(1)
+    expect(result.current.replacement?.source.next).toBe(next)
+    expect(result.current.recovering).toBe('Procurando áudio em Alemão')
+    const video = document.createElement('video')
+    if (next === 5)
+      Object.defineProperty(video, 'audioTracks', {
+        value: [{ language: 'en' }],
+      })
+    await act(async () =>
+      result.current.replacement?.check(next === 3 ? undefined : video),
+    )
+  }
+  expect(result.current.source?.next).toBe(6)
+})
+
+it('ignores late media events after cancellation and a newer source choice', async () => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    return Response.json({
+      url: 'https://fixture.test/' + from,
+      next: from + 1,
+      sources: [1, 2, 3],
+      audio: ['de'],
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  const choose = async (next: number) => {
+    await act(async () => {
+      void result.current.chooseSource(next, 'de')
+    })
+    expect(result.current.replacement?.source.next).toBe(next)
+    return result.current.replacement!
+  }
+  const cancelled = await choose(2)
+  await act(async () => result.current.stopRecovery(false))
+  await act(async () => cancelled.check(document.createElement('video')))
+  expect(result.current.pending).toBe(false)
+  expect(result.current.source?.next).toBe(1)
+  const superseded = await choose(2)
+  const latest = await choose(3)
+  await act(async () => superseded.check(document.createElement('video')))
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.replacement?.source.next).toBe(3)
+  await act(async () => latest.check(document.createElement('video')))
+  expect(result.current.source?.next).toBe(3)
 })

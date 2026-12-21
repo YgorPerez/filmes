@@ -2283,6 +2283,10 @@ function sourceOptions(body: Record<string, unknown>) {
       /^[a-f0-9]{64}$/.test(body.preferredFile)
         ? body.preferredFile
         : undefined,
+    requestedAudio:
+      typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
+    expectedFile:
+      typeof body.expectedFile === 'string' ? body.expectedFile : undefined,
     preparingOnly: body.preparingOnly === true,
     step:
       body.step === true && strings(body.failedFiles) && body.manual !== true,
@@ -2819,6 +2823,9 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
   ({
     next,
     resolution: validResolution(resolution) ? resolution : undefined,
+    fileId: stream.hash
+      ? playbackFile({ hash: stream.hash, index: stream.index })
+      : undefined,
     release: stream.release,
     codec: stream.codec,
     hdr: stream.hdr,

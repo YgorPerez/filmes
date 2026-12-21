@@ -1,4 +1,5 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
+import { languageBase } from '@filmes/finder/source-details'
 import { rankedRecovery } from './ranked-recovery'
 import {
   preferFile,
@@ -298,6 +299,8 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   links?: string[]
   blocked?: ReadonlySet<string>
   manual?: boolean
+  requestedAudio?: string
+  expectedFile?: string
   preferredFile?: string
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
@@ -305,10 +308,24 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
-  { resolution, failedFiles, manual }: SourceOptions,
+  {
+    resolution,
+    failedFiles,
+    manual,
+    requestedAudio,
+    expectedFile,
+    browser,
+    remux,
+  }: SourceOptions,
 ) {
   return (
     (!manual || source.next === media.from + 1) &&
+    (!expectedFile || playbackFile(source) === expectedFile) &&
+    (!requestedAudio ||
+      ((!browser || remux || browserPlays(source)) &&
+        source.audio.some(
+          (tag) => languageBase(tag) === languageBase(requestedAudio),
+        ))) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution) &&
     untried(source.next, media.from, failedFiles, playbackFile(source))
@@ -516,6 +533,8 @@ async function firstOpening(
       return { selected, url, linkId, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
+      if (options.manual && failure === 'file_restricted')
+        options.failures?.set(playbackFile(selected), failure)
       if (options.step)
         return advanceFile(
           selected,

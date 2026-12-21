@@ -309,7 +309,7 @@ export function FilmPlayer({
           }
         >
           <FinderPlayer
-            key={props.film + ':' + (source?.fileId ?? source?.next ?? 'busca')}
+            key={props.film}
             film={props.film}
             source={source}
             player={player}
