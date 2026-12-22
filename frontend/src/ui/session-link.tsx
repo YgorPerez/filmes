@@ -10,6 +10,7 @@ import {
   type FormEvent,
   Fragment,
 } from 'react'
+import { useDismiss, useToggleField } from './ds/dismiss'
 import { FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
@@ -233,8 +234,11 @@ function AttendeeCombobox(props: ComboboxProps) {
   const id = useId()
   const list = useAttendeeList(props)
   const { open, active } = list
+  const root = useRef<HTMLDivElement>(null)
+  useDismiss(root, open, list.close)
+  const toggle = useToggleField(open, list.show, list.close)
   return (
-    <div className="relative">
+    <div ref={root} className="relative">
       <FieldLabel label={copy.label} hint={copy.hint}>
         {/* The search mark says the field looks people up (#1166). */}
         <span className="relative flex">
@@ -256,7 +260,7 @@ function AttendeeCombobox(props: ComboboxProps) {
             value={list.typed}
             onChange={(event) => list.type(event.target.value)}
             onFocus={list.show}
-            onClick={list.show}
+            {...toggle}
             onBlur={list.close}
             onKeyDown={list.onKeyDown}
             className={`${FIELD} w-full pl-10`}

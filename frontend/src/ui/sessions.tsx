@@ -68,7 +68,7 @@ import {
 } from './billboard'
 import { BILLBOARD, titleKind, type TitleKind } from './billboard-lines'
 import { forgetMarks, openStorage, panelWords } from './billboard-marks'
-import { closeOnOutside, HEAD_POPOVERS } from './ds/sheet-behaviour'
+import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
 import { usePageBody } from './page-pending'
 import { RowArrow } from './ds/avatar'
 import { Slip } from './ds/page-head'

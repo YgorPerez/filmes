@@ -161,6 +161,7 @@ const MORE_SCREENS = [
   'visibility.native.tsx',
   'page-skeleton.tsx',
   'explore-chips.tsx',
+  'overlay.tsx',
   'title-sections.tsx',
 ]
 const KOTLIN = 'android/src/main/java/cloud/temestudo/finder/'

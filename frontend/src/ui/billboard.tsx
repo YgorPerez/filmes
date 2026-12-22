@@ -92,7 +92,7 @@ import {
 } from '#/content/form-fields'
 import { Notice } from './ds/notice'
 import { focusInToast } from './mutation-submit'
-import { closeOnOutside, HEAD_POPOVERS } from './ds/sheet-behaviour'
+import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
 import { Toast, ToastRegion } from './ds/toast'
 import {
   AgainstMark,
