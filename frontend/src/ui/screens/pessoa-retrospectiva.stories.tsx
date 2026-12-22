@@ -20,3 +20,8 @@ export default {
 } satisfies Meta<typeof YearInReviewScreen>
 
 export const Web: StoryObj<typeof YearInReviewScreen> = {}
+
+/** A year not offered yet, with the way to its Estatísticas. */
+export const Soon: StoryObj<typeof YearInReviewScreen> = {
+  args: { year: 2026, page: { soon: true, name: 'Bruno' } },
+}
