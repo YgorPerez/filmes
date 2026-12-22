@@ -106,6 +106,7 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
+import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { Icon, InlineIcon } from './ds/icons'
@@ -2308,6 +2309,15 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
       >
         Cancelar
       </button>
+      {player.watchAnotherLanguage && (
+        <button
+          type="button"
+          className={tap + ' px-4 py-2'}
+          onClick={player.watchAnotherLanguage}
+        >
+          {OTHER_LANGUAGE}
+        </button>
+      )}
       {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
         <button
           type="button"
@@ -2406,6 +2416,7 @@ const NOTICE_MS = 4000
  * subtitle she chose. It waits for the picture, then stays a few seconds. */
 function useSwitchNotice(source: Source, loading: boolean) {
   const sourceNotice = () =>
+    source.missed ??
     switchNotice({
       kind: 'source',
       label: playingSourceLabel(source),
@@ -2417,7 +2428,9 @@ function useSwitchNotice(source: Source, loading: boolean) {
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
-    source.replaced || source.skipped || source.chosen ? sourceNotice() : null,
+    source.replaced || source.skipped || source.chosen || source.missed
+      ? sourceNotice()
+      : null,
   )
   if (seen !== key) {
     setSeen(key)

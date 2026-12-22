@@ -259,6 +259,17 @@ class SourceRaceTest {
         assertEquals("url:d", race.play.winner)
     }
 
+    @Test fun aFileCountsOnceAsTriedHoweverManyChecksItTakes() {
+        val clock = Clock()
+        val counts = mutableListOf<Int>()
+        SourceRace<Candidate, String>(listOf(de("a"), de("b")), { _, _, _ -> }, { _, _ -> true }, clock, finished = {},
+            check = SourceRace.Check({ true }) { _, _, _ -> }, tried = { counts += it }).start()
+        clock.advance(2 * SourceRace.CHECK_MS)
+        assertEquals(listOf(1, 2, 2, 2), counts)
+        assertEquals("Procurando em alemão, 1 de 15", PlaybackRecovery.languageNote("de", 0, 15))
+        assertEquals("Procurando em alemão, 15 de 15", PlaybackRecovery.languageNote("de", 15, 15))
+    }
+
     @Test fun afterTheSecondCheckTheRaceIsOver() {
         val race = Checked("ab")
         race.clock.advance(2 * SourceRace.CHECK_MS)

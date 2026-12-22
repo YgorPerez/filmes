@@ -2440,6 +2440,8 @@ function sourceOptions(body: Record<string, unknown>) {
         : undefined,
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
+    avoidAudio:
+      typeof body.avoidAudio === 'string' ? body.avoidAudio : undefined,
     expectedFile:
       typeof body.expectedFile === 'string' ? body.expectedFile : undefined,
     refresh: body.refresh === true,

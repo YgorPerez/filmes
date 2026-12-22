@@ -159,9 +159,9 @@ class AudioLanguagePickTest {
         viewing.reply(JSONObject().put("error", "no_source"))
         val other = viewing.asked.last()
         assertFalse(other.has("requestedAudio"))
-        assertEquals("Nenhuma fonte com áudio em Japonês. Tocando outro idioma.", ShadowToast.getTextOfLatestToast())
         viewing.reply(source(1, english, "en"))
         ready()
+        assertEquals("Nenhuma fonte abriu em japonês. Tocando em inglês.", ShadowToast.getTextOfLatestToast())
         assertEquals("https://fixture.test/1", viewing.player().url)
     }
 
@@ -198,9 +198,9 @@ class AudioLanguagePickTest {
         assertTrue(viewing.asked.last().getBoolean("refresh"))
         viewing.reply(nothingNew())
         assertFalse(viewing.asked.last().has("requestedAudio"))
-        assertEquals("Nenhuma fonte com áudio em Alemão. Tocando outro idioma.", ShadowToast.getTextOfLatestToast())
         viewing.reply(source(1, english, "en"))
         ready()
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", ShadowToast.getTextOfLatestToast())
         assertEquals("https://fixture.test/1", viewing.player().url)
     }
 }

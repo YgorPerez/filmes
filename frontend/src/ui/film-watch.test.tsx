@@ -575,7 +575,9 @@ it.each(['restricted', 'missing', 'unreadable'])(
       expect(result.current.source?.next).toBe(1)
       expect(result.current.replacement?.source.next).toBe(next)
       expect(result.current.audioResults[next]).toBe('pending')
-      expect(result.current.recovering).toBe('Procurando áudio em Alemão')
+      expect(result.current.recovering).toBe(
+        `Procurando em alemão, ${next - 1} de 5`,
+      )
       const video = document.createElement('video')
       if (next === 5)
         Object.defineProperty(video, 'audioTracks', {
@@ -700,6 +702,102 @@ it('browses seasons without advancing and only plays an available pick', async (
   await user.selectOptions(selector, '1')
   await user.click(screen.getByRole('button', { name: /T1E2/ }))
   expect(advance).toHaveBeenCalledWith('two')
+})
+
+/** Four files, three in German, behind a resolver that answers one at a time. */
+function germanFiles(
+  answer: (
+    from: number,
+    failed: readonly unknown[],
+  ) => object | Promise<object>,
+) {
+  const asked: Record<string, unknown>[] = []
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    asked.push(body)
+    const found = body.refresh
+      ? {}
+      : await answer(Number(body.from), [body.failedFiles].flat())
+    if ('error' in found) return Response.json(found, { status: 404 })
+    const tags = ['de', 'de', 'de', 'en']
+    return Response.json({
+      sources: [1, 2, 3, 4],
+      originalAudio: ['de'],
+      sourceDetails: tags.map((tag, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [tag],
+      })),
+      ...found,
+    })
+  })
+  return asked
+}
+const opened = (n: number, audio: string) => ({
+  url: 'https://fixture.test/' + n,
+  next: n,
+  fileId: String(n),
+  audio: [audio],
+})
+const stepped = (n: number) => ({
+  advance: {
+    next: n,
+    fileId: String(n),
+    reason: 'no_source',
+    remaining: 4 - n,
+  },
+})
+const originalProfile = { ...film.profile, preferredAudioLanguage: 'original' }
+
+it('tries every file in the original language before another plays, and says so (#2703)', async () => {
+  const asked = germanFiles((from, failed) =>
+    from === 0
+      ? opened(1, 'de')
+      : failed.includes('3')
+        ? opened(4, 'en')
+        : { error: 'no_source' },
+  )
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  expect(result.current.source?.missed).toBeUndefined()
+  await act(() => result.current.play(1, true))
+  // The two German files left, before any request that may bring another.
+  expect(asked.slice(1, 3).map((body) => body.expectedFile)).toEqual(['2', '3'])
+  expect(result.current.source?.fileId).toBe('4')
+  expect(result.current.source?.missed).toBe(
+    'Nenhuma fonte abriu em alemão. Tocando em inglês.',
+  )
+})
+
+it('counts the files in her language and goes on in another when she asks (#2703)', async () => {
+  const waiting = Promise.withResolvers<object>()
+  let avoiding = false
+  const asked = germanFiles((from) => {
+    if (avoiding) return opened(4, 'en')
+    return from === 0 ? stepped(1) : waiting.promise
+  })
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(async () => {
+    void result.current.play(0)
+  })
+  expect(result.current.recovering).toBe('Procurando em alemão, 2 de 3')
+  avoiding = true
+  await act(async () => result.current.watchAnotherLanguage?.())
+  expect(asked.at(-1)).toMatchObject({ avoidAudio: 'de', from: 0 })
+  expect(result.current.source?.fileId).toBe('4')
+  expect(result.current.source?.missed).toBeUndefined()
+  expect(result.current.watchAnotherLanguage).toBeUndefined()
+  // The late German file changes nothing.
+  await act(async () => waiting.resolve(opened(2, 'de')))
+  expect(result.current.source?.fileId).toBe('4')
 })
 
 it('plays the original track of a file with a dub, not the one the file starts (#2702)', async () => {

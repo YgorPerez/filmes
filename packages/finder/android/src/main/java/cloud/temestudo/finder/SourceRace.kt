@@ -33,6 +33,8 @@ internal class SourceRace<C, T>(
     /** The winner and what it prepared, or why none won ([RaceExhausted], a fatal failure, a cancel). */
     private val finished: (Result<Pair<C, T>>) -> Unit,
     private val check: Check<C>? = null,
+    /** Told how many files were tried without opening, each time one more was. */
+    private val tried: (Int) -> Unit = {},
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -53,6 +55,7 @@ internal class SourceRace<C, T>(
 
     private val states = MutableList<State<T>>(candidates.size) { State.Idle }
     private var done = false
+    private val attempted = mutableSetOf<Int>()
     private var secondRound = false
     private var lastError: Throwable? = null
     private var graceOver = false
@@ -129,6 +132,8 @@ internal class SourceRace<C, T>(
         if (fatal(error)) return finish(null, error)
         lastError = error
         if (!silent) failed(candidates[i], error)
+        attempted += i
+        tried(attempted.size)
         decide()
     }
 
