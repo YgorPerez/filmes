@@ -1,5 +1,5 @@
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { Option } from './discovery'
 import {
   requestGroups,
@@ -11,7 +11,7 @@ import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { askHint, sessionDay, type SessionAccess } from './session-access'
-import { joinNames, sessionLine } from './session-view'
+import { sessionLine } from './session-view'
 import type { SessionListed } from './personal'
 import { Busy, Failed, Field, useRead } from './social-parts'
 
@@ -39,7 +39,7 @@ export function SessionsScreen(props: SessionsScreenProps) {
   const list = useRead(useCallback(() => access.sessions(), [access]))
   return (
     <ScrollView contentContainerClassName={tv ? 'p-7 gap-4' : 'p-[18px] gap-4'}>
-      <BackLink label="Voltar às Prateleiras" onPress={back} />
+      <BackLink label="Início" onPress={back} />
       <PageTitle>Sessões</PageTitle>
       <AskFilm {...props} />
       {list.value === 'busy' ? (
@@ -49,7 +49,7 @@ export function SessionsScreen(props: SessionsScreenProps) {
       ) : list.value.length === 0 ? (
         <Text className={body}>Nenhuma Sessão aberta.</Text>
       ) : (
-        <Listed sessions={list.value} access={access} open={open} />
+        <Listed sessions={list.value} open={open} />
       )}
       <Choice onPress={props.enter}>
         <Text className={label}>Entrar com código de Sessão</Text>
@@ -58,58 +58,24 @@ export function SessionsScreen(props: SessionsScreenProps) {
   )
 }
 
-/** Who is in each open Sessão and its film, as each one is read. The list
- * itself says who only for today's, and the film only by its id. */
-function useLines(sessions: SessionListed[], read: SessionAccess['read']) {
-  const [lines, setLines] = useState<Record<string, string>>({})
-  useEffect(() => {
-    let current = true
-    for (const { id, told } of sessions)
-      if (!told)
-        read(id).then(
-          (view) => {
-            if (current && view)
-              setLines((before) => ({ ...before, [id]: sessionLine(view) }))
-          },
-          // The row still opens it by its day.
-          () => undefined,
-        )
-    return () => {
-      current = false
-    }
-  }, [sessions, read])
-  return lines
-}
-
 function Listed({
   sessions,
-  access,
   open,
 }: {
   sessions: SessionListed[]
-  access: SessionAccess
   open: (id: string) => void
 }) {
-  const lines = useLines(sessions, access.read)
-  const line = ({ id, told, active }: SessionListed) =>
-    told ? 'Contada' : lines[id] || joinNames(active ?? [])
   return (
     <View className="gap-2.5">
       <SectionTitle>Abertas e recentes</SectionTitle>
-      {sessions.map((session) => {
-        const day = sessionDay(session)
-        const detail = line(session)
-        return (
-          <ListRow
-            key={session.id}
-            title={day}
-            // The line keeps its place while it is read.
-            detail={detail || '\u00a0'}
-            accessibilityLabel={detail ? `${day}, ${detail}` : day}
-            onPress={() => open(session.id)}
-          />
-        )
-      })}
+      {sessions.map((session) => (
+        <ListRow
+          key={session.id}
+          title={sessionDay(session)}
+          detail={session.told ? 'Contada' : sessionLine(session)}
+          onPress={() => open(session.id)}
+        />
+      ))}
     </View>
   )
 }

@@ -5,6 +5,7 @@
 import type { ReactNode, Ref } from 'react'
 import { View } from 'react-native'
 import type { ViewNode } from './native-refs'
+import { cn } from './cn'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 
@@ -57,7 +58,8 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   return <Text variant="h2">{children}</Text>
 }
 
-/** A row that opens a page: its name, a line under it and the arrow. A
+/** A row that opens a page: its name, a line under it and the arrow. One
+ * that opens in place (`expanded`) points down, and up while open. A
  * button's words are centred; a row's start at the left. */
 export function ListRow({
   ref,
@@ -66,6 +68,7 @@ export function ListRow({
   leading,
   onPress,
   selected,
+  expanded,
   preferred = false,
   accessibilityLabel,
   testID,
@@ -77,6 +80,9 @@ export function ListRow({
   leading?: ReactNode
   onPress: () => void
   selected?: boolean
+  /** Whether what it opens in place is open; none for a row that opens a
+   * page. */
+  expanded?: boolean
   /** The TV's focus lands here when the page opens. */
   preferred?: boolean
   accessibilityLabel?: string
@@ -92,7 +98,7 @@ export function ListRow({
       accessibilityLabel={
         accessibilityLabel ?? (detail ? `${title}, ${detail}` : title)
       }
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, expanded }}
       onPress={onPress}
       testID={testID}
     >
@@ -102,8 +108,14 @@ export function ListRow({
           <Text>{title}</Text>
           {detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
         </View>
-        <Text accessible={false} className="text-title-m text-fg-2">
-          ›
+        <Text
+          accessible={false}
+          className={cn(
+            'text-title-m text-fg-2',
+            expanded === true && 'rotate-180',
+          )}
+        >
+          {expanded === undefined ? '›' : '⌄'}
         </Text>
       </View>
     </Button>

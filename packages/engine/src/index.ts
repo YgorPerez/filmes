@@ -387,6 +387,7 @@ export {
   sessionByCode,
   type JoinCodeMatch,
 } from './sessions/directory.ts'
+export { listNamedSessions } from './sessions/open-words.ts'
 export {
   currentVersion,
   filmsInBody,

@@ -71,6 +71,7 @@ import { forgetMarks, openStorage, panelWords } from './billboard-marks'
 import { usePageBody } from './page-pending'
 import { RowArrow } from './ds/avatar'
 import { Slip } from './ds/page-head'
+import { PAGE_TITLE } from './ds/page-title'
 import { Notice } from './ds/notice'
 import {
   Avatars,
@@ -534,20 +535,19 @@ function FeedbackLink({ session }: { session: string }) {
   )
 }
 
-/** What a closed Session ended with; the title in italic, so "50%" reads as a film (#1427). */
+/** What a closed Session ended with. */
 function outcome(s: SessionItem): ReactNode {
   const { list } = SESSIONS
   if (!s.chosen) return list.nothing
   if (s.chosen.title === null) return list.outside
   return (
     <>
-      {list.saw} <i>{s.chosen.title}</i>
+      {list.saw} {s.chosen.title}
     </>
   )
 }
 
-/** An open Session's shelf by title (#272): what the night was, at a glance; the first three, in italic as the Evidence sets
- * a title (#1427), and how many more. */
+/** An open Session's shelf by title (#272): what the night was, at a glance; the first three, and how many more. */
 function shelfOf(s: SessionItem): ReactNode {
   const titles = s.recommendation.map((film) => film.title)
   if (titles.length === 0) return SESSIONS.films(0)
@@ -556,7 +556,7 @@ function shelfOf(s: SessionItem): ReactNode {
       {titles.slice(0, 3).map((title, index) => (
         <Fragment key={title}>
           {index > 0 && ' · '}
-          <i>{title}</i>
+          {title}
         </Fragment>
       ))}
       {titles.length > 3 && SESSIONS.list.more(titles.length - 3)}
@@ -592,16 +592,12 @@ function RowState({
 }) {
   const { list } = SESSIONS
   return (
-    <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2">
-      <span>{whoOf(s, viewer)}</span>
-      {s.household && (
-        <span>
-          · {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}
-        </span>
-      )}
-      <span
-        className={`rounded-full border px-sm text-control-s uppercase ${s.open ? 'border-fg text-fg' : 'border-line text-fg-2'}`}
-      >
+    <span className="text-caption text-fg-2">
+      {whoOf(s, viewer)}
+      {s.household &&
+        ` · ${s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}`}
+      {' · '}
+      <span className={s.open ? 'text-fg' : undefined}>
         {s.toTell ? list.toTell : s.open ? list.open : list.told}
       </span>
     </span>
@@ -717,10 +713,15 @@ export function SessionList({
     { href: PENDING_FEEDBACK_PATH, label: list.pending, current: pendingOnly },
   ]
   return (
-    <SessionFrame back={SESSIONS.today} backTo="/" wide>
+    // A tab's own page: no way back, as in the other tabs (#2832).
+    <SessionFrame wide>
       <header className="flex flex-wrap items-center justify-between gap-lg">
-        <h1 className="text-display font-stretch-condensed">{list.title}</h1>
+        <h1 className={PAGE_TITLE}>{list.title}</h1>
         <div className="flex flex-wrap items-center gap-sm">
+          {/* One velvet button (#272): the empty list has its own. */}
+          {(pendingOnly || (sessions?.length ?? 0) > 0) && (
+            <NewSessionLink>{list.create}</NewSessionLink>
+          )}
           {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
             <AppLink
               href={groupStatsPath([viewer])}
@@ -728,10 +729,6 @@ export function SessionList({
             >
               {list.stats}
             </AppLink>
-          )}
-          {/* One orange button (#272): the empty list has its own. */}
-          {(pendingOnly || (sessions?.length ?? 0) > 0) && (
-            <NewSessionLink>{list.create}</NewSessionLink>
           )}
         </div>
       </header>
@@ -825,7 +822,7 @@ function UnknownSession() {
   const { session } = SESSIONS
   return (
     <section className="flex flex-col gap-lg">
-      <h1 className="text-display font-stretch-condensed">{session.unknown}</h1>
+      <h1 className={PAGE_TITLE}>{session.unknown}</h1>
       <p className="text-fg-2">{session.unknownLead}</p>
       <div className="flex flex-wrap gap-sm">
         <AppLink
@@ -873,7 +870,7 @@ function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   return (
     <header className="flex flex-col gap-2xs">
       <div className="flex items-start justify-between gap-md">
-        <h1 className="min-w-0 text-display font-stretch-condensed">
+        <h1 className={PAGE_TITLE}>
           <SessionDate date={s.date} />
         </h1>
         <SessionMenu

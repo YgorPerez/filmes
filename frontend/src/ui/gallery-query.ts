@@ -202,7 +202,6 @@ export const NOMINATE = {
   /** The film she nominated, in a search: its button, off (#1298, #1357). */
   yours: 'Indicado por você',
   failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
-  back: 'Voltar para a lista',
   year: (year: number | null) => (year === null ? '' : ` (${year})`),
   /** The film's line: "indicado por Iara", "indicado por você" (#935);
    * with the Climas the film is not, the Cartaz's "indicado por Iara, mas

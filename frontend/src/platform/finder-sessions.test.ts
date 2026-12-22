@@ -126,6 +126,30 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
   expect((await get('sessao?id=nada-assim')).status).toBe(404)
 })
 
+test('Sessões no celular: the list says who is in an open Sessão, and its film once confirmed (#2822)', async () => {
+  const { engine, get, post, read } = await brunoPhone(useFixture())
+  const opened = await engine.run(
+    recommendSession({ attendees: ['bruno', 'iara'] }),
+    { owner: 'bruno' },
+  )
+  if (opened.exitCode !== 0) throw new Error('open')
+  const session = opened.output.session.id
+  const listed = async () => {
+    const { sessions } = (await (await get('sessoes')).json()) as {
+      sessions: { id: string }[]
+    }
+    return sessions.find((s) => s.id === session)
+  }
+  const people = ['Bruno', 'Iara']
+  expect(await listed()).toMatchObject({ people })
+  // The suggestion is not yet the Sessão's film.
+  expect(await listed()).not.toHaveProperty('filmTitle')
+  const film = (await read(session)).cards[0]!.id
+  expect((await post('sessao-hoje', { session, film })).status).toBe(200)
+  const filmTitle = (await read(session)).tonight!.title
+  expect(await listed()).toMatchObject({ people, filmTitle })
+})
+
 test('the owner can retry feedback for the confirmed film without duplicating history (#2361)', async () => {
   const { engine, post, read } = await brunoPhone(useFixture())
   const opened = await engine.run(

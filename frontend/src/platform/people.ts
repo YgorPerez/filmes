@@ -339,7 +339,7 @@ const withRowServices = (
 
 /** One poster of the grid: the title card's view model (#2151, ADR 0017), and the list it is on (#566): `filmes` for
  * her Lista do Finder, the service's name for an imported one, or null. */
-export type GalleryFilm = TitleCard & { readonly watchlist?: string }
+export type GalleryFilm = TitleCard
 
 /** The choices of the filters (#989): the engine's, and the tags the sheet offers before a search. */
 export type GalleryOptions = BrowseOptions & {
@@ -489,14 +489,16 @@ export async function galleryPage(
   const [cards, seen, lists, first] = await Promise.all([
     titleCards(engine, person, page.films.map(scored), logEngineError),
     other && engine.run(personSeenOf(other), owner).then(galleryValueOf),
-    about && engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
+    other && engine.run(personWatchlistOf(other), owner).then(galleryValueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,
   ])
   return {
-    // "Já vi" is about `subject`, who is not whoever looks in the rating mode (#569); none for a visitor's.
+    // "Já vi" and "Na minha lista" are about `subject`, who is not whoever looks in the rating mode (#569); none for a
+    // visitor's.
     films: cards.map((card) => {
-      const { seen: own, ...rest } = card
-      const mark = other ? seen?.[card.id] : own
+      if (!other) return card
+      const { seen: _seen, watchlist: _watchlist, ...rest } = card
+      const mark = seen?.[card.id]
       const list = lists?.[card.id]
       return {
         ...rest,

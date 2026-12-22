@@ -245,7 +245,7 @@ import { peopleFromEngine } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
 import { appTitle, appTitleAction, askedOf } from './app-title'
-import { withTitleCards } from './title-cards'
+import { withLists, withTitleCards } from './title-cards'
 import { editBillboard, deviceCriteria } from './billboard-actions'
 import {
   deviceSessionRead,
@@ -1833,11 +1833,34 @@ async function deviceFilmRequest(
     body.request === undefined &&
     strings(body.attendees)
   )
-    return result(await engine.run(tvSession(token, body.attendees)))
+    return groupShelf(
+      engine,
+      body,
+      await engine.run(tvSession(token, body.attendees)),
+    )
   const profiles = await engine.run(tvProfiles(token))
   if (profiles.exitCode !== 0) return result(profiles)
   if (body.guide === true) return deviceGuide(engine)
   return submitDeviceRequest(engine, token, body)
+}
+
+/** A group's Recomendação for its home, each title with the list of the
+ * `chooser`'s it is on (#2841): her marks are the card menu's. She is one
+ * of the group, whose PINs `tvSession` has checked. */
+async function groupShelf(
+  engine: Engine,
+  { attendees, chooser }: Record<string, unknown>,
+  read: Outcome<{ films: readonly { id: string }[] }>,
+) {
+  if (
+    read.exitCode !== 0 ||
+    typeof chooser !== 'string' ||
+    !strings(attendees) ||
+    !attendees.includes(chooser)
+  )
+    return result(read)
+  const films = await withLists(engine, chooser, read.output.films)
+  return response({ ...read.output, films })
 }
 
 async function submitDeviceRequest(
@@ -3640,11 +3663,17 @@ function cardedRows<Row extends ShelfRow>(
 async function cardedShelves<Row extends ShelfRow>(
   engine: Engine,
   person: string,
-  read: Outcome<{ shelves: readonly Row[] }>,
+  read: Outcome<{
+    shelves: readonly Row[]
+    unfinished: readonly { id: string }[]
+  }>,
 ) {
   if (read.exitCode !== 0) return result(read)
-  const rows = await cardedRows(engine, person, read.output.shelves)
-  return response({ ...read.output, ...rows })
+  const [rows, unfinished] = await Promise.all([
+    cardedRows(engine, person, read.output.shelves),
+    withLists(engine, person, read.output.unfinished),
+  ])
+  return response({ ...read.output, ...rows, unfinished })
 }
 
 /** The Impressão do áudio of the file a device played (#1947): kept, and
