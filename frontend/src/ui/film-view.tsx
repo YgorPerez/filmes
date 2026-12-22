@@ -27,7 +27,7 @@ import {
   useEffect,
 } from 'react'
 import { BILLBOARD, SESSION_SHEET } from './billboard-lines'
-import { InlineIcon, Icon, type IconName } from './ds/icons'
+import { InlineIcon, PlayIcon, Icon, type IconName } from './ds/icons'
 import {
   AgainstMark,
   EvidenceDetails,
@@ -3771,7 +3771,7 @@ export function TrailerPlayer({
           onClick={() => setPlaying(true)}
           className={formButtonClass({ variant: 'option' })}
         >
-          <InlineIcon name="play" className="size-[18px]" />
+          <PlayIcon />
           {TRAILER.play}
         </button>
         <YoutubeLink trailer={trailer} />

@@ -102,7 +102,9 @@ import {
   PinPrompt,
   ProfileAvatar,
   link,
+  primaryLabel,
 } from './access'
+import { PlayLabel } from './play-action'
 import {
   afterViewing,
   updateLibrary,
@@ -958,7 +960,7 @@ function ShowEpisodes({
             preferred={!choosing}
             onPress={() => play(primary.item, attendees)}
           >
-            <Text className="text-title-s text-on-brand">{primary.label}</Text>
+            <PlayLabel>{primary.label}</PlayLabel>
           </Choice>
         )}
         {caughtUp && <Text className={label}>{caughtUpLabel}</Text>}
@@ -2826,11 +2828,11 @@ function Finder() {
                     )}
                   {device.television && film.kind !== 'show' && plays && (
                     <Choice primary preferred onPress={() => view(film.id)}>
-                      <Text className={label}>
+                      <PlayLabel>
                         {resume?.position
                           ? 'Continuar de ' + clockText(resume.position)
                           : 'Assistir nesta TV'}
-                      </Text>
+                      </PlayLabel>
                     </Choice>
                   )}
                 </FilmIdentity>
@@ -2849,14 +2851,14 @@ function Finder() {
                   <View className="flex-row flex-wrap gap-2">
                     {!device.television && (
                       <Choice primary onPress={() => view(film.id)}>
-                        <Text className="text-title-s text-on-brand">
+                        <PlayLabel>
                           {phoneAction(
                             playback,
                             chooser.person,
                             film.id,
                             shelf.unfinished,
                           )}
-                        </Text>
+                        </PlayLabel>
                       </Choice>
                     )}
                     <DownloadAction
@@ -3402,7 +3404,7 @@ function Finder() {
                       primary
                       onPress={() => field.search()}
                     >
-                      <Text className={label}>
+                      <Text className={primaryLabel}>
                         {!search.filters && search.status === 'failed'
                           ? 'Tentar novamente'
                           : 'Buscar'}
@@ -4330,7 +4332,7 @@ function FiltersPanel({
       preferred={device.television}
       onPress={() => apply(filters)}
     >
-      <Text className={label}>{applyLabel}</Text>
+      <Text className={primaryLabel}>{applyLabel}</Text>
     </Choice>
   )
   const title = (
@@ -4349,7 +4351,7 @@ function FiltersPanel({
         {title}
         {confirm}
         {controls}
-        <Choice primary onPress={() => apply(filters)}>
+        <Choice onPress={() => apply(filters)}>
           <Text className={label}>{applyLabel}</Text>
         </Choice>
       </>

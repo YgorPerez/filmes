@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, Text, TextInput, View } from 'react-native'
-import { Choice, label, link } from './access'
+import { Choice, label, link, primaryLabel } from './access'
 import { Artwork, alert, body, heading } from './cinema'
 import type { PersonalClient } from './personal'
 import {
@@ -291,7 +291,7 @@ export function FlagChoices({
         />
       )}
       <Choice primary onPress={() => void send()}>
-        <Text className={label}>Denunciar</Text>
+        <Text className={primaryLabel}>Denunciar</Text>
       </Choice>
     </View>
   )

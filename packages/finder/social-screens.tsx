@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import {
   dayText,
@@ -176,7 +176,9 @@ function ProfileActions({
       {words.state && <Text className={body}>{words.state}</Text>}
       {view.follow && (
         <Choice primary={!view.follow.following} onPress={() => void toggle()}>
-          <Text className={label}>{words.action}</Text>
+          <Text className={!view.follow.following ? primaryLabel : label}>
+            {words.action}
+          </Text>
         </Choice>
       )}
       <View className="flex-row flex-wrap gap-2">
@@ -399,7 +401,7 @@ export function ReactionsScreen({
         multiline
       />
       <Choice primary onPress={() => void send()}>
-        <Text className={label}>Comentar</Text>
+        <Text className={primaryLabel}>Comentar</Text>
       </Choice>
       {act.failed && <Failed>{act.failed}</Failed>}
     </>

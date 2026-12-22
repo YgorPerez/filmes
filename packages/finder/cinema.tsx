@@ -32,6 +32,7 @@ import {
 } from './home'
 import { seenRating, type SeenMark } from './title-card'
 import { heroAction, titleFacts } from './title-facts'
+import { PlayLabel } from './play-action'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
 // web. The shared text styles are the site's Tailwind classes, which uniwind
@@ -547,7 +548,7 @@ function Hero({
             marginTop: 6,
           })}
         >
-          <Text className="text-title-s text-on-brand">{action.label}</Text>
+          <PlayLabel>{action.label}</PlayLabel>
         </Pressable>
       </View>
     </View>

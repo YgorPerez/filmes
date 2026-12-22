@@ -36,7 +36,7 @@ import {
   OpenInFinder,
   PreferredInApp,
 } from './continue-in-app'
-import { InlineIcon } from './ds/icons'
+import { PlayIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
@@ -207,7 +207,7 @@ export function EpisodeAction({
       })}
       onClick={select}
     >
-      <InlineIcon name="play" className="size-[18px]" />
+      <PlayIcon />
       {episodePlayLabel({ code: episode.code })}
     </Button>
   )
@@ -633,7 +633,7 @@ function PlayRow({
           className={fullWidth ? 'w-full max-w-88' : undefined}
           onClick={play}
         >
-          <InlineIcon name="play" className="size-[18px]" />
+          <PlayIcon />
           {start
             ? 'Continuar de ' + clockText(start)
             : episode
@@ -1063,7 +1063,7 @@ function NextEpisode({
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={start}>
-          <InlineIcon name="play" className="size-[18px]" />
+          <PlayIcon />
           Reproduzir agora
           <span className="sr-only"> {next.code}</span>
         </Button>

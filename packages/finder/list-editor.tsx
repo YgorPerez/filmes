@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Share, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { listSaveBody, moveItem } from './personal'
 import { Busy, Cover, Failed, Field, card, titled } from './social-parts'
@@ -43,7 +43,7 @@ export function CreateList({
             <Busy />
           ) : (
             <Choice primary onPress={() => void submit()}>
-              <Text className={label}>Criar Lista privada</Text>
+              <Text className={primaryLabel}>Criar Lista privada</Text>
             </Choice>
           )}
           {state === 'failed' && (
@@ -162,7 +162,7 @@ export function ListEditor({
   if (state === 'busy') return <Busy />
   const submitButton = (
     <Choice primary onPress={() => void submit()}>
-      <Text className={label}>Salvar Lista</Text>
+      <Text className={primaryLabel}>Salvar Lista</Text>
     </Choice>
   )
   return (
