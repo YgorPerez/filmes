@@ -21,6 +21,8 @@ export type Search = {
   query: string
   films?: readonly Film[]
   status?: 'pending' | 'slow' | 'failed' | 'short'
+  /** The read this search waits on (#2711). */
+  request?: number
 }
 
 export type TitleSearchField = {
