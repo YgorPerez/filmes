@@ -1365,3 +1365,44 @@ test('While Real-Debrid still fetches a file, a device that plays it itself gets
     advance: { next: 1, reason: 'preparing' },
   })
 })
+
+test('An alternative named by its file opens after the ranking moved it (#2696)', async () => {
+  const hashes = ['a', 'b', 'c'].map((c) => c.repeat(40))
+  const addon = {
+    name: 'moved',
+    streams: async () =>
+      hashes.map((hash) => ({ hash, audio: ['de'], addons: ['moved'] })),
+  }
+  stub()
+  const device = { ...pt, torrents: true, independent: () => true }
+  const listed = await torrentSources(film, device, [addon])
+  const [dead, second] = listed.choices!
+  const expectedFile = playbackFile(second!)
+  // No peer answered for the first file: it ranks last, and the rest move up.
+  const alternative = {
+    ...device,
+    manual: true,
+    expectedFile,
+    failedFiles: new Set([playbackFile(dead!)]),
+    observed: new Map([[playbackFile(dead!), { peers: 0 }]]),
+  }
+  const from = second!.next - 1
+  const opened = await resolveAddon(
+    { ...film, from },
+    'moved',
+    alternative,
+    allow,
+    [addon],
+  )
+  expect(opened).toMatchObject({ next: 1, independent: { hash: second!.hash } })
+  // A file no longer listed is still refused, whatever holds its place.
+  expect(
+    await resolveAddon(
+      { ...film, from },
+      'moved',
+      { ...alternative, expectedFile: 'f'.repeat(64) },
+      allow,
+      [addon],
+    ),
+  ).toMatchObject({ error: 'no_source' })
+})
