@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { YOU_BACK } from '../dates'
 import { ProfileHistory } from '../history'
 import {
   FollowButton,
@@ -28,6 +29,7 @@ export default {
     </PublicShell>
   ),
   args: {
+    back: { href: '/amigos', label: 'Amigos' },
     profile: SAMPLE_PROFILE,
     history: (
       <ProfileHistory
@@ -56,3 +58,18 @@ export default {
 } satisfies Meta<typeof ProfileScreen>
 
 export const Web: StoryObj<typeof ProfileScreen> = {}
+
+/** Bruno's own: the way back is Você, and his links take Seguir's place. */
+export const Own: StoryObj<typeof ProfileScreen> = {
+  args: {
+    back: YOU_BACK,
+    profile: { ...SAMPLE_PROFILE, handle: STORY_OWNER.person, name: 'Bruno' },
+    own: true,
+    follow: undefined,
+  },
+  render: (args) => (
+    <PublicShell owner={STORY_OWNER} handle={STORY_OWNER.person}>
+      <ProfileScreen {...args} />
+    </PublicShell>
+  ),
+}

@@ -39,7 +39,7 @@ import type {
   BlockedPerson,
   PublicCommentJson,
 } from '@filmes/engine'
-import { shortDate } from './dates'
+import { shortDate, TAB_LANDINGS, YOU_BACK } from './dates'
 import { LinkRow, LinkList } from './ds/fold-row'
 import {
   type MorePages,
@@ -49,6 +49,7 @@ import {
   ProfileSearch,
 } from './feed'
 import { SkeletonText, Skeleton } from './ds/skeleton'
+import type { ScreenBack } from './ds/screen-back-link'
 import { useBack, FOLLOWER_VIEW } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
@@ -1180,6 +1181,19 @@ export function ProfileSwitch({
 // the Histórico, one line says so instead of two empty blocks (#929). On her own, one line says this is how others see her,
 // and the links lead to her Histórico, her Listas and the switch that opens or closes the Perfil (#1039).
 
+const FRIENDS_BACK = { href: '/amigos', label: TAB_LANDINGS.friends.title }
+
+/** The way back of the Perfil `handle` as `viewer` reads it: where they
+ * came from, else Você on their own and Amigos on another's; a visitor has
+ * neither. */
+export function useProfileBack(
+  handle: string,
+  viewer: string | null | undefined,
+): ScreenBack | undefined {
+  const back = useBack(viewer === handle ? YOU_BACK : FRIENDS_BACK)
+  return viewer ? back : undefined
+}
+
 export function ProfileScreen({
   profile,
   follow,
@@ -1188,10 +1202,13 @@ export function ProfileScreen({
   lists,
   favorites,
   own = false,
+  back,
   banner,
   history,
 }: {
   profile: PublicProfile
+  /** The way back (`useProfileBack`); none for a visitor. */
+  back?: ScreenBack
   /** Over everything: the follower's-view bar (#1683). */
   banner?: ReactNode
   /** Her own Perfil (#1039): how others see it, and where she fills it. */
@@ -1213,6 +1230,7 @@ export function ProfileScreen({
     <SocialPage
       title={profile.name}
       lead={PROFILE.memberSince(shortDate(profile.memberSince))}
+      back={back}
     >
       {banner}
       {(!profile.public || notice) && (
@@ -1270,7 +1288,7 @@ function Tile({ text, href }: { text: string; href: string }) {
   return (
     <AppLink
       href={href}
-      className="flex min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+      className="flex h-full min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       <span className="text-title-m tabular-nums">{number}</span>{' '}
       <span className="text-caption text-fg-2">{word}</span>
@@ -1348,9 +1366,9 @@ export function ProfileLists({
 
 /** The Perfil while it loads: the name, the four tiles, the button and
  * three entries, each in its own shape. */
-export function ProfileSkeleton() {
+export function ProfileSkeleton({ back }: { back?: ScreenBack }) {
   return (
-    <SocialPage title={<SkeletonText width="55%" />} busy>
+    <SocialPage title={<SkeletonText width="55%" />} back={back} busy>
       <div className="grid grid-cols-4 gap-2">
         {[0, 1, 2, 3].map((tile) => (
           <Skeleton shape="md" key={tile} className="h-16" />
@@ -1386,11 +1404,7 @@ export function BlockedScreen({
 }) {
   const { blocked } = MODERATION
   return (
-    <SocialPage
-      title={blocked.title}
-      lead={blocked.lead}
-      back={{ href: '/amigos', label: MODERATION.blocked.back }}
-    >
+    <SocialPage title={blocked.title} lead={blocked.lead} back={FRIENDS_BACK}>
       {notice}
       {people === null ? (
         <Notice tone="alert">{blocked.unavailable}</Notice>

@@ -1,40 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { profileQueryText } from '#/content/owner'
-import { FeedScreen, FeedSkeleton } from '#/ui/feed'
-import { ProfileSearch } from '#/ui/feed'
-import { loadFeed, useFeedPages } from '#/ui/social-queries'
+import { moved, MOVED_TO } from '#/content/paths'
 
-// The Feed (#599, map #459): what the Pessoas she follows left public, a
-// page at a time in an infinite query (#895, map #887). An old link with
-// `?antes=` opens the first page. `?pessoa=` searches the public Perfis
-// (#929), and the empty Feed suggests the ones of her Sessões and Casas.
-// Amigos shows the same Feed (#1456).
+// The Feed (#599) is Amigos' Seguindo tab (#1456, #2833); the old path redirects, with the people search it carried.
 export const Route = createFileRoute('/_owner/feed')({
-  validateSearch: (search: Record<string, unknown>): { pessoa?: string } => {
-    const pessoa = profileQueryText(search.pessoa)
-    return pessoa === '' ? {} : { pessoa }
-  },
-  loaderDeps: ({ search }) => ({ pessoa: search.pessoa ?? '' }),
-  loader: ({ context, deps }) => loadFeed(context.queryClient, deps.pessoa),
-  pendingComponent: FeedSkeleton,
-  component: FeedRoute,
+  beforeLoad: ({ location }) => moved(MOVED_TO.feed, location.searchStr),
 })
-
-function FeedRoute() {
-  const { people } = Route.useLoaderData()
-  const { page, list } = useFeedPages()
-  return (
-    <FeedScreen
-      page={page}
-      more={list}
-      people={
-        <ProfileSearch
-          query={people.query}
-          results={people.results}
-          suggestions={people.suggestions}
-          suggest={page.items.length === 0}
-        />
-      }
-    />
-  )
-}

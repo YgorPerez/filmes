@@ -1069,6 +1069,7 @@ export const MOVED_TO = {
   myTaste: MY_TASTE,
   ratings: RATINGS_PATH,
   queue: QUEUE_PATH,
+  feed: '/amigos',
   // The export page became the download in Meu gosto's Notas (#222), and
   // then Importar e exportar (#1301), then Levar daqui (#1421).
   export: `${MY_TASTE}/levar`,
