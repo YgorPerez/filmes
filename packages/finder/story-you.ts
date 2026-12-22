@@ -419,6 +419,7 @@ const TASTE: TasteItem[] = [
     title: 'O Farol de Areia (2012)',
     favorite: true,
     rating: 9,
+    editable: true,
   },
   {
     target: 'tt9000601',
