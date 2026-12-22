@@ -26,6 +26,7 @@ import {
   snap,
   tab,
   test,
+  unfold,
   pastSignUpStep,
   velvets,
 } from './support'
@@ -397,6 +398,7 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
   )
   const section = page.getByRole('region', { name: 'Tradução de legendas' })
   await expect(section).toContainText('com o DeepL Free desta Casa')
+  await unfold(section)
   // A key DeepL refuses is not kept (#2133).
   await reactHydrated(section.getByLabel('Chave do DeepL (API Free)'))
   await section.getByLabel('Chave do DeepL (API Free)').fill('wrong-key:fx')
@@ -439,6 +441,7 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
   const section = page.getByRole('region', {
     name: 'Legendas do OpenSubtitles',
   })
+  await unfold(section)
   await reactHydrated(section.getByLabel('Usuário do OpenSubtitles'))
   await section.getByLabel('Usuário do OpenSubtitles').fill('casa-e2e')
   await section.getByLabel('Senha').fill('fake-e2e-password')
@@ -483,6 +486,8 @@ test('each service section links to the service’s site, and the debrid link fo
     `Links ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
+  for (const name of ['Legendas do OpenSubtitles', 'Tradução de legendas'])
+    await unfold(page.getByRole('region', { name }))
   const outside = async (
     region: string,
     name: string,
