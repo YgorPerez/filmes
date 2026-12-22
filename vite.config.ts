@@ -6,6 +6,7 @@
 // reason.
 import { recommended as effectRecommended } from '@effect/tsgo/oxlint-presets'
 import { defineConfig } from 'vite-plus'
+import { localWorkers } from './scripts/local-workers.ts'
 
 /** What is not our code, or is text a program reads byte by byte. */
 const IGNORED = [
@@ -39,6 +40,8 @@ export default defineConfig({
   test: {
     include: ['scripts/**/*.test.ts', '.github/scripts/**/*.test.ts'],
     environment: 'node',
+    maxWorkers: localWorkers(1),
+    globalSetup: ['scripts/end-with-runner.ts'],
   },
   fmt: {
     // The pesquisa-relacionamentos style: single quotes, no semicolons, 80
@@ -140,7 +143,7 @@ export default defineConfig({
         files: [
           '.github/scripts/test-ceiling.ts',
           'frontend/e2e/sustained-clip.ts',
-          'frontend/playwright.config.ts',
+          'frontend/e2e/run.ts',
           'frontend/scripts/app-update.ts',
           'frontend/scripts/db-publish.ts',
           'frontend/scripts/ssh-key.ts',

@@ -182,7 +182,7 @@ internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize
             PanelChoice(text, current.value(field) == value) { change(current.with(field, value)) }
         })
     } else emptyList()
-    return MenuRow(APPEARANCE, R.drawable.player_tracks, preset?.label ?: "Personalizada",
+    return MenuRow(APPEARANCE, R.drawable.player_text_size, preset?.label ?: "Personalizada",
         lists = listOf(PanelSection("appearance", APPEARANCE, styles,
             height = current.placement(false).let { if (it.topLine != null) 80 else Math.round(it.bottomFraction * 100) },
             move = { change(current.copy(position = "$it%")) },

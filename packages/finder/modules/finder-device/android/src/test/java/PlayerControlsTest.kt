@@ -391,4 +391,89 @@ class PlayerControlsTest {
         assertEquals(0f, (controls.toggle.parent as View).alpha)
         assertTrue(controls.texts().contains("0:10"))
     }
+
+    @Test fun onTvPlayTakesTheFocusWheneverTheControlsAppearAndNeverVoltar() {
+        val controls = controls(true)
+        controls.described("Voltar").requestFocus()
+        controls.update(0, 60000, playing = true, active = true)
+        assertTrue(controls.toggle.hasFocus())
+        controls.hide()
+        controls.show()
+        assertTrue(controls.toggle.hasFocus())
+        // Input while they show keeps the button in use.
+        controls.described("Detalhes").requestFocus()
+        controls.show()
+        controls.update(500, 60000, playing = true, active = true)
+        assertTrue(controls.described("Detalhes").hasFocus())
+        // The next episode opens in the same controls.
+        controls.update(0, 0, playing = false, active = false)
+        controls.described("Voltar").requestFocus()
+        controls.update(0, 60000, playing = true, active = true)
+        assertTrue(controls.toggle.hasFocus())
+    }
+
+    @Test fun onTvTheControlsLeaveTheFocusWithAChoiceOverThePlayer() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val controls = PlayerControls(activity, true)
+        controls.attachTransport(Button(activity), Button(activity), Button(activity))
+        val offer = Button(activity).apply { text = "Assistir agora" }
+        activity.setContentView(android.widget.FrameLayout(activity).apply {
+            addView(controls)
+            addView(offer)
+        })
+        controls.update(0, 60000, playing = true, active = true)
+        controls.hide()
+        offer.requestFocus()
+        controls.show()
+        assertTrue(offer.hasFocus())
+    }
+
+    @Test fun aTapOutsideThePanelOnlyClosesItEvenOverAButton() {
+        val controls = controls(false)
+        var left = 0
+        val leave = controls.described("Voltar")
+        leave.setOnClickListener { left++ }
+        controls.update(0, 60000, playing = true, active = true)
+        controls.openPanel("Áudio e legendas", { listOf(PanelSection("audio", "Áudio", note = "Um")) })
+        fun layout() {
+            shadowOf(Looper.getMainLooper()).idle()
+            controls.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+            controls.layout(0, 0, 800, 400)
+        }
+        fun tap(x: Float, y: Float) {
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP))
+                controls.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, action, x, y, 0))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        layout()
+        val at = android.graphics.Rect(0, 0, leave.width, leave.height)
+        controls.offsetDescendantRectToMyCoords(leave, at)
+        assertTrue("$at ${controls.panel.left}", at.width() > 0 && at.exactCenterX() < controls.panel.left)
+        tap(controls.panel.left + 20f, 300f)
+        assertTrue(controls.panel.isOpen)
+        tap(at.exactCenterX(), at.exactCenterY())
+        assertFalse(controls.panel.isOpen)
+        assertTrue(controls.shown)
+        assertEquals(0, left)
+        // Closed, the same tap reaches the button.
+        tap(at.exactCenterX(), at.exactCenterY())
+        assertEquals(1, left)
+        // It closes while the player has no title to show, too.
+        controls.openPanel("Episódios", { listOf(PanelSection("episodes", "Episódios", note = "Um")) })
+        controls.update(0, 0, playing = false, active = false)
+        layout()
+        tap(20f, 200f)
+        assertFalse(controls.panel.isOpen)
+    }
+
+    @Test fun theStepperKeepsItsValueClearOfTheArrows() {
+        val controls = controls(true)
+        controls.update(0, 60000, playing = true, active = true)
+        controls.openPanel("Episódios", { listOf(PanelSection("season", "Temporada",
+            stepper = PanelStepper("Temporada 2", "‹", "›", {}, {}))) })
+        val value = controls.allViews.filterIsInstance<TextView>().single { it.text.toString() == "Temporada 2" }
+        val gap = 12 * controls.resources.displayMetrics.density
+        assertTrue(value.paddingLeft >= gap && value.paddingRight >= gap)
+    }
 }

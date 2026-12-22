@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite-plus'
+import { localWorkers } from '../../scripts/local-workers.ts'
 
 /** `FILMES_TEST_STORES=all` runs the suite on both stores, as the nightly
  * does (#1191, map #1189). */
@@ -32,11 +33,14 @@ export default defineConfig({
     ],
     // Every call runs the real engine on a copy of the fixture; the limit is
     // the engine's, for the same loaded machine.
-    maxWorkers: 2,
+    maxWorkers: localWorkers(1, 2),
     testTimeout: 30_000,
     // The engine's fixture (filmes-dados and config in English, the database
     // from its `rebuild`), built once and cached, as in the engine's tests.
-    globalSetup: ['../engine/test/global-setup.ts'],
+    globalSetup: [
+      '../../scripts/end-with-runner.ts',
+      '../engine/test/global-setup.ts',
+    ],
     // The fixture is built from these, outside the import graph.
     forceRerunTriggers: [
       '**/package.json/**',
