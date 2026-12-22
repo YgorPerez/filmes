@@ -1651,7 +1651,7 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await closeGroupFilm(page, selection)
   await page.goBack()
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Iara' }),
+    page.getByRole('button', { name: 'Assistir com: Iara' }),
   ).toBeVisible()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
 
@@ -1724,7 +1724,7 @@ async function chooseGroupFilm(page: Page) {
   const { origin, household } = await enterCasa(page)
   await selectGroup(page, ['Iara', 'Teo'], true)
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Iara' }),
+    page.getByRole('button', { name: 'Assistir com: Iara' }),
   ).toBeVisible()
   await page.locator('ol a').first().click()
   const play = page.getByRole('button', { name: 'Assistir filme' })
