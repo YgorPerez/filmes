@@ -1,0 +1,24 @@
+import type { SocialRoute } from './social-parts'
+
+/** What a page is called on the way back to it ("‹ Amigos"). */
+export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
+  profile: 'Perfil',
+  list: 'Lista',
+  reactions: 'Comentários',
+  follows: 'Seguidores',
+  import: 'Importar histórico',
+  stats: 'Estatísticas',
+  review: 'Retrospectiva',
+  history: 'Histórico',
+  lists: 'Listas',
+}
+
+/** Where Voltar goes from the top page of `stack`: the page under it, or
+ * `first`, the one the stack opened over. */
+export function backName(stack: readonly SocialRoute[], first: string) {
+  const under = stack.at(-2)
+  if (!under) return first
+  return under.kind === 'follows' && under.side === 'following'
+    ? 'Seguindo'
+    : PAGE_NAMES[under.kind]
+}

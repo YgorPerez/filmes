@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useMemo,
   useEffect,
   useState,
@@ -80,6 +82,10 @@ function ChildBadge() {
   )
 }
 
+/** A choice in a grid of them is as tall as the others of its row, one of
+ * whose words may take two lines (`ActionCell`). */
+export const FillsCell = createContext(false)
+
 export function Choice({
   ref,
   onPress,
@@ -125,6 +131,7 @@ export function Choice({
   restore?: boolean
   width?: number
 }) {
+  const fills = useContext(FillsCell)
   const focus = useCallback(
     (node: ViewNode | null) => {
       node?.focus()
@@ -153,6 +160,7 @@ export function Choice({
       selected={selected}
       excluded={excluded}
       style={{ width }}
+      className={fills ? 'grow' : undefined}
     >
       {children}
     </Button>
@@ -488,16 +496,41 @@ export function Viewers({
   )
 }
 
-export function Ratings({
-  viewers,
-  save,
-}: {
+type RatingStatus =
+  | 'idle'
+  | 'editing'
+  | 'saving'
+  | 'saved'
+  | 'failed'
+  | 'pending'
+
+type RatingsProps = {
   viewers: Profile[]
   save: (ratings: Record<string, number>) => Promise<void | 'pending'>
+}
+
+/** Registrar que assisti, then each viewer's Nota. `frame` lays it out among
+ * other actions: `open` once it is more than its button. */
+export function Ratings({
+  frame,
+  ...props
+}: RatingsProps & {
+  frame?: (content: ReactNode, open: boolean) => ReactNode
 }) {
-  const [status, setStatus] = useState<
-    'idle' | 'editing' | 'saving' | 'saved' | 'failed' | 'pending'
-  >('idle')
+  const [status, setStatus] = useState<RatingStatus>('idle')
+  const steps = <RatingSteps {...props} status={status} setStatus={setStatus} />
+  return frame ? frame(steps, status !== 'idle') : steps
+}
+
+function RatingSteps({
+  viewers,
+  save,
+  status,
+  setStatus,
+}: RatingsProps & {
+  status: RatingStatus
+  setStatus: (status: RatingStatus) => void
+}) {
   const [ratings, setRatings] = useState<Record<string, number>>({})
   const [index, setIndex] = useState(0)
   const viewer = viewers[index]
@@ -517,7 +550,7 @@ export function Ratings({
   if (status === 'idle')
     return (
       <Choice onPress={() => setStatus('editing')}>
-        <Text className={label}>
+        <Text className={label + ' text-center'}>
           {viewers.length === 1
             ? 'Registrar que assisti'
             : 'Registrar que assistimos'}

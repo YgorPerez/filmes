@@ -10,8 +10,9 @@ import { MEMBERS, storySessions } from './story-sessions'
 // A Sessão on the phone and the TV (#2723): the Cartaz with its cards, who
 // still owes her Votos, and the Código. On the phone Ana votes Sim or Não on
 // each card; the TV is the room's shared screen, with the QR for the phones
-// and the Hoje é este? the Votos suggest. The variants show the match and
-// a Hoje é este already confirmed.
+// and the Hoje é este? the Votos suggest. The variants show the match, a
+// Hoje é este already confirmed, and the day after, when Contar como foi
+// comes first.
 
 export default {
   title: 'Screens/Sessao',
@@ -105,12 +106,17 @@ const CONFIRMED: SessionView = {
   tonight: { film: milagres!.id, title: milagres!.title, confirmed: true },
 }
 
+/** The day after: the film was seen, and telling how it went comes first. */
+const NEXT_DAY = '2026-12-23'
+
 function Sessao({
   television,
   view,
+  today = '2026-12-22',
 }: {
   television: boolean
   view: SessionView
+  today?: string
 }) {
   // One access per story: a new one each render would read the Sessão
   // again from the start.
@@ -127,6 +133,7 @@ function Sessao({
         backLabel="Voltar às Sessões"
         posterWidth={television ? 180 : 150}
         open={press}
+        today={today}
       />
     </ScreenFrame>
   )
@@ -150,4 +157,14 @@ export const PhoneMatch = {
 export const TVTonight = {
   ...tv,
   render: () => <Sessao television view={CONFIRMED} />,
+}
+
+export const PhoneDayAfter = {
+  ...phone,
+  render: () => <Sessao television={false} view={MATCHED} today={NEXT_DAY} />,
+}
+
+export const TVDayAfter = {
+  ...tv,
+  render: () => <Sessao television view={CONFIRMED} today={NEXT_DAY} />,
 }

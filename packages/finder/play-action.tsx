@@ -9,8 +9,14 @@ import { useColors } from './palette'
 
 const GLYPH = 22
 
-function PlayGlyph() {
-  const color = useColors()
+/** The filled triangle alone, `size` tall: over an episode's picture too. */
+export function PlayGlyph({
+  size = GLYPH,
+  color,
+}: {
+  size?: number
+  color: string
+}) {
   return (
     <View
       accessible={false}
@@ -18,10 +24,10 @@ function PlayGlyph() {
         width: 0,
         height: 0,
         marginLeft: 2,
-        borderLeftWidth: Math.round(GLYPH * 0.82),
-        borderLeftColor: color.onBrand,
-        borderTopWidth: GLYPH / 2,
-        borderBottomWidth: GLYPH / 2,
+        borderLeftWidth: Math.round(size * 0.82),
+        borderLeftColor: color,
+        borderTopWidth: size / 2,
+        borderBottomWidth: size / 2,
         borderTopColor: 'transparent',
         borderBottomColor: 'transparent',
       }}
@@ -30,12 +36,25 @@ function PlayGlyph() {
 }
 
 /** The words of a play action, after its filled play icon; it goes inside
- * the screen's primary choice. */
-export function PlayLabel({ children }: { children: string }) {
+ * the screen's primary choice, or, `outlined`, inside one of a list's many,
+ * smaller and in ink. */
+export function PlayLabel({
+  children,
+  outlined = false,
+}: {
+  children: string
+  outlined?: boolean
+}) {
+  const color = useColors()
   return (
     <View className="flex-row items-center gap-2.5">
-      <PlayGlyph />
-      <Text className={CHOICE_LABEL.primary}>{children}</Text>
+      <PlayGlyph
+        size={outlined ? 14 : GLYPH}
+        color={outlined ? color.fg : color.onBrand}
+      />
+      <Text className={CHOICE_LABEL[outlined ? 'secondary' : 'primary']}>
+        {children}
+      </Text>
     </View>
   )
 }
