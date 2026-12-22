@@ -129,6 +129,39 @@ test('the home reads the shelves as their own Dono, and draws the ones with film
   ).toEqual(filled.map((row) => [row.title, row.films.map((film) => film.id)]))
 })
 
+test('only the film the home opens on carries its synopsis and backdrop', async () => {
+  const { engine } = await pairedDevice(withRecordings(useFixture()))
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const own = await engine.run(accountShelves('bruno'), { owner: 'bruno' })
+  if (own.exitCode !== 0) throw new Error('shelves failed')
+  const lead = own.output.find((row) => row.slug === 'para-voce')!.films[0]!
+  // The rows are shared by every read of them: this one says its own.
+  const rows = own.output.map((row) => ({
+    ...row,
+    films: row.films.map((film) => ({
+      ...film,
+      synopsis: `Sinopse de ${film.id}`,
+      backdrop: `https://image.tmdb.org/t/p/w1280/${film.id}.jpg`,
+    })),
+  }))
+  const run = engine.run.bind(engine)
+  vi.spyOn(engine, 'run').mockImplementation(async (effect, options) => {
+    const outcome = await run(effect, options)
+    return JSON.stringify(outcome.output) === JSON.stringify(own.output)
+      ? { ...outcome, output: rows as never }
+      : outcome
+  })
+  const { shelves } = await appHomeShelves('bruno')
+  const told = shelves
+    .flatMap((row) => row.films)
+    .filter((film) => film.synopsis || film.backdrop)
+  expect(new Set(told.map((film) => film.id))).toEqual(new Set([lead.id]))
+  expect(told[0]).toMatchObject({
+    synopsis: `Sinopse de ${lead.id}`,
+    backdrop: `https://image.tmdb.org/t/p/w1280/${lead.id}.jpg`,
+  })
+})
+
 test('the same viewer can browse the home, full shelf and paired device at zero, one and twenty ratings', async () => {
   const { engine, api, deviceToken } = await pairedDevice(
     withRecordings(useFixture()),

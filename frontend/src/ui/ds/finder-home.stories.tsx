@@ -7,6 +7,7 @@ import {
   FinderHome,
   type HomeFilm,
 } from './finder-home'
+import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import { dark, SAMPLE_FILMS } from './theme-decorators'
 
 const films: HomeFilm[] = SAMPLE_FILMS.map((film) => ({
@@ -16,6 +17,7 @@ const films: HomeFilm[] = SAMPLE_FILMS.map((film) => ({
   synopsis:
     'Uma história contada a partir de quem a viveu, numa cidade que muda mais rápido que as pessoas.',
   runtimeMinutes: 120,
+  backdrop: farolBackdrop,
 }))
 const shelves = [
   { slug: 'para-voce', title: 'Para você', films },

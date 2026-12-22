@@ -336,9 +336,9 @@ export function FilterBand({
           type="button"
           onClick={onOpen}
           className={cx(
-            'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+            'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
             on > 0
-              ? 'border-brand-ink bg-brand-tint text-brand-ink'
+              ? 'border-brand bg-brand-tint font-bold text-fg'
               : 'border-line-strong bg-raised text-fg',
           )}
         >
@@ -358,8 +358,8 @@ export function FilterBand({
             className={cx(
               CHIP,
               state === 'include'
-                ? 'bg-brand text-on-brand'
-                : 'bg-excluded text-on-excluded',
+                ? CHIP_ON
+                : 'border-excluded bg-excluded text-on-excluded',
             )}
           >
             <span
@@ -377,7 +377,7 @@ export function FilterBand({
           type="button"
           onClick={() => onRemoveOther?.(key)}
           aria-label={`Tirar ${label}`}
-          className={cx(CHIP, 'bg-brand text-on-brand')}
+          className={cx(CHIP, CHIP_ON)}
         >
           <span>{label}</span>
           <Icon name="close" size={16} />
@@ -388,4 +388,7 @@ export function FilterBand({
 }
 
 const CHIP =
-  'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-t-seat-top rounded-b-seat-bottom px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+  'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+
+/** A filter that is on: the chosen look, never the action's full velvet. */
+const CHIP_ON = 'border-brand bg-brand-tint text-fg'
