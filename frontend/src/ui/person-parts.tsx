@@ -33,6 +33,7 @@ import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
 import { FormButton as Button } from './shadcn/button'
 import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
@@ -631,19 +632,18 @@ export function SelectField({
   const { error, aria } = useFieldProblem(name)
   return (
     <FieldLabel label={label} hint={hint} error={error}>
-      <select
+      <NativeSelect
         {...aria}
         name={name}
         defaultValue={defaultValue}
         onChange={(event) => onChange?.(event.currentTarget)}
-        className={control}
       >
         {options.map(({ value, label: text }) => (
-          <option key={value} value={value}>
+          <NativeSelectOption key={value} value={value}>
             {text}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     </FieldLabel>
   )
 }

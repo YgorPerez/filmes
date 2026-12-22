@@ -13,7 +13,9 @@ import { AvatarGallery } from './ds/avatar-gallery'
 import { Alert, PlainNotice } from './ds/notice'
 import { buttonClass } from './ds/button-class'
 import { Screen } from './ds/page-head'
-import { Section, SelectField } from './person-parts'
+import { Panel } from './ds/panel'
+import { SelectField } from './person-parts'
+import { Checkbox } from './shadcn/checkbox'
 import { useHydrated } from './post-form'
 import { DeviceSettings, HouseholdSettings } from './finder-settings'
 import { SubtitleLanguages } from './subtitle-languages'
@@ -142,7 +144,7 @@ function PreferencesForm({
 
 function VideoSection({ values }: { values: PlaybackProfile }) {
   return (
-    <Section
+    <Panel
       id="video"
       title="Vídeo"
       lead="Esta preferência acompanha o perfil. Em Auto, vale a qualidade máxima de cada aparelho."
@@ -153,7 +155,24 @@ function VideoSection({ values }: { values: PlaybackProfile }) {
         options={PLAYBACK_QUALITIES}
         defaultValue={String(values.maxResolution)}
       />
-    </Section>
+    </Panel>
+  )
+}
+
+function ThemeSection({ values }: { values: PlaybackProfile }) {
+  return (
+    <Panel
+      id="aparencia"
+      title="Aparência"
+      lead="Catálogo, títulos, player e TV ficam sempre no escuro."
+    >
+      <SelectField
+        name="tema"
+        label="Tema no celular e na web"
+        options={options(THEME_OPTIONS)}
+        defaultValue={values.theme ?? 'system'}
+      />
+    </Panel>
   )
 }
 
@@ -190,13 +209,7 @@ export function PlaybackSettings({
       >
         {(changed) => (
           <>
-            <SelectField
-              name="tema"
-              label="Tema no celular e na web"
-              hint="Catálogo, títulos, player e TV ficam sempre no escuro."
-              options={options(THEME_OPTIONS)}
-              defaultValue={values.theme ?? 'system'}
-            />
+            <ThemeSection values={values} />
             <AudioSection values={values} />
             <SubtitleSection values={values} changed={changed} />
             <AppearanceSection values={values} />
@@ -227,7 +240,7 @@ function AvatarSection({
   saved: boolean
 }) {
   return (
-    <Section
+    <Panel
       id="avatar"
       title="Avatar"
       lead="Aparece em “Quem vai assistir?” e no menu, no navegador, no celular e na TV."
@@ -250,44 +263,48 @@ function AvatarSection({
           />
         )}
       </PreferencesForm>
-    </Section>
+    </Panel>
+  )
+}
+
+/** A yes or no of the form, posted as `sim`, its words at the right. */
+function CheckField({
+  name,
+  checked,
+  children,
+}: {
+  name: string
+  checked: boolean
+  children: string
+}) {
+  return (
+    <label className="flex min-h-touch cursor-pointer items-center gap-3 text-body-m text-fg">
+      <Checkbox name={name} value="sim" defaultChecked={checked} />
+      <span>{children}</span>
+    </label>
   )
 }
 
 function EpisodeSection({ values }: { values: PlaybackProfile }) {
   return (
-    <Section
+    <Panel
       id="episodios"
       title="Episódios"
       lead="Você tem 10 segundos para cancelar antes de começar o próximo episódio."
     >
-      <label className="flex min-h-touch items-start gap-3 text-body text-ink">
-        <input
-          type="checkbox"
-          name="reproducao-automatica"
-          value="sim"
-          defaultChecked={values.autoplay}
-          className="mt-1 size-5 shrink-0 accent-ink"
-        />
+      <CheckField name="reproducao-automatica" checked={values.autoplay}>
         Reproduzir o próximo episódio automaticamente
-      </label>
-      <label className="flex min-h-touch items-start gap-3 text-body text-ink">
-        <input
-          type="checkbox"
-          name="pular-aberturas"
-          value="sim"
-          defaultChecked={values.autoSkip}
-          className="mt-1 size-5 shrink-0 accent-ink"
-        />
+      </CheckField>
+      <CheckField name="pular-aberturas" checked={values.autoSkip}>
         Pular aberturas e resumos automaticamente
-      </label>
-    </Section>
+      </CheckField>
+    </Panel>
   )
 }
 
 function AudioSection({ values }: { values: PlaybackProfile }) {
   return (
-    <Section
+    <Panel
       id="audio"
       title="Áudio"
       lead="Se faltar o idioma preferido, o Finder tenta o alternativo. Áudio original mantém a faixa principal."
@@ -304,7 +321,7 @@ function AudioSection({ values }: { values: PlaybackProfile }) {
         options={LANGUAGE_OPTIONS}
         defaultValue={values.fallbackAudioLanguage}
       />
-    </Section>
+    </Panel>
   )
 }
 
@@ -316,7 +333,7 @@ function SubtitleSection({
   changed: () => void
 }) {
   return (
-    <Section
+    <Panel
       id="legendas"
       title="Legendas"
       lead="O primeiro idioma disponível começa sozinho. Seus idiomas aparecem primeiro no player."
@@ -325,32 +342,17 @@ function SubtitleSection({
         onReorder={changed}
         initial={[values.subtitleLanguage, ...values.subtitleFallbacks]}
       />
-      <label className="flex min-h-touch items-start gap-3 text-body text-ink">
-        <input
-          type="checkbox"
-          name="legenda-audio-diferente"
-          value="sim"
-          defaultChecked={values.subtitlesOnlyWhenAudioDiffers}
-          className="mt-1 size-5 shrink-0 accent-ink"
-        />
-        <span>
-          Só mostrar legendas quando o áudio não estiver no meu idioma
-        </span>
-      </label>
-      <label className="flex min-h-touch items-start gap-3 text-body text-ink">
-        <input
-          type="checkbox"
-          name="legenda-sincronizar"
-          value="sim"
-          defaultChecked={values.subtitleAutosync}
-          className="mt-1 size-5 shrink-0 accent-ink"
-        />
-        <span>
-          Sincronizar automaticamente as legendas feitas para outra versão do
-          filme
-        </span>
-      </label>
-    </Section>
+      <CheckField
+        name="legenda-audio-diferente"
+        checked={values.subtitlesOnlyWhenAudioDiffers}
+      >
+        Só mostrar legendas quando o áudio não estiver no meu idioma
+      </CheckField>
+      <CheckField name="legenda-sincronizar" checked={values.subtitleAutosync}>
+        Sincronizar automaticamente as legendas feitas para outra versão do
+        filme
+      </CheckField>
+    </Panel>
   )
 }
 
@@ -358,13 +360,13 @@ function SubtitleSection({
  * player's Opções, saved with the rest. */
 function AppearanceSection({ values }: { values: PlaybackProfile }) {
   return (
-    <Section
+    <Panel
       id="aparencia-da-legenda"
       title="Aparência da legenda"
       lead="Também dá para mudar em Opções no player."
     >
       <SubtitleAppearanceFields initial={values} />
-    </Section>
+    </Panel>
   )
 }
 
@@ -392,7 +394,7 @@ function PinSettings({
   done?: string
 }) {
   return (
-    <Section
+    <Panel
       id="pin"
       title="PIN do perfil"
       lead={
@@ -439,6 +441,6 @@ function PinSettings({
           </button>
         )}
       </form>
-    </Section>
+    </Panel>
   )
 }

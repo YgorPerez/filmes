@@ -277,7 +277,7 @@ function HandNote({
 
 export function SessionFrame({
   back,
-  backTo,
+  backTo = '/',
   wide = false,
   backAction,
   children,
@@ -289,25 +289,29 @@ export function SessionFrame({
    * beside the poster in long lines (#1093), and the Sessões list, in two
    * columns of cards (#1427). */
   wide?: boolean
-  /** Where the way back leads, in words ("Sessões"). */
-  back: string
-  backTo: string
+  /** Where the way back leads, in words ("Sessões"); a tab's own page
+   * has none. */
+  back?: string
+  backTo?: string
   children: ReactNode
 }) {
+  const wayBack =
+    backAction ??
+    (back !== undefined && (
+      <ScreenBackLink back={{ href: backTo, label: back }} />
+    ))
   return (
     <div
       data-fill=""
-      className="flex flex-1 flex-col bg-canvas font-ui text-fg"
+      // An action bar's ground reaches past the column to the window's
+      // edges, and stops there.
+      className="flex flex-1 flex-col overflow-x-clip bg-canvas font-ui text-fg"
     >
       <main
-        className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pt-2 pb-10 has-[[data-action-bar]]:pb-0 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
+        className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pb-10 has-[[data-action-bar]]:pb-0 ${wayBack ? 'pt-2 min-[900px]:pt-6' : 'pt-6 min-[900px]:pt-10'} ${wide ? 'min-[900px]:max-w-wide' : ''}`}
       >
         {/* 4px over the title, not the column's 24. */}
-        <div className="-mb-5 flex">
-          {backAction ?? (
-            <ScreenBackLink back={{ href: backTo, label: back }} />
-          )}
-        </div>
+        {wayBack && <div className="-mb-5 flex">{wayBack}</div>}
         {children}
       </main>
     </div>

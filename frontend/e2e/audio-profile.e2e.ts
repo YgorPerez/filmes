@@ -115,7 +115,9 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
 })
 
 async function chooseLanguages(page: Page) {
-  const skip = page.getByLabel('Pular aberturas e resumos automaticamente')
+  const skip = page.getByRole('checkbox', {
+    name: 'Pular aberturas e resumos automaticamente',
+  })
   await expect(skip).not.toBeChecked()
   await skip.check()
   await page
@@ -136,7 +138,9 @@ async function chooseLanguages(page: Page) {
   await expect(autosync).toBeChecked()
   await autosync.uncheck()
   await page
-    .getByLabel('Reproduzir o próximo episódio automaticamente')
+    .getByRole('checkbox', {
+      name: 'Reproduzir o próximo episódio automaticamente',
+    })
     .uncheck()
   const quality = page.getByRole('combobox', { name: 'Qualidade' })
   await expect(quality).toHaveValue('0')

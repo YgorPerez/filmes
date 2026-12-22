@@ -35,6 +35,7 @@ import {
   personByLoginSlug,
   exportRatings,
   joinSession,
+  listNamedSessions,
   listSessions,
   personSessions,
   readSession,
@@ -569,6 +570,7 @@ describe('accounts', () => {
         (await fixture.ok(readVisiblePeople, {}, as)).map((p) => p.slug),
       ).toEqual(['beto'])
       expect((await fixture.ok(listSessions, {}, as)).sessions).toEqual([])
+      expect((await fixture.ok(listNamedSessions, {}, as)).sessions).toEqual([])
       for (const person of ['ana', 'caio', 'Caio', 'bruno'])
         expect(await codeOf(run(personView(person)))).toBe('unknown_person')
       expect(await codeOf(run(readSession(session)))).toBe('unknown_session')

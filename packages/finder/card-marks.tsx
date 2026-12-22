@@ -1,28 +1,38 @@
 // What she says of a title from a card's ⋯ on the phone and the TV (#2806),
-// as the site's card menu does: Já vi, which opens her scale of Notas, and
-// Quero ver. They are the title page's own calls, as the profile that
-// chooses. Nothing is read to open a menu: a card brings her Já vi, and her
-// list is known for the row Da sua lista and for what she marks here.
+// as the site's card menu does: Já vi, which opens her scale of Notas and Vi
+// sem nota, and Quero ver. They act as the profile that chooses. Nothing is
+// read to open a menu: a card brings her Já vi and the list of hers it is on
+// (#2841).
 import { useMemo, useState, type ReactNode } from 'react'
 import type { finderClient, Profile } from './client'
 import { GridRating } from './grid-rating'
 import type { Film } from './screens'
 import type { SeenMark } from './title-card'
 
-/** The row of the titles on her list. */
+/** The row of the titles on her list, whose cards a page saved before
+ * #2841 left without it. */
 const LIST_ROW = 'da-sua-lista'
 
 type Client = Pick<
   ReturnType<typeof finderClient>,
-  'title' | 'rateTitle' | 'titleAction'
+  'title' | 'rateTitle' | 'seenTitle' | 'titleAction'
 >
 
-/** What she marked, and the Já vi the card had then: a card that comes back
- * with another one is newer than the mark. */
-type Mark = { seen?: number; over?: SeenMark | null; listed?: boolean }
+/** What she marked, and what the card said then (`over`, `from`): a card
+ * that comes back saying something else is newer than the mark. */
+type Mark = {
+  seen?: SeenMark
+  over?: SeenMark | null
+  listed?: boolean
+  from?: string | null
+}
+
+/** The mark the site gives a title on her Lista do Finder, which she takes
+ * off here; another is the service an import brought it from. */
+const OWN_LIST = 'filmes'
 
 export type CardMarks = {
-  /** The card with the Nota she has just given. */
+  /** The card with the Já vi she has just given. */
   film: <F extends Film>(film: F) => F
   /** On her list, as far as the app knows. */
   listed: (film: Film, row: string) => boolean
@@ -57,14 +67,26 @@ export function useCardMarks(
           ? { ...film, seen: kept.seen }
           : film
       },
-      listed: (film, row) => all[key(film.id)]?.listed ?? row === LIST_ROW,
+      listed: (film, row) => {
+        const kept = all[key(film.id)]
+        if (
+          kept?.listed !== undefined &&
+          (kept.from ?? null) === (film.watchlist ?? null)
+        )
+          return kept.listed
+        return !!film.watchlist || row === LIST_ROW
+      },
       list: async (film, on) => {
+        const { watchlist } = film
+        // As on the site: an import's list is changed at its service.
+        if (!on && watchlist && watchlist !== OWN_LIST)
+          return `Na sua lista do ${watchlist}. Para tirar, tire no ${watchlist}.`
         const { page, notice } = await client.titleAction(person, film.id, {
           kind: on ? 'want' : 'unwant',
         })
         // The page offers Quero ver while the title is on no list of hers.
         const listed = !page.you?.actions.some(({ kind }) => kind === 'want')
-        mark(film.id, { listed })
+        mark(film.id, { listed, from: watchlist })
         return notice
       },
       rate,

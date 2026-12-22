@@ -1,6 +1,6 @@
-import { Text } from 'react-native'
-import { Choice, label } from './access'
-import { body, heading } from './cinema'
+import { Text, View } from 'react-native'
+import { body } from './cinema'
+import { BackLink, ListRow, PageTitle } from './page-parts'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { PROFILES } from './story-you'
@@ -20,23 +20,23 @@ const press = () => undefined
 function Contas({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television} tab="you">
-      <Text accessibilityRole="header" className={heading}>
-        Perfil
-      </Text>
+      <BackLink label="Você" onPress={press} />
+      <PageTitle>Perfil</PageTitle>
       <Text className={body}>
         Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
         histórico. Só você pode autorizar essas mudanças.
       </Text>
-      {PROFILES.map(({ person, name }, index) => (
-        <Choice key={person} preferred={index === 0} onPress={press}>
-          <Text className={label}>
-            {name} · @{person}
-          </Text>
-        </Choice>
-      ))}
-      <Choice onPress={press}>
-        <Text className={label}>Voltar</Text>
-      </Choice>
+      <View className="gap-2">
+        {PROFILES.map(({ person, name }, index) => (
+          <ListRow
+            key={person}
+            title={name}
+            detail={'@' + person}
+            preferred={index === 0}
+            onPress={press}
+          />
+        ))}
+      </View>
     </ScreenFrame>
   )
 }

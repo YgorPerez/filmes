@@ -282,12 +282,12 @@ export const inviteWords = (invite: SessionInvite, qr: boolean) => {
 /** What tells one open Sessão from another in the list: who is in it, and
  * the film once Hoje é este is confirmed. */
 export const sessionLine = ({
-  members,
-  tonight,
-}: Pick<SessionView, 'members' | 'tonight'>) =>
-  [joinNames(members.map((m) => m.name)), tonight?.confirmed && tonight.title]
-    .filter(Boolean)
-    .join(' · ')
+  people = [],
+  filmTitle,
+}: {
+  people?: readonly string[]
+  filmTitle?: string
+}) => [joinNames(people), filmTitle].filter(Boolean).join(' · ')
 
 /** Whether the film's night is over, so telling how it went comes before
  * opening the film: the Sessão was told, or is from a day before `today`

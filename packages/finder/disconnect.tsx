@@ -1,5 +1,5 @@
 import { Alert, Text } from 'react-native'
-import { Choice, link } from './access'
+import { Choice, dangerLabel } from './access'
 import { leaveAccount, storageFailed } from './edit-feedback'
 export function Disconnect({
   person,
@@ -30,7 +30,7 @@ export function Disconnect({
   }
   return (
     <Choice
-      quiet
+      danger
       onPress={() =>
         Alert.alert(
           'Sair deste aparelho?',
@@ -47,7 +47,7 @@ export function Disconnect({
         )
       }
     >
-      <Text className={link}>Sair deste aparelho</Text>
+      <Text className={dangerLabel}>Sair deste aparelho</Text>
     </Choice>
   )
 }

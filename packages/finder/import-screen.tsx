@@ -1,9 +1,11 @@
 import { button as action } from './file-button'
 import { useEffect, useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import { FinderDevice } from './device'
-import { Choice, label } from './access'
-import { body, heading } from './cinema'
+import { Choice, label, primaryLabel } from './access'
+import { body } from './cinema'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import { SearchField } from './search-field'
 
 type FileInput = {
   original: string
@@ -153,18 +155,29 @@ export function Summary({ report: r }: { report: Report }) {
   )
 }
 
+/** The step's one main action; the TV's focus lands on it. */
+function mainAction(title: string, press: () => void) {
+  return (
+    <Choice primary preferred onPress={press}>
+      <Text className={primaryLabel}>{title}</Text>
+    </Choice>
+  )
+}
+
 export function ImportScreen({
   name,
   send,
   back,
   history,
   web,
+  television = Platform.isTV,
 }: {
   name: string
   send: (input: Record<string, unknown>) => Promise<unknown>
   back: () => void
   history: () => void
   web: () => void
+  television?: boolean
 }) {
   useEffect(
     () => () => {
@@ -254,9 +267,8 @@ export function ImportScreen({
     )
   return (
     <>
-      <Text className={heading} accessibilityRole="header">
-        Importar para {name}
-      </Text>
+      {step.kind === 'start' && <BackLink label="Você" onPress={back} />}
+      <PageTitle>Importar para {name}</PageTitle>
       {error ? (
         <Text accessibilityRole="alert" className={body}>
           {error}
@@ -271,7 +283,7 @@ export function ImportScreen({
             Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix ou outro CSV. Até
             20 MB. Você confere a prévia antes de salvar.
           </Text>
-          {action('Escolher arquivo', pick)}
+          {mainAction('Escolher arquivo', pick)}
           {action('Resolver títulos pendentes', queue)}
           {action('Importar pelo site', web)}
         </>
@@ -290,7 +302,7 @@ export function ImportScreen({
             Prévia de {step.file.original} · Nada foi salvo.
           </Text>
           <Summary report={step.report} />
-          {action(
+          {mainAction(
             'Confirmar importação',
             () =>
               void run('Importando para ' + name + '…', async () => {
@@ -305,7 +317,7 @@ export function ImportScreen({
       )}
       {step.kind === 'done' && (
         <>
-          <Text className={heading}>Importação concluída</Text>
+          <SectionTitle>Importação concluída</SectionTitle>
           <Summary report={step.report} />
           {action('Resolver títulos pendentes', queue)}
         </>
@@ -318,9 +330,11 @@ export function ImportScreen({
               : 'Nenhum título pendente.'}
           </Text>
           {step.queue.map((item) => (
-            <View key={item.id}>
-              {action(itemName(item), () => search(item, item.name))}
-            </View>
+            <ListRow
+              key={item.id}
+              title={itemName(item)}
+              onPress={() => search(item, item.name)}
+            />
           ))}
         </>
       )}
@@ -329,13 +343,21 @@ export function ImportScreen({
           <Text className={body}>
             Qual filme corresponde a {itemName(step.item)}?
           </Text>
-          <TextInput
-            accessibilityLabel="Título ou código do IMDb"
-            className={label}
-            value={query}
-            onChangeText={type}
-          />
-          {action('Buscar', () => search(step.item, query))}
+          <View className="flex-row items-center gap-3">
+            <View className="flex-1">
+              <SearchField
+                television={television}
+                field={{
+                  label: 'Título ou código do IMDb',
+                  placeholder: 'Título ou código do IMDb',
+                  value: query,
+                  change: type,
+                  search: (text = query) => search(step.item, text),
+                }}
+              />
+            </View>
+            {action('Buscar', () => search(step.item, query))}
+          </View>
           {!step.films.length && (
             <Text className={body}>
               Nenhum filme encontrado. Tente outro título ou o código do IMDb.
@@ -366,14 +388,13 @@ export function ImportScreen({
       )}
       {(step.kind === 'done' || step.kind === 'queue' || error !== '') &&
         action('Ver histórico', history)}
-      {step.kind === 'start'
-        ? action('Voltar', back)
-        : action(
-            step.kind === 'preview' || step.kind === 'map'
-              ? 'Cancelar'
-              : 'Voltar ao início',
-            reset,
-          )}
+      {step.kind !== 'start' &&
+        action(
+          step.kind === 'preview' || step.kind === 'map'
+            ? 'Cancelar'
+            : 'Voltar ao início',
+          reset,
+        )}
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { ListRow } from './page-parts'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
 import { type ReactNode, useState } from 'react'
@@ -17,61 +17,94 @@ import {
 
 const hint = 'text-body-m text-fg-2'
 
-/** The same scopes as the web, with a separate personal sign-in on phones. */
+type MenuEntry = { title: string; lead?: string }
+
+/** Você's rows, in the site's groups and order (`you-landing.tsx`, #2808). */
+const MENU = {
+  'Seu gosto': {
+    taste: { title: 'Meu gosto' },
+    import: { title: 'Importar histórico' },
+  },
+  'Seu registro': {
+    history: { title: 'Histórico' },
+    lists: { title: 'Listas' },
+    stats: { title: 'Estatísticas' },
+    review: { title: 'Retrospectiva' },
+    preview: { title: 'Como os outros me veem' },
+    friends: { title: 'Amigos' },
+  },
+  'Conta e aparelhos': {
+    profile: SETTINGS.profile,
+    device: SETTINGS.device,
+    household: SETTINGS.household,
+    account: SETTINGS.account,
+    site: { title: 'No celular' },
+  },
+} as const
+
+type Groups = typeof MENU
+/** A row of Você, by what it opens. */
+export type MenuRow = {
+  [Group in keyof Groups]: keyof Groups[Group]
+}[keyof Groups]
+
+/** Você: what she can open here, by group, then the ways out of the profile. */
 export function SettingsMenu({
-  restore,
   name,
   avatar,
-  profile,
-  account,
-  device,
-  household,
+  rows,
+  focus,
+  back,
   children,
 }: {
-  restore?: 'account' | 'device' | 'shortcut'
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
-  profile: () => void
-  /** Sua Conta, on a phone only (#2102). */
-  account?: () => void
-  device: () => void
-  household?: () => void
+  /** What each row opens. A row with nothing to open is not drawn: Sua
+   * Conta on a TV (#2102), Importar on a phone. */
+  rows: Partial<Record<MenuRow, () => void>>
+  /** The row she came back from. */
+  focus?: MenuRow
+  back: () => void
+  /** Trocar perfil and Sair do perfil: actions, not pages. */
   children?: ReactNode
 }) {
+  const groups = Object.entries(MENU).flatMap(([title, entries]) => {
+    const shown = (Object.entries(entries) as [MenuRow, MenuEntry][]).flatMap(
+      ([row, entry]) => {
+        const open = rows[row]
+        return open ? [{ row, entry, open }] : []
+      },
+    )
+    return shown.length ? [{ title, shown }] : []
+  })
+  const start = focus && rows[focus] ? focus : groups[0]?.shown[0]?.row
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      <BackLink onPress={back} />
+      <View className="flex-row items-center gap-4">
         {avatar}
-        <Text
-          accessibilityRole="header"
-          className={heading}
-          style={{ flexShrink: 1 }}
-        >
-          {name ?? SETTINGS.menu}
-        </Text>
+        <View className="shrink">
+          <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
+        </View>
       </View>
-      {[
-        [SETTINGS.profile, profile] as const,
-        [SETTINGS.device, device] as const,
-        ...(household ? [[SETTINGS.household, household] as const] : []),
-        ...(account ? [[SETTINGS.account, account] as const] : []),
-      ].map(([area, go]) => (
-        <ListRow
-          key={area.title}
-          title={area.title}
-          detail={area.lead}
-          preferred={
-            restore === 'account'
-              ? area === SETTINGS.account
-              : restore === 'device'
-                ? area === SETTINGS.device
-                : !restore && area === SETTINGS.profile
-          }
-          onPress={go}
-        />
-      ))}
-      {children}
+      <View className="gap-6">
+        {groups.map(({ title, shown }) => (
+          <View key={title} className="gap-2">
+            <SectionTitle>{title}</SectionTitle>
+            {shown.map(({ row, entry, open }) => (
+              <ListRow
+                key={row}
+                title={entry.title}
+                detail={entry.lead}
+                preferred={row === start}
+                onPress={open}
+              />
+            ))}
+          </View>
+        ))}
+        {children && <View className="gap-2">{children}</View>}
+      </View>
     </>
   )
 }

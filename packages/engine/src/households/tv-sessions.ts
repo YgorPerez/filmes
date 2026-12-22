@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { billboard } from '../billboard/billboard.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { listSessions } from '../sessions/directory.ts'
+import { withOpenWords } from '../sessions/open-words.ts'
 import { pyStrValue } from '../data/yaml.ts'
 import { readAnySession, sessionAttendees } from '../sessions/file.ts'
 import { castVotesNow } from '../sessions/cast.ts'
@@ -122,7 +123,9 @@ export const tvVote = Effect.fnUntraced(function* (
 /** How many Sessões the device lists: the latest of its Casa. */
 const LISTED = 5
 
-/** Keep all open slots when the device also requests recent responses. */
+/** Keep all open slots when the device also requests recent responses. An
+ * open one names its Presentes, all members this device may show, and its
+ * confirmed film (#2822). */
 export const tvSessions = Effect.fnUntraced(function* (
   token: GroupAccess,
   includeTold = false,
@@ -139,16 +142,20 @@ export const tvSessions = Effect.fnUntraced(function* (
         s.attendees.filter((a): a is string => typeof a === 'string'),
       ),
   )
+  const named = yield* withOpenWords([
+    ...listed.filter((s) => s.open).slice(0, LISTED),
+    ...listed.filter((s) => !s.open).slice(0, LISTED),
+  ])
   return {
-    sessions: [
-      ...listed.filter((s) => s.open).slice(0, LISTED),
-      ...listed.filter((s) => !s.open).slice(0, LISTED),
-    ].map(({ id, date, version, open, chosen, tonight }) => ({
-      id,
-      date,
-      version,
-      ...(!open && { told: true }),
-      ...(includeTold && (chosen || tonight) && { film: chosen ?? tonight }),
+    sessions: named.map((s) => ({
+      id: s.id,
+      date: s.date,
+      version: s.version,
+      ...(!s.open && { told: true }),
+      ...(includeTold &&
+        (s.chosen || s.tonight) && { film: s.chosen ?? s.tonight }),
+      ...(s.people && { people: s.people }),
+      ...(s.filmTitle && { filmTitle: s.filmTitle }),
     })),
   }
 })
