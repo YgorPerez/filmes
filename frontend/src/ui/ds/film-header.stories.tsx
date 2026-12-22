@@ -293,7 +293,7 @@ const filmTitleMeta = {
     as: 'h2',
     title: 'Um Sonho de Liberdade',
     original: 'The Shawshank Redemption',
-    titleClassName: 'font-display text-title text-balance',
+    titleClassName: 'text-title-m text-balance',
   },
 } satisfies Meta<typeof FilmTitle>
 

@@ -72,7 +72,7 @@ export function Section({
       <div className="flex flex-col gap-xs">
         <h2
           id={id}
-          className={titleHidden ? 'sr-only' : 'font-display text-title'}
+          className={titleHidden ? 'sr-only' : 'font-display text-title-m'}
         >
           {title}
         </h2>
