@@ -7,7 +7,7 @@ import {
   FILTER_SHEET,
   activeCount,
   clearGroup,
-  cycle,
+  tapValue,
   EMPTY_FILTERS,
   setState,
   stateOf,
@@ -64,7 +64,7 @@ const SEARCH_DELAY = 250
 
 /** The values `find` gives for what she typed, the ones the group lists
  * left out; none under two letters. */
-function useFound(
+export function useFound(
   search: FilterGroup['search'],
   listed: readonly FilterOption[],
 ) {
@@ -120,7 +120,7 @@ const RANKS = {
   },
 } as const
 
-type GroupProps = {
+export type GroupProps = {
   group: FilterGroup
   filters: FilterState
   onChange: (filters: FilterState) => void
@@ -165,7 +165,7 @@ function GroupHead({
 }
 
 /** A group's search: the field, and what it found as chips under it. */
-function GroupSearch({
+export function GroupSearch({
   group,
   filters,
   onChange,
@@ -193,7 +193,7 @@ function GroupSearch({
               state="none"
               onCycle={() => {
                 onFound?.(group.id, option)
-                onChange(tap(group, filters, option.value))
+                onChange(tapValue(group, filters, option.value))
               }}
             />
           ))}
@@ -204,7 +204,7 @@ function GroupSearch({
 }
 
 /** A value's chip, in the group's words when it has its own. */
-function ValueChip({
+export function ValueChip({
   group,
   option,
   state,
@@ -226,16 +226,6 @@ function ValueChip({
     />
   )
 }
-
-/** One tap on a value's chip: the seat map's next state, or, in a group
- * that only includes, on and off. */
-const tap = (group: FilterGroup, filters: FilterState, value: string) =>
-  cycle(
-    filters,
-    group.id,
-    value,
-    group.includeOnly ? 'include' : group.selection,
-  )
 
 /** The values a group shows: all of them, or, folded, the first ones and
  * any that is on, which stays in view. */
@@ -271,7 +261,7 @@ export function FilterGroupSection({
             group={group}
             option={option}
             state={stateOf(filters, group.id, option.value)}
-            onCycle={() => onChange(tap(group, filters, option.value))}
+            onCycle={() => onChange(tapValue(group, filters, option.value))}
           />
         ))}
       </div>

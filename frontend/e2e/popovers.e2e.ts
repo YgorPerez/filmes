@@ -11,12 +11,13 @@ import { expect, loginAsBruno, reactHydrated, test, toStep } from './support'
 const press = (target: Locator, isMobile: boolean) =>
   isMobile ? target.tap() : target.click()
 
-/** Explorar's Gênero chip and its menu. */
-function genreMenu(page: Page) {
+/** Explorar's Década chip and its menu (on the phone, Gênero opens its
+ * full screen, #2717). */
+function decadeMenu(page: Page) {
   const chip = page
     .locator('details[name="explorar-filtros"] > summary')
-    .filter({ hasText: /^Gênero/ })
-  const menu = page.getByRole('list', { name: 'Gênero' })
+    .filter({ hasText: /^Década/ })
+  const menu = page.getByRole('list', { name: 'Década' })
   return { chip, menu }
 }
 
@@ -37,7 +38,7 @@ test(
     await loginAsBruno(page)
     await page.goto('/sessoes')
     await page.goto('/explorar')
-    const { chip, menu } = genreMenu(page)
+    const { chip, menu } = decadeMenu(page)
     await reactHydrated(chip)
 
     await press(chip, isMobile)
@@ -68,7 +69,7 @@ test("Esc closes an Explorar chip's menu and gives the focus back to the chip", 
 }) => {
   await loginAsBruno(page)
   await page.goto('/explorar')
-  const { chip, menu } = genreMenu(page)
+  const { chip, menu } = decadeMenu(page)
   await reactHydrated(chip)
   await chip.click()
   await expect(menu).toBeVisible()
