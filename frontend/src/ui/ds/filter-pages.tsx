@@ -250,8 +250,6 @@ function FacetPage({
 }) {
   const [narrow, setNarrow] = useState('')
   const search = useFound(group.search, group.options)
-  const long =
-    group.search === undefined && group.options.length > GROUP_PREVIEW
   const asked = plain(narrow.trim())
   const shown = asked
     ? group.options.filter((option) => has(option.label, asked))
@@ -267,17 +265,7 @@ function FacetPage({
           onChange={selection.onChange}
         />
       )}
-      {long && (
-        <TextField
-          type="search"
-          icon="search"
-          label={FILTER_PAGES.narrow(group.title)}
-          hideLabel
-          placeholder={FILTER_PAGES.narrow(group.title)}
-          value={narrow}
-          onChange={(event) => setNarrow(event.target.value)}
-        />
-      )}
+      <NarrowField group={group} value={narrow} onChange={setNarrow} />
       <GroupSearch
         group={group}
         filters={filters}
@@ -298,6 +286,33 @@ function FacetPage({
       </div>
       {group.note && <Notice>{group.note}</Notice>}
     </div>
+  )
+}
+
+/** The field that narrows a long list; none for a short one, nor for a
+ * group that finds its values by a search of its own. */
+function NarrowField({
+  group,
+  value,
+  onChange,
+}: {
+  group: FilterGroup
+  value: string
+  onChange: (value: string) => void
+}) {
+  if (group.search !== undefined || group.options.length <= GROUP_PREVIEW)
+    return null
+  const label = FILTER_PAGES.narrow(group.title)
+  return (
+    <TextField
+      type="search"
+      icon="search"
+      label={label}
+      hideLabel
+      placeholder={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
   )
 }
 

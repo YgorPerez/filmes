@@ -9,6 +9,8 @@ import {
 import { Segmented } from './ds/segmented'
 import { SEEN_AND_RATING } from './session-actions'
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useState,
@@ -25,7 +27,6 @@ import {
 } from './gallery-query'
 import { AppLink } from './ds/button'
 import { cx } from './ds/cx'
-import { FilterPages } from './ds/filter-pages'
 import {
   back,
   CLOSED_FILTERS,
@@ -42,6 +43,12 @@ import { useBackLevels } from './ds/back-levels'
 
 /** Where the filters are the two full screens, with `pages` (#2717). */
 const PHONE = '(width < 900px)'
+
+/** The phone's screens, read when she first opens them: Base UI's Dialog
+ * stays out of the pages that never filter (#2717). */
+const FilterPages = lazy(async () => ({
+  default: (await import('./ds/filter-pages')).FilterPages,
+}))
 
 /** The history entries each level holds: Back pops one (#2717). */
 const LEVELS = { closed: 0, facets: 1, facet: 2 } as const
@@ -345,14 +352,16 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
         props.inline ? band : undefined,
       )}
       {!props.inline && band}
-      {props.pages && (
-        <FilterPages
-          {...shared}
-          navigation={levels.navigation}
-          onNavigate={levels.navigate}
-          groups={(props.named ?? groups)(draftList)}
-          extra={levels.paged && extra?.(sheet.draft, sheet.setDraft)}
-        />
+      {levels.paged && (
+        <Suspense fallback={null}>
+          <FilterPages
+            {...shared}
+            navigation={levels.navigation}
+            onNavigate={levels.navigate}
+            groups={(props.named ?? groups)(draftList)}
+            extra={extra?.(sheet.draft, sheet.setDraft)}
+          />
+        </Suspense>
       )}
       <FilterSheet
         {...shared}
