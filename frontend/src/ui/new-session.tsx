@@ -160,6 +160,8 @@ import {
   type FilterState,
   type TriState,
 } from './ds/filter-state'
+import { PAGE_TITLE } from './ds/page-title'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { TriChip } from './ds/chip'
 import { Segmented } from './ds/segmented'
 import { useRouter } from '@tanstack/react-router'
@@ -523,7 +525,7 @@ function StepHead({
       <h1
         id={titleId(screen)}
         tabIndex={-1}
-        className="mt-xs text-display text-balance font-stretch-condensed focus:outline-none"
+        className={cx(PAGE_TITLE, 'mt-xs focus:outline-none')}
       >
         {title}
       </h1>
@@ -681,14 +683,7 @@ function StepNav({
 /** The way back of a step's screen, where the page's back link is. */
 function StepBack({ flow }: { flow: Pick<StepFlow, 'back'> }) {
   return (
-    <button
-      type="button"
-      onClick={flow.back}
-      className="-ml-2 inline-flex min-h-11 cursor-pointer items-center gap-1 self-start rounded-sm px-2 text-control-m text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-    >
-      <Icon name="back" size={20} />
-      {REQUEST_STEPS.back}
-    </button>
+    <ScreenBackLink back={{ onClick: flow.back, label: REQUEST_STEPS.back }} />
   )
 }
 
@@ -1872,9 +1867,7 @@ export function NewSession(props: NewSessionProps) {
         options !== null && !first ? <StepBack flow={flow} /> : undefined
       }
     >
-      {options === null && (
-        <h1 className="text-display font-stretch-condensed">{form.title}</h1>
-      )}
+      {options === null && <h1 className={PAGE_TITLE}>{form.title}</h1>}
       {first && <StaleLine sessions={stale.sessions} today={stale.today} />}
       {options === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
@@ -2829,9 +2822,11 @@ const STEP_FORM = 'flex flex-1 flex-col gap-3xl'
 
 /** A form's bar at the window's foot (`data-action-bar`): Nova Sessão's
  * Recomendar and Editar o pedido's Salvar (#1166). `sticky` pins it on a
- * long step; `mt-auto`, in a `STEP_FORM`, on a short one (#1532). */
+ * long step; `mt-auto`, in a `STEP_FORM`, on a short one (#1532). Its
+ * ground (`before:`) runs across the window, cut by `SessionFrame`, and
+ * its content stays in the column (#2832). */
 const ACTION_BAR =
-  'sticky bottom-0 z-10 mt-auto -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot'
+  "sticky bottom-0 z-10 mt-auto flex flex-col gap-2 pt-3 pb-sheet-foot before:absolute before:inset-y-0 before:-inset-x-[100vw] before:-z-10 before:border-t before:border-line before:bg-raised before:content-['']"
 
 /** The bar's line: the room the button leaves, on two lines at most. */
 const ACTION_BAR_LINE =
@@ -3457,12 +3452,12 @@ export function GroupPickQuestion({
   const live = useHydrated()
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1
-        id="pergunta"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {GROUP_PICK.title}
-      </h1>
+      <div className="flex flex-col gap-1">
+        <ScreenBackLink back={{ href: back, label: GROUP_PICK.back }} />
+        <h1 id="pergunta" className={PAGE_TITLE}>
+          {GROUP_PICK.title}
+        </h1>
+      </div>
       <p className="max-w-[60ch] text-pretty text-fg-2">
         {GROUP_PICK.lead(owner, max, dona)}
       </p>
@@ -3496,9 +3491,6 @@ export function GroupPickQuestion({
           </>
         )}
       </ValidatedForm>
-      <AppLink href={back} className={buttonVariants({ variant: 'link' })}>
-        {GROUP_PICK.back}
-      </AppLink>
     </section>
   )
 }
@@ -3628,11 +3620,7 @@ export function SessionEditScreen({
         ) : undefined
       }
     >
-      {form === null && (
-        <h1 className="text-display font-stretch-condensed">
-          {SESSION_EDIT.title}
-        </h1>
-      )}
+      {form === null && <h1 className={PAGE_TITLE}>{SESSION_EDIT.title}</h1>}
       {form === null ? (
         <Alert>{editProblem(page)}</Alert>
       ) : (

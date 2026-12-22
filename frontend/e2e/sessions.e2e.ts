@@ -148,13 +148,9 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await expect(page).toHaveURL(/\/sessoes$/)
   await snap(page, info, 'sessoes-lista')
 
-  // Bruno's list is empty until a test running beside this one opens him a
-  // Sessão, and the empty list has its own link in place of the header's
-  // (#272, #1346).
-  await page
-    .getByRole('link', { name: 'Nova Sessão', exact: true })
-    .or(page.getByRole('link', { name: 'Pedir filme', exact: true }))
-    .click()
+  // The header's button and the empty list's say the same (#2832); only one
+  // of them shows (#272, #1346).
+  await page.getByRole('link', { name: 'Pedir filme', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await callPresente(page, 'Iara')

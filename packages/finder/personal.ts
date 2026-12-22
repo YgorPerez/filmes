@@ -40,6 +40,10 @@ export type SessionListed = {
   active?: string[]
   told?: boolean
   film?: string
+  /** Who is in an open Sessão, by name (#2822). */
+  people?: string[]
+  /** An open Sessão's film, once Hoje é este is confirmed. */
+  filmTitle?: string
 }
 
 type SessionAction =

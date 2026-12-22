@@ -1,10 +1,7 @@
 import { type ReactNode, type PointerEvent, useId, useRef } from 'react'
 import { type ScreenBack, ScreenBackLink } from './screen-back-link'
 import { cx } from './cx'
-
-/** A page's one title: every page draws the same one (#2828). */
-const TITLE =
-  'min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide'
+import { PAGE_TITLE } from './page-title'
 
 // The title and what the page is for, alone: for a page with no way back of its own, or whose frame draws it.
 
@@ -38,7 +35,7 @@ export function PageHeader({
         </div>
       )}
       <div className="flex items-end justify-between gap-3">
-        <h1 className={TITLE}>{title}</h1>
+        <h1 className={PAGE_TITLE}>{title}</h1>
         {aside && <div className="shrink-0 pb-1">{aside}</div>}
       </div>
       {lead && (
@@ -88,7 +85,7 @@ export function Screen({
         <header className="flex flex-col gap-1">
           {back && <ScreenBackLink back={back} />}
           <div className="flex items-start justify-between gap-3">
-            <h1 className={TITLE}>{title}</h1>
+            <h1 className={PAGE_TITLE}>{title}</h1>
             {actions && (
               <div className="flex shrink-0 gap-2 pt-1">{actions}</div>
             )}
