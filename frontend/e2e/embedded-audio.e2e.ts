@@ -701,6 +701,10 @@ test('while the converter is out, the link plays as the browser plays it, and th
       json: { error: 'transcoding_error' },
     }),
   )
+  let searches = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver')) searches++
+  })
   const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
     language: 'de',
     remux: true,
@@ -708,4 +712,7 @@ test('while the converter is out, the link plays as the browser plays it, and th
   })
   await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
   expect(asked).toHaveLength(1)
+  // The file did not fail: no other is searched for (#2904).
+  expect(searches).toBe(1)
+  await expect(page.getByText(/alemão/i).first()).toBeVisible()
 })

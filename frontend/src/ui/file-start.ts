@@ -14,8 +14,13 @@ import { pictureTooSlow } from '@filmes/finder/picture-conversion'
 import type { EmbeddedFile, EmbeddedPlayback } from './embedded-file'
 import { openTracks } from './open-file'
 
-/** Where a play starts, and the languages she wants to hear. */
-export type FileStart = () => { time: number; languages: readonly string[] }
+/** Where a play starts, the languages she wants to hear, and what hears that
+ * the file has hers and only another plays here (#2904). */
+export type FileStart = () => {
+  time: number
+  languages: readonly string[]
+  unheard?: (language: string) => void
+}
 
 /** The file's track in the first of `languages` it has, the dialogue ahead of
  * a commentary; else its first. */
@@ -146,7 +151,7 @@ class Start {
         time,
         (reason) => {
           if (reason === 'slow') pictureTooSlow()
-          this.fail()
+          if (!this.leaveConverter(track)) this.fail()
         },
       )
       if (this.stopped) playback.stop()
@@ -160,6 +165,29 @@ class Start {
       this.track = undefined
       return this.stopped
     }
+  }
+
+  /** Real-Debrid's converter gave nothing of `track`: the browser plays the
+   * link itself when it can, in the file's first language (#2904). */
+  private leaveConverter(track: number) {
+    const { video, file } = this
+    const first = file?.tracks[0]
+    if (
+      !this.converted ||
+      !first ||
+      first.converts ||
+      file.pictureConverts ||
+      video.readyState !== HTMLMediaElement.HAVE_NOTHING
+    )
+      return false
+    this.pause()
+    this.track = undefined
+    delete video.dataset.audioTrack
+    const wanted = file.tracks.find(({ id }) => id === track)?.language
+    if (wanted && languageBase(wanted) !== languageBase(first.language ?? ''))
+      this.from().unheard?.(languageBase(wanted))
+    this.asItIs()
+    return true
   }
 
   /** The player hears it as any file that broke. */
