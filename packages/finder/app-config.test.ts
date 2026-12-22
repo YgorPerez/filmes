@@ -1,6 +1,19 @@
 import { strict as assert } from 'node:assert'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
 import { LINK_HOST } from './app-links.ts'
@@ -92,6 +105,70 @@ await test('the app takes signed updates from the site, and none without the cer
     codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
   })
   assert.equal(config.updates?.enabled, existsSync('certs/updates.pem'))
+})
+
+/** The runtime version of the app with `change` made to a copy of it, as the
+ * APK's build and app-update.yml resolve it. */
+async function runtimeWith(change: (app: string) => void) {
+  const app = mkdtempSync(join(tmpdir(), 'finder-runtime-'))
+  try {
+    for (const path of [
+      '.gitignore',
+      'app-links.ts',
+      'app-version.json',
+      'app.config.ts',
+      'certs',
+      'fingerprint.config.cjs',
+      'modules',
+      'package.json',
+      'plugins',
+    ])
+      cpSync(path, join(app, path), {
+        recursive: true,
+        // What Gradle leaves on a machine that built the module.
+        filter: (from) => !/android\/(build|\.gradle)$/.test(from),
+      })
+    symlinkSync(join(process.cwd(), 'node_modules'), join(app, 'node_modules'))
+    change(app)
+    const { stdout } = await promisify(execFile)(
+      join(process.cwd(), 'node_modules/.bin/expo-updates'),
+      ['runtimeversion:resolve', '--platform', 'android'],
+      { cwd: app, maxBuffer: 64 * 1024 * 1024 },
+    )
+    const { runtimeVersion } = JSON.parse(stdout) as { runtimeVersion: string }
+    assert.match(runtimeVersion, /^[0-9a-f]{40}$/)
+    return runtimeVersion
+  } finally {
+    rmSync(app, { recursive: true, force: true })
+  }
+}
+
+await test('a new test keeps the runtime version, and native code changes it (#2867)', async () => {
+  const kotlin = 'modules/finder-device/android/src'
+  const [before, tested, native] = await Promise.all([
+    runtimeWith(() => {}),
+    runtimeWith((app) => {
+      const path = join(app, 'package.json')
+      const json = JSON.parse(readFileSync(path, 'utf8')) as {
+        scripts: { test: string }
+      }
+      json.scripts.test += ' another.test.ts'
+      writeFileSync(path, JSON.stringify(json, null, 2))
+      writeFileSync(
+        join(app, kotlin, 'test/java/AnotherTest.kt'),
+        'class AnotherTest\n',
+      )
+      appendFileSync(join(app, kotlin, 'test/java/UpdateTest.kt'), '// more\n')
+    }),
+    runtimeWith((app) =>
+      appendFileSync(
+        join(app, kotlin, 'main/java/cloud/temestudo/finder/Updates.kt'),
+        '// more\n',
+      ),
+    ),
+  ])
+  assert.equal(tested, before)
+  assert.notEqual(native, before)
 })
 
 /** The verified https filters expo prebuild writes (#2756): a link to the

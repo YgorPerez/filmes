@@ -277,8 +277,8 @@ fi
 pause
 
 stage "First update"
-say "From now on each push to master that changes packages/finder publishes"
-say "an update (the App update workflow). To publish the current master now:"
+say "From now on each push to master that changes the app's JS publishes an"
+say "update after its deploy (the App update workflow). To publish the current master now:"
 note "  gh workflow run app-update.yml -R $REPO --ref master"
 say "Its log ends with 'Update <id> is live for runtime <version>.'"
 pause "Press Enter to erase the key from this machine and finish."

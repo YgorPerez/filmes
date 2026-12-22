@@ -17,6 +17,16 @@ import org.robolectric.shadows.ShadowAlertDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpdateTest {
+    @Test fun launchDeletesTheOldUpdatersBundlesAndNothingElse() {
+        val application = org.robolectric.RuntimeEnvironment.getApplication()
+        val bundles = java.io.File(application.noBackupFilesDir, "bundles").apply { mkdirs() }
+        java.io.File(bundles, "1086.bundle").writeText("old")
+        val page = java.io.File(application.noBackupFilesDir, "pages/home").apply { parentFile!!.mkdirs(); writeText("page") }
+        repeat(2) { FinderPackage().createApplicationLifecycleListeners(application).forEach { it.onCreate(application) } }
+        assertFalse(bundles.exists())
+        assertTrue(page.exists())
+    }
+
     @Test fun updateNowChecksSafetyAgainAtConfirmation() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         var safe = true

@@ -75,13 +75,14 @@ describe('an update prepared from the export', () => {
     )
   })
 
-  it('keeps its id while the JS is the same, and changes it when it changes', () => {
+  it('keeps its content while the JS is the same, under a new id each time', () => {
     const first = prepareUpdate(anExport(), RUNTIME, NOW)
     const again = prepareUpdate(anExport(), RUNTIME, new Date())
     const changed = prepareUpdate(anExport('bundle(2)'), RUNTIME, NOW)
 
-    expect(again.id).toBe(first.id)
-    expect(changed.id).not.toBe(first.id)
+    expect(again.content).toBe(first.content)
+    expect(again.id).not.toBe(first.id)
+    expect(changed.content).not.toBe(first.content)
   })
 })
 
@@ -159,6 +160,46 @@ describe.skipIf(NO_BASH)('an update sent to the VPS', () => {
 
     expect(vps.read(join(updates, 'current'))).toBe(`${third.id}\n`)
     expect(vps.read(join(updates, first.id, 'update.json'))).toBeNull()
+  })
+
+  it('reaches the phones on a bad update when the JS before it comes back', async () => {
+    const vps = aVpsWithKey()
+    /** The manifest an app running `current` receives. */
+    const offered = async (current?: string) => {
+      const response = await serveAppUpdate(ask(current), {
+        folder: join(vps.paths.data, 'updates'),
+        key: privateKey,
+        origin: 'https://finder.example',
+      })
+      const json = /^\{.*\}$/m.exec(await response.text())?.[0] ?? '{}'
+      return JSON.parse(json) as {
+        id: string
+        createdAt: string
+        launchAsset: { hash: string }
+      }
+    }
+    const publish = async (
+      bundle: string,
+      minute: number,
+      current?: string,
+    ) => {
+      const dir = anExport(bundle)
+      prepareUpdate(dir, RUNTIME, new Date(NOW.getTime() + minute * 60_000))
+      publishUpdate({ dir, vps: vps.vps, paths: vps.paths, say: () => {} })
+      return offered(current)
+    }
+
+    const good = await publish('good()', 0)
+    const bad = await publish('bad()', 1, good.id)
+    const reverted = await publish('good()', 2, bad.id)
+
+    expect(reverted.launchAsset.hash).toBe(good.launchAsset.hash)
+    // expo-updates takes it only when it is newer than the one running
+    // (LoaderSelectionPolicyFilterAware), and an id it has keeps its old date.
+    expect([good.id, bad.id]).not.toContain(reverted.id)
+    expect(Date.parse(reverted.createdAt)).toBeGreaterThan(
+      Date.parse(bad.createdAt),
+    )
   })
 
   it('needs the folder the key brought', () => {
