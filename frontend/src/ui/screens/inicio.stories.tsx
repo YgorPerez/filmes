@@ -1,16 +1,34 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, waitFor, within } from 'storybook/test'
+import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import { Home } from '../home'
 import { onScreen, STORY_OWNER } from './screen.fixture'
-import { SAMPLE_CARDS } from './title-samples.fixture'
+import { OPEN_SESSION } from './session-samples.fixture'
+import { FILM_PAGE, SAMPLE_CARDS } from './title-samples.fixture'
 
 // `/`, Início as a Dono reads it (#987): the recommendation, Pedir filme,
 // her Prateleiras and what lives under Hoje. Bruno is past the guide and
 // has no Sessão tonight.
 
+/** Para você, whose first film brings the hero's synopsis and backdrop. */
+const forYou = SAMPLE_CARDS.map((film, i) =>
+  i === 0
+    ? { ...film, synopsis: FILM_PAGE.synopsis!, backdrop: farolBackdrop }
+    : film,
+)
+
 const rows = (from: number) => [
   ...SAMPLE_CARDS.slice(from),
   ...SAMPLE_CARDS.slice(0, from),
 ]
+
+/** An open Sessão from before today. */
+const STALE = {
+  id: '2026-11-17-iara',
+  date: '2026-11-17',
+  attendees: ['bruno', 'iara'],
+  tonight: null,
+}
 
 export default {
   title: 'Screens/Inicio',
@@ -33,7 +51,7 @@ export default {
           title: 'Para você',
           slug: 'para-voce',
           total: 24,
-          films: SAMPLE_CARDS,
+          films: forYou,
         },
         {
           key: 'mood',
@@ -57,4 +75,93 @@ export default {
   },
 } satisfies Meta<typeof Home>
 
-export const Web: StoryObj<typeof Home> = {}
+type Story = StoryObj<typeof Home>
+
+/** The page's velvet buttons: one, whatever else is on it. */
+const velvets = (canvas: HTMLElement) =>
+  [...canvas.querySelectorAll('main :is(a, button)[class~="bg-brand"]')].map(
+    (button) => button.textContent,
+  )
+
+/** The recommendation is large and plays; Pedir filme is an outline. */
+export const Web: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      await page.findByRole('link', { name: 'Assistir' }),
+    ).toHaveAttribute('href', '/filme/tt9000101#continuar')
+    await expect(velvets(canvasElement)).toEqual(['Assistir'])
+    await expect(
+      page.getByText('Sua primeira Sessão aparece aqui.'),
+    ).toBeVisible()
+    await expect(page.queryByRole('link', { name: /Para contar/ })).toBeNull()
+  },
+}
+
+/** With a Sessão tonight, its way back keeps the velvet (#1417). */
+export const Tonight: Story = {
+  args: {
+    home: {
+      person: STORY_OWNER.person,
+      setup: null,
+      latest: OPEN_SESSION,
+      mcpUrl: null,
+      today: OPEN_SESSION.date,
+      covers: {},
+      stale: [],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(velvets(canvasElement)).toEqual(['Voltar para a Sessão'])
+  },
+}
+
+/** A Sessão waits for its Como foi: no empty box beside "Para contar". */
+export const ToTell: Story = {
+  args: {
+    home: {
+      person: STORY_OWNER.person,
+      setup: null,
+      latest: null,
+      mcpUrl: null,
+      today: '2026-11-20',
+      covers: {},
+      stale: [STALE],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      await page.findByRole('link', { name: /Para contar/ }),
+    ).toBeVisible()
+    await expect(
+      page.queryByText('Sua primeira Sessão aparece aqui.'),
+    ).toBeNull()
+  },
+}
+
+/** Where the hero's film has no picture, its words take the row, never an
+ * empty box. */
+export const NoPicture: Story = {
+  args: {
+    shelves: {
+      shelves: [
+        {
+          key: 'for_you',
+          title: 'Para você',
+          slug: 'para-voce',
+          total: 4,
+          films: SAMPLE_CARDS.slice(2),
+        },
+      ],
+    },
+  },
+}
+
+/** No shelf came: with nothing to watch, Pedir filme takes the velvet. */
+export const NoShelves: Story = {
+  args: { shelves: Promise.resolve({ failed: true, shelves: [] }) },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(velvets(canvasElement)).toEqual(['Pedir filme']))
+  },
+}

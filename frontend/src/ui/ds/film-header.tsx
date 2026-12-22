@@ -82,13 +82,14 @@ function Score({
   )
 }
 
-/** The still behind the head, fading into the room. */
+/** The still behind the head, fading into the room. `w-full`: from the ratio
+ * alone, the height's cap would narrow it too (569px of a 1040px head). */
 function Backdrop({ src }: { src: string }) {
   return (
     <div
       aria-hidden="true"
       data-testid="film-backdrop"
-      className="absolute inset-x-0 top-0 -z-10 aspect-video max-h-80 overflow-hidden"
+      className="absolute inset-x-0 top-0 -z-10 aspect-video max-h-80 w-full overflow-hidden"
       style={{
         maskImage:
           'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',

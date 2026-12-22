@@ -17,3 +17,8 @@ export default {
 } satisfies Meta<typeof TraktScreen>
 
 export const Web: StoryObj<typeof TraktScreen> = {}
+
+/** Before she connects: what is read and sent, and the box to tick. */
+export const Disconnected: StoryObj<typeof TraktScreen> = {
+  args: { page: { status: 'disconnected', name: 'Bruno' } },
+}

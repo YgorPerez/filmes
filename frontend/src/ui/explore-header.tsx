@@ -90,7 +90,7 @@ function ChipRow({ children }: { children: ReactNode }) {
 const GROUP = 'flex gap-2 min-[560px]:contents'
 
 const CHIP =
-  'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border px-3.5 text-control-s no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+  'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 /** A chip that leads somewhere: on, on the velvet's tint with a check. */
 export function ChipLink({
@@ -120,7 +120,7 @@ export function ChipLink({
       className={cx(
         CHIP,
         on
-          ? 'border-brand-ink bg-brand-tint font-bold text-brand-ink'
+          ? 'border-brand bg-brand-tint font-bold text-fg'
           : 'border-line-strong bg-raised text-fg transition-colors duration-(--duration-state) hover:border-fg',
       )}
     >
@@ -239,9 +239,9 @@ export function FiltersButton({
       type="button"
       onClick={onOpen}
       className={cx(
-        'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+        'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
         on > 0
-          ? 'border-brand-ink bg-brand-tint text-brand-ink'
+          ? 'border-brand bg-brand-tint font-bold text-fg'
           : 'border-line-strong bg-raised text-fg hover:border-fg',
       )}
     >

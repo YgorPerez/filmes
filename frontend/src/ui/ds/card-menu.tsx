@@ -2,12 +2,12 @@ import type { ReactNode } from 'react'
 import { cardActions } from '@filmes/finder/home'
 import { buttonClass } from './button-class'
 import type { HomeFilm } from './finder-home'
-import { Icon } from './icons'
+import { Icon, PlayIcon } from './icons'
 import { cx } from './cx'
 import { Popover } from './popover'
 
 // The ⋯ over a card's corner (DESIGN.md, Card do Finder e menu de opções): a panel under it (`Popover`, shadcn's
-// Popover, #2745) with the film's name, Ver detalhes, the play when there is one, and the row's own actions.
+// Popover, #2745) with the film's name, the play when there is one, Ver detalhes, and the row's own actions.
 
 type CardMenuProps = {
   label?: string
@@ -43,6 +43,16 @@ export function CardMenu({
       {(close) => (
         <>
           <p className="line-clamp-2 text-title-s text-balance">{film.title}</p>
+          {actions.play && playHref && (
+            <a
+              data-reload
+              className={cx(buttonClass({ variant: 'primary' }), 'min-h-12')}
+              href={playHref}
+            >
+              <PlayIcon />
+              {actions.play}
+            </a>
+          )}
           <a
             data-reload
             className={cx(buttonClass({ variant: 'secondary' }), 'min-h-12')}
@@ -50,15 +60,6 @@ export function CardMenu({
           >
             {actions.details}
           </a>
-          {actions.play && playHref && (
-            <a
-              data-reload
-              className={cx(buttonClass({ variant: 'primary' }), 'min-h-12')}
-              href={playHref}
-            >
-              {actions.play}
-            </a>
-          )}
           {children?.(close)}
         </>
       )}

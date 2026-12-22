@@ -1,5 +1,6 @@
 import { PRIVACY_PATH, TERMS } from '#/content/terms'
 import { AppLink } from './ds/button'
+import type { ScreenBack } from './ds/screen-back-link'
 import {
   LEGAL_LINK as LINK,
   LegalList as List,
@@ -206,12 +207,14 @@ function Contact() {
 }
 
 /** The page: the title, the version and the sections. */
-export function Terms() {
+/** `back`: the way back to Você, for a Dono (#2837). */
+export function Terms({ back }: { back?: ScreenBack | undefined }) {
   return (
     <LegalPage
       title="Termos de uso"
       lead="As regras para usar o Finder. Leia com calma: são curtas."
       version={TERMS}
+      back={back}
     >
       <WhoWeAre />
       <AccountAndAge />

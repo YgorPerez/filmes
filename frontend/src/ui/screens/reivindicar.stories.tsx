@@ -17,3 +17,8 @@ export default {
 } satisfies Meta<typeof ClaimLanding>
 
 export const Web: StoryObj<typeof ClaimLanding> = {}
+
+/** A link that was already used. */
+export const Closed: StoryObj<typeof ClaimLanding> = {
+  args: { link: { status: 'used' } },
+}

@@ -24,7 +24,11 @@ export const Options: StoryObj<typeof CardMenu> = {
     await userEvent.click(button)
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Cais' })
-    await expect(within(dialog).getAllByRole('link')).toHaveLength(2)
+    await expect(
+      within(dialog)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Assistir', 'Ver detalhes'])
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
     // The first press swaps the plain button for Base UI's trigger, which

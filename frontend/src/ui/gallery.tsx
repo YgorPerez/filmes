@@ -298,10 +298,10 @@ function PhoneChip({
 /** A quick chip's box: on the velvet's tint with its filter on. */
 const chipLook = (dense: boolean, active: boolean) =>
   cx(
-    'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
+    'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
     dense ? 'px-2' : 'px-3',
     active
-      ? 'border-brand-ink bg-brand-tint text-brand-ink'
+      ? 'border-brand bg-brand-tint font-bold text-fg'
       : 'border-line-strong bg-raised text-fg hover:border-fg',
   )
 

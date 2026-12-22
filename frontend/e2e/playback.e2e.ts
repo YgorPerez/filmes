@@ -2924,7 +2924,11 @@ test('auto-skip jumps past the recap and intro without a tap', async ({
 }) => {
   await loginAsBruno(page)
   await page.goto('/reproducao')
-  await page.getByLabel('Pular aberturas e resumos automaticamente').check()
+  await page
+    .getByRole('checkbox', {
+      name: 'Pular aberturas e resumos automaticamente',
+    })
+    .check()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
   await browseSeason(page, 1)
@@ -2953,7 +2957,9 @@ test('disabling autoplay leaves the next episode available manually', async ({
   await loginAsBruno(page)
   await page.goto('/reproducao')
   await page
-    .getByLabel('Reproduzir o próximo episódio automaticamente')
+    .getByRole('checkbox', {
+      name: 'Reproduzir o próximo episódio automaticamente',
+    })
     .uncheck()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
@@ -5214,8 +5220,12 @@ function linkLeaks(page: Page) {
   return leaked
 }
 
-/** Opens "Usar arquivo ou link próprio" under the player. */
+/** Opens "Usar arquivo ou link próprio", under Mais. */
 async function ownMedia(page: Page) {
+  // Under Mais on the film's page (#2829).
+  const more = page.getByRole('button', { name: 'Mais', exact: true })
+  await reactHydrated(more)
+  if ((await more.getAttribute('aria-expanded')) === 'false') await more.click()
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
   const link = own.getByLabel('Link HTTPS do vídeo')
   if (!(await link.isVisible()))

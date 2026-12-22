@@ -3,6 +3,7 @@ import { playbackFractions } from './playback-fractions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
+import { homeHero, homeRows as clientRows } from '@filmes/finder/home'
 import type {
   AttendeeEditCommand,
   RequestCommand,
@@ -2294,7 +2295,11 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 // `shelfPageView` reads them a page at a time for the row and the shelf's own page (#1479). Server only.
 
 /** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0017). */
-export type ShelfFilm = TitleCard
+export type ShelfFilm = TitleCard & {
+  /** Only the film the home opens on carries these two (#2830). */
+  readonly synopsis?: string
+  readonly backdrop?: string
+}
 
 /** One row of the home. */
 export type ShelfView = {
@@ -2328,6 +2333,15 @@ export type HomeShelves = {
 
 const NONE: HomeShelves = { failed: true, shelves: [] }
 
+/** What the home's large recommendation says besides its card. */
+const heroFacts = (film: {
+  synopsis: string | null
+  backdrop?: string | null
+}) => ({
+  ...(film.synopsis && { synopsis: film.synopsis }),
+  ...(film.backdrop && { backdrop: film.backdrop }),
+})
+
 /** Her shelves; none when the engine refused them (the log says why). */
 async function homeShelves(
   engine: Engine,
@@ -2336,8 +2350,9 @@ async function homeShelves(
   const options = { owner: person }
   const rows = valueOf(await engine.run(accountShelves(person), options))
   if (!rows) return NONE
-  const { shelves } = await homeRows(engine, person, rows, (_, card) =>
-    card ? [card] : [],
+  const hero = homeHero(clientRows({ shelves: rows }))?.id
+  const { shelves } = await homeRows(engine, person, rows, (film, card) =>
+    card ? [film.id === hero ? { ...card, ...heroFacts(film) } : card] : [],
   )
   return { shelves }
 }

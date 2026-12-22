@@ -34,10 +34,10 @@ const MORE = [
   'tt9028402',
 ]
 
-/** A page skeleton (`PageSkeleton`) or Início's shelves on their way
- * (`ShelvesLoading`). */
+/** A page skeleton (`PageSkeleton`), or Início's shelves
+ * (`ShelvesLoading`) or recommendation (`FinderHeroSkeleton`) on their way. */
 const SKELETON =
-  'main[aria-busy="true"], div[aria-busy="true"]:has(> p[role="status"])'
+  'main[aria-busy="true"], div[aria-busy="true"]:has(> p[role="status"]), [data-hero-skeleton]'
 
 /** Records every skeleton the page draws from now on, on `window.__busy`. */
 async function recordBusy(page: Page) {

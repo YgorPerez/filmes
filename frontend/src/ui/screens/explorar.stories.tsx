@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
+import { expect, fn, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
 import { onScreen } from './screen.fixture'
 import { SAMPLE_CARDS } from './title-samples.fixture'
@@ -53,3 +53,24 @@ export default {
 } satisfies Meta<typeof GalleryScreen>
 
 export const Web: StoryObj<typeof GalleryScreen> = {}
+
+/** With filters on: each in the chosen look, a seat, and none of them the
+ * action's full velvet. */
+export const Filtered: StoryObj<typeof GalleryScreen> = {
+  args: {
+    search: {
+      tipo: 'filme',
+      visto: 'nao',
+      genero: 'Drama',
+      'sem-genero': 'Crime',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', { name: 'Tirar Drama' }),
+    ).toBeVisible()
+    await expect(
+      canvasElement.querySelector('main :is(a, button)[class~="bg-brand"]'),
+    ).toBeNull()
+  },
+}
