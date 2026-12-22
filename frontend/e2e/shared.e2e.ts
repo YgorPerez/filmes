@@ -608,6 +608,9 @@ async function exploreBeforeHydration(page: Page, results: string) {
     await search.fill('zzzzzz')
     await search.press('Enter')
     hydrate()
+    // The release only starts the downloads: the page's own scripts are
+    // asked for after `load`, and React waits for the last of them.
+    await tab.waitForLoadState('networkidle')
     await reactHydrated(search)
     await expect(title).toBeVisible()
     await expect(drama).toBeVisible()

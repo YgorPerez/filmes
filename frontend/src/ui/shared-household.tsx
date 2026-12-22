@@ -14,7 +14,6 @@ import type {
 import { Avatar } from './ds/avatar'
 import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
 import { cx } from './ds/cx'
-import { TextField } from './ds/field'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
@@ -30,6 +29,7 @@ import {
   SettingsMenu,
   type SettingsArea,
 } from './finder-settings'
+import { RequiredField } from './household-field'
 import { HouseholdLoginForm } from './login'
 import { AppLink, OutsideShell } from './outside-shell'
 import { CasaExploreHead } from './shared-household-explore'
@@ -370,13 +370,12 @@ function Unlock({
             <input key={name} type="hidden" name={name} value={value} />
           ),
       )}
-      <TextField
+      <RequiredField
         label={`PIN de ${name}`}
         type="password"
         inputMode="numeric"
         autoComplete="off"
         name="pin"
-        required
         pattern="[0-9]{4}"
         maxLength={4}
       />
