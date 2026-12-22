@@ -1,15 +1,21 @@
 import { withMarkdown } from '../data/DataStore.ts'
-import { type StoredSet, freshPredictions } from '../catalog/predicted.ts'
+import {
+  type StoredSet,
+  freshPredictions,
+  PredictionJobs,
+} from '../catalog/predicted.ts'
 import { Context, Effect, Layer } from 'effect'
 import { resolvePerson } from '../people/people.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
+import type { EngineServices, Outcome } from '../runtime/Engine.ts'
 import { type EngineError, engineError } from '../runtime/EngineError.ts'
+import type { ClassIndRating } from '../catalog/credits.ts'
 import { Run } from '../runtime/Run.ts'
 import { searchKey } from '../catalog/title.ts'
 import { listSessions, type SessionSummary } from '../sessions/directory.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolveMoods } from './preferences.ts'
 import { shelfRanker, type RecommendedFilm, rank } from './ranking.ts'
+import { recommend } from './recommend.ts'
 import { createHash } from 'node:crypto'
 import {
   allowedTitles,
@@ -42,7 +48,8 @@ import { soloReasonTitle } from './header.ts'
 //
 // Her Vetos hold; no Session's Restrições do. A shelf with no film is left out. Computed on request and kept in
 // memory for the day (`Run.today`), per Pessoa, her settings (Como o app escolhe) and the films of today's
-// Session, by `ShelfCache`; nothing is written.
+// Session, by `ShelfCache`; nothing is written. The app hands the computation to a worker thread (`HomeJobs`,
+// #2795), so it never holds the event loop.
 
 /** The films a shelf keeps, and the first page the home opens on. */
 const SHELF_MAX = 100
@@ -124,6 +131,8 @@ export class ShelfCache extends Context.Service<
       date: string,
       basis: string,
     ) => FullShelves | undefined
+    /** Whether the Pessoa has shelves of `date`, on any basis. */
+    readonly has: (person: string, date: string) => boolean
     /** Keeps `shelves`, and forgets every other day's. */
     readonly set: (shelves: FullShelves, basis: string) => void
   }
@@ -142,6 +151,7 @@ export class ShelfCache extends Context.Service<
             ? found.shelves
             : undefined
         },
+        has: (person, date) => kept.get(person)?.shelves.date === date,
         set: (shelves, basis) => {
           for (const [person, old] of kept)
             if (old.shelves.date !== shelves.date) kept.delete(person)
@@ -277,9 +287,60 @@ const compute = (
     return { person, date, shelves, warnings }
   })
 
+/** What the home asks of a worker thread (#2795). */
+export interface HomeJobRequest {
+  /** Her slug. */
+  readonly person: string
+  /** Her Prateleiras, with every film each keeps. */
+  readonly shelves: boolean
+  /** The Séries para você, up to the age rating of the group's limit. */
+  readonly shows: { readonly maxRating?: ClassIndRating } | null
+}
+
+/** The shelves of a Pessoa and what they were computed on. */
+interface BasedShelves {
+  readonly shelves: FullShelves
+  readonly basis: string
+}
+
+/** What was asked of the job; null is a part that was not. */
+export interface HomeJobResult {
+  readonly shelves: BasedShelves | null
+  readonly shows: ReadonlyArray<RecommendedFilm> | null
+  /** A source did not answer: the result is not to be kept. */
+  readonly sourceFailed: boolean
+  /** Her stored Notas previstas are stale: a new run is due. */
+  readonly stalePredictions: boolean
+}
+
+/** Who computes the home's rows: the app's worker thread. `null` (a script,
+ * the tests, the worker itself) computes them in the call. */
+export const HomeJobs = Context.Reference<
+  ((request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>) | null
+>('@filmes/engine/recommendation/HomeJobs', { defaultValue: () => null })
+
+/** Hands `request` to the worker and keeps the shelves it gives. */
+const askJob = (
+  jobs: NonNullable<typeof HomeJobs.Service>,
+  request: HomeJobRequest,
+) =>
+  Effect.gen(function* () {
+    const outcome = yield* Effect.promise(() => jobs(request))
+    if (outcome.exitCode !== 0) {
+      const { code, message, reason } = outcome.output.error
+      return yield* engineError(code, message, reason)
+    }
+    const { shelves, sourceFailed, stalePredictions } = outcome.output
+    if (shelves !== null)
+      (yield* ShelfCache).set(shelves.shelves, shelves.basis)
+    if (sourceFailed) yield* (yield* Run).disableSource('home job', true)
+    if (stalePredictions) (yield* PredictionJobs)?.(request.person)
+    return outcome.output
+  })
+
 /** Her shelves with every film, from the cache when computed today with
  * the same settings and the same films in today's Session. */
-const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
+const basedShelves = (request: ShelvesRequest): ShelvesEffect<BasedShelves> =>
   withMarkdown(
     ['sessions', 'people'],
     Effect.gen(function* () {
@@ -293,12 +354,78 @@ const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
       const basis = JSON.stringify([settings, adjustments, sessionFilms])
       const cache = yield* ShelfCache
       const cached = cache.get(slug, today, basis)
-      if (cached !== undefined) return cached
+      if (cached !== undefined) return { shelves: cached, basis }
+      const jobs = yield* HomeJobs
+      if (jobs !== null) {
+        const asked = { person: slug, shelves: true, shows: null }
+        const { shelves } = yield* askJob(jobs, asked)
+        if (shelves !== null) return shelves
+      }
       const computed = yield* compute(slug, today, sessions, sessionFilms)
       cache.set(computed, basis)
-      return computed
+      return { shelves: computed, basis }
     }),
   )
+
+const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
+  Effect.map(basedShelves(request), ({ shelves }) => shelves)
+
+/** The films of the Séries para você row. */
+const SHOWS = 12
+
+const rankShows = (person: string, maxRating: ClassIndRating | undefined) =>
+  Effect.map(
+    recommend({
+      attendees: [person],
+      unseen: true,
+      count: SHOWS,
+      kind: 'show',
+      ...(maxRating !== undefined && { filters: { maxAgeRating: maxRating } }),
+    }),
+    ({ films }) => films,
+  )
+
+/** Whether today's shelves of hers are kept, on any basis. */
+const keepsShelves = (person: string) =>
+  Effect.gen(function* () {
+    return (yield* ShelfCache).has(person, (yield* Run).today)
+  })
+
+/** The Séries para você of a Pessoa (her slug). The job that ranks them
+ * brings her Prateleiras along when the day has none yet, so the home's
+ * first load costs one thread and reads her taste once (#2795). */
+export const suggestedShows = (
+  person: string,
+  maxRating?: ClassIndRating,
+): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
+  Effect.gen(function* () {
+    const jobs = yield* HomeJobs
+    if (jobs === null) return yield* rankShows(person, maxRating)
+    const { shows } = yield* askJob(jobs, {
+      person,
+      shelves: !(yield* keepsShelves(person)),
+      shows: maxRating === undefined ? {} : { maxRating },
+    })
+    return shows ?? []
+  })
+
+/** What the worker runs for `HomeJobs`. `stalePredictions` says, at the
+ * end, whether the run found her stored Notas previstas stale. */
+export const homeJob = (
+  request: HomeJobRequest,
+  stalePredictions: () => boolean,
+): ShelvesEffect<HomeJobResult> =>
+  Effect.gen(function* () {
+    const { person, shows } = request
+    const based = request.shelves ? yield* basedShelves({ person }) : null
+    const ranked = shows ? yield* rankShows(person, shows.maxRating) : null
+    return {
+      shelves: based,
+      shows: ranked,
+      sourceFailed: (yield* (yield* Run).failedSources) > 0,
+      stalePredictions: stalePredictions(),
+    }
+  })
 
 /** Each cached day's first pages, made once: the same shelves twice. */
 const firstPages = new WeakMap<FullShelves, Shelves>()
