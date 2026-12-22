@@ -3,6 +3,8 @@
 // tracks; the converted ones do, as H.264 and AAC.
 
 export type ConvertedFile = {
+  /** Real-Debrid's name for the download. */
+  download: string
   /** The address of a piece, with `{audio}`, `{subtitles}`, `{audioCodec}`,
    * `{quality}` and `{format}` to fill in. */
   url: string
@@ -31,16 +33,27 @@ export type Conversion = {
   oneLanguage: boolean
 }
 
-/** How long the page leaves a converter that gave nothing: its outages
- * refuse every file, some after 20 s. */
+/** How long the page leaves what the converter gave nothing of: it refuses
+ * some files (HEVC, at times), after 20 s, and in an outage every one. */
 const REST_MS = 5 * 60_000
-let restsUntil = 0
+/** Different files in a row that tell an outage from a file it refuses. */
+const OUTAGE = 2
+const refused = new Map<string, number>()
 
-export const converterFailed = () => {
-  restsUntil = Date.now() + REST_MS
+export function converterFailed({ download }: ConvertedFile) {
+  refused.set(download, Date.now() + REST_MS)
 }
 
-export const converterRests = () => Date.now() < restsUntil
+export const converterWorked = () => refused.clear()
+
+/** Whether to leave the converter alone, for this download or for any. */
+export function converterRests(download?: string) {
+  for (const [file, until] of refused)
+    if (until <= Date.now()) refused.delete(file)
+  return (
+    refused.size >= OUTAGE || (download !== undefined && refused.has(download))
+  )
+}
 
 /** Above 1080p the converter would not keep up with the film. */
 export const convertedQuality = (resolution = 0) =>

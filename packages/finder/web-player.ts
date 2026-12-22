@@ -2957,10 +2957,16 @@ function conversion(
   return {
     oneLanguage: audio?.length === 1,
     ask: async () => {
-      if (converterRests()) return undefined
+      if (converterRests(download)) return undefined
       asked ??= post(props, 'conversao', { download })
-        .then((answer) => answer.json() as Promise<ConvertedFile>)
-        .then((file) => ({ ...file, quality: convertedQuality(resolution) }))
+        .then(
+          (answer) => answer.json() as Promise<Omit<ConvertedFile, 'download'>>,
+        )
+        .then((file) => ({
+          ...file,
+          download,
+          quality: convertedQuality(resolution),
+        }))
         .catch(() => {
           asked = undefined
           return undefined

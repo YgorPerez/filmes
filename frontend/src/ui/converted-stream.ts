@@ -9,6 +9,7 @@
 import { audioRole } from '@filmes/finder/embedded-audio'
 import {
   converterFailed,
+  converterWorked,
   pieceAddress,
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
@@ -123,7 +124,7 @@ const NAME = new TextDecoder()
 /** The MP4 cut in what the buffer takes whole: the header (`ftyp` and
  * `moov`), then each fragment (`moof` and `mdat`). What is left when the
  * answer ends is half a fragment. */
-export class Fragments {
+class Fragments {
   private pending = new Uint8Array(0)
 
   add(bytes: Uint8Array) {
@@ -220,6 +221,7 @@ class Pieces {
       if (signal.aborted) return
       const ended = Math.max(at, reached) >= this.file.duration - ENDING
       if (Math.floor(reached) > at) {
+        if (!this.works) converterWorked()
         this.works = true
         at = Math.floor(reached)
         empty = 0
@@ -228,7 +230,7 @@ class Pieces {
       if (ended && (empty > 0 || reached >= this.file.duration - 1))
         return this.end(signal)
       if (!this.works) {
-        converterFailed()
+        converterFailed(this.file)
         throw new EmbeddedSwitchError('connection')
       }
       empty++

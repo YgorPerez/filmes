@@ -632,7 +632,7 @@ test('a Real-Debrid link starts in German from its second track, goes on past th
   await loginAsBruno(page)
   const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
     language: 'de',
-    position: 5,
+    position: 5000,
     remux: true,
     converted: ['en', 'de'],
   })
