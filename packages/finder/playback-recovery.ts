@@ -24,10 +24,18 @@ const inSentence = (code: string) => {
   return name.charAt(0).toLocaleLowerCase('pt-BR') + name.slice(1)
 }
 
-/** The files in the wanted language, while the play tries them (#2703):
- * "Procurando em alemão, 4 de 15". */
-export const languageNote = (code: string, tried: number, total: number) =>
-  `Procurando em ${inSentence(code)}, ${Math.min(tried + 1, total)} de ${total}`
+/** The files in the wanted language, searched side by side (#2703, #2801):
+ * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas". */
+export const languageNote = (code: string, tried: number, total: number) => {
+  const discarded = Math.min(tried, total)
+  return (
+    `Procurando em ${total} ${total === 1 ? 'fonte' : 'fontes'} em ${inSentence(code)}` +
+    (total === 1 ? '' : ' ao mesmo tempo') +
+    (discarded
+      ? ` · ${discarded} ${discarded === 1 ? 'descartada' : 'descartadas'}`
+      : '')
+  )
+}
 
 /** None of them opened: which language plays instead, when the file says it. */
 export const missedNote = (code: string, playing?: string) =>
