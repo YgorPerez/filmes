@@ -22,17 +22,33 @@ export default mergeConfig(
         headless: true,
         // The installed Chrome, like the e2e (`playwright.config.ts`).
         provider: playwright({ launchOptions: { channel: 'chrome' } }),
-        // Each story on phone and on desktop, like the e2e.
+        // Each site story on phone and on desktop, like the e2e, and each
+        // finder story (`packages/finder`, #2722) on the phone or the TV it
+        // was written for; `room` tells the test which ones to run.
         instances: [
           {
             browser: 'chromium',
             name: 'mobile',
             viewport: { width: 412, height: 915 },
+            provide: { room: 'site' },
           },
           {
             browser: 'chromium',
             name: 'desktop',
             viewport: { width: 1280, height: 800 },
+            provide: { room: 'site' },
+          },
+          {
+            browser: 'chromium',
+            name: 'phone',
+            viewport: { width: 412, height: 915 },
+            provide: { room: 'phone' },
+          },
+          {
+            browser: 'chromium',
+            name: 'tv',
+            viewport: { width: 960, height: 540 },
+            provide: { room: 'tv' },
           },
         ],
       },

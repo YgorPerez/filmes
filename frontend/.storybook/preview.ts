@@ -22,6 +22,18 @@ const preview: Preview = {
           styles: { width: '412px', height: '915px' },
           type: 'mobile',
         },
+        // The finder's screens (#2722): the Android phone, and the TV at
+        // the 960×540 dp a 1080p set lays out in.
+        phone: {
+          name: 'Phone 412×915',
+          styles: { width: '412px', height: '915px' },
+          type: 'mobile',
+        },
+        tv: {
+          name: 'TV 960×540',
+          styles: { width: '960px', height: '540px' },
+          type: 'desktop',
+        },
       },
     },
   },
