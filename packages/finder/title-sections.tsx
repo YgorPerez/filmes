@@ -268,7 +268,7 @@ export function TitleSections({
                 {group.films.map((card) => (
                   <Choice key={card.id} card onPress={() => open(card)}>
                     <View className={television ? 'w-37.5' : 'w-27.5'}>
-                      <Poster film={card} tv={television} />
+                      <Poster film={card} />
                     </View>
                   </Choice>
                 ))}

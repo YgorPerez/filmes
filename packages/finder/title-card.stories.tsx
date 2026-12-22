@@ -2,19 +2,25 @@ import { View } from 'react-native'
 import { TitleCard } from './cinema'
 import { FILMS } from './story-films'
 import { framed, phone, tv } from './story-rooms'
+import { shelfCardWidth } from './viewport'
 
-// The Finder's title card (#1973, #2151) on the phone and on the TV: a
-// poster with a previsto, one she started, one she saw with her Nota, and a
-// series without a poster on its next episode.
+// The Finder's title card (#1973, #2151) on the phone and on the TV, beside
+// the web's FinderCard it matches in `frontend/src/ui/title-card.stories.tsx`,
+// the Web story of this same entry (#2771): a poster with a previsto
+// under the Escolha do app seal, one she started, one she saw with her
+// Nota, and a series without a poster on its next episode. Each at the
+// width its shelf gives it.
 
-export default { title: 'Screens/TitleCard', decorators: [framed] }
+export default { title: 'Screens/TitleCard' }
 
-function Cards({ width, onTv }: { width: number; onTv: boolean }) {
+const SEAL = 'Escolha do app'
+
+function Cards({ width }: { width: number }) {
   return (
     <View className="flex-row flex-wrap gap-3 p-4">
-      {FILMS.map((film) => (
-        <View key={film.id} style={{ width }} className="gap-1">
-          <TitleCard film={film} tv={onTv} />
+      {FILMS.map((film, index) => (
+        <View key={film.id} style={{ width }}>
+          <TitleCard film={film} seal={index ? undefined : SEAL} />
         </View>
       ))}
     </View>
@@ -23,7 +29,12 @@ function Cards({ width, onTv }: { width: number; onTv: boolean }) {
 
 export const Phone = {
   ...phone,
-  render: () => <Cards width={144} onTv={false} />,
+  decorators: [framed],
+  render: () => <Cards width={shelfCardWidth(412, false)} />,
 }
 
-export const TV = { ...tv, render: () => <Cards width={180} onTv /> }
+export const TV = {
+  ...tv,
+  decorators: [framed],
+  render: () => <Cards width={shelfCardWidth(960, true)} />,
+}

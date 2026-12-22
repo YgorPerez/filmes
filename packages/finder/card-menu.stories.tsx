@@ -15,7 +15,7 @@ function Card({ onTv }: { onTv: boolean }) {
   return (
     <View className="p-4" style={{ width: onTv ? 212 : 176 }}>
       <View>
-        <TitleCard film={film} tv={onTv} />
+        <TitleCard film={film} />
         {!onTv && (
           <CardMenu
             film={film}
