@@ -68,12 +68,12 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   const status = page.getByRole('status')
-  await expect(status).toHaveText('Toque primeiro em quem escolhe o filme.')
+  await expect(status).toHaveText('Comece por quem escolhe o filme.')
   // The first one tapped chooses; taking them out passes it to the next.
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
   await expect(status).toHaveText(
-    'Iara escolhe. Toque em quem vai assistir junto.',
+    'Iara escolhe. Inclua quem vai assistir junto.',
   )
   await page.getByRole('button', { name: 'Bruno', exact: true }).click()
   await expect(status).toHaveText(

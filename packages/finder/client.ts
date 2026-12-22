@@ -10,6 +10,7 @@ import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
+import { deadline } from './page-cache.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
 import {
@@ -265,7 +266,7 @@ export type Downloads = {
 }
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
-  | { kind: 'login'; refused?: boolean }
+  | { kind: 'login'; refused?: boolean; from?: 'pair' }
   | Pairing
   | {
       kind: 'profiles'
@@ -678,10 +679,16 @@ export function finderClient(request: Request) {
         const screen = paired ?? (await onlinePhone())
         if (screen.kind !== 'profiles') return screen
         // The remembered Casa choice can seed the picker, never identify the account.
-        if (!account || !(await account.signedIn().catch(() => false)))
-          return screen
-        const self = await account.profile().then(
-          (page) => page.profile.handle,
+        if (!account) return screen
+        // A Conta that says nothing leaves her on the picker, never on a
+        // launch without an end (#2885).
+        const self = await deadline(
+          account
+            .signedIn()
+            .then((signed) => (signed ? account.profile() : undefined)),
+          10000,
+        ).then(
+          (page) => page?.profile.handle,
           () => undefined,
         )
         if (!self) return screen
@@ -1090,6 +1097,13 @@ export function phoneAction(
   if (!position) return 'Assistir neste celular'
   const quality = local?.resolution ? ' · ' + local.resolution + 'p' : ''
   return 'Continuar de ' + clockText(position) + quality
+}
+
+/** Whether her shelves say she left a film or an episode halfway. */
+export function halfWatched(unfinished: ShelfData['unfinished'], id: string) {
+  return !!unfinished?.some(
+    (item) => (item.episode?.episode ?? item.id) === id && item.position > 0,
+  )
 }
 
 export function screenNavigation() {

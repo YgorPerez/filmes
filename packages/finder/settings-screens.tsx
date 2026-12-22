@@ -81,7 +81,7 @@ export function SettingsMenu({
   const start = focus && rows[focus] ? focus : groups[0]?.shown[0]?.row
   return (
     <>
-      <BackLink onPress={back} />
+      <BackLink preferred={!start} onPress={back} />
       <View className="flex-row items-center gap-4">
         {avatar}
         <View className="shrink">
@@ -135,7 +135,10 @@ function Picker({
             <Text className="text-title-s text-brand-ink">Fechar</Text>
           </Choice>
         </View>
-        <ScrollView contentContainerClassName="gap-2 pb-4">
+        <ScrollView
+          className="m-[-3px]"
+          contentContainerClassName="gap-2 p-[3px] pb-4"
+        >
           {children}
         </ScrollView>
       </DialogContent>

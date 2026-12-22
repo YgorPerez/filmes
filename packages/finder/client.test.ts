@@ -4,6 +4,7 @@ import {
   finderClient,
   chooseViewer,
   type Profile,
+  halfWatched,
   phoneAction,
   afterViewing,
   updateLibrary,
@@ -269,6 +270,43 @@ await test('returning after expiry offers a fresh challenge', async () => {
   })
   assert.equal(next.kind, 'pair')
   assert.equal(next.code, 'BCDEFGHJ')
+})
+
+await test('a download says Continuar for the film or the episode she left halfway (#2885)', () => {
+  const unfinished = [
+    { id: 'tt9000101', title: 'O Farol de Areia', position: 60000 },
+    {
+      id: 'tt9000701',
+      title: 'Vila Serena',
+      position: 90000,
+      episode: {
+        episode: 'tt9000702',
+        season: 2,
+        number: 3,
+        code: 'T2E3',
+        title: 'O sino',
+      },
+    },
+    // The next episode, not begun.
+    {
+      id: 'tt9000801',
+      title: 'Cais',
+      position: 0,
+      episode: {
+        episode: 'tt9000802',
+        season: 1,
+        number: 2,
+        code: 'T1E2',
+        title: 'A balsa',
+      },
+    },
+  ]
+  const half = (id: string) => halfWatched(unfinished, id)
+  assert.ok(half('tt9000101'))
+  assert.ok(half('tt9000702'))
+  assert.ok(!half('tt9000703'))
+  assert.ok(!half('tt9000802'))
+  assert.ok(!halfWatched(undefined, 'tt9000101'))
 })
 
 await test('the film offers the last native position and quality only to its viewer', () => {

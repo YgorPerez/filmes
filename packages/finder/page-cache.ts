@@ -304,6 +304,14 @@ export function savedPages(
 
 export type SavedPages = ReturnType<typeof savedPages>
 
+/** When a page she sees was saved: the day and the minute. */
+export function savedOn(savedAt: string) {
+  return new Date(savedAt).toLocaleString('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+}
+
 /** The discreet line over a kept page the server did not refresh. */
 export function offlineNote(savedAt: string) {
   const day = new Date(savedAt)
@@ -427,9 +435,21 @@ export function authorizedPages(
       ) {
         const done = await request(action, body)
         const film = body.film
+        const viewers = body.viewers as readonly { person: string }[]
         await Promise.all(
-          body.viewers.map(({ person }) => cache.forgetTitle(person, film)),
+          viewers.map(({ person }) => cache.forgetTitle(person, film)),
         )
+        return done
+      }
+      // Her note, Quero ver and Nunca mais change the title page too: without
+      // this it came back as it was until its next reading (#2884).
+      if (
+        action === 'acao' &&
+        typeof body?.person === 'string' &&
+        typeof body.film === 'string'
+      ) {
+        const done = await request(action, body)
+        await cache.forgetTitle(body.person, body.film)
         return done
       }
       if (action === 'administrar') {
@@ -490,20 +510,22 @@ export function authorizedPages(
   }
 }
 
+/** A read that fails as a timeout when it says nothing for `ms`. */
+export function deadline<T>(read: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(Object.assign(new Error('Page timed out'), { code: 'timeout' })),
+      ms,
+    )
+  })
+  return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
+}
+
 /** Let the reader retry before the hard deadline. A late response cannot
  * replace the screen opened by a second tap. */
 export function phoneRead<T>(read: Promise<T>, slow: () => void) {
   const warning = setTimeout(slow, 3000)
-  let deadline: ReturnType<typeof setTimeout>
-  const timeout = new Promise<never>((_, reject) => {
-    deadline = setTimeout(
-      () =>
-        reject(Object.assign(new Error('Page timed out'), { code: 'timeout' })),
-      10000,
-    )
-  })
-  return Promise.race([read, timeout]).finally(() => {
-    clearTimeout(warning)
-    clearTimeout(deadline)
-  })
+  return deadline(read, 10000).finally(() => clearTimeout(warning))
 }

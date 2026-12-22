@@ -23,7 +23,12 @@ import {
   type PersonalPairing,
 } from './personal'
 import type { HistoryView, ProfileView } from './social-views'
-import { Failed, type SocialNav, type SocialRoute } from './social-parts'
+import {
+  Failed,
+  type OpenTitle,
+  type SocialNav,
+  type SocialRoute,
+} from './social-parts'
 import {
   FollowsScreen,
   ProfileHeader,
@@ -65,7 +70,11 @@ function HistorySection({
   return (
     <>
       <PageTitle>Histórico</PageTitle>
-      <EpisodeHistory series={history.series ?? []} remove={remove} />
+      <EpisodeHistory
+        series={history.series ?? []}
+        remove={remove}
+        openTitle={nav.openTitle}
+      />
       {!history.series?.length && history.items.length === 0 && (
         <Text className={body}>
           O que você vir aparece aqui, do mais novo para o mais antigo.
@@ -260,6 +269,7 @@ export function PersonalArea({
   back,
   listen,
   accountChanged,
+  openTitle,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' | 'review' }
   viewer?: string
@@ -270,6 +280,7 @@ export function PersonalArea({
   back: () => void
   /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
   listen?: (listener: (event: PageEvent) => void) => () => void
+  openTitle?: OpenTitle
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const load = useCallback(() => {
@@ -459,6 +470,7 @@ export function PersonalArea({
           change={setState}
           signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
+          openTitle={openTitle}
         />
       )
   }
@@ -475,6 +487,7 @@ function SignedIn({
   change,
   signOut,
   backButton,
+  openTitle,
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
@@ -484,6 +497,7 @@ function SignedIn({
   signOut: () => void
   friendsOnly: boolean
   backButton: ReactNode
+  openTitle?: OpenTitle
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
     initial ? [{ kind: initial }] : [],
@@ -496,6 +510,7 @@ function SignedIn({
     me: state.profile.profile.handle,
     actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
+    openTitle,
   }
   const top = stack.at(-1)
   function back() {

@@ -321,6 +321,26 @@ void test('a malformed link opens the app where it is (#2868)', () => {
   }
 })
 
+void test('a link that comes on Perfis, Entrar or Downloads reaches the app and leaves the router where it is (#2885)', () => {
+  // The router has no page for a link before she is in: rewriting its route
+  // there left the app blank.
+  const heard: string[] = []
+  const stop = listenLinks((place) => heard.push(placePath(place)))
+  for (const kind of ['profiles', 'login', 'downloads']) {
+    const here = screenPath({ kind }, false)
+    assert.ok(here, kind)
+    assert.equal(
+      redirectSystemPath({ path: site + '/filme/tt9000102', initial: false }),
+      null,
+      here,
+    )
+    // Once her shelves are here, the app opens the page over that one.
+    assert.equal(heard.pop(), '/filme/tt9000102')
+    assert.equal(routeMove([here], '/filme/tt9000102').move !== 'stay', true)
+  }
+  stop()
+})
+
 void test('the app hears each link, the one that launched it first (#2868)', () => {
   const heard: unknown[] = []
   const link = (path: string, initial = false) =>

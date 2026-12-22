@@ -1,8 +1,8 @@
-import { ListRow } from './page-parts'
+import { BackLink, ListRow, PageTitle } from './page-parts'
 import { useEffect, useState } from 'react'
 import { Alert, Image, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { body, heading } from './cinema'
+import { body } from './cinema'
 import { TASTE_PATH, SITE_PAGES, type SitePath } from './site-pages'
 
 /** "No site" in Você (#2173): Importar, the Casa's settings and Baixar meus dados open in the browser, signed in. */
@@ -66,17 +66,14 @@ export function SiteQrScreen({
   if (target)
     return (
       <>
+        <BackLink label="Você" onPress={back} />
         <PageQr path={target} qr={qr} />
-        <Choice quiet onPress={back}>
-          <Text className={label}>Voltar</Text>
-        </Choice>
       </>
     )
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        No celular
-      </Text>
+      <BackLink label="Você" onPress={back} />
+      <PageTitle>No celular</PageTitle>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {SITE_PAGES.map((page) => (
           <Choice
@@ -89,9 +86,6 @@ export function SiteQrScreen({
         ))}
       </View>
       <PageQr key={path} path={path} qr={qr} />
-      <Choice quiet onPress={back}>
-        <Text className={label}>Voltar</Text>
-      </Choice>
     </>
   )
 }

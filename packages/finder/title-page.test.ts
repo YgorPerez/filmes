@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import {
   TITLE_PAGE,
+  actionKeys,
   titleShortcuts,
   showAction,
   seasonFor,
@@ -153,4 +154,17 @@ await test('browse a long series from the interruption, next episode or first se
     8,
   )
   assert.equal(seasonFor(seasons)?.number, 1)
+})
+
+await test('an action and its undo are one button, so the focus stays on it (#2884)', () => {
+  const veto = (id: string) => ({ kind: 'unveto' as const, id, text: 'Não' })
+  assert.deepEqual(actionKeys([{ kind: 'want' }, { kind: 'veto' }]), [
+    'want',
+    'veto',
+  ])
+  assert.deepEqual(actionKeys([{ kind: 'unwant' }, veto('1'), veto('2')]), [
+    'want',
+    'veto',
+    'veto 2',
+  ])
 })

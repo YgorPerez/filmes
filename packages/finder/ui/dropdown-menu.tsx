@@ -17,7 +17,7 @@ import {
 import * as React from 'react'
 import { ScrollView } from 'react-native'
 import { cn } from '@/cn'
-import { PANEL, ROOM, SheetFrame, type Side } from './sheet-frame'
+import { PANEL, PanelRoom, ROOM, SheetFrame, type Side } from './sheet-frame'
 
 const DropdownMenu = Root
 
@@ -47,6 +47,7 @@ function DropdownMenuContent({
         <ScrollView contentContainerClassName="gap-3 p-4">
           {children}
         </ScrollView>
+        <PanelRoom side={side} />
       </Content>
     </SheetFrame>
   )

@@ -195,7 +195,7 @@ const replace = (path: string, from: string, to: string) => (app: string) => {
 const ICONS = '../../frontend/src/ui/ds/icons.tsx'
 
 await test('the APK and the update of one commit have one runtime version, before and after a prebuild (#2867)', async () => {
-  const [clean, prebuilt] = await Promise.all([
+  const [clean, { manifest, ...prebuilt }] = await Promise.all([
     inCheckout(exported),
     inCheckout(async (app) => {
       await run(
@@ -205,12 +205,21 @@ await test('the APK and the update of one commit have one runtime version, befor
       )
       assert.ok(existsSync(join(app, 'android/app/build.gradle')))
       return {
+        manifest: readFileSync(
+          join(app, 'android/app/src/main/AndroidManifest.xml'),
+          'utf8',
+        ),
         apk: await built(app),
         update: (await exported(app)).runtimeVersion,
       }
     }),
   ])
   assert.match(clean.runtimeVersion, /^[0-9a-f]{40}$/)
+  // The font, the display's size and the theme re-lay the page out; a new
+  // activity would throw away what she had open (#2885).
+  const kept = /android:configChanges="([^"]*)"/.exec(manifest)?.[1].split('|')
+  for (const change of ['fontScale', 'density', 'uiMode', 'orientation'])
+    assert.ok(kept?.includes(change), change)
   assert.deepEqual(prebuilt, {
     apk: clean.runtimeVersion,
     update: clean.runtimeVersion,

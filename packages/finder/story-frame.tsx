@@ -9,6 +9,7 @@ import regular from '../../frontend/src/fonts/archivo-latin-500.ttf?url'
 import strong from '../../frontend/src/fonts/archivo-latin-650.ttf?url'
 import title from '../../frontend/src/fonts/archivo-condensed-latin-800.ttf?url'
 import { Palette } from './palette'
+import type { Insets } from './viewport'
 import { ViewportRoot } from './viewport-root'
 
 // The APK's names for the faces (`modules/finder-device/android/build.gradle`, ADR 0016).
@@ -46,13 +47,24 @@ function show() {
   }
 }
 
-export function StoryFrame({ children }: { children: ReactNode }) {
+export function StoryFrame({
+  children,
+  light = false,
+  insets,
+}: {
+  children: ReactNode
+  light?: boolean
+  /** The system bars; a story with some shows a page with the tab bar. */
+  insets?: Insets
+}) {
   const { height } = useWindowDimensions()
   useLayoutEffect(show, [])
   return (
     <View style={{ minHeight: height }}>
-      <ViewportRoot>
-        <Palette dark>{children}</Palette>
+      <ViewportRoot insets={insets}>
+        <Palette dark={!light} tabBar={!!insets}>
+          {children}
+        </Palette>
       </ViewportRoot>
     </View>
   )

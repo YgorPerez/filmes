@@ -40,6 +40,8 @@ const TABS: Readonly<Record<string, Tab>> = {
   device: 'you',
   accounts: 'you',
   social: 'you',
+  import: 'you',
+  site: 'you',
 }
 
 /** The tab a screen lights; none on a screen without the shell. */

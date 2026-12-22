@@ -7,7 +7,7 @@ import { ScrollView, View } from 'react-native'
 import { Brand, Navigation } from './cinema'
 import { deviceDestinations, type Destination } from './navigation'
 import { catalogLayout, pageWidth, RAIL_WIDTH } from './viewport'
-import { useViewport } from './viewport-root'
+import { useInsets, useViewport } from './viewport-root'
 
 /** The width a page takes in `framed`: a short form, the title page, or
  * the catalog's full width. */
@@ -34,6 +34,7 @@ export function ScreenFrame({
   children: ReactNode
 }) {
   const { width, height } = useViewport()
+  const { bottom } = useInsets()
   const { gutter, narrowPadding } = catalogLayout(
     pageWidth(width, television && !!tab),
     television,
@@ -75,7 +76,8 @@ export function ScreenFrame({
     children
   )
   return (
-    <View style={{ height }}>
+    // The tab bar reaches under the gesture bar.
+    <View style={{ height: phone ? height + bottom : height }}>
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {television && navigation && (
           <View style={{ width: RAIL_WIDTH, justifyContent: 'center' }}>

@@ -1,6 +1,13 @@
 import { seasonLabel, synopsisLabel } from './title-page'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Image, BackHandler, ScrollView, Text, View } from 'react-native'
+import {
+  Image,
+  BackHandler,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
@@ -8,6 +15,7 @@ import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
 import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
+import { landFocus } from './tv-focus'
 
 export function SeasonSelector({
   seasons,
@@ -31,6 +39,11 @@ export function SeasonSelector({
     })
     return () => back.remove()
   }, [choosing])
+  // Its button takes the remote back once the seasons are gone.
+  const trigger = useRef<ViewNode>(null)
+  useEffect(() => {
+    if (choosing === false) landFocus(Platform.isTV, trigger.current)
+  }, [choosing])
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
@@ -41,7 +54,7 @@ export function SeasonSelector({
           <Choice
             accessibilityLabel={seasonLabel(chosen.number)}
             expanded={!!choosing}
-            restore={choosing === false}
+            ref={trigger}
             onPress={() => open(!choosing)}
           >
             <View className="flex-row items-center justify-between gap-2 self-stretch">
@@ -56,7 +69,12 @@ export function SeasonSelector({
       </View>
       {choosing && (
         <View className="gap-2">
-          <ScrollView horizontal ref={scroll} contentContainerClassName="gap-2">
+          <ScrollView
+            horizontal
+            ref={scroll}
+            className="m-[-3px]"
+            contentContainerClassName="gap-2 p-[3px]"
+          >
             {seasons.map((row) => (
               <View
                 key={row.number}
@@ -204,8 +222,12 @@ export function PhoneEpisode({
             <Text className={link}>{synopsisLabel(expanded)}</Text>
           </Choice>
         )}
-        {mark}
-        {download}
+        {/* At the row's end, the download last: in one place on every
+         * episode, with or without a ⋯ (#2885). */}
+        <View className="ml-auto flex-row flex-wrap items-center gap-2">
+          {mark}
+          {download}
+        </View>
       </View>
     </View>
   )

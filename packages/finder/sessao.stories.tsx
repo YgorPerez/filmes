@@ -122,7 +122,7 @@ function Sessao({
   // again from the start.
   const [access] = useState(() => storySessions({ view }))
   return (
-    <ScreenFrame television={television} tab="sessions" scrolls={false}>
+    <ScreenFrame television={television} tab="sessions">
       <SessionScreen
         practiced
         finishPractice={press}

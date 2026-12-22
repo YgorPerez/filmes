@@ -24,6 +24,8 @@ export type BackScreen = {
   shelves?: boolean
   film?: unknown
   fromSession?: unknown
+  /** The Histórico whose row opened this title (#2885). */
+  from?: unknown
   pending?: unknown
   search?: Search
   back?: unknown
@@ -73,8 +75,9 @@ function nextStep<S extends BackScreen>(
       if (screen.shelves) return { step: 'exit' }
       return shell ? { step: 'home' } : { step: 'system' }
     case 'error':
-    case 'downloads':
       return { step: 'leave' }
+    case 'downloads':
+      return { step: 'return-home' }
     case 'library':
     case 'unlock':
       return { step: 'downloads' }
@@ -90,7 +93,7 @@ function nextStep<S extends BackScreen>(
     case 'site':
       return show(screen.menu)
     case 'pair':
-      return show({ kind: 'login' })
+      return show({ kind: 'login', from: 'pair' })
     case 'you':
     case 'friends':
     case 'sessions':
@@ -108,6 +111,7 @@ function nextStep<S extends BackScreen>(
 function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
   if (screen.film) {
     if (screen.fromSession) return { step: 'show', to: screen.fromSession as S }
+    if (screen.from) return { step: 'show', to: screen.from as S }
     if (screen.pending && !screen.search) return { step: 'home' }
     return { step: 'show', to: { ...screen, film: undefined } }
   }
