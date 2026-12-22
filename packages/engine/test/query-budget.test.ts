@@ -50,7 +50,7 @@ const knownScans: Record<string, string[]> = {
   ],
   gallery: [
     'SELECT count(*) AS n FROM filmes f WHERE f.kind = ?',
-    'SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.votos AS chave FROM filmes f WHERE f.kind = ? ORDER BY chave DESC, f.id LIMIT ?',
+    'SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind, f.votos AS chave FROM filmes f WHERE f.kind = ? ORDER BY chave DESC, f.id LIMIT ?',
   ],
   personStats: [
     "SELECT id FROM filmes WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?2",

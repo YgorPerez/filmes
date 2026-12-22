@@ -39,8 +39,25 @@ const ORDER: Readonly<Record<NonNullable<GallerySearch['ordem']>, string>> = {
 const number = (n: number) => n.toLocaleString('pt-BR')
 
 /** "1.234 filmes", "1 série". */
-const countOf = (n: number, shows: boolean) =>
-  `${number(n)} ${shows ? (n === 1 ? 'série' : 'séries') : n === 1 ? 'filme' : 'filmes'}`
+/** The page's kind in a word, one and many: films, séries, or titles under
+ * Todos and Anime, which mix them (#2713). */
+const NOUNS = {
+  filme: ['filme', 'filmes'],
+  serie: ['série', 'séries'],
+  anime: ['título', 'títulos'],
+  todos: ['título', 'títulos'],
+} as const
+
+const countOf = (n: number, tipo: GallerySearch['tipo']) =>
+  `${number(n)} ${NOUNS[tipo ?? 'todos'][n === 1 ? 0 : 1]}`
+
+/** The title of a page of the kind alone. */
+const KIND_HEADS = {
+  filme: 'Filmes',
+  serie: 'Séries',
+  anime: 'Anime',
+  todos: 'Títulos',
+} as const
 
 const capitalized = (text: string) =>
   text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
@@ -82,6 +99,7 @@ const named = (
  * null for a page the title does not name. */
 function headOf(search: GallerySearch, state: ListState, names: Names) {
   const shows = search.tipo === 'serie'
+  const kind = KIND_HEADS[search.tipo ?? 'todos']
   const subject = [
     ...valuesOf(state, 'genres', 'include').map(
       (value) => names('genres', value) ?? value,
@@ -94,10 +112,8 @@ function headOf(search: GallerySearch, state: ListState, names: Names) {
       ? shows
         ? `Séries de ${listed(subject).toLocaleLowerCase('pt-BR')}`
         : capitalized(listed(subject))
-      : decades.length > 0 || shows
-        ? shows
-          ? 'Séries'
-          : 'Filmes'
+      : decades.length > 0 || search.tipo !== undefined
+        ? kind
         : null
   if (what !== null)
     return decades.length > 0 ? `${what} dos ${decadesOf(decades)}` : what
@@ -174,7 +190,7 @@ export function explorePreview(
   const state = galleryListState(asked)
   const names = namesOf(page)
   const order = ORDER[asked.ordem ?? 'votos']
-  const count = countOf(page.total, asked.tipo === 'serie')
+  const count = countOf(page.total, asked.tipo)
   const head = filtered(asked) ? headOf(asked, state, names) : null
   const extras = filtered(asked) ? extrasOf(asked, state, names, head) : []
   const description = filtered(asked)

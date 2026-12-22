@@ -27,9 +27,11 @@ import {
   pastSignUpStep,
 } from './support'
 
-// The home can add two releases to the 120 films (#2459). Read them
+// The home can add two releases to the 122 films (#2459). Read them
 // before anyone opens Explorar, whose visitor page is cached for 10 min.
-const catalogSize = 122
+const filmCount = 124
+/** Todos, the default (#2713): the films and the 4 Séries de TV. */
+const catalogSize = filmCount + 4
 
 test.beforeEach(async ({ request }) => {
   await expect(await request.get('/lancamentos')).toBeOK()
@@ -38,8 +40,12 @@ test.beforeEach(async ({ request }) => {
 const resultCount = (page: Page) =>
   page.locator('p[aria-live=polite]').filter({ hasText: /^[\d.]+$/ })
 
+/** The grid: Títulos under Todos and Anime, Filmes under Filmes and in
+ * the rating mode. */
 const posters = (page: Page) =>
-  page.getByRole('list', { name: 'Filmes' }).getByRole('listitem')
+  page
+    .getByRole('list', { name: /^(Títulos|Filmes|Anime)$/ })
+    .getByRole('listitem')
 
 /** The plain form of the filters, before the script (#989). */
 const filters = (page: Page) => page.getByRole('search', { name: 'Filtros' })
@@ -98,7 +104,9 @@ const farolIsOut = (page: Page) =>
  * at a time took a phone's posters past the test's time on a busy
  * machine (#984). */
 async function scrollToTheEnd(page: Page) {
-  const more = page.getByRole('button', { name: /Mais filmes|Carregando/ })
+  const more = page.getByRole('button', {
+    name: /Mais filmes|Mais títulos|Carregando/,
+  })
   await expect(async () => {
     await page.evaluate(() =>
       window.scrollTo(0, document.documentElement.scrollHeight),
@@ -163,8 +171,8 @@ test(
     await expect(resultCount(page)).toHaveText(String(catalogSize))
     await expect(posters(page).first()).toBeVisible()
     // Nothing loads past the screen until its end comes on it, so "Mais
-    // filmes" follows the last poster drawn, with no blank gap (#931).
-    const button = page.getByRole('button', { name: 'Mais filmes' })
+    // títulos" follows the last poster drawn, with no blank gap (#931).
+    const button = page.getByRole('button', { name: 'Mais títulos' })
     await expect(button).toBeAttached()
     await expect(async () => {
       const last = await posters(page).last().boundingBox()
@@ -350,7 +358,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   await expect(page).toHaveURL(/premio=Q179808&maior_nota=sim&ordem=nota$/)
   await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
   await expect(page).toHaveURL(/premio=Q179808&ordem=nota$/)
-  await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
+  await expect(page.getByText('Nenhum título com esses filtros')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Tirar Palma de Ouro' }),
   ).toBeVisible()
@@ -486,7 +494,7 @@ test('a logo turns its service on, and the offer type says what counts', async (
   // Only for rent on Google Play: out until "Aluguel" counts.
   await pick(page, 'Onde assistir', 'Google Play Filmes')
   await expect(page).toHaveURL(/\/explorar\?servico=3$/)
-  await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
+  await expect(page.getByText('Nenhum título com esses filtros')).toBeVisible()
   await openSheet(page, 'Mais filtros')
   const offers = sheet(page, 'Mais filtros').getByRole('group', {
     name: 'O que conta no serviço',
@@ -494,7 +502,7 @@ test('a logo turns its service on, and the offer type says what counts', async (
   await offers.getByRole('button', { name: /^Aluguel/ }).click()
   await snap(page, info, 'galeria-oferta')
   await sheet(page, 'Mais filtros')
-    .getByRole('button', { name: /^Ver até \d+ filmes$/ })
+    .getByRole('button', { name: /^Ver até \d+ títulos$/ })
     .click()
   await expect(page).toHaveURL(
     /\/explorar\?servico=3&oferta=assinatura%2Cgratis%2Caluguel$/,
@@ -507,7 +515,7 @@ test('a logo turns its service on, and the offer type says what counts', async (
   ).toBeVisible()
 
   await page.goto('/explorar?ano=passado')
-  await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
+  await expect(page.getByText('Nenhum título com esses filtros')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Tirar Lançados no ano passado' }),
   ).toBeVisible()
@@ -645,7 +653,9 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
   const more = sheet(page, 'Mais filtros')
   await more.getByLabel('Classificação até').selectOption('12')
   await more.getByLabel('Votos no IMDb').selectOption('10000')
-  await more.getByRole('button', { name: /^Ver \d+ filmes?$/ }).click()
+  await more
+    .getByRole('button', { name: /^Ver \d+ (filmes?|títulos?)$/ })
+    .click()
   await expect(page).toHaveURL(/[?&]classificacao=12(&|$)/)
   await expect(page).toHaveURL(/[?&]votos=10000(&|$)/)
   await expect(page).toHaveURL(new RegExp(`[?&]pessoa=${slug}(&|$)`))
@@ -788,7 +798,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
 })
 
 // Filmes / Séries (#531): a Dono of this test alone switches to the Séries
-// de TV, which are the fixture's three, and rates Vila Serena 9 from its
+// de TV, which are the fixture's four, and rates Vila Serena 9 from its
 // poster: a Nota of the show, on Meu gosto like a film's.
 test('the Séries list the fixture’s shows, and a poster’s Já vi writes a show Nota', async ({
   page,
@@ -799,13 +809,13 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   await page.goto('/explorar')
 
   await page
-    .getByRole('navigation', { name: 'Filmes ou séries' })
+    .getByRole('navigation', { name: 'Tipo de título' })
     .getByRole('link', { name: 'Séries' })
     .click()
   await expect(page).toHaveURL(/\/explorar\?tipo=serie$/)
-  await expect(resultCount(page)).toHaveText('3')
+  await expect(resultCount(page)).toHaveText('4')
   const shows = page.getByRole('list', { name: 'Séries' }).getByRole('listitem')
-  await expect(shows).toHaveCount(3)
+  await expect(shows).toHaveCount(4)
   const vila = shows.filter({
     has: page.getByRole('link', { name: 'Vila Serena (2019)' }),
   })
@@ -832,6 +842,40 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
     hasText: 'Vila Serena',
   })
   await expect(row.getByText('nota 9')).toBeVisible()
+})
+
+// Todos, Filmes, Séries and Anime (#2713): Todos is the default and mixes
+// the kinds, each poster opening its own page; Anime is the fixture's
+// Japanese animation, a film and a show.
+test('Todos mixes films and séries, each poster opens its own page, and Anime picks the anime', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?votos=50000')
+  const kinds = page.getByRole('navigation', { name: 'Tipo de título' })
+  await expect(
+    kinds.getByRole('link', { name: 'Todos', exact: true }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(posters(page)).toHaveCount(5)
+  await expect(
+    posters(page).getByRole('link', { name: /^Vila Serena \(2019\)/ }),
+  ).toHaveAttribute('href', '/serie/tt9050701')
+  await expect(
+    posters(page).getByRole('link', { name: /^Pequenos Milagres \(2019\)/ }),
+  ).toHaveAttribute('href', '/filme/tt9000601')
+
+  await page.goto('/explorar')
+  const anime = kinds.getByRole('link', { name: 'Anime', exact: true })
+  await reactHydrated(anime)
+  await anime.click()
+  await expect(page).toHaveURL(/\/explorar\?tipo=anime$/)
+  await expect(resultCount(page)).toHaveText('2')
+  await expect(
+    posters(page).getByRole('link', { name: /^Pequenos Espíritos/ }),
+  ).toHaveAttribute('href', '/serie/tt9271302')
+  await expect(
+    posters(page).getByRole('link', { name: /^Lanterna do Vale/ }),
+  ).toHaveAttribute('href', '/filme/tt9271301')
 })
 
 // "Quero ver" (#566): a Dono of this test alone puts the first film of the
@@ -1128,7 +1172,7 @@ test(
     await page.goto('/explorar?genero=Comedy')
     await openSheet(page, 'Mais filtros')
     const more = sheet(page, 'Mais filtros')
-    await more.getByRole('button', { name: /^Ver \d+ filmes?$/ }).click()
+    await more.getByRole('button', { name: /^Ver \d+ títulos?$/ }).click()
     await expect(more).toBeHidden()
     await page.goto('/explorar')
     await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=nota$/)
@@ -1141,8 +1185,11 @@ test(
     await expect(page).toHaveURL(/tipo=serie&visto=nao$/)
     await unseen.click()
     await expect(page).toHaveURL(/tipo=serie$/)
+    // Filmes has a slot of its own, apart from Todos (#2713).
     await page.getByRole('link', { name: 'Filmes', exact: true }).click()
-    await expect(page).toHaveURL(/genero=Drama&ordem=nota$/)
+    await expect(page).toHaveURL(/explorar\?tipo=filme$/)
+    await page.getByRole('link', { name: 'Todos', exact: true }).click()
+    await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=nota$/)
   },
 )
 
@@ -1172,9 +1219,9 @@ test(
     const year = more.getByText('Ano passado', { exact: true })
     await year.click()
     await year.click()
-    // 120 films, and any Lançamento that joined the Catálogo when another
+    // Every title, and any Lançamento that joined the Catálogo when another
     // spec read the list (#2459).
-    await more.getByRole('button', { name: /^Ver \d+ filmes$/ }).click()
+    await more.getByRole('button', { name: /^Ver \d+ títulos$/ }).click()
     await expect(more).toBeHidden()
     await expect(page).toHaveURL(/\/explorar$/)
   },
@@ -1276,13 +1323,13 @@ test(
     )
     await page.getByRole('button', { name: 'Limpar a busca' }).click()
     await expect(row).toHaveCount(0)
-    await expect(resultCount(page)).toHaveText(String(catalogSize))
+    await expect(resultCount(page)).toHaveText(String(filmCount))
   },
 )
 
 for (const [query, source, destination, kind] of [
-  ['estação', '', 'tipo=serie&', 'Séries'],
-  ['norte', 'tipo=serie&', '', 'Filmes'],
+  ['estação', 'tipo=filme&', 'tipo=serie&', 'Séries'],
+  ['norte', 'tipo=serie&', 'tipo=filme&', 'Filmes'],
 ] as const)
   test(
     `leading suggestion switches to ${kind} and Back restores the gallery`,
@@ -1333,7 +1380,7 @@ test(
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAsBruno(page)
-    await page.goto('/explorar?decada=2020&q=Estação%20Norte')
+    await page.goto('/explorar?tipo=filme&decada=2020&q=Estação%20Norte')
     const row = page.getByRole('region', { name: 'Sugestões do Catálogo' })
     const show = row.getByRole('link', { name: /Estação Norte/ })
     const shortcut = row.getByRole('button', { name: 'Ver em Séries' })
@@ -1364,7 +1411,9 @@ test(
   async ({ page }, info) => {
     await loginAsBruno(page)
     await page.goto('/explorar?q=zzzzzzz')
-    await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
+    await expect(
+      page.getByText('Nenhum título com esses filtros'),
+    ).toBeVisible()
     await snap(page, info, 'empty-search')
   },
 )

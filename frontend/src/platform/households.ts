@@ -73,6 +73,7 @@ import {
 } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-options'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -5436,7 +5437,16 @@ async function discoveryResults(
       : undefined,
   ])
   const films = groupTitles(rows, search.q)
-  return { ...results, films, suggestions, total: films.length }
+  const warnings = groupWarnings(results.warnings, search)
+  return { ...results, films, warnings, suggestions, total: films.length }
+}
+
+/** Todos and Anime have no Recomendação of their own: a group gets the
+ * films', and is told so (#2713). */
+function groupWarnings(warnings: readonly string[], search: GallerySearch) {
+  return search.tipo === undefined || search.tipo === 'anime'
+    ? [...warnings, EXPLORE_WORDS.groupFilms]
+    : warnings
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(
