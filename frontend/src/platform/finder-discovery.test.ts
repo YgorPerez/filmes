@@ -360,11 +360,10 @@ test('Finder: Chegou is a Destaque when a Casa of hers has Serviços, and lists 
   expect(await chips({})).toEqual(['lancamentos'])
   const owner = { owner: 'bruno' }
   const household = tvCasa
-  for (const step of [
-    setHouseholdServices({ household, services: [8] }),
-    addToHouseholdList({ household, film }),
-  ])
-    expect((await engine.run(step, owner)).exitCode).toBe(0)
+  const services = setHouseholdServices({ household, services: [8] })
+  expect((await engine.run(services, owner)).exitCode).toBe(0)
+  const wanted = addToHouseholdList({ household, film })
+  expect((await engine.run(wanted, owner)).exitCode).toBe(0)
   for (const filters of [{}, { destaque: 'lancamentos' }])
     expect(await chips(filters)).toEqual(['lancamentos', 'chegou'])
   expect(await chips({ grupo: 'iara' })).toEqual([])
